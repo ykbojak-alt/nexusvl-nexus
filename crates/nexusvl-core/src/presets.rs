@@ -4,9 +4,10 @@
 //! "Keep the first 30 seconds"), matching the design's step editor; this module parses them into
 //! executable actions. The agent calls the same logic by name through `preset_run`.
 //!
-//! Stored steps are canonical source strings (storage format; old presets must still be readable).
-//! [`Step::parse`] understands both the legacy Chinese forms and the current English canonical forms.
-//! For display, [`step_label`] translates them into the current language; see docs/I18N.md 2.4.
+//! Stored steps are canonical English source strings (storage format). Chinese is no longer a
+//! supported language, so steps written by the old Chinese versions are not migrated.
+//! For display, [`step_label`] translates the canonical English into the current UI language;
+//! see docs/I18N.md 2.4.
 
 use crate::queue::Core;
 use crate::model::AddRequest;
@@ -55,63 +56,10 @@ const MORE_STEPS: &[&str] = &[crate::tr_key!("Export transcript"), crate::tr_key
 /// Folder names recognized in "Move to…" / "Save to…" (used by `target_dir` to find the real folder); displayed via translation
 const DIR_NAMES: &[&str] = &[crate::tr_key!("the Documents folder"), crate::tr_key!("the Final Cut Media folder")];
 
-/// Whole stored steps written by older versions in Chinese, mapped to their current English canonical form.
-/// Keeps presets saved before the English-source migration readable. (Legacy prefix forms - " 720p",
-/// " MOV", " 2 ", " <folder>" - are handled inline below.)
-const LEGACY_WHOLE: &[(&str, &str)] = &[
- ("", "Download best quality"),
- (" 1080p", "Download 1080p"),
- ("(MP3)", "Download audio only (MP3)"),
- ("", "Remove watermark"),
- (" MP4", "Convert to MP4"),
- (" ProRes 422", "Convert to ProRes 422"),
- (" WebM", "Convert to WebM"),
- ("", "Download site subtitles"),
- ("", "Speech to text"),
- (" 30 ", "Keep the first 30 seconds"),
- ("", "Remove audio"),
- ("", "Move to a chosen folder"),
- ("", "Export transcript"),
- ("""", "Save to the Documents folder"),
- (" Final Cut ", "Move to the Final Cut Media folder"),
-];
-
-/// Legacy folder names as written inside "Move to…" / "Save to…" steps.
-const LEGACY_DIRS: &[(&str, &str)] = &[("""", "the Documents folder"), ("Final Cut ", "the Final Cut Media folder")];
-
-/// Map a stored step written by an older version (Chinese) to its current English canonical form.
-/// Keeps presets saved before the English-source migration readable. Handles whole option steps,
-/// the parameterized prefixes (" 720p", " MOV", " 2 ", " <folder>") and folder names.
+/// Trim a stored step. Stored steps are canonical English source strings; Chinese is not a supported
+/// language anymore, so there is no legacy mapping.
 fn canonical_step(t: &str) -> String {
-    let t = t.trim();
-    if let Some((_, en)) = LEGACY_WHOLE.iter().find(|(zh, _)| *zh == t) {
-        return (*en).to_string();
-    }
- if let Some(q) = t.strip_prefix(" ") {
-        return format!("Download {}", q.trim());
-    }
- if let Some(f) = t.strip_prefix(" ").or_else(|| t.strip_prefix(" ")) {
-        return format!("Convert to {}", f.trim());
-    }
- if let Some(rest) = t.strip_prefix("") {
-        let num: String = rest.chars().filter(|c| c.is_ascii_digit() || *c == '.').collect();
- let unit = if rest.contains('') { "minutes" } else { "seconds" };
-        if !num.is_empty() {
-            return format!("Keep the first {} {}", num, unit);
-        }
-    }
- if let Some(d) = t.strip_prefix("") {
-        return format!("Move to {}", legacy_dir(d.trim()));
-    }
- if let Some(d) = t.strip_prefix("") {
-        return format!("Save to {}", legacy_dir(d.trim()));
-    }
-    t.to_string()
-}
-
-/// Map a legacy Chinese folder name (as it appears after "Move to"/"Save to") to its English name.
-fn legacy_dir(d: &str) -> &str {
-    LEGACY_DIRS.iter().find(|(zh, _)| *zh == d).map(|(_, en)| *en).unwrap_or(d)
+    t.trim().to_string()
 }
 
 /// A step -> human-readable text (used in task records), following the UI language. Display only; the
