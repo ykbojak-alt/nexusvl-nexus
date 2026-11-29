@@ -7,13 +7,13 @@
 # 和直接运行 `cargo tauri build` 的区别（照 macOS 的 build-release.sh）：
 # 1. 编译时把打包这台电脑上的路径从程序里去掉（rustc 的 --remap-path-prefix、C 代码的 -ffile-prefix-map），
 #    check-bundle-linux.sh 检查程序里还有没有主目录的路径。
-# 2. 用 tauri.release.linux.conf.json：附带程序不走 externalBin，作为 resources 平铺进 /usr/lib/Captae/（原因见 fetch-sidecars-linux.sh 开头），
+# 2. 用 tauri.release.linux.conf.json：附带程序不走 externalBin，作为 resources 平铺进 /usr/lib/NexusCaptae/（原因见 fetch-sidecars-linux.sh 开头），
 #    带上插件文件夹、licenses/、THIRD_PARTY_NOTICES.md、AppStream 元数据，自定义 .desktop 模板，deb 的依赖。
 # 3. AppImage 分两步打：Tauri 打 AppImage 时用 linuxdeploy 处理 AppDir 里所有现成的 ELF 文件——找它们的依赖拷进来、用 patchelf 改 rpath。
 #    附带程序不能让它动：yt-dlp 目录版里 PyInstaller 带的 libreadline 依赖系统没有的 libtinfo.so.5，linuxdeploy 直接失败；
 #    就算不失败，改 PyInstaller 程序和 deno、ffmpeg 的 rpath 也没有必要、有风险。所以先让 Tauri 打一份不带附带程序的
 #    （再叠一层 tauri.release.linux-appimage.conf.json，把那两项 resources 去掉），linuxdeploy 只处理桌面端和 GTK、WebKitGTK；
-#    再解开这个 AppImage，把附带程序放进 usr/lib/Captae/（和 deb 同一个位置），用它原来的 runtime 和压缩方式重新打包。
+#    再解开这个 AppImage，把附带程序放进 usr/lib/NexusCaptae/（和 deb 同一个位置），用它原来的 runtime 和压缩方式重新打包。
 #
 # 用法：scripts/build-release-linux.sh [--install-deps]
 #   --install-deps  先用 apt-get 装编译要的系统包（要 root 或 sudo；Ubuntu / Debian），没有 tauri-cli、或者版本低于 2.12 时用 cargo install 装 2.12.6
@@ -25,7 +25,7 @@
 #       AppImage 带上 GStreamer 的插件（bundleMediaFramework）：素材库里播放视频要 WebKitGTK 经 GStreamer 解 H.264 / AAC，
 #       打包机器上要装 gstreamer1.0-plugins-base / -good / gstreamer1.0-libav（deb 版靠依赖从系统装，见 tauri.release.linux.conf.json）。
 # 在 Mac 上：只能在 Docker 里验证脚本（Apple Silicon 上是 arm64，打出来的不是正式包），见 work/winlinux/C/NOTES.md。
-# 产物：$CARGO_TARGET_DIR（默认 target）/release/bundle/deb/Captae_<版本>_amd64.deb、bundle/appimage/Captae_<版本>_amd64.AppImage
+# 产物：$CARGO_TARGET_DIR（默认 target）/release/bundle/deb/NexusCaptae_<版本>_amd64.deb、bundle/appimage/NexusCaptae_<版本>_amd64.AppImage
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -77,8 +77,8 @@ for d in "$CARGO_DIR"/registry/src/*/; do
   [[ -d "$d" ]] && remaps+=("${d%/}=/cargo/registry")
 done
 [[ -d "$CARGO_DIR/git/checkouts" ]] && remaps+=("$CARGO_DIR/git/checkouts=/cargo/git")
-remaps+=("$ROOT=/captae")
-[[ "$TARGET_DIR" != "$ROOT/target" ]] && remaps+=("$TARGET_DIR=/captae/target")
+remaps+=("$ROOT=/nexuscapta")
+[[ "$TARGET_DIR" != "$ROOT/target" ]] && remaps+=("$TARGET_DIR=/nexuscapta/target")
 for r in "${remaps[@]}"; do
   if [[ "$r" == *" "* ]]; then
     echo "路径里有空格，没法去掉：$r" >&2
@@ -115,8 +115,8 @@ TAURI_DIR="$ROOT/apps/desktop/src-tauri"
 
 ver="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$TAURI_DIR/tauri.conf.json")"
 case "$(uname -m)" in x86_64) darch=amd64 aarch=amd64 ;; aarch64) darch=arm64 aarch=aarch64 ;; *) darch="$(uname -m)" aarch="$(uname -m)" ;; esac
-deb="$TARGET_DIR/release/bundle/deb/Captae_${ver}_${darch}.deb"
-appimage="$TARGET_DIR/release/bundle/appimage/Captae_${ver}_${aarch}.AppImage"
+deb="$TARGET_DIR/release/bundle/deb/NexusCaptae_${ver}_${darch}.deb"
+appimage="$TARGET_DIR/release/bundle/appimage/NexusCaptae_${ver}_${aarch}.AppImage"
 
 # ---------- AppImage：先打不带附带程序的，再放进去重新打包（原因见开头第 3 条） ----------
 # Tauri 不清空打 AppImage 用的中间目录 bundle/appimage_deb，上一次放进去的附带程序会留在里面，先删掉
@@ -132,8 +132,8 @@ offset="$("$appimage" --appimage-offset)"
 comp="$(unsquashfs -s -o "$offset" "$appimage" | sed -n 's/^Compression \([a-z0-9]*\).*/\1/p')"
 [[ -n "$offset" && -n "$comp" ]] || { echo "读不出 AppImage 的 squashfs 位置或压缩方式" >&2; exit 1; }
 (cd "$work" && "$appimage" --appimage-extract >/dev/null)
-mkdir -p "$work/squashfs-root/usr/lib/Captae"
-cp -a "$TAURI_DIR"/binaries/linux/bin/* "$TAURI_DIR/binaries/linux/yt-dlp" "$work/squashfs-root/usr/lib/Captae/"
+mkdir -p "$work/squashfs-root/usr/lib/NexusCaptae"
+cp -a "$TAURI_DIR"/binaries/linux/bin/* "$TAURI_DIR/binaries/linux/yt-dlp" "$work/squashfs-root/usr/lib/NexusCaptae/"
 head -c "$offset" "$appimage" >"$work/runtime"
 mksquashfs "$work/squashfs-root" "$work/payload.squashfs" -root-owned -noappend -no-progress -quiet -comp "$comp"
 cat "$work/runtime" "$work/payload.squashfs" >"$appimage.new"

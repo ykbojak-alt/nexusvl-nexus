@@ -1,25 +1,25 @@
-/* 网页里的 Captae（第二版，轻玻璃）：
+/* 网页里的 NexusCaptae（第二版，轻玻璃）：
  * - 视频右上角的按钮组「下载 ⌄」「发给 AI」，清晰度菜单（分辨率、格式、大小、推荐、封面图）
- * - 右下角的卡片：下载进度（停止、收起成小胶囊、在 Captae 里查看）、下载过了、发给 AI、要打开 / 安装 Captae、下载失败的原因
- *   （复制了视频链接不弹卡片，只告诉 Captae 一声：1 分钟内打开 Captae 时由它来问，见文件末尾）
+ * - 右下角的卡片：下载进度（停止、收起成小胶囊、在 NexusCaptae 里查看）、下载过了、发给 AI、要打开 / 安装 NexusCaptae、下载失败的原因
+ *   （复制了视频链接不弹卡片，只告诉 NexusCaptae 一声：1 分钟内打开 NexusCaptae 时由它来问，见文件末尾）
  * 全部放在一个 Shadow DOM 里，不受网页样式影响，也不影响网页；不用 React（每个网页都会注入，计划 5.6），动画全是 CSS（样式在 lib/ui.css）。 */
 (async () => {
-  if (window.top !== window || window.__captae) return;
-  window.__captae = true;
+  if (window.top !== window || window.__nexuscapta) return;
+  window.__nexuscapta = true;
   const { icon, logo, ring, setRing, doneMark, h, mb, mbOf, speedOf, clock, host } = await import(chrome.runtime.getURL('lib/kit.js'));
   const { tr, tAny, N_, setLang, lang } = await import(chrome.runtime.getURL('lib/i18n.js'));
   const { langBase, langCode } = await import(chrome.runtime.getURL('lib/subs.js'));
 
   /* ---------------- 外壳 ---------------- */
 
-  /* 字体要声明在网页上（Shadow DOM 里的 @font-face 不生效）。名字带 Captae 前缀，不和网页自己的 Geist 混在一起 */
+  /* 字体要声明在网页上（Shadow DOM 里的 @font-face 不生效）。名字带 NexusCaptae 前缀，不和网页自己的 Geist 混在一起 */
   const LATIN = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD';
   const ff = document.createElement('style');
-  ff.textContent = `@font-face{font-family:"Captae Geist";src:url(${chrome.runtime.getURL('fonts/geist-latin.woff2')}) format("woff2");font-weight:100 900;font-display:swap;unicode-range:${LATIN}}
-@font-face{font-family:"Captae Geist Mono";src:url(${chrome.runtime.getURL('fonts/geist-mono-latin.woff2')}) format("woff2");font-weight:100 900;font-display:swap;unicode-range:${LATIN}}`;
+  ff.textContent = `@font-face{font-family:"NexusCaptae Geist";src:url(${chrome.runtime.getURL('fonts/geist-latin.woff2')}) format("woff2");font-weight:100 900;font-display:swap;unicode-range:${LATIN}}
+@font-face{font-family:"NexusCaptae Geist Mono";src:url(${chrome.runtime.getURL('fonts/geist-mono-latin.woff2')}) format("woff2");font-weight:100 900;font-display:swap;unicode-range:${LATIN}}`;
   (document.head || document.documentElement).appendChild(ff);
 
-  const hostEl = document.createElement('captae-ui');
+  const hostEl = document.createElement('nexuscapta-ui');
   hostEl.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483646;';
   const root = hostEl.attachShadow({ mode: 'closed' });
   const style = document.createElement('style');
@@ -55,14 +55,14 @@
   }
 
   const KEY = /Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
-  /* 去哪里打开、怎么装 Captae：macOS「应用程序」，Windows 开始菜单、安装程序，Linux 应用列表、deb / AppImage（原文都写成字面量，scripts/i18n.py 才找得到） */
+  /* 去哪里打开、怎么装 NexusCaptae：macOS「应用程序」，Windows 开始菜单、安装程序，Linux 应用列表、deb / AppImage（原文都写成字面量，scripts/i18n.py 才找得到） */
   const OS = /Mac/.test(navigator.platform) ? 'mac' : /Win/.test(navigator.platform) ? 'win' : 'linux';
-  const wakeFailed = () => OS === 'mac' ? tr('没能打开 Captae。在「应用程序」里打开它，再点一次「再试一次」。')
-    : OS === 'win' ? tr('没能打开 Captae。从开始菜单打开它，再点一次「再试一次」。')
-    : tr('没能打开 Captae。从应用列表里打开它，再点一次「再试一次」。');
-  const installStep = () => OS === 'mac' ? tr('装好 Captae：打开安装包，把 Captae 拖进「Applications」。')
-    : OS === 'win' ? tr('装好 Captae：运行 Captae 的安装程序。')
-    : tr('装好 Captae：安装 .deb 包或 AppImage。');
+  const wakeFailed = () => OS === 'mac' ? tr('没能打开 NexusCaptae。在「应用程序」里打开它，再点一次「再试一次」。')
+    : OS === 'win' ? tr('没能打开 NexusCaptae。从开始菜单打开它，再点一次「再试一次」。')
+    : tr('没能打开 NexusCaptae。从应用列表里打开它，再点一次「再试一次」。');
+  const installStep = () => OS === 'mac' ? tr('装好 NexusCaptae：打开安装包，把 NexusCaptae 拖进「Applications」。')
+    : OS === 'win' ? tr('装好 NexusCaptae：运行 NexusCaptae 的安装程序。')
+    : tr('装好 NexusCaptae：安装 .deb 包或 AppImage。');
   /* 最近一次操作是不是键盘：只有用键盘时，新出现的卡片才把焦点接过去（鼠标用户不需要，也别从网页里抢焦点） */
   let byKey = false;
   addEventListener('keydown', e => { if (!e.metaKey && !e.ctrlKey) byKey = true; }, true);
@@ -70,11 +70,11 @@
   const focusIfKey = el => { if (byKey && el) el.focus({ preventScroll: true }); };
   let S = { inj: true, intro: false, qpref: '' };
   try { S = { ...S, ...(await send({ t: 'get-settings' })) }; } catch { /* 用默认值 */ }
-  // 界面语言由后台定（Captae 里选的，或者浏览器的界面语言）；换了语言以后新出来的按钮、卡片用新的
+  // 界面语言由后台定（NexusCaptae 里选的，或者浏览器的界面语言）；换了语言以后新出来的按钮、卡片用新的
   await setLang(S.lang || 'zh-CN').catch(() => {});
   hostEl.setAttribute('lang', lang());
 
-  /* 站点模块（lib/sites/）：网页上的视频属于哪条帖子。有模块的网站，视频一律按模块认出来的帖子交给 Captae，
+  /* 站点模块（lib/sites/）：网页上的视频属于哪条帖子。有模块的网站，视频一律按模块认出来的帖子交给 NexusCaptae，
    * 不用标签页的网址（信息流里标签页的网址是首页、搜索页，帖子页上回复和引用里的视频也不是主帖的）。见 docs/DESIGN.md 第 8 节 */
   const SITE_MODS = [[/(^|\.)youtube\.com$/, 'youtube'], [/(^|\.)(x|twitter)\.com$/, 'x'], [/(^|\.)(xiaohongshu|rednote)\.com$/, 'xhs'], [/(^|\.)bilibili\.com$/, 'bili'],
     [/(^|\.)tiktok\.com$/, 'tiktok'], [/(^|\.)douyin\.com$/, 'douyin'], [/(^|\.)instagram\.com$/, 'instagram'], [/(^|\.)facebook\.com$/, 'facebook']];
@@ -83,7 +83,7 @@
   if (siteMod) {
     try { site = await import(chrome.runtime.getURL(`lib/sites/${siteMod}.js`)); } catch { /* 读不到就照旧按标签页 */ }
   }
-  /* 调试开关（测试脚本在插件后台里设 chrome.storage.local 的 cxDebug）：认出来的帖子、比对结果写在 <video> 的 data-captae-* 上，测试从网页上读 */
+  /* 调试开关（测试脚本在插件后台里设 chrome.storage.local 的 cxDebug）：认出来的帖子、比对结果写在 <video> 的 data-nexuscapta-* 上，测试从网页上读 */
   let DEBUG = false;
   try { DEBUG = !!(await chrome.storage.local.get('cxDebug')).cxDebug; } catch { /* 正式用的时候没有 */ }
 
@@ -91,7 +91,7 @@
     if (m.t === 'collect') { reply(domMedia()); return; }
     if (m.t === 'settings') { S = { ...S, ...m.s }; if (S.lang && S.lang !== lang()) setLang(S.lang).then(() => hostEl.setAttribute('lang', lang()), () => {}); scan(); }
     if (m.t === 'share-item') shareAI({ itemId: m.itemId, name: m.name, img: m.img, dur: m.dur });
-    // 右键菜单只知道地址：先用地址占位，Captae 读到标题后换上（guess）
+    // 右键菜单只知道地址：先用地址占位，NexusCaptae 读到标题后换上（guess）
     if (m.t === 'ctx-download') startDownload({ url: m.url }, { q: 'best' }, { name: shortUrl(m.url), img: m.img || '', guess: true });
     if (m.t === 'ctx-share') shareAI({ url: m.url });
     if (m.t === 'ctx-ximg') xImage(postFromUrl(m.url));
@@ -118,7 +118,7 @@
   const pageImg = () => (fresh() ? og('og:image') || og('twitter:image') : '');
   const tidy = t => (t || '').replace(/\s*[-|–_]\s*(YouTube|哔哩哔哩.*|bilibili.*)$/i, '').trim();
   const pageTitle = () => tidy(fresh() && og('og:title')) || tidy(document.title) || host(location.href);
-  /* 右键菜单下载时，Captae 读到标题之前卡片上先用地址当名字：去掉协议和 www，最多 60 个字 */
+  /* 右键菜单下载时，NexusCaptae 读到标题之前卡片上先用地址当名字：去掉协议和 www，最多 60 个字 */
   const shortUrl = u => String(u || '').replace(/^https?:\/\/(www\.)?/, '').slice(0, 60);
 
   /** 网页元素里的大图（至少 800×450）、有直链地址的视频和音频：补上浏览器缓存里、旁听不到请求的那些 */
@@ -256,34 +256,34 @@
 
   /* ---------------- 出了问题怎么说 ---------------- */
 
-  /* 桌面端分类过的失败（错误码见 crates/captae-core/src/errors.rs）：标题 + 下一步。文字用 N_ 标出来，显示时（failOf）按当时的语言翻译 */
+  /* 桌面端分类过的失败（错误码见 crates/nexuscapta-core/src/errors.rs）：标题 + 下一步。文字用 N_ 标出来，显示时（failOf）按当时的语言翻译 */
   const FAIL = {
     need_login: { t: N_('要登录才能下载'), tone: 'warn', ico: 'lock' },
     need_verify: { t: N_('要先在网页上确认一下'), tone: 'warn', ico: 'shield' },
     drm: { t: N_('这个视频不能下载'), tone: 'err', ico: 'lock' },
-    geo: { t: N_('这个地区看不了'), tone: 'warn', ico: 'alert', hint: N_('换个网络或代理后，可以在 Captae 里重试。') },
-    blocked: { t: N_('连接被拦截了'), tone: 'warn', ico: 'offline', hint: N_('检查一下代理设置，然后在 Captae 里重试。') },
+    geo: { t: N_('这个地区看不了'), tone: 'warn', ico: 'alert', hint: N_('换个网络或代理后，可以在 NexusCaptae 里重试。') },
+    blocked: { t: N_('连接被拦截了'), tone: 'warn', ico: 'offline', hint: N_('检查一下代理设置，然后在 NexusCaptae 里重试。') },
     unavailable: { t: N_('视频不在了'), tone: 'err', ico: 'alert' },
-    unsupported: { t: N_('下载引擎读不了这个网页'), tone: 'warn', ico: 'info', hint: N_('如果网页上有视频，先点播放，再点工具栏上的 Captae 图标，从「这个页面能下载的」里选。') },
+    unsupported: { t: N_('下载引擎读不了这个网页'), tone: 'warn', ico: 'info', hint: N_('如果网页上有视频，先点播放，再点工具栏上的 NexusCaptae 图标，从「这个页面能下载的」里选。') },
     no_media: { t: N_('没找到视频'), tone: 'warn', ico: 'info', hint: N_('有的网站要先点播放，视频才会出现。') },
     live_upcoming: { t: N_('直播还没开始'), tone: 'warn', ico: 'clock' },
-    live: { t: N_('这是正在进行的直播'), tone: 'warn', ico: 'video', hint: N_('可以从现在开始录，录到你在 Captae 里停下为止。') },
-    rate_limited: { t: N_('网站让我们慢一点'), tone: 'warn', ico: 'clock', hint: N_('Captae 会过一会儿自动再试，不用管它。') },
-    network: { t: N_('网络不太稳'), tone: 'warn', ico: 'offline', hint: N_('可以在 Captae 里重试。') },
-    disk: { t: N_('存不下了'), tone: 'err', ico: 'alert', hint: N_('在 Captae 的设置里换一个保存位置。') },
-    tool: { t: N_('下载组件出了问题'), tone: 'err', ico: 'alert', hint: N_('在 Captae 的设置里检查下载引擎。') },
+    live: { t: N_('这是正在进行的直播'), tone: 'warn', ico: 'video', hint: N_('可以从现在开始录，录到你在 NexusCaptae 里停下为止。') },
+    rate_limited: { t: N_('网站让我们慢一点'), tone: 'warn', ico: 'clock', hint: N_('NexusCaptae 会过一会儿自动再试，不用管它。') },
+    network: { t: N_('网络不太稳'), tone: 'warn', ico: 'offline', hint: N_('可以在 NexusCaptae 里重试。') },
+    disk: { t: N_('存不下了'), tone: 'err', ico: 'alert', hint: N_('在 NexusCaptae 的设置里换一个保存位置。') },
+    tool: { t: N_('下载组件出了问题'), tone: 'err', ico: 'alert', hint: N_('在 NexusCaptae 的设置里检查下载引擎。') },
     unknown: { t: N_('没下载成功'), tone: 'err', ico: 'alert' },
   };
   /* 图片帖（小红书图文、抖音和 TikTok 图集、Instagram 多图……）：桌面端只下视频和声音，图片在插件里下 */
-  const IMAGE_POST = { t: N_('这是图片帖'), tone: 'warn', ico: 'info', hint: N_('点工具栏上的 Captae 图标，从「这个页面能下载的」里选要的图片。') };
-  // reason 是后端给的细分（errors.rs）；看文字那条照顾旧版 Captae
+  const IMAGE_POST = { t: N_('这是图片帖'), tone: 'warn', ico: 'info', hint: N_('点工具栏上的 NexusCaptae 图标，从「这个页面能下载的」里选要的图片。') };
+  // reason 是后端给的细分（errors.rs）；看文字那条照顾旧版 NexusCaptae
   const isImagePost = f => !!f && f.code === 'unsupported' && (f.reason === 'image_post' || /图片帖/.test(f.message || ''));
   /** 失败的标题、下一步（按现在的语言）和图标 */
   const failOf = f => {
     const k = isImagePost(f) ? IMAGE_POST : FAIL[f && f.code] || FAIL.unknown;
     return { ...k, t: tr(k.t), hint: k.hint ? tr(k.hint) : '' };
   };
-  /* 桌面端的说法后半句「可以用浏览器插件在网页里下」是说给在 Captae 里粘贴链接的人听的；已经在插件里了，去掉这半句，下一步看提示 */
+  /* 桌面端的说法后半句「可以用浏览器插件在网页里下」是说给在 NexusCaptae 里粘贴链接的人听的；已经在插件里了，去掉这半句，下一步看提示 */
   function msgOf(f, fallback) {
     if (isImagePost(f)) return tr('下载引擎只下视频和声音，图片由插件在网页里下。');
     const m = ((f && (f.brief || f.message)) || fallback || '').replace(/[，,。]\s*(可以)?用浏览器插件在网页里下(载|图片)?[。.]?$/, '');
@@ -292,12 +292,12 @@
   /* 要登录、要验证：插件下载时会带上浏览器里这个网站的登录状态，所以下一步是在网页上登录（或验证）后从这里再下载一次。
    * login 是后台告诉的这次的情况：sent 带上了 / off 面板里这个网站的开关关着 / none 这个网站没有登录状态 */
   const needsLogin = f => !!f && (f.code === 'need_login' || f.code === 'need_verify');
-  /* 失败原因里的网站名字（fail.site，「芒果TV」「哔哩哔哩」，crates/captae-core/src/errors.rs 的 site_name）是桌面端存的中文原文，显示时用 tAny 翻译。
+  /* 失败原因里的网站名字（fail.site，「芒果TV」「哔哩哔哩」，crates/nexuscapta-core/src/errors.rs 的 site_name）是桌面端存的中文原文，显示时用 tAny 翻译。
    * 这里用 N_ 标出来，词表里才有它们；后端加了新的中文站点名，这里也要加（同 apps/desktop/src/i18n/sites.ts） */
   const SITE_NAMES = [N_('哔哩哔哩'), N_('抖音'), N_('微博'), N_('小红书'), N_('快手'), N_('微信'), N_('腾讯视频'), N_('爱奇艺'), N_('优酷'), N_('西瓜视频'), N_('知乎'), N_('芒果TV'), N_('网易云音乐'), N_('喜马拉雅')];
   function hintOf(f, login) {
     if (!needsLogin(f)) return failOf(f).hint;
-    if (login === 'off') return tr('工具栏里 Captae 面板的「带上这个网站的登录状态」关着。打开它，再下载一次。');
+    if (login === 'off') return tr('工具栏里 NexusCaptae 面板的「带上这个网站的登录状态」关着。打开它，再下载一次。');
     if (f.code === 'need_verify') return tr('在这个网页上把视频播放一次（有验证就先完成），再下载一次。');
     // 网站名字用桌面端说法里的那一个（fail.site），和上面那句话对得上；中文里夹英文名字时自动空一格（「登录 YouTube」「登录芒果TV」）
     return f.site
@@ -305,12 +305,12 @@
       : tr('先在这个网页上登录（已经登录了，就确认这个账号能看这个视频），再下载一次。');
   }
 
-  /** 没装、没开、连不上 Captae，或者桌面端报的失败：都在右下角说清楚，能接着做的给按钮 */
+  /** 没装、没开、连不上 NexusCaptae，或者桌面端报的失败：都在右下角说清楚，能接着做的给按钮 */
   function problem(e, retry) {
     const code = e && (e.code || e.message) || '';
     if (/HOST_MISSING/.test(code)) return needInstall(retry);
     if (/HOST_BROKEN/.test(code)) return hostBroken(e.reason, retry);
-    // 等太久没回话：Captae 是开着的（只是忙），东西可能已经交过去了，别说「先打开 Captae」
+    // 等太久没回话：NexusCaptae 是开着的（只是忙），东西可能已经交过去了，别说「先打开 NexusCaptae」
     if (/TIMEOUT/.test(code)) return slowApp(retry);
     if (/APP_NOT_RUNNING|HOST_GONE/.test(code)) return needOpen(retry);
     if (/GONE/.test(code)) return null;
@@ -324,13 +324,13 @@
 
   function needOpen(retry) {
     const el = card();
-    const go = btn(tr('打开 Captae'), async () => {
+    const go = btn(tr('打开 NexusCaptae'), async () => {
       go.disabled = true;
       go.replaceChildren(spinner(), tr('正在打开…'));
       try {
         await send({ t: 'open', target: {} });
         dockOut(el);
-        noteCard(tr('Captae 已连上'), retry ? tr('接着刚才的事继续。') : tr('现在可以下载了。'), { ms: 2400 });
+        noteCard(tr('NexusCaptae 已连上'), retry ? tr('接着刚才的事继续。') : tr('现在可以下载了。'), { ms: 2400 });
         retry && retry();
       } catch {
         go.disabled = false;
@@ -338,8 +338,8 @@
         msg.replaceChildren(wakeFailed());
       }
     }, { primary: true });
-    const msg = h('span', { text: tr('下载要靠电脑上的 Captae 完成，它现在没有打开。') });
-    el.append(topBar(tr('先打开 Captae'), { onX: () => dockOut(el) }).el, note('warn', 'info', msg), h('div', { class: 'cx-foot' }, btn(tr('稍后'), () => dockOut(el)), go));
+    const msg = h('span', { text: tr('下载要靠电脑上的 NexusCaptae 完成，它现在没有打开。') });
+    el.append(topBar(tr('先打开 NexusCaptae'), { onX: () => dockOut(el) }).el, note('warn', 'info', msg), h('div', { class: 'cx-foot' }, btn(tr('稍后'), () => dockOut(el)), go));
     dockIn(el);
     focusIfKey(go);
     return el;
@@ -348,10 +348,10 @@
   function slowApp(retry) {
     const el = card();
     el.append(
-      topBar(tr('Captae 一直没回话'), { mark: icon('clock', 18), tone: 'warn', onX: () => dockOut(el) }).el,
-      note('warn', 'info', tr('等了一会儿 Captae 没有回应，下载可能已经交给它了。'), h('small', { text: tr('先在 Captae 的下载列表里看看；没有的话再试一次。') })),
+      topBar(tr('NexusCaptae 一直没回话'), { mark: icon('clock', 18), tone: 'warn', onX: () => dockOut(el) }).el,
+      note('warn', 'info', tr('等了一会儿 NexusCaptae 没有回应，下载可能已经交给它了。'), h('small', { text: tr('先在 NexusCaptae 的下载列表里看看；没有的话再试一次。') })),
       h('div', { class: 'cx-foot' },
-        btn(tr('在 Captae 里查看'), () => { dockOut(el); open({ page: 'downloads' }); }),
+        btn(tr('在 NexusCaptae 里查看'), () => { dockOut(el); open({ page: 'downloads' }); }),
         retry ? btn(tr('再试一次'), () => { dockOut(el); retry(); }, { primary: true }) : btn(tr('好的'), () => dockOut(el), { primary: true })));
     dockIn(el);
     return el;
@@ -363,21 +363,21 @@
       again.disabled = true;
       again.replaceChildren(spinner(), tr('正在检查…'));
       const st = await send({ t: 'state' }).catch(() => null);
-      if (st && st.conn === 'ok') { dockOut(el); noteCard(tr('Captae 已连上'), retry ? tr('接着刚才的事继续。') : tr('现在可以下载了。'), { ms: 2400 }); retry && retry(); return; }
+      if (st && st.conn === 'ok') { dockOut(el); noteCard(tr('NexusCaptae 已连上'), retry ? tr('接着刚才的事继续。') : tr('现在可以下载了。'), { ms: 2400 }); retry && retry(); return; }
       if (st && st.conn === 'off') { dockOut(el); needOpen(retry); return; }
       again.disabled = false;
       again.textContent = tr('再试一次');
     }, { primary: true });
     el.append(
-      topBar(tr('电脑上还没有 Captae'), { onX: () => dockOut(el) }).el,
+      topBar(tr('电脑上还没有 NexusCaptae'), { onX: () => dockOut(el) }).el,
       note('warn', 'info',
-        tr('下载和保存都由电脑上的 Captae 完成。'),
+        tr('下载和保存都由电脑上的 NexusCaptae 完成。'),
         h('ol', null,
           h('li', { text: installStep() }),
-          h('li', { text: tr('打开一次 Captae，它会自己连上这个浏览器。') })),
-        h('small', { text: tr('已经装了还连不上：在 Captae 的「浏览器插件」页点「修复」。') })),
+          h('li', { text: tr('打开一次 NexusCaptae，它会自己连上这个浏览器。') })),
+        h('small', { text: tr('已经装了还连不上：在 NexusCaptae 的「浏览器插件」页点「修复」。') })),
       h('div', { class: 'cx-foot' }, btn(tr('好的'), () => dockOut(el)),
-        btn(tr('下载 Captae'), () => window.open('https://github.com/sol1560/Captae/releases/latest', '_blank', 'noopener')), again));
+        btn(tr('下载 NexusCaptae'), () => window.open('https://github.com/ykbojak-alt/nexuscapta-nexus/releases/latest', '_blank', 'noopener')), again));
     dockIn(el);
     focusIfKey(again);
     return el;
@@ -386,11 +386,11 @@
   function hostBroken(reason, retry) {
     const el = card();
     const why = reason === 'forbidden'
-      ? tr('Captae 没认出这个插件（插件的身份对不上）。')
-      : tr('Captae 的连接程序没能启动，可能 Captae 被移动或删掉了。');
+      ? tr('NexusCaptae 没认出这个插件（插件的身份对不上）。')
+      : tr('NexusCaptae 的连接程序没能启动，可能 NexusCaptae 被移动或删掉了。');
     el.append(
-      topBar(tr('连不上 Captae'), { mark: icon('offline', 18), tone: 'warn', onX: () => dockOut(el) }).el,
-      note('warn', 'alert', why, h('small', { text: tr('打开 Captae，到「浏览器插件」页点「修复」，然后再试一次。') })),
+      topBar(tr('连不上 NexusCaptae'), { mark: icon('offline', 18), tone: 'warn', onX: () => dockOut(el) }).el,
+      note('warn', 'alert', why, h('small', { text: tr('打开 NexusCaptae，到「浏览器插件」页点「修复」，然后再试一次。') })),
       h('div', { class: 'cx-foot' }, btn(tr('好的'), () => dockOut(el)), btn(tr('再试一次'), () => { dockOut(el); retry ? retry() : send({ t: 'state' }).catch(() => {}); }, { primary: true })));
     dockIn(el);
     return el;
@@ -449,7 +449,7 @@
     const see = btn(tr('打开看看'), () => { dockOut(el); open({ asset: d.assetId }); }, { primary: true });
     el.append(
       topBar(tr('这个视频下载过了'), { mark: icon('done', 18), tone: 'ok', onX: () => dockOut(el) }).el,
-      mediaRow(d.title || info.name || '', [tr('在 {where} 里', { where: d.where || 'Captae' }), d.dur].filter(Boolean).join(' · '), info.img, d.kind).el,
+      mediaRow(d.title || info.name || '', [tr('在 {where} 里', { where: d.where || 'NexusCaptae' }), d.dur].filter(Boolean).join(' · '), info.img, d.kind).el,
       h('div', { class: 'cx-foot' }, btn(tr('再下一次'), () => { dockOut(el); again(); }), see));
     dockIn(el);
     focusIfKey(see);
@@ -468,13 +468,13 @@
     watching.delete(jc.job);
     if (!watching.size) { clearInterval(pollT); pollT = 0; fails = 0; failSince = 0; nextAt = 0; }
   }
-  /* 连不上 Captae 的次数、从什么时候开始连不上、下一次什么时候再问（连不上时放慢到 3 秒一次） */
+  /* 连不上 NexusCaptae 的次数、从什么时候开始连不上、下一次什么时候再问（连不上时放慢到 3 秒一次） */
   let polling = false, fails = 0, failSince = 0, nextAt = 0;
   const LOST_AFTER = 3, LOST_MS = 3000, LOST_EVERY = 3000;
   async function poll() {
     if (polling || !watching.size || Date.now() < nextAt) return;
     polling = true;
-    // 只更新这一次问到的任务：请求在路上时新加进来的卡片等下一轮，不然会被当成「在 Captae 里没了」（第三轮插件回归 t3、t4 的偶发问题）
+    // 只更新这一次问到的任务：请求在路上时新加进来的卡片等下一轮，不然会被当成「在 NexusCaptae 里没了」（第三轮插件回归 t3、t4 的偶发问题）
     const ids = [...watching.keys()];
     try {
       const list = await send({ t: 'jobs', ids });
@@ -483,8 +483,8 @@
       for (const id of ids) watching.get(id)?.update(by.get(id) || null);
     } catch (e) {
       if (/APP_NOT_RUNNING|HOST_GONE|HOST_MISSING|TIMEOUT/.test(e.code || e.message)) {
-        // 连着几次、过了几秒还连不上才说「Captae 关掉了」：桌面端一时忙得没回话（宿主那边已经多等了一会儿）不算；
-        // 说了以后放慢继续问，Captae 重新打开后卡片自己接上
+        // 连着几次、过了几秒还连不上才说「NexusCaptae 关掉了」：桌面端一时忙得没回话（宿主那边已经多等了一会儿）不算；
+        // 说了以后放慢继续问，NexusCaptae 重新打开后卡片自己接上
         fails++;
         if (!failSince) failSince = Date.now();
         if (fails >= LOST_AFTER && Date.now() - failSince >= LOST_MS) {
@@ -512,13 +512,13 @@
       this.buildFull();
       this.full._busy = true;
       this.full._close = () => this.close();
-      // 先占位：交给 Captae 要一会儿（Captae 没开时宿主会先把它打开）
+      // 先占位：交给 NexusCaptae 要一会儿（NexusCaptae 没开时宿主会先把它打开）
       this.paint({ state: 'queue', phase: 'probe', pending: true });
       dockIn(this.full);
     }
     buildFull() {
       const el = card();
-      this.top = topBar(tr('正在交给 Captae…'), { onX: () => this.close(), xLabel: tr('关闭卡片（下载照常进行）') });
+      this.top = topBar(tr('正在交给 NexusCaptae…'), { onX: () => this.close(), xLabel: tr('关闭卡片（下载照常进行）') });
       this.row = mediaRow(this.info.name || '', '', this.info.img, this.info.kind);
       this.bar = h('div', { class: 'cx-bar', attrs: { role: 'progressbar', 'aria-label': tr('下载进度'), 'aria-valuemin': 0, 'aria-valuemax': 100 } }, h('i'));
       this.bar.style.setProperty('--tick', TICK + 'ms');
@@ -625,12 +625,12 @@
       this.recTick(false);
       this.paint({ state: 'lost' });
     }
-    /** 轮询拿到的任务；null = 任务在 Captae 里没了（取消了，或者播放列表选好了条目） */
+    /** 轮询拿到的任务；null = 任务在 NexusCaptae 里没了（取消了，或者播放列表选好了条目） */
     update(j) {
       if (this.closed) return;
       if (!j) {
         unwatch(this);
-        // Captae 关掉又打开了：没下完的任务恢复成了新的任务（编号变了），在 Captae 里接着进行
+        // NexusCaptae 关掉又打开了：没下完的任务恢复成了新的任务（编号变了），在 NexusCaptae 里接着进行
         postJob(this.info.post, null);
         if (this.isLost) return this.paint({ state: 'reopened' });
         return this.paint({ state: this.j && this.j.choose ? 'chosen' : 'gone' });
@@ -663,7 +663,7 @@
     paint(j) {
       const pct = j.size > 0 ? Math.min(0.99, (j.got || 0) / j.size) : 0;
       const meta = [this.info.label, this.info.size].filter(Boolean).join(' · ');
-      let title = tr('已交给 Captae'), line = '', busy = false, tone = '', bar = true, full = false, mark = null, extra = null, foot = 'run';
+      let title = tr('已交给 NexusCaptae'), line = '', busy = false, tone = '', bar = true, full = false, mark = null, extra = null, foot = 'run';
       // 录直播：正在录（「已录 12:34」，没有百分比和剩余时间）、正在保存录到的部分
       const rec = j.rec || null;
       const recording = this.isRec(j);
@@ -673,12 +673,12 @@
         case 'queue':
           if (saving) {
             title = rec.interrupted ? tr('正在整理上次录到的部分') : tr('正在保存录到的部分');
-            line = [rec.interrupted ? tr('Captae 上次退出时还在录') : tr('录完了，正在整理成能播放的文件'), j.got ? mbOf(j.got) : ''].filter(Boolean).join(' · ');
+            line = [rec.interrupted ? tr('NexusCaptae 上次退出时还在录') : tr('录完了，正在整理成能播放的文件'), j.got ? mbOf(j.got) : ''].filter(Boolean).join(' · ');
             busy = true;
             foot = 'saving';
             break;
           }
-          title = j.pending ? tr('正在交给 Captae…') : tr('已交给 Captae');
+          title = j.pending ? tr('正在交给 NexusCaptae…') : tr('已交给 NexusCaptae');
           line = j.pending ? meta || tr('马上就好') : tr('排队中…');
           busy = true;
           break;
@@ -692,7 +692,7 @@
             if (this.confirming) extra = note('warn', 'alert', tr('取消这次录制？'), h('small', { text: j.got ? tr('已经录的{size}会被删掉。想留下录到的部分，点「停止并保存」。', { size: mbOf(j.got) }) : tr('已经录到的会被删掉。想留下录到的部分，点「停止并保存」。') }));
           } else if (saving) {
             title = rec.interrupted ? tr('正在整理上次录到的部分') : tr('正在保存录到的部分');
-            line = [rec.interrupted ? tr('Captae 上次退出时还在录') : tr('录完了，正在整理成能播放的文件'), j.got ? mbOf(j.got) : ''].filter(Boolean).join(' · ');
+            line = [rec.interrupted ? tr('NexusCaptae 上次退出时还在录') : tr('录完了，正在整理成能播放的文件'), j.got ? mbOf(j.got) : ''].filter(Boolean).join(' · ');
             busy = true;
             foot = 'saving';
           } else if (j.phase === 'probe') { line = tr('正在读取视频信息…'); busy = true; }
@@ -709,7 +709,7 @@
             tone = 'warn';
             line = n ? tr('一共{n}个视频', { n }) : '';
             bar = false;
-            extra = note('warn', 'list', n > 1 ? tr('这是播放列表（或多视频帖子），有{n}个视频。', { n }) : tr('这是一个播放列表。'), h('small', { text: tr('在 Captae 里选要下的，再开始下载。') }));
+            extra = note('warn', 'list', n > 1 ? tr('这是播放列表（或多视频帖子），有{n}个视频。', { n }) : tr('这是一个播放列表。'), h('small', { text: tr('在 NexusCaptae 里选要下的，再开始下载。') }));
             foot = 'choose';
           } else {
             line = tr('已暂停');
@@ -721,8 +721,8 @@
           mark = doneMark(!this.doneShown);
           tone = 'ok';
           line = rec
-            ? [tr('已存进 Captae 素材库'), rec.secs ? tr('录了{time}', { time: recClock(rec.secs * 1000) }) : '', j.size ? mbOf(j.size) : ''].filter(Boolean).join(' · ')
-            : [tr('已存进 Captae 素材库'), j.fmt || '', j.size ? mbOf(j.size) : ''].filter(Boolean).join(' · ');
+            ? [tr('已存进 NexusCaptae 素材库'), rec.secs ? tr('录了{time}', { time: recClock(rec.secs * 1000) }) : '', j.size ? mbOf(j.size) : ''].filter(Boolean).join(' · ')
+            : [tr('已存进 NexusCaptae 素材库'), j.fmt || '', j.size ? mbOf(j.size) : ''].filter(Boolean).join(' · ');
           // 进度条走满留在原处（不收掉这一行）：卡片高度不变，贴着屏幕底边的卡片顶边就不会跳
           full = true;
           foot = 'done';
@@ -742,37 +742,37 @@
         case 'stopped':
           title = tr('已停止');
           mark = icon('stop', 18);
-          line = tr('已在 Captae 里取消这个下载');
+          line = tr('已在 NexusCaptae 里取消这个下载');
           bar = false;
           foot = 'none';
           break;
         case 'gone':
-          title = tr('已在 Captae 里取消');
+          title = tr('已在 NexusCaptae 里取消');
           mark = icon('info', 18);
           line = '';
           bar = false;
           foot = 'none';
           break;
         case 'chosen':
-          title = tr('已在 Captae 里选好');
+          title = tr('已在 NexusCaptae 里选好');
           mark = icon('done', 18);
           tone = 'ok';
-          line = tr('选中的视频会在 Captae 里接着下载');
+          line = tr('选中的视频会在 NexusCaptae 里接着下载');
           bar = false;
           foot = 'none';
           break;
         case 'lost':
-          title = tr('Captae 关掉了');
+          title = tr('NexusCaptae 关掉了');
           mark = icon('offline', 18);
           tone = 'warn';
-          line = tr('重新打开 Captae，下载会接着进行');
+          line = tr('重新打开 NexusCaptae，下载会接着进行');
           bar = false;
           foot = 'lost';
           break;
         case 'reopened':
-          title = tr('Captae 重新打开了');
+          title = tr('NexusCaptae 重新打开了');
           mark = icon('info', 18);
-          line = tr('这个任务在 Captae 的下载列表里');
+          line = tr('这个任务在 NexusCaptae 的下载列表里');
           bar = false;
           foot = 'reopened';
           break;
@@ -829,18 +829,18 @@
     paintFoot(kind, j) {
       if (this.footKey === kind) return;
       this.footKey = kind;
-      const see = (label = tr('在 Captae 里查看'), primary = true) => btn(label, () => this.see(), { primary });
+      const see = (label = tr('在 NexusCaptae 里查看'), primary = true) => btn(label, () => this.see(), { primary });
       const b = [];
       if (kind === 'run') b.push(btn(tr('收起'), () => this.collapse()), see());
       else if (kind === 'done') b.push(btn(tr('好的'), () => this.close()), see());
-      else if (kind === 'choose') b.push(btn(tr('好的'), () => this.close()), see(tr('在 Captae 里选')));
-      else if (kind === 'live') b.push(btn(tr('好的'), () => this.close()), see(tr('在 Captae 里查看'), false), btn(tr('从现在开始录'), () => this.recordLive(), { primary: true }));
-      // 要登录、要验证：在网页上登录（或验证）后从这里再下载一次，会带上新的登录状态；在 Captae 里重试是带不上的
-      else if (kind === 'relogin') b.push(see(tr('在 Captae 里查看'), false), btn(tr('再下载一次'), () => this.redownload(), { primary: true }));
+      else if (kind === 'choose') b.push(btn(tr('好的'), () => this.close()), see(tr('在 NexusCaptae 里选')));
+      else if (kind === 'live') b.push(btn(tr('好的'), () => this.close()), see(tr('在 NexusCaptae 里查看'), false), btn(tr('从现在开始录'), () => this.recordLive(), { primary: true }));
+      // 要登录、要验证：在网页上登录（或验证）后从这里再下载一次，会带上新的登录状态；在 NexusCaptae 里重试是带不上的
+      else if (kind === 'relogin') b.push(see(tr('在 NexusCaptae 里查看'), false), btn(tr('再下载一次'), () => this.redownload(), { primary: true }));
       else if (kind === 'failed') {
         if (j.fail && j.fail.code === 'unknown' && j.fail.raw) b.push(btn(tr('复制错误信息'), e => copyText(j.fail.raw, e.currentTarget), { ico: icon('copy', 14) }));
         b.push(btn(tr('好的'), () => this.close()), see());
-      } else if (kind === 'lost') b.push(btn(tr('好的'), () => this.close()), btn(tr('打开 Captae'), () => { open({}); this.close(); }, { primary: true }));
+      } else if (kind === 'lost') b.push(btn(tr('好的'), () => this.close()), btn(tr('打开 NexusCaptae'), () => { open({}); this.close(); }, { primary: true }));
       // 录直播：主按钮「停止并保存」（录到的整理好放进素材库）；「取消录制」会删掉录到的，先问一句
       else if (kind === 'rec') {
         const save = btn(tr('停止并保存'), () => this.saveRec(save), { primary: true, ico: icon('stop', 14) });
@@ -851,29 +851,29 @@
         const yes = btn(tr('取消录制'), () => this.cancelRec(yes), { danger: true });
         b.push(btn(tr('继续录'), () => this.askCancelRec(false)), save, yes);
       } else if (kind === 'saving') b.push(btn(tr('收起'), () => this.collapse()), see());
-      // Captae 关掉又打开了：任务编号变了，只打开下载页
-      else if (kind === 'reopened') b.push(btn(tr('好的'), () => this.close()), btn(tr('在 Captae 里查看'), () => { open({ page: 'downloads' }); this.close(); }, { primary: true }));
+      // NexusCaptae 关掉又打开了：任务编号变了，只打开下载页
+      else if (kind === 'reopened') b.push(btn(tr('好的'), () => this.close()), btn(tr('在 NexusCaptae 里查看'), () => { open({ page: 'downloads' }); this.close(); }, { primary: true }));
       else if (kind === 'none') b.push(btn(tr('好的'), () => this.close()));
       const had = this.foot.contains(root.activeElement);
       this.foot.replaceChildren(...b);
       // 焦点原来在底部按钮上：落到最后一个（主按钮）；问要不要取消录制时落到「继续录」，回车不会误删
       if (had) (kind === 'rec-ask' ? b[0] : b[b.length - 1])?.focus({ preventScroll: true });
     }
-    /** 在 Captae 里查看：下好了直接打开素材，没下好打开下载页（带上任务号，桌面端支持后直接选中这一条） */
+    /** 在 NexusCaptae 里查看：下好了直接打开素材，没下好打开下载页（带上任务号，桌面端支持后直接选中这一条） */
     see() {
       const j = this.j;
       if (j && j.state === 'done' && j.assetId != null) open({ asset: j.assetId });
       else open({ page: 'downloads', job: this.job });
       if (j && ['done', 'failed'].includes(j.state)) this.close();
     }
-    /** 再下载一次：先把 Captae 里这条失败的任务去掉（不留两条），再用新的登录状态重新下 */
+    /** 再下载一次：先把 NexusCaptae 里这条失败的任务去掉（不留两条），再用新的登录状态重新下 */
     redownload() {
       const a = this.again, old = this.job;
       this.close();
       if (old != null) send({ t: 'stop', job: old }).catch(() => {});
       if (a) startDownload(a.target, a.ch, this.info, true);
     }
-    /** 从现在开始录：录制是新加的一个任务；Captae 里那条「这是正在进行的直播」先去掉，不留两条（和桌面端、「再下载一次」一样） */
+    /** 从现在开始录：录制是新加的一个任务；NexusCaptae 里那条「这是正在进行的直播」先去掉，不留两条（和桌面端、「再下载一次」一样） */
     recordLive() {
       const a = this.again, old = this.job;
       this.close();
@@ -927,7 +927,7 @@
           c.replaceChildren(c._ring, c._txt, c._name);
         } else if (key === 'done') {
           c.replaceChildren(h('span', { class: 'ok' }, doneMark(true)), tr('下载好了'));
-          c.setAttribute('aria-label', tr('下载好了，在 Captae 里打开'));
+          c.setAttribute('aria-label', tr('下载好了，在 NexusCaptae 里打开'));
         } else {
           const k = j.state === 'failed' ? failOf(j.fail) : null;
           c.replaceChildren(h('span', { class: k ? 'bad' : '' }, icon(k ? k.ico : 'info', 16)), k ? k.t : this.top.t.textContent);
@@ -1004,8 +1004,8 @@
       if (!c.ok) {
         run.over = true;
         dockOut(el);
-        if (c.why === 'multi') return noteCard(tr('没认出是哪一个视频'), tr('这条帖子里有{n}个视频，Captae 分不出网页上的是哪一个，没有发给 AI。在 Captae 里选好要下的，下好以后从素材库发给 AI。', { n: c.n }), { tone: 'warn', ico: 'alert', ms: 6500 });
-        return noteCard(tr('没对上这条帖子'), tr('Captae 读到的视频和网页上的这个不是同一个，没有发给 AI。打开这条帖子再试。'), { tone: 'warn', ico: 'alert', ms: 5200 });
+        if (c.why === 'multi') return noteCard(tr('没认出是哪一个视频'), tr('这条帖子里有{n}个视频，NexusCaptae 分不出网页上的是哪一个，没有发给 AI。在 NexusCaptae 里选好要下的，下好以后从素材库发给 AI。', { n: c.n }), { tone: 'warn', ico: 'alert', ms: 6500 });
+        return noteCard(tr('没对上这条帖子'), tr('NexusCaptae 读到的视频和网页上的这个不是同一个，没有发给 AI。打开这条帖子再试。'), { tone: 'warn', ico: 'alert', ms: 5200 });
       }
       // 多视频的帖子：只发对上的那一条（有自己地址的条目用它的地址，没有的按帖子地址 + 第几个）
       if (c.url) { url = c.url; itemId = undefined; }
@@ -1063,7 +1063,7 @@
         await send({ t: 'recopy', id: task });
         again.replaceChildren(icon('tick', 14), tr('已复制'));
       } catch {
-        try { await navigator.clipboard.writeText(md); again.replaceChildren(icon('tick', 14), tr('已复制文字')); } catch { again.textContent = tr('复制不了，去 Captae 里复制'); return; }
+        try { await navigator.clipboard.writeText(md); again.replaceChildren(icon('tick', 14), tr('已复制文字')); } catch { again.textContent = tr('复制不了，去 NexusCaptae 里复制'); return; }
       }
       setTimeout(() => { if (again.isConnected) again.replaceChildren(icon('copy', 14), tr('再复制一次')); }, 1600);
     }, { ico: icon('copy', 14) });
@@ -1081,7 +1081,7 @@
         h('div', { class: 'inc' },
           h('span', null, icon('doc', 13), b.transcript_source ? tr('完整文字稿') : tr('视频信息')),
           frames ? h('span', null, icon('image', 13), tr('关键画面{n}张', { n: frames })) : null)),
-      h('div', { class: 'cx-foot' }, again, btn(tr('在 Captae 里查看'), () => { dockOut(el); open(b.asset_id != null ? { asset: b.asset_id } : { page: 'library' }); }, { primary: true })));
+      h('div', { class: 'cx-foot' }, again, btn(tr('在 NexusCaptae 里查看'), () => { dockOut(el); open(b.asset_id != null ? { asset: b.asset_id } : { page: 'library' }); }, { primary: true })));
     focusIfKey(x.x);
   }
 
@@ -1142,9 +1142,9 @@
     let o = null;
     try { o = site.owner(v, location) || null; } catch { o = null; }
     if (DEBUG) {
-      v.dataset.captaePost = o ? o.url : '';
-      v.dataset.captaeKey = o ? o.key || '' : '';
-      v.dataset.captaeN = o ? `${o.n}/${o.of}` : '';
+      v.dataset.nexuscaptaPost = o ? o.url : '';
+      v.dataset.nexuscaptaKey = o ? o.key || '' : '';
+      v.dataset.nexuscaptaN = o ? `${o.n}/${o.of}` : '';
     }
     return o;
   }
@@ -1217,12 +1217,12 @@
 
   /** 把网页上的这个视频发给 AI：先认出是哪条帖子、交出去之前比一次（对不上不发，见 verify）。
    *  多视频的帖子读回来是列表：认出是其中哪一个就只发它（playlist_item），认不出不发。原来比过以后还是交整条帖子，
-   *  Captae 里的下载任务停在「选条目」，发给 AI 一定失败，还留下一条任务。probe：菜单里已经读过的，不再读 */
+   *  NexusCaptae 里的下载任务停在「选条目」，发给 AI 一定失败，还留下一条任务。probe：菜单里已经读过的，不再读 */
   async function aiFor(v, probe) {
     const m = await mediaOf(v);
     if (m.kind === 'unknown') return noteCard(tr('没认出这个视频属于哪条帖子'), tr('打开这条帖子，在帖子页上再发给 AI。'), { tone: 'warn', ico: 'alert', ms: 4200 });
     // 认出了帖子就先读一次（读过的不再读）：网页上读不出编号时也要知道是不是多视频的帖子。不读就交出去的话，
-    // Captae 的素材库里已经有这条帖子的某一个视频时会直接拿它去发，可能是另一个
+    // NexusCaptae 的素材库里已经有这条帖子的某一个视频时会直接拿它去发，可能是另一个
     const have = probe || (m.item && m.item.probe) || null;
     const check = have ? Promise.resolve(aiPick(m, have))
       : m.own ? send(m.item ? { t: 'probe', itemId: m.item.id } : { t: 'probe', url: m.url }).then(p => aiPick(m, p), () => ({ ok: true }))
@@ -1230,7 +1230,7 @@
     shareAI({ ...(m.item ? { itemId: m.item.id } : { url: m.url }), name: m.name, img: m.img, dur: m.dur, check });
   }
   /** 读回来的信息 → 发不发、发哪一个：{ok, item?, url?, why?: 'mismatch' | 'multi', n?}。
-   *  没有站点模块、读不出编号的多视频帖子这里拦不住，Captae 那边读回列表时会取消、说明（share.rs） */
+   *  没有站点模块、读不出编号的多视频帖子这里拦不住，NexusCaptae 那边读回列表时会取消、说明（share.rs） */
   function aiPick(m, p) {
     const c = verify(m, p);
     if (c.state === 'mismatch') return { ok: false, why: 'mismatch' };
@@ -1244,7 +1244,7 @@
 
   /** 交出去之前比一次：下载引擎读这条帖子的地址拿回来的视频，是不是网页上的这一个（站点模块的 match 比编号或封面）。
    *  返回 {state: 'ok' | 'mismatch' | 'unknown', entry}；多视频的帖子 entry 是对上的那一条（只下它）。
-   *  读回来没有编号（老版本的 Captae、网站不给）、网页上读不出编号时是 unknown，照旧交出去 */
+   *  读回来没有编号（老版本的 NexusCaptae、网站不给）、网页上读不出编号时是 unknown，照旧交出去 */
   function verify(m, p) {
     const o = m && m.own;
     if (!o || !o.key || !p) return { state: 'unknown' };
@@ -1253,7 +1253,7 @@
       const r = es.map(e => o.match(e.id, e.thumb, e.dur));
       const hits = es.filter((_, i) => r[i] === true);
       if (hits.length) return { state: 'ok', entry: hits.length === 1 ? hits[0] : hits.find(e => e.n === o.n) || hits[0] };
-      // 条目都对不上、列表本身的编号对上了（Instagram 多张的帖子：列表的编号是帖子的短编号）：就是这条帖子，交给 Captae 选
+      // 条目都对不上、列表本身的编号对上了（Instagram 多张的帖子：列表的编号是帖子的短编号）：就是这条帖子，交给 NexusCaptae 选
       if (p.id != null && o.match(p.id, '') === true) return { state: 'ok' };
       return { state: r.every(x => x === null) ? 'unknown' : 'mismatch' };
     }
@@ -1273,7 +1273,7 @@
       const vs = (m.item && m.item.variants) || [];
       if (!vs.length) out.push({ ch: { q: 'best' }, label: tr('原画质'), fmt: 'MP4', size: mb(m.size), rec: true });
       const rec = vs.findIndex(v => !v.h || v.h <= REC_MAX);
-      vs.forEach((v, k) => out.push({ ch: { vi: k }, label: v.p, fmt: 'MP4', size: mb(v.bytes), rec: k === rec, sub: v.audio ? tr('声音单独一路，Captae 会合在一起') : '' }));
+      vs.forEach((v, k) => out.push({ ch: { vi: k }, label: v.p, fmt: 'MP4', size: mb(v.bytes), rec: k === rec, sub: v.audio ? tr('声音单独一路，NexusCaptae 会合在一起') : '' }));
       out.push({ ch: { q: 'audio' }, label: tr('只要声音'), fmt: 'MP3', size: mb(p && p.audio) });
       return out;
     }
@@ -1316,7 +1316,7 @@
       const im = own && site.images ? site.images(o.noteBox) : null;
       const meta = (site.imageMeta && site.imageMeta(o.noteBox)) || {};
       mm.m = { kind: 'images', own, url: own ? own.url : '', list: im ? im.list : [], active: im ? im.active : undefined, name: meta.title || (own ? own.key : document.title), author: meta.author || '' };
-      if (DEBUG) o.host.dataset.captaeImages = `${own ? own.key : ''}|${mm.m.list.length}|${mm.m.active}`;
+      if (DEBUG) o.host.dataset.nexuscaptaImages = `${own ? own.key : ''}|${mm.m.list.length}|${mm.m.active}`;
       renderImages(mm, true);
       return;
     }
@@ -1369,11 +1369,11 @@
     const what = m.own && m.own.quoted ? tr('引用的帖子 · @{user}', { user: m.own.user }) : tr('这个视频');
     const head = [mm.probe && mm.probe.choose ? '' : what, m.dur].filter(Boolean).join(' · ');
     const chk = m.kind === 'page' && mm.probe ? verify(m, mm.probe) : null;
-    if (DEBUG && mm.v) mm.v.dataset.captaeCheck = chk ? chk.state + (chk.entry ? ':' + chk.entry.n : '') : m.kind === 'unknown' ? (m.unsure ? 'unsure' : 'unknown-post') : '';
+    if (DEBUG && mm.v) mm.v.dataset.nexuscaptaCheck = chk ? chk.state + (chk.entry ? ':' + chk.entry.n : '') : m.kind === 'unknown' ? (m.unsure ? 'unsure' : 'unknown-post') : '';
     if (mm.o.got) {
       const d = mm.o.got;
       kids.push(h('button', { class: 'cx-item got', attrs: { type: 'button', role: 'menuitem' }, data: { k: 'got' } },
-        h('span', { class: 'l' }, icon('done', 16), h('span', null, tr('下载过了'), h('span', { class: 'sub', text: tr('在 {where} 里', { where: d.where || 'Captae' }) }))), h('span', { class: 'size', text: tr('打开') })));
+        h('span', { class: 'l' }, icon('done', 16), h('span', null, tr('下载过了'), h('span', { class: 'sub', text: tr('在 {where} 里', { where: d.where || 'NexusCaptae' }) }))), h('span', { class: 'size', text: tr('打开') })));
       kids.push(h('div', { class: 'cx-sep', attrs: { role: 'separator' } }));
     }
     let opts = [];
@@ -1384,22 +1384,22 @@
       kids.push(warn(m.unsure ? tr('视频还在切换，等它开始播放再点下载。') : tr('没认出这个视频属于哪条帖子。打开这条帖子，在帖子页上再下。')));
     } else if (chk && chk.state === 'mismatch') {
       kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: head })));
-      kids.push(warn(tr('没对上这条帖子：Captae 读到的视频和网页上的这个不是同一个。为了不下错，这里先不下载。')));
+      kids.push(warn(tr('没对上这条帖子：NexusCaptae 读到的视频和网页上的这个不是同一个。为了不下错，这里先不下载。')));
       opts = [{ open: m.url, label: tr('在新标签页打开这条帖子'), sub: tr('到帖子页上再下'), size: '' }];
     } else if (mm.probe && mm.probe.choose && chk && chk.entry && !mm.o.multi) {
-      // 多视频的帖子：鼠标停着的就是其中一个，只下它；要别的交给 Captae 选
+      // 多视频的帖子：鼠标停着的就是其中一个，只下它；要别的交给 NexusCaptae 选
       const e = chk.entry, n = (mm.probe.entries || []).length;
       kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: [tr('这条帖子里的第{k}个视频（共{n}个）', { k: e.n, n }), e.dur ? clock(e.dur) : ''].filter(Boolean).join(' · ') })));
       const ch = q => e.item ? { q, item: e.item } : { q, uri: e.url };
       opts = [
         { ch: ch('best'), label: tr('最清晰'), fmt: 'MP4', size: '', rec: true },
         { ch: ch('audio'), label: tr('只要声音'), fmt: 'MP3', size: '' },
-        { ch: { q: 'best' }, label: tr('在 Captae 里选要下的'), sub: tr('交给 Captae，列出全部视频，选好再下'), size: '', choose: true, sep: true },
+        { ch: { q: 'best' }, label: tr('在 NexusCaptae 里选要下的'), sub: tr('交给 NexusCaptae，列出全部视频，选好再下'), size: '', choose: true, sep: true },
       ];
     } else if (mm.probe && mm.probe.choose) {
       const n = (mm.probe.entries || []).length;
       kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: n > 1 ? tr('这里有{n}个视频', { n }) : tr('这是一个播放列表') })));
-      opts = [{ ch: { q: 'best' }, label: tr('在 Captae 里选要下的'), sub: tr('交给 Captae，列出全部视频，选好再下'), size: '', choose: true }];
+      opts = [{ ch: { q: 'best' }, label: tr('在 NexusCaptae 里选要下的'), sub: tr('交给 NexusCaptae，列出全部视频，选好再下'), size: '', choose: true }];
     } else {
       kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: head })));
       if (m.kind === 'page' && !mm.probe && !mm.probeErr) {
@@ -1408,12 +1408,12 @@
         const f = mm.probeErr.fail;
         const k = f ? failOf(f) : null;
         if (/HOST_MISSING|HOST_BROKEN|APP_NOT_RUNNING|HOST_GONE|TIMEOUT/.test(mm.probeErr.code || mm.probeErr.message)) {
-          kids.push(h('div', { class: 'cx-note', style: 'margin:2px 4px 6px' }, icon('info', 16), h('div', { class: 'grow', text: tr('读不到清晰度：Captae 没有连上。点下面会先打开 Captae。') })));
+          kids.push(h('div', { class: 'cx-note', style: 'margin:2px 4px 6px' }, icon('info', 16), h('div', { class: 'grow', text: tr('读不到清晰度：NexusCaptae 没有连上。点下面会先打开 NexusCaptae。') })));
         } else {
           const hint = f ? hintOf(f, mm.probeErr.login) : '';
           kids.push(h('div', { class: 'cx-note', data: { tone: k ? k.tone : 'warn' }, style: 'margin:2px 4px 6px' }, icon(k ? k.ico : 'alert', 16), h('div', { class: 'grow' }, (f && f.message) || mm.probeErr.message, hint ? h('small', { text: hint }) : null)));
         }
-        opts = f && ['drm', 'unavailable', 'no_media'].includes(f.code) ? [] : [{ ch: { q: 'best' }, label: tr('仍然交给 Captae'), sub: tr('按最清晰的下载'), size: '' }];
+        opts = f && ['drm', 'unavailable', 'no_media'].includes(f.code) ? [] : [{ ch: { q: 'best' }, label: tr('仍然交给 NexusCaptae'), sub: tr('按最清晰的下载'), size: '' }];
       } else {
         opts = menuOptions(m, mm.probe);
         opts.push(...subOptions(mm.probe, false));
@@ -1447,7 +1447,7 @@
     }
   }
 
-  /* 小红书图文笔记的菜单：「全部 N 张原图」「只下这一张」（只有一张时就是「原图」）。图片不交给 Captae 的下载引擎（引擎不下图片帖），
+  /* 小红书图文笔记的菜单：「全部 N 张原图」「只下这一张」（只有一张时就是「原图」）。图片不交给 NexusCaptae 的下载引擎（引擎不下图片帖），
    * 后台取原图（不带 cookie 和来源，和存成 Markdown 取图一样），几张打成一个不压缩的 zip，存到浏览器的下载文件夹 */
   function renderImages(mm, first) {
     const { el, m } = mm;
@@ -1572,7 +1572,7 @@
   }
 
   /* ---------------- 字幕（菜单里「字幕」那一节，docs/DESIGN.md 第 8 节） ----------------
-   * 读清晰度时 Captae 顺便带回字幕列表（人工字幕全列，自动字幕只列原始语言；YouTube 机翻的语言常被 429 拦，不列）。
+   * 读清晰度时 NexusCaptae 顺便带回字幕列表（人工字幕全列，自动字幕只列原始语言；YouTube 机翻的语言常被 429 拦，不列）。
    * 先放 3 条：界面语言、视频原语言、英文，同一种语言人工的在前；其余收进「更多字幕（N 种）」，点开在同一个菜单里换成完整列表。
    * 设置里填了「AI 模型」时多一条「翻译成（界面语言）」：先下原语言的字幕再翻。界面语言已经有人工字幕时不给。 */
   /* 字幕的名字按界面语言写（浏览器自带的语言名，yt-dlp 给的是英文「Chinese (China)」）；认不出的用 yt-dlp 给的名字。
@@ -1648,7 +1648,7 @@
   }
   /* 「在访达中显示」这一类按系统说（和桌面端 lib/os.ts 的 REVEAL 一样） */
   const revealLabel = () => OS === 'mac' ? tr('在访达中显示') : OS === 'win' ? tr('在文件资源管理器中显示') : tr('在文件管理器中显示');
-  /** 下一条字幕：交给 Captae 的后台任务（种类 subtitle），右下角卡片跟着任务进度，和「发给 AI」一样轮询 */
+  /** 下一条字幕：交给 NexusCaptae 的后台任务（种类 subtitle），右下角卡片跟着任务进度，和「发给 AI」一样轮询 */
   async function startSubs(m, t, translate) {
     endIntro();
     const el = card();
@@ -1684,7 +1684,7 @@
       try { st = await send({ t: 'task', id: task }); } catch { return; }
       if (over || !st) return;
       if (st.st === 'run') {
-        // 任务自己说现在在做什么（Captae 按界面语言写好的「正在下载字幕…」「正在翻译字幕…」）；老版本 Captae 不说，照原来按进度猜（下好原文字幕是 30）
+        // 任务自己说现在在做什么（NexusCaptae 按界面语言写好的「正在下载字幕…」「正在翻译字幕…」）；老版本 NexusCaptae 不说，照原来按进度猜（下好原文字幕是 30）
         if (st.note) status.textContent = st.note;
         else if (translate && st.pct >= 30) status.textContent = tr('正在翻译…');
         return;
@@ -1703,10 +1703,10 @@
       el.replaceChildren(
         topBar(tr('字幕下载好了'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) }).el,
         note('ok', 'done', r.assetId != null
-          ? tr('「{file}」放在视频旁边，文字也写进了 Captae 里的这条素材。', { file: r.file || '' })
-          : tr('「{file}」在 Captae 的保存位置里。', { file: r.file || '' })),
+          ? tr('「{file}」放在视频旁边，文字也写进了 NexusCaptae 里的这条素材。', { file: r.file || '' })
+          : tr('「{file}」在 NexusCaptae 的保存位置里。', { file: r.file || '' })),
         h('div', { class: 'cx-foot' }, r.text ? cp : null, see));
-      if (DEBUG) el.dataset.captaeSubs = JSON.stringify({ file: r.file, lang: r.lang, cues: r.cues, path: r.path });
+      if (DEBUG) el.dataset.nexuscaptaSubs = JSON.stringify({ file: r.file, lang: r.lang, cues: r.cues, path: r.path });
       focusIfKey(see);
       autoClose(el, 9000);
     }, TICK);
@@ -1787,7 +1787,7 @@
   }
 
   /* ---------------- 放进网站操作栏的下载按钮（站点模块的 slots，docs/DESIGN.md 第 8 节） ----------------
-   * 按钮在网站自己的 DOM 里（<captae-nb>，封闭的 Shadow DOM，网站的样式进不来），样子照旁边的按钮（站点模块的 CSS）；点开是同一个清晰度菜单。
+   * 按钮在网站自己的 DOM 里（<nexuscapta-nb>，封闭的 Shadow DOM，网站的样式进不来），样子照旁边的按钮（站点模块的 CSS）；点开是同一个清晰度菜单。
    * 有它的视频不再出浮动按钮组（一条帖子几个视频时除外：每个视频上的浮动按钮组只下那一个）。找不到操作栏时什么都不加，浮动按钮组照旧。
    * 网站重绘（YouTube、X 换内容时会重建操作栏）后每次扫描都重新放回去。 */
   const natives = new Map(); // 操作栏元素 → 按钮
@@ -1843,7 +1843,7 @@ svg { display: block; flex: none; }
     return icon(done ? 'dlDone' : 'dlLine', style === 'x' ? 19 : 24, style === 'x' ? 2 : 1.8);
   }
   function nbMake(s) {
-    const host = document.createElement('captae-nb');
+    const host = document.createElement('nexuscapta-nb');
     if (s.hostClass) host.className = s.hostClass;
     const sr = host.attachShadow({ mode: 'closed' });
     const st = document.createElement('style');
@@ -1945,11 +1945,11 @@ svg { display: block; flex: none; }
       nb.st = st;
     } else if (st === 'dl') setRing(nb.ico.firstChild, job.p, job.busy);
     if (nb.label) nb.label.textContent = st === 'dl' && !job.busy ? Math.round(job.p * 100) + '%' : st === 'got' ? tr('下载过了') : tr('下载');
-    const say = st === 'dl' ? tr('正在用 Captae 下载') : st === 'got' ? tr('下载过了 · 用 Captae 再下一次') : nb.image ? tr('用 Captae 下载图片') : tr('用 Captae 下载');
+    const say = st === 'dl' ? tr('正在用 NexusCaptae 下载') : st === 'got' ? tr('下载过了 · 用 NexusCaptae 再下一次') : nb.image ? tr('用 NexusCaptae 下载图片') : tr('用 NexusCaptae 下载');
     nb.dl.setAttribute('aria-label', say);
     // 只有图标的（X、小红书、Instagram 帖子下面那一排）鼠标停上去有个提示，和网站自己的按钮一样
     if (!nb.label || nb.iconOnly) nb.dl.title = say;
-    if (DEBUG) { nb.host.dataset.captaeState = st; nb.host.dataset.captaeSay = say; }
+    if (DEBUG) { nb.host.dataset.nexuscaptaState = st; nb.host.dataset.nexuscaptaSay = say; }
   }
   function scanNative() {
     if (!site || !site.slots) return;
@@ -1963,7 +1963,7 @@ svg { display: block; flex: none; }
       if (!nb) { nb = nbMake(s); natives.set(s.bar, nb); }
       nbPlace(nb, s);
       Object.assign(nb, { s, v: s.videos[0] || null, multi: !!s.multi, unsure: !!s.unsure, align: s.align, side: s.side, image: !!s.image, noteBox: s.box || null });
-      if (DEBUG) nb.host.dataset.captaeStyle = `${s.style}|${s.side || ''}|${s.align || ''}`;
+      if (DEBUG) nb.host.dataset.nexuscaptaStyle = `${s.style}|${s.side || ''}|${s.align || ''}`;
       if (!s.multi) for (const v of s.videos) cov.add(v);
       nbTheme(nb, s);
       const ow = nb.v ? ownerOf(nb.v) : null;
@@ -1972,7 +1972,7 @@ svg { display: block; flex: none; }
       if (nb.v) checkGot(nb);
     }
     covered = cov;
-    if (DEBUG) for (const v of document.querySelectorAll('video')) v.dataset.captaeCovered = cov.has(v) ? '1' : '';
+    if (DEBUG) for (const v of document.querySelectorAll('video')) v.dataset.nexuscaptaCovered = cov.has(v) ? '1' : '';
     for (const [bar, nb] of natives) {
       if (live.has(bar)) continue;
       if (menu && menu.o === nb) closeMenu(false, true);
@@ -2160,7 +2160,7 @@ svg { display: block; flex: none; }
   /* ---------------- X 帖子做成图片、文章存成 Markdown ----------------
    * 鼠标停在 X 的帖子上：帖子右上角（X 自己的按钮左边）出一个「做成图片」；停在公众号文章、X 长文章的正文上：正文右上角出「存成 Markdown」。
    * 同一时间只有一个，跟着鼠标换位置；出现、消失和视频上的按钮组一样（.cx-inj，配方 l1：停 100ms 才出现，150ms 进、100ms 出）。
-   * 右键菜单里也有（background.js 的 captae-ximg、captae-md），其他网页的文章也能从右键菜单存。
+   * 右键菜单里也有（background.js 的 nexuscapta-ximg、nexuscapta-md），其他网页的文章也能从右键菜单存。
    * 帖子数据、卡片和出图在 lib/xcard.js，读文章、转 Markdown 在 lib/article.js，打包在 lib/zip.js（用到时才加载）。 */
   const onX = /(^|\.)(x|twitter)\.com$/.test(location.hostname);
   // X 长文：单独的文章页，或者文章嵌在帖子里的帖子页（/status/，网页上有 .x-article-body）
@@ -2438,7 +2438,7 @@ svg { display: block; flex: none; }
   }
 
   /* ---------------- 存网页 ----------------
-   * 整个网页定格成一个 HTML（lib/snapshot.js）。Captae 开着就放进素材库（带一张当前画面做缩略图），没开就存到浏览器的下载文件夹。 */
+   * 整个网页定格成一个 HTML（lib/snapshot.js）。NexusCaptae 开着就放进素材库（带一张当前画面做缩略图），没开就存到浏览器的下载文件夹。 */
 
   /** 一段长文字切成几块，不在一个字（代理对）中间切开 */
   function chunks(s, n) {
@@ -2451,9 +2451,9 @@ svg { display: block; flex: none; }
     }
     return out.length ? out : [''];
   }
-  /** 文件交给 Captae：经插件宿主一块一块地写进暂存文件夹（宿主一条消息最多 8 MB），最后让桌面端放进素材库（后台等它挪完）。
+  /** 文件交给 NexusCaptae：经插件宿主一块一块地写进暂存文件夹（宿主一条消息最多 8 MB），最后让桌面端放进素材库（后台等它挪完）。
    *  parts：[{ path, text } | { path, dataUrl }]，返回 { id }（素材库里的编号）。没交成（调用方改存到下载文件夹）时暂存的也删掉 */
-  async function toCaptae(kind, meta, parts) {
+  async function toNexusCaptae(kind, meta, parts) {
     const session = crypto.randomUUID();
     try {
       await putParts(session, parts);
@@ -2475,7 +2475,7 @@ svg { display: block; flex: none; }
       }
     }
   }
-  /** 当前画面（Captae 自己的部件先藏起来） */
+  /** 当前画面（NexusCaptae 自己的部件先藏起来） */
   async function shotNow() {
     hostEl.style.visibility = 'hidden';
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -2521,7 +2521,7 @@ svg { display: block; flex: none; }
         status.textContent = tr('正在放进素材库…');
         const parts = [{ path: 'page.html', text: r.html }];
         if (thumb) parts.push({ path: 'thumb.jpg', dataUrl: thumb });
-        saved = await toCaptae('page', { title, url: location.href, desc: S2.excerpt(), image: pageImg(), name }, parts).catch(() => null);
+        saved = await toNexusCaptae('page', { title, url: location.href, desc: S2.excerpt(), image: pageImg(), name }, parts).catch(() => null);
       }
       if (ac.signal.aborted) return;
       if (!saved) saveFile(new Blob([r.html], { type: 'text/html;charset=utf-8' }), `${name}.html`);
@@ -2529,10 +2529,10 @@ svg { display: block; flex: none; }
       el.replaceChildren(...[
         topBar(saved ? tr('已存到素材库') : tr('已存成网页'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) }).el,
         note('ok', 'done', saved
-          ? tr('在 Captae 的素材库里，断网也能打开。')
+          ? tr('在 NexusCaptae 的素材库里，断网也能打开。')
           : tr('「{name}.html」在浏览器的下载文件夹里，断网也能打开。', { name })),
         r.missed ? note('warn', 'alert', tr('有 {n} 个图片或字体太大、取不到，打开时联网才显示。', { n: r.missed })) : null,
-        saved ? h('div', { class: 'cx-foot' }, btn(tr('在 Captae 里查看'), () => open({ asset: saved.id }), { primary: true })) : null,
+        saved ? h('div', { class: 'cx-foot' }, btn(tr('在 NexusCaptae 里查看'), () => open({ asset: saved.id }), { primary: true })) : null,
       ].filter(Boolean));
       autoClose(el, 8000);
     } catch (e) {
@@ -2544,8 +2544,8 @@ svg { display: block; flex: none; }
   }
 
   /* ---------------- 复刻整站 ----------------
-   * 录制在后台跑（lib/clone.js）：开一个录制窗口，自动打开、滚动网页，把每个请求原样录下来交给 Captae。
-   * 这里只管卡片：先问录多少，再显示进度（取消 / 停止并保存），最后「打开」（Captae 在这台电脑上回放，见 crates/captae-core/src/site.rs）和「在 Captae 里查看」。 */
+   * 录制在后台跑（lib/clone.js）：开一个录制窗口，自动打开、滚动网页，把每个请求原样录下来交给 NexusCaptae。
+   * 这里只管卡片：先问录多少，再显示进度（取消 / 停止并保存），最后「打开」（NexusCaptae 在这台电脑上回放，见 crates/nexuscapta-core/src/site.rs）和「在 NexusCaptae 里查看」。 */
   let cloneEl = null;
   const cloneTitle = () => (document.title || '').replace(/\s+/g, ' ').trim() || pageTitle();
   const sizeOf = b => mbOf(Math.max(b / 1e6, 0.1));
@@ -2570,7 +2570,7 @@ svg { display: block; flex: none; }
       topBar(tr('复刻整站'), { mark: icon('doc', 18), onX: () => dockOut(el) }).el,
       mediaRow(cloneTitle(), host(location.href), pageImg(), 'doc').el,
       seg,
-      note('info', 'info', tr('会开一个新窗口，自动打开、滚动网页，把每个请求原样录下来，录完自己关掉。以后打开时由 Captae 在这台电脑上回放，原网站的代码照样运行。'),
+      note('info', 'info', tr('会开一个新窗口，自动打开、滚动网页，把每个请求原样录下来，录完自己关掉。以后打开时由 NexusCaptae 在这台电脑上回放，原网站的代码照样运行。'),
         h('small', { text: tr('录的时候浏览器顶上会出现「正在调试」的提示，录完就消失。同站网页最多录 30 页。') })),
       h('div', { class: 'cx-foot' }, btn(tr('取消'), () => dockOut(el)), go));
     dockIn(el);
@@ -2605,7 +2605,7 @@ svg { display: block; flex: none; }
     let el = cloneEl && cloneEl.isConnected ? cloneEl : null;
     if (m.t === 'clone-progress') {
       if (el && el._status && !(el._stop && el._stop.disabled)) {
-        el._status.textContent = m.verify ? tr('网站要人机验证：在录制窗口里完成验证，Captae 接着录（最多等 2 分钟）。')
+        el._status.textContent = m.verify ? tr('网站要人机验证：在录制窗口里完成验证，NexusCaptae 接着录（最多等 2 分钟）。')
           : m.pages > 1
           ? tr('正在录第 {page}/{n} 页 · {files} 个文件 · {size}', { page: m.page, n: m.pages, files: m.files, size: sizeOf(m.bytes) })
           : tr('正在录这一页 · {files} 个文件 · {size}', { files: m.files, size: sizeOf(m.bytes) });
@@ -2621,8 +2621,8 @@ svg { display: block; flex: none; }
     const openB = btn(tr('打开'), async () => {
       openB.disabled = true;
       try { await send({ t: 'web-open', id: m.id }); } catch (e) { problem(e); } finally { openB.disabled = false; }
-    }, { primary: true, label: tr('打开复刻的网站（由 Captae 在这台电脑上回放）') });
-    const foot = h('div', { class: 'cx-foot' }, btn(tr('在 Captae 里查看'), () => open({ asset: m.id })), openB);
+    }, { primary: true, label: tr('打开复刻的网站（由 NexusCaptae 在这台电脑上回放）') });
+    const foot = h('div', { class: 'cx-foot' }, btn(tr('在 NexusCaptae 里查看'), () => open({ asset: m.id })), openB);
     el.replaceChildren(...[
       topBar(tr('已复刻到素材库'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) }).el,
       note('ok', 'done', tr('录了 {n} 页、{files} 个文件（{size}），断网也能打开。', { n: m.pages, files: m.files, size: sizeOf(m.bytes) })),
@@ -2636,13 +2636,13 @@ svg { display: block; flex: none; }
       foot.prepend(btn(tr('用 AI 复刻…'), () => { dockOut(el); send({ t: 'ai-open', id: m.id }).catch(e => problem(e)); }, { ico: icon('ai', 14), label: tr('用 AI 把它重写成可改的 HTML / CSS 工程（经这台电脑上的 magpie）') }));
     }, () => {});
   }
-  /** 录完了、放进素材库没成（录的几分钟里 Captae 退出了、更新重启了，连不上宿主……）：录到的留在暂存里（一天内），
-   *  「打开 Captae 并放进素材库」重交一次（Captae 没开就打开它），「不要了」删掉暂存 */
+  /** 录完了、放进素材库没成（录的几分钟里 NexusCaptae 退出了、更新重启了，连不上宿主……）：录到的留在暂存里（一天内），
+   *  「打开 NexusCaptae 并放进素材库」重交一次（NexusCaptae 没开就打开它），「不要了」删掉暂存 */
   function cloneKept(m, el) {
     if (!el) { el = cloneEl = card(); dockIn(el); }
     el._busy = false;
     const why = h('span', { text: keptWhy(m) });
-    const go = btn(tr('打开 Captae 并放进素材库'), async () => {
+    const go = btn(tr('打开 NexusCaptae 并放进素材库'), async () => {
       go.disabled = drop.disabled = true;
       go.replaceChildren(spinner(), tr('正在放进素材库…'));
       el._busy = true;
@@ -2660,15 +2660,15 @@ svg { display: block; flex: none; }
     el.replaceChildren(
       topBar(tr('还没放进素材库'), { mark: icon('alert', 18), tone: 'warn', onX: () => dockOut(el) }).el,
       mediaRow(cloneTitle(), host(location.href), pageImg(), 'doc').el,
-      note('warn', 'alert', why, h('small', { text: tr('录到的 {n} 页、{files} 个文件（{size}）先留在 Captae 的暂存文件夹里，一天内都能放进素材库。', { n: m.pages || 1, files: m.files || 0, size: sizeOf(m.bytes || 0) }) })),
+      note('warn', 'alert', why, h('small', { text: tr('录到的 {n} 页、{files} 个文件（{size}）先留在 NexusCaptae 的暂存文件夹里，一天内都能放进素材库。', { n: m.pages || 1, files: m.files || 0, size: sizeOf(m.bytes || 0) }) })),
       h('div', { class: 'cx-foot' }, drop, go));
     focusIfKey(go);
   }
   function keptWhy(m) {
     const c = m.code || m.e || '';
-    if (/APP_NOT_RUNNING|HOST_GONE/.test(c)) return tr('Captae 在录的时候关掉了。');
-    if (/HOST_MISSING|HOST_BROKEN/.test(c)) return tr('连不上 Captae。');
-    if (/TIMEOUT/.test(c)) return tr('Captae 很久没把它放进素材库。');
+    if (/APP_NOT_RUNNING|HOST_GONE/.test(c)) return tr('NexusCaptae 在录的时候关掉了。');
+    if (/HOST_MISSING|HOST_BROKEN/.test(c)) return tr('连不上 NexusCaptae。');
+    if (/TIMEOUT/.test(c)) return tr('NexusCaptae 很久没把它放进素材库。');
     return m.e || tr('出了点问题');
   }
   /** 录制窗口里：这一页的定格版（lib/snapshot.js，已经滚过一遍了，不再滚）和网页大纲（lib/outline.js，AI 复刻用），写进后台给的暂存文件夹 */
@@ -2698,7 +2698,7 @@ svg { display: block; flex: none; }
   function showIntro(o) {
     if (tip || S.intro) return;
     const el = h('div', { class: 'cx cx-tip cx-glass', attrs: { role: 'note' } },
-      h('b', { text: tr('Captae 加的按钮') }),
+      h('b', { text: tr('NexusCaptae 加的按钮') }),
       tr('点「下载」选清晰度，或者把视频发给 AI 帮你看。'),
       h('div', { class: 'cx-foot' }, btn(tr('知道了'), () => { endIntro(); focusIfKey(o.dl); }, { primary: true })));
     el.addEventListener('pointerdown', stopEv);
@@ -2717,8 +2717,8 @@ svg { display: block; flex: none; }
 
   /* ---------------- 复制了视频链接 ----------------
    * 复制的那一刻什么都不弹（原来右下角会弹卡片问要不要下载，用户觉得打扰：复制链接多半是要发给别人）。
-   * 只告诉 Captae 一声（后台判断是视频链接，经宿主记下什么链接、什么时候）：1 分钟内打开 Captae 时，它在下载页问一句。
-   * Captae 开着时它自己看得到剪贴板什么时候变了，这一声是给 Captae 没开的时候用的。
+   * 只告诉 NexusCaptae 一声（后台判断是视频链接，经宿主记下什么链接、什么时候）：1 分钟内打开 NexusCaptae 时，它在下载页问一句。
+   * NexusCaptae 开着时它自己看得到剪贴板什么时候变了，这一声是给 NexusCaptae 没开的时候用的。
    * 两个来源：copy 事件（选中文字复制、execCommand），和 page-hook.js 转来的 navigator.clipboard.writeText（网站自己的「复制链接」按钮）。 */
   let lastCopy = { text: '', at: 0 };
   function copied(text) {
@@ -2736,7 +2736,7 @@ svg { display: block; flex: none; }
     copied(text);
   });
   addEventListener('message', e => {
-    if (e.source !== window || !e.data || e.data.__captae !== 'copy') return;
+    if (e.source !== window || !e.data || e.data.__nexuscapta !== 'copy') return;
     copied(String(e.data.text || ''));
   });
 

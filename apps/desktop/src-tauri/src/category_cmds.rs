@@ -1,8 +1,8 @@
 //! 素材库的分类和「用 AI 整理」（core categorize.rs、library.rs 的分类部分）。
 
 use crate::{e, App, R};
-use captae_core::categorize::{self, Edit};
-use captae_core::tr;
+use nexuscapta_core::categorize::{self, Edit};
+use nexuscapta_core::tr;
 use serde_json::{json, Value};
 use tauri::State;
 
@@ -96,7 +96,7 @@ pub async fn categorize_rest(st: State<'_, App>) -> R<Value> {
     let c2 = core.clone();
     let r = core
         .run_task("categorize", tr!("给未分类的素材归类"), None, |rep| async move {
-            let (filed, none) = categorize::file_items(&c2, &captae_core::library::Pick::Uncategorized, Some(&rep)).await?;
+            let (filed, none) = categorize::file_items(&c2, &nexuscapta_core::library::Pick::Uncategorized, Some(&rep)).await?;
             Ok(json!({"filed": filed, "none": none}))
         })
         .await
@@ -117,8 +117,8 @@ pub fn ai_tags_clear(app: State<App>) -> R<u64> {
 #[tauri::command]
 pub async fn llm_test(st: State<'_, App>) -> R<Value> {
     let core = st.core.clone();
-    let llm = captae_core::llm::Llm::from_settings(&core.settings()).ok_or_else(|| tr!("先填上地址和模型名"))?;
-    let r = captae_core::llm::test(&core.http(), &llm).await.map_err(e)?;
+    let llm = nexuscapta_core::llm::Llm::from_settings(&core.settings()).ok_or_else(|| tr!("先填上地址和模型名"))?;
+    let r = nexuscapta_core::llm::test(&core.http(), &llm).await.map_err(e)?;
     core.patch_settings(&json!({"llmVision": if r.vision { "yes" } else { "no" }})).map_err(e)?;
     Ok(json!(r))
 }

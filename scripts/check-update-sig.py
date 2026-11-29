@@ -3,9 +3,9 @@
 
 用法：python3 -I scripts/check-update-sig.py <更新包> <版本号> [tauri.conf.json]
 
-和 Captae 里的更新插件（tauri-plugin-updater，minisign-verify）做同样的检查：
+和 NexusCaptae 里的更新插件（tauri-plugin-updater，minisign-verify）做同样的检查：
 - `<更新包>.sig` 是 tauri.conf.json 里 plugins.updater.pubkey 那把公钥对应的私钥签的（钥匙编号一致，Ed25519 签名对得上）；
-- 签名里「受信任的注释」也签过（全局签名对得上），里面的 version 和要发的版本号一样（Captae 开着 requireSignedVersion）、file 是这个文件名。
+- 签名里「受信任的注释」也签过（全局签名对得上），里面的 version 和要发的版本号一样（NexusCaptae 开着 requireSignedVersion）、file 是这个文件名。
 
 Ed25519 的验签照 RFC 8032 第 6 节的参考实现写（纯 Python，验一次几十毫秒）；minisign 的 ED 签名先对文件做 BLAKE2b-512（hashlib 自带）。
 """

@@ -1,12 +1,12 @@
 # 第三方组件声明
 
-Captae 自己的代码用 AGPL-3.0-or-later 许可，见 `LICENSE`。安装包里还带着下面这些第三方的东西，各自保留原来的许可证。
-许可证全文、版权行和源码地址都在 `licenses/`。安装包里：macOS 在 `Captae.app/Contents/Resources/`，Windows 在安装目录（默认 `%LOCALAPPDATA%\Captae`），
-Linux 在 `/usr/lib/Captae/`（AppImage 里在 `usr/lib/Captae/`），`licenses/` 和这份声明都在那里。
+NexusCaptae 自己的代码用 AGPL-3.0-or-later 许可，见 `LICENSE`。安装包里还带着下面这些第三方的东西，各自保留原来的许可证。
+许可证全文、版权行和源码地址都在 `licenses/`。安装包里：macOS 在 `NexusCaptae.app/Contents/Resources/`，Windows 在安装目录（默认 `%LOCALAPPDATA%\NexusCaptae`），
+Linux 在 `/usr/lib/NexusCaptae/`（AppImage 里在 `usr/lib/NexusCaptae/`），`licenses/` 和这份声明都在那里。
 
 ## 1. 随安装包附带的独立程序
 
-Captae 以子进程方式调用它们（传命令行参数、读输出），不链接它们的代码。三个平台的版本相同，构建来源见「构建」一列和详情目录里的 `SOURCE.md`。
+NexusCaptae 以子进程方式调用它们（传命令行参数、读输出），不链接它们的代码。三个平台的版本相同，构建来源见「构建」一列和详情目录里的 `SOURCE.md`。
 
 | 程序 | 版本 | 许可证 | 构建 | 源码 | 详情 |
 |---|---|---|---|---|---|
@@ -17,7 +17,7 @@ Captae 以子进程方式调用它们（传命令行参数、读输出），不�
 
 GPL 程序的源码获取方式和书面承诺见 `licenses/README.md`。
 
-## 2. 打包进 Captae 程序和浏览器插件的
+## 2. 打包进 NexusCaptae 程序和浏览器插件的
 
 | 组件 | 许可证 | 版权 | 用在哪 | 详情 |
 |---|---|---|---|---|
@@ -31,7 +31,7 @@ GPL 程序的源码获取方式和书面承诺见 `licenses/README.md`。
 | Geist、Geist Mono 字体 | SIL Open Font License 1.1 | 2024 The Geist Project Authors | 桌面端、插件 | `licenses/geist/OFL.txt` |
 | 开放电影剧照：*Big Buck Bunny*、*Sintel*、*Tears of Steel*、*Elephants Dream* | CC BY 3.0（*Elephants Dream* 是 CC BY 2.5） | Blender Foundation（*Elephants Dream* 另有 Netherlands Media Art Institute） | 上手引导插图、安装包窗口的背景图（原样，按卡片裁切显示） | `licenses/blender-stills/README.md` |
 | 站点图标（YouTube、哔哩哔哩、抖音 / TikTok、X、Instagram） | CC0 1.0（Simple Icons）；标识归各自的所有者 | — | 指代来源网站 | `apps/desktop/src/assets/img/CREDITS.md` |
-| Tauri 2.11 和其余 Rust 依赖（三个平台合在一张表里，注明只在哪个平台编进去：Windows 的 windows-sys、webview2-com，Linux 的 gtk、webkit2gtk 绑定等） | 大多是 MIT / Apache-2.0；另有 BSD-3-Clause、ISC、Zlib、MPL-2.0（cssparser、selectors、dtoa-short、option-ext，未改动）、Unicode-3.0、CDLA-Permissive-2.0 等 | 见清单 | 桌面端和命令行 `captae` | `licenses/rust-crates.md` |
+| Tauri 2.11 和其余 Rust 依赖（三个平台合在一张表里，注明只在哪个平台编进去：Windows 的 windows-sys、webview2-com，Linux 的 gtk、webkit2gtk 绑定等） | 大多是 MIT / Apache-2.0；另有 BSD-3-Clause、ISC、Zlib、MPL-2.0（cssparser、selectors、dtoa-short、option-ext，未改动）、Unicode-3.0、CDLA-Permissive-2.0 等 | 见清单 | 桌面端和命令行 `nexuscapta` | `licenses/rust-crates.md` |
 
 `licenses/npm-packages.md`、`licenses/rust-crates.md` 由 `scripts/gen-licenses.py` 离线生成。
 
@@ -56,11 +56,11 @@ TypeScript、Vite、@vitejs/plugin-react、@types/react、@types/react-dom、vit
 
 ## 5. 手机端
 
-手机 App 里的 Rust 核心（`crates/captae-mobile`）编进去的 crate 见 `licenses/rust-crates-mobile.md`（`scripts/gen-licenses.py` 生成）。
+手机 App 里的 Rust 核心（`crates/nexuscapta-mobile`）编进去的 crate 见 `licenses/rust-crates-mobile.md`（`scripts/gen-licenses.py` 生成）。
 
 ### Android 完整版的下载引擎（`apps/android/engine`）
 
-只在 Android 完整版（F-Droid、GitHub Releases）的 APK 里，iOS 和桌面端不带。都是独立的程序或库，Captae 以子进程方式调用 yt-dlp、ffmpeg、ffprobe、qjs，
+只在 Android 完整版（F-Droid、GitHub Releases）的 APK 里，iOS 和桌面端不带。都是独立的程序或库，NexusCaptae 以子进程方式调用 yt-dlp、ffmpeg、ffprobe、qjs，
 不链接它们；文件改名成 `lib*.so` 放在原生库目录，只是因为 Android 10 起只有那里的文件能执行。编译和打包脚本在 `scripts/mobile/android-engine/`。
 
 | 组件 | 版本 | 许可证 | 来源 | 详情 |

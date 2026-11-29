@@ -1,4 +1,4 @@
-// 功能这一段：页面里从上往下排着一串 Captae 的真实窗口（App 的演示版，嵌在 iframe 里），每个窗口旁边是这个功能的标题和说明，左右交替。
+// 功能这一段：页面里从上往下排着一串 NexusCaptae 的真实窗口（App 的演示版，嵌在 iframe 里），每个窗口旁边是这个功能的标题和说明，左右交替。
 // 往下滚，一个鼠标跟着往下走（带阻尼的弹簧，慢半拍），在窗口之间左右荡；走到哪个窗口，就在里面真的点一遍这个功能，窗口下面一行小字说它在做什么。
 // 点完（或者访客点了一下窗口）就交给访客：盖一层「自己操作试试」，点了才能操作，鼠标移开盖回去（滚轮不会被里面吞掉）。
 // - 维护者 2026-11-25 的示意图：窗口竖着排，字左右交替，一条 S 形的线带着往下。示意图只是意思，窗口数按功能来，鼠标不用贴着线走。
@@ -192,8 +192,8 @@ function Wide() {
   // 演示版和官网在同一个网址下、本地存储共用：先记成「上手引导看过了」，不然每个窗口一打开都弹引导、挡住界面（键名见 src/lib/prefs.ts）
   useState(() => {
     try {
-      localStorage.setItem("captae3:migrated", "1");
-      localStorage.setItem("captae3:onboarded", "true");
+      localStorage.setItem("nexuscapta3:migrated", "1");
+      localStorage.setItem("nexuscapta3:onboarded", "true");
     } catch {}
     return 0;
   });
@@ -382,7 +382,7 @@ function Wide() {
       await wait(400);
       for (const st of SCENES[i]!.steps) {
         if ("pause" in st) await wait(st.pause);
-        else if ("clipboard" in st) frame.contentWindow?.postMessage({ captaeDemo: "clipboard", url: st.clipboard }, location.origin);
+        else if ("clipboard" in st) frame.contentWindow?.postMessage({ nexuscaptaDemo: "clipboard", url: st.clipboard }, location.origin);
         else if ("type" in st) await type((await until(st.q)) as HTMLInputElement, st.type);
         else await tap(await until(st.q, st.i ?? 0, st.ms), st.after);
       }

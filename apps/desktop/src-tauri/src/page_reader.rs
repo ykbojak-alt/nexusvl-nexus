@@ -1,17 +1,17 @@
-//! 看不见的网页（核心库 `captae_core::webpage` 的桌面端实现）。
+//! 看不见的网页（核心库 `nexuscapta_core::webpage` 的桌面端实现）。
 //!
-//! 有的网站下载引擎读不了、网页自己却拿得到（抖音，见 `captae_core::douyin`）：在这里静音打开网页，接住网页自己请求到的视频信息。
+//! 有的网站下载引擎读不了、网页自己却拿得到（抖音，见 `nexuscapta_core::douyin`）：在这里静音打开网页，接住网页自己请求到的视频信息。
 //! - 单独一个看不见的窗口 `page-reader`（从不显示、不进任务栏、不抢焦点），里面一块 webview `page-reader-view`。
-//!   和登录窗口的网站那块同一份存储（登录过、验证过的状态都在）、同样的 User-Agent、同样的拦截规则（挡住 asset: 这些 Captae 自己的协议，
+//!   和登录窗口的网站那块同一份存储（登录过、验证过的状态都在）、同样的 User-Agent、同样的拦截规则（挡住 asset: 这些 NexusCaptae 自己的协议，
 //!   见 `login::attach_blocker`）。什么命令都不能调（`login::allowed` 默认拒绝）。最初也打开 `.invalid` 地址再跳（原因见 login.rs 开头）。
-//! - 页面一开始挂上 `webpage::init_script()`：静音；接住要的请求的回应，跳到 `captae-page.invalid` 把回应交出来，这里在导航检查里拦下。
+//! - 页面一开始挂上 `webpage::init_script()`：静音；接住要的请求的回应，跳到 `nexuscapta-page.invalid` 把回应交出来，这里在导航检查里拦下。
 //! - 出不了声：脚本静音之外，再用 `login::mute_media`（macOS 把媒体播放整个停住，Windows / Linux 整块静音），每次开始载入都再来一次。
 //! - 后台不限流（`background_throttling` Disabled，macOS 14 起生效）：窗口从不显示，网页默认被当成在后台。
-//! - 一次只读一个网页，读完马上换成空白页。窗口建好以后留着，退出 Captae 时才关（macOS 上 wry 销毁 webview 会泄漏一块，见 login.rs 的 destroy_window）。
+//! - 一次只读一个网页，读完马上换成空白页。窗口建好以后留着，退出 NexusCaptae 时才关（macOS 上 wry 销毁 webview 会泄漏一块，见 login.rs 的 destroy_window）。
 
 use crate::login;
 use anyhow::{anyhow, Result};
-use captae_core::webpage::{self, Capture, Seen, Verdict};
+use nexuscapta_core::webpage::{self, Capture, Seen, Verdict};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -150,7 +150,7 @@ async fn webview(app: &AppHandle, inner: &Arc<Inner>) -> Result<tauri::Webview> 
     if let Some(w) = app.get_webview(VIEW) {
         return Ok(w);
     }
-    let win = tauri::window::WindowBuilder::new(app, WINDOW).title("Captae").visible(false).focused(false).skip_taskbar(true).inner_size(SIZE.0, SIZE.1).build()?;
+    let win = tauri::window::WindowBuilder::new(app, WINDOW).title("NexusCaptae").visible(false).focused(false).skip_taskbar(true).inner_size(SIZE.0, SIZE.1).build()?;
     let i2 = inner.clone();
     let i3 = inner.clone();
     #[allow(unused_mut)]
@@ -193,7 +193,7 @@ async fn webview(app: &AppHandle, inner: &Arc<Inner>) -> Result<tauri::Webview> 
     // User-Agent、存储和登录窗口的网站那块一样（Windows 不改 User-Agent，用 WebView2 自己的）
     #[cfg(not(windows))]
     {
-        b = b.user_agent(&captae_core::login::login_user_agent());
+        b = b.user_agent(&nexuscapta_core::login::login_user_agent());
     }
     #[cfg(target_os = "macos")]
     {
@@ -204,7 +204,7 @@ async fn webview(app: &AppHandle, inner: &Arc<Inner>) -> Result<tauri::Webview> 
         b = b.data_directory(login::store_dir(app)?);
     }
     let wv = win.add_child(b, LogicalPosition::new(0.0, 0.0), LogicalSize::new(SIZE.0, SIZE.1))?;
-    // 挡住 Captae 自己的协议；挡不上就不用这块（attach_blocker 会等在主线程上排队的回调，不能在异步线程里干等）
+    // 挡住 NexusCaptae 自己的协议；挡不上就不用这块（attach_blocker 会等在主线程上排队的回调，不能在异步线程里干等）
     #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
     {
         let w2 = wv.clone();
@@ -220,7 +220,7 @@ async fn webview(app: &AppHandle, inner: &Arc<Inner>) -> Result<tauri::Webview> 
     Ok(wv)
 }
 
-/// 退出 Captae 时关掉（不然应用退不出去）
+/// 退出 NexusCaptae 时关掉（不然应用退不出去）
 pub fn close(app: &AppHandle) {
     if let Some(w) = app.get_window(WINDOW) {
         let _ = w.destroy();

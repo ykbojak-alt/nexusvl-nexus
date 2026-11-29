@@ -1,17 +1,17 @@
-/* 复刻整站：用 Chrome 的调试接口（CDP，chrome.debugger）把打开网页时浏览器真拿到的每一份响应原样录下来，交给 Captae（docs/DESIGN.md 第 8 节「复刻整站」）。
+/* 复刻整站：用 Chrome 的调试接口（CDP，chrome.debugger）把打开网页时浏览器真拿到的每一份响应原样录下来，交给 NexusCaptae（docs/DESIGN.md 第 8 节「复刻整站」）。
  * 在后台（background.js）里运行，网页部件（content.js 的 cloneSite）只管卡片。
  *
  * - 开一个录制窗口，在里面打开网页（开头那些请求要从头录），自动从头滚到尾再滚回来（懒加载的、滚到才取的文件），等网络安静下来；
  *   选了「也录链接到的同站网页」时，按第一页上链接出现的顺序一页一页打开（最多 30 页）。录完关掉窗口，回到原来的标签页。
  *   录制窗口是看得见、在最前面的：藏在后台的标签页不画画面，懒加载、滚动触发的内容出不来。
  * - 录到的：每个请求的方法、网址、请求体（只存 hash，回放时按它挑）、状态码、Content-Type、跳转去哪、响应原文（`Network.getResponseBody`，浏览器真拿到的那一份，
- *   POST、GraphQL 的返回也有）。不录：data:、blob:、插件自己的请求，WebSocket，超过 50 MB 的响应（视频之类，Captae 本来就能单独下）。总量到 1 GB 自动停下保存。
+ *   POST、GraphQL 的返回也有）。不录：data:、blob:、插件自己的请求，WebSocket，超过 50 MB 的响应（视频之类，NexusCaptae 本来就能单独下）。总量到 1 GB 自动停下保存。
  *   录的时候绕过网站自己的 Service Worker；缓存照常用（关掉缓存时每个请求都带 no-cache，Cloudflare 会给人机验证页），从缓存拿的响应体也读得到。
- * - 边录边交：每个响应拿到就经插件宿主分块写进 Captae 的暂存文件夹（`files/<主机>/<路径>`），内存里只留清单；每页录完再存一份定格版（content.js 跑 lib/snapshot.js）
- *   和整页截图；最后写清单 `captae-site.json`，让 Captae 放进素材库（web.rs），回放见 crates/captae-core/src/site.rs。
- * - 录制时浏览器顶上会出现 Chrome 的横条「“Captae”已开始调试此浏览器」，录完就消失。用户点了横条上的「取消」、关掉录制窗口：当成「停止并保存」。
- * - 暂存只在用户点「取消」、或者什么都没录到时删。录完以后放进素材库没成（录的几分钟里 Captae 退出了、更新重启了……）暂存留着，
- *   卡片给「打开 Captae 并放进素材库」（retry 重发 web-import）、「不要了」（discard）；没人管的一天以后由宿主删。 */
+ * - 边录边交：每个响应拿到就经插件宿主分块写进 NexusCaptae 的暂存文件夹（`files/<主机>/<路径>`），内存里只留清单；每页录完再存一份定格版（content.js 跑 lib/snapshot.js）
+ *   和整页截图；最后写清单 `nexuscapta-site.json`，让 NexusCaptae 放进素材库（web.rs），回放见 crates/nexuscapta-core/src/site.rs。
+ * - 录制时浏览器顶上会出现 Chrome 的横条「“NexusCaptae”已开始调试此浏览器」，录完就消失。用户点了横条上的「取消」、关掉录制窗口：当成「停止并保存」。
+ * - 暂存只在用户点「取消」、或者什么都没录到时删。录完以后放进素材库没成（录的几分钟里 NexusCaptae 退出了、更新重启了……）暂存留着，
+ *   卡片给「打开 NexusCaptae 并放进素材库」（retry 重发 web-import）、「不要了」（discard）；没人管的一天以后由宿主删。 */
 import { tr } from './i18n.js';
 
 const MAX_PAGES = 30;
@@ -49,7 +49,7 @@ function b64bytes(s) {
   for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i);
   return b;
 }
-/* Windows 的保留设备名：带扩展名也算（nul.js、aux.css、con/），看第一个点前面那段，和 crates/captae-core/src/util.rs 的 reserved_name 一样 */
+/* Windows 的保留设备名：带扩展名也算（nul.js、aux.css、con/），看第一个点前面那段，和 crates/nexuscapta-core/src/util.rs 的 reserved_name 一样 */
 const RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])$/i;
 /** 路径里的一段 → 三个系统都能用的名字（文件可能拷到 Windows 上）。回放、AI 复刻都按清单里记的这个名字找文件 */
 function SAFE(s) {
@@ -57,7 +57,7 @@ function SAFE(s) {
   return RESERVED.test(t.split('.')[0].trimEnd()) ? '_' + t : t;
 }
 function decodeSeg(s) { try { return decodeURIComponent(s); } catch { return s; } }
-/** 交给宿主、写进文件的字符串先去掉孤立的代理项（截在 emoji 中间的、网页标题本身就带的）：JSON 里会写成 \ud83d 这种转义，Captae 读不了 */
+/** 交给宿主、写进文件的字符串先去掉孤立的代理项（截在 emoji 中间的、网页标题本身就带的）：JSON 里会写成 \ud83d 这种转义，NexusCaptae 读不了 */
 const well = s => String(s ?? '').toWellFormed();
 /** 按码点截到 n 个字，不切开代理对 */
 function cut(s, n) {
@@ -275,7 +275,7 @@ export function createCloner({ native, webImport }) {
       await chrome.debugger.attach({ tabId: r.recTab }, '1.3');
     } catch {
       // 最常见的是这个浏览器正开着开发者工具连在这个窗口上，或者别的插件在调试
-      throw new Error(tr('Chrome 不让 Captae 录制：关掉开发者工具和别的调试插件再试一次。'));
+      throw new Error(tr('Chrome 不让 NexusCaptae 录制：关掉开发者工具和别的调试插件再试一次。'));
     }
     r.attached = true;
     await cdp('Network.enable', { maxTotalBufferSize: 400e6, maxResourceBufferSize: 60e6, maxPostDataSize: 1e6 });
@@ -411,7 +411,7 @@ export function createCloner({ native, webImport }) {
   }
 
   /* ---------- 收尾和重试 ----------
-   * 清单写进暂存、让 Captae 放进素材库（webImport：桌面端先回话、后台挪文件，这里每秒问一次，挪得再久也不算失败）。
+   * 清单写进暂存、让 NexusCaptae 放进素材库（webImport：桌面端先回话、后台挪文件，这里每秒问一次，挪得再久也不算失败）。
    * 失败了暂存不删：没交完的记在内存里（清单还没写进去时要重写），清单写进去了另记一份在 storage.local（后台被 Chrome 停掉再起来也能重试）。 */
   const jobs = new Map();
   const KEPT = 'cloneKept';
@@ -429,7 +429,7 @@ export function createCloner({ native, webImport }) {
   async function finish(job, launch = false) {
     try {
       if (!job.uploaded) {
-        await upload(job.session, 'captae-site.json', job.manifest, false);
+        await upload(job.session, 'nexuscapta-site.json', job.manifest, false);
         job.uploaded = true;
         await keep(job).catch(() => {});
       }
@@ -462,7 +462,7 @@ export function createCloner({ native, webImport }) {
         },
       ).finally(() => { if (run === r) run = null; });
     },
-    /** 卡片上的「打开 Captae 并放进素材库」：再交一次（Captae 没开就打开它）。返回和 clone-done 一样的 { id, pages, files, bytes, full } */
+    /** 卡片上的「打开 NexusCaptae 并放进素材库」：再交一次（NexusCaptae 没开就打开它）。返回和 clone-done 一样的 { id, pages, files, bytes, full } */
     async retry(session) {
       let job = jobs.get(session);
       if (!job) {

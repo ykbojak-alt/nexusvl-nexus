@@ -39,20 +39,20 @@ export function send<T>(m: Msg): Promise<T> {
   const msg = { tabId, ...m };
   if (mock) return mock.send(msg) as Promise<T>;
   return chrome.runtime.sendMessage<Reply>(msg).then((r) => {
-    // 这两句会显示在面板里（出错的那一行、整个面板出错时）；r.e 是 Captae 按当时的语言写好的
+    // 这两句会显示在面板里（出错的那一行、整个面板出错时）；r.e 是 NexusCaptae 按当时的语言写好的
     if (!r) throw new Error(t("没有回应"));
     if (!r.ok) throw Object.assign(new Error(r.e || t("没办成")), { code: r.code, fail: r.fail, reason: r.reason }) as PopupError;
     return r.v as T;
   });
 }
 
-/** 发给网页里的 Captae（content.js），比如让它在网页角落显示「发给 AI」的进度 */
+/** 发给网页里的 NexusCaptae（content.js），比如让它在网页角落显示「发给 AI」的进度 */
 export function tellPage(m: unknown): Promise<unknown> {
   if (mock) {
     mock.tell(m);
     return Promise.resolve();
   }
-  // 调用的地方接住以后改交给 Captae，不显示，不翻译
+  // 调用的地方接住以后改交给 NexusCaptae，不显示，不翻译
   if (tabId == null) return Promise.reject(new Error("没有标签页"));
   return chrome.tabs.sendMessage(tabId, m);
 }

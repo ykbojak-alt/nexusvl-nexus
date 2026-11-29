@@ -202,7 +202,7 @@ export function cancelOp(a: Asset, k: OpKind, op: Op) {
 /* ---------------- 打开、显示、复制 ---------------- */
 
 export function openFile(a: Asset) {
-  // 复刻的整站：Captae 起回放服务，用默认浏览器打开（site.rs）
+  // 复刻的整站：NexusCaptae 起回放服务，用默认浏览器打开（site.rs）
   if (a.type === "site") {
     invoke("site_open", { id: a.id }).catch((e) => notify(t("复刻的网站没能打开"), errText(e)));
     return;

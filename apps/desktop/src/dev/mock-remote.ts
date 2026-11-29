@@ -1,4 +1,4 @@
-// 演示后端：设置 › 手机的命令（返回结构照 crates/captae-remote 的 server::Status / PairingView，命令见 src-tauri/src/remote_cmds.rs）。
+// 演示后端：设置 › 手机的命令（返回结构照 crates/nexuscapta-remote 的 server::Status / PairingView，命令见 src-tauri/src/remote_cmds.rs）。
 //
 // 演示数据：「让手机连接这台电脑」开着；配对过两台手机：iPhone（现在连着）、Pixel 9（昨天连过）。下载页里 23 号任务是从 iPhone 加的。
 // 网址参数（和 mock.ts 的一起用）：
@@ -37,7 +37,7 @@ function newPairing(): RemotePairing {
   const code = STILL ? "482913" : String(Math.floor(Math.random() * 1e6)).padStart(6, "0");
   const c = STILL ? "u7LxQ2cW9pVb3nRt0kYs4A" : Math.random().toString(36).slice(2, 24);
   return {
-    uri: `captae://pair?h=192.168.1.23&p=47863&fp=8f3kT1q0VbX2cYw9Lr7uNs4Ea6Hj5Gm1PdZoKiRtQe8&c=${c}&n=${encodeURIComponent(st.name)}`,
+    uri: `nexuscapta://pair?h=192.168.1.23&p=47863&fp=8f3kT1q0VbX2cYw9Lr7uNs4Ea6Hj5Gm1PdZoKiRtQe8&c=${c}&n=${encodeURIComponent(st.name)}`,
     code,
     // 带 &still 时停在 4:32
     expiresAt: STILL ? T0 + 272_000 : Date.now() + 5 * MIN,

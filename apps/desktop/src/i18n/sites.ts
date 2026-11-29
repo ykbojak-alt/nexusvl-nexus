@@ -1,6 +1,6 @@
 // 后端存进数据、直接拿来显示的中文名字：素材的来源（src）、失败原因里的网站（fail.site）、登录过的网站、AI 助手的默认名字。
 // 显示时用 tAny(name)（没有译文的原样显示，比如 YouTube）。这里用 N_ 标出来，词表里才有它们；
-// 后端加了新的中文站点名（crates/captae-core/src/errors.rs 的 site_name、login.rs 的 SITES），这里也要加。
+// 后端加了新的中文站点名（crates/nexuscapta-core/src/errors.rs 的 site_name、login.rs 的 SITES），这里也要加。
 import { N_ } from ".";
 
 export const STORED_NAMES = [

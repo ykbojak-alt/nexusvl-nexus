@@ -2,7 +2,7 @@
 //!
 //! - 登录存储：网站那块用单独的数据目录（`WebviewBuilder::data_directory`）。Tauri 按数据目录分 `WebContext`，
 //!   wry 给每个有数据目录的 `WebContext` 建自己的 `WebsiteDataManager`（缓存、数据都放这个目录，cookie 存成这个目录下的 `cookies` 文本文件），
-//!   和 Captae 界面的存储完全分开（`wry::webkitgtk::web_context::WebContextImpl::new`）。
+//!   和 NexusCaptae 界面的存储完全分开（`wry::webkitgtk::web_context::WebContextImpl::new`）。
 //! - 读、删 cookie：直接调这块 webview 的 `WebKitCookieManager`。不用 Tauri / wry 的 cookie 接口：它们经过 cookie 包，
 //!   `.youtube.com` 前面的点会被去掉，删不掉带点的 cookie；wry 的接口还在主线程里转 GTK 的事件循环等结果。这里都是异步的：
 //!   在主线程发起，结果从完成回调里交出去。读全部 cookie 的 `webkit_cookie_manager_get_all_cookies`（WebKitGTK 2.42 起）
@@ -12,7 +12,7 @@
 //!
 //! 这里的函数都只能在 GTK 主线程调（Tauri 的 `with_webview` 回调就在主线程）。
 
-use captae_core::login::Cookie;
+use nexuscapta_core::login::Cookie;
 use std::cell::{Cell, RefCell};
 use std::ffi::CString;
 use std::path::Path;
@@ -135,7 +135,7 @@ pub fn add(wv: &WebView, ck: &Cookie, done: impl FnOnce(Result<(), String>) + 's
 // ------------------------------------------------------------------ 拦截规则
 
 /// 编好的规则的名字（规则改了就换一个，免得用到存储里旧的那份）
-const FILTER_ID: &str = "captae-login-site-v2";
+const FILTER_ID: &str = "nexuscapta-login-site-v2";
 
 thread_local! {
     /// 编好的规则（持有一个引用，程序退出前一直用）

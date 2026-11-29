@@ -66,8 +66,8 @@ export function Window() {
     return () => removeEventListener("keydown", f);
   }, []);
 
-  // 剪贴板提示：复制了视频链接、1 分钟内把 Captae 拿到前面时后端发 clipboard 事件（复制那一刻什么都不弹，见 src-tauri/src/clip_ask.rs）。
-  // 刚打开 Captae 的那一下，后端等页面开始听事件了才问：这里（子组件的监听都挂好以后）告诉它一声
+  // 剪贴板提示：复制了视频链接、1 分钟内把 NexusCaptae 拿到前面时后端发 clipboard 事件（复制那一刻什么都不弹，见 src-tauri/src/clip_ask.rs）。
+  // 刚打开 NexusCaptae 的那一下，后端等页面开始听事件了才问：这里（子组件的监听都挂好以后）告诉它一声
   useEffect(() => {
     invoke("clip_check").catch(() => undefined);
   }, []);
@@ -122,8 +122,8 @@ export function Window() {
         {offline ? (
           <main className="cp-main solo">
             <div className="cp-offline">
-              <b>{t("Captae 的后台没有响应")}</b>
-              <span>{t("退出 Captae 再打开一次试试。还是不行的话，把下面这行字发给我们。")}</span>
+              <b>{t("NexusCaptae 的后台没有响应")}</b>
+              <span>{t("退出 NexusCaptae 再打开一次试试。还是不行的话，把下面这行字发给我们。")}</span>
               <code>{offline}</code>
             </div>
           </main>

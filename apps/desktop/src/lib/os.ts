@@ -27,5 +27,5 @@ export const REVEAL: Key = platform === "mac" ? N_("在访达中显示") : platf
 /** 废纸篓 / 回收站，放进句子用占位符：「移到{trash}」 */
 export const TRASH: Key = platform === "mac" ? N_("废纸篓") : platform === "win" ? N_("回收站") : N_("回收站§GNOME、KDE 里的叫法（英文是 Trash）");
 
-/** 默认的保存位置「影片 › Captae」：Windows、Linux 的用户文件夹叫「视频」 */
-export const MOVIES_CAPTAE: Key = isMac ? N_("影片 › Captae") : N_("视频 › Captae");
+/** 默认的保存位置「影片 › NexusCaptae」：Windows、Linux 的用户文件夹叫「视频」 */
+export const MOVIES_CAPTAE: Key = isMac ? N_("影片 › NexusCaptae") : N_("视频 › NexusCaptae");

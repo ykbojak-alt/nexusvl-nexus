@@ -17,13 +17,13 @@ export type ExtSeen = { connected: boolean; lastSeen: number | null; version: st
 /** 一个浏览器的宿主清单（core native_host.rs BrowserStatus） */
 export type BrowserStatus = { id: string; name: string; installed: boolean; registered: boolean; manifest: string; also?: string[] };
 
-/** 宿主注册情况（native_host.rs Status）；找不到 captae 命令行程序时只有 {ok:false, missing:true} */
+/** 宿主注册情况（native_host.rs Status）；找不到 nexuscapta 命令行程序时只有 {ok:false, missing:true} */
 export type HostStatus = { ok: boolean; missing?: boolean; exe?: string; wrapper?: string; wrapperOk?: boolean; browsers?: BrowserStatus[] };
 
 /** extension_status：插件的招呼 + 宿主 */
 export type ExtStatus = ExtSeen & { host?: HostStatus };
 
-/** extension_test：像浏览器一样启动宿主发一条 hello（reply 是宿主的回复：Captae 开着没有、版本） */
+/** extension_test：像浏览器一样启动宿主发一条 hello（reply 是宿主的回复：NexusCaptae 开着没有、版本） */
 export type ExtTest = { host: HostStatus; reply: { app: boolean; version?: string; clipboard?: boolean } | null; error: string | null; extension?: ExtSeen };
 
 /* ---------------- 各家浏览器 ---------------- */
@@ -79,7 +79,7 @@ export function extLine(st: ExtStatus | null): { text: string; live: boolean } {
 export function extCard(st: ExtStatus | null): { title: string; desc: string } {
   if (!st) return { title: t("正在看看插件在不在…"), desc: "" };
   if (st.connected) {
-    // Captae 更新过、插件还是旧的（插件会自己从文件夹重新加载；从别的文件夹装的换不过来，要用户自己点）
+    // NexusCaptae 更新过、插件还是旧的（插件会自己从文件夹重新加载；从别的文件夹装的换不过来，要用户自己点）
     const app = getState().appUpdate?.current;
     const old = !!(app && st.version && newerVersion(app, st.version));
     return {
@@ -87,7 +87,7 @@ export function extCard(st: ExtStatus | null): { title: string; desc: string } {
       desc: [
         seenBrowser(st.browser),
         st.version ? t("版本 {version}", { version: st.version }) : "",
-        old ? t("比 Captae 旧，到扩展程序页面点「重新加载」") : t("{when}打过招呼", { when: whenLabel(st.lastSeen) }),
+        old ? t("比 NexusCaptae 旧，到扩展程序页面点「重新加载」") : t("{when}打过招呼", { when: whenLabel(st.lastSeen) }),
       ]
         .filter(Boolean)
         .join(" · "),
@@ -98,7 +98,7 @@ export function extCard(st: ExtStatus | null): { title: string; desc: string } {
 }
 
 /** 测试结果：三步，哪一步没通过就说哪一步。fix：第一步没通过、又能修的时候放「修复」按钮。
- *  后端只有宿主都登记好了才会真的叫一次 Captae（ext_cmds.rs extension_test），所以第一步没过时第二步算「还没试」，不算失败 */
+ *  后端只有宿主都登记好了才会真的叫一次 NexusCaptae（ext_cmds.rs extension_test），所以第一步没过时第二步算「还没试」，不算失败 */
 export function testSteps(test: ExtTest, st: ExtStatus | null): { steps: Step[]; fix: boolean } {
   const host = test.host ?? { ok: false };
   const ext = test.extension ?? st;
@@ -106,16 +106,16 @@ export function testSteps(test: ExtTest, st: ExtStatus | null): { steps: Step[];
   const reg = (host.browsers ?? []).filter((b) => b.registered).map((b) => b.name);
   const miss = inst.filter((b) => !b.registered).map((b) => b.name);
   let first: Step;
-  if (host.ok) first = { label: t("已经告诉浏览器怎么找到 Captae"), sub: joinList(reg) || t("浏览器§测试结果：登记好的浏览器说不出名字时"), s: "done", fresh: true };
-  else if (host.missing) first = { label: t("浏览器还不知道怎么找到 Captae"), sub: t("没找到 Captae 自带的 captae 程序，重新安装 Captae 试试"), s: "err" };
-  else if (host.wrapperOk === false) first = { label: t("登记的不是现在这个 Captae"), sub: t("点「修复」重新登记一次"), s: "err" };
+  if (host.ok) first = { label: t("已经告诉浏览器怎么找到 NexusCaptae"), sub: joinList(reg) || t("浏览器§测试结果：登记好的浏览器说不出名字时"), s: "done", fresh: true };
+  else if (host.missing) first = { label: t("浏览器还不知道怎么找到 NexusCaptae"), sub: t("没找到 NexusCaptae 自带的 nexuscapta 程序，重新安装 NexusCaptae 试试"), s: "err" };
+  else if (host.wrapperOk === false) first = { label: t("登记的不是现在这个 NexusCaptae"), sub: t("点「修复」重新登记一次"), s: "err" };
   else if (reg.length && miss.length) first = { label: t("有的浏览器还没登记"), sub: t("还没登记：{missing}；{done} 已经登记了", { missing: joinList(miss), done: joinList(reg) }), s: "err" };
-  else first = { label: t("浏览器还不知道怎么找到 Captae"), sub: t("点「修复」登记一次"), s: "err" };
+  else first = { label: t("浏览器还不知道怎么找到 NexusCaptae"), sub: t("点「修复」登记一次"), s: "err" };
   const second: Step = !host.ok
-    ? { label: t("叫一次 Captae"), sub: t("登记好以后再测一次"), s: "todo" }
+    ? { label: t("叫一次 NexusCaptae"), sub: t("登记好以后再测一次"), s: "todo" }
     : test.reply?.app
-      ? { label: t("插件能叫到 Captae"), sub: test.reply.version ? t("Captae 版本 {version}", { version: test.reply.version }) : undefined, s: "done", fresh: true }
-      : { label: t("插件叫不到 Captae"), sub: test.error || t("宿主没有回应"), s: "err" };
+      ? { label: t("插件能叫到 NexusCaptae"), sub: test.reply.version ? t("NexusCaptae 版本 {version}", { version: test.reply.version }) : undefined, s: "done", fresh: true }
+      : { label: t("插件叫不到 NexusCaptae"), sub: test.error || t("宿主没有回应"), s: "err" };
   const third: Step = ext?.connected
     ? { label: t("插件在线"), sub: t("{when}打过招呼", { when: whenLabel(ext.lastSeen) }), s: "done", fresh: true }
     : { label: t("还没收到插件的招呼"), sub: t("按下面的步骤装好插件，浏览器开着时一分钟内就会连上"), s: "todo" };
@@ -125,7 +125,7 @@ export function testSteps(test: ExtTest, st: ExtStatus | null): { steps: Step[];
 /** 测试完弹的那句 */
 export function testToast(test: ExtTest): [string, string] {
   const on = !!test.extension?.connected;
-  if (test.host?.ok && test.reply?.app) return on ? [t("一切正常"), t("插件和 Captae 已经连上了")] : [t("Captae 这边准备好了"), t("装好插件、打开浏览器，一分钟内就会连上")];
+  if (test.host?.ok && test.reply?.app) return on ? [t("一切正常"), t("插件和 NexusCaptae 已经连上了")] : [t("NexusCaptae 这边准备好了"), t("装好插件、打开浏览器，一分钟内就会连上")];
   if (on && !test.host?.missing) return [t("有浏览器还没登记"), t("点「修复」登记一下，别的浏览器里的插件也能用")];
   return [t("还没连上"), t("看看上面哪一步没通过")];
 }

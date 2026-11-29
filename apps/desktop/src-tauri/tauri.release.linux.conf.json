@@ -7,7 +7,7 @@
       "icons/icon-512.png"
     ],
     "resources": {
-      "binaries/linux/bin/captae": "captae",
+      "binaries/linux/bin/nexuscapta": "nexuscapta",
       "binaries/linux/bin/ffmpeg": "ffmpeg",
       "binaries/linux/bin/ffprobe": "ffprobe",
       "binaries/linux/bin/aria2c": "aria2c",
@@ -18,21 +18,21 @@
       "../../../LICENSE": "LICENSE",
       "../../../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
     },
-    "longDescription": "Paste a link, or click Download next to a video in your browser: Captae picks the quality, downloads it and files it into a local library you can search by title, tag and subtitle text. Everything stays on your own computer.",
+    "longDescription": "Paste a link, or click Download next to a video in your browser: NexusCaptae picks the quality, downloads it and files it into a local library you can search by title, tag and subtitle text. Everything stays on your own computer.",
     "linux": {
       "deb": {
         "depends": ["xdg-utils", "ca-certificates", "gstreamer1.0-plugins-good", "gstreamer1.0-libav"],
         "section": "video",
         "priority": "optional",
-        "desktopTemplate": "linux/captae.desktop",
+        "desktopTemplate": "linux/nexuscapta.desktop",
         "files": {
-          "/usr/share/metainfo/app.captae.desktop.metainfo.xml": "linux/app.captae.desktop.metainfo.xml"
+          "/usr/share/metainfo/app.nexuscapta.desktop.metainfo.xml": "linux/app.nexuscapta.desktop.metainfo.xml"
         }
       },
       "appimage": {
         "bundleMediaFramework": true,
         "files": {
-          "/usr/share/metainfo/app.captae.desktop.metainfo.xml": "linux/app.captae.desktop.metainfo.xml"
+          "/usr/share/metainfo/app.nexuscapta.desktop.metainfo.xml": "linux/app.nexuscapta.desktop.metainfo.xml"
         }
       }
     }

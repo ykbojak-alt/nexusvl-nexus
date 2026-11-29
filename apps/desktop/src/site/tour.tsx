@@ -5,7 +5,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { AiBrain01Icon, AiTranscribeAudioIcon, Alert02Icon, ArrowDown01Icon, CheckmarkCircle02Icon, ClipboardCheckIcon, LockIcon, Search01Icon, StopCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { CaptaeLogo, Icon, ProgressBar, SiteIcon } from "@/parts";
+import { NexusCaptaeLogo, Icon, ProgressBar, SiteIcon } from "@/parts";
 import { copy } from "./copy";
 import { t } from "@/i18n";
 import { shotOf } from "./shots";
@@ -292,7 +292,7 @@ function ExtensionArt({ on, instant }: ArtProps) {
         <img src={sintel1} alt="" />
         <div className="site-xbar">
           <span className="site-xbtn">
-            <CaptaeLogo size={20} />
+            <NexusCaptaeLogo size={20} />
             {t("下载")}
             <Icon icon={ArrowDown01Icon} size={13} />
           </span>

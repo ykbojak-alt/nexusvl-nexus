@@ -4,7 +4,7 @@
 import { N_, t, type Key } from "@/i18n";
 import { bytes, clock } from "@/lib/format";
 
-/** 和 Captae 的连接：ok 连着 / off 装了没开 / nohost 没装（找不到宿主）/ broken 装了但连接程序起不来 */
+/** 和 NexusCaptae 的连接：ok 连着 / off 装了没开 / nohost 没装（找不到宿主）/ broken 装了但连接程序起不来 */
 export type Conn = "ok" | "off" | "nohost" | "broken";
 
 export type Variant = { p: string; h: number; uri: string; bytes: number; audio: boolean };
@@ -44,7 +44,7 @@ export type Item = {
 /** 清晰度选择：q 整页的档位或 best / audio；vi 是 M3U8 的第几路 */
 export type Choice = { q?: string; vi?: number; uri?: string; label?: string };
 export type Dl = { job: number; ch: Choice };
-/** 桌面端分类过的失败（crates/captae-core/src/errors.rs）；site 是说法里用的网站名字（「芒果TV」），认不出的网站没有 */
+/** 桌面端分类过的失败（crates/nexuscapta-core/src/errors.rs）；site 是说法里用的网站名字（「芒果TV」），认不出的网站没有 */
 export type Fail = { code: string; message: string; raw?: string; action?: string; site?: string };
 /** 录直播（宿主 jobs 回复里的 rec）：since 开始录的时刻（毫秒）；stopping 点了「停止并保存」正在收尾；until 停下的时刻；secs 录了多少秒 */
 export type Rec = { since: number; until?: number | null; stopping?: boolean; secs?: number | null; max?: number | null; full?: boolean; interrupted?: boolean };
@@ -70,7 +70,7 @@ export type Page = { title: string; url: string; favIconUrl: string };
 export type State = {
   conn: Conn;
   reason?: string;
-  /** Captae 已经是这个版本、插件还是旧的（从文件夹重新加载也没换过来，background.js 的 followApp） */
+  /** NexusCaptae 已经是这个版本、插件还是旧的（从文件夹重新加载也没换过来，background.js 的 followApp） */
   stale?: string;
   /** 面板开关「带上这个网站的登录状态」：site 是这个网页的主域名（不是网页时是空的） */
   login?: { site: string; on: boolean };
@@ -158,7 +158,7 @@ export function rowView(it: Item, dl: Record<string, Dl>, jobs: Record<number, J
   const d = dl[it.id];
   if (d) {
     const j = jobs[d.job];
-    if (!j) return { k: "run", p: 0, busy: true, text: t("正在交给 Captae…") };
+    if (!j) return { k: "run", p: 0, busy: true, text: t("正在交给 NexusCaptae…") };
     if (j.state === "done") return { k: "done", job: j };
     if (j.state === "failed") return { k: "failed", job: j };
     if (j.choose) return { k: "choose", job: j };

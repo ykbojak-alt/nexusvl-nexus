@@ -1,15 +1,15 @@
 //! 浏览器插件相关：启动时注册 Native Messaging 宿主，「浏览器插件」页的连接状态和测试。
 
 use crate::App;
-use captae_core::native_host::{self, Install};
-use captae_core::tr;
+use nexuscapta_core::native_host::{self, Install};
+use nexuscapta_core::tr;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use tauri::State;
 
-/// 宿主程序：桌面端旁边的 `captae`（发布版是 sidecar，开发时是 target/<profile>/captae）。
-/// Linux 的 AppImage：AppImage 运行时挂在 /tmp/.mount_xxx/ 下，Captae 一退出就没了，浏览器清单不能指过去；
-/// 这时把 captae 拷一份到数据目录的 `host/` 再登记。宿主平时只转发给桌面端、桌面端没开时按 app_path 拉起 AppImage；
+/// 宿主程序：桌面端旁边的 `nexuscapta`（发布版是 sidecar，开发时是 target/<profile>/nexuscapta）。
+/// Linux 的 AppImage：AppImage 运行时挂在 /tmp/.mount_xxx/ 下，NexusCaptae 一退出就没了，浏览器清单不能指过去；
+/// 这时把 nexuscapta 拷一份到数据目录的 `host/` 再登记。宿主平时只转发给桌面端、桌面端没开时按 app_path 拉起 AppImage；
 /// 桌面端没开时宿主自己读视频信息用的是自动更新下载的 yt-dlp（数据目录里的），附带的那份它够不着
 fn cli(data: &Path) -> Option<PathBuf> {
     let exe = native_host::cli_next_to(&std::env::current_exe().ok()?)?;
@@ -27,11 +27,11 @@ fn cli(data: &Path) -> Option<PathBuf> {
 #[cfg(target_os = "linux")]
 fn copy_host(exe: &Path, dir: &Path) -> std::io::Result<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
-    let dst = dir.join("captae");
+    let dst = dir.join("nexuscapta");
     let new = std::fs::read(exe)?;
     if std::fs::read(&dst).ok().as_deref() != Some(new.as_slice()) {
         std::fs::create_dir_all(dir)?;
-        let tmp = dir.join(".captae.tmp");
+        let tmp = dir.join(".nexuscapta.tmp");
         std::fs::write(&tmp, &new)?;
         std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))?;
         std::fs::rename(&tmp, &dst)?;
@@ -39,8 +39,8 @@ fn copy_host(exe: &Path, dir: &Path) -> std::io::Result<PathBuf> {
     Ok(dst)
 }
 
-/// Linux 的 AppImage：给用户「加载已解压」的插件文件夹不能在 /tmp/.mount_xxx/ 里（Captae 一退出就没了，浏览器下次启动时找不到插件）。
-/// 和宿主一样拷一份到数据目录的 `extension/`，AppImage 换了新版（内容变了）才重拷，插件发现 Captae 更新了会从这里重新加载自己。
+/// Linux 的 AppImage：给用户「加载已解压」的插件文件夹不能在 /tmp/.mount_xxx/ 里（NexusCaptae 一退出就没了，浏览器下次启动时找不到插件）。
+/// 和宿主一样拷一份到数据目录的 `extension/`，AppImage 换了新版（内容变了）才重拷，插件发现 NexusCaptae 更新了会从这里重新加载自己。
 /// 不是 AppImage 时原样返回安装包里的那份
 pub fn stable_extension_dir(bundled: PathBuf, data: &Path) -> PathBuf {
     #[cfg(target_os = "linux")]
@@ -115,10 +115,10 @@ fn install_opts(data: &Path) -> Option<Install> {
     Some(o)
 }
 
-/// 启动时调用：清单缺了或指向别的程序就重写。找不到 captae 时什么也不做（只编了桌面端）。
+/// 启动时调用：清单缺了或指向别的程序就重写。找不到 nexuscapta 时什么也不做（只编了桌面端）。
 pub fn register_native_host(data: &Path) {
     let Some(o) = install_opts(data) else {
-        tracing::warn!("没有找到 captae 命令行程序，浏览器插件暂时连不上桌面端");
+        tracing::warn!("没有找到 nexuscapta 命令行程序，浏览器插件暂时连不上桌面端");
         return;
     };
     match native_host::ensure(&o) {
@@ -146,7 +146,7 @@ pub fn extension_status(app: State<App>) -> Value {
 /// 重新注册宿主（「浏览器插件」页的「修复」）。
 #[tauri::command]
 pub fn extension_register(app: State<App>) -> Result<Value, String> {
-    let o = install_opts(&app.core.paths.data).ok_or_else(|| tr!("没有找到 captae 命令行程序"))?;
+    let o = install_opts(&app.core.paths.data).ok_or_else(|| tr!("没有找到 nexuscapta 命令行程序"))?;
     native_host::install(&o).map_err(|e| e.to_string())?;
     Ok(host_status(&app.core.paths.data))
 }

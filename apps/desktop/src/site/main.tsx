@@ -1,9 +1,9 @@
-// Captae 官网落地页。视觉照 docs/design/README.md（轻玻璃），动效照 docs/MOTION.md 和课程里讲营销页的几节：
+// NexusCaptae 官网落地页。视觉照 docs/design/README.md（轻玻璃），动效照 docs/MOTION.md 和课程里讲营销页的几节：
 // - 底下一层是「素材」：开放电影剧照排成的素材墙、真实界面截图；上面浮着和桌面端同一套的轻玻璃界面片段（输入框、任务卡、插件按钮、进度卡片）。
 //   玻璃只给浮在内容上的东西，正文、卡片不透明；没有渐变大头图、没有衬线字、标题不配装饰图标。
-// - 首屏是标题和下载按钮（desk.tsx）；下面一串 Captae 真实窗口（stack.tsx），往下滚鼠标跟着走、在每个窗口里真点一遍；首屏文字一次性错峰进场（课 04/01 Orchestration）；整页用 Lenis 平滑滚动（smooth.ts）；素材墙的慢速平移在离开视口、切到后台、系统「减少动态效果」时停下。
+// - 首屏是标题和下载按钮（desk.tsx）；下面一串 NexusCaptae 真实窗口（stack.tsx），往下滚鼠标跟着走、在每个窗口里真点一遍；首屏文字一次性错峰进场（课 04/01 Orchestration）；整页用 Lenis 平滑滚动（smooth.ts）；素材墙的慢速平移在离开视口、切到后台、系统「减少动态效果」时停下。
 // - 页尾（#get）是下载的地方：按系统列出 GitHub 最新一版的安装包，点了直接下（download.tsx）；导航和首屏的「免费下载」都滑到这里。
-// 组件：affectUI 免费组件（Button、DropdownMenu、SegmentedControl）、parts（CaptaeLogo、ProgressBar、Swap、Icon、SiteIcon）、Hugeicons Free。
+// 组件：affectUI 免费组件（Button、DropdownMenu、SegmentedControl）、parts（NexusCaptaeLogo、ProgressBar、Swap、Icon、SiteIcon）、Hugeicons Free。
 import { StrictMode, useEffect, useRef, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { MotionConfig, useInView, useReducedMotion } from "motion/react";
@@ -16,7 +16,7 @@ import {
 import "@/theme.css";
 import "./site.css";
 import { Button } from "@/components/ui/button";
-import { CaptaeLogo, Icon, SiteIcon } from "@/parts";
+import { NexusCaptaeLogo, Icon, SiteIcon } from "@/parts";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { t } from "@/i18n";
 import { applyLang, LANGS, lang, langFromPath, pickLang, urlOf, type Lang } from "./i18n";
@@ -126,9 +126,9 @@ function LangMenu({ onLang }: { onLang: (l: Lang) => void }) {
 function Nav({ onLang }: { onLang: (l: Lang) => void }) {
   return (
     <nav className="site-nav glass" aria-label={copy.a11y.nav}>
-      <a className="site-brand" href="#top" aria-label="Captae">
-        <CaptaeLogo size={26} />
-        <span>Captae</span>
+      <a className="site-brand" href="#top" aria-label="NexusCaptae">
+        <NexusCaptaeLogo size={26} />
+        <span>NexusCaptae</span>
       </a>
       <div className="site-nav-links">
         <a href="#features">{copy.nav.features}</a>
@@ -265,8 +265,8 @@ function Footer() {
     <footer className="site-foot">
       <div className="site-foot-top">
         <span className="site-brand">
-          <CaptaeLogo size={22} />
-          <span>Captae</span>
+          <NexusCaptaeLogo size={22} />
+          <span>NexusCaptae</span>
         </span>
         <p>{copy.footer.tagline}</p>
         <nav aria-label={copy.a11y.footer}>

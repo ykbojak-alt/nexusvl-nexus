@@ -57,7 +57,7 @@ export function createMock(q: URLSearchParams) {
     ];
     dl.i2 = { job: 12, ch: { q: "best" } };
     jobs[12] = { id: 12, title: "Tears of Steel · 预告片", state: "run", phase: "dl", got: 29.4, size: 64, fmt: "MP4" };
-    checks.i3 = { found: true, assetId: 7, title: "Sintel_poster.jpg", where: "图片 › Captae", kind: "image" };
+    checks.i3 = { found: true, assetId: 7, title: "Sintel_poster.jpg", where: "图片 › NexusCaptae", kind: "image" };
     if (q.has("rec")) {
       // 录直播：从插件里点了「从现在开始录」的那一条
       const saving = q.get("rec") === "saving";

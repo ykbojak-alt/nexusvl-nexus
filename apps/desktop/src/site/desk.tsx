@@ -1,5 +1,5 @@
 // 首屏：标题、一句说明、下载按钮。窄屏下面再放一张这种语言的下载页截图。
-// 下面紧接着是一串 Captae 真实窗口（stack.tsx），鼠标在里面带着点一遍。
+// 下面紧接着是一串 NexusCaptae 真实窗口（stack.tsx），鼠标在里面带着点一遍。
 // （2026-11-25 之前这里是一张钉住的「电脑桌面」，维护者画了示意图以后改成 stack.tsx 那种竖着排的窗口。）
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { GithubIcon } from "@hugeicons/core-free-icons";
@@ -40,7 +40,7 @@ function Narrow() {
     <section className="site-hero" id="top">
       <Hello />
       <div className="desk-narrow-shot site-in" style={{ "--d": "400ms" } as CSSProperties}>
-        <img src={shotOf("downloads")} alt={copy.a11y.screenAlt.replace("{page}", "Captae")} decoding="async" />
+        <img src={shotOf("downloads")} alt={copy.a11y.screenAlt.replace("{page}", "NexusCaptae")} decoding="async" />
       </div>
     </section>
   );

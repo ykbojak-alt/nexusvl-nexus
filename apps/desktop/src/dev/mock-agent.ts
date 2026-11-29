@@ -1,17 +1,17 @@
 // 演示后端：AI 助手页的命令。返回结构照真实后端写（apps/desktop/src-tauri/src/agent_cmds.rs、main.rs 的 boot，
-// 字段见 crates/captae-core/src 的 mcp.rs ClientStatus / ConfigPlan / ConfigWritten、agent.rs CallRecord、presets.rs StepResult）。
+// 字段见 crates/nexuscapta-core/src 的 mcp.rs ClientStatus / ConfigPlan / ConfigWritten、agent.rs CallRecord、presets.rs StepResult）。
 //
 // 演示数据：Claude Desktop 连着（几分钟前刚用过），Cursor 昨天用过、现在没连着；最近的 8 条调用记录（有成功的、
-// 要登录的下载失败、没开高级模式被拒的、一条还在进行中）；三个预设（一个带「移动到指定文件夹」，一个有 Captae 看不懂的步骤）。
+// 要登录的下载失败、没开高级模式被拒的、一条还在进行中）；三个预设（一个带「移动到指定文件夹」，一个有 NexusCaptae 看不懂的步骤）。
 // 不带 &still 时，打开 AI 助手页以后每隔十来秒会来一条新的调用，看调用记录实时追加。
 //
 // 网址参数（和 mock.ts 的一起用）：
 //   &agent=new    第一次用：还没有 AI 助手连上过，没有调用记录
 //   &agent=idle   AI 助手都没连着（最近一次是昨天）
-//   &agent=long   两个连着，第一个名字很长（local-agent-mode-captae）：侧栏底部只写「已连接 2 个」，AI 助手页、上手引导第 4 页写全名
+//   &agent=long   两个连着，第一个名字很长（local-agent-mode-nexuscapta）：侧栏底部只写「已连接 2 个」，AI 助手页、上手引导第 4 页写全名
 //   &calls=login  调用记录里再多两条：抖音要验证、哔哩哔哩要登录（看「去验证」「登录哔哩哔哩」按钮）
 // 启动快照里的 tools、calls、presets 由 mock.ts 的 boot 从这里取（AGENT_TOOLS、demoCalls、DEMO_PRESETS）。
-import skillMd from "../../../../skills/captae/SKILL.md?raw";
+import skillMd from "../../../../skills/nexuscapta/SKILL.md?raw";
 import type { CallRecord, Preset, TaskStatus } from "@/lib/types";
 import type { MockCtx, MockHandler } from "./mock";
 import { liveCancelled, liveEnd, liveStart } from "./mock-library";
@@ -21,31 +21,31 @@ const MODE = qs.get("mock") === "empty" ? "new" : qs.get("agent");
 const T0 = Date.now();
 const MIN = 60_000;
 const HOME = "/Users/demo";
-const CMD = "/Applications/Captae.app/Contents/MacOS/captae";
+const CMD = "/Applications/NexusCaptae.app/Contents/MacOS/nexuscapta";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** 和 core agent.rs 的 TOOLS 一样：界面上的名字（display_name）+ 人话 */
 export const AGENT_TOOLS = [
-  { name: "captae.download", label: "下载视频、音乐或图片" },
-  { name: "captae.convert", label: "转换文件格式" },
-  { name: "captae.subtitle", label: "下载字幕或自动生成字幕" },
-  { name: "captae.trim", label: "截取视频片段" },
-  { name: "captae.concat", label: "把几段视频拼成一个" },
-  { name: "captae.library.query", label: "在素材库里找东西" },
-  { name: "captae.library.add_tag", label: "给素材加标签" },
-  { name: "captae.preset.run", label: "使用你的预设" },
-  { name: "captae.preset.list", label: "查看有哪些预设" },
-  { name: "captae.share.video", label: "把视频整理成文字稿和关键帧" },
+  { name: "nexuscapta.download", label: "下载视频、音乐或图片" },
+  { name: "nexuscapta.convert", label: "转换文件格式" },
+  { name: "nexuscapta.subtitle", label: "下载字幕或自动生成字幕" },
+  { name: "nexuscapta.trim", label: "截取视频片段" },
+  { name: "nexuscapta.concat", label: "把几段视频拼成一个" },
+  { name: "nexuscapta.library.query", label: "在素材库里找东西" },
+  { name: "nexuscapta.library.add_tag", label: "给素材加标签" },
+  { name: "nexuscapta.preset.run", label: "使用你的预设" },
+  { name: "nexuscapta.preset.list", label: "查看有哪些预设" },
+  { name: "nexuscapta.share.video", label: "把视频整理成文字稿和关键帧" },
 ];
 
-/** 三个预设：抖音素材带「移动到指定文件夹」（已经选好文件夹），小红书竖屏里有一步 Captae 看不懂 */
+/** 三个预设：抖音素材带「移动到指定文件夹」（已经选好文件夹），小红书竖屏里有一步 NexusCaptae 看不懂 */
 export const DEMO_PRESETS: Preset[] = [
   { name: "抖音素材", steps: ["下载最高画质", "去除水印", "转为 ProRes 422", "移动到指定文件夹"], agent: true, dir: `${HOME}/Movies/Final Cut 素材` },
   { name: "播客转文字", steps: ["只下载声音（MP3）", "语音转文字", "导出文字稿", "保存到「文稿」文件夹"], agent: true },
   { name: "小红书竖屏", steps: ["下载 1080p", "裁成竖屏 9:16", "去掉声音", "转为 MP4"], agent: false },
 ];
 
-const MOV = `${HOME}/Movies/Captae`;
+const MOV = `${HOME}/Movies/NexusCaptae`;
 
 /** 最近的调用记录，新的在前（和 boot 里 lib.calls(100) 的顺序一样） */
 export function demoCalls(): CallRecord[] {
@@ -56,7 +56,7 @@ export function demoCalls(): CallRecord[] {
       id: 108,
       at: at(0.15),
       who: "Claude Desktop",
-      tool: "captae.share.video",
+      tool: "nexuscapta.share.video",
       args: { asset_id: 124 },
       st: "run",
       ms: null,
@@ -65,7 +65,7 @@ export function demoCalls(): CallRecord[] {
       id: 107,
       at: at(3),
       who: "Claude Desktop",
-      tool: "captae.download",
+      tool: "nexuscapta.download",
       args: { url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ", quality: "1080p" },
       st: "ok",
       res: { job_id: 31, title: "Big Buck Bunny · 60fps 4K", state: "queue" },
@@ -75,7 +75,7 @@ export function demoCalls(): CallRecord[] {
       id: 106,
       at: at(4),
       who: "Claude Desktop",
-      tool: "captae.library.query",
+      tool: "nexuscapta.library.query",
       args: { q: "Sintel", type: "video" },
       st: "ok",
       res: { count: 2, items: [{ title: "Sintel · 完整版短片" }, { title: "Sintel 预告片" }] },
@@ -85,17 +85,17 @@ export function demoCalls(): CallRecord[] {
       id: 105,
       at: at(7),
       who: "Claude Desktop",
-      tool: "captae.trim",
+      tool: "nexuscapta.trim",
       args: { asset_id: 126, start: "0:30", end: "1:00", ffmpeg_args: ["-crf", "18"] },
       st: "err",
-      res: { error: "ADVANCED_MODE_OFF", message: "这些参数需要用户在 Captae 的「AI 助手」页里打开「高级模式」" },
+      res: { error: "ADVANCED_MODE_OFF", message: "这些参数需要用户在 NexusCaptae 的「AI 助手」页里打开「高级模式」" },
       ms: 3,
     },
     {
       id: 104,
       at: at(38),
       who: "Claude Desktop",
-      tool: "captae.subtitle",
+      tool: "nexuscapta.subtitle",
       args: { asset_id: 124, language: "zh" },
       st: "ok",
       res: { path: `${MOV}/Sintel · 完整版短片.zh.srt`, asset_id: 124, source: "faster-whisper" },
@@ -105,7 +105,7 @@ export function demoCalls(): CallRecord[] {
       id: 103,
       at: at(26 * 60),
       who: "Cursor",
-      tool: "captae.download",
+      tool: "nexuscapta.download",
       args: { url: "https://www.youtube.com/watch?v=Qn7mG1pR2xE" },
       st: "err",
       res: {
@@ -114,7 +114,7 @@ export function demoCalls(): CallRecord[] {
         code: "need_login",
         raw: "ERROR: [youtube] Qn7mG1pR2xE: Sign in to confirm your age. This video may be inappropriate for some users. Use --cookies-from-browser or --cookies for the authentication.",
         action: "login",
-        next: "请用户在 Captae 里登录这个网站（或在浏览器里登录后用插件下载），然后重试",
+        next: "请用户在 NexusCaptae 里登录这个网站（或在浏览器里登录后用插件下载），然后重试",
       },
       ms: 3100,
     },
@@ -122,7 +122,7 @@ export function demoCalls(): CallRecord[] {
       id: 102,
       at: at(26 * 60 + 4),
       who: "Cursor",
-      tool: "captae.convert",
+      tool: "nexuscapta.convert",
       args: { asset_id: 127, format: "MP4", height: 720 },
       st: "ok",
       res: { path: `${MOV}/Tears of Steel · 720p.mp4`, asset_id: 129 },
@@ -132,7 +132,7 @@ export function demoCalls(): CallRecord[] {
       id: 101,
       at: at(26 * 60 + 9),
       who: "Cursor",
-      tool: "captae.preset.list",
+      tool: "nexuscapta.preset.list",
       args: {},
       st: "ok",
       res: { presets: [{ name: "抖音素材" }, { name: "播客转文字" }] },
@@ -147,7 +147,7 @@ export function demoCalls(): CallRecord[] {
         id: 1052,
         at: at(9),
         who: "Claude Desktop",
-        tool: "captae.download",
+        tool: "nexuscapta.download",
         args: { url: "https://www.douyin.com/video/7391234567890123456" },
         st: "err",
         res: {
@@ -156,7 +156,7 @@ export function demoCalls(): CallRecord[] {
           code: "need_verify",
           raw: "ERROR: [Douyin] 7391234567890123456: Fresh cookies (not necessarily logged in) are needed",
           action: "verify",
-          next: "请用户在 Captae 打开的网页里完成验证，然后重试",
+          next: "请用户在 NexusCaptae 打开的网页里完成验证，然后重试",
         },
         ms: 2400,
       },
@@ -164,7 +164,7 @@ export function demoCalls(): CallRecord[] {
         id: 1051,
         at: at(12),
         who: "Claude Desktop",
-        tool: "captae.download",
+        tool: "nexuscapta.download",
         args: { url: "https://www.bilibili.com/video/BV1GJ411x7h7", resolution: "1080p" },
         st: "err",
         res: {
@@ -173,7 +173,7 @@ export function demoCalls(): CallRecord[] {
           code: "need_login",
           raw: "WARNING: [BiliBili] BV1GJ411x7h7: Login is required for 1080P",
           action: "login",
-          next: "请用户在 Captae 里登录这个网站（或在浏览器里登录后用插件下载），然后重试",
+          next: "请用户在 NexusCaptae 里登录这个网站（或在浏览器里登录后用插件下载），然后重试",
         },
         ms: 1900,
       },
@@ -188,14 +188,14 @@ function clients() {
   const long = MODE === "long";
   return [
     ...(long
-      ? [{ name: "local-agent-mode-captae", version: "1.0.0", lastSeen: now - 5_000, lastCall: T0 - 1 * MIN, lastTool: "captae.probe", calls: 4, connected: true }]
+      ? [{ name: "local-agent-mode-nexuscapta", version: "1.0.0", lastSeen: now - 5_000, lastCall: T0 - 1 * MIN, lastTool: "nexuscapta.probe", calls: 4, connected: true }]
       : []),
     {
       name: "Claude Desktop",
       version: "0.14.2",
       lastSeen: idle ? T0 - 25 * 60 * MIN : now - 20_000,
       lastCall: idle ? T0 - 25 * 60 * MIN : T0 - 3 * MIN,
-      lastTool: "captae.download",
+      lastTool: "nexuscapta.download",
       calls: 37,
       connected: !idle,
     },
@@ -204,7 +204,7 @@ function clients() {
       version: "1.9.4",
       lastSeen: T0 - 26 * 60 * MIN,
       lastCall: T0 - 26 * 60 * MIN,
-      lastTool: "captae.download",
+      lastTool: "nexuscapta.download",
       calls: 6,
       connected: false,
     },
@@ -247,7 +247,7 @@ function stepResult(p: Preset, i: number, title: string) {
     const f = s.slice(3).trim();
     return { status: "ok" as const, detail: "", output: `${MOV}/${title} · ${f}.${f.includes("ProRes") ? "mov" : f.toLowerCase()}` };
   }
-  if (/^(移动到|保存到)/.test(s)) return { status: "ok" as const, detail: "复制了一份过去", output: p.dir ?? `${HOME}/Captae` };
+  if (/^(移动到|保存到)/.test(s)) return { status: "ok" as const, detail: "复制了一份过去", output: p.dir ?? `${HOME}/NexusCaptae` };
   if (s.includes("水印")) return { status: "ok" as const, detail: "没找到水印，原样保留" };
   return { status: "ok" as const, detail: "" };
 }
@@ -255,16 +255,16 @@ function stepResult(p: Preset, i: number, title: string) {
 /* ---------------- 实时来的调用（不带 &still 时） ---------------- */
 
 const LIVE: Omit<CallRecord, "id" | "at" | "st">[] = [
-  { who: "Claude Desktop", tool: "captae.library.query", args: { q: "Elephants Dream", type: "video" }, res: { count: 1, items: [{ title: "Elephants Dream · 片段 1" }] }, ms: 38 },
-  { who: "Claude Desktop", tool: "captae.library.add_tag", args: { asset_id: 125, tag: "参考" }, res: { tags: ["开放电影", "参考"] }, ms: 12 },
+  { who: "Claude Desktop", tool: "nexuscapta.library.query", args: { q: "Elephants Dream", type: "video" }, res: { count: 1, items: [{ title: "Elephants Dream · 片段 1" }] }, ms: 38 },
+  { who: "Claude Desktop", tool: "nexuscapta.library.add_tag", args: { asset_id: 125, tag: "参考" }, res: { tags: ["开放电影", "参考"] }, ms: 12 },
   {
     who: "Claude Desktop",
-    tool: "captae.download",
+    tool: "nexuscapta.download",
     args: { url: "https://vimeo.com/1084537" },
     res: { error: "DOWNLOAD_FAILED", message: "连接被你的网络拦截了，检查代理设置", code: "blocked", raw: "ERROR: [vimeo] 1084537: Unable to download webpage: [SSL: CERTIFICATE_VERIFY_FAILED]", action: "retry", next: "连接被用户的网络拦截了，请用户检查代理设置后重试" },
     ms: 2400,
   },
-  { who: "Claude Desktop", tool: "captae.preset.run", args: { name: "播客转文字", asset_id: 120 }, res: { path: `${HOME}/Documents/Captae/播客 · 第 12 期.txt`, asset_id: 130 }, ms: 31_000 },
+  { who: "Claude Desktop", tool: "nexuscapta.preset.run", args: { name: "播客转文字", asset_id: 120 }, res: { path: `${HOME}/Documents/NexusCaptae/播客 · 第 12 期.txt`, asset_id: 130 }, ms: 31_000 },
 ];
 
 let live: number | null = null;
@@ -302,7 +302,7 @@ export const agentHandlers: Record<string, MockHandler> = {
     startLive(ctx);
     return {
       home: HOME,
-      dirs: { movies: MOV, music: `${HOME}/Music/Captae`, pictures: `${HOME}/Pictures/Captae`, shares: `${HOME}/Captae/分享` },
+      dirs: { movies: MOV, music: `${HOME}/Music/NexusCaptae`, pictures: `${HOME}/Pictures/NexusCaptae`, shares: `${HOME}/NexusCaptae/分享` },
       configs: CONFIGS,
       mcpCommand: CMD,
       skill: skillMd,
@@ -316,7 +316,7 @@ export const agentHandlers: Record<string, MockHandler> = {
     return {
       path,
       exists,
-      snippet: JSON.stringify({ mcpServers: { captae: entry } }, null, 2),
+      snippet: JSON.stringify({ mcpServers: { nexuscapta: entry } }, null, 2),
       previous: null,
       unchanged: written.has(client),
       others: exists ? ["filesystem", "github"] : [],
@@ -335,7 +335,7 @@ export const agentHandlers: Record<string, MockHandler> = {
   },
   export_skill: async () => {
     await sleep(300);
-    return `${HOME}/Documents/AI Skills/captae/SKILL.md`;
+    return `${HOME}/Documents/AI Skills/nexuscapta/SKILL.md`;
   },
   preset_check: ({ preset }) => (preset as Preset).steps.map(knownStep),
   // 试运行：马上回任务编号，每一步的开始和结果用 preset_step 事件推过去，最后 task 事件说完成（和 agent_cmds.rs 一样）

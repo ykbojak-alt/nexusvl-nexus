@@ -1,6 +1,6 @@
-"""Android 完整版里 yt-dlp 的启动脚本（MIT，Captae 自己写的）。
+"""Android 完整版里 yt-dlp 的启动脚本（MIT，NexusCaptae 自己写的）。
 
-libytdlp.so（ytdlp_launcher.c）初始化好 Python 以后运行 ``captae_boot.main()``：
+libytdlp.so（ytdlp_launcher.c）初始化好 Python 以后运行 ``nexuscapta_boot.main()``：
 1. 装一个查找器：扩展模块（_ssl、_sqlite3、zlib……）打包在原生库目录里，名字是 ``libpy_<模块名>.so``。
    Android 10 起可写目录里的文件不该当代码加载，所以它们不跟标准库一起解压，留在安装器管的原生库目录里。
 2. 把 sys.argv[0] 指的 yt-dlp zipapp 当 ``__main__`` 跑（和 ``python yt-dlp ...`` 一样）。

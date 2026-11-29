@@ -1,7 +1,7 @@
 /* 存网页：把正在看的网页定格成一个 HTML 文件，样式表、图片、字体都放在文件里，脚本全部去掉（docs/DESIGN.md 第 8 节「存网页」）。
  *
  * 思路参考了 open-design 的网页剪藏插件（clipper/capture.js）：克隆整个网页、样式表写成 <style>、图片换成 data URL。
- * 代码是按 Captae 的写法重新写的，另外处理了它不管的几种情况：
+ * 代码是按 NexusCaptae 的写法重新写的，另外处理了它不管的几种情况：
  * - 用 insertRule 写的样式（X 和很多 React 网站，<style> 标签里没有文字）从 cssRules 读；
  * - 读不了 cssRules 的跨域样式表、@import 交给后台取原文；
  * - 网址在克隆的 DOM 上换成 data URL，不在拼好的字符串上换（字符串里 & 是 &amp;，一个网址是另一个的开头时也会换错）；
@@ -149,7 +149,7 @@ function splitTop(s) {
 }
 /** 样式表的最后一道：没用到的字体不要；:defined 按保存那一刻的样子算 */
 function fixCss(css, job, ctx) {
-  return pruneFonts(css, job, ctx).replace(/:not\(\s*:defined\s*\)/gi, '[data-captae-undef]').replace(/:defined\b/gi, ':not([data-captae-undef])');
+  return pruneFonts(css, job, ctx).replace(/:not\(\s*:defined\s*\)/gi, '[data-nexuscapta-undef]').replace(/:defined\b/gi, ':not([data-nexuscapta-undef])');
 }
 function pruneFonts(css, job, ctx) {
   const { loaded, families } = job.fonts;
@@ -181,13 +181,13 @@ async function processTree(L, C, base, ctx, depth, job) {
     const l = L[i], c = C[i];
     if (!c) continue;
     const tag = l.localName;
-    // 脚本、Captae 自己的部件（右下角的 captae-ui、放进网站按钮那一排的 captae-nb）和注入的字体、只为加载服务的 link、网页自带的 base / 刷新 / CSP / 字符集（换成我们的）
-    if (tag === 'script' || tag === 'noscript' || tag === 'captae-ui' || tag === 'captae-nb' || tag === 'base') { drop.push(c); continue; }
+    // 脚本、NexusCaptae 自己的部件（右下角的 nexuscapta-ui、放进网站按钮那一排的 nexuscapta-nb）和注入的字体、只为加载服务的 link、网页自带的 base / 刷新 / CSP / 字符集（换成我们的）
+    if (tag === 'script' || tag === 'noscript' || tag === 'nexuscapta-ui' || tag === 'nexuscapta-nb' || tag === 'base') { drop.push(c); continue; }
     if (tag === 'meta') {
       const he = (l.getAttribute('http-equiv') || '').toLowerCase();
       if (l.hasAttribute('charset') || he === 'refresh' || he === 'content-security-policy' || he === 'content-type') { drop.push(c); continue; }
     }
-    if (tag === 'style' && /"Captae Geist/.test(l.textContent || '')) { drop.push(c); continue; }
+    if (tag === 'style' && /"NexusCaptae Geist/.test(l.textContent || '')) { drop.push(c); continue; }
     if (tag === 'link') {
       const rel = (l.getAttribute('rel') || '').trim();
       if (rel.split(/\s+/).some(r => DROP_LINK.test(r))) { drop.push(c); continue; }
@@ -264,7 +264,7 @@ async function processTree(L, C, base, ctx, depth, job) {
       collectCss(s, res);
     }
     // 没注册的自定义元素做个记号：存下来的网页不运行脚本，组件全都是「没注册」，样式里的 :defined / :not(:defined) 改成看这个记号（fixCss）
-    if (tag.includes('-') && l.matches(':not(:defined)')) c.setAttribute('data-captae-undef', '');
+    if (tag.includes('-') && l.matches(':not(:defined)')) c.setAttribute('data-nexuscapta-undef', '');
     if (l.shadowRoot) shadows.push({ l, c });
   }
   for (const c of drop) c.remove();
@@ -476,7 +476,7 @@ async function inlineSprites(ctx) {
     for (const u of list) {
       const src = svg.querySelector(`[id="${CSS.escape(u.id)}"]`);
       if (!src) continue;
-      const job = u.job, nid = `captae-s${n}-${u.id}`;
+      const job = u.job, nid = `nexuscapta-s${n}-${u.id}`;
       if (!job.sprite) {
         job.sprite = ctx.doc.createElementNS(SVG_NS, 'svg');
         job.sprite.setAttribute('aria-hidden', 'true');
@@ -512,7 +512,7 @@ function sheetIndex(job, css, ctx) {
 
 /* 共用的样式表：用了 3 次以上的只存一份，打开时由一小段脚本建成 CSSStyleSheet、挂到各个 Shadow DOM 上（adoptedStyleSheets，和原网页一样）。
  * 这段脚本是文件里唯一能运行的脚本：CSP 只放行它的 sha256，网页自己的脚本照样一条都没有。用得少的照旧写成 <style> 放进各自的 Shadow DOM。 */
-const BOOT = "(()=>{const e=document.getElementById('captae-sheets');if(!e)return;const S=JSON.parse(e.textContent).map(t=>{if(!t)return null;const s=new CSSStyleSheet();s.replaceSync(t);return s});const go=r=>{for(const h of r.querySelectorAll('[data-captae-sheets]')){const sr=h.shadowRoot;if(sr)sr.adoptedStyleSheets=[...sr.adoptedStyleSheets,...h.dataset.captaeSheets.split(',').map(i=>S[+i]).filter(Boolean)]}for(const h of r.querySelectorAll('*'))if(h.shadowRoot)go(h.shadowRoot)};go(document)})()";
+const BOOT = "(()=>{const e=document.getElementById('nexuscapta-sheets');if(!e)return;const S=JSON.parse(e.textContent).map(t=>{if(!t)return null;const s=new CSSStyleSheet();s.replaceSync(t);return s});const go=r=>{for(const h of r.querySelectorAll('[data-nexuscapta-sheets]')){const sr=h.shadowRoot;if(sr)sr.adoptedStyleSheets=[...sr.adoptedStyleSheets,...h.dataset.nexuscaptaSheets.split(',').map(i=>S[+i]).filter(Boolean)]}for(const h of r.querySelectorAll('*'))if(h.shadowRoot)go(h.shadowRoot)};go(document)})()";
 const SHARED_MIN = 3;
 async function bootHash() {
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(BOOT)));
@@ -533,14 +533,14 @@ function finishSheets(job, ctx, map) {
       s.textContent = texts[i];
       a.tpl.content.append(s);
     }
-    if (keep.length) { a.host.setAttribute('data-captae-sheets', keep.join(',')); keep.forEach(i => shared.add(i)); }
+    if (keep.length) { a.host.setAttribute('data-nexuscapta-sheets', keep.join(',')); keep.forEach(i => shared.add(i)); }
   }
   if (!shared.size) return false;
   ctx.stats.shared += shared.size;
   const tail = job.root.querySelector('body') || job.root;
   const data = ctx.doc.createElement('script');
   data.setAttribute('type', 'application/json');
-  data.id = 'captae-sheets';
+  data.id = 'nexuscapta-sheets';
   data.textContent = JSON.stringify(texts.map((t, i) => (shared.has(i) ? t : ''))).replace(/</g, '\\u003c');
   const boot = ctx.doc.createElement('script');
   boot.textContent = BOOT;
@@ -558,7 +558,7 @@ function eachFace(css, face, rest) {
 
 /** 克隆里的资源地址 → data URL（只换资源，不换普通链接）。
  *  样式里出现两次以上的大图（aside.com 同一张 1.8 MB 的背景图写在 24 个元素的 style 里）只存一份：
- *  :root 上定义 --captae-rN: url(data:…)，用的地方写 var(--captae-rN)。CSS 变量会继承进 Shadow DOM，共用样式表里也能用 */
+ *  :root 上定义 --nexuscapta-rN: url(data:…)，用的地方写 var(--nexuscapta-rN)。CSS 变量会继承进 Shadow DOM，共用样式表里也能用 */
 function rewrite(job, map) {
   const get = v => (v && map.has(v) ? map.get(v) : null);
   const walk = (n, f) => { for (const el of n.querySelectorAll('*')) { f(el); if (el.localName === 'template') walk(el.content, f); } };
@@ -571,7 +571,7 @@ function rewrite(job, map) {
   });
   job.list.forEach(count);
   const vars = new Map();
-  for (const [u, n] of uses) if (n >= 2) vars.set(u, `--captae-r${vars.size}`);
+  for (const [u, n] of uses) if (n >= 2) vars.set(u, `--nexuscapta-r${vars.size}`);
   const sub = css => eachFace(css, f => mapCssUrls(f, get), r => mapCssUrls(r, u => (vars.has(u) ? { raw: `var(${vars.get(u)})` } : get(u))));
   job.cssSub = sub;
   walk(job.root, el => {
@@ -704,9 +704,9 @@ function serialize(job, ctx, url, iso, map) {
   // 不加 <base>：地址都已经换成绝对地址；加了以后 SVG 里 url(#id) 的遮罩、渐变会指到原网站（anthropic.com 的 Lottie logo 缺字），页内的 #锚点也会跳走
   const csp = boot ? CSP.replace("script-src 'none'", `script-src ${ctx.bootHash}`) : CSP;
   const top = [meta({ charset: 'utf-8' }), meta({ 'http-equiv': 'Content-Security-Policy', content: csp })];
-  if (depth === 0) top.push(meta({ name: 'captae:source', content: url }), meta({ name: 'captae:saved', content: iso }));
+  if (depth === 0) top.push(meta({ name: 'nexuscapta:source', content: url }), meta({ name: 'nexuscapta:saved', content: iso }));
   head.prepend(...top);
-  const note = depth === 0 ? `\n<!-- Saved by Captae from ${url.replace(/--/g, '%2D%2D')} on ${iso} -->` : '';
+  const note = depth === 0 ? `\n<!-- Saved by NexusCaptae from ${url.replace(/--/g, '%2D%2D')} on ${iso} -->` : '';
   return `${doctype(d)}${note}\n${root.outerHTML}`;
 }
 
@@ -793,7 +793,7 @@ export function excerpt(n = 2000) {
 }
 
 /**
- * 存网页。fetchData(url) → data URL、fetchText(url) → 文字：后台取跨域文件用；shot() → 当前画面（Captae 自己的部件藏起来截的），跨域 iframe 和画不下来的视频用。
+ * 存网页。fetchData(url) → data URL、fetchText(url) → 文字：后台取跨域文件用；shot() → 当前画面（NexusCaptae 自己的部件藏起来截的），跨域 iframe 和画不下来的视频用。
  * onProgress({step: 'warm' | 'page' | 'files', done, total})；signal 用来取消。
  * 返回 { html, missed: 没放进去的文件数, files: 一共要放的文件数, stats: 各种计数（字体、视频画面、共用样式表……）, missedUrls: 没取到的前 20 个地址 }
  */

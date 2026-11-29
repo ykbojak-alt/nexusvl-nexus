@@ -17,7 +17,7 @@ import { fetchLatestRelease, installersOf, LATEST_API } from "./src/site/release
 const src = fileURLToPath(new URL("./src", import.meta.url));
 const out = fileURLToPath(new URL("./dist-site", import.meta.url));
 const demoHtml = fileURLToPath(new URL("./dist-mock/index.html", import.meta.url));
-const SITE = "https://captae.app";
+const SITE = "https://nexuscapta.app";
 // 和 App 的语言一样（src/i18n/index.ts 的 LANGS）
 const LANGS = ["zh-CN", "zh-TW", "en", "ja", "ko", "de", "es", "fr"];
 const slug = (l: string) => l.toLowerCase();
@@ -28,7 +28,7 @@ const metaOf = (l: string): { title: string; description: string } =>
 
 function localized(): Plugin {
   return {
-    name: "captae-site-langs",
+    name: "nexuscapta-site-langs",
     apply: "build",
     closeBundle() {
       const base = readFileSync(join(out, "index.html"), "utf8");
@@ -56,7 +56,7 @@ function demo(): Plugin {
     if (!existsSync(demoHtml)) throw new Error("没有演示版：先在 apps/desktop 里 npm run build:mock");
   };
   return {
-    name: "captae-site-demo",
+    name: "nexuscapta-site-demo",
     configureServer(server) {
       server.middlewares.use("/demo", (req, res, next) => {
         if (req.url && req.url !== "/" && !req.url.startsWith("/?")) return next();
@@ -77,8 +77,8 @@ function demo(): Plugin {
 async function latestRelease() {
   const token = process.env.GITHUB_TOKEN;
   const r = await fetchLatestRelease({ headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(15_000) });
-  if (r) console.log(`[captae-site] 下载列表用 ${r.tag}：${installersOf(r).map((x) => x.name).join("、")}`);
-  else console.warn(`[captae-site] 没问到 GitHub 最新一版（${LATEST_API}），页面里的下载列表要等浏览器自己问到`);
+  if (r) console.log(`[nexuscapta-site] 下载列表用 ${r.tag}：${installersOf(r).map((x) => x.name).join("、")}`);
+  else console.warn(`[nexuscapta-site] 没问到 GitHub 最新一版（${LATEST_API}），页面里的下载列表要等浏览器自己问到`);
   return r;
 }
 

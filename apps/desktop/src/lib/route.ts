@@ -1,5 +1,5 @@
 // 页面切换：单页应用，用网址的 # 记当前页面，比如 #/library?asset=5、#/downloads?paste。
-// 后端（浏览器插件、命令行要求打开某个页面）通过 window.captaeGo("/library?asset=5") 跳过来。
+// 后端（浏览器插件、命令行要求打开某个页面）通过 window.nexuscaptaGo("/library?asset=5") 跳过来。
 import { useSyncExternalStore } from "react";
 
 export type Page = "downloads" | "library" | "agent" | "extension";
@@ -57,10 +57,10 @@ export function clearParams() {
 
 declare global {
   interface Window {
-    captaeGo?: (route: string) => void;
+    nexuscaptaGo?: (route: string) => void;
   }
 }
-window.captaeGo = (r: string) => {
+window.nexuscaptaGo = (r: string) => {
   const [p, q] = r.replace(/^\/+/, "").split("?");
   const page = (PAGES as string[]).includes(p) ? (p as Page) : "downloads";
   const params: Record<string, string | boolean> = {};

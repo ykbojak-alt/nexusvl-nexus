@@ -8,8 +8,8 @@
 //!
 //! 浏览器表（哪几家、叫什么、数据目录）归核心库；这里只管「怎么把它起起来」。表里没有这一家时也照样按 id 试，只是名字用 id。
 
-use captae_core::native_host::Browser;
-use captae_core::tr;
+use nexuscapta_core::native_host::Browser;
+use nexuscapta_core::tr;
 #[cfg(not(target_os = "macos"))]
 use std::path::PathBuf;
 
@@ -92,7 +92,7 @@ fn app_path(exe: &str) -> Option<PathBuf> {
 #[cfg(all(unix, not(target_os = "macos")))]
 fn command(id: &str, browser: Option<&Browser>) -> Option<(PathBuf, Vec<String>)> {
     if let Some(app_id) = browser.and_then(|b| flatpak_id(&b.root)) {
-        let flatpak = captae_core::tools::which("flatpak")?;
+        let flatpak = nexuscapta_core::tools::which("flatpak")?;
         return Some((flatpak, vec!["run".into(), app_id]));
     }
     let names: &[&str] = match id {
@@ -113,7 +113,7 @@ fn command(id: &str, browser: Option<&Browser>) -> Option<(PathBuf, Vec<String>)
         "opera-developer" => &["opera-developer"],
         _ => return None,
     };
-    names.iter().find_map(|n| captae_core::tools::which(n)).map(|p| (p, vec![]))
+    names.iter().find_map(|n| nexuscapta_core::tools::which(n)).map(|p| (p, vec![]))
 }
 
 /// `~/.var/app/com.google.Chrome/config/google-chrome` → `com.google.Chrome`

@@ -115,7 +115,7 @@ export const variantName = (j: Job) => (j.vars?.[j.vIdx] ?? j.vars?.[0])?.p ?? "
 export function saveDirOf(j: Job, s: Settings | null): string {
   if (j.path) return home(j.path.replace(/[/\\][^/\\]*$/, ""));
   if (s?.saveDir) return home(s.saveDir);
-  return j.audio ? t("音乐 › Captae") : t(MOVIES_CAPTAE);
+  return j.audio ? t("音乐 › NexusCaptae") : t(MOVIES_CAPTAE);
 }
 
 /** 下载下来是什么、最后存成什么：「WebM → MP4」拆成两个，M3U8 一律存成 MP4。
@@ -208,7 +208,7 @@ export function failInfo(j: Job): { title: string; hint?: string; action: FailAc
       return {
         title,
         // YouTube 默认不带登录状态，只在年龄限制、会员、机器人检测时才带（计划 3.4）
-        hint: site === "YouTube" ? t("登录一次，以后遇到年龄限制、会员视频会自动带上") : t("在 Captae 里登录一次，以后下这个网站会自动带上"),
+        hint: site === "YouTube" ? t("登录一次，以后遇到年龄限制、会员视频会自动带上") : t("在 NexusCaptae 里登录一次，以后下这个网站会自动带上"),
         action: "login",
         label: t("登录{site}", { site: name }),
       };
@@ -222,7 +222,7 @@ export function failInfo(j: Job): { title: string; hint?: string; action: FailAc
       // 后端那句话已经说了「用浏览器插件在网页里下」，这里补怎么做；图片帖（errors.rs 的 IMAGE_POST）说图片
       return {
         title,
-        hint: f.reason === "image_post" || /图片帖/.test(title) ? t("打开网页以后，点工具栏上的 Captae 图标，选要下的图片") : t("打开网页以后先点播放，再点工具栏上的 Captae 图标，选要下的视频"),
+        hint: f.reason === "image_post" || /图片帖/.test(title) ? t("打开网页以后，点工具栏上的 NexusCaptae 图标，选要下的图片") : t("打开网页以后先点播放，再点工具栏上的 NexusCaptae 图标，选要下的视频"),
         action: "open_page",
         label: t("在浏览器里打开"),
       };

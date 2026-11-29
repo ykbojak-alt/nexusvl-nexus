@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Captae · Guarda vídeos online en tu dispositivo",
+    "title": "NexusCaptae · Guarda vídeos online en tu dispositivo",
     "description": "Pega un enlace o pulsa en la web y guarda cursos, clips y vídeos en tu equipo. Elige calidad, busca frases, saca subtítulos y edita."
   },
   "nav": {
@@ -74,7 +74,7 @@
         "action": "Reintentar"
       },
       {
-        "text": "Este vídeo está protegido contra copia (DRM). Captae no puede descargarlo",
+        "text": "Este vídeo está protegido contra copia (DRM). NexusCaptae no puede descargarlo",
         "tone": "err",
         "action": ""
       }
@@ -192,7 +192,7 @@
     "sites": "Sitios compatibles",
     "screens": "Vistas de la app",
     "footer": "Pie de página",
-    "screenAlt": "Vista de {page} en Captae",
+    "screenAlt": "Vista de {page} en NexusCaptae",
     "qualityDemo": "Ejemplo de calidad",
     "lang": "Cambiar idioma"
   },
@@ -222,7 +222,7 @@
       "Busca Sintel y abre el vídeo para ver los detalles",
       "Ve a «Subtítulos», «Voz a texto» y «Crear subtítulos»",
       "Pulsa «Detener y guardar» y quedará en «Completado»",
-      "Pulsa «Descargar» en la extensión y envíalo a Captae",
+      "Pulsa «Descargar» en la extensión y envíalo a NexusCaptae",
       "Elige Cursor, «Añadir automáticamente» y confirma",
       "Pulsa «Enviar a la IA» y copia texto y capturas clave"
     ],

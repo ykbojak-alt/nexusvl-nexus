@@ -1,17 +1,17 @@
 //! macOS 的菜单栏：结构照 Tauri 2 的默认菜单（tauri 2.11 的 `Menu::default`），每一项的文字跟着界面语言（docs/I18N.md）。
-//! Tauri 默认的那份用的是 muda 写死的英文（Hide Captae、Quit Captae、Edit、Copy……），中文界面里也是英文，所以自己建一份。
+//! Tauri 默认的那份用的是 muda 写死的英文（Hide NexusCaptae、Quit NexusCaptae、Edit、Copy……），中文界面里也是英文，所以自己建一份。
 //!
 //! - 启动时建一次（main.rs 的 `Builder::menu`，这时界面语言已经按设置定好）；设置里改了语言以后（`set_settings` 收到 `language`）重建、换上。
 //! - 窗口菜单、帮助菜单和默认菜单一样用 Tauri 认的 id（`WINDOW_SUBMENU_ID`、`HELP_SUBMENU_ID`）：装上菜单时 Tauri 把它们设成系统的
 //!   windowsMenu / helpMenu（窗口列表、帮助里的搜索框由系统加）。
-//! - 比 Tauri 的默认菜单多一项「全部显示」，和 macOS 标准的应用菜单一样（隐藏 Captae、隐藏其他、全部显示）。
+//! - 比 Tauri 的默认菜单多一项「全部显示」，和 macOS 标准的应用菜单一样（隐藏 NexusCaptae、隐藏其他、全部显示）。
 //! - 系统自己管的几处不归这里：编辑菜单里系统自动加的「开始听写」「表情与符号」、全屏那一项切换时系统换上的「进入 / 退出全屏幕」、
-//!   「服务」里面的项目。它们按 macOS 给 Captae 选的语言显示（Info.plist 的 CFBundleLocalizations，启动时定），
-//!   Captae 设置里的语言是「跟随系统」时和界面一致；在 Captae 里另选一种语言时它们不跟着变。
+//!   「服务」里面的项目。它们按 macOS 给 NexusCaptae 选的语言显示（Info.plist 的 CFBundleLocalizations，启动时定），
+//!   NexusCaptae 设置里的语言是「跟随系统」时和界面一致；在 NexusCaptae 里另选一种语言时它们不跟着变。
 //!
 //! 只在 macOS 上用（其他平台本来就没有这个菜单，保持现状）。
 
-use captae_core::tr;
+use nexuscapta_core::tr;
 use tauri::menu::{AboutMetadata, Menu, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID};
 use tauri::{AppHandle, Wry};
 
@@ -43,12 +43,12 @@ struct Labels {
 impl Labels {
     fn now() -> Labels {
         Labels {
-            about: tr!("关于 Captae§macOS 菜单栏"),
+            about: tr!("关于 NexusCaptae§macOS 菜单栏"),
             services: tr!("服务§macOS 菜单栏"),
-            hide: tr!("隐藏 Captae§macOS 菜单栏"),
+            hide: tr!("隐藏 NexusCaptae§macOS 菜单栏"),
             hide_others: tr!("隐藏其他§macOS 菜单栏"),
             show_all: tr!("全部显示§macOS 菜单栏"),
-            quit: tr!("退出 Captae§macOS 菜单栏"),
+            quit: tr!("退出 NexusCaptae§macOS 菜单栏"),
             file: tr!("文件§macOS 菜单栏"),
             close_window: tr!("关闭窗口§macOS 菜单栏"),
             edit: tr!("编辑§macOS 菜单栏"),
@@ -154,7 +154,7 @@ pub fn apply(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::Labels;
-    use captae_core::i18n::{with_lang, Lang};
+    use nexuscapta_core::i18n::{with_lang, Lang};
 
     /// 按菜单里从左到右、从上到下的顺序
     fn all(l: &Labels) -> [&str; 21] {
@@ -171,13 +171,13 @@ mod tests {
         let zh = with_lang(Lang::ZhCn, Labels::now);
         assert_eq!(
             all(&zh),
-            ["关于 Captae", "服务", "隐藏 Captae", "隐藏其他", "全部显示", "退出 Captae", "文件", "关闭窗口", "编辑", "撤销", "重做", "剪切", "拷贝", "粘贴", "全选", "显示", "进入全屏幕", "窗口", "最小化", "缩放", "帮助"]
+            ["关于 NexusCaptae", "服务", "隐藏 NexusCaptae", "隐藏其他", "全部显示", "退出 NexusCaptae", "文件", "关闭窗口", "编辑", "撤销", "重做", "剪切", "拷贝", "粘贴", "全选", "显示", "进入全屏幕", "窗口", "最小化", "缩放", "帮助"]
         );
         let en = with_lang(Lang::En, Labels::now);
         assert_eq!(
             all(&en),
             [
-                "About Captae", "Services", "Hide Captae", "Hide Others", "Show All", "Quit Captae", "File", "Close Window", "Edit", "Undo", "Redo", "Cut", "Copy", "Paste", "Select All",
+                "About NexusCaptae", "Services", "Hide NexusCaptae", "Hide Others", "Show All", "Quit NexusCaptae", "File", "Close Window", "Edit", "Undo", "Redo", "Cut", "Copy", "Paste", "Select All",
                 "View", "Enter Full Screen", "Window", "Minimize", "Zoom", "Help"
             ]
         );

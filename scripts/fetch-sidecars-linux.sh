@@ -2,7 +2,7 @@
 # 准备 Linux 安装包（AppImage、deb）附带的外部程序。照 scripts/fetch-sidecars.sh（macOS）的做法：版本写死、核对官方校验值和签名。
 #
 #   yt-dlp         官方 yt-dlp_linux.zip 2026.10.26（PyInstaller 目录版，自带 Python）。核对官方 SHA2-256SUMS，
-#                  并用 yt-dlp 官方公钥（crates/captae-core/assets/yt-dlp-public.key）验 SHA2-256SUMS.sig（Linux 上必须有 gpg）。
+#                  并用 yt-dlp 官方公钥（crates/nexuscapta-core/assets/yt-dlp-public.key）验 SHA2-256SUMS.sig（Linux 上必须有 gpg）。
 #                  目录版比单文件版启动快：单文件版每次启动都要把自己解压到 /tmp
 #   deno           官方 deno-<架构>-unknown-linux-gnu.zip 2.9.8（MIT），核对写死的 SHA256 和官方 .sha256sum
 #   ffmpeg/ffprobe BtbN/FFmpeg-Builds 的 GPL 构建（带 libass），月末那次自动构建（BtbN 长期保留月末的构建，其余的只留几周），
@@ -11,15 +11,15 @@
 #                  zlib、expat、SQLite 都用官方源码包编成静态库链进去，只动态依赖 glibc。源码包都核对写死的校验值。
 #                  OpenSSL 用 no-module 编：aria2 一启动就加载 legacy 提供者，no-module 时它编进 libcrypto，不用另带模块文件
 #                  （macOS 版就是因为模块文件在 Homebrew 里，没装 Homebrew 的 Mac 上起不来）。
-#                  OpenSSL 的配置目录设成 /etc/ssl（Debian / Ubuntu 的证书目录 /etc/ssl/certs 直接能用）；别的发行版由 Captae
-#                  启动 aria2c 时用 SSL_CERT_FILE 指向系统的证书包（crates/captae-core/src/tools.rs 的 ca_bundle）
-#   captae         本仓库的命令行（插件宿主、MCP 服务器）
+#                  OpenSSL 的配置目录设成 /etc/ssl（Debian / Ubuntu 的证书目录 /etc/ssl/certs 直接能用）；别的发行版由 NexusCaptae
+#                  启动 aria2c 时用 SSL_CERT_FILE 指向系统的证书包（crates/nexuscapta-core/src/tools.rs 的 ca_bundle）
+#   nexuscapta         本仓库的命令行（插件宿主、MCP 服务器）
 #
-# 放在 apps/desktop/src-tauri/binaries/linux/ 下，打包时作为 Tauri 的 resources 平铺进 /usr/lib/Captae/（Tauri 在 Linux 上的资源目录）：
-#   bin/{captae,ffmpeg,ffprobe,aria2c,deno}   → /usr/lib/Captae/{captae,ffmpeg,ffprobe,aria2c,deno}
-#   yt-dlp/{yt-dlp_linux,_internal/}          → /usr/lib/Captae/yt-dlp/
-# 平铺是为了和核心库的查找规则对上：命令行 /usr/lib/Captae/captae 的 sidecar 目录就是 /usr/lib/Captae，
-# 旁边的 ffmpeg、aria2c 和 yt-dlp/yt-dlp_linux 都能找到（crates/captae-core/src/tools.rs）。
+# 放在 apps/desktop/src-tauri/binaries/linux/ 下，打包时作为 Tauri 的 resources 平铺进 /usr/lib/NexusCaptae/（Tauri 在 Linux 上的资源目录）：
+#   bin/{nexuscapta,ffmpeg,ffprobe,aria2c,deno}   → /usr/lib/NexusCaptae/{nexuscapta,ffmpeg,ffprobe,aria2c,deno}
+#   yt-dlp/{yt-dlp_linux,_internal/}          → /usr/lib/NexusCaptae/yt-dlp/
+# 平铺是为了和核心库的查找规则对上：命令行 /usr/lib/NexusCaptae/nexuscapta 的 sidecar 目录就是 /usr/lib/NexusCaptae，
+# 旁边的 ffmpeg、aria2c 和 yt-dlp/yt-dlp_linux 都能找到（crates/nexuscapta-core/src/tools.rs）。
 # 不用 Tauri 的 externalBin：deb 会把 externalBin 装成 /usr/bin/ffmpeg、/usr/bin/aria2c……，和系统的 ffmpeg、aria2 包抢同一个文件，
 # dpkg 直接拒绝安装（tauri-bundler 2.9.4 的 debian.rs：externalBin 一律复制到 usr/bin）。
 #
@@ -128,7 +128,7 @@ if ! version_is "$OUT/yt-dlp.version" "$YTDLP_VER" || [[ ! -x "$OUT/yt-dlp/$YTDL
   curl -fsSL --retry 3 -o "$TMP/SHA2-256SUMS" "$YTDLP_BASE/SHA2-256SUMS"
   curl -fsSL --retry 3 -o "$TMP/SHA2-256SUMS.sig" "$YTDLP_BASE/SHA2-256SUMS.sig"
   mkdir -m 700 "$TMP/gnupg"
-  gpg --homedir "$TMP/gnupg" --quiet --import "$ROOT/crates/captae-core/assets/yt-dlp-public.key" 2>/dev/null
+  gpg --homedir "$TMP/gnupg" --quiet --import "$ROOT/crates/nexuscapta-core/assets/yt-dlp-public.key" 2>/dev/null
   if ! gpg --homedir "$TMP/gnupg" --quiet --verify "$TMP/SHA2-256SUMS.sig" "$TMP/SHA2-256SUMS" 2>/dev/null; then
     echo "SHA2-256SUMS 的签名验证没有通过" >&2
     exit 1
@@ -143,7 +143,7 @@ if ! version_is "$OUT/yt-dlp.version" "$YTDLP_VER" || [[ ! -x "$OUT/yt-dlp/$YTDL
   chmod 755 "$OUT/yt-dlp/$YTDLP_EXE"
   echo "$YTDLP_VER" >"$OUT/yt-dlp.version"
 fi
-# 安装包里也记一份版本（/usr/lib/Captae/yt-dlp/version.txt），见 tools.rs 的 bundled_ytdlp_version
+# 安装包里也记一份版本（/usr/lib/NexusCaptae/yt-dlp/version.txt），见 tools.rs 的 bundled_ytdlp_version
 echo "$YTDLP_VER" >"$OUT/yt-dlp/version.txt"
 
 # ---------- deno ----------
@@ -245,25 +245,25 @@ if ! version_is "$OUT/aria2c.version" "$ARIA2_ID" || [[ ! -x "$OUT/bin/aria2c" ]
   echo "$ARIA2_ID" >"$OUT/aria2c.version"
 fi
 
-# ---------- captae 命令行 ----------
+# ---------- nexuscapta 命令行 ----------
 # 打正式包时由 build-release-linux.sh 设好去掉本机路径的编译参数（CARGO_ENCODED_RUSTFLAGS）再调用这里
-echo "编译 captae 命令行 …"
-(cd "$ROOT" && cargo build --release -p captae-cli --quiet)
-install -m 755 "${CARGO_TARGET_DIR:-$ROOT/target}/release/captae" "$OUT/bin/captae"
+echo "编译 nexuscapta 命令行 …"
+(cd "$ROOT" && cargo build --release -p nexuscapta-cli --quiet)
+install -m 755 "${CARGO_TARGET_DIR:-$ROOT/target}/release/nexuscapta" "$OUT/bin/nexuscapta"
 
 # ---------- 检查：干净的 PATH 和环境下都跑得起来 ----------
 echo "检查 …"
 HOMETMP="$TMP/home"
 mkdir -p "$HOMETMP"
-for tool in yt-dlp deno ffmpeg ffprobe aria2c captae; do
+for tool in yt-dlp deno ffmpeg ffprobe aria2c nexuscapta; do
   f="$OUT/bin/$tool"
   [[ $tool == yt-dlp ]] && f="$OUT/yt-dlp/$YTDLP_EXE"
   case $tool in
     ffmpeg | ffprobe) arg=-version ;;
-    captae) arg=--help ;;
+    nexuscapta) arg=--help ;;
     *) arg=--version ;;
   esac
-  if ! out="$(env -i PATH=/usr/bin:/bin HOME="$HOMETMP" CAPTAE_HOME="$HOMETMP/captae" "$f" $arg 2>&1 | head -1)" || [[ -z "$out" ]]; then
+  if ! out="$(env -i PATH=/usr/bin:/bin HOME="$HOMETMP" CAPTAE_HOME="$HOMETMP/nexuscapta" "$f" $arg 2>&1 | head -1)" || [[ -z "$out" ]]; then
     echo "  $tool 运行失败：$out" >&2
     exit 1
   fi

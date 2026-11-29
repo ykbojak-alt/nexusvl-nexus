@@ -1,15 +1,15 @@
 // 和后端说话的唯一入口：调用 Tauri 命令、收事件、把本地文件变成能在 <img> 里用的地址。
-// 在浏览器里打开（不是 Captae 里）时，只有网址带 ?mock 才会用演示数据，方便截图和检查界面；
-// 演示数据在 src/dev/，Captae 里永远不会加载它。
+// 在浏览器里打开（不是 NexusCaptae 里）时，只有网址带 ?mock 才会用演示数据，方便截图和检查界面；
+// 演示数据在 src/dev/，NexusCaptae 里永远不会加载它。
 import { convertFileSrc, invoke as tauriInvoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { t } from "@/i18n";
-import type { CaptaeEvent } from "./types";
+import type { NexusCaptaeEvent } from "./types";
 
 export const native = isTauri();
 export type Platform = "mac" | "win" | "linux";
 const detected: Platform = /Mac/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "win" : "linux";
-/** 在浏览器里看演示数据时可以用 `&os=win` / `&os=linux` / `&os=mac` 换成别的系统（窗口按钮、说法、快捷键写法），截图核对用；Captae 里永远按真实的系统 */
+/** 在浏览器里看演示数据时可以用 `&os=win` / `&os=linux` / `&os=mac` 换成别的系统（窗口按钮、说法、快捷键写法），截图核对用；NexusCaptae 里永远按真实的系统 */
 const forced = native ? null : new URLSearchParams(location.search).get("os");
 export const platform: Platform = forced === "mac" || forced === "win" || forced === "linux" ? forced : detected;
 // 样式里按系统分的地方（窗口按钮、标题条）认 <html data-os>
@@ -17,7 +17,7 @@ document.documentElement.dataset.os = platform;
 
 type Mock = {
   invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
-  listen: (fn: (ev: CaptaeEvent) => void) => () => void;
+  listen: (fn: (ev: NexusCaptaeEvent) => void) => () => void;
 };
 let mock: Mock | null = null;
 
@@ -34,15 +34,15 @@ export async function setupMock(): Promise<boolean> {
 export function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (native) return tauriInvoke<T>(cmd, args);
   if (mock) return mock.invoke(cmd, args) as Promise<T>;
-  return Promise.reject(new Error(t("请在 Captae 里打开这个页面")));
+  return Promise.reject(new Error(t("请在 NexusCaptae 里打开这个页面")));
 }
 
 /** 后端广播的事件（任务进度、设置、嗅探、剪贴板……），返回取消订阅的函数 */
-export function listenEvents(fn: (ev: CaptaeEvent) => void): () => void {
+export function listenEvents(fn: (ev: NexusCaptaeEvent) => void): () => void {
   if (native) {
     let off: (() => void) | null = null;
     let dead = false;
-    listen<CaptaeEvent>("captae://event", (e) => fn(e.payload)).then((u) => {
+    listen<NexusCaptaeEvent>("nexuscapta://event", (e) => fn(e.payload)).then((u) => {
       if (dead) u();
       else off = u;
     });
@@ -62,7 +62,7 @@ export function fileSrc(p?: string | null): string {
   return native ? convertFileSrc(p) : p;
 }
 
-/** 页面里出错时写进 Captae 的日志，方便排查用户反馈 */
+/** 页面里出错时写进 NexusCaptae 的日志，方便排查用户反馈 */
 export function reportError(msg: string) {
   if (native) tauriInvoke("js_log", { level: "error", msg: msg.slice(0, 2000) }).catch(() => undefined);
   else console.error(msg);

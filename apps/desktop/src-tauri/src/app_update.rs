@@ -1,16 +1,16 @@
-//! Captae 自己的更新（docs/DESIGN.md 第 15 节）。下载引擎 yt-dlp 的更新是另一回事，在核心库的 updater.rs。
+//! NexusCaptae 自己的更新（docs/DESIGN.md 第 15 节）。下载引擎 yt-dlp 的更新是另一回事，在核心库的 updater.rs。
 //!
 //! 用 Tauri 官方的更新插件（tauri-plugin-updater）：查 GitHub Release 上的 latest.json、minisign 验签、按安装方式装。
 //! 这里管的是什么时候查、下好的更新包放哪、什么时候装、界面上怎么说：
 //! - 打开 1 分钟后查一次，开着时每 24 小时查一次；设置里随时能手动查。
-//! - 「自动更新 Captae」开着：查到新版就在后台下载（插件下完就验签），存进 `<数据目录>/app-update/`，
-//!   连同 latest.json 原文一起记下（重新打开 Captae 后不联网也能装）。下次正常退出时装上；也可以点「重新打开」马上装。
+//! - 「自动更新 NexusCaptae」开着：查到新版就在后台下载（插件下完就验签），存进 `<数据目录>/app-update/`，
+//!   连同 latest.json 原文一起记下（重新打开 NexusCaptae 后不联网也能装）。下次正常退出时装上；也可以点「重新打开」马上装。
 //! - 装之前插件按 latest.json 里的签名再验一次（`Update::install`），签名里记的版本也要和 latest.json 说的一致（`requireSignedVersion`）。
 //! - 装不了的情况（从 dmg 里直接打开、被系统转移运行、AppImage 所在的文件夹没有写权限、deb 没有 pkexec、开发时直接运行的程序、
 //!   用测试数据目录跑正式地址）不下载，界面说原因，给「去下载页」。
 //! - 同一个版本连着失败 3 次就不再自动试，等用户自己点。
 
-use captae_core::tr;
+use nexuscapta_core::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -111,7 +111,7 @@ pub struct Status {
     pub updated_from: Option<String>,
     /// 下好以后，正常退出时会不会自动装（deb、要输管理员密码的不会）
     pub install_on_quit: bool,
-    /// 「自动更新 Captae」开没开
+    /// 「自动更新 NexusCaptae」开没开
     pub auto: bool,
 }
 
@@ -134,7 +134,7 @@ struct Inner {
 }
 
 fn now_ms() -> i64 {
-    captae_core::util::now_ms()
+    nexuscapta_core::util::now_ms()
 }
 
 fn current_version(app: &AppHandle) -> String {
@@ -143,7 +143,7 @@ fn current_version(app: &AppHandle) -> String {
 
 /// a 比 b 新（x.y.z，认不出的按 0）
 fn newer(a: &str, b: &str) -> bool {
-    captae_core::updater::newer(a, b)
+    nexuscapta_core::updater::newer(a, b)
 }
 
 // ------------------------------------------------------------------ 安装方式、装不装得了
@@ -170,12 +170,12 @@ fn file_name(kind: &str, version: &str) -> String {
         "deb" => "deb",
         _ => "bin",
     };
-    format!("Captae_{version}.{ext}")
+    format!("NexusCaptae_{version}.{ext}")
 }
 
 /// 在这个文件夹里能不能直接写（建一个临时文件再删掉）。Err 里是只读的文件系统（dmg）还是没权限
 fn writable(dir: &Path) -> Result<(), std::io::ErrorKind> {
-    match tempfile::Builder::new().prefix(".captae-update-probe").tempfile_in(dir) {
+    match tempfile::Builder::new().prefix(".nexuscapta-update-probe").tempfile_in(dir) {
         Ok(_) => Ok(()),
         Err(e) => Err(e.kind()),
     }
@@ -187,12 +187,12 @@ fn writable(dir: &Path) -> Result<(), std::io::ErrorKind> {
 fn bundle_is_mine(bundle: &Path, parent: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
     // 在父目录里建的临时文件属于这个进程的有效用户，拿它的 uid 来比（不用另引 libc）
-    let Ok(probe) = tempfile::Builder::new().prefix(".captae-update-probe").tempfile_in(parent) else { return false };
+    let Ok(probe) = tempfile::Builder::new().prefix(".nexuscapta-update-probe").tempfile_in(parent) else { return false };
     let (Ok(me), Ok(b)) = (probe.as_file().metadata(), std::fs::symlink_metadata(bundle)) else { return false };
     b.uid() == me.uid() && b.mode() & 0o200 != 0
 }
 
-/// macOS：程序所在的 .app（`…/Captae.app/Contents/MacOS/captae-desktop` 往上两级）
+/// macOS：程序所在的 .app（`…/NexusCaptae.app/Contents/MacOS/nexuscapta-desktop` 往上两级）
 #[cfg(target_os = "macos")]
 fn app_bundle(exe: &Path) -> Option<PathBuf> {
     let b = exe.parent()?.parent()?.parent()?;
@@ -237,7 +237,7 @@ fn blocked_for(kind: &'static str, exe: &Path) -> (Option<&'static str>, bool) {
         }
         "deb" => {
             // 插件用 pkexec 装（系统弹密码框），没有 pkexec 时退回 zenity / kdialog 问密码再交给 sudo
-            if ["pkexec", "zenity", "kdialog"].iter().any(|p| captae_core::tools::which(p).is_some()) {
+            if ["pkexec", "zenity", "kdialog"].iter().any(|p| nexuscapta_core::tools::which(p).is_some()) {
                 (None, true)
             } else {
                 (Some("no_pkexec"), false)
@@ -277,7 +277,7 @@ impl AppUpdate {
     }
 
     fn auto(&self) -> bool {
-        captae_core::Settings::load(&self.data.join("settings.json")).app_auto_update
+        nexuscapta_core::Settings::load(&self.data.join("settings.json")).app_auto_update
     }
 
     pub fn status(&self, app: &AppHandle) -> Status {
@@ -299,7 +299,7 @@ impl AppUpdate {
     }
 
     fn emit(&self, app: &AppHandle) {
-        let _ = app.emit("captae://event", json!({"type": "app_update", "status": self.status(app)}));
+        let _ = app.emit("nexuscapta://event", json!({"type": "app_update", "status": self.status(app)}));
     }
 
     fn set_state(&self, app: &AppHandle, state: &'static str) {
@@ -309,7 +309,7 @@ impl AppUpdate {
 
     /// 记下出错，这一步之前的状态（ready / available / idle）由调用的地方定
     fn fail(&self, app: &AppHandle, step: &str, version: Option<&str>, err: &str, state: &'static str) {
-        tracing::warn!("Captae 更新：{step} 失败：{err}");
+        tracing::warn!("NexusCaptae 更新：{step} 失败：{err}");
         let mut i = self.inner.lock().unwrap();
         i.saved.error = Some(Problem { step: step.into(), message: err.into(), at: now_ms() });
         if let Some(v) = version {
@@ -355,7 +355,7 @@ pub fn init(app: &AppHandle, data: &Path) {
     if updated_from.is_some() {
         saved.fails.clear();
         saved.error = None;
-        tracing::info!("Captae 已从 {} 更新到 {cur}", updated_from.as_deref().unwrap_or(""));
+        tracing::info!("NexusCaptae 已从 {} 更新到 {cur}", updated_from.as_deref().unwrap_or(""));
     }
     saved.last_run = Some(cur.clone());
     // 点「重新打开」装更新之前停下来的任务（核心库 hold_for_update 在 queue.json 里做了记号）：真的更新过了才接着下，
@@ -363,7 +363,7 @@ pub fn init(app: &AppHandle, data: &Path) {
     if let Some(a) = app.try_state::<crate::App>() {
         let resumed = a.core.release_held(updated_from.is_some());
         if !resumed.is_empty() {
-            tracing::info!("Captae 更新：更新前在下载的 {} 个任务接着下", resumed.len());
+            tracing::info!("NexusCaptae 更新：更新前在下载的 {} 个任务接着下", resumed.len());
         }
     }
     // 下好的包已经不比现在的新（装好了，或者用户自己装了新版）：删掉
@@ -394,7 +394,7 @@ pub fn init(app: &AppHandle, data: &Path) {
         inner: Mutex::new(Inner { saved: saved.clone(), state, latest, progress: None, blocked, kind, updated_from, needs_auth }),
     };
     me.save(&saved);
-    tracing::info!("Captae 更新：安装方式 {kind}，{}", blocked.map(|b| format!("装不了（{b}）")).unwrap_or_else(|| "能自动更新".into()));
+    tracing::info!("NexusCaptae 更新：安装方式 {kind}，{}", blocked.map(|b| format!("装不了（{b}）")).unwrap_or_else(|| "能自动更新".into()));
     app.manage(me);
     let h = app.clone();
     tauri::async_runtime::spawn(async move { daily(h).await });
@@ -422,10 +422,10 @@ async fn daily(app: AppHandle) {
     }
 }
 
-/// 建一个更新器：走 Captae 的代理设置
+/// 建一个更新器：走 NexusCaptae 的代理设置
 fn updater(app: &AppHandle, data: &Path) -> Result<tauri_plugin_updater::Updater, String> {
-    let s = captae_core::Settings::load(&data.join("settings.json"));
-    let eff = captae_core::net::effective(&s);
+    let s = nexuscapta_core::Settings::load(&data.join("settings.json"));
+    let eff = nexuscapta_core::net::effective(&s);
     let mut b = app.updater_builder().timeout(Duration::from_secs(30));
     if !eff.unknown {
         // 代理自己配，带上「不走代理的主机」（插件的 .proxy() 用 Proxy::all，不认例外）：插件先 no_proxy() 清空，再调 configure_client 加上这里的。
@@ -444,8 +444,8 @@ fn updater(app: &AppHandle, data: &Path) -> Result<tauri_plugin_updater::Updater
     b.build().map_err(|e| e.to_string())
 }
 
-/// 按 Captae 的代理设置给插件的 HTTP 客户端加代理（和 net::build_with 一样，插件用的是 reqwest 0.13）
-fn with_proxy(mut c: reqwest13::ClientBuilder, eff: &captae_core::net::Effective) -> reqwest13::ClientBuilder {
+/// 按 NexusCaptae 的代理设置给插件的 HTTP 客户端加代理（和 net::build_with 一样，插件用的是 reqwest 0.13）
+fn with_proxy(mut c: reqwest13::ClientBuilder, eff: &nexuscapta_core::net::Effective) -> reqwest13::ClientBuilder {
     let np = || reqwest13::NoProxy::from_string(&eff.no_proxy_list());
     if let Some(Ok(p)) = eff.http.as_deref().map(reqwest13::Proxy::http) {
         c = c.proxy(p.no_proxy(np()));
@@ -456,7 +456,7 @@ fn with_proxy(mut c: reqwest13::ClientBuilder, eff: &captae_core::net::Effective
     c
 }
 
-/// 查一次（定时检查和「检查更新」都走这里）：有新版时按「自动更新 Captae」的开关决定下不下，关着只说有新版
+/// 查一次（定时检查和「检查更新」都走这里）：有新版时按「自动更新 NexusCaptae」的开关决定下不下，关着只说有新版
 pub async fn check(app: &AppHandle) -> Status {
     let Some(u) = app.try_state::<AppUpdate>() else { return unavailable(app) };
     if u.inner.lock().unwrap().blocked == Some("test") {
@@ -492,7 +492,7 @@ pub async fn check(app: &AppHandle) -> Status {
             return u.status(app);
         }
         Ok(None) => {
-            tracing::info!("Captae 更新：已经是最新的");
+            tracing::info!("NexusCaptae 更新：已经是最新的");
             let mut i = u.inner.lock().unwrap();
             i.latest = None;
             // 查成了：上一次检查的错误不再显示（下载、安装的错误留着）
@@ -507,7 +507,7 @@ pub async fn check(app: &AppHandle) -> Status {
         }
         Ok(Some(up)) => {
             let v = up.version.clone();
-            tracing::info!("Captae 更新：有新版 {v}");
+            tracing::info!("NexusCaptae 更新：有新版 {v}");
             {
                 let mut i = u.inner.lock().unwrap();
                 i.latest = Some(v.clone());
@@ -559,7 +559,7 @@ fn unavailable(app: &AppHandle) -> Status {
 
 /// 用户点「下载并更新」：查一次、下载（不看自动更新的开关和失败次数）
 pub async fn download(app: &AppHandle) -> Result<Status, String> {
-    let Some(u) = app.try_state::<AppUpdate>() else { return Err(tr!("这个版本的 Captae 不能自动更新")) };
+    let Some(u) = app.try_state::<AppUpdate>() else { return Err(tr!("这个版本的 NexusCaptae 不能自动更新")) };
     if let Some(b) = u.inner.lock().unwrap().blocked {
         return Err(blocked_text(b));
     }
@@ -641,7 +641,7 @@ async fn download_update(app: &AppHandle, up: Update) -> Status {
                     u.fail(app, "download", Some(&v), &e.to_string(), "available");
                 }
                 Ok(()) => {
-                    tracing::info!("Captae 更新：{v} 已下载好（{} MB），验过签", bytes.len() / 1_000_000);
+                    tracing::info!("NexusCaptae 更新：{v} 已下载好（{} MB），验过签", bytes.len() / 1_000_000);
                     let mut i = u.inner.lock().unwrap();
                     i.saved.ready = Some(Ready { version: v.clone(), file: name, raw: up.raw_json.clone() });
                     // 下载成了：之前查、下载出的错不再显示（装的时候出的错留着，下次退出还会再试）
@@ -665,7 +665,7 @@ async fn download_update(app: &AppHandle, up: Update) -> Status {
 /// 装下好的更新包。`restart`：装好以后重新打开（点了「重新打开」）；false：正常退出时装，装完不打开。
 /// Windows 上插件运行安装程序后直接结束进程（之前由 on_before_exit 收拾），这个函数不会返回
 fn install(app: &AppHandle, restart: bool) -> Result<String, InstallError> {
-    let u = app.try_state::<AppUpdate>().ok_or_else(|| tr!("这个版本的 Captae 不能自动更新"))?;
+    let u = app.try_state::<AppUpdate>().ok_or_else(|| tr!("这个版本的 NexusCaptae 不能自动更新"))?;
     let (r, path) = u.ready_path().ok_or_else(|| tr!("还没有下载好的新版本"))?;
     let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
     let up = updater(app, &u.data)?.restore_update(r.raw.clone()).map_err(|e| e.to_string())?.ok_or_else(|| tr!("下载好的版本已经不比现在的新"))?;
@@ -678,7 +678,7 @@ fn install(app: &AppHandle, restart: bool) -> Result<String, InstallError> {
         u.drop_ready();
         return Err(e.to_string().into());
     }
-    tracing::info!("Captae 更新：开始装 {}", r.version);
+    tracing::info!("NexusCaptae 更新：开始装 {}", r.version);
     // deb 自己装（用户在密码框里点了取消就不装，见 deb::install）；其余交给插件（插件装之前会再验一次签）
     #[cfg(target_os = "linux")]
     let own = u.inner.lock().unwrap().kind == "deb";
@@ -695,9 +695,9 @@ fn install(app: &AppHandle, restart: bool) -> Result<String, InstallError> {
     Ok(r.version)
 }
 
-/// 点「重新打开」：装上下好的新版，再重新打开 Captae
+/// 点「重新打开」：装上下好的新版，再重新打开 NexusCaptae
 pub async fn restart(app: &AppHandle) -> Result<(), String> {
-    let u = app.try_state::<AppUpdate>().ok_or_else(|| tr!("这个版本的 Captae 不能自动更新"))?;
+    let u = app.try_state::<AppUpdate>().ok_or_else(|| tr!("这个版本的 NexusCaptae 不能自动更新"))?;
     if u.busy.swap(true, Ordering::SeqCst) {
         return Err(tr!("正在检查或下载更新，稍等一下"));
     }
@@ -707,7 +707,7 @@ pub async fn restart(app: &AppHandle) -> Result<(), String> {
     if let Some(a) = app.try_state::<crate::App>() {
         let n = a.core.hold_for_update();
         if n > 0 {
-            tracing::info!("Captae 更新：{n} 个任务先停下，新版打开后接着下");
+            tracing::info!("NexusCaptae 更新：{n} 个任务先停下，新版打开后接着下");
         }
     }
     u.set_state(app, "installing");
@@ -716,7 +716,7 @@ pub async fn restart(app: &AppHandle) -> Result<(), String> {
     let res = tauri::async_runtime::spawn_blocking(move || install(&h, true)).await.map_err(|e| InstallError::Failed(e.to_string())).and_then(|r| r);
     match res {
         Ok(v) => {
-            tracing::info!("Captae 更新：{v} 装好了，重新打开");
+            tracing::info!("NexusCaptae 更新：{v} 装好了，重新打开");
             // 测试数据目录：自己重新打开，带着 CAPTAE_HOME 这些环境变量（见 relaunch_after_exit）
             #[cfg(unix)]
             if std::env::var_os("CAPTAE_HOME").is_some() {
@@ -763,7 +763,7 @@ pub async fn restart(app: &AppHandle) -> Result<(), String> {
 /// 报错输出写进 `<数据目录>/relaunch.log`。两种情况：
 /// - 设了 CAPTAE_HOME（测试数据目录）：直接运行程序，环境变量、参数原样。Tauri 的 restart 在 macOS 上经 LaunchServices 重新打开，
 ///   新进程拿不到 CAPTAE_HOME，测试版会去读写正式的数据目录、改浏览器里插件宿主的登记（docs/DESIGN.md 第 11 节）。
-/// - macOS 正式版：`open -n Captae.app`。Tauri 的 restart 用 `open -n -g`（-g：不到前台），新窗口出来却在访达后面；
+/// - macOS 正式版：`open -n NexusCaptae.app`。Tauri 的 restart 用 `open -n -g`（-g：不到前台），新窗口出来却在访达后面；
 ///   新进程自己去抢前台也不行（macOS 14 起 `activateIgnoringOtherApps` 不再能从别的程序手里抢，Devin 的 macOS M2）。
 ///   不带 -g 时由 LaunchServices 打开并放到前台，和在访达里双击一样
 #[cfg(unix)]
@@ -783,39 +783,39 @@ fn relaunch_after_exit(app: &AppHandle, data: &Path, cmd: Vec<std::ffi::OsString
         .process_group(0)
         .spawn()
         .map_err(|e| e.to_string())?;
-    tracing::info!("Captae 更新：退出以后重新打开：{}", cmd.iter().map(|s| s.to_string_lossy()).collect::<Vec<_>>().join(" "));
+    tracing::info!("NexusCaptae 更新：退出以后重新打开：{}", cmd.iter().map(|s| s.to_string_lossy()).collect::<Vec<_>>().join(" "));
     app.exit(0);
     Ok(())
 }
 
 /// Linux 的 deb：自己用 pkexec 装，不交给更新插件。插件在 pkexec 失败（包括用户在系统的认证窗口里点了「取消」）以后，
 /// 还会再弹 zenity / kdialog 的密码框，那个也取消了就直接 `sudo dpkg -i`：sudo 不要密码的电脑上，用户取消了照样装上（Devin 的 Linux D4）。
-/// 这里用户取消就不装，Captae 不关，设置里说「上次没装成：取消了输入密码」。
+/// 这里用户取消就不装，NexusCaptae 不关，设置里说「上次没装成：取消了输入密码」。
 /// - pkexec：系统的认证窗口（polkit）。退出码 126 是用户关掉了认证窗口；127 是没能认证（没有在运行的认证代理，常见于精简桌面、远程桌面；
 ///   或者密码输错的次数用完了），这时退回 zenity / kdialog 问密码、交给 `sudo -S`。
 /// - zenity / kdialog 点了取消（退出码 1）也是不装；两个都没有、都弹不出来就算失败。不退回不问密码的 sudo
 #[cfg(target_os = "linux")]
 mod deb {
     use super::InstallError;
-    use captae_core::tr;
+    use nexuscapta_core::tr;
     use std::process::{Command, Output, Stdio};
 
     pub fn install(bytes: &[u8]) -> Result<(), InstallError> {
-        let dir = tempfile::Builder::new().prefix("captae-update").tempdir().map_err(|e| e.to_string())?;
-        let pkg = dir.path().join("Captae.deb");
+        let dir = tempfile::Builder::new().prefix("nexuscapta-update").tempdir().map_err(|e| e.to_string())?;
+        let pkg = dir.path().join("NexusCaptae.deb");
         std::fs::write(&pkg, bytes).map_err(|e| e.to_string())?;
         let mut why = None;
-        if captae_core::tools::which("pkexec").is_some() {
+        if nexuscapta_core::tools::which("pkexec").is_some() {
             match Command::new("pkexec").arg("dpkg").arg("-i").arg(&pkg).stdin(Stdio::null()).output() {
                 Ok(o) if o.status.success() => return Ok(()),
                 Ok(o) if o.status.code() == Some(126) => return Err(InstallError::Cancelled),
                 Ok(o) if o.status.code() == Some(127) => {
-                    tracing::info!("Captae 更新：pkexec 没能认证（{}），改用密码框", tail(&o));
+                    tracing::info!("NexusCaptae 更新：pkexec 没能认证（{}），改用密码框", tail(&o));
                     why = Some(tail(&o));
                 }
                 // 认证过了、dpkg 自己出错
                 Ok(o) => return Err(InstallError::Failed(tail(&o))),
-                Err(e) => tracing::warn!("Captae 更新：pkexec 没运行起来：{e}"),
+                Err(e) => tracing::warn!("NexusCaptae 更新：pkexec 没运行起来：{e}"),
             }
         }
         let password = match ask_password() {
@@ -851,13 +851,13 @@ mod deb {
 
     /// zenity，没有就 kdialog。点了取消（退出码 1）算取消；没装、弹不出来（没有图形界面等）换下一个
     fn ask_password() -> Ask {
-        let text = tr!("输入密码来安装 Captae 的更新");
+        let text = tr!("输入密码来安装 NexusCaptae 的更新");
         let tries: [(&str, Vec<String>); 2] = [
             ("zenity", vec!["--password".into(), format!("--title={text}")]),
-            ("kdialog", vec!["--title".into(), "Captae".into(), "--password".into(), text.clone()]),
+            ("kdialog", vec!["--title".into(), "NexusCaptae".into(), "--password".into(), text.clone()]),
         ];
         for (prog, args) in tries {
-            if captae_core::tools::which(prog).is_none() {
+            if nexuscapta_core::tools::which(prog).is_none() {
                 continue;
             }
             match Command::new(prog).args(&args).stdin(Stdio::null()).stderr(Stdio::null()).output() {
@@ -988,11 +988,11 @@ pub fn on_exit(app: &AppHandle, quitting_on_signal: bool) {
         return;
     }
     match install(app, false) {
-        Ok(v) => tracing::info!("Captae 更新：退出时装好了 {v}，下次打开就是新版"),
+        Ok(v) => tracing::info!("NexusCaptae 更新：退出时装好了 {v}，下次打开就是新版"),
         Err(e) => {
             // 退出流程里不发事件（窗口已经没了），只记下来，下次打开时设置里能看到
             let e = e.text();
-            tracing::warn!("Captae 更新：退出时没装成：{e}");
+            tracing::warn!("NexusCaptae 更新：退出时没装成：{e}");
             let mut i = u.inner.lock().unwrap();
             i.saved.error = Some(Problem { step: "install".into(), message: e, at: now_ms() });
             *i.saved.fails.entry(v).or_default() += 1;
@@ -1017,12 +1017,12 @@ fn shutting_down() -> bool {
 /// 装不了的原因说给人听
 pub fn blocked_text(b: &str) -> String {
     match b {
-        "dmg" => tr!("在磁盘映像里打开的 Captae 不能自动更新，先把它拖进「应用程序」文件夹"),
-        "translocated" => tr!("先把 Captae 拖进「应用程序」文件夹再打开，才能自动更新"),
-        "readonly" => tr!("Captae 所在的文件夹不能写入，不能自动更新"),
+        "dmg" => tr!("在磁盘映像里打开的 NexusCaptae 不能自动更新，先把它拖进「应用程序」文件夹"),
+        "translocated" => tr!("先把 NexusCaptae 拖进「应用程序」文件夹再打开，才能自动更新"),
+        "readonly" => tr!("NexusCaptae 所在的文件夹不能写入，不能自动更新"),
         "no_pkexec" => tr!("系统里没有输入密码用的 pkexec，不能自动更新"),
         "test" => tr!("测试数据目录下不自动更新"),
-        _ => tr!("这个版本的 Captae 不能自动更新"),
+        _ => tr!("这个版本的 NexusCaptae 不能自动更新"),
     }
 }
 
@@ -1060,10 +1060,10 @@ mod tests {
 
     #[test]
     fn file_names() {
-        assert_eq!(file_name("app", "0.3.0"), "Captae_0.3.0.app.tar.gz");
-        assert_eq!(file_name("nsis", "0.3.0"), "Captae_0.3.0.exe");
-        assert_eq!(file_name("appimage", "0.3.0"), "Captae_0.3.0.AppImage");
-        assert_eq!(file_name("deb", "0.3.0"), "Captae_0.3.0.deb");
+        assert_eq!(file_name("app", "0.3.0"), "NexusCaptae_0.3.0.app.tar.gz");
+        assert_eq!(file_name("nsis", "0.3.0"), "NexusCaptae_0.3.0.exe");
+        assert_eq!(file_name("appimage", "0.3.0"), "NexusCaptae_0.3.0.AppImage");
+        assert_eq!(file_name("deb", "0.3.0"), "NexusCaptae_0.3.0.deb");
     }
 
     #[test]
@@ -1076,27 +1076,27 @@ mod tests {
 
     #[test]
     fn unknown_install_cannot_update() {
-        assert_eq!(blocked_for("unknown", Path::new("/tmp/captae-desktop")), (Some("unsupported"), false));
-        assert_eq!(blocked_for("nsis", Path::new("C:/Users/a/AppData/Local/Captae/captae-desktop.exe")), (None, false));
+        assert_eq!(blocked_for("unknown", Path::new("/tmp/nexuscapta-desktop")), (Some("unsupported"), false));
+        assert_eq!(blocked_for("nsis", Path::new("C:/Users/a/AppData/Local/NexusCaptae/nexuscapta-desktop.exe")), (None, false));
     }
 
     #[cfg(target_os = "macos")]
     #[test]
     fn mac_bundle_rules() {
         // 被系统转移运行的
-        let t = Path::new("/private/var/folders/xx/T/AppTranslocation/ABC/d/Captae.app/Contents/MacOS/captae-desktop");
+        let t = Path::new("/private/var/folders/xx/T/AppTranslocation/ABC/d/NexusCaptae.app/Contents/MacOS/nexuscapta-desktop");
         assert_eq!(blocked_for("app", t), (Some("translocated"), false));
-        // 不在 .app 里（开发时直接运行 target/debug/captae-desktop）
-        assert_eq!(blocked_for("app", Path::new("/Users/x/Captae/target/debug/captae-desktop")), (Some("unsupported"), false));
+        // 不在 .app 里（开发时直接运行 target/debug/nexuscapta-desktop）
+        assert_eq!(blocked_for("app", Path::new("/Users/x/NexusCaptae/target/debug/nexuscapta-desktop")), (Some("unsupported"), false));
         // 能写的文件夹里的 .app
         let dir = tempfile::tempdir().unwrap();
-        let exe = dir.path().join("Captae.app/Contents/MacOS/captae-desktop");
-        assert_eq!(app_bundle(&exe).unwrap(), dir.path().join("Captae.app"));
+        let exe = dir.path().join("NexusCaptae.app/Contents/MacOS/nexuscapta-desktop");
+        assert_eq!(app_bundle(&exe).unwrap(), dir.path().join("NexusCaptae.app"));
         std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
         assert_eq!(blocked_for("app", &exe), (None, false));
         // .app 本身没有写权限（另一个账号装的就是这样）：能装，但要管理员密码，退出时不装
         use std::os::unix::fs::PermissionsExt;
-        let bundle = dir.path().join("Captae.app");
+        let bundle = dir.path().join("NexusCaptae.app");
         std::fs::set_permissions(&bundle, std::fs::Permissions::from_mode(0o555)).unwrap();
         assert_eq!(blocked_for("app", &exe), (None, true));
         std::fs::set_permissions(&bundle, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -1106,10 +1106,10 @@ mod tests {
     fn saved_state_round_trips() {
         let mut s = Saved::default();
         s.fails.insert("0.3.0".into(), 2);
-        s.ready = Some(Ready { version: "0.3.0".into(), file: "Captae_0.3.0.app.tar.gz".into(), raw: json!({"version": "0.3.0"}) });
+        s.ready = Some(Ready { version: "0.3.0".into(), file: "NexusCaptae_0.3.0.app.tar.gz".into(), raw: json!({"version": "0.3.0"}) });
         let back: Saved = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
         assert_eq!(back.fails["0.3.0"], 2);
-        assert_eq!(back.ready.unwrap().file, "Captae_0.3.0.app.tar.gz");
+        assert_eq!(back.ready.unwrap().file, "NexusCaptae_0.3.0.app.tar.gz");
         // 旧的、不完整的记录也读得出
         let old: Saved = serde_json::from_str(r#"{"lastCheck": 5}"#).unwrap();
         assert_eq!(old.last_check, Some(5));

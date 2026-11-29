@@ -52,7 +52,7 @@ export function useAgentInfo(): AgentInfo | null {
 /** MCP 命令：agent_info 的为准，没拿到时用启动快照里的 */
 export function mcpCommandOf(info: AgentInfo | null): string {
   const boot = getState().mcpCommand;
-  return info?.mcpCommand || (typeof boot === "string" && boot ? boot : "captae");
+  return info?.mcpCommand || (typeof boot === "string" && boot ? boot : "nexuscapta");
 }
 
 /* ---------------- 连接状态 ---------------- */
@@ -95,8 +95,8 @@ export function useClients(): Client[] | null {
 
 export function setMcpOn(on: boolean) {
   setSettings({ mcpOn: on });
-  if (on) notify(t("AI 助手可以使用 Captae 了"), t("已经连着的 AI 助手会自动刷新功能列表"));
-  else notify(t("已关闭 AI 助手"), t("AI 助手现在用不了 Captae"));
+  if (on) notify(t("AI 助手可以使用 NexusCaptae 了"), t("已经连着的 AI 助手会自动刷新功能列表"));
+  else notify(t("已关闭 AI 助手"), t("AI 助手现在用不了 NexusCaptae"));
 }
 
 export function setAdv(on: boolean) {
@@ -105,7 +105,7 @@ export function setAdv(on: boolean) {
   else notify(t("已回到普通模式"), t("AI 只能用安全的默认设置"));
 }
 
-/** 单独关掉一个工具：toolsOff 里存界面上的名字（captae.download），旧写法也认 */
+/** 单独关掉一个工具：toolsOff 里存界面上的名字（nexuscapta.download），旧写法也认 */
 export function setToolOn(name: string, on: boolean) {
   const off = (getState().settings?.toolsOff ?? []).filter((x) => normTool(x) !== normTool(name));
   if (!on) off.push(name);
@@ -118,7 +118,7 @@ export function exportSkill(info: AgentInfo | null) {
     .catch((e) => notify(t("没有导出"), errText(e)));
 }
 
-/* ---------------- 预设：步骤 Captae 看不看得懂 ---------------- */
+/* ---------------- 预设：步骤 NexusCaptae 看不看得懂 ---------------- */
 
 /** preset_check 的结果缓存：列表里的选项都认识，别的问一次后端 */
 const known = new Map<string, boolean>(STEP_OPTS.map((s) => [s, true]));

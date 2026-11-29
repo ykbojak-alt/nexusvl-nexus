@@ -24,7 +24,7 @@ export function useConfigWriter(info: AgentInfo | null, onWritten?: (client: Wri
     invoke<ConfigPlan>("mcp_config_plan", { client })
       .then((p) => {
         if (p.unchanged) {
-          notify(t("{name} 已经连好了", { name: targetName(client) }), t("配置文件里已经有 Captae，不用再写"));
+          notify(t("{name} 已经连好了", { name: targetName(client) }), t("配置文件里已经有 NexusCaptae，不用再写"));
           onWritten?.(client);
         } else setPlan({ client, p });
       })
@@ -40,7 +40,7 @@ export function useConfigWriter(info: AgentInfo | null, onWritten?: (client: Wri
     ? [
         shown.p.exists ? t("原文件会先备份成同名的 .bak 文件。") : t("这个文件还不存在，会新建。"),
         shown.p.others.length ? t("文件里另外 {n} 个 MCP 服务器（{names}）保持不变。", { n: shown.p.others.length, names: joinList(shown.p.others) }) : "",
-        shown.p.previous != null ? t("原来的 captae 设置会被换成上面这段。") : "",
+        shown.p.previous != null ? t("原来的 nexuscapta 设置会被换成上面这段。") : "",
         t("写好后重启 {name} 就能用。", { name: targetName(shown.client) }),
       ].filter(Boolean)
     : [];
@@ -52,7 +52,7 @@ export function useConfigWriter(info: AgentInfo | null, onWritten?: (client: Wri
       open={!!plan}
       onOpenChange={(o) => !o && setPlan(null)}
       title={shown ? t("写入 {name} 的设置？", { name: targetName(shown.client) }) : t("写入设置？")}
-      description={t("Captae 会把下面这段合并进配置文件，其他内容不动。")}
+      description={t("NexusCaptae 会把下面这段合并进配置文件，其他内容不动。")}
       confirmLabel={t("写入")}
       cancelLabel={t("取消")}
       onConfirm={() => {
@@ -61,7 +61,7 @@ export function useConfigWriter(info: AgentInfo | null, onWritten?: (client: Wri
         return invoke<ConfigWritten>("mcp_config_write", { client: s.client })
           .then((r) => {
             const n = targetName(s.client);
-            if (r.unchanged) notify(t("{name} 已经连好了", { name: n }), t("配置文件里已经有 Captae"));
+            if (r.unchanged) notify(t("{name} 已经连好了", { name: n }), t("配置文件里已经有 NexusCaptae"));
             else
               notify(
                 t("已写入 {name} 的设置", { name: n }),

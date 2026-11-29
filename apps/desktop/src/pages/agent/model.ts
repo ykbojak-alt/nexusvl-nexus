@@ -31,7 +31,7 @@ export type Client = {
   /** 最近一次有动静（心跳或调用），毫秒 */
   lastSeen?: number;
   lastCall?: number | null;
-  /** 最近一次调用的工具，界面上的名字（captae.download） */
+  /** 最近一次调用的工具，界面上的名字（nexuscapta.download） */
   lastTool?: string | null;
   calls?: number;
   connected: boolean;
@@ -78,7 +78,7 @@ const SAVE_DIRS: ["movies" | "music" | "pictures", Key][] = isMac
 /** 路径分隔符：Windows 是反斜杠 */
 const SEP = /[/\\]/;
 
-/** Captae 的三个保存位置说成「影片 › Captae › …」，用户目录下的写成 ~/…，其他原样 */
+/** NexusCaptae 的三个保存位置说成「影片 › NexusCaptae › …」，用户目录下的写成 ~/…，其他原样 */
 export function shortPath(p: unknown, info: AgentInfo | null): string {
   const s = String(p ?? "");
   if (!s) return "";
@@ -100,12 +100,12 @@ const looksPath = (v: unknown, info: AgentInfo | null) => typeof v === "string" 
 // 「3 分钟前用过」「今天 09:47 用过」：时间（lib/format 的 whenLabel）放进整句模板，数字结尾时的空格由自动空格补上
 
 /** AI 助手的名字：客户端没报名字时后端存的是原文「AI 助手」（mcp.rs），按界面语言显示；别的名字原样 */
-/** 调用记录里的来源：两个是 Captae 自己起的名字（存的是中文原文），按界面语言显示；别的是 AI 助手报的名字，原样 */
+/** 调用记录里的来源：两个是 NexusCaptae 自己起的名字（存的是中文原文），按界面语言显示；别的是 AI 助手报的名字，原样 */
 export const clientName = (n: string) => (n === "AI 助手" ? t("AI 助手") : n === "命令行" ? t("命令行") : n);
 
 /** 顶栏那一句：开没开、谁连着、最近谁用过 */
 export function mcpLine(on: boolean, clients: Client[] | null): { text: string; live: boolean } {
-  if (!on) return { text: t("已关闭，AI 助手现在用不了 Captae"), live: false };
+  if (!on) return { text: t("已关闭，AI 助手现在用不了 NexusCaptae"), live: false };
   if (!clients) return { text: t("已开启 · 只在这台电脑上"), live: true };
   const live = clients.filter((c) => c.connected);
   if (live.length) return { text: t("已连接 · {names}", { names: joinList(live.map((c) => clientName(c.name))) }), live: true };
@@ -135,17 +135,17 @@ export const targetName = (x: Target): string => tAny(TARGET_NAME[x]);
 export const tidyJson = (s: string) => s.replace(/\[\n\s+((?:"[^"\n]*",\n\s+)*"[^"\n]*")\n\s+\]/g, (_m, inner: string) => "[" + inner.split(/,\n\s+/).join(", ") + "]");
 
 /** 配置文件里要有的那一段（和 core mcp.rs server_entry 一样） */
-export const configJson = (cmd: string) => tidyJson(JSON.stringify({ mcpServers: { captae: { command: cmd, args: ["mcp", "--stdio"] } } }, null, 2));
+export const configJson = (cmd: string) => tidyJson(JSON.stringify({ mcpServers: { nexuscapta: { command: cmd, args: ["mcp", "--stdio"] } } }, null, 2));
 
 /** 命令行里的一个参数：有空格或特殊字符就加单引号 */
 export const shq = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
 
-export const claudeCodeLine = (cmd: string) => `claude mcp add captae -- ${shq(cmd)} mcp --stdio`;
+export const claudeCodeLine = (cmd: string) => `claude mcp add nexuscapta -- ${shq(cmd)} mcp --stdio`;
 
 /* ---------------- 工具 ---------------- */
 
-/** captae.library.add_tag / library_add_tag / 旧版的 captae.library.add.tag 都归到 library_add_tag */
-export const normTool = (n: string) => String(n).replace(/^captae[._]/, "").replace(/\./g, "_");
+/** nexuscapta.library.add_tag / library_add_tag / 旧版的 nexuscapta.library.add.tag 都归到 library_add_tag */
+export const normTool = (n: string) => String(n).replace(/^nexuscapta[._]/, "").replace(/\./g, "_");
 
 const TOOL_ICON: Record<string, HugeIcon> = {
   download: Download04Icon,
@@ -182,7 +182,7 @@ export const toolLabel = (label: string) => tAny(label);
 /** 文字稿的来源（share.rs 的 transcript_source）：嵌在「文字稿来自…」里，和别处单独用的「网站字幕」分开 */
 const SRC: Record<string, Key> = { platform: N_("网站字幕§文字稿的来源"), "faster-whisper": N_("本地识别§文字稿的来源") };
 
-/** 参数里给人看的部分：素材 #12 · 1080p · 影片 › Captae › …；布尔值、对象和空值不显示 */
+/** 参数里给人看的部分：素材 #12 · 1080p · 影片 › NexusCaptae › …；布尔值、对象和空值不显示 */
 export function argText(args: unknown, info: AgentInfo | null): string {
   if (!args || typeof args !== "object") return "";
   return Object.entries(args as Record<string, unknown>)
@@ -201,7 +201,7 @@ export const callError = (c: CallRecord): CallError => (c.st === "err" && c.res 
 export function errLine(c: CallRecord): string {
   const e = callError(c);
   if (e.message) return e.message;
-  if (e.error === "ACCESS_OFF") return t("当时 Captae 关掉了 AI 助手访问");
+  if (e.error === "ACCESS_OFF") return t("当时 NexusCaptae 关掉了 AI 助手访问");
   return t("没有完成");
 }
 
@@ -214,7 +214,7 @@ export function errHint(c: CallRecord): string {
     case "TOOL_OFF":
       return t("这个功能在「AI 可以用的功能」里关掉了");
     case "ACCESS_OFF":
-      return t("打开上面的「允许 AI 助手使用 Captae」，再让 AI 试一次");
+      return t("打开上面的「允许 AI 助手使用 NexusCaptae」，再让 AI 试一次");
     case "OUTPUT_NOT_WRITABLE":
       return t("连上移动硬盘或者换个位置之后，可以让 AI 再试一次");
     case "OUTPUT_EXISTS":
@@ -222,13 +222,13 @@ export function errHint(c: CallRecord): string {
   }
   switch (e.code) {
     case "need_login":
-      return t("在 Captae 里登录这个网站以后，让 AI 再试一次");
+      return t("在 NexusCaptae 里登录这个网站以后，让 AI 再试一次");
     case "need_verify":
-      return t("在 Captae 打开的网页里点一下验证，再让 AI 试一次");
+      return t("在 NexusCaptae 打开的网页里点一下验证，再让 AI 试一次");
     case "drm":
       return t("受版权保护的视频，所有下载工具都下不了");
     case "unsupported":
-      return t("可以在浏览器里打开这个网页，用 Captae 插件找到视频再下载");
+      return t("可以在浏览器里打开这个网页，用 NexusCaptae 插件找到视频再下载");
     case "rate_limited":
       return t("过几分钟再让 AI 试");
     case "network":

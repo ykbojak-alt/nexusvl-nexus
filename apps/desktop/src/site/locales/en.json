@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Captae · Save online videos to your device",
+    "title": "NexusCaptae · Save online videos to your device",
     "description": "Paste a link or click on a page to save courses, clips, and videos to your device. Pick quality, search speech, get subtitles, and edit."
   },
   "nav": {
@@ -74,7 +74,7 @@
         "action": "Retry"
       },
       {
-        "text": "This video is copy-protected (DRM). Captae can't download it",
+        "text": "This video is copy-protected (DRM). NexusCaptae can't download it",
         "tone": "err",
         "action": ""
       }
@@ -192,7 +192,7 @@
     "sites": "Supported sites",
     "screens": "App screenshots",
     "footer": "Footer",
-    "screenAlt": "Captae {page} page",
+    "screenAlt": "NexusCaptae {page} page",
     "qualityDemo": "Quality picker demo",
     "lang": "Language"
   },
@@ -222,7 +222,7 @@
       "Type Sintel in search and click the video for details",
       "Click \"Subtitles\", \"Speech to text\", \"Create subtitles\"",
       "Click \"Stop and save\" to save streams to \"Completed\"",
-      "Click \"Download\" in the extension to send it to Captae",
+      "Click \"Download\" in the extension to send it to NexusCaptae",
       "Pick Cursor, click \"Add automatically\", and confirm",
       "Click \"Send to AI\" to copy transcript and key frames"
     ],

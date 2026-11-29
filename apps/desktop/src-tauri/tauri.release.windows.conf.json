@@ -1,7 +1,7 @@
 {
   "bundle": {
     "externalBin": [
-      "binaries/captae",
+      "binaries/nexuscapta",
       "binaries/ffmpeg",
       "binaries/ffprobe",
       "binaries/aria2c",
@@ -14,8 +14,8 @@
       "../../../LICENSE": "LICENSE",
       "../../../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
     },
-    "publisher": "Captae contributors",
-    "homepage": "https://github.com/sol1560/Captae",
+    "publisher": "NexusCaptae contributors",
+    "homepage": "https://github.com/ykbojak-alt/nexuscapta-nexus",
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper",
@@ -26,7 +26,7 @@
         "languages": ["English", "SimpChinese"],
         "displayLanguageSelector": false,
         "installerIcon": "icons/icon.ico",
-        "startMenuFolder": "Captae",
+        "startMenuFolder": "NexusCaptae",
         "installerHooks": "windows/installer-hooks.nsh"
       }
     }

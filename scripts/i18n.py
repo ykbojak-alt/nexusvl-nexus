@@ -5,7 +5,7 @@
   ui    桌面端界面和插件工具栏面板  apps/desktop/src/**/*.ts(x) 里的 t("…") tx("…") N_("…")
                                      词表 apps/desktop/src/i18n/locales/<语言>/<分册>.json
   rust  核心库、命令行、桌面端外壳  **/*.rs 里的 tr!("…") tr_key!("…")
-                                     词表 crates/captae-core/locales/<语言>/<分册>.json
+                                     词表 crates/nexuscapta-core/locales/<语言>/<分册>.json
   ext   插件网页里的部件、后台      extension/**/*.js 里的 tr('…') N_('…')
                                      词表 extension/lib/i18n/<语言>.json
 中文（简体）是原文，没有词表。其他语言：en zh-TW ja ko es fr de。
@@ -49,12 +49,12 @@ AREAS = OrderedDict(
         catalog="apps/desktop/src/i18n/locales/{lang}/{part}.json",
     ),
     rust=dict(
-        dirs=["crates/captae-core/src", "crates/captae-cli/src", "crates/captae-remote/src", "crates/captae-mobile/src", "apps/desktop/src-tauri/src"],
+        dirs=["crates/nexuscapta-core/src", "crates/nexuscapta-cli/src", "crates/nexuscapta-remote/src", "crates/nexuscapta-mobile/src", "apps/desktop/src-tauri/src"],
         exts=(".rs",),
         skip=(),
         calls=r"\b(?:tr|tr_key)!\(\s*",
         lang="rust",
-        catalog="crates/captae-core/locales/{lang}/{part}.json",
+        catalog="crates/nexuscapta-core/locales/{lang}/{part}.json",
     ),
     ext=dict(
         dirs=["extension"],

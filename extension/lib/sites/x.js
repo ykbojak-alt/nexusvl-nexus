@@ -63,7 +63,7 @@ export function owner(v, loc = location) {
 
 /* ---------------- 操作栏里的下载按钮（docs/DESIGN.md 第 8 节，设计稿 work/native-buttons/design/x.jpg） ----------------
  * 带视频或 GIF 的帖子：操作栏（[role=group]：回复、转帖、点赞、查看、书签、分享）里书签和分享之间。
- * 外层帖子自己没有视频、引用的帖子里有：按钮下引用帖的。一条帖子几个视频：按钮的菜单给全部和「在 Captae 里选」，每个视频上另有浮动按钮组只下那一个。 */
+ * 外层帖子自己没有视频、引用的帖子里有：按钮下引用帖的。一条帖子几个视频：按钮的菜单给全部和「在 NexusCaptae 里选」，每个视频上另有浮动按钮组只下那一个。 */
 export function slots(doc = document) {
   const out = [];
   for (const a of doc.querySelectorAll('article')) {
@@ -80,7 +80,7 @@ export function slots(doc = document) {
     const group = groups[groups.length - 1];
     if (!group) continue;
     // 分享是操作栏里最后一个按钮（文字跟着 X 的语言变，不按 aria-label 找）
-    const btns = [...group.querySelectorAll('button')].filter(b => b.localName !== 'captae-nb' && !b.closest('captae-nb'));
+    const btns = [...group.querySelectorAll('button')].filter(b => b.localName !== 'nexuscapta-nb' && !b.closest('nexuscapta-nb'));
     const share = btns[btns.length - 1];
     if (!share) continue;
     out.push({ bar: group, parent: share.parentElement, before: share, videos, style: 'x', ref: share, multi: videos.length > 1, align: 'right', image, box: image ? a : null });

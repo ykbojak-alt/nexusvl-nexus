@@ -1,6 +1,6 @@
-// 登录窗口里 Captae 自己的那一层（index.html#/login-bar）：铺满窗口，上面一条工具条，下面一行说明；
+// 登录窗口里 NexusCaptae 自己的那一层（index.html#/login-bar）：铺满窗口，上面一条工具条，下面一行说明；
 // 网站自己的页面是另一块 webview，由 Rust 盖在中间（上 58、下 52 逻辑像素，见 src-tauri/src/login.rs 的 TOP / BOTTOM）。
-// 状态由 Rust 推过来（window.captaeLoginBar），刚加载好时自己取一次（login_bar_state）。
+// 状态由 Rust 推过来（window.nexuscaptaLoginBar），刚加载好时自己取一次（login_bar_state）。
 // 这块 webview 只能调 login_bar_state / login_done / login_cancel / js_log（main.rs 的白名单）。
 // 窗口的出现和消失交给系统，这里不加动画（配方 g）；要登录、要验证的提示静止不动（配方 m）。
 import { SquareLock02Icon, SquareUnlock02Icon } from "@hugeicons/core-free-icons";
@@ -14,7 +14,7 @@ import "./login-bar.css";
 
 declare global {
   interface Window {
-    captaeLoginBar?: (s: LoginBarState | null) => void;
+    nexuscaptaLoginBar?: (s: LoginBarState | null) => void;
   }
 }
 
@@ -29,16 +29,16 @@ export function barMessage(s: LoginBarState): string {
 /** 底下那行说明。账号密码交给的是当前打开的网站：YouTube 用 Google 账号登录，这时说「交给 Google」。
  *  s.name 是后端存的网站名（中文原文），显示时翻译 */
 export function footNote(s: LoginBarState): string {
-  if (s.kind === "verify") return t("验证在{site}自己的网页里完成，Captae 不会替你点。验证结果只留在这台电脑上，在「设置 › 已登录的网站」里可以清除。", { site: tAny(s.name) });
+  if (s.kind === "verify") return t("验证在{site}自己的网页里完成，NexusCaptae 不会替你点。验证结果只留在这台电脑上，在「设置 › 已登录的网站」里可以清除。", { site: tAny(s.name) });
   const who = /(^|\.)google\.com$/.test(s.host) ? "Google" : tAny(s.name);
-  return t("账号密码直接交给{site}，Captae 看不到。登录状态只留在这台电脑上，在「设置 › 已登录的网站」里随时可以退出。", { site: who });
+  return t("账号密码直接交给{site}，NexusCaptae 看不到。登录状态只留在这台电脑上，在「设置 › 已登录的网站」里随时可以退出。", { site: who });
 }
 
 export function LoginBar() {
   const [s, setS] = useState<LoginBarState | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    window.captaeLoginBar = (x) => {
+    window.nexuscaptaLoginBar = (x) => {
       setS(x);
       setBusy(false);
     };
@@ -46,7 +46,7 @@ export function LoginBar() {
       .then((x) => x && setS(x))
       .catch(() => undefined);
     return () => {
-      delete window.captaeLoginBar;
+      delete window.nexuscaptaLoginBar;
     };
   }, []);
   const cancel = () => invoke("login_cancel").catch(() => undefined);

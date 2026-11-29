@@ -3,11 +3,11 @@
  * 不一定触发能读到内容的 copy 事件。这里包一层，把复制的文字转告 content.js（它再判断是不是视频链接）。
  * 原来的行为完全不变，也不读剪贴板。 */
 (() => {
-  if (window.__captaeHook) return;
-  window.__captaeHook = true;
+  if (window.__nexuscaptaHook) return;
+  window.__nexuscaptaHook = true;
   const tell = text => {
     try {
-      if (typeof text === 'string' && text.length < 2048 && /^\s*https?:\/\//.test(text)) window.postMessage({ __captae: 'copy', text: text.trim() }, '*');
+      if (typeof text === 'string' && text.length < 2048 && /^\s*https?:\/\//.test(text)) window.postMessage({ __nexuscapta: 'copy', text: text.trim() }, '*');
     } catch { /* 不影响网页 */ }
   };
   const cb = navigator.clipboard;

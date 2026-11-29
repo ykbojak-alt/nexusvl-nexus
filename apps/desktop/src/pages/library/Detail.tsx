@@ -132,11 +132,11 @@ export function Detail(p: DetailProps) {
 
 /* ---------------- 预览：能在这里直接播（本地文件用 fileSrc 转成 asset: 地址） ---------------- */
 
-/** 点了播放以后多久还没有画面就算放不了。实测（Captae 窗口，2026-11-24）：本地 MP4、MP3 一秒内就开始；
+/** 点了播放以后多久还没有画面就算放不了。实测（NexusCaptae 窗口，2026-11-24）：本地 MP4、MP3 一秒内就开始；
  *  VP9 的 WebM 只读到尺寸就停住（readyState 1），不报错、play() 也不返回，靠这个退回「用默认程序打开」 */
 const STALL_MS = 4000;
 
-/** 播放用的地址。Linux 上 WebKitGTK 放不了 asset 协议的视频，要先问 Captae 要一个本机小服务的地址（media_server.rs）；
+/** 播放用的地址。Linux 上 WebKitGTK 放不了 asset 协议的视频，要先问 NexusCaptae 要一个本机小服务的地址（media_server.rs）；
  *  别的系统直接用 fileSrc。要不到（文件不在放行范围里）时是空的，靠下面的「放不了」兜住 */
 function useMediaSrc(path: string, want: boolean): string {
   const direct = platform !== "linux" || !native;

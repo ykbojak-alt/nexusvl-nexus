@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # 检查打好的 macOS 安装包（dmg）。只读挂载、看完就卸载；不运行桌面端，不安装，不碰用户的数据。
 #
-#   1. 安装包和 Captae.app 的大小；Info.plist 的标识、版本（和 tauri.conf.json 对照）
-#   2. 附带程序齐不齐：captae、yt-dlp、deno、ffmpeg、ffprobe、aria2c（含 aria2 的动态库和 OpenSSL 模块），
+#   1. 安装包和 NexusCaptae.app 的大小；Info.plist 的标识、版本（和 tauri.conf.json 对照）
+#   2. 附带程序齐不齐：nexuscapta、yt-dlp、deno、ffmpeg、ffprobe、aria2c（含 aria2 的动态库和 OpenSSL 模块），
 #      都跑得出版本（干净的 PATH、临时的 HOME 和 CAPTAE_HOME，用 sandbox-exec 挡住 /opt/homebrew 和 /usr/local，模拟没装 Homebrew 的 Mac），
 #      codesign -v 能过；版本和 fetch-sidecars.sh 写的一致；程序和库的加载路径里没有 Homebrew 的目录
-#   3. 签名和公证：整个 Captae.app 的签名封好没有（没封好的话，从网上下载后打开很可能被系统说成「已损坏」）；
+#   3. 签名和公证：整个 NexusCaptae.app 的签名封好没有（没封好的话，从网上下载后打开很可能被系统说成「已损坏」）；
 #      用 Developer ID 签的：每个程序和库同一个团队、hardened runtime、时间戳、公证结果钉在 app 和 dmg 上、Gatekeeper 认；只是本地签名的提醒一条
 #   4. 正式构建：嵌进桌面端的前端文件里没有演示数据（src/dev/），图片只有上手引导的剧照；
 #      apps/desktop/dist 和包里是同一次构建时，再在前端代码里搜演示后端的痕迹
@@ -13,10 +13,10 @@
 #      也没有打包那台电脑上的主目录路径（里面有用户名；scripts/build-release.sh 编译时去掉）
 #   6. 插件文件夹在不在、popup/ 是构建产物（没有源码、没有 node_modules）；和仓库里的 extension/ 对照
 #   7. 许可证：LICENSE、licenses/ 和 THIRD_PARTY_NOTICES.md 在不在、每个附带程序有没有自己的目录；和仓库对照
-#   8. 安装包窗口：卷名、根目录只有 Captae.app 和 Applications 快捷方式（指向「应用程序」文件夹，名字用英文）、背景图（1 倍 + 2 倍）、
+#   8. 安装包窗口：卷名、根目录只有 NexusCaptae.app 和 Applications 快捷方式（指向「应用程序」文件夹，名字用英文）、背景图（1 倍 + 2 倍）、
 #      .DS_Store 里的窗口大小和图标位置和 apps/desktop/src-tauri/dmg/layout.json 一致（读 .DS_Store 要 target/dmgbuild-venv）
 #   9. 应用内更新：桌面端里的更新公钥和 tauri.conf.json 一致、更新地址是 GitHub 上的正式地址、没有允许 http 的测试配置；
-#      自带的 yt-dlp 旁边有 version.txt（Captae 据此判断自带的和自动更新装的哪个新）。更新包本身由 scripts/check-update-package.sh 检查
+#      自带的 yt-dlp 旁边有 version.txt（NexusCaptae 据此判断自带的和自动更新装的哪个新）。更新包本身由 scripts/check-update-package.sh 检查
 #
 # 用法：scripts/check-bundle.sh [dmg 路径]
 #   不给路径时检查 target/release/bundle/dmg/ 里最新的 .dmg。
@@ -78,7 +78,7 @@ echo "检查 $(basename "$DMG")（$(basename "$APP")）"
 section "1. 大小和 Info.plist"
 dmg_bytes="$(stat -f %z "$DMG")"
 app_kb="$(du -sk "$APP" | awk '{print $1}')"
-pass "安装包 $(mb "$dmg_bytes")（$dmg_bytes 字节）；装好以后 Captae.app 约 $(mb $((app_kb * 1024)))"
+pass "安装包 $(mb "$dmg_bytes")（$dmg_bytes 字节）；装好以后 NexusCaptae.app 约 $(mb $((app_kb * 1024)))"
 plist() { plutil -extract "$1" raw -o - "$C/Info.plist" 2>/dev/null; }
 conf() { plutil -extract "$1" raw -o - "$ROOT/apps/desktop/src-tauri/tauri.conf.json" 2>/dev/null; }
 id="$(plist CFBundleIdentifier)"
@@ -103,7 +103,7 @@ else
   warn "没有 sandbox-exec：附带程序照常在这台电脑上跑，看不出它们是不是用到了 Homebrew 的东西"
 fi
 MODS="$C/Resources/aria2-libs/ossl-modules"
-run() { ${nobrew[@]+"${nobrew[@]}"} env -i PATH=/usr/bin:/bin HOME="$SANDBOX" CAPTAE_HOME="$SANDBOX/captae" "$@" 2>&1 | head -1; }
+run() { ${nobrew[@]+"${nobrew[@]}"} env -i PATH=/usr/bin:/bin HOME="$SANDBOX" CAPTAE_HOME="$SANDBOX/nexuscapta" "$@" 2>&1 | head -1; }
 want_of() { grep -E "^$1=" "$ROOT/scripts/fetch-sidecars.sh" 2>/dev/null | head -1 | sed -E 's/^[A-Z_]+="?([^"]*)"?.*/\1/'; }
 want_ytdlp="$(want_of YTDLP_VER)"
 want_deno="$(want_of DENO_VER)"
@@ -127,12 +127,12 @@ check_tool() { # 名字 路径 参数 期望出现在版本行里的字符串 [�
     pass "${name}：${out}；codesign -v 通过"
   fi
 }
-check_tool captae "$C/MacOS/captae" --help "Captae $ver"
+check_tool nexuscapta "$C/MacOS/nexuscapta" --help "NexusCaptae $ver"
 check_tool yt-dlp "$C/Resources/yt-dlp/yt-dlp_macos" --version "$want_ytdlp"
 check_tool deno "$C/MacOS/deno" --version "deno $want_deno"
 check_tool ffmpeg "$C/MacOS/ffmpeg" -version "version $want_ffmpeg"
 check_tool ffprobe "$C/MacOS/ffprobe" -version "version $want_ffmpeg"
-# aria2c 和 Captae 启动它时一样指向随包带的 OpenSSL 模块（crates/captae-core/src/tools.rs 的 aria2_modules）
+# aria2c 和 NexusCaptae 启动它时一样指向随包带的 OpenSSL 模块（crates/nexuscapta-core/src/tools.rs 的 aria2_modules）
 check_tool aria2c "$C/MacOS/aria2c" --version "aria2 version" "OPENSSL_MODULES=$MODS"
 if [[ -f "$MODS/legacy.dylib" ]] && codesign -v "$MODS/legacy.dylib" 2>/dev/null; then
   pass "aria2 要加载的 OpenSSL legacy 模块随包带着（aria2-libs/ossl-modules），codesign -v 通过"
@@ -190,7 +190,7 @@ if out="$(codesign --verify --deep --strict "$APP" 2>&1)"; then
   info="$(codesign -dvv "$APP" 2>&1)"
   if grep -q '^Authority=Developer ID Application:' <<<"$info"; then
     team="$(sed -n 's/^TeamIdentifier=//p' <<<"$info")"
-    pass "Captae.app 用 Developer ID 签名（团队 ${team}），codesign --verify --deep --strict 通过"
+    pass "NexusCaptae.app 用 Developer ID 签名（团队 ${team}），codesign --verify --deep --strict 通过"
     if grep -q 'flags=.*runtime' <<<"$info"; then pass "开着 hardened runtime"; else fail "没开 hardened runtime（公证要求开）"; fi
     ts="$(sed -n 's/^Timestamp=//p' <<<"$info")"
     if [[ -n "$ts" ]]; then pass "签名带 Apple 的时间戳（${ts}）"; else fail "签名没带时间戳（公证要求带）"; fi
@@ -208,13 +208,13 @@ if out="$(codesign --verify --deep --strict "$APP" 2>&1)"; then
     done < <(find "$C/MacOS" "$C/Resources" -type f -print0)
     if [[ -z "$other" ]]; then pass "包里 $nbin 个程序和库都是这个团队签的"; else fail "这些不是这个团队签的：$(cut -c 1-300 <<<"$other")"; fi
     if [[ -z "$noruntime" ]]; then pass "可执行文件都开着 hardened runtime"; else fail "这些可执行文件没开 hardened runtime：$(cut -c 1-300 <<<"$noruntime")"; fi
-    if xcrun stapler validate "$APP" >/dev/null 2>&1; then pass "公证结果钉在 Captae.app 上（没网时第一次打开也认）"; else fail "Captae.app 上没有钉公证结果"; fi
+    if xcrun stapler validate "$APP" >/dev/null 2>&1; then pass "公证结果钉在 NexusCaptae.app 上（没网时第一次打开也认）"; else fail "NexusCaptae.app 上没有钉公证结果"; fi
     dinfo="$(codesign -dvv "$DMG" 2>&1)"
     if grep -q '^Authority=Developer ID Application:' <<<"$dinfo"; then pass "dmg 本身也用 Developer ID 签了名"; else fail "dmg 本身没签名"; fi
     if xcrun stapler validate "$DMG" >/dev/null 2>&1; then pass "公证结果钉在 dmg 上"; else fail "dmg 上没有钉公证结果"; fi
     # 系统的判断（Gatekeeper）：从网上下载的 dmg 打开时、里面的 app 第一次打开时就是这么查的
     gk="$(spctl -a -t exec -vv "$APP" 2>&1)"
-    if grep -q "accepted" <<<"$gk" && grep -q "Notarized Developer ID" <<<"$gk"; then pass "Gatekeeper 对 Captae.app：accepted（Notarized Developer ID）"; else fail "Gatekeeper 不认 Captae.app：$(tr '\n' ' ' <<<"$gk")"; fi
+    if grep -q "accepted" <<<"$gk" && grep -q "Notarized Developer ID" <<<"$gk"; then pass "Gatekeeper 对 NexusCaptae.app：accepted（Notarized Developer ID）"; else fail "Gatekeeper 不认 NexusCaptae.app：$(tr '\n' ' ' <<<"$gk")"; fi
     gk="$(spctl -a -t open --context context:primary-signature -vv "$DMG" 2>&1)"
     if grep -q "accepted" <<<"$gk" && grep -q "Notarized Developer ID" <<<"$gk"; then pass "Gatekeeper 对 dmg：accepted（Notarized Developer ID）"; else fail "Gatekeeper 不认 dmg：$(tr '\n' ' ' <<<"$gk")"; fi
   else
@@ -222,7 +222,7 @@ if out="$(codesign --verify --deep --strict "$APP" 2>&1)"; then
     warn "只是本地签名、没有公证：从网上下载后第一次打开会被系统拦，要到「隐私与安全性」里点「仍要打开」（钥匙串里有 Developer ID 证书时 scripts/build-release.sh 会自动签名、公证）"
   fi
 else
-  fail "codesign --verify Captae.app 不过：${out##*: }。只有链接器给主程序加的临时签名、资源没有封进签名时就是这样；从网上下载后打开很可能被说成「已损坏」。在 tauri.release.conf.json 里设 bundle.macOS.signingIdentity 为 \"-\"（本地签名）可以封好"
+  fail "codesign --verify NexusCaptae.app 不过：${out##*: }。只有链接器给主程序加的临时签名、资源没有封进签名时就是这样；从网上下载后打开很可能被说成「已损坏」。在 tauri.release.conf.json 里设 bundle.macOS.signingIdentity 为 \"-\"（本地签名）可以封好"
 fi
 
 # ---------- 4. 正式构建，没有演示数据 ----------
@@ -252,7 +252,7 @@ if [[ -d "$dist/assets" && -n "$embedded" ]]; then
   if [[ "$local_list" == "$embedded" ]]; then
     # 演示后端（src/dev/mock*.ts）里才有的字符串；正式构建里一个都不该有
     hits=""
-    for s in "captae3:migrated" "Sintel_poster" "nohost-on"; do
+    for s in "nexuscapta3:migrated" "Sintel_poster" "nohost-on"; do
       grep -q -F "$s" "$dist"/assets/*.js && hits="$hits $s"
     done
     if [[ -n "$hits" ]]; then fail "前端代码里有演示后端的字符串：$hits"; else pass "apps/desktop/dist 和包里是同一次构建，前端代码里没有演示后端的痕迹"; fi
@@ -267,12 +267,12 @@ if [[ -n "$odd" ]]; then fail "包里有不该有的文件：$(tr '\n' ' ' <<<"$
 
 # ---------- 5. 调试钩子 ----------
 section "5. 调试钩子（只在调试版里编译）"
-for bin in "$main" "$C/MacOS/captae"; do
+for bin in "$main" "$C/MacOS/nexuscapta"; do
   hits="$(strings -a "$bin" | grep -o -E 'CAPTAE_TEST_[A-Z_]+|login-test\.json|clip-test\.json|eval\.js' | sort -u | tr '\n' ' ')"
   if [[ -n "$hits" ]]; then fail "$(basename "$bin") 里有调试钩子：$hits"; else pass "$(basename "$bin") 里没有 CAPTAE_TEST_、login-test.json、clip-test.json、eval.js"; fi
 done
 # Rust 默认把源码路径写进程序（依赖在 ~/.cargo/registry/src/ 下），带着打包人的用户名。只数不打印，免得把用户名印出来
-for bin in "$main" "$C/MacOS/captae"; do
+for bin in "$main" "$C/MacOS/nexuscapta"; do
   n="$(strings -a "$bin" | grep -E '/Users/[^/[:space:]]+/' | grep -c -v '/Users/Shared/' || true)"
   if [[ "${n:-0}" == 0 ]]; then pass "$(basename "$bin") 里没有本机主目录的路径"; else fail "$(basename "$bin") 里有 $n 处本机主目录的路径（里面有用户名）：用 scripts/build-release.sh 打包，编译时会去掉"; fi
 done
@@ -296,7 +296,7 @@ fi
 section "7. 许可证和第三方声明"
 res="$C/Resources"
 if [[ -f "$res/THIRD_PARTY_NOTICES.md" ]]; then pass "THIRD_PARTY_NOTICES.md 在"; else fail "没有 THIRD_PARTY_NOTICES.md"; fi
-# Captae 自己是 AGPL-3.0：分发二进制要附许可证原文
+# NexusCaptae 自己是 AGPL-3.0：分发二进制要附许可证原文
 if cmp -s "$res/LICENSE" "$ROOT/LICENSE" 2>/dev/null; then pass "LICENSE（AGPL-3.0）在"; else fail "没有 LICENSE，或者和仓库里的不一样"; fi
 missing=""
 for d in yt-dlp ffmpeg aria2 deno; do [[ -d "$res/licenses/$d" ]] || missing="$missing $d"; done
@@ -314,9 +314,9 @@ section "8. 安装包窗口（在访达里打开 dmg 时看到的）"
 DMG_SRC="$ROOT/apps/desktop/src-tauri/dmg"
 lay() { plutil -extract "$1" raw -o - "$DMG_SRC/layout.json" 2>/dev/null; }
 vol="$(diskutil info -plist "$MNT" 2>/dev/null | plutil -extract VolumeName raw -o - - 2>/dev/null)"
-if [[ "$vol" == Captae ]]; then pass "卷名 Captae（窗口标题）"; else fail "卷名是「${vol}」，应该是 Captae"; fi
+if [[ "$vol" == NexusCaptae ]]; then pass "卷名 NexusCaptae（窗口标题）"; else fail "卷名是「${vol}」，应该是 NexusCaptae"; fi
 visible="$(ls "$MNT" | tr '\n' ' ')"
-# 快捷方式的名字是英文 Applications（安装包窗口只有一种语言，用英文，docs/I18N.md 第 1 节）。ls 按名字排，它在 Captae.app 前面
+# 快捷方式的名字是英文 Applications（安装包窗口只有一种语言，用英文，docs/I18N.md 第 1 节）。ls 按名字排，它在 NexusCaptae.app 前面
 if [[ "$visible" == "Applications $(basename "$APP") " ]]; then pass "窗口里只有 $(basename "$APP") 和 Applications 快捷方式"; else fail "窗口里的东西不对：$visible"; fi
 if [[ "$(readlink "$MNT/Applications")" == /Applications ]]; then pass "Applications 是指向 /Applications（「应用程序」文件夹）的快捷方式"; else fail "Applications 没有指向 /Applications"; fi
 # 背景图比内容区多出标题栏那么高（见 dmg/settings.py）
@@ -374,7 +374,7 @@ section "9. 应用内更新（docs/DESIGN.md 第 15 节）"
 want_pub="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["plugins"]["updater"]["pubkey"])' "$ROOT/apps/desktop/src-tauri/tauri.conf.json" 2>/dev/null)"
 main_strs="$(strings -a "$main")"
 if [[ -n "$want_pub" ]] && grep -qF -- "$want_pub" <<<"$main_strs"; then pass "桌面端里的更新公钥和 tauri.conf.json 一致"; else fail "桌面端里没有 tauri.conf.json 里的更新公钥"; fi
-if grep -qF "https://github.com/sol1560/Captae/releases/latest/download/latest.json" <<<"$main_strs"; then pass "更新地址是 GitHub 上的正式地址"; else fail "桌面端里没有正式的更新地址"; fi
+if grep -qF "https://github.com/ykbojak-alt/nexuscapta-nexus/releases/latest/download/latest.json" <<<"$main_strs"; then pass "更新地址是 GitHub 上的正式地址"; else fail "桌面端里没有正式的更新地址"; fi
 if grep -qE 'http://(127\.0\.0\.1|localhost)[^ ]*latest\.json' <<<"$main_strs"; then fail "测试用的本机更新地址混进了正式包"; else pass "没有测试用的本机更新地址"; fi
 ytv="$C/Resources/yt-dlp/version.txt"
 want_yt="$(sed -n 's/^YTDLP_VER="\{0,1\}\([0-9.]*\)"\{0,1\}.*/\1/p' "$ROOT/scripts/fetch-sidecars.sh" | head -1)"

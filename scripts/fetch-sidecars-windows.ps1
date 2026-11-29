@@ -1,7 +1,7 @@
 ﻿# 准备 Windows 安装包（NSIS）附带的外部程序。照 scripts/fetch-sidecars.sh（macOS）的做法：版本写死、核对官方校验值和签名。
 #
 #   yt-dlp         官方 yt-dlp_win.zip 2026.10.26（PyInstaller 目录版，自带 Python）。核对官方 SHA2-256SUMS，
-#                  并用 yt-dlp 官方公钥（crates/captae-core/assets/yt-dlp-public.key）验 SHA2-256SUMS.sig。
+#                  并用 yt-dlp 官方公钥（crates/nexuscapta-core/assets/yt-dlp-public.key）验 SHA2-256SUMS.sig。
 #                  gpg 用 PATH 里的，没有就用 Git for Windows 自带的（C:\Program Files\Git\usr\bin\gpg.exe）。
 #                  放在 binaries\windows\yt-dlp\，打包后在安装目录的 yt-dlp\yt-dlp.exe
 #   deno           官方 deno-x86_64-pc-windows-msvc.zip 2.9.8（MIT），核对写死的 SHA256 和官方 .sha256sum
@@ -9,7 +9,7 @@
 #                  n9.0.2（和 macOS 版的 9.0.2 对齐），核对写死的 SHA256 和 release 里的 checksums.sha256
 #   aria2c         aria2 官方的 aria2-1.37.0-win-64bit-build1.zip（静态链接，TLS 用 Windows 自己的 SChannel，不用另带证书）。
 #                  官方没有给校验值，核对的是 2026-11-24 第一次下载时算出的 SHA256（脚本里写死）
-#   captae         本仓库的命令行（插件宿主、MCP 服务器），cargo build --release -p captae-cli
+#   nexuscapta         本仓库的命令行（插件宿主、MCP 服务器），cargo build --release -p nexuscapta-cli
 #
 # exe 放在 apps\desktop\src-tauri\binaries\，文件名带 Tauri externalBin 要求的目标后缀（ffmpeg-x86_64-pc-windows-msvc.exe），
 # 打包后和桌面端主程序在同一个目录（安装目录）。
@@ -126,7 +126,7 @@ try {
     $gpg = Find-Gpg
     if (-not $gpg) { throw '没有 gpg（装 Git for Windows 就有），验不了 yt-dlp 的签名' }
     New-Item -ItemType Directory -Force -Path (Join-Path $Tmp 'gnupg') | Out-Null
-    Copy-Item -LiteralPath (Join-Path $Root 'crates\captae-core\assets\yt-dlp-public.key') -Destination (Join-Path $Tmp 'yt-dlp-public.key')
+    Copy-Item -LiteralPath (Join-Path $Root 'crates\nexuscapta-core\assets\yt-dlp-public.key') -Destination (Join-Path $Tmp 'yt-dlp-public.key')
     # 在临时目录里只传相对路径：Git 带的 gpg 是 MSYS2 编的，有的机器上（GitHub 的 Windows 机器）会把 D:/… 当成相对路径拼到当前目录后面
     Push-Location -LiteralPath $Tmp
     try {
@@ -184,22 +184,22 @@ try {
     Set-Content -LiteralPath (Join-Path $Win 'aria2c.version') -Value $Aria2Ver -Encoding ASCII
   }
 
-  # ---------- captae 命令行 ----------
+  # ---------- nexuscapta 命令行 ----------
   # 打正式包时由 build-release-windows.ps1 设好去掉本机路径的编译参数（CARGO_ENCODED_RUSTFLAGS）再调用这里
-  Write-Host '编译 captae 命令行 …'
+  Write-Host '编译 nexuscapta 命令行 …'
   Push-Location $Root
   try {
-    Exec cargo @('build', '--release', '-p', 'captae-cli', '--quiet')
-    if ($LASTEXITCODE -ne 0) { throw 'captae 命令行编译失败' }
+    Exec cargo @('build', '--release', '-p', 'nexuscapta-cli', '--quiet')
+    if ($LASTEXITCODE -ne 0) { throw 'nexuscapta 命令行编译失败' }
   } finally { Pop-Location }
   $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $Root 'target' }
-  Copy-Item -Force -LiteralPath (Join-Path $target 'release\captae.exe') -Destination (Join-Path $Bin "captae-$Triple.exe")
+  Copy-Item -Force -LiteralPath (Join-Path $target 'release\nexuscapta.exe') -Destination (Join-Path $Bin "nexuscapta-$Triple.exe")
 
   # ---------- 检查：PATH 里只有系统目录、HOME 和 CAPTAE_HOME 是临时目录时都能跑 ----------
   Write-Host '检查 …'
   $saved = @{ PATH = $env:PATH; CAPTAE_HOME = $env:CAPTAE_HOME }
   $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-  $env:CAPTAE_HOME = Join-Path $Tmp 'captae-home'
+  $env:CAPTAE_HOME = Join-Path $Tmp 'nexuscapta-home'
   try {
     $tools = @(
       @{ n = 'yt-dlp'; p = $ytExe; a = '--version' },
@@ -207,7 +207,7 @@ try {
       @{ n = 'ffmpeg'; p = $ffExe; a = '-version' },
       @{ n = 'ffprobe'; p = $fpExe; a = '-version' },
       @{ n = 'aria2c'; p = $a2Exe; a = '--version' },
-      @{ n = 'captae'; p = (Join-Path $Bin "captae-$Triple.exe"); a = '--help' }
+      @{ n = 'nexuscapta'; p = (Join-Path $Bin "nexuscapta-$Triple.exe"); a = '--help' }
     )
     foreach ($t in $tools) {
       $out = ((Capture $t.p @($t.a)) | Select-Object -First 1 | Out-String).Trim()

@@ -1,5 +1,5 @@
 // 「预设」：把常做的几步存下来（set_presets），AI 助手也能按名字用。
-// 每张卡片：步骤（Captae 看不懂的那一步提前说清楚，preset_check）、「移动到指定文件夹」选文件夹（pick_folder）、
+// 每张卡片：步骤（NexusCaptae 看不懂的那一步提前说清楚，preset_check）、「移动到指定文件夹」选文件夹（pick_folder）、
 // 「AI 助手也能用」开关、试运行（选一个素材，preset_trial，每一步的结果从 preset_step 事件来）。
 // 动效：卡片加进来和删掉照下载列表（c1、c3）；试运行时一步做完描线画勾（配方 e3，进来时已经完成的直接显示）；
 // 进行中的那一步是 opacity 脉冲（配方 m4）；试运行的结果那一行出现用 Collapse，状态变化用 Swap（配方 g3）。
@@ -224,10 +224,10 @@ function PresetSteps({
                   {r.status === "ok" ? (r.output ? "→ " + shortPath(r.output, info) : r.detail) : r.status === "run" ? r.detail : r.detail || (r.status === "skip" ? t("跳过了") : t("没有成功"))}
                 </div>
               )}
-              {bad && !r && <div className="sub warn">{t("Captae 看不懂这一步，运行时会跳过")}</div>}
+              {bad && !r && <div className="sub warn">{t("NexusCaptae 看不懂这一步，运行时会跳过")}</div>}
               {pickDir(s) && (
                 <div className="sub">
-                  {p.dir ? t("放到 {path}", { path: shortPath(p.dir, info) }) : t("还没选文件夹，会放到 ~/Captae")}
+                  {p.dir ? t("放到 {path}", { path: shortPath(p.dir, info) }) : t("还没选文件夹，会放到 ~/NexusCaptae")}
                   {" · "}
                   <button className="cp-link" onClick={onPickDir}>
                     {p.dir ? t("换一个") : t("选文件夹")}
@@ -361,7 +361,7 @@ function Editor({ editing, info, onClose }: { editing: number | "new" | null; in
     savePresets(list);
     notify(
       idx < 0 ? t("已保存预设「{name}」", { name: clean }) : t("已更新预设「{name}」", { name: clean }),
-      steps.some((s) => known(s) === false) ? t("有步骤 Captae 看不懂，运行时会跳过") : t("下次一键就能用"),
+      steps.some((s) => known(s) === false) ? t("有步骤 NexusCaptae 看不懂，运行时会跳过") : t("下次一键就能用"),
     );
     onClose();
   };
@@ -433,10 +433,10 @@ function Editor({ editing, info, onClose }: { editing: number | "new" | null; in
                   <TipIcon size="sm" icon={Delete02Icon} label={t("去掉第 {n} 步", { n: i + 1 })} onClick={() => setSteps((L) => L.filter((_, k) => k !== i))} />
                   {bad ? (
                     <p className="note" data-tone="warn">
-                      {t("Captae 看不懂这一步，运行时会跳过。换成列表里的步骤吧。")}
+                      {t("NexusCaptae 看不懂这一步，运行时会跳过。换成列表里的步骤吧。")}
                     </p>
                   ) : pickDir(s) ? (
-                    <p className="note">{dir ? t("放到 {path}", { path: shortPath(dir, info) }) : t("还没选文件夹，会放到 ~/Captae")}</p>
+                    <p className="note">{dir ? t("放到 {path}", { path: shortPath(dir, info) }) : t("还没选文件夹，会放到 ~/NexusCaptae")}</p>
                   ) : null}
                 </li>
               );

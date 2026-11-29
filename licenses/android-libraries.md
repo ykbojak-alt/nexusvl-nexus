@@ -4,7 +4,7 @@
 `scripts/android-license-poms.gradle` 列出，App、玻璃组件 `:glass`、下载引擎 `:engine` 带进来的都在里面），许可证和来源从各包的 POM（和父 POM）读。
 只有 POM、不带代码的 BOM 不列；只在编译时、测试时用的不列。版本以 Gradle 解析出来的为准。
 
-- 引擎里打包的 Python、yt-dlp、QuickJS、FFmpeg 的许可证在 `licenses/python/`、`yt-dlp-android/`、`quickjs/`、`ffmpeg-android/`；Rust 核心（`libcaptae_mobile.so`）的在 `rust-crates-mobile.md`。
+- 引擎里打包的 Python、yt-dlp、QuickJS、FFmpeg 的许可证在 `licenses/python/`、`yt-dlp-android/`、`quickjs/`、`ffmpeg-android/`；Rust 核心（`libnexuscapta_mobile.so`）的在 `rust-crates-mobile.md`。
 - 「A OR B」是二选一：JNA 是 LGPL-2.1-or-later OR Apache-2.0，按 Apache-2.0 用。「A + B」是都适用：CameraX core 里带了 libyuv 的代码（BSD 许可）。
 - **iOS App 不用任何第三方 Swift 包**：只用系统框架（SwiftUI、VisionKit、Network、PhotosUI……），Rust 核心的依赖见 `rust-crates-mobile.md`。
 

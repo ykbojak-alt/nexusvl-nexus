@@ -1,4 +1,4 @@
-// 和后端（crates/captae-core）序列化出来的 JSON 一一对应。
+// 和后端（crates/nexuscapta-core）序列化出来的 JSON 一一对应。
 // 后端只加字段、不改旧字段，所以这一轮新加的字段（fail、choose、entries……）都写成可选，旧数据也能显示。
 
 export type JobState = "queue" | "run" | "pause" | "done" | "failed";
@@ -86,11 +86,11 @@ export type Job = {
   /** 读取时认出来是正在进行的直播，而且要从现在开始录（record_live） */
   live?: boolean;
   /** 录直播（model.rs 的 Rec）：since 开始录的时刻；until 停下的时刻；secs 录了几秒（整理好以后才有）；
-   *  stopping 点了「停止并保存」、正在保存；interrupted 录制被中断（Captae 退出时还在录，下次打开才整理好） */
+   *  stopping 点了「停止并保存」、正在保存；interrupted 录制被中断（NexusCaptae 退出时还在录，下次打开才整理好） */
   rec?: { since: number; until?: number; raw?: string; out?: string; secs?: number; stopping?: boolean; interrupted?: boolean; max?: number; full?: boolean };
   /** 网站要求放慢（rate_limited）时，什么时候自动重试（毫秒） */
   retryAt?: number;
-  /** 从哪台手机加的（手机名，「iPhone」）：任务行上写「来自 iPhone」（crates/captae-remote，model.rs 的 from） */
+  /** 从哪台手机加的（手机名，「iPhone」）：任务行上写「来自 iPhone」（crates/nexuscapta-remote，model.rs 的 from） */
   from?: string;
 };
 
@@ -125,7 +125,7 @@ export type Settings = {
   browser: string;
   jsRuntimePath?: string;
   autoUpdate?: boolean;
-  /** 自动更新 Captae 本身（和上面下载引擎的 autoUpdate 是两回事，后端 app_update.rs） */
+  /** 自动更新 NexusCaptae 本身（和上面下载引擎的 autoUpdate 是两回事，后端 app_update.rs） */
   appAutoUpdate?: boolean;
   proxyMode?: "system" | "none" | "manual";
   proxyUrl?: string;
@@ -212,7 +212,7 @@ export type Boot = {
   mcpCommand: unknown;
 };
 
-export type CaptaeEvent =
+export type NexusCaptaeEvent =
   | { type: "job"; job: Job }
   | { type: "job_removed"; id: number }
   | { type: "finished"; id: number; title: string; path: string; asset_id?: number | null }
@@ -230,10 +230,10 @@ export type CaptaeEvent =
   | { type: "notice"; key: string; title: string; text: string }
   /** 「设置 › 手机」有变化：配对了、撤销了、手机连上 / 断开、开关变了（src-tauri/src/remote_cmds.rs）。页面收到后再调 remote_status */
   | { type: "remote" }
-  /** Captae 自己的更新状态变了（src-tauri/src/app_update.rs） */
+  /** NexusCaptae 自己的更新状态变了（src-tauri/src/app_update.rs） */
   | { type: "app_update"; status: AppUpdateStatus };
 
-/** Captae 自己的更新（app_update_status / app_update_check / app_update_download，src-tauri/src/app_update.rs 的 Status） */
+/** NexusCaptae 自己的更新（app_update_status / app_update_check / app_update_download，src-tauri/src/app_update.rs 的 Status） */
 export type AppUpdateStatus = {
   current: string;
   state: "idle" | "checking" | "downloading" | "ready" | "available" | "installing";
@@ -254,13 +254,13 @@ export type AppUpdateStatus = {
   auto: boolean;
 };
 
-/** 一台配对过的手机（captae-remote server::DeviceView） */
+/** 一台配对过的手机（nexuscapta-remote server::DeviceView） */
 export type RemoteDevice = { id: string; name: string; platform: "ios" | "android" | "other"; pairedAt: number; lastSeen?: number; online: boolean };
 
-/** 「让手机连接这台电脑」的状态（remote_status / remote_enable / remote_revoke，captae-remote server::Status） */
+/** 「让手机连接这台电脑」的状态（remote_status / remote_enable / remote_revoke，nexuscapta-remote server::Status） */
 export type RemoteStatus = { enabled: boolean; running: boolean; port?: number | null; hosts: string[]; name: string; error?: string; devices: RemoteDevice[] };
 
-/** 现在显示的配对码（remote_pairing，captae-remote server::PairingView）：uri 是二维码内容，code 是 6 位数；
+/** 现在显示的配对码（remote_pairing，nexuscapta-remote server::PairingView）：uri 是二维码内容，code 是 6 位数；
  *  void：6 位数错了 5 次、作废了（二维码到期前照样能用）；left：6 位数还能试几次 */
 export type RemotePairing = { uri: string; code: string; expiresAt: number; void: boolean; left: number };
 
@@ -271,11 +271,11 @@ export type DepStatus = { key: "ytdlp" | "ffmpeg" | "aria2" | "deno" | "whisper"
 export type McpClient = { name: string; connected: boolean; [k: string]: unknown };
 
 /** 设置里「已登录的网站」的一行（login_sites，见 src-tauri/src/login.rs）。
- *  site：youtube / bilibili / x …，其他网站是 host:example.com；at：在 Captae 里登录 / 验证的时间（毫秒，可能没有）；
+ *  site：youtube / bilibili / x …，其他网站是 host:example.com；at：在 NexusCaptae 里登录 / 验证的时间（毫秒，可能没有）；
  *  gain：登录以后有什么用；note：后端给的一句说明（登录失效等） */
 export type LoginSite = { site: string; name: string; state: "in" | "verified" | "out"; note?: string; gain?: string; at?: number | null };
 
-/** 登录窗口顶上那条工具条的状态（login_bar_state，Rust 也会主动推给 window.captaeLoginBar） */
+/** 登录窗口顶上那条工具条的状态（login_bar_state，Rust 也会主动推给 window.nexuscaptaLoginBar） */
 export type LoginBarState = {
   kind: "login" | "verify";
   site: string;

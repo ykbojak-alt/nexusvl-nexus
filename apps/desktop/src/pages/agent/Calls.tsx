@@ -95,7 +95,7 @@ export function Calls({ info }: { info: AgentInfo | null }) {
           {filter === "err" ? (
             <EmptyState bare icon={AlertCircleIcon} title={t("没有出错的记录")} text={t("AI 最近做的事都成功了")} />
           ) : (
-            <EmptyState bare icon={ListViewIcon} title={t("还没有记录§AI 的调用记录是空的")} text={t("AI 助手用 Captae 做的每件事都会记在这里")} />
+            <EmptyState bare icon={ListViewIcon} title={t("还没有记录§AI 的调用记录是空的")} text={t("AI 助手用 NexusCaptae 做的每件事都会记在这里")} />
           )}
         </div>
       )}

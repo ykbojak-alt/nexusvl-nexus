@@ -1,7 +1,7 @@
 //! 登录窗口和登录存储（做法和原因见 docs/DESIGN.md 第 5.1 节）。
 //!
 //! - 登录窗口：单独的系统窗口，同一时间只开一个（再要求登录别的网站时换内容）。窗口里两块 webview：
-//!   `login-bar` 是 Captae 自己的界面（index.html#/login-bar，铺满窗口：上面工具条、下面一行说明），
+//!   `login-bar` 是 NexusCaptae 自己的界面（index.html#/login-bar，铺满窗口：上面工具条、下面一行说明），
 //!   `login-site` 是网站自己的页面，盖在中间（单独的数据存储，所有网站共用这一个；User-Agent 见 `login::login_user_agent`）。
 //!   窗口的出现和消失交给系统，页面里不加动画（docs/MOTION.md g）。三个系统都用系统自带的标题栏。
 //! - 登录存储：
@@ -10,7 +10,7 @@
 //!   - Windows、Linux：网站那块用单独的数据目录 `<数据目录>/login-store`（WebView2 的用户数据目录、WebKitGTK 的数据目录），
 //!     读、删 cookie 直接调 WebView2 / WebKitGTK 的 CookieManager（`login_win.rs`、`login_linux.rs`）。这两个系统上存储挂在 webview 上，
 //!     窗口没开时（下载、设置里列网站）建一块藏起来的 webview（`login-store`，同一个数据目录）来读，闲 2 分钟就关掉。
-//! - 安全：网站那块的来源是远程网址，Tauri 2.11 对远程来源一律走权限检查，它没有任何 capability，Captae 的命令都调不了；
+//! - 安全：网站那块的来源是远程网址，Tauri 2.11 对远程来源一律走权限检查，它没有任何 capability，NexusCaptae 的命令都调不了；
 //!   main.rs 的 invoke_handler 外面还有一层白名单（`allowed`）。网站那块一开始打开的是一个 `.invalid` 地址：
 //!   asset 协议的跨域头取的是 webview 最初的来源，这样永远对不上真实网站，网站的脚本读不到本地文件。
 //!   网站那块只许打开 http / https（iframe 里的 about: / data: / blob: 也放行），tauri: / asset: / file: 这些一律不许。
@@ -22,8 +22,8 @@
 //!   人机验证没有固定的 cookie，等用户点「完成」。「取消」= 关窗，任务留在失败状态。
 
 use crate::App;
-use captae_core::login::{self, Cookie, How};
-use captae_core::tr;
+use nexuscapta_core::login::{self, Cookie, How};
+use nexuscapta_core::tr;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::future::Future;
@@ -49,18 +49,18 @@ pub const STORE: &str = "login-store";
 /// 藏起来的那块闲了多久关掉（秒）
 #[cfg(any(windows, target_os = "linux"))]
 const STORE_IDLE: i64 = 120;
-/// Captae 那一层：上面工具条占多高、下面那行说明占多高（逻辑像素），网站夹在中间。和 theme.css 的 .cp-loginbar / .cp-loginfoot 对应
+/// NexusCaptae 那一层：上面工具条占多高、下面那行说明占多高（逻辑像素），网站夹在中间。和 theme.css 的 .cp-loginbar / .cp-loginfoot 对应
 const TOP: f64 = 58.0;
 const BOTTOM: f64 = 52.0;
 /// 网站那块最初打开的地址（见文件开头）
-pub(crate) const START: &str = "https://captae-login.invalid/";
+pub(crate) const START: &str = "https://nexuscapta-login.invalid/";
 
 type R<T> = Result<T, String>;
 fn e<E: std::fmt::Display>(x: E) -> String {
     x.to_string()
 }
 fn now_secs() -> i64 {
-    captae_core::util::now_ms() / 1000
+    nexuscapta_core::util::now_ms() / 1000
 }
 
 /// 登录窗口里的 webview 能调哪些命令（main.rs 的 invoke_handler 先过这一层）。网站那块什么都不能调
@@ -103,7 +103,7 @@ struct Session {
 pub struct Login {
     cur: Mutex<Option<Session>>,
     next: AtomicU64,
-    /// 窗口是 Captae 自己关的（完成、取消），还没收到它的 Destroyed。
+    /// 窗口是 NexusCaptae 自己关的（完成、取消），还没收到它的 Destroyed。
     /// 这时来的 Destroyed 不算「用户点了关闭」，免得把紧接着打开的新一次也当成取消（Destroyed 的回调用掉它）
     closing: AtomicBool,
     /// 同上，给下一次 `login_open` 用：先等旧窗口真的从 Tauri 里消失再开新的（`login_open` 用掉它）。
@@ -125,7 +125,7 @@ const UNLOAD_WAIT: Duration = Duration::from_secs(2);
 /// 自己关掉登录窗口（先记下是自己关的）：先藏起来、卸掉网页，等网站那块换成空白页再真正销毁。
 ///
 /// 为什么不直接销毁：macOS 上 wry 销毁 webview 时故意多 retain 一次（wry 0.55 的 `InnerWebView::drop`，0.57 也一样），
-/// WKWebView 永远不会释放，网页在看不见的地方接着跑：在抖音验证窗口里点「完成」以后视频还在出声，只能退出 Captae
+/// WKWebView 永远不会释放，网页在看不见的地方接着跑：在抖音验证窗口里点「完成」以后视频还在出声，只能退出 NexusCaptae
 /// （2026-11-28 测试者录屏）。换成空白页再销毁，留下的只是一块空白的 webview。
 /// 跳空白页和销毁紧挨着发出去不行：空白页还没载入，窗口就没了，旧网页照样在跑
 /// （2026-11-28 实测，本机测试页不静音地播音频、每秒报到一次：改之前关窗以后 10 秒里还报到二十多次；紧挨着发也一样；等载入完再销毁就停了。
@@ -149,7 +149,7 @@ fn destroy_window(app: &AppHandle) {
     });
 }
 
-/// 退出 Captae 时：不等网页卸掉，马上销毁（不然应用退不出去；进程马上就结束了，网页跑不了多久）
+/// 退出 NexusCaptae 时：不等网页卸掉，马上销毁（不然应用退不出去；进程马上就结束了，网页跑不了多久）
 fn destroy_window_now(app: &AppHandle) {
     if let Some(w) = app.get_window(WINDOW) {
         let st = app.state::<Login>();
@@ -177,7 +177,7 @@ fn bar_state(s: &Session) -> Value {
         "kind": s.kind, "site": s.key, "name": login::key_name(&s.key), "host": s.host, "secure": s.secure,
         "waiting": s.jobs.len(),
         // 工具条用和主界面一样的语言
-        "lang": captae_core::i18n::current().code(),
+        "lang": nexuscapta_core::i18n::current().code(),
         // 有登录规则的网站：登录好会自己关窗
         "auto": s.kind == Kind::Login && login::site_by_id(&s.key).is_some(),
     })
@@ -186,20 +186,20 @@ fn bar_state(s: &Session) -> Value {
 /// 工具条的状态推过去（工具条页面加载好以前推不到，它自己会调 login_bar_state 来取）
 fn push_bar(app: &AppHandle, s: &Session) {
     if let Some(w) = app.get_webview(BAR) {
-        let _ = w.eval(&format!("window.captaeLoginBar&&window.captaeLoginBar({})", bar_state(s)));
+        let _ = w.eval(&format!("window.nexuscaptaLoginBar&&window.nexuscaptaLoginBar({})", bar_state(s)));
     }
 }
 
 /// 告诉主窗口：开始等 / 登录好了 / 关了（界面据此显示和取消「正在等你在弹出的窗口里登录」）。
 /// `how`：结束时算登录了还是验证过（done 才有）
 fn tell_main(app: &AppHandle, state: &str, s: &Session, retried: usize, how: Option<How>) {
-    let _ = app.emit_to("main", "captae://event", json!({"type": "login", "state": state, "site": s.key, "name": login::key_name(&s.key), "kind": s.kind, "jobs": s.jobs, "retried": retried, "how": how}));
+    let _ = app.emit_to("main", "nexuscapta://event", json!({"type": "login", "state": state, "site": s.key, "name": login::key_name(&s.key), "kind": s.kind, "jobs": s.jobs, "retried": retried, "how": how}));
 }
 
 /// 登录窗口的标题：「登录 YouTube」「登录抖音」「在 X 验证」。站点名是存着的原文（「哔哩哔哩」、主机名），按现在的语言显示；
 /// 中文里夹英文名时两边的空格由 tr! 自动加（i18n.rs）
 fn title_of(s: &Session) -> String {
-    let name = captae_core::i18n::dynamic(&login::key_name(&s.key));
+    let name = nexuscapta_core::i18n::dynamic(&login::key_name(&s.key));
     match s.kind {
         Kind::Login => tr!("登录{site}", site = name),
         Kind::Verify => tr!("在{site}验证", site = name),
@@ -213,7 +213,7 @@ pub(crate) fn store_id() -> [u8; 16] {
     login::store_uuid(std::env::var_os("CAPTAE_HOME").map(std::path::PathBuf::from).as_deref())
 }
 
-/// macOS 14 以下没有按 UUID 分开的存储，登录窗口和 Captae 界面共用默认存储（wry 也是这么退的）。
+/// macOS 14 以下没有按 UUID 分开的存储，登录窗口和 NexusCaptae 界面共用默认存储（wry 也是这么退的）。
 /// Windows、Linux 按数据目录分开，一直是单独的
 pub fn separate_store() -> bool {
     #[cfg(target_os = "macos")]
@@ -226,7 +226,7 @@ pub fn separate_store() -> bool {
 /// 只有自己能读（Linux 上 WebKitGTK 把 cookie 明文存在这里面的 `cookies` 文件里）
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) fn store_dir(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
-    let a = app.try_state::<App>().ok_or_else(|| anyhow::anyhow!(tr!("Captae 还没启动好，请稍后再试")))?;
+    let a = app.try_state::<App>().ok_or_else(|| anyhow::anyhow!(tr!("NexusCaptae 还没启动好，请稍后再试")))?;
     let d = a.core.paths.data.join("login-store");
     std::fs::create_dir_all(&d)?;
     #[cfg(unix)]
@@ -240,7 +240,7 @@ pub(crate) fn store_dir(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
 /// Linux：编好的拦截规则放哪（登录存储目录下，和 WebKitGTK 自己的子目录名字错开）
 #[cfg(target_os = "linux")]
 fn filter_dir(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
-    Ok(store_dir(app)?.join("captae-filters"))
+    Ok(store_dir(app)?.join("nexuscapta-filters"))
 }
 
 /// Windows、Linux：拿一块能读写登录存储的 webview。登录窗口开着（还有这一次登录）就用网站那块；没开就用（或建）藏起来的 `login-store`。
@@ -262,7 +262,7 @@ async fn store_webview(app: &AppHandle, avoid_site: bool) -> anyhow::Result<taur
     // 和网站那块同一个数据目录、同样的设置（Windows 上同一个用户数据目录的几个 WebView2 environment 设置必须一样：两边都用 Tauri 的默认值）。
     // 不打开任何网页（about:blank 时 Tauri 不加载），哪儿也不许去；不显示、不进任务栏
     let w = tauri::WebviewWindowBuilder::new(app, STORE, WebviewUrl::External("about:blank".parse()?))
-        .title("Captae")
+        .title("NexusCaptae")
         .visible(false)
         .focused(false)
         .skip_taskbar(true)
@@ -351,7 +351,7 @@ async fn on_store<T: Send + 'static>(app: &AppHandle, timeout: String, f: impl F
 mod wk {
     //! 只能在主线程调（WebKit 的规矩），结果从完成回调里交出去。
     use block2::RcBlock;
-    use captae_core::login::Cookie;
+    use nexuscapta_core::login::Cookie;
     use objc2::rc::Retained;
     use objc2::MainThreadMarker;
     use objc2_foundation::{NSArray, NSHTTPCookie, NSOperatingSystemVersion, NSProcessInfo, NSUUID};
@@ -494,7 +494,7 @@ async fn delete_cookies(app: &AppHandle, domains: Vec<String>) -> anyhow::Result
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
         let _ = (app, domains);
-        anyhow::bail!(tr!("这个系统还不支持在 Captae 里登录"))
+        anyhow::bail!(tr!("这个系统还不支持在 NexusCaptae 里登录"))
     }
 }
 
@@ -527,7 +527,7 @@ fn login_marks(key: &str, cookies: &[Cookie]) -> Vec<String> {
 
 // ------------------------------------------------------------------ 网站那块的拦截规则
 
-/// 网站那块不许加载 Captae 自己的协议。Tauri 给每块 webview 都挂了 asset: 协议（主窗口显示缩略图、视频要用），
+/// 网站那块不许加载 NexusCaptae 自己的协议。Tauri 给每块 webview 都挂了 asset: 协议（主窗口显示缩略图、视频要用），
 /// 网页的 `<img>` `<video>` 不受跨域限制，能把主目录下的图片、视频显示出来（读不到内容，但能知道在不在、多大，
 /// 2026-11-24 实测）。macOS 用 WebKit 的内容拦截规则（WKContentRuleList）挡掉，Linux 用 WebKitGTK 的同一种规则
 /// （UserContentFilterStore，见 login_linux.rs），只加在网站那块上。Windows 的做法不一样，见 login_win.rs。
@@ -555,7 +555,7 @@ mod blocker {
     use objc2_foundation::NSString;
     use std::cell::{Cell, RefCell};
 
-    const ID: &str = "captae-login-site-v2";
+    const ID: &str = "nexuscapta-login-site-v2";
 
     thread_local! {
         static LIST: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
@@ -628,7 +628,7 @@ pub fn prepare(app: &AppHandle) {
     let _ = app;
 }
 
-/// 给网站那块挡住 Captae 自己的协议（macOS、Linux 加拦截规则，Windows 摘掉协议过滤器）。
+/// 给网站那块挡住 NexusCaptae 自己的协议（macOS、Linux 加拦截规则，Windows 摘掉协议过滤器）。
 /// 规则还没编好就等一会儿；一直挡不上返回 false（这时不打开网站）。
 /// Windows 上顺便读出 WebView2 实际的 User-Agent（下载时用同一个）
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
@@ -720,7 +720,7 @@ fn target_url(key: &str, kind: Kind, page: Option<&str>) -> R<String> {
 /// 网站那块能去哪：只许 http / https；iframe 里常见的 about: / data: / blob: 也放行。tauri: / asset: / file: / ipc: 这些都不许
 pub(crate) fn may_navigate(u: &tauri::Url) -> bool {
     #[cfg(debug_assertions)]
-    if u.host_str() == Some("captae-result.invalid") {
+    if u.host_str() == Some("nexuscapta-result.invalid") {
         // 开发调试：测试脚本把结果放在这个地址的参数里（见 debug_hooks），只记日志，不真的去
         tracing::info!(target: "login-test", "{}", u.query().unwrap_or(""));
         return false;
@@ -730,7 +730,7 @@ pub(crate) fn may_navigate(u: &tauri::Url) -> bool {
 
 /// 网站那块开始加载新页面：工具条上换成新的主机名
 fn on_site_load(app: &AppHandle, u: &tauri::Url) {
-    if !matches!(u.scheme(), "http" | "https") || u.host_str() == Some("captae-login.invalid") {
+    if !matches!(u.scheme(), "http" | "https") || u.host_str() == Some("nexuscapta-login.invalid") {
         return;
     }
     let st = app.state::<Login>();
@@ -744,7 +744,7 @@ fn on_site_load(app: &AppHandle, u: &tauri::Url) {
     push_bar(app, &snap);
 }
 
-/// 两块 webview 按窗口大小排：Captae 那一层铺满标题栏以下，网站盖在中间。只在主线程调（要读 NSWindow）
+/// 两块 webview 按窗口大小排：NexusCaptae 那一层铺满标题栏以下，网站盖在中间。只在主线程调（要读 NSWindow）
 pub fn relayout(app: &AppHandle) {
     let Some(win) = app.get_window(WINDOW) else { return };
     let (Ok(size), Ok(scale)) = (win.inner_size(), win.scale_factor()) else { return };
@@ -805,7 +805,7 @@ pub fn on_window_event(w: &tauri::Window, ev: &tauri::WindowEvent) {
                 destroy_window(&app);
             }
         }
-        // 别的原因销毁的（不是 Captae 自己关的）：也当成「取消」
+        // 别的原因销毁的（不是 NexusCaptae 自己关的）：也当成「取消」
         tauri::WindowEvent::Destroyed => {
             if !app.state::<Login>().closing.swap(false, Ordering::SeqCst) {
                 end(&app, End::Closed, None);
@@ -901,7 +901,7 @@ fn show(app: &AppHandle, s: &Session, target: &str) -> R<()> {
             keep_painting(&b);
         }
     }
-    // 网站那块先挡住 Captae 自己的协议，再去真正的网址
+    // 网站那块先挡住 NexusCaptae 自己的协议，再去真正的网址
     #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
     if !attach_blocker(&wv) {
         destroy_window(app);
@@ -951,7 +951,7 @@ fn end(app: &AppHandle, how: End, gen: Option<u64>) -> Option<usize> {
     let core = app.state::<App>().core.clone();
     let retried = match how {
         End::Done(h) => {
-            core.login_mark(&s.key, h, Some(captae_core::util::now_ms()));
+            core.login_mark(&s.key, h, Some(nexuscapta_core::util::now_ms()));
             // 窗口开着的时候又有任务因为要登录失败了：一起重试
             let mut ids = s.jobs.clone();
             for id in core.login_waiting(&s.key) {
@@ -1025,7 +1025,7 @@ pub async fn login_open(app: AppHandle, st: State<'_, App>, url: Option<String>,
     }
     let before = all_cookies(&app).await.map(|c| login_marks(&key, &c)).unwrap_or_default();
     let st_login = app.state::<Login>();
-    // 上一个窗口刚被 Captae 关掉、还没真正关完：等它从 Tauri 里消失再开新的，不然会在快要关掉的窗口里打开网站。
+    // 上一个窗口刚被 NexusCaptae 关掉、还没真正关完：等它从 Tauri 里消失再开新的，不然会在快要关掉的窗口里打开网站。
     // 关窗要等网页卸掉（最多 UNLOAD_WAIT），所以最多等 3 秒
     if st_login.closing_wait.swap(false, Ordering::SeqCst) {
         for _ in 0..60 {
@@ -1087,7 +1087,7 @@ pub async fn login_sites(app: AppHandle, st: State<'_, App>) -> R<Vec<Value>> {
         if !(s.featured || logged || rec.is_some()) {
             continue;
         }
-        // 登录着、但 Captae 没记下来（比如在别的网站的登录流程里顺带登录了）：补一条，下载时才会带
+        // 登录着、但 NexusCaptae 没记下来（比如在别的网站的登录流程里顺带登录了）：补一条，下载时才会带
         if logged && rec.is_none() {
             core.login_mark(s.id, How::Login, None);
         }
@@ -1100,7 +1100,7 @@ pub async fn login_sites(app: AppHandle, st: State<'_, App>) -> R<Vec<Value>> {
             "out"
         };
         // 登录以后有什么用：核心库 SITES 里的原文（tr_key! 标过），按现在的语言显示。name 是存着的原文，界面自己翻译（tAny）
-        let gain = captae_core::i18n::dynamic(s.gain);
+        let gain = nexuscapta_core::i18n::dynamic(s.gain);
         let note = match (state, &rec) {
             ("out", Some(r)) if r.how == How::Login => tr!("登录已经失效，重新登录一次"),
             ("verified", _) => tr!("验证过"),
@@ -1119,7 +1119,7 @@ pub async fn login_sites(app: AppHandle, st: State<'_, App>) -> R<Vec<Value>> {
     Ok(rows)
 }
 
-/// 退出 / 清除：删掉这个网站在登录存储里的 cookies（YouTube 连 Google 的一起），Captae 也忘掉它
+/// 退出 / 清除：删掉这个网站在登录存储里的 cookies（YouTube 连 Google 的一起），NexusCaptae 也忘掉它
 #[tauri::command]
 pub async fn login_logout(app: AppHandle, st: State<'_, App>, site: String) -> R<Value> {
     let mut domains = login::key_domains(&site);
@@ -1195,14 +1195,14 @@ pub fn close_all(app: &AppHandle) {
 // ------------------------------------------------------------------ 开发调试（正式版不包含）
 
 /// 测试用的钩子：`<数据目录>/login-test.json`，写进去马上执行一次。
-/// - `{"eval": "js"}`：在网站那块执行 JS（结果用 `location.href = "https://captae-result.invalid/?" + 结果` 带回来，写进日志）
+/// - `{"eval": "js"}`：在网站那块执行 JS（结果用 `location.href = "https://nexuscapta-result.invalid/?" + 结果` 带回来，写进日志）
 /// - `{"evalBar": "js"}`：在工具条那块执行 JS（点「取消」「完成」按钮测试用）
 /// - `{"resize": [宽, 高]}`：改登录窗口的大小（逻辑像素），测排版跟着变
 /// - `{"bounds": true}`：把登录窗口和两块 webview 的位置、大小写进日志
 /// - `{"top": true | false}`：主窗口和登录窗口浮在最上面 / 恢复（台前调度开着时实测截图用）
 /// - `{"paint": true}`：几块 webview 不管窗口被不被挡住都照常画（同上）
 /// - `{"closeWindow": true}`：像用户点红色按钮那样关掉登录窗口
-/// - `{"navigate": "网址"}`：让网站那块跳到这个网址（和 Captae 自己调 navigate 一样，测关窗前卸掉网页）
+/// - `{"navigate": "网址"}`：让网站那块跳到这个网址（和 NexusCaptae 自己调 navigate 一样，测关窗前卸掉网页）
 /// - `{"setCookie": {"name", "value", "domain", "path"?}}`：往登录存储里放一个 cookie（假的登录 cookie，测「判断登录成功」）
 /// - `{"cookies": "域名"}`：把和这个域名有关的 cookie 的名字（不写值）写进日志
 /// - `{"pageRead": "网址", "secs"?: 秒}`：看不见的读取网页打开这个网址、等满几秒（测它出不出声，见 page_reader.rs）
@@ -1299,8 +1299,8 @@ pub fn debug_hooks(app: AppHandle, data: std::path::PathBuf) {
             if let Some(u) = v["pageRead"].as_str() {
                 // 看不见的读取网页打开这个网址，什么都不要、等满 secs 秒（测它出不出声、读完停没停，见 page_reader.rs）
                 let secs = v["secs"].as_u64().unwrap_or(8);
-                let c = captae_core::webpage::Capture { url: u.to_string(), timeout: Duration::from_secs(secs), judge: Box::new(|_, _| captae_core::webpage::Verdict::Wait) };
-                let r = match captae_core::webpage::reader() {
+                let c = nexuscapta_core::webpage::Capture { url: u.to_string(), timeout: Duration::from_secs(secs), judge: Box::new(|_, _| nexuscapta_core::webpage::Verdict::Wait) };
+                let r = match nexuscapta_core::webpage::reader() {
                     Some(rd) => rd.capture(c).await.map(|s| s.count).map_err(|e| e.to_string()),
                     None => Err("no reader".into()),
                 };
@@ -1405,7 +1405,7 @@ mod tests {
         assert_eq!(title_of(&s("douyin", Kind::Verify)), "在抖音验证");
         assert_eq!(title_of(&s("host:example.com", Kind::Verify)), "在 example.com 验证");
         // 英文：整句按英文词表，不加中文那种空格
-        captae_core::i18n::with_lang(captae_core::i18n::Lang::En, || {
+        nexuscapta_core::i18n::with_lang(nexuscapta_core::i18n::Lang::En, || {
             assert_eq!(title_of(&s("youtube", Kind::Login)), "Sign in to YouTube");
             assert_eq!(title_of(&s("host:example.com", Kind::Verify)), "Verify on example.com");
         });

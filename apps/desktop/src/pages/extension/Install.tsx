@@ -66,10 +66,10 @@ export function Install({ st, path }: { st: ExtStatus | null; path: string | nul
               <span className="n num">3</span>
               <div>
                 <b>{t("点「加载已解压的扩展程序」，选中这个文件夹")}</b>
-                <p>{t("插件就在 Captae 里，不用另外下载")}</p>
+                <p>{t("插件就在 NexusCaptae 里，不用另外下载")}</p>
                 <div className="cp-path">
                   <span className="mono" title={path || undefined}>
-                    {path === null ? "…" : path || t("找不到插件文件夹，重新安装 Captae 试试")}
+                    {path === null ? "…" : path || t("找不到插件文件夹，重新安装 NexusCaptae 试试")}
                   </span>
                   <TipIcon size="sm" icon={Copy01Icon} label={t("复制位置")} disabled={!path} onClick={() => path && copyWithToast(path, t("已复制"), t("在「加载已解压的扩展程序」里粘贴这个位置"))} />
                   <TipIcon size="sm" icon={Folder01Icon} label={t(REVEAL)} disabled={!path} onClick={() => path && revealPath(path)} />

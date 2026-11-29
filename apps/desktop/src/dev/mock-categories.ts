@@ -1,4 +1,4 @@
-// 演示后端：素材库的分类和「用 AI 整理」（后端是 apps/desktop/src-tauri/src/category_cmds.rs、crates/captae-core/src/categorize.rs）。
+// 演示后端：素材库的分类和「用 AI 整理」（后端是 apps/desktop/src-tauri/src/category_cmds.rs、crates/nexuscapta-core/src/categorize.rs）。
 // 返回结构照真实后端写。演示里没有真的问模型：整理按标题里的词分，进度一步步走（&still 时一下子走完）。
 //
 // 网址参数（和 mock.ts 的一起用）：

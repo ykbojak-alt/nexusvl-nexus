@@ -1,4 +1,4 @@
-// 设置 › 手机：让手机在同一个 Wi-Fi 下遥控这台电脑（后端 src-tauri/src/remote_cmds.rs → crates/captae-remote）。
+// 设置 › 手机：让手机在同一个 Wi-Fi 下遥控这台电脑（后端 src-tauri/src/remote_cmds.rs → crates/nexuscapta-remote）。
 // 一组设置：「让手机连接这台电脑」开关（打开以后下面一行防火墙的说明）；打开时下面展开二维码和 6 位数（5 分钟有效，倒计时，过期了自动换新的）；
 // 「已配对的手机」列表（名字、在线 / 上次连接、撤销）。后端还没有这些命令时整组不显示（和「已登录的网站」一样）。
 //
@@ -58,7 +58,7 @@ export function Phones({ open }: { open: boolean }) {
   return (
     <>
       <h3 className="cp-set-h">{t("手机")}</h3>
-      <p className="cp-set-p">{t("用手机上的 Captae 把链接发到这台电脑下载、看进度、取下载好的文件。只在手机和电脑连着同一个 Wi-Fi 时能用。")}</p>
+      <p className="cp-set-p">{t("用手机上的 NexusCaptae 把链接发到这台电脑下载、看进度、取下载好的文件。只在手机和电脑连着同一个 Wi-Fi 时能用。")}</p>
       <div className="cp-group">
         <div className="cp-set-sw">
           <Switch
@@ -71,7 +71,7 @@ export function Phones({ open }: { open: boolean }) {
           />
           {/* 打开以后才有：macOS 防火墙开着时第一次监听会问一次，不去检测防火墙状态，直接说清楚该怎么选 */}
           <Collapse open={st.running}>
-            <p className="cp-phone-fw">{t("如果 macOS 问要不要允许 Captae 接受传入连接，选允许，手机才连得上")}</p>
+            <p className="cp-phone-fw">{t("如果 macOS 问要不要允许 NexusCaptae 接受传入连接，选允许，手机才连得上")}</p>
           </Collapse>
         </div>
         <Collapse open={st.running}>
@@ -155,7 +155,7 @@ function Pairing({ active }: { active: boolean }) {
       </div>
       <div className="cp-pair-side">
         <b>{t("用手机扫这个二维码")}</b>
-        <small>{t("在手机上打开 Captae › 管理电脑 › 添加电脑")}</small>
+        <small>{t("在手机上打开 NexusCaptae › 管理电脑 › 添加电脑")}</small>
         <div className="cp-pair-code">
           <span className="lbl">{t("或者在手机上输入配对码")}</span>
           {p.void ? (

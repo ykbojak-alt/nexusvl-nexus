@@ -1,4 +1,4 @@
-// 演示数据：Captae 自己的更新（结构照 src-tauri/src/app_update.rs 的 Status）。
+// 演示数据：NexusCaptae 自己的更新（结构照 src-tauri/src/app_update.rs 的 Status）。
 // 网址带 &upd=<状态> 看各种样子：idle（默认，已是最新）/ available（有新版、自动更新关着）/ downloading / ready / failed（上次没装成）/
 // dmg（在磁盘映像里打开的）/ deb（Linux 的 deb 版，要输密码）/ updated（刚更新完的第一次打开）
 import type { AppUpdateStatus } from "@/lib/types";

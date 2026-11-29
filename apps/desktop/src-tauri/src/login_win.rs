@@ -7,14 +7,14 @@
 //!   它们经过 cookie 包，`.youtube.com` 前面的点会被去掉，分不清「只给这一个主机」和「连子域名」，删也删不掉带点的；
 //!   wry 的 `cookies()` 还在主线程里等结果（`wait_with_pump`），从同步命令里调会卡住。这里都是异步的：在主线程发起，结果从完成回调里交出去。
 //! - 拦截：wry 给每块 webview 都把 Tauri 的协议（`http://asset.localhost/…`、`ipc.`、`tauri.`）挂成 WebResourceRequested 过滤器，
-//!   网站那块的网页也能用 `<img src="http://asset.localhost/…">` 读到 Captae 能读的文件（和 macOS 上 asset: 一样的问题）。
+//!   网站那块的网页也能用 `<img src="http://asset.localhost/…">` 读到 NexusCaptae 能读的文件（和 macOS 上 asset: 一样的问题）。
 //!   在网站那块把这几个过滤器摘掉，事件就不会再来，wry 的处理函数也就不会给它提供内容（请求会照常发到网络上，
 //!   `*.localhost` 指向本机，和普通浏览器里一样）。不另加自己的过滤器去回 403：WebResourceRequested 的处理函数是挨个调的，
 //!   wry 的那个先拿到请求、异步回内容，自己的回应会被它盖掉。
 //!
 //! 这里的函数都只能在主线程调（Tauri 的 `with_webview` 回调就在主线程）。
 
-use captae_core::login::Cookie;
+use nexuscapta_core::login::Cookie;
 use std::cell::RefCell;
 use std::rc::Rc;
 use webview2_com::Microsoft::Web::WebView2::Win32::{

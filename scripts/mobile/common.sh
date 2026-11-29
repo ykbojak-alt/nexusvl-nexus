@@ -15,7 +15,7 @@ mobile_remaps() {
     [[ -d "$d" ]] && REMAPS+=("${d%/}=/cargo/registry")
   done
   [[ -d "$cargo_dir/git/checkouts" ]] && REMAPS+=("$cargo_dir/git/checkouts=/cargo/git")
-  REMAPS+=("$ROOT=/captae")
+  REMAPS+=("$ROOT=/nexuscapta")
   local r
   for r in "${REMAPS[@]}"; do
     if [[ "$r" == *" "* ]]; then

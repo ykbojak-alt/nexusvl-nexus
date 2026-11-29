@@ -1,7 +1,7 @@
 // 浏览器插件的工具栏面板（界面规范见 docs/design/README.md）：
 // 顶上 logo + 连接状态 + 设置；这个网页的卡片；类型分段；能下载的一条条（清晰度、下载、进度环点一下停止、下载过了）；
-// 全部下载；三个开关；底部「打开 Captae」。没开、没装、连不上 Captae 时，中间换成说明和按钮。
-// 这个网页的卡片右边「存下」：存成网页（lib/snapshot.js）、存成 Markdown，交给网页部件做、面板关掉；用不到 Captae，没开、没装时也有。
+// 全部下载；三个开关；底部「打开 NexusCaptae」。没开、没装、连不上 NexusCaptae 时，中间换成说明和按钮。
+// 这个网页的卡片右边「存下」：存成网页（lib/snapshot.js）、存成 Markdown，交给网页部件做、面板关掉；用不到 NexusCaptae，没开、没装时也有。
 //
 // 动效（配方 l4）：面板是浏览器自己画的窗口，打开不加动画；行里的状态直接换，不做布局动画；
 // 只有按钮按下（affectUI 自带）、悬停底色（150ms ease）、读到缩略图（150ms 淡入，已经在缓存里的直接显示）。
@@ -39,7 +39,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { N_, t, tx } from "@/i18n";
 import { host, mb } from "@/lib/format";
-import { CaptaeLogo, Elapsed, Icon, type HugeIcon } from "@/parts";
+import { NexusCaptaeLogo, Elapsed, Icon, type HugeIcon } from "@/parts";
 import { closePopup, inExtension, send, tellPage } from "./bridge";
 import {
   chosen,
@@ -67,18 +67,18 @@ import "./popup.css";
 type Filter = "all" | Item["kind"];
 const HOST_DOWN = /HOST_MISSING|HOST_BROKEN|APP_NOT_RUNNING|HOST_GONE|TIMEOUT/;
 
-/** 电脑是什么系统：去哪里打开 Captae、怎么装，说法不一样（macOS「应用程序」，Windows 开始菜单、安装程序，Linux 应用列表、deb / AppImage）。
+/** 电脑是什么系统：去哪里打开 NexusCaptae、怎么装，说法不一样（macOS「应用程序」，Windows 开始菜单、安装程序，Linux 应用列表、deb / AppImage）。
  *  面板不走桌面端的 lib/bridge（那里带着 Tauri 的接口），这里自己看；演示构建可以用 `&os=win` / `&os=linux` 换 */
 const OS = (() => {
   const forced = inExtension ? null : new URLSearchParams(location.search).get("os");
   if (forced === "mac" || forced === "win" || forced === "linux") return forced;
   return /Mac/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "win" : "linux";
 })();
-const WAKE_FAILED = OS === "mac" ? N_("没能打开 Captae。在「应用程序」里打开它，再点一次。") : OS === "win" ? N_("没能打开 Captae。从开始菜单打开它，再点一次。") : N_("没能打开 Captae。从应用列表里打开它，再点一次。");
-const OPEN_APP = OS === "mac" ? N_("打开 Captae（在「应用程序」里）。") : OS === "win" ? N_("打开 Captae（在开始菜单里）。") : N_("打开 Captae（在应用列表里）。");
+const WAKE_FAILED = OS === "mac" ? N_("没能打开 NexusCaptae。在「应用程序」里打开它，再点一次。") : OS === "win" ? N_("没能打开 NexusCaptae。从开始菜单打开它，再点一次。") : N_("没能打开 NexusCaptae。从应用列表里打开它，再点一次。");
+const OPEN_APP = OS === "mac" ? N_("打开 NexusCaptae（在「应用程序」里）。") : OS === "win" ? N_("打开 NexusCaptae（在开始菜单里）。") : N_("打开 NexusCaptae（在应用列表里）。");
 /** 下载安装包的地方（GitHub 上最新的 Release） */
-const RELEASES_URL = "https://github.com/sol1560/Captae/releases/latest";
-const INSTALL_APP = OS === "mac" ? N_("打开 Captae 的安装包，把 Captae 拖进「Applications」。") : OS === "win" ? N_("运行 Captae 的安装程序。") : N_("安装 Captae（.deb 包或 AppImage）。");
+const RELEASES_URL = "https://github.com/ykbojak-alt/nexuscapta-nexus/releases/latest";
+const INSTALL_APP = OS === "mac" ? N_("打开 NexusCaptae 的安装包，把 NexusCaptae 拖进「Applications」。") : OS === "win" ? N_("运行 NexusCaptae 的安装程序。") : N_("安装 NexusCaptae（.deb 包或 AppImage）。");
 
 export function Popup() {
   const [st, setSt] = useState<State | null>(null);
@@ -125,7 +125,7 @@ export function Popup() {
     }
   }, [conn, items]);
 
-  // 进度：有下载在进行就每 800ms 问一次；在 Captae 里取消了的任务不再回来，那一行回到可以下载
+  // 进度：有下载在进行就每 800ms 问一次；在 NexusCaptae 里取消了的任务不再回来，那一行回到可以下载
   const ids = useMemo(() => Object.values(dl).map((d) => d.job).filter((x): x is number => typeof x === "number" && x > 0), [dl]);
   const idKey = ids.join(",");
   useEffect(() => {
@@ -144,7 +144,7 @@ export function Popup() {
         });
         const live = new Set(list.map((j) => j.id));
         setDl((d) => {
-          // 只把这一次问到、回复里却没有的当成「在 Captae 里取消了」；没问到的新任务等下一轮
+          // 只把这一次问到、回复里却没有的当成「在 NexusCaptae 里取消了」；没问到的新任务等下一轮
           // （原来按最新的 dl 判断，刚开始的那一条会被误删、悄悄回到「可以下载」：第三轮插件回归 t4 的偶发问题）
           const gone = Object.entries(d).filter(([, v]) => v.job > 0 && asked.includes(v.job) && !live.has(v.job));
           if (!gone.length) return d;
@@ -153,7 +153,7 @@ export function Popup() {
           return n;
         });
       } catch {
-        /* Captae 刚关掉：下一次 state 会说清楚 */
+        /* NexusCaptae 刚关掉：下一次 state 会说清楚 */
       }
     };
     tick();
@@ -166,8 +166,8 @@ export function Popup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conn, idKey]);
 
-  /** 和 Captae 断开了（中途关掉、卸载）：重新读一次状态，界面换成对应的说明。
-   *  Captae 还开着、只是这一次没交出去（等太久没回话、连接程序中途断了）：这一行写清楚，不悄悄回到「可以下载」 */
+  /** 和 NexusCaptae 断开了（中途关掉、卸载）：重新读一次状态，界面换成对应的说明。
+   *  NexusCaptae 还开着、只是这一次没交出去（等太久没回话、连接程序中途断了）：这一行写清楚，不悄悄回到「可以下载」 */
   const failed = useCallback(
     (it: Item | null, e: unknown) => {
       const err = e as PopupError;
@@ -175,7 +175,7 @@ export function Popup() {
       if (HOST_DOWN.test(code)) {
         load().catch(() => undefined);
         if (it && /TIMEOUT|HOST_GONE/.test(code))
-          setRowErr((m) => ({ ...m, [it.id]: /TIMEOUT/.test(code) ? t("Captae 一直没回话，可能已经收下了：先看看 Captae 的下载列表") : t("和 Captae 的连接断了一下，没交出去，再点一次下载") }));
+          setRowErr((m) => ({ ...m, [it.id]: /TIMEOUT/.test(code) ? t("NexusCaptae 一直没回话，可能已经收下了：先看看 NexusCaptae 的下载列表") : t("和 NexusCaptae 的连接断了一下，没交出去，再点一次下载") }));
         return;
       }
       if (it) setRowErr((m) => ({ ...m, [it.id]: err.fail?.message || err.message || t("没办成") }));
@@ -269,7 +269,7 @@ export function Popup() {
     send({ t: "qual", itemId: it.id, ch: o.ch }).catch(() => undefined);
   }, []);
 
-  /** 发给 AI：进度在网页角落的卡片里显示，面板可以关掉；网页里没有 Captae（浏览器自己的页面）就直接交给 Captae */
+  /** 发给 AI：进度在网页角落的卡片里显示，面板可以关掉；网页里没有 NexusCaptae（浏览器自己的页面）就直接交给 NexusCaptae */
   const toAI = useCallback((it: Item) => {
     tellPage({ t: "share-item", itemId: it.id, name: it.name, img: it.img, dur: it.dur })
       .catch(() => send({ t: "share", itemId: it.id }))
@@ -290,7 +290,7 @@ export function Popup() {
     send({ t: "login", on }).catch(() => undefined);
   }, []);
 
-  /** 失败了再试一次：先把 Captae 里那条失败的去掉（不留两条），再下载（会带上现在的登录状态） */
+  /** 失败了再试一次：先把 NexusCaptae 里那条失败的去掉（不留两条），再下载（会带上现在的登录状态） */
   const retry = useCallback(
     async (it: Item) => {
       const d = dl[it.id];
@@ -300,7 +300,7 @@ export function Popup() {
     [dl, download],
   );
 
-  /** 打开 Captae：宿主会去启动它；之后每 0.8 秒看一次，最多 10 秒 */
+  /** 打开 NexusCaptae：宿主会去启动它；之后每 0.8 秒看一次，最多 10 秒 */
   const wake = useCallback(async () => {
     setWaking("busy");
     await send({ t: "open", target: {} }).catch(() => undefined);
@@ -334,7 +334,7 @@ export function Popup() {
   const shown = items.filter((i) => filter === "all" || i.kind === filter);
   const idle = items.filter((i) => views[i.id]?.k === "idle");
   const running = items.filter((i) => views[i.id]?.k === "run").length;
-  // 正在录直播、正在保存录到的部分：按钮不说「都在 Captae 里了」
+  // 正在录直播、正在保存录到的部分：按钮不说「都在 NexusCaptae 里了」
   const recs = items.filter((i) => views[i.id]?.k === "rec" || views[i.id]?.k === "saving").length;
 
   return (
@@ -349,13 +349,13 @@ export function Popup() {
           {hello && (
             <div className="xp-hello" role="status">
               <Icon icon={CheckmarkCircle02Icon} size={15} />
-              {t("Captae 已连上，现在可以下载了")}
+              {t("NexusCaptae 已连上，现在可以下载了")}
             </div>
           )}
           {st.stale && (
             <div className="xp-hello xp-stale" role="status">
               <Icon icon={AlertCircleIcon} size={15} />
-              <span>{t("插件比 Captae {version} 旧，到扩展程序页面点「重新加载」", { version: st.stale })}</span>
+              <span>{t("插件比 NexusCaptae {version} 旧，到扩展程序页面点「重新加载」", { version: st.stale })}</span>
               <button type="button" className="xp-link" onClick={openExtensionsPage}>
                 {t("打开")}
               </button>
@@ -405,7 +405,7 @@ export function Popup() {
                     for (const it of idle) await download(it);
                   }}
                 >
-                  {idle.length ? t("全部下载（{n}）", { n: idle.length }) : running ? t("正在下载{n}个…", { n: running }) : recs ? t("正在录直播…") : t("都在 Captae 里了")}
+                  {idle.length ? t("全部下载（{n}）", { n: idle.length }) : running ? t("正在下载{n}个…", { n: running }) : recs ? t("正在录直播…") : t("都在 NexusCaptae 里了")}
                 </Button>
               </div>
             </>
@@ -415,7 +415,7 @@ export function Popup() {
               bare
               icon={Video01Icon}
               title={t("这个页面没找到能下载的视频或图片")}
-              text={t("有的网站要先点播放，视频才会出现。手上有链接的话，也可以直接交给 Captae。")}
+              text={t("有的网站要先点播放，视频才会出现。手上有链接的话，也可以直接交给 NexusCaptae。")}
               action={
                 <Button variant="secondary" size="sm" icon={<Icon icon={Link01Icon} size={15} />} onClick={() => open({ paste: true })}>
                   {t("粘贴链接下载")}
@@ -447,7 +447,7 @@ export function Popup() {
 }
 
 /** 这个网页：标题、网站名，右边「存下」菜单（交给网页部件做，面板关掉，进度在网页右下角的卡片里）。
- *  复刻整站要 Captae 开着（录下的文件交给它、打开时由它回放），没开时那一项不能点 */
+ *  复刻整站要 NexusCaptae 开着（录下的文件交给它、打开时由它回放），没开时那一项不能点 */
 function PageCard({ title, sub, canClone }: { title: string; sub: string; canClone: boolean }) {
   const run = (cmd: "ctx-page" | "ctx-md" | "ctx-clone") => {
     tellPage({ t: cmd }).catch(() => undefined);
@@ -472,7 +472,7 @@ function PageCard({ title, sub, canClone }: { title: string; sub: string; canClo
           { label: t("存成 Markdown"), description: t("只要正文和图片"), icon: Note01Icon, onSelect: () => run("ctx-md") },
           {
             label: t("复刻整站…"),
-            description: canClone ? t("录下每个请求，在这台电脑上回放") : t("要 Captae 开着"),
+            description: canClone ? t("录下每个请求，在这台电脑上回放") : t("要 NexusCaptae 开着"),
             icon: Globe02Icon,
             divider: true,
             disabled: !canClone,
@@ -482,7 +482,7 @@ function PageCard({ title, sub, canClone }: { title: string; sub: string; canClo
             ? [
                 {
                   label: t("用 AI 复刻成可改的工程…"),
-                  description: canClone ? t("经 magpie 重写成 HTML / CSS") : t("要 Captae 开着"),
+                  description: canClone ? t("经 magpie 重写成 HTML / CSS") : t("要 NexusCaptae 开着"),
                   icon: AiBrain01Icon,
                   disabled: !canClone,
                   onSelect: () => {
@@ -503,25 +503,25 @@ function PageCard({ title, sub, canClone }: { title: string; sub: string; canClo
   );
 }
 
-/** 打开这个浏览器的扩展程序页面、定位到 Captae 插件（Edge、Brave 等也认 chrome:// 的写法） */
+/** 打开这个浏览器的扩展程序页面、定位到 NexusCaptae 插件（Edge、Brave 等也认 chrome:// 的写法） */
 function openExtensionsPage() {
   if (typeof chrome === "undefined" || !chrome.runtime?.id) return;
   chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` }).catch(() => undefined);
 }
 
-/** 面板外框：顶上 logo + 状态 + 设置，底下「打开 Captae」 */
+/** 面板外框：顶上 logo + 状态 + 设置，底下「打开 NexusCaptae」 */
 function Shell({ conn, onGear, onOpen, loading, children }: { conn: Conn | null; onGear: () => void; onOpen?: () => void; loading?: boolean; children?: ReactNode }) {
   const label = conn === "ok" ? t("已连上") : conn === "off" ? t("没有打开") : conn === "nohost" ? t("没有安装") : conn === "broken" ? t("连不上") : "";
   return (
     <div className="xp" data-conn={conn ?? undefined}>
       <header className="xp-head">
-        <CaptaeLogo size={20} />
-        <b>Captae</b>
+        <NexusCaptaeLogo size={20} />
+        <b>NexusCaptae</b>
         <span className="st">
-          {loading ? <Spinner size={12} label={t("正在连接 Captae")} /> : conn && <span className="cp-live" data-off={conn !== "ok" || undefined} data-tone={conn === "ok" ? undefined : "warn"} />}
+          {loading ? <Spinner size={12} label={t("正在连接 NexusCaptae")} /> : conn && <span className="cp-live" data-off={conn !== "ok" || undefined} data-tone={conn === "ok" ? undefined : "warn"} />}
           {label}
           {conn === "ok" && (
-            <Tooltip content={t("在 Captae 里打开「浏览器插件」页")} side="bottom" align="end">
+            <Tooltip content={t("在 NexusCaptae 里打开「浏览器插件」页")} side="bottom" align="end">
               <IconButton icon={Settings02Icon} label={t("插件设置")} title="" size="sm" onClick={onGear} />
             </Tooltip>
           )}
@@ -529,10 +529,10 @@ function Shell({ conn, onGear, onOpen, loading, children }: { conn: Conn | null;
       </header>
       {children}
       <footer className="xp-foot">
-        <span>{t("下载的东西都在 Captae 里")}</span>
+        <span>{t("下载的东西都在 NexusCaptae 里")}</span>
         {onOpen && conn === "ok" && (
           <button type="button" className="xp-link" onClick={onOpen}>
-            {t("打开 Captae")}
+            {t("打开 NexusCaptae")}
             <Icon icon={ArrowRight01Icon} size={13} />
           </button>
         )}
@@ -548,12 +548,12 @@ function Offline({ conn, reason, waking, onWake, onRetry }: { conn: Conn; reason
       <EmptyState
         className="xp-off"
         bare
-        icon={<CaptaeLogo size={36} />}
-        title={t("Captae 没有打开")}
-        text={waking === "fail" ? t(WAKE_FAILED) : t("下载都由电脑上的 Captae 完成，打开它就能用。")}
+        icon={<NexusCaptaeLogo size={36} />}
+        title={t("NexusCaptae 没有打开")}
+        text={waking === "fail" ? t(WAKE_FAILED) : t("下载都由电脑上的 NexusCaptae 完成，打开它就能用。")}
         action={
           <Button size="sm" loading={waking === "busy"} onClick={onWake}>
-            {waking === "busy" ? t("正在打开…") : waking === "fail" ? t("再试一次") : t("打开 Captae")}
+            {waking === "busy" ? t("正在打开…") : waking === "fail" ? t("再试一次") : t("打开 NexusCaptae")}
           </Button>
         }
       />
@@ -563,20 +563,20 @@ function Offline({ conn, reason, waking, onWake, onRetry }: { conn: Conn; reason
     <div className="xp-off">
       <EmptyState
         bare
-        icon={<CaptaeLogo size={36} />}
-        title={broken ? t("连不上 Captae") : t("电脑上还没有 Captae")}
+        icon={<NexusCaptaeLogo size={36} />}
+        title={broken ? t("连不上 NexusCaptae") : t("电脑上还没有 NexusCaptae")}
         text={
           broken
             ? reason === "forbidden"
-              ? t("Captae 没认出这个插件（插件的身份对不上）。")
-              : t("Captae 的连接程序没能启动，可能被移动或删掉了。")
-            : t("下载都由电脑上的 Captae 完成，装好就能用。")
+              ? t("NexusCaptae 没认出这个插件（插件的身份对不上）。")
+              : t("NexusCaptae 的连接程序没能启动，可能被移动或删掉了。")
+            : t("下载都由电脑上的 NexusCaptae 完成，装好就能用。")
         }
         action={
           <>
             {!broken && (
               <Button size="sm" variant="secondary" onClick={() => window.open(RELEASES_URL, "_blank", "noopener")}>
-                {t("下载 Captae")}
+                {t("下载 NexusCaptae")}
               </Button>
             )}
             <Button size="sm" variant="secondary" icon={<Icon icon={RefreshIcon} size={14} />} onClick={onRetry}>
@@ -589,14 +589,14 @@ function Offline({ conn, reason, waking, onWake, onRetry }: { conn: Conn; reason
         {broken ? (
           <>
             <li>{t(OPEN_APP)}</li>
-            <li>{t("到 Captae 的「浏览器插件」页，点「修复」。")}</li>
+            <li>{t("到 NexusCaptae 的「浏览器插件」页，点「修复」。")}</li>
             <li>{t("回到这里点「再检查一次」。")}</li>
           </>
         ) : (
           <>
             <li>{t(INSTALL_APP)}</li>
-            <li>{t("打开一次 Captae，它会自己连上这个浏览器。")}</li>
-            <li>{t("已经装了还连不上：到 Captae 的「浏览器插件」页点「修复」。")}</li>
+            <li>{t("打开一次 NexusCaptae，它会自己连上这个浏览器。")}</li>
+            <li>{t("已经装了还连不上：到 NexusCaptae 的「浏览器插件」页点「修复」。")}</li>
           </>
         )}
       </ol>
@@ -622,7 +622,7 @@ type RowProps = {
 };
 
 /** 一行：缩略图、名字、小字（类型 · 时长 · 清晰度 · 大小，或者状态），右边一个按钮 */
-/** 失败的一句话；要登录、要验证而这个网站的开关关着时，告诉用户去打开它（msg 是 Captae 按当时的语言写好的说法） */
+/** 失败的一句话；要登录、要验证而这个网站的开关关着时，告诉用户去打开它（msg 是 NexusCaptae 按当时的语言写好的说法） */
 function failLine(f: Fail | null | undefined, fallback: string, loginOff?: boolean) {
   const msg = f?.message || fallback;
   return loginOff && (f?.code === "need_login" || f?.code === "need_verify") ? t("{msg}（下面「带上这个网站的登录状态」关着）", { msg }) : msg;
@@ -709,7 +709,7 @@ function Row({ it, view, err, loginOff, qual, qpref, onDownload, onRetry, onStop
       act = (
         <IconButton
           icon={CheckmarkCircle02Icon}
-          label={view.k === "done" && view.job.rec ? t("录好了，在 Captae 里打开") : t("下载过了，在 Captae 里打开")}
+          label={view.k === "done" && view.job.rec ? t("录好了，在 NexusCaptae 里打开") : t("下载过了，在 NexusCaptae 里打开")}
           size="sm"
           className="xp-got"
           onClick={() => onOpen(view.k === "got" ? { asset: view.check.assetId } : view.job.assetId != null ? { asset: view.job.assetId } : { page: "library" })}
@@ -721,8 +721,8 @@ function Row({ it, view, err, loginOff, qual, qpref, onDownload, onRetry, onStop
       act = <IconButton icon={RefreshIcon} label={t("再试一次")} variant="secondary" size="sm" onClick={() => onRetry(it)} />;
       break;
     case "choose":
-      meta = <span>{(view.job.entries || []).length ? t("{n}个视频，在 Captae 里选", { n: view.job.entries!.length }) : t("播放列表，在 Captae 里选")}</span>;
-      act = <IconButton icon={PlayListIcon} label={t("在 Captae 里选要下的")} variant="secondary" size="sm" onClick={() => onOpen({ page: "downloads", job: view.job.id })} />;
+      meta = <span>{(view.job.entries || []).length ? t("{n}个视频，在 NexusCaptae 里选", { n: view.job.entries!.length }) : t("播放列表，在 NexusCaptae 里选")}</span>;
+      act = <IconButton icon={PlayListIcon} label={t("在 NexusCaptae 里选要下的")} variant="secondary" size="sm" onClick={() => onOpen({ page: "downloads", job: view.job.id })} />;
       break;
     default: {
       const size = cur?.size || plainSize(it);

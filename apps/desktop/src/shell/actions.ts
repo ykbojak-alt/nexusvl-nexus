@@ -70,7 +70,7 @@ export function copyWithToast(text: string, title: string, desc?: string) {
 }
 
 /* ---------------- 登录和人机验证（第二阶段，后端见 src-tauri/src/login.rs） ----------------
- *   login_open({ url, jobId, kind: "login" | "verify" })  打开 Captae 的登录窗口；登录成功或验证通过后，后端自己重试等着这个网站的任务
+ *   login_open({ url, jobId, kind: "login" | "verify" })  打开 NexusCaptae 的登录窗口；登录成功或验证通过后，后端自己重试等着这个网站的任务
  *   login_open({ site }) / login_open({ url })            从设置里主动登录某个网站
  *   login_close({ jobId })                                  用户在主窗口点了「取消」
  * 后端发 {type: "login", state: open | done | closed, jobs}：开始等 / 登录好了 / 窗口关了。

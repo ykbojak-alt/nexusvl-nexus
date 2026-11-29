@@ -1,4 +1,4 @@
-// 上手引导的头图：开放电影剧照 + 浮在上面的 Captae 真实界面片段（说明这一页讲的功能），不用渐变色块和装饰图标。
+// 上手引导的头图：开放电影剧照 + 浮在上面的 NexusCaptae 真实界面片段（说明这一页讲的功能），不用渐变色块和装饰图标。
 // 片段只是画面（aria-hidden），和真界面用同一套玻璃、字号、圆角；文字都是示例。
 // 剧照是 Blender 基金会的开放电影（CC BY），随安装包发布，出处见 src/assets/img/CREDITS.md。
 // 片段是渲染时才画的组件（Scene）：里面的字要按当前语言翻译，不能在加载模块时就定下来。
@@ -9,7 +9,7 @@ import bbb from "@/assets/img/onboarding/bbb-frank.jpg";
 import edEmo from "@/assets/img/onboarding/ed-emo-proog.jpg";
 import sintel from "@/assets/img/onboarding/sintel-1.jpg";
 import tos from "@/assets/img/onboarding/tos-01.jpg";
-import { CaptaeLogo, Icon, ProgressBar } from "@/parts";
+import { NexusCaptaeLogo, Icon, ProgressBar } from "@/parts";
 
 export type Art = { image: string; /** 剧照裁切的位置（object-position），让人物落在片段旁边 */ at?: string; Scene: () => ReactNode };
 
@@ -46,7 +46,7 @@ const browser: Art = {
     <>
       <div className="cp-ob-f-xbar">
         <span className="cp-ob-f-xbtn">
-          <CaptaeLogo size={20} />
+          <NexusCaptaeLogo size={20} />
           {t("下载")}
           <Icon icon={ArrowDown01Icon} size={13} />
         </span>
@@ -98,7 +98,7 @@ const whisper: Art = {
   ),
 };
 
-/** 第 4 页：AI 助手让 Captae 整理好素材以后的结果 */
+/** 第 4 页：AI 助手让 NexusCaptae 整理好素材以后的结果 */
 const agent: Art = {
   image: tos,
   at: "center 40%",

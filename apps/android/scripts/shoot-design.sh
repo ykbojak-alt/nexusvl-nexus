@@ -1,7 +1,7 @@
 #!/bin/zsh
-# 设计稿截图（第二版，BRIEF 5.1）：每个状态用启动参数 captaeDemo=<编号>-<状态> 冷启动一次，截一张图。
+# 设计稿截图（第二版，BRIEF 5.1）：每个状态用启动参数 nexuscaptaDemo=<编号>-<状态> 冷启动一次，截一张图。
 # 用法：scripts/shoot-design.sh <agent-device 命令的完整路径> [状态 ...]
-#   agent-device 的路径由设备面板的 device_open 给（绑定到 Captae 专用模拟器 captae-phone）；不写状态就截全部。
+#   agent-device 的路径由设备面板的 device_open 给（绑定到 NexusCaptae 专用模拟器 nexuscapta-phone）；不写状态就截全部。
 # 图存到 work/mobile/design/android-v2/<状态>.png（work/ 不入库）。第一版的图在 android/，这个脚本不碰。
 # 几张要真的操作才截得到的：
 #   01-list-scrolled  往下滚过一屏（标签栏和下载条缩成一行）
@@ -11,7 +11,7 @@
 # 坐标是 Pixel 9 尺寸（1080×2424 像素，密度 420）上的像素。
 set -e
 AD=$1; shift
-# 只有 10-composer 要用 adb（切输入法，见下）；序列号是 captae-phone 的
+# 只有 10-composer 要用 adb（切输入法，见下）；序列号是 nexuscapta-phone 的
 ADB=${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb
 SERIAL=${CAPTAE_SERIAL:-emulator-5558}
 OUT=${0:A:h}/../../../work/mobile/design/android-v2
@@ -24,7 +24,7 @@ ALL=(01-empty 01-list 01-list-mac 01-list-scrolled 01-errors 01-list-large
 LIST=(${@:-$ALL})
 
 launch() {
-  $AD open app.captae --relaunch --launch-args --es --launch-args captaeDemo --launch-args $1 > /dev/null
+  $AD open app.nexuscapta --relaunch --launch-args --es --launch-args nexuscaptaDemo --launch-args $1 > /dev/null
 }
 
 for s in $LIST; do

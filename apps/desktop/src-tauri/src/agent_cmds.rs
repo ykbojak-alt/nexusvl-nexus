@@ -1,15 +1,15 @@
 //! 「AI 助手」页用的命令：MCP 连接状态、写入 Claude / Cursor 配置、导出 Skill、预设试运行。
 
 use super::{e, mcp_command, App, R};
-use captae_core::mcp;
-use captae_core::presets::{self, Preset};
-use captae_core::tr;
+use nexuscapta_core::mcp;
+use nexuscapta_core::presets::{self, Preset};
+use nexuscapta_core::tr;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// 写给 AI 助手看的 Skill 说明，和仓库里的 skills/captae/SKILL.md 是同一份。
-const SKILL_MD: &str = include_str!("../../../../skills/captae/SKILL.md");
+/// 写给 AI 助手看的 Skill 说明，和仓库里的 skills/nexuscapta/SKILL.md 是同一份。
+const SKILL_MD: &str = include_str!("../../../../skills/nexuscapta/SKILL.md");
 
 fn home(app: &AppHandle) -> R<PathBuf> {
     app.path().home_dir().map_err(|_| tr!("找不到用户目录"))
@@ -22,7 +22,7 @@ fn config_path(app: &AppHandle, client: &str) -> R<PathBuf> {
 /// 连上来的 AI 助手：名字、版本、最近一次动静、现在是否连着。
 #[tauri::command]
 pub fn mcp_status(st: State<App>) -> Value {
-    let now = captae_core::util::now_ms();
+    let now = nexuscapta_core::util::now_ms();
     json!({"now": now, "clients": mcp::client_status(&st.core.paths.data, now)})
 }
 
@@ -73,15 +73,15 @@ pub async fn pick_folder(app: AppHandle, title: Option<String>) -> R<Option<Stri
     Ok(pick(&app, &title).await?.map(|p| p.display().to_string()))
 }
 
-/// 把 Skill 导出到用户选的文件夹：<文件夹>/captae/SKILL.md。已有不同内容的同名文件时先备份。
+/// 把 Skill 导出到用户选的文件夹：<文件夹>/nexuscapta/SKILL.md。已有不同内容的同名文件时先备份。
 #[tauri::command]
 pub async fn export_skill(app: AppHandle) -> R<Option<String>> {
     let Some(dir) = pick(&app, &tr!("导出 Skill 到…")).await? else { return Ok(None) };
-    let dir = dir.join("captae");
+    let dir = dir.join("nexuscapta");
     std::fs::create_dir_all(&dir).map_err(|x| tr!("这个文件夹不能写入：{err}", err = x))?;
     let f = dir.join("SKILL.md");
     if f.exists() && std::fs::read_to_string(&f).map(|t| t != SKILL_MD).unwrap_or(true) {
-        let b = captae_core::util::unique_path(dir.join("SKILL.md.bak"));
+        let b = nexuscapta_core::util::unique_path(dir.join("SKILL.md.bak"));
         std::fs::rename(&f, &b).map_err(e)?;
     }
     std::fs::write(&f, SKILL_MD).map_err(e)?;
@@ -96,7 +96,7 @@ pub async fn preset_trial(app: AppHandle, st: State<'_, App>, preset: Preset, as
     let asset = match asset_id {
         Some(id) => core.lib.get(id).map_err(e)?.ok_or_else(|| tr!("素材不存在"))?,
         None => {
-            let q = captae_core::library::Query { limit: Some(50), ..Default::default() };
+            let q = nexuscapta_core::library::Query { limit: Some(50), ..Default::default() };
             let (items, _) = core.lib.query(&q).map_err(e)?;
             items.into_iter().find(|a| a.exists && a.kind != "image").ok_or_else(|| tr!("素材库里还没有能用来试运行的视频或音频"))?
         }
@@ -113,7 +113,7 @@ pub async fn preset_trial(app: AppHandle, st: State<'_, App>, preset: Preset, as
             .run_task_as(id, "preset", title, Some(aid), |rep| async move {
                 let n = preset.steps.len().max(1) as f64;
                 let r = presets::run_steps(&c2, &preset, aid, true, |s| {
-                    let _ = app.emit("captae://event", json!({"type": "preset_step", "task": id, "step": s}));
+                    let _ = app.emit("nexuscapta://event", json!({"type": "preset_step", "task": id, "step": s}));
                     if s.status != "run" {
                         rep.pct((s.index + 1) as f64 / n);
                     }
