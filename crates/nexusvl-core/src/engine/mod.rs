@@ -9,6 +9,7 @@ pub mod aria2;
 pub mod direct;
 pub mod hls;
 pub mod remux;
+pub mod wan;
 pub mod ytdlp;
 
 use crate::config::{Paths, Settings};

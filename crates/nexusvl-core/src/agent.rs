@@ -247,11 +247,17 @@ pub const TOOLS: &[ToolDef] = &[
         schema: || json!({"type": "object", "properties": {}}),
     },
     ToolDef {
-        name: "share_video",
-        label: crate::tr_key!("把视频整理成文字稿和关键帧"),
-        description: "Turn a video into material an AI can read directly: the full transcript (with timestamps), several key frame images and metadata. Use it to understand what a video is about without processing the video yourself.",
+        name: "agent_generate_video",
+        label: crate::tr_key!("生成本地视频（WanGP）"),
+        description: "Generate a local video with WanGP (WAN-bridge): submit a generation job with model_type and prompt, then poll its progress until completion. Returns the job id, progress events, and the generated file path once done.",
         read_only: false,
-        schema: || json!({"type": "object", "properties": merge(target_props(), json!({"url": {"type": "string"}, "max_frames": {"type": "integer", "minimum": 1, "maximum": 20, "description": "How many key frames to capture. Leave it out to let NexusVL choose by length (6 to 12, about one every 20 seconds)."}, "language": {"type": "string"}}))}),
+        schema: || json!({"type": "object", "properties": {
+            "model_type": {"type": "string", "description": "WanGP model type, such as t2v_nexus_1.3B", "default": "t2v_nexus_1.3B"},
+            "prompt": {"type": "string", "description": "Generation prompt describing the video to produce"},
+            "wait": {"type": "boolean", "default": true, "description": "Wait for the job to finish before returning"},
+            "timeout_s": {"type": "number", "minimum": 1, "maximum": 7200, "description": "Maximum seconds to wait when wait=true"},
+            "event_limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20, "description": "Number of progress events to retrieve during polling"}
+        }, "required": ["prompt"]})}),
     },
 ];
 

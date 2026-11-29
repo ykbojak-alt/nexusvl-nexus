@@ -187,6 +187,10 @@ pub struct Settings {
     pub cookies_from_browser: String,
     /// 界面语言：空 = 跟随系统（系统的首选语言都不支持时用英文）；zh-CN / en / zh-TW / ja / ko / es / fr / de。见 i18n.rs
     pub language: String,
+    /// WAN-мост (WanGP): корень репозитория, где лежит wgp.py. По умолчанию F:\WAN2
+    pub wangp_root: String,
+    /// WAN-мост (WanGP): модель генерации по умолчанию. По умолчанию t2v_nexus_1.3B
+    pub wangp_model: String,
 }
 
 impl Default for Settings {
@@ -221,6 +225,8 @@ impl Default for Settings {
             proxy_url: String::new(),
             cookies_from_browser: String::new(),
             language: String::new(),
+            wangp_root: r"F:\WAN2".into(),
+            wangp_model: "t2v_nexus_1.3B".into(),
         }
     }
 }

@@ -44,6 +44,8 @@ pub enum Tool {
     /// JS 运行时：yt-dlp 解 YouTube 的 JS 验证要用。默认是安装包自带的 deno，
     /// 也可能是设置里指定的、或系统里装的 node / bun
     Deno,
+    /// WanGP: WAN-мост к generative-art серверу через MCP stdio + Python subprocess.
+    WanGp,
 }
 
 impl Tool {
@@ -55,6 +57,7 @@ impl Tool {
             Tool::Aria2 => "aria2c",
             Tool::Python => "python3",
             Tool::Deno => "deno",
+            Tool::WanGp => "wgp.py",
         }
     }
 }
