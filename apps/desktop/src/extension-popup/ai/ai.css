@@ -1,0 +1,160 @@
+/* 「用 AI 复刻成可改的工程」这一页（界面规范见 docs/design/README.md）。颜色、字体、圆角都用 theme.css 的变量。
+ * 一整个浏览器标签页：主区的灰白底，内容居中，最宽 1240。选择那一块是白卡片；两张截图并排、各自在白卡片里滚动。 */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--main);
+  font-family: var(--font);
+  color: var(--ink);
+}
+.ai {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 1240px;
+  height: 100vh;
+  margin: 0 auto;
+  padding: 22px 28px 24px;
+}
+.ai-center {
+  align-items: center;
+  justify-content: center;
+}
+.ai-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ai-head h1 {
+  margin: 0;
+  font: 600 17px/1.3 var(--font);
+  letter-spacing: -0.01em;
+}
+.ai-via {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* 选择：三个下拉 + 开始，下面一行说明 */
+.ai-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px 14px;
+  padding: 14px 16px 12px;
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--sh-card);
+}
+.ai-go {
+  padding-bottom: 0;
+}
+.ai-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+/* 进行中、结果：一行状态和按钮，下面步骤 */
+.ai-run {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--sh-card);
+}
+.ai-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  font-size: 13px;
+}
+.ai-result[data-tone="ok"] {
+  color: var(--ink);
+}
+.ai-result[data-tone="warn"] {
+  color: var(--ink-2);
+}
+.ai-result[data-tone="err"] {
+  color: var(--err);
+}
+.ai-tokens {
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.ai-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.ai-run .cp-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+
+/* 两张截图并排，各自滚动（一起滚） */
+.ai-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  /* 一行占满剩下的高度，两张卡片在里面各自滚动（不跟着截图长高） */
+  grid-template-rows: minmax(0, 1fr);
+  gap: 14px;
+  flex: 1 1 0;
+  min-height: 320px;
+}
+.ai-compare figure {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--sh-card);
+  overflow: hidden;
+}
+.ai-compare figcaption {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  border-bottom: 0.5px solid var(--line);
+}
+.ai-compare figcaption span {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.ai-shot {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--well);
+}
+.ai-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.ai-empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 200px;
+  padding: 24px;
+  font-size: 13px;
+  color: var(--ink-3);
+  text-align: center;
+}
