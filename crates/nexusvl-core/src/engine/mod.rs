@@ -1,9 +1,9 @@
-//! 三条下载路径：
-//! - `ytdlp`：YouTube、B 站等有 extractor 的平台，以及未知网页（yt-dlp 的 generic 提取器）
-//! - `aria2`：媒体直链，多线程分段 + 断点续传。没有 aria2c 时（手机上，看 `tools::Runner::has`）交给 `direct`（Rust 自己下，一个连接、Range 续传）
-//! - `hls`：M3U8 流媒体。自己解析播放列表、并发拉分片、AES-128 解密，再交给 ffmpeg 封装成 MP4。
-//!   思路来自猫抓的 m3u8 解析页，但代码是独立实现的（猫抓是 GPL-3.0，这里没有拷贝它的代码）。
-//!   没有 ffmpeg 时（手机上）用 `remux` 自己封装（纯 Rust，只换封装不转码）。
+//! : 
+//! - `ytdlp`: YouTube, B extractor , (yt-dlp generic )
+//! - `aria2`: , +. aria2c (, `tools::Runner::has`) `direct`(Rust , , Range )
+//! - `hls`: M3U8. , , AES-128 , ffmpeg MP4. 
+//! m3u8 , ( GPL-3.0, ). 
+//! ffmpeg () `remux` ( Rust, ). 
 
 pub mod aria2;
 pub mod direct;
@@ -18,7 +18,7 @@ use crate::tools::Toolbox;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// 读取阶段拿到的元数据，入库时写进素材库。
+/// ,. 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MediaInfo {
     pub title: Option<String>,
@@ -33,31 +33,31 @@ pub struct MediaInfo {
     pub ext: Option<String>,
     pub filesize: Option<u64>,
     pub subtitles: Vec<String>,
-    /// yt-dlp 的 live_status（was_live / post_live 这类直播回放，时长本来就不准，下完不拿它核对）
+ /// yt-dlp live_status(was_live / post_live , , )
     #[serde(default)]
     pub live_status: Option<String>,
 }
 
-/// 引擎运行时需要的东西。
+///. 
 pub struct Ctx {
     pub tools: Toolbox,
     pub http: reqwest::Client,
     pub paths: Paths,
     pub settings: Settings,
     pub h: JobHandle,
-    /// 这个任务这次要带的登录状态（没有就是空的），见 `login::Auth`
+ /// (), `login::Auth`
     pub auth: crate::login::Auth,
-    /// 录直播时「停止并保存」：引擎收到以后让录制的进程收尾，录到的部分整理好照常返回（不是取消）
+ /// "": , ()
     pub finish: tokio_util::sync::CancellationToken,
 }
 
 impl Ctx {
-    /// 这个任务是在录直播（读取时认出来是直播、而且要从现在开始录）
+ /// (, )
     pub fn live(&self) -> bool {
         self.h.snapshot().live
     }
 
-    /// 记下录制的原始数据写在哪（文件或目录）。马上存进 queue.json：NexusVL 在录制中途退出时，下次打开据此整理
+ /// (). queue.json: NexusVL , 
     pub fn note_raw(&self, raw: &Path) {
         let raw = raw.to_path_buf();
         self.h.update(|j| {
@@ -68,7 +68,7 @@ impl Ctx {
         self.h.persist();
     }
 
-    /// 点了「停止并保存」：任务进入「正在保存录到的部分」
+ /// "": ""
     pub fn note_stopping(&self) {
         self.h.update(|j| {
             j.phase = crate::model::Phase::Merge;
@@ -82,8 +82,8 @@ impl Ctx {
     }
 }
 
-/// 录直播时每秒看一次已经录了多少（`path` 是文件或目录，目录就把里面的文件加起来）。
-/// yt-dlp 把直播交给 ffmpeg 录，录的过程中不报进度，只能看文件。丢掉返回值就不看了
+/// (`path` , ). 
+/// yt-dlp ffmpeg , ,. 
 pub(crate) struct SizeWatch(tokio::task::JoinHandle<()>);
 
 impl Drop for SizeWatch {
@@ -109,7 +109,7 @@ pub(crate) fn watch_size(h: JobHandle, path: PathBuf) -> SizeWatch {
     }))
 }
 
-/// 文件的大小；目录就是里面所有文件加起来
+/// ; 
 pub(crate) fn size_under(p: &Path) -> u64 {
     match std::fs::metadata(p) {
         Ok(m) if m.is_dir() => std::fs::read_dir(p).map(|rd| rd.flatten().map(|e| size_under(&e.path())).sum()).unwrap_or(0),
@@ -118,7 +118,7 @@ pub(crate) fn size_under(p: &Path) -> u64 {
     }
 }
 
-/// 目录里最大的那个文件（录制被直接结束时，yt-dlp 的中间目录里写了一半的那个就是录到的部分）
+/// (, yt-dlp )
 pub(crate) fn largest_file(dir: &Path) -> Option<PathBuf> {
     let mut best: Option<(u64, PathBuf)> = None;
     let mut stack = vec![dir.to_path_buf()];
@@ -136,15 +136,15 @@ pub(crate) fn largest_file(dir: &Path) -> Option<PathBuf> {
     best.map(|(_, p)| p)
 }
 
-/// 引擎的产物：一个或多个落盘文件（yt-dlp 可能同时给出视频和字幕）。
+/// : (yt-dlp ). 
 #[derive(Debug, Clone)]
 pub struct Output {
     pub path: PathBuf,
-    /// 引擎已经按请求处理好了格式，不需要再转
+ /// , 
     pub format_done: bool,
 }
 
-/// 把 "12.5MiB" / "340KiB" / "1.2GB" 转成字节。
+/// "12.5MiB" / "340KiB" / "1.2GB". 
 pub(crate) fn parse_size(s: &str) -> Option<f64> {
     let s = s.trim();
     let idx = s.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(s.len());
@@ -164,7 +164,7 @@ pub(crate) fn parse_size(s: &str) -> Option<f64> {
     Some(n * mul)
 }
 
-/// 速度平滑：指数移动平均，避免界面上的数字乱跳。
+/// : ,. 
 #[derive(Debug, Default)]
 pub(crate) struct SpeedMeter {
     last_bytes: f64,

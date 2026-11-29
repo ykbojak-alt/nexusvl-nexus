@@ -1,5 +1,5 @@
-//! ffmpeg / ffprobe 封装：格式转换、剪辑、字幕烧录、关键帧、缩略图。
-//! 全部走子进程，`-progress pipe:1` 拿进度。
+//! ffmpeg / ffprobe wrapper: format conversion, trimming, subtitle burning, key frames, thumbnails.
+//! Everything goes through child processes, with progress read from `-progress pipe:1`.
 
 use crate::tools::{run_ok, Tool, Toolbox};
 use crate::tr;
@@ -21,13 +21,13 @@ pub struct Probe {
     pub acodec: Option<String>,
     pub size: u64,
     pub has_audio: bool,
-    /// 帧率，如 25、29.97
+    /// Frame rate, such as 25, 29.97
     pub fps: Option<f64>,
     pub sample_rate: Option<u32>,
     pub channels: Option<u32>,
 }
 
-/// ffprobe 的 "30000/1001" → 29.97
+/// ffprobe's "30000/1001" → 29.97
 fn parse_rate(s: &str) -> Option<f64> {
     let (a, b) = s.split_once('/').unwrap_or((s, "1"));
     let (a, b) = (a.trim().parse::<f64>().ok()?, b.trim().parse::<f64>().ok()?);
@@ -80,7 +80,7 @@ pub fn parse_probe(v: &Value, p: &Path) -> Probe {
     }
 }
 
-/// `-progress` 输出里的 `out_time_us=12345678` → 秒
+/// `out_time_us=12345678` in `-progress` output → seconds
 pub fn parse_progress_time(l: &str) -> Option<f64> {
     let (k, v) = l.split_once('=')?;
     match k {
@@ -89,7 +89,7 @@ pub fn parse_progress_time(l: &str) -> Option<f64> {
     }
 }
 
-/// 目标格式 → (扩展名, 编码参数)。
+/// Target format → (extension, encoder arguments).
 pub fn target(format: &str) -> Result<(&'static str, Vec<&'static str>)> {
     let f = format.to_ascii_lowercase().replace([' ', '_'], "");
     Ok(match f.as_str() {
@@ -112,7 +112,7 @@ pub fn target(format: &str) -> Result<(&'static str, Vec<&'static str>)> {
     })
 }
 
-/// 可以只换封装、不重新编码的情况（快很多，也不损失画质）。
+/// When only the container needs to change and no re-encode is needed (much faster, and no quality loss).
 fn can_remux(src: &Probe, format: &str) -> bool {
     let f = format.to_ascii_lowercase();
     let v = src.vcodec.as_deref().unwrap_or("");
@@ -128,22 +128,22 @@ fn can_remux(src: &Probe, format: &str) -> bool {
 pub struct Job<'a> {
     pub tools: &'a Toolbox,
     pub duration: Option<f64>,
-    /// 高级模式下 agent 传入的额外参数，插在输出文件前面
+    /// Extra arguments the agent passes in advanced mode, inserted before the output file
     pub extra: Vec<String>,
 }
 
 impl Job<'_> {
-    /// 跑 ffmpeg，边跑边回调进度（0..1）。
+    /// Run ffmpeg, calling back progress (0..1) as it goes.
     pub async fn run(&self, pre: &[String], mid: &[String], out: &Path, mut on: impl FnMut(f64)) -> Result<()> {
         let mut c = self.tools.command(Tool::Ffmpeg)?;
         c.args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1"]);
         c.args(pre).args(mid).args(&self.extra).arg(out);
         c.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-        // 启动不了：带上错误码 tool。errors::from_anyhow 先看错误码，不再靠「启动 ffmpeg 失败」这几个字归类（说法跟着界面语言）。
-        // 说法照旧，原文 raw 和 tools::spawn_failure 的写法一样
+        // Can't start: carry the error code tool. errors::from_anyhow looks at the code first, no longer classifying by the words “couldn't start ffmpeg” (wording follows the interface language).
+        // The wording is as before; the raw text is written the same way as tools::spawn_failure
         let child = crate::tools::spawn(&mut c).map_err(|e| crate::errors::Failure::new(crate::errors::ErrorCode::Tool, tr!("Couldn't start ffmpeg"), tr!("Couldn't start an external tool: {tool}: {error}", tool = "ffmpeg", error = e)))?;
-        // 从这里起 out 是这次写的：出错、或者任务被取消（整个 future 被丢掉）时删掉，不留半成品（tasks::Partial）。
-        // child 在它后面重新绑定一次：丢掉时先结束 ffmpeg（连同它可能起的子进程，tools::Proc），再删文件
+        // From here on out is written by this run: on an error, or the task being cancelled (the whole future dropped), delete it, leaving no half-finished file (tasks::Partial).
+        // child is rebound after it: when dropped, ffmpeg is ended first (and any children it started, tools::Proc), then the file is deleted
         let partial = crate::tasks::Partial::new(out);
         let mut child = child;
         let mut err = child.stderr.take().unwrap();
@@ -164,7 +164,7 @@ impl Job<'_> {
         let st = child.wait().await?;
         let e = et.await.unwrap_or_default();
         if !st.success() {
-            // partial 在这里被丢掉，没写完的文件跟着删
+            // partial is dropped here, and the unfinished file is deleted with it
             return Err(anyhow!(humanize(&e)));
         }
         partial.keep();
@@ -192,7 +192,7 @@ pub fn out_path(src: &Path, dir: Option<&Path>, suffix: &str, ext: &str) -> Path
     crate::util::unique_path(dir.join(format!("{stem}{suffix}.{ext}")))
 }
 
-/// 转换时的「画质」：和原来一样 / 更清晰 / 更省空间。
+/// The “quality” when converting: same as before / sharper / smaller.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Quality {
@@ -215,7 +215,7 @@ impl Quality {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ConvertOpts {
-    /// 输出高度（只缩小不放大）
+    /// Output height (only shrinks, never enlarges)
     pub height: Option<u32>,
     pub quality: Quality,
 }
@@ -233,9 +233,9 @@ fn set_arg(v: &mut Vec<String>, k: &str, val: &str) {
     }
 }
 
-/// 目标格式 + 画质 → (扩展名, 编码参数)。每种编码的「画质」旋钮不一样：
-/// H.264 / VP9 调 crf，ProRes 换档位（LT / 422 / HQ），MP3 调 VBR 档，AAC 调码率，图片调质量。
-/// FLAC / WAV / PNG 是无损的，画质选项不起作用。
+/// Target format + quality → (extension, encoder arguments). Each codec's “quality” knob is different:
+/// H.264 / VP9 tune crf, ProRes switches profiles (LT / 422 / HQ), MP3 tunes the VBR level, AAC tunes the bitrate, images tune quality.
+/// FLAC / WAV / PNG are lossless, so the quality settings have no effect.
 pub fn target_with(format: &str, q: Quality) -> Result<(&'static str, Vec<String>)> {
     let f = format.to_ascii_lowercase().replace([' ', '_'], "");
     let (ext, args) = target(format)?;
@@ -262,8 +262,8 @@ pub fn target_with(format: &str, q: Quality) -> Result<(&'static str, Vec<String
     Ok((ext, v))
 }
 
-/// 转换产物的路径（和 `convert` 实际写出的一致）：扩展名没变时加「 (转换)」，重名时再加编号。
-/// 后缀跟着界面语言（英文「 (converted)」）
+/// The converted file's path (matching what `convert` actually writes): when the extension is unchanged add “ (converted)”, and a number for duplicates.
+/// The suffix follows the interface language (English is “ (converted)”)
 pub fn convert_out_path(src: &Path, format: &str, out_dir: Option<&Path>) -> Result<PathBuf> {
     let (ext, _) = target(format)?;
     let same_ext = src.extension().map(|e| e.to_string_lossy().eq_ignore_ascii_case(ext)).unwrap_or(false);
@@ -302,14 +302,14 @@ pub struct TrimOpts {
     pub start: f64,
     pub end: f64,
     pub mute: bool,
-    /// 精确到帧（重新编码）；否则按关键帧切，速度快但起点可能提前一点
+    /// Frame-accurate (re-encodes); otherwise cut at key frames, which is fast but the start may come a little early
     pub precise: bool,
     pub scale_height: Option<u32>,
     pub bitrate_kbps: Option<u32>,
     pub replace_audio: Option<PathBuf>,
 }
 
-/// 片段文件名里的时间：83.4 秒 → 「1.23,4」（文件名里不能有冒号）
+/// The time in a clip's file name: 83.4 seconds → “1.23,4” (a file name can't contain colons)
 fn trim_label(t: f64) -> String {
     let tenths = (t.max(0.0) * 10.0).round() as u64;
     let (s, f) = (tenths / 10, tenths % 10);
@@ -335,7 +335,7 @@ pub async fn trim(tools: &Toolbox, src: &Path, o: &TrimOpts, out_dir: Option<&Pa
         }
     }
     let reencode_v = has_video && (o.precise || o.scale_height.is_some() || o.bitrate_kbps.is_some());
-    // 重新编码成 H.264 + AAC、或换上 AAC 声音时，WebM 之类的封装装不下，改存 MP4
+    // When re-encoding to H.264 + AAC, or replacing the audio with AAC, containers like WebM can't hold it, so save as MP4
     let ext = if has_video && (reencode_v || replace.is_some()) && !matches!(src_ext.as_str(), "mp4" | "mov" | "m4v" | "mkv") { "mp4".to_string() } else { src_ext.clone() };
     let out = out_path(src, out_dir, &format!(" {}-{}", trim_label(o.start), trim_label(o.end)), &ext);
     let mut pre = vec!["-ss".to_string(), format!("{:.3}", o.start), "-to".into(), format!("{:.3}", o.end), "-i".into(), src.display().to_string()];
@@ -344,7 +344,7 @@ pub async fn trim(tools: &Toolbox, src: &Path, o: &TrimOpts, out_dir: Option<&Pa
     }
     let mut mid: Vec<String> = vec![];
     if replace.is_some() {
-        // 新声音从头开始；比画面短时补静音，比画面长时截掉
+        // The new audio starts from the beginning; silence is added when it's shorter than the picture and trimmed when longer
         mid.extend(["-map", "0:v:0", "-map", "1:a:0", "-af", "apad", "-shortest"].map(String::from));
     }
     if reencode_v {
@@ -363,7 +363,7 @@ pub async fn trim(tools: &Toolbox, src: &Path, o: &TrimOpts, out_dir: Option<&Pa
     } else if replace.is_some() || reencode_v {
         mid.extend(["-c:a", "aac", "-b:a", "192k"].map(String::from));
     } else {
-        // 只有声音的文件：音频帧很短，直接复制就足够准
+        // Audio-only files: audio frames are short, so a direct copy is accurate enough
         mid.extend(["-c:a", "copy"].map(String::from));
     }
     if !reencode_v {
@@ -376,7 +376,7 @@ pub async fn trim(tools: &Toolbox, src: &Path, o: &TrimOpts, out_dir: Option<&Pa
     Ok(out)
 }
 
-/// 两段视频能不能不重新编码直接接起来：编码、分辨率、帧率、声音参数都一样。
+/// Whether two videos can be joined without re-encoding: the same codec, resolution, frame rate and audio parameters.
 fn concat_compatible(infos: &[Probe]) -> bool {
     infos.windows(2).all(|w| {
         let (a, b) = (&w[0], &w[1]);
@@ -395,9 +395,9 @@ fn concat_compatible(infos: &[Probe]) -> bool {
     })
 }
 
-/// 拼接多段视频，按传入顺序。编码、分辨率、帧率都一致时用 concat demuxer 无损拼（`-c copy`）；
-/// 不一致时以第一段为准：缩放并加黑边到同样大小、统一帧率，声音统一成 AAC，重新编码成 MP4。
-/// 没有声音的片段补一段静音，保证声画对齐。
+/// Join several videos in the given order. When codec, resolution and frame rate all match, the concat demuxer joins them losslessly (`-c copy`);
+/// otherwise the first clip is the reference: scale and letterbox to the same size, unify the frame rate, convert the audio to AAC, and re-encode to MP4.
+/// Clips without audio get a silent track so picture and sound stay in sync.
 pub async fn concat(tools: &Toolbox, inputs: &[PathBuf], out_dir: Option<&Path>, on: impl FnMut(f64)) -> Result<PathBuf> {
     if inputs.len() < 2 {
         bail!(tr!("At least two videos are needed"));
@@ -413,7 +413,7 @@ pub async fn concat(tools: &Toolbox, inputs: &[PathBuf], out_dir: Option<&Path>,
     let first = &inputs[0];
     let total: f64 = infos.iter().filter_map(|i| i.duration).sum();
     let job = Job { tools, duration: Some(total), extra: vec![] };
-    // 输出文件名的后缀跟着界面语言（英文「 (combined)」）
+    // The output file name's suffix follows the interface language (English is “ (combined)”)
     let suffix = format!(" {}", tr!("(combined)§joined file name suffix: “Sintel (joined).mp4”"));
     if concat_compatible(&infos) {
         let ext = first.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_else(|| "mp4".into());
@@ -467,7 +467,7 @@ pub async fn concat(tools: &Toolbox, inputs: &[PathBuf], out_dir: Option<&Path>,
     Ok(out)
 }
 
-/// 这个 ffmpeg 有没有某个滤镜（比如 Homebrew 的 ffmpeg 不带 libass，就没有 `subtitles`）。
+/// Whether this ffmpeg has a certain filter (e.g. Homebrew's ffmpeg lacks libass, so it has no `subtitles`).
 pub async fn has_filter(tools: &Toolbox, name: &str) -> bool {
     let Ok(mut c) = tools.command(Tool::Ffmpeg) else { return false };
     c.args(["-hide_banner", "-filters"]);
@@ -477,7 +477,7 @@ pub async fn has_filter(tools: &Toolbox, name: &str) -> bool {
     }
 }
 
-/// 字幕烧录（硬字幕）。只接受带时间轴的字幕（SRT / VTT / ASS）。
+/// Burn subtitles in (hard subtitles). Only accepts subtitles with timing (SRT / VTT / ASS).
 pub async fn burn_subtitles(tools: &Toolbox, video: &Path, subs: &Path, on: impl FnMut(f64)) -> Result<PathBuf> {
     let sext = subs.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     if !matches!(sext.as_str(), "srt" | "vtt" | "ass" | "ssa") {
@@ -488,7 +488,7 @@ pub async fn burn_subtitles(tools: &Toolbox, video: &Path, subs: &Path, on: impl
     }
     let info = probe(tools, video).await?;
     let out = out_path(video, None, &format!(" {}", tr!("(subtitled)§file name suffix of a video with burned-in subtitles: “Sintel (subtitles).mp4”")), "mp4");
-    // subtitles 滤镜的参数要转义，文件名里有引号、冒号时很容易出错：先复制到一个名字干净的临时文件
+    // The subtitles filter's parameters need escaping, and names with quotes or colons are error-prone: copy to a temp file with a clean name first
     let tmp = std::env::temp_dir().join(format!("nexusvl-burn-{}.{sext}", crate::util::now_ms()));
     tokio::fs::copy(subs, &tmp).await.context(tr!("Couldn't read the subtitle file"))?;
     let esc = tmp.display().to_string().replace('\\', "/").replace(':', "\\:").replace('\'', "\\'");
@@ -499,7 +499,7 @@ pub async fn burn_subtitles(tools: &Toolbox, video: &Path, subs: &Path, on: impl
     Ok(out)
 }
 
-/// 剪辑面板的胶片条：均匀取 `n` 帧小图，存在 `dir` 里（已经有的不重复取）。
+/// The trim panel's filmstrip: take `n` small frames evenly, stored in `dir` (ones already there aren't re-taken).
 pub async fn strip_frames(tools: &Toolbox, src: &Path, duration: f64, dir: &Path, n: usize) -> Result<Vec<PathBuf>> {
     tokio::fs::create_dir_all(dir).await?;
     let n = n.clamp(1, 30);
@@ -523,7 +523,7 @@ pub async fn strip_frames(tools: &Toolbox, src: &Path, duration: f64, dir: &Path
     Ok(v)
 }
 
-/// 声音波形：把音频解成 4kHz 单声道，按 `n` 段取峰值，归一化到 0..1。
+/// The audio waveform: decode the audio to 4 kHz mono, take peaks over `n` segments, normalized to 0..1.
 pub async fn peaks(tools: &Toolbox, src: &Path, n: usize) -> Result<Vec<f32>> {
     let n = n.clamp(8, 1000);
     let mut c = tools.command(Tool::Ffmpeg)?;
@@ -551,7 +551,7 @@ fn bucket_peaks(raw: &[u8], n: usize) -> Vec<f32> {
     v
 }
 
-/// 缩略图：视频取 10% 处一帧，图片直接缩小。
+/// Thumbnail: a frame at 10% into a video, or the image itself scaled down.
 pub async fn thumbnail(tools: &Toolbox, src: &Path, kind: &str, duration: Option<f64>, out: &Path) -> Result<()> {
     let mut c = tools.command(Tool::Ffmpeg)?;
     c.args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error"]);
@@ -564,12 +564,12 @@ pub async fn thumbnail(tools: &Toolbox, src: &Path, kind: &str, duration: Option
     Ok(())
 }
 
-/// 「发给 AI」最多截几张。Claude 网页版一条消息最多 20 个文件，再多粘贴不进去。
+/// The most frames to capture for “Send to AI”. A Claude web message holds at most 20 files, and pasting more won't go through.
 pub const MAX_FRAMES: usize = 20;
 
-/// 没指定张数时截几张：大约每 20 秒一张，最少 6 张、最多 12 张。
-/// 粘贴给 AI 时图片张数有上限：Claude 网页版 20 个；ChatGPT 官方没写，网上的说法从 9、10 到 20 都有。12 张是两边的折中，
-/// 要更多时 AI 助手可以传 max_frames（最多 MAX_FRAMES）。
+/// How many frames to capture when no count is given: about one every 20 seconds, at least 6 and at most 12.
+/// There's a cap on how many images can be pasted to an AI: Claude's web version takes 20; ChatGPT doesn't say officially, and online reports range from 9 or 10 to 20. 12 is a compromise for both,
+/// and the AI assistant can pass max_frames to get more (up to MAX_FRAMES).
 pub fn auto_frames(duration: Option<f64>) -> usize {
     match duration {
         Some(d) if d > 0.0 => ((d / 20.0).round() as usize).clamp(6, 12),
@@ -577,7 +577,7 @@ pub fn auto_frames(duration: Option<f64>) -> usize {
     }
 }
 
-/// 扫画面时的一帧：时间、和上一帧比的变化分数（0–1，ffmpeg 的 scene）、平均亮度（0–255）
+/// A frame while scanning the picture: its time, a change score versus the previous frame (0–1, ffmpeg's scene), and the average brightness (0–255)
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Sample {
     t: f64,
@@ -585,17 +585,17 @@ struct Sample {
     luma: f64,
 }
 
-/// 变化分数到这个数算一次换镜头
+/// A change score at or above this counts as a cut
 const CUT: f64 = 0.25;
-/// 换镜头以后等这么久再截：避开转场、淡入淡出的半透明画面和动态模糊
+/// After a cut, wait this long before capturing: avoiding transitions, half-transparent fades and motion blur
 const SETTLE: f64 = 0.5;
 
-/// 太黑或太白（黑场、闪白、淡入淡出的头尾）的画面不要
+/// Discard frames that are too dark or too bright (black frames, white flashes, the starts and ends of fades)
 fn usable(s: &Sample) -> bool {
     s.luma > 16.0 && s.luma < 240.0
 }
 
-/// 每秒 4 帧、缩到 160 宽扫一遍，记下每帧的变化分数和亮度。解码整段视频，长视频要十几秒
+/// Scan at 4 frames per second, scaled to 160 wide, recording each frame's change score and brightness. Decodes the whole video, taking a dozen seconds for long ones
 async fn scan(tools: &Toolbox, src: &Path) -> Result<Vec<Sample>> {
     let mut c = tools.command(Tool::Ffmpeg)?;
     c.args(["-hide_banner", "-nostdin", "-loglevel", "error", "-i"]).arg(src).args([
@@ -608,12 +608,12 @@ async fn scan(tools: &Toolbox, src: &Path) -> Result<Vec<Sample>> {
         "null",
         "-",
     ]);
-    // 经过 tools::output：取消、退出时连同子进程一起结束
+    // Through tools::output: ended together with its child processes on cancel or exit
     let out = crate::tools::output(&mut c).await?;
     Ok(parse_scan(&String::from_utf8_lossy(&out.stdout)))
 }
 
-/// metadata=print 的输出：每帧一行 `frame:… pts_time:…`，下面跟着 `lavfi.scene_score=…`、`lavfi.signalstats.YAVG=…`
+/// The output of metadata=print: one line per frame `frame:… pts_time:…`, followed by `lavfi.scene_score=…` and `lavfi.signalstats.YAVG=…`
 fn parse_scan(out: &str) -> Vec<Sample> {
     let mut v: Vec<Sample> = vec![];
     for l in out.lines() {
@@ -630,9 +630,9 @@ fn parse_scan(out: &str) -> Vec<Sample> {
     v
 }
 
-/// 挑 `n` 个时间点：整段按时长平均分成 n 段，每段截一张，保证从头到尾都照顾到（原来只取最前面的几次换镜头，长视频后半段一张都没有）。
-/// 段里有换镜头的，取变化最大的那一次、等画面稳定（SETTLE）以后截，这一张最能代表这一段的新内容；
-/// 没有换镜头的（一个人一直在讲），取这一段中间。截到的画面太黑太白时，换成这一段里离得最近的正常画面。
+/// Pick `n` points in time: split the whole video into n equal segments by duration and take one frame per segment, so the whole thing is covered (it used to take only the first few cuts, leaving long videos with nothing from the second half).
+/// A segment with a cut uses the biggest change, captured after the picture settles (SETTLE): that frame best represents the segment's new content;
+/// a segment without a cut (someone talking the whole time) uses its middle. When the captured frame is too dark or bright, the nearest normal frame in the segment is used instead.
 fn pick_times(samples: &[Sample], n: usize, duration: f64) -> Vec<f64> {
     let dur = if duration > 0.0 { duration } else { samples.last().map(|s| s.t + 0.25).unwrap_or(0.0) };
     if n == 0 || dur <= 0.0 {
@@ -645,7 +645,7 @@ fn pick_times(samples: &[Sample], n: usize, duration: f64) -> Vec<f64> {
         let cut = seg.iter().filter(|s| s.scene >= CUT).max_by(|x, y| x.scene.total_cmp(&y.scene));
         let mut t = match cut {
             Some(c) => {
-                // 别跨过下一次换镜头，也别超出这一段
+                // Don't cross into the next cut, and don't go past this segment
                 let next = samples.iter().find(|s| s.t > c.t && s.scene >= CUT).map(|s| s.t).unwrap_or(f64::MAX);
                 (c.t + SETTLE).min(next - 0.1).min(b - 0.05).max(c.t)
             }
@@ -662,8 +662,8 @@ fn pick_times(samples: &[Sample], n: usize, duration: f64) -> Vec<f64> {
     out
 }
 
-/// 关键画面：从头到尾平均分段，每段截一张最能代表它的画面（见 pick_times），一共 `max` 张。
-/// 长边最多 1280（不放大小视频），JPEG。扫不了画面（读不了、没有画面）时按时长平均截，仍然截不到就返回空的。
+/// Key frames: split the whole video into equal segments and take the one frame that best represents each (see pick_times), `max` frames in total.
+/// The long side is at most 1280 (small videos aren't enlarged), JPEG. When the picture can't be scanned (unreadable, no video), frames are captured evenly by duration; if that still fails, an empty list is returned.
 pub async fn keyframes(tools: &Toolbox, src: &Path, dir: &Path, max: usize, duration: Option<f64>) -> Result<Vec<(f64, PathBuf)>> {
     tokio::fs::create_dir_all(dir).await?;
     let samples = match scan(tools, src).await {
@@ -681,7 +681,7 @@ pub async fn keyframes(tools: &Toolbox, src: &Path, dir: &Path, max: usize, dura
     for (i, t) in times.into_iter().enumerate() {
         let p = dir.join(format!("frame-{:02}.jpg", i + 1));
         let mut c = tools.command(Tool::Ffmpeg)?;
-        // -ss 放在 -i 前面：先跳到附近的关键帧再精确解到 t，长视频也快
+        // -ss before -i: jump to a nearby key frame, then decode precisely to t, fast even for long videos
         c.args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-ss", &format!("{t:.3}"), "-i"]).arg(src).args([
             "-frames:v",
             "1",
@@ -698,8 +698,8 @@ pub async fn keyframes(tools: &Toolbox, src: &Path, dir: &Path, max: usize, dura
     Ok(frames)
 }
 
-/// 给语音识别用：16kHz 单声道 WAV。
-/// 文件的容器（ffprobe 的 format_name：mpegts、mov,mp4,m4a,3gp,3g2,mj2、matroska,webm……）。读不了是 None
+/// For speech recognition: 16 kHz mono WAV.
+/// The file's container (ffprobe's format_name: mpegts, mov,mp4,m4a,3gp,3g2,mj2, matroska,webm…). None when unreadable
 pub async fn container(tools: &Toolbox, p: &Path) -> Option<String> {
     let mut c = tools.command(Tool::Ffprobe).ok()?;
     c.args(["-v", "error", "-show_entries", "format=format_name", "-of", "default=nw=1:nk=1"]).arg(p);
@@ -707,12 +707,12 @@ pub async fn container(tools: &Toolbox, p: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&out).trim().to_string()).filter(|s| !s.is_empty())
 }
 
-/// 录直播停下来以后，把录到的原始数据原样复制（`-c copy`，不重新编码）成一个能正常播放、能拖动的文件，放进 `dir`：
-/// yt-dlp 交给 ffmpeg 录的 MPEG-TS、NexusVL 自己的 M3U8 引擎接起来的分段、电台流（没有文件头的 MP3 / AAC），
-/// 以及被直接结束、没写完的文件（最后一点残缺的数据丢掉）。`audio` 是单独录的另一路声音（M3U8 声音单独一路时）。
-/// 扩展名按内容定：有画面 .mp4，MP3 .mp3，AAC .m4a，其他声音 .mka；装不进 MP4 的少见编码改成 .mkv。
+/// After a live recording stops, copy the raw data straight (`-c copy`, no re-encode) into a file that plays and seeks properly in `dir`:
+/// the MPEG-TS yt-dlp has ffmpeg record, the segments NexusVL's own M3U8 engine stitched together, radio streams (MP3 / AAC with no file header),
+/// and files ended directly and left unfinished (the last bit of broken data is dropped). `audio` is a separately recorded audio track (when M3U8 audio is a separate stream).
+/// The extension is decided by content: .mp4 with video, .mp3 for MP3, .m4a for AAC, .mka for other audio; a rare codec that won't fit in MP4 becomes .mkv.
 pub async fn tidy_recording(tools: &Toolbox, raw: &Path, audio: Option<&Path>, dir: &Path, stem: &str) -> Result<PathBuf> {
-    // 没有 ffmpeg（手机上）：M3U8 引擎录的 TS / fMP4 用 Rust 封装（engine/remux.rs）
+    // No ffmpeg (on mobile): TS / fMP4 recorded by the M3U8 engine is remuxed in Rust (engine/remux.rs)
     if !tools.has(Tool::Ffmpeg) {
         return crate::engine::remux::tidy_recording(raw, audio, dir, stem).await;
     }
@@ -738,7 +738,7 @@ pub async fn tidy_recording(tools: &Toolbox, raw: &Path, audio: Option<&Path>, d
     tokio::fs::create_dir_all(dir).await?;
     let stem = crate::util::safe_name(stem);
     let stem = if stem.trim().is_empty() { tr!("Recording§file name for a live recording when there is no title") } else { stem };
-    // 先按内容试一次（AAC 进 MP4 要转一下声音的封装），不行去掉转换再试，再不行装进 Matroska（什么编码都装得下）
+    // Try once by content (AAC in MP4 needs the audio's container converted), then retry without the conversion, then put it in Matroska (which holds any codec)
     let mut tries: Vec<(&str, bool)> = vec![(ext, aac && matches!(ext, "mp4" | "m4a"))];
     if aac && matches!(ext, "mp4" | "m4a") {
         tries.push((ext, false));
@@ -806,7 +806,7 @@ mod tests {
     }
     #[test]
     fn picks_cover_whole_video_and_follow_cuts() {
-        // 40 秒，每 0.25 秒一帧；5 秒、35 秒各换一次镜头；10–12 秒是黑场
+        // 40 seconds, one frame every 0.25 seconds; cuts at 5 and 35 seconds; black from 10 to 12 seconds
         let s: Vec<Sample> = (0..160)
             .map(|i| {
                 let t = i as f64 * 0.25;
@@ -817,22 +817,22 @@ mod tests {
             .collect();
         let t = pick_times(&s, 4, 40.0);
         assert_eq!(t.len(), 4);
-        // 第一段（0–10）有换镜头：换完等 0.5 秒
+        // The first segment (0–10) has a cut: wait 0.5 seconds after it
         assert_eq!(t[0], 5.5);
-        // 第二段（10–20）没有换镜头，中间 15 秒
+        // The second segment (10–20) has no cut, so its middle, 15 seconds
         assert_eq!(t[1], 15.0);
         assert_eq!(t[2], 25.0);
         assert_eq!(t[3], 35.5);
-        // 每段都有一张，从头到尾都照顾到（原来只取最前面的换镜头）
+        // Every segment gets a frame, covering the whole video (it used to take only the first few cuts)
         assert!(t.windows(2).all(|w| w[0] < w[1]));
     }
     #[test]
     fn picks_skip_black() {
-        // 中间那一段正中间是黑场：换成这一段里最近的正常画面
+        // The middle segment's exact middle is black: use the nearest normal frame in that segment
         let s: Vec<Sample> = (0..120).map(|i| { let t = i as f64 * 0.25; smp(t, 0.0, if (14.0..16.5).contains(&t) { 3.0 } else { 100.0 }) }).collect();
         let t = pick_times(&s, 3, 30.0);
         assert_eq!(t[1], 13.75);
-        // 扫不到画面时按时长平均分
+        // When the picture can't be scanned, split evenly by duration
         assert_eq!(pick_times(&[], 2, 10.0), vec![2.5, 7.5]);
     }
     #[test]
@@ -874,7 +874,7 @@ mod tests {
         };
         assert_eq!(arg("MP4", Quality::High, "-crf").as_deref(), Some("16"));
         assert_eq!(arg("MP4", Quality::Same, "-crf").as_deref(), Some("20"));
-        // ProRes 没有 crf，换档位
+        // ProRes has no crf, switch profiles instead
         assert_eq!(arg("ProRes 422", Quality::Small, "-crf"), None);
         assert_eq!(arg("ProRes 422", Quality::Small, "-profile:v").as_deref(), Some("1"));
         assert_eq!(arg("ProRes 422", Quality::High, "-profile:v").as_deref(), Some("3"));
@@ -887,7 +887,7 @@ mod tests {
     #[test]
     fn convert_naming() {
         let p = convert_out_path(Path::new("/nonexistent/a/Sintel.mp4"), "MP4", None).unwrap();
-        assert_eq!(p, Path::new("/nonexistent/a/Sintel (转换).mp4"));
+        assert_eq!(p, Path::new("/nonexistent/a/Sintel (converted).mp4"));
         let p = convert_out_path(Path::new("/nonexistent/a/Sintel.mp4"), "ProRes 422", None).unwrap();
         assert_eq!(p, Path::new("/nonexistent/a/Sintel.mov"));
     }
@@ -906,8 +906,8 @@ mod tests {
         assert_eq!(trim_label(83.4), "1.23,4");
         assert_eq!(trim_label(3723.0), "1.02.03");
     }
-    /// 第三阶段 FIXES 第 15 项（主线程补充）：素材库里取消一个正在跑的转换（Tauri 的 task_cancel → cancel_task），
-    /// ffmpeg 和它起的子进程都不能留下，没写完的文件也删掉（tasks::Partial）
+    /// Phase 3 FIXES item 15 (main-thread addendum): cancelling a running convert in the library (Tauri's task_cancel → cancel_task),
+    /// neither ffmpeg nor the child processes it started may be left behind, and the half-written file is deleted too (tasks::Partial)
     #[tokio::test]
     async fn cancel_conversion_leaves_no_ffmpeg() {
         use crate::tools::testkit;
@@ -915,7 +915,7 @@ mod tests {
         let bin = dir.path().join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         let pidf = dir.path().join("ffmpeg.pid");
-        // 假的 ffprobe：一个 10 秒的 H.264 视频；假的 ffmpeg：往输出文件写一点，再起一个子进程一直等
+        // A fake ffprobe: a 10-second H.264 video; a fake ffmpeg: writes a little into the output file, then starts a child process that waits forever
         let json = r#"{"streams":[{"codec_type":"video","codec_name":"h264","width":640,"height":360}],"format":{"duration":"10.0","size":"1000"}}"#;
         testkit::fake(&bin, "ffprobe", &format!("echo '{json}'"), &format!("Write-Output '{json}'"));
         let ff = testkit::fake(
@@ -941,14 +941,14 @@ mod tests {
             .await
         });
         let pids = testkit::read_pids(&pidf).await;
-        assert!(out.exists(), "转换开始写输出了");
+        assert!(out.exists(), "the convert started writing output");
         assert!(core.cancel_task(id));
-        let r = tokio::time::timeout(std::time::Duration::from_secs(5), run).await.expect("取消要马上生效").unwrap();
+        let r = tokio::time::timeout(std::time::Duration::from_secs(5), run).await.expect("cancel must take effect at once").unwrap();
         assert!(r.is_err());
         for pid in pids {
-            assert!(testkit::gone(pid).await, "取消以后进程 {pid} 还在");
+            assert!(testkit::gone(pid).await, "process {pid} is still there after the cancel");
         }
-        assert!(!out.exists(), "没写完的文件要删掉");
+        assert!(!out.exists(), "the half-written file must be deleted");
     }
 
     #[test]

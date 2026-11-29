@@ -1,12 +1,12 @@
-//! 「AI 模型」：用户自己填的 OpenAI 兼容接口（BYOK）。字幕翻译（subtitle.rs）和素材库分类（categorize.rs）共用。
+//! The “AI model”: an OpenAI-compatible endpoint the user sets up themselves (BYOK). Shared by subtitle translation (subtitle.rs) and library categorization (categorize.rs).
 //!
-//! 只走 `/chat/completions` 一条路：DeepSeek、OpenAI、OpenRouter、Gemini 的兼容接口、本地 Ollama / LM Studio 都是这个格式。
-//! 各家不一样的地方在这里处理：
-//! - 要 JSON 时带 `response_format: json_object`；有的服务（LM Studio）不认，回 400 时去掉它再问一次，回来的文字里自己找 JSON
-//! - 思考档位 `reasoning_effort` 只发给 DeepSeek（别家的普通模型收到不认识的参数会报 400）
-//! - 图片用 data URL（`image_url`，`detail: low`，约 300 token 一张）
+//! Only one route, `/chat/completions`: DeepSeek, OpenAI, OpenRouter, Gemini's compatible endpoint and local Ollama / LM Studio all use this format.
+//! What differs between services is handled here:
+//! - When JSON is wanted, send `response_format: json_object`; some services (LM Studio) reject it, so on a 400 it's dropped and asked again, finding the JSON in the returned text
+//! - The thinking level `reasoning_effort` is only sent to DeepSeek (other services' ordinary models return 400 for an unknown parameter)
+//! - Images are sent as data URLs (`image_url`, `detail: low`, about 300 tokens each)
 //!
-//! 给模型看的提示词只用英文，不跟界面语言（docs/I18N.md 第 1 节）；要模型写给人看的文字时，在提示词里说用哪种语言（`lang_name`）。
+//! Prompts shown to the model are English only and don't follow the interface language (docs/I18N.md section 1); when the model should write text for people, the prompt says which language to use (`lang_name`).
 
 use crate::tr;
 use anyhow::{anyhow, bail, Context, Result};
@@ -24,7 +24,7 @@ pub struct Llm {
 }
 
 impl Llm {
-    /// 设置里填了地址和模型才算有（密钥可以没有：本地的 Ollama、LM Studio 不要）
+    /// Only counts as set when both the address and the model are filled in (the key can be empty: local Ollama and LM Studio don't need one)
     pub fn from_settings(s: &crate::Settings) -> Option<Llm> {
         if s.llm_base_url.trim().is_empty() || s.llm_model.trim().is_empty() {
             return None;
@@ -32,7 +32,7 @@ impl Llm {
         Some(Llm { base_url: s.llm_base_url.trim().into(), model: s.llm_model.trim().into(), api_key: s.llm_api_key.trim().into() })
     }
 
-    /// 接受 `https://api.openai.com/v1`、`http://localhost:11434/v1`，也接受直接填到 `/chat/completions` 的地址。
+    /// Accepts `https://api.openai.com/v1`, `http://localhost:11434/v1`, and also an address pointing straight at `/chat/completions`.
     pub fn endpoint(&self) -> String {
         let b = self.base_url.trim().trim_end_matches('/');
         if b.ends_with("/chat/completions") {
@@ -42,18 +42,18 @@ impl Llm {
         }
     }
 
-    /// 接口的主机名（界面上「会发给 api.deepseek.com」）
+    /// The endpoint's host name (the “will be sent to api.deepseek.com” in the app)
     pub fn host(&self) -> String {
         reqwest::Url::parse(&self.endpoint()).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_else(|| self.base_url.clone())
     }
 
-    /// DeepSeek 官方接口：认 `reasoning_effort`（none / low / high / max），默认开着思考
+    /// DeepSeek's official endpoint: understands `reasoning_effort` (none / low / high / max), with thinking on by default
     fn is_deepseek(&self) -> bool {
         self.host().ends_with("deepseek.com")
     }
 }
 
-/// 地址的「哪一家」：协议、主机、端口（没写端口按协议的默认端口算）。解析不了的按原样（去掉首尾空白和结尾的 /）比
+/// Which “service” an address is: scheme, host, port (a missing port means the scheme's default). Unparseable ones are compared as is (leading/trailing whitespace and a trailing / removed)
 pub fn origin(url: &str) -> String {
     let t = url.trim().trim_end_matches('/');
     match reqwest::Url::parse(t) {
@@ -62,13 +62,13 @@ pub fn origin(url: &str) -> String {
     }
 }
 
-/// 消息里的一段：文字或一张图片
+/// One part of a message: text or an image
 #[derive(Debug, Clone)]
 pub enum Part {
     Text(String),
-    /// 本地图片文件（缩略图）
+    /// A local image file (thumbnail)
     Image(PathBuf),
-    /// 现成的图片字节和类型（测试连接用的小图）
+    /// Ready-made image bytes and type (the small image for connection tests)
     ImageBytes(&'static [u8], &'static str),
 }
 
@@ -76,9 +76,9 @@ pub enum Part {
 pub struct Chat {
     pub system: String,
     pub user: Vec<Part>,
-    /// 要模型只回 JSON
+    /// Want the model to reply with JSON only
     pub json: bool,
-    /// 让模型先想一想（只对认这个参数的服务有用，见 `Llm::is_deepseek`）。逐条归类这种简单活关掉，省钱也快
+    /// Have the model think first (only useful for services that understand this parameter, see `Llm::is_deepseek`). Off for simple work like filing item by item: cheaper and faster
     pub think: bool,
     pub timeout: Duration,
 }
@@ -135,7 +135,7 @@ fn has_image(parts: &[Part]) -> bool {
 }
 
 fn content(parts: &[Part]) -> Result<Value> {
-    // 只有文字时发字符串（有的本地服务不认数组写法）
+    // With text only, send a string (some local services don't accept the array form)
     if !has_image(parts) {
         let t: Vec<&str> = parts.iter().filter_map(|p| if let Part::Text(t) = p { Some(t.as_str()) } else { None }).collect();
         return Ok(json!(t.join("\n")));
@@ -151,7 +151,7 @@ fn content(parts: &[Part]) -> Result<Value> {
     Ok(Value::Array(v))
 }
 
-/// 模型服务回了错误：按状态码给一句话（四种整句，不拼片段，docs/I18N.md 2.3）。`status` 留着，调用方据此决定要不要换个写法再试
+/// The model service returned an error: one sentence by status code (four whole sentences, never fragments, docs/I18N.md 2.3). `status` is kept so the caller can decide whether to retry differently
 #[derive(Debug)]
 pub struct HttpError {
     pub status: u16,
@@ -177,7 +177,7 @@ fn http_error(code: u16, body: &str) -> HttpError {
     HttpError { status: code, message }
 }
 
-/// 问一次。要 JSON 而服务不认 `response_format` 时（回 400），去掉它再问一次
+/// Ask once. When JSON is wanted and the service rejects `response_format` (a 400), drop it and ask again
 pub async fn chat(http: &reqwest::Client, llm: &Llm, c: &Chat) -> Result<Reply> {
     match send(http, llm, c, c.json).await {
         Err(e) if c.json && e.downcast_ref::<HttpError>().is_some_and(|h| h.status == 400) => send(http, llm, c, false).await,
@@ -219,7 +219,7 @@ async fn send(http: &reqwest::Client, llm: &Llm, c: &Chat, json_format: bool) ->
     Ok(Reply { text, usage: Usage { prompt: u["prompt_tokens"].as_u64().unwrap_or(0), completion: u["completion_tokens"].as_u64().unwrap_or(0) } })
 }
 
-/// 从模型回的文字里取出 JSON 对象：容忍代码块包裹、前后多说的话
+/// Pull a JSON object out of the model's reply text: tolerating code-fence wrapping and extra words before and after
 pub fn parse_json(text: &str) -> Result<Value> {
     let t = text.trim();
     if let Ok(v) = serde_json::from_str::<Value>(t) {
@@ -234,7 +234,7 @@ pub fn parse_json(text: &str) -> Result<Value> {
     serde_json::from_str(&t[a..=b]).map_err(|_| anyhow!(tr!("The AI model's reply wasn't in the expected format")))
 }
 
-/// 问一次、按 JSON 解析
+/// Ask once and parse as JSON
 pub async fn chat_json(http: &reqwest::Client, llm: &Llm, c: &Chat) -> Result<(Value, Usage)> {
     let r = chat(http, llm, c).await?;
     Ok((parse_json(&r.text)?, r.usage))
@@ -254,17 +254,17 @@ pub fn lang_name(l: crate::i18n::Lang) -> &'static str {
     }
 }
 
-/// 测试连接用的小图：64×64 的纯红色 PNG
+/// The small image for connection tests: a 64×64 solid red PNG
 const RED_PNG: &[u8] = include_bytes!("../assets/llm-test-red.png");
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TestResult {
-    /// 能看图：发一张红色小图，问是什么颜色，答对了才算
+    /// Whether it can see: send a small red image and ask its color; only a correct answer counts
     pub vision: bool,
     pub ms: u64,
 }
 
-/// 设置里的「测试连接」：先问一句只要回 JSON 的话，再发一张红色小图问颜色
+/// The “Test connection” in Settings: first ask for a JSON-only reply, then send a small red image and ask its color
 pub async fn test(http: &reqwest::Client, llm: &Llm) -> Result<TestResult> {
     let t0 = std::time::Instant::now();
     let c = Chat::new("You are a connection test. Reply with JSON only.", vec![Part::Text("Reply with {\"ok\": true}".into())]).json();
@@ -281,15 +281,15 @@ pub async fn test(http: &reqwest::Client, llm: &Llm) -> Result<TestResult> {
     let vision = match chat(http, llm, &img).await {
         Ok(r) => says_red(&r.text),
         Err(e) => {
-            tracing::info!("测试看图没有通过：{e}");
+            tracing::info!("The image test didn't pass: {e}");
             false
         }
     };
     Ok(TestResult { vision, ms })
 }
 
-/// 看图测试答对了没有：回的 JSON 里 `color` 是红色。不是 JSON 时看整段话里有没有 red 这个词。
-/// 按词比，不按字串找：「I can't see the image you shared」里的 shared 不算
+/// Whether the image test answered correctly: `color` in the returned JSON is red. When it isn't JSON, look for the word red in the whole text.
+/// Compare by word, not by substring: the shared in “I can't see the image you shared” doesn't count
 fn says_red(text: &str) -> bool {
     let has_word = |s: &str| s.split(|c: char| !c.is_ascii_alphabetic()).any(|w| w.eq_ignore_ascii_case("red"));
     match parse_json(text) {
@@ -300,7 +300,7 @@ fn says_red(text: &str) -> bool {
 
 #[cfg(test)]
 pub(crate) mod testkit {
-    //! 假的 OpenAI 兼容服务：按收到的请求调 `reply` 回内容，记下每次请求的 JSON
+    //! A fake OpenAI-compatible service: replies with what `reply` returns for the request received, recording each request's JSON
     use std::sync::{Arc, Mutex};
 
     pub type Handler = Arc<dyn Fn(&serde_json::Value) -> (u16, String) + Send + Sync>;
@@ -319,7 +319,7 @@ pub(crate) mod testkit {
                 tokio::spawn(async move {
                     let mut buf = vec![];
                     let mut tmp = [0u8; 65536];
-                    // 读到请求头和 Content-Length 那么长的正文
+                    // Read the request headers and a body as long as Content-Length
                     let body = loop {
                         let n = sock.read(&mut tmp).await.unwrap_or(0);
                         if n == 0 {
@@ -378,7 +378,7 @@ mod tests {
         assert!(Llm::from_settings(&s).is_none());
     }
 
-    /// 服务不认 response_format（回 400）：去掉再问一次；思考档位只发给 DeepSeek；图片按 data URL 发
+    /// The service rejects response_format (a 400): drop it and ask again; the thinking level is only sent to DeepSeek; images go as data URLs
     #[tokio::test]
     async fn retries_without_json_format_and_sends_images() {
         let (url, seen) = testkit::serve(Arc::new(|v: &Value| {
@@ -394,15 +394,15 @@ mod tests {
         let r = test(&http, &llm).await.unwrap();
         assert!(r.vision);
         let seen = seen.lock().unwrap();
-        // 文字一次（400）+ 去掉 response_format 再一次，图片同样两次
+        // Once for text (400), again without response_format, and twice the same for the image
         assert_eq!(seen.len(), 4);
-        assert!(seen.iter().all(|v| v.get("reasoning_effort").is_none()), "不是 DeepSeek 不发思考档位");
+        assert!(seen.iter().all(|v| v.get("reasoning_effort").is_none()), "the thinking level isn't sent to non-DeepSeek services");
         let img = &seen[3]["messages"][1]["content"];
         assert!(img[1]["image_url"]["url"].as_str().unwrap().starts_with("data:image/png;base64,"));
-        assert_eq!(seen[0]["messages"][1]["content"], "Reply with {\"ok\": true}", "只有文字时发字符串");
+        assert_eq!(seen[0]["messages"][1]["content"], "Reply with {\"ok\": true}", "a string is sent when there's only text");
     }
 
-    /// 看不了图的模型常回「我看不到你发的图」：里面的 shared、colored 不能算答了 red
+    /// Models that can't see images often reply “I can't see the image you sent”: the shared or colored in it must not count as answering red
     #[test]
     fn vision_answer_must_say_red() {
         assert!(says_red("{\"color\": \"Red\"}"));
@@ -419,6 +419,6 @@ mod tests {
         let llm = Llm { base_url: url, model: "m".into(), api_key: "sk-x".into() };
         let e = chat(&reqwest::Client::new(), &llm, &Chat::new("s", vec![Part::Text("u".into())])).await.unwrap_err();
         assert_eq!(e.downcast_ref::<HttpError>().unwrap().status, 401);
-        assert!(e.to_string().contains("密钥"), "{e}");
+        assert!(e.to_string().contains("key"), "{e}");
     }
 }

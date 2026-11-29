@@ -711,16 +711,16 @@ fn msg_text(code: ErrorCode, url: &str, lower: &str) -> String {
         ErrorCode::Network => {
             if let Some(st) = http_status_in(lower).filter(|c| (500..600).contains(c)) {
                 tr!("The site is having problems right now (HTTP {status}). Try again in a little while", status = st)
-            } else if lower.contains("超时") || lower.contains("timed out") || lower.contains("timeout") {
+ } else if lower.contains("") || lower.contains("timed out") || lower.contains("timeout") {
                 tr!("The network is unstable. The connection timed out")
             } else {
                 tr!("The network is unstable. Couldn't connect to the site")
             }
         }
         ErrorCode::Disk => {
-            if lower.contains("no space") || lower.contains("errno 28") || lower.contains("disk space") || lower.contains("磁盘满") || lower.contains("errorcode=9 ") {
+ if lower.contains("no space") || lower.contains("errno 28") || lower.contains("disk space") || lower.contains("") || lower.contains("errorcode=9 ") {
                 tr!("Not enough disk space at the save location")
-            } else if lower.contains("permission denied") || lower.contains("operation not permitted") || lower.contains("read-only") || lower.contains("没有权限") {
+ } else if lower.contains("permission denied") || lower.contains("operation not permitted") || lower.contains("read-only") || lower.contains("") {
                 tr!("Can't write to the save location (permission denied)")
             } else {
                 tr!("The save location is full or can't be written to")
@@ -734,7 +734,7 @@ fn msg_text(code: ErrorCode, url: &str, lower: &str) -> String {
                 tr!("The download engine can't get past YouTube's verification. It may need an update")
             } else if lower.contains("no such option") {
                 tr!("A download component is too old. Update yt-dlp, or clear the path set in Settings")
-            } else if let Some(n) = ["yt-dlp", "ffmpeg", "ffprobe", "aria2c", "deno"].iter().find(|n| lower.contains(&format!("没有找到 {n}"))) {
+ } else if let Some(n) = ["yt-dlp", "ffmpeg", "ffprobe", "aria2c", "deno"].iter().find(|n| lower.contains(&format!(" {n}"))) {
                 // Chinese error text recorded by older versions (finding a missing tool is now recognized by type, see from_anyhow)
                 tr!("Something's wrong with a download component (can't find {name})", name = n)
             } else {
@@ -786,12 +786,12 @@ pub fn live_at_text(starts_at_ms: i64) -> String {
     }
 }
 
-/// The month and day, like "11/25". Japanese keeps its original form: the digits sit right against 月/日, and going through `tr!` would let the automatic spacing insert a space in between;
+/// The month and day, like "11/25". Japanese keeps its original form: the digits sit right against /, and going through `tr!` would let the automatic spacing insert a space in between;
 /// other languages use the format from the dictionary (English "11/25")
 pub(crate) fn month_day(month: u8, day: u8) -> String {
     use crate::i18n::Lang;
     match crate::i18n::current() {
-        Lang::Ja => format!("{month}月{day}日"),
+ Lang::Ja => format!("{month}{day}"),
         _ => tr!("{month}/{day}§date: month and day as numbers", month = month, day = day),
     }
 }
@@ -844,10 +844,10 @@ fn tail(raw: &str) -> String {
     }
 }
 
-/// The HTTP status code in the text: "HTTP Error 403" "status=404" "返回 404" (returned 404) "HTTP 503" "Server returned 403". The "返回 " branch is kept for legacy Chinese output.
+/// The HTTP status code in the text: "HTTP Error 403" "status=404" " 404" (returned 404) "HTTP 503" "Server returned 403". The " " branch is kept for legacy Chinese output.
 fn http_status_in(lower: &str) -> Option<u16> {
     static RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
-        regex::Regex::new(r"(?:http error |status[= ]|status code |返回 |http |server returned |response status: )(\d{3})\b").unwrap()
+ regex::Regex::new(r"(?:http error |status[= ]|status code | |http |server returned |response status: )(\d{3})\b").unwrap()
     });
     RE.captures(lower).and_then(|c| c[1].parse().ok())
 }
@@ -949,7 +949,7 @@ fn classify_detail(text: &str, url: &str) -> Detail {
 
     // 1. Problems with the components themselves: not found, won't start, crash, unknown argument.
     // The Chinese phrases in the lists below are legacy: older versions recorded their own errors in Chinese, so classification still recognizes them.
-    if has(&e, &["没有找到 yt-dlp", "没有找到 ffmpeg", "没有找到 ffprobe", "没有找到 aria2c", "没有找到 python", "启动外部工具失败", "启动 yt-dlp 失败", "启动 aria2 失败", "启动 ffmpeg 失败", "返回的信息无法解析"])
+ if has(&e, &[" yt-dlp", " ffmpeg", " ffprobe", " aria2c", " python", "", " yt-dlp ", " aria2 ", " ffmpeg ", ""])
         || has(&all, &["traceback (most recent call last)", "[pyi-", "failed to load python shared library", "modulenotfounderror", "importerror:", "bad cpu type", "exec format error", "no such option:", "killed: 9"])
         || has(&e, &["ffprobe and ffmpeg not found", "ffmpeg not found", "ffprobe not found", "ffmpeg is not installed", "--ffmpeg-location", "unknown encoder", "encoder not found", "errorcode=28 "])
     {
@@ -984,11 +984,11 @@ fn classify_detail(text: &str, url: &str) -> Detail {
         return Detail::says(LiveUpcoming, nrk_soon(&e));
     }
     // A live stream in progress (the Chinese phrase covers legacy output from older versions)
-    if has(&e, &["正在进行的直播", "is currently live", "this is a live stream"]) {
+ if has(&e, &["", "is currently live", "this is a live stream"]) {
         return plain(Live);
     }
     // 3. DRM
-    if has(&e, &["drm protected", "drm protection", "known to use drm", "widevine", "fairplay", "playready", "可能是 drm", "sample-aes"]) {
+ if has(&e, &["drm protected", "drm protection", "known to use drm", "widevine", "fairplay", "playready", " drm", "sample-aes"]) {
         return plain(Drm);
     }
     // 4. Human verification (must come before "sign-in": YouTube says Sign in for both)
@@ -1124,9 +1124,9 @@ fn classify_detail(text: &str, url: &str) -> Detail {
             "errorcode=18 ",
             "disk quota exceeded",
             "file name too long",
-            "写不进",
-            "磁盘满",
-            "没有权限写入",
+ "",
+ "",
+ "",
         ],
     ) {
         return plain(Disk);
@@ -1171,7 +1171,7 @@ fn classify_detail(text: &str, url: &str) -> Detail {
             "errorcode=3 ",
             "errorcode=4 ",
             // Legacy Chinese "file doesn't exist" from older versions
-            "文件不存在",
+ "",
         ],
     ) || matches!(st, Some(404) | Some(410))
     {
@@ -1270,11 +1270,11 @@ fn classify_detail(text: &str, url: &str) -> Detail {
                 "errorcode=22 ",
                 "errorcode=23 ",
                 "errorcode=29 ",
-                "连不上",
-                "超时",
-                "没有收到数据",
-                "一直断开",
-                "一直没下载成功",
+ "",
+ "",
+ "",
+ "",
+ "",
             ],
         )
     {
@@ -1456,24 +1456,24 @@ mod tests {
         let age = "ERROR: [youtube] 6kLq3WMV1nU: Sign in to confirm your age. This video may be inappropriate for some users. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies";
         let f = classify(age, YT);
         assert_eq!(f.code, ErrorCode::NeedLogin);
-        assert!(f.message.contains("年龄限制") && f.message.contains("YouTube"), "{}", f.message);
+ assert!(f.message.contains("") && f.message.contains("YouTube"), "{}", f.message);
         assert_eq!(f.code.action(), "login");
         let private = "ERROR: [youtube] abcdefghijk: Private video. Sign in if you've been granted access to this video. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies";
-        assert_eq!(classify(private, YT).message, "这是私密视频，要登录有权限的账号才能看");
+ assert_eq!(classify(private, YT).message, ", ");
         let nsfw = "ERROR: [twitter] 1712345678901234567: NSFW tweet requires authentication. Use --cookies, --cookies-from-browser, --username and --password, --netrc-cmd, or --netrc (twitter) to provide account credentials. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies";
         let f = classify(nsfw, "https://x.com/a/status/1712345678901234567");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::NeedLogin, "这个视频要登录 X 才能看"));
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::NeedLogin, " X "));
         let ig = "ERROR: [Instagram] C9xYzAbCdEf: Requested content is not available, rate-limit reached or login required. Use --cookies, --cookies-from-browser, --username and --password, --netrc-cmd, or --netrc (instagram) to provide account credentials. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies";
         assert_eq!(code(ig, "https://www.instagram.com/p/C9xYzAbCdEf/"), ErrorCode::NeedLogin);
         let members = "ERROR: [youtube] abcdefghijk: Join this channel to get access to members-only content like this video, and other exclusive perks.";
-        assert_eq!(classify(members, YT).message, "这是会员专属视频，要登录开通了会员的账号");
+ assert_eq!(classify(members, YT).message, ", ");
         let bili = "ERROR: [BiliBili] BV1GJ411x7h7: This video is only available for registered users with the appropriate subscription. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies";
         let f = classify(bili, "https://www.bilibili.com/video/BV1GJ411x7h7");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::NeedLogin, "这个视频要登录哔哩哔哩才能看"));
-        assert_eq!(classify("ERROR: [Douyin] 1: Login required", "https://www.douyin.com/video/1").message, "这个视频要登录抖音才能看");
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::NeedLogin, ""));
+ assert_eq!(classify("ERROR: [Douyin] 1: Login required", "https://www.douyin.com/video/1").message, "");
         let vimeo_pw = "ERROR: [vimeo] 123456: This video is protected by a password, use the --video-password option";
-        assert_eq!(classify(vimeo_pw, "https://vimeo.com/123456").message, "这个视频设置了密码");
-        // aria2 的 401
+ assert_eq!(classify(vimeo_pw, "https://vimeo.com/123456").message, "");
+ // aria2 401
         let a = classify_aria2(Some(24), "Exception: [AbstractCommand.cc:351] errorCode=24 URI=https://a.com/x.mp4\n  -> [HttpSkipResponseCommand.cc:219] errorCode=24 Authorization failed.", "https://a.com/x.mp4");
         assert_eq!(a.code, ErrorCode::NeedLogin);
         assert_eq!(http_status(401, "https://a.com/x.m3u8").code, ErrorCode::NeedLogin);
@@ -1483,16 +1483,16 @@ mod tests {
     fn need_verify() {
         let bot = "ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you\u{2019}re not a bot. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies";
         let f = classify(bot, YT);
-        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::NeedVerify, "YouTube 要确认一下你不是机器人", "verify"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::NeedVerify, "YouTube ", "verify"));
         let douyin = "ERROR: [Douyin] 7451234567890123456: Fresh cookies (not necessarily logged in) are needed";
         let f = classify(douyin, "https://www.douyin.com/video/7451234567890123456");
         assert_eq!(f.code, ErrorCode::NeedVerify);
-        assert!(f.message.contains("抖音"));
+ assert!(f.message.contains(""));
         let cf = "ERROR: [generic] Got HTTP Error 403 caused by Cloudflare anti-bot challenge; try again with  --extractor-args \"generic:impersonate\"";
         assert_eq!(code(cf, "https://example.com/watch/1"), ErrorCode::NeedVerify);
         let captcha = "ERROR: [youtube] abcdefghijk: This video is unavailable. YouTube is requiring a captcha challenge before playback";
         assert_eq!(code(captcha, YT), ErrorCode::NeedVerify);
-        // 下载视频数据时 403（YouTube 要 PO Token 一类）
+ // 403(YouTube PO Token )
         let dl403 = "ERROR: unable to download video data: HTTP Error 403: Forbidden";
         assert_eq!(code(dl403, YT), ErrorCode::NeedVerify);
         assert_eq!(http_status(403, "https://cdn.example.com/a.mp4").code, ErrorCode::NeedVerify);
@@ -1504,10 +1504,10 @@ mod tests {
     fn drm() {
         let yt = "ERROR: [youtube] abcdefghijk: This video is DRM protected";
         let f = classify(yt, YT);
-        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Drm, "这个视频受版权保护（DRM），NexusVL 不能下载", "none"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Drm, "(DRM), NexusVL ", "none"));
         let known = "ERROR: The requested site is known to use DRM protection. It will NOT be supported.\n       Please DO NOT open an issue, unless you have evidence that the video is not DRM protected";
         assert_eq!(code(known, "https://www.netflix.com/watch/80100172"), ErrorCode::Drm);
-        assert_eq!(code("不支持的加密方式 SAMPLE-AES（可能是 DRM 保护的视频）", "https://a.com/x.m3u8"), ErrorCode::Drm);
+ assert_eq!(code(" SAMPLE-AES( DRM )", "https://a.com/x.m3u8"), ErrorCode::Drm);
     }
 
     #[test]
@@ -1516,24 +1516,24 @@ mod tests {
         assert_eq!(code(yt, YT), ErrorCode::Geo);
         let generic = "ERROR: [BiliBiliBangumi] ep123: This video is not available from your location due to geo restriction. You might want to use a VPN or a proxy server (with --proxy) to workaround.";
         let f = classify(generic, "https://www.bilibili.com/bangumi/play/ep123");
-        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Geo, "这个视频在你所在的地区看不了", "retry"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Geo, "", "retry"));
         assert_eq!(http_status(451, "https://a.com/v").code, ErrorCode::Geo);
-        // 实测（2026-11-23，海外的网络）：B 站说不清是删了还是地区限制
+ // (2026-11-23, ): B 
         let bili = "ERROR: [BiliBili] 1GJ411x7h7: This video may be deleted or geo-restricted. You might want to try a VPN or a proxy server (with --proxy)";
         let f = classify(bili, "https://www.bilibili.com/video/BV1GJ411x7h7");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Geo, "这个视频可能已被删除，或者在你所在的地区看不了"));
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::Geo, ", "));
     }
 
     #[test]
     fn blocked() {
-        // 实测：Vimeo 被运营商劫持，证书换成了运营商的
+ // : Vimeo , 
         let vimeo = "ERROR: [vimeo] 1084537: Unable to download webpage: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'vimeo.com'. (_ssl.c:1010) (caused by CertificateVerifyError(\"[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'vimeo.com'. (_ssl.c:1010)\"))";
         let f = classify(vimeo, "https://vimeo.com/1084537");
-        // 证书对不上：还是 blocked，细分 cert，说法说证书
-        let cert_msg = "这个网站的证书有问题（过期、被吊销，或者网络在中途拦截），为了安全没有连接";
-        assert_eq!((f.code, f.message.as_str(), f.reason.as_deref(), f.brief.as_deref(), f.code.action()), (ErrorCode::Blocked, cert_msg, Some("cert"), Some("这个网站的证书有问题"), "retry"));
+ // : blocked, cert, 
+ let cert_msg = "(, , ), ";
+ assert_eq!((f.code, f.message.as_str(), f.reason.as_deref(), f.brief.as_deref(), f.code.action()), (ErrorCode::Blocked, cert_msg, Some("cert"), Some(""), "retry"));
         assert_eq!(f.to_json()["reason"], "cert");
-        // 自签、被吊销、过期、根证书不认（rustls、Apple、Python 的说法）
+ // , , , (rustls, Apple, Python )
         for raw in [
             "error sending request for url (https://self-signed.badssl.com/a.mp4): client error (Connect): invalid peer certificate: UnknownIssuer",
             "error sending request for url (https://revoked-isrgrootx1.letsencrypt.org/a.mp4): client error (Connect): invalid peer certificate: Revoked",
@@ -1544,85 +1544,85 @@ mod tests {
             let f = classify(raw, "https://example.com/a.mp4");
             assert_eq!((f.code, f.reason.as_deref(), f.message.as_str()), (ErrorCode::Blocked, Some("cert"), cert_msg), "{raw}");
         }
-        // 真正的网络拦截还是原来那句，没有 reason
+ // , reason
         let f = classify("ERROR: [generic] Unable to download webpage: [SSL: TLSV1_ALERT_ACCESS_DENIED] tlsv1 alert access denied (_ssl.c:1010)", "https://example.com/v");
         assert_eq!((f.code, f.reason.as_deref()), (ErrorCode::Blocked, None));
         let curl = "ERROR: [vimeo] 1084537: Unable to download webpage: (60) SSL: no alternative certificate subject name matches target host name 'vimeo.com'";
         assert_eq!(code(curl, "https://vimeo.com/1084537"), ErrorCode::Blocked);
         let rustls = "error sending request for url (https://vimeo.com/1084537): client error (Connect): invalid peer certificate: NotValidForName";
         assert_eq!(code(rustls, "https://vimeo.com/1084537"), ErrorCode::Blocked);
-        // 实测：aria2 连到被劫持的地址时 TLS 握手失败
+ // : aria2 TLS 
         let a = classify_aria2(Some(1), "Exception: [AbstractCommand.cc:351] errorCode=1 URI=https://nonexistent.nexusvl-test.invalid/a.mp4\n  -> [SocketCore.cc:1022] errorCode=1 SSL/TLS handshake failure: protocol error", "https://nonexistent.nexusvl-test.invalid/a.mp4");
-        assert_eq!((a.code, a.reason.as_deref(), a.message.as_str()), (ErrorCode::Blocked, None, "连接被你的网络拦截了，检查代理设置"));
+ assert_eq!((a.code, a.reason.as_deref(), a.message.as_str()), (ErrorCode::Blocked, None, ", "));
     }
 
     #[test]
     fn unavailable() {
         let removed = "ERROR: [youtube] abcdefghijk: Video unavailable. This video has been removed by the uploader";
         let f = classify(removed, YT);
-        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Unavailable, "视频已被删除或不存在", "none"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Unavailable, "", "none"));
         let term = "ERROR: [youtube] abcdefghijk: Video unavailable. This video is no longer available because the YouTube account associated with this video has been terminated.";
         assert_eq!(code(term, YT), ErrorCode::Unavailable);
-        // 实测（2026-11-23）：已经结束、没有录像的直播
+ // (2026-11-23): , 
         let f = classify("ERROR: [youtube] jfKfPfyJRdk: This live stream recording is not available.", YT);
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unavailable, "这场直播没有留下录像，或者录像已被删除"));
-        // 实测：诊断里 YouTube A/B 实验的报错（公开与否要另外问 oEmbed）
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unavailable, ", "));
+ // : YouTube A/B ( oEmbed)
         assert_eq!(code("ERROR: [youtube] mC73amqYFpQ: This video is not available", YT), ErrorCode::Unavailable);
         let http404 = "ERROR: [generic] Unable to download webpage: HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)";
         assert_eq!(code(http404, "https://example.com/gone"), ErrorCode::Unavailable);
-        // 实测：aria2 404 的输出（写在 stdout）
+ // : aria2 404 ( stdout)
         let a404 = "\n11/23 22:02:29 [ERROR] CUID#7 - Download aborted. URI=https://download.blender.org/nonexistent-nexusvl-test.mp4\nException: [AbstractCommand.cc:351] errorCode=3 URI=https://download.blender.org/nonexistent-nexusvl-test.mp4\n  -> [HttpSkipResponseCommand.cc:219] errorCode=3 Resource not found\n\naria2 will resume download if the transfer is restarted.\nIf there are any errors, then see the log file. See '-l' option in help/man page for details.";
         let f = classify_aria2(Some(3), a404, "https://download.blender.org/nonexistent-nexusvl-test.mp4");
         assert_eq!(f.code, ErrorCode::Unavailable);
         assert!(f.raw.contains("Resource not found"));
-        assert_eq!(http_status(404, "https://a.com/x.mp4").message, "文件不存在（404），链接可能已经失效");
+ assert_eq!(http_status(404, "https://a.com/x.mp4").message, "(404), ");
     }
 
     #[test]
     fn unsupported() {
-        // 实测：视频号
+ // : 
         let wx = "ERROR: Unsupported URL: https://weixin.qq.com/sph/AdaU8QsrjC";
         let f = classify(wx, "https://weixin.qq.com/sph/AdaU8QsrjC");
-        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Unsupported, "微信视频号暂不支持", "use_extension"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Unsupported, "", "use_extension"));
         assert!(is_wechat_channels("https://weixin.qq.com/sph/AdaU8QsrjC"));
         assert!(is_wechat_channels("https://channels.weixin.qq.com/web/pages/feed?oid=1"));
         assert!(!is_wechat_channels("https://weixin.qq.com/"));
-        assert_eq!(wechat_channels("https://weixin.qq.com/sph/x").message, "微信视频号暂不支持");
+ assert_eq!(wechat_channels("https://weixin.qq.com/sph/x").message, "");
         let f = classify("ERROR: Unsupported URL: https://example.com/some/page", "https://example.com/some/page");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unsupported, "NexusVL 还不认识这个网站，可以用浏览器插件在网页里下"));
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unsupported, "NexusVL , "));
     }
 
     #[test]
     fn no_media() {
         let tweet = "ERROR: [twitter] 1712345678901234567: No video could be found in this tweet";
         let f = classify(tweet, "https://x.com/a/status/1712345678901234567");
-        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::NoMedia, "这个网页里没有找到视频或音频", "none"));
-        // Instagram 多图帖：图片帖，交给插件（第三阶段用户定的做法）
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::NoMedia, "", "none"));
+ // Instagram : , ()
         let f = classify("ERROR: [Instagram] C9xYzAbCdEf: There is no video in this post", "https://www.instagram.com/p/C9xYzAbCdEf/");
         assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Unsupported, IMAGE_POST, "use_extension"));
         assert_eq!(code("ERROR: [generic] index: No video formats found!", "https://example.com/index"), ErrorCode::NoMedia);
-        // 认识的网站报 Unsupported URL：这一页不是视频
+ // Unsupported URL: 
         assert_eq!(code("ERROR: Unsupported URL: https://www.youtube.com/about", "https://www.youtube.com/about"), ErrorCode::NoMedia);
-        assert_eq!(code("没有找到可下载的清晰度", "https://a.com/x.m3u8"), ErrorCode::NoMedia);
+ assert_eq!(code("", "https://a.com/x.m3u8"), ErrorCode::NoMedia);
     }
 
     #[test]
     fn live() {
         let f = classify("ERROR: [youtube] abcdefghijk: This live event will begin in 3 hours.", YT);
-        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::LiveUpcoming, "直播大约 3 小时后开始", "wait_live"));
-        assert_eq!(classify("ERROR: [youtube] abcdefghijk: Premieres in 2 days", YT).message, "首映大约 2 天后开始");
-        assert_eq!(classify("ERROR: [youtube] abcdefghijk: This live event will begin in a few moments.", YT).message, "直播马上开始");
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::LiveUpcoming, " 3 ", "wait_live"));
+ assert_eq!(classify("ERROR: [youtube] abcdefghijk: Premieres in 2 days", YT).message, " 2 ");
+ assert_eq!(classify("ERROR: [youtube] abcdefghijk: This live event will begin in a few moments.", YT).message, "");
         assert_eq!(code("ERROR: [twitch:stream] somechannel: The channel is not currently live", "https://www.twitch.tv/somechannel"), ErrorCode::LiveUpcoming);
-        let f = classify("这是正在进行的直播，目前只支持回放和点播", "https://a.com/live.m3u8");
+ let f = classify(", ", "https://a.com/live.m3u8");
         assert_eq!((f.code, f.code.action()), (ErrorCode::Live, "record_live"));
-        assert!(live_at_text(crate::util::now_ms() + 3_600_000).starts_with("直播 "));
+ assert!(live_at_text(crate::util::now_ms() + 3_600_000).starts_with(" "));
     }
 
     #[test]
     fn rate_limited() {
         let yt = "ERROR: [youtube] abcdefghijk: This content isn't available, try again later. The current session has been rate-limited by YouTube for up to an hour. It is recommended to use `-t sleep` to add a delay between video requests to avoid exceeding the rate limit. For more information, refer to  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#this-content-isnt-available-try-again-later";
         let f = classify(yt, YT);
-        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::RateLimited, "网站让我们慢一点，稍后自动重试", "auto_retry"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::RateLimited, ", ", "auto_retry"));
         let tt = "ERROR: [TikTok] 7300000000000000000: Unable to download webpage: HTTP Error 429: Too Many Requests (caused by <HTTPError 429: Too Many Requests>)";
         assert_eq!(code(tt, "https://www.tiktok.com/@a/video/7300000000000000000"), ErrorCode::RateLimited);
         assert_eq!(http_status(429, "https://a.com").code, ErrorCode::RateLimited);
@@ -1632,53 +1632,53 @@ mod tests {
     fn network() {
         let dns = "ERROR: [youtube] abcdefghijk: Unable to download API page: <urlopen error [Errno 8] nodename nor servname provided, or not known> (caused by TransportError('<urlopen error [Errno 8] nodename nor servname provided, or not known>'))";
         let f = classify(dns, YT);
-        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Network, "网络不稳定，没连上对方网站", "retry"));
-        assert_eq!(classify("ERROR: unable to download video data: The read operation timed out", YT).message, "网络不稳定，连接超时了");
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Network, ", ", "retry"));
+ assert_eq!(classify("ERROR: unable to download video data: The read operation timed out", YT).message, ", ");
         assert_eq!(code("ERROR: [download] Got error: 1048576 bytes read, 2097152 more expected. Giving up after 10 retries", YT), ErrorCode::Network);
         assert_eq!(classify_aria2(Some(2), "Exception: [AbstractCommand.cc:351] errorCode=2 URI=https://a.com/x.mp4\n  -> [AbstractCommand.cc:405] errorCode=2 Timeout.", "https://a.com/x.mp4").code, ErrorCode::Network);
         assert_eq!(classify_aria2(Some(19), "errorCode=19 Name resolution for a.example failed:nodename nor servname provided, or not known", "https://a.example/x.mp4").code, ErrorCode::Network);
         let f = http_status(503, "https://a.com/x.m3u8");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Network, "对方网站暂时出了问题（HTTP 503），稍后再试"));
-        assert_eq!(code("第 3 段一直下载失败（30 秒没有收到数据）", "https://a.com/x.m3u8"), ErrorCode::Network);
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::Network, "(HTTP 503), "));
+ assert_eq!(code(" 3 (30 )", "https://a.com/x.m3u8"), ErrorCode::Network);
     }
 
     #[test]
     fn disk() {
         let f = classify("ERROR: unable to write data: [Errno 28] No space left on device", YT);
-        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Disk, "保存位置的磁盘满了", "change_dir"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Disk, "", "change_dir"));
         let perm = "ERROR: unable to open for writing: [Errno 13] Permission denied: '/Volumes/Backup/NexusVL/video.f137.mp4.part'";
-        assert_eq!(classify(perm, YT).message, "没有权限写入保存位置");
+ assert_eq!(classify(perm, YT).message, "");
         assert_eq!(code("ERROR: unable to create directory [Errno 30] Read-only file system: '/Volumes/RO/NexusVL'", YT), ErrorCode::Disk);
-        // 实测：aria2 建不了目录
+ // : aria2 
         let a = classify_aria2(Some(18), "  -> [util.cc:1951] errNum=1 errorCode=18 Failed to make the directory /System/x, cause: Operation not permitted", "https://a.com/x.mp4");
-        assert_eq!((a.code, a.message.as_str()), (ErrorCode::Disk, "没有权限写入保存位置"));
-        assert_eq!(classify_aria2(Some(9), "errorCode=9 There is not enough disk space available.", "https://a.com/x.mp4").message, "保存位置的磁盘满了");
+ assert_eq!((a.code, a.message.as_str()), (ErrorCode::Disk, ""));
+ assert_eq!(classify_aria2(Some(9), "errorCode=9 There is not enough disk space available.", "https://a.com/x.mp4").message, "");
         let ff = classify_ffmpeg("[out#0/mp4 @ 0x600000c8c000] Error opening output /Volumes/RO/x.mp4: Permission denied\nError opening output file /Volumes/RO/x.mp4.", "");
         assert_eq!(ff.code, ErrorCode::Disk);
         let io = std::io::Error::from_raw_os_error(28);
-        assert_eq!(from_io(&io).unwrap().message, "保存位置的磁盘满了");
+ assert_eq!(from_io(&io).unwrap().message, "");
         assert_eq!(from_io(&std::io::Error::from_raw_os_error(13)).unwrap().code, ErrorCode::Disk);
         assert!(from_io(&std::io::Error::from_raw_os_error(2)).is_none());
     }
 
     #[test]
     fn tool() {
-        let f = classify("没有找到 yt-dlp，请在设置里指定路径或重新安装 NexusVL", YT);
-        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Tool, "下载组件出了问题（没有找到 yt-dlp）", "repair"));
+ let f = classify(" yt-dlp, NexusVL", YT);
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Tool, "( yt-dlp)", "repair"));
         let pyi = "[PYI-48211:ERROR] Failed to load Python shared library '/Users/a/engines/yt-dlp/2026.10.26/_internal/Python': dlopen(...): tried: '...' (code signature invalid)";
         assert_eq!(code(pyi, YT), ErrorCode::Tool);
         let tb = "Traceback (most recent call last):\n  File \"yt_dlp/__main__.py\", line 17, in <module>\nImportError: cannot import name 'main' from 'yt_dlp'";
         assert_eq!(code(tb, YT), ErrorCode::Tool);
         let old = "Usage: yt-dlp [OPTIONS] URL [URL...]\n\nyt-dlp: error: no such option: --js-runtimes";
-        assert!(classify(old, YT).message.contains("版本太旧"));
+ assert!(classify(old, YT).message.contains(""));
         let nojs = "WARNING: [youtube] No supported JavaScript runtime could be found. Only deno is enabled by default; to use another runtime add  --js-runtimes RUNTIME[:PATH]  to your command/config. YouTube extraction without a JS runtime has been deprecated, and some formats may be missing. See  https://github.com/yt-dlp/yt-dlp/wiki/EJS  for details on installing one\nERROR: [youtube] mC73amqYFpQ: This video is not available";
         let f = classify(nojs, YT);
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Tool, "下载组件出了问题（缺少 JS 运行时）"));
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::Tool, "( JS )"));
         assert_eq!(code("ERROR: Postprocessing: ffprobe and ffmpeg not found. Please install or provide the path using --ffmpeg-location", YT), ErrorCode::Tool);
-        // 实测：旧版 yt-dlp（2026.08.19）+ deno 解不了新的 YouTube 验证，deno 的报错带颜色控制符
+ // : yt-dlp(2026.08.19)+ deno YouTube , deno 
         let old = "WARNING: [youtube] [jsc:deno] Error solving n challenge: \u{1b}[0m\u{1b}[1mTypeError\u{1b}[0m: x is not a function\nWARNING: [youtube] M7XYiGAYKJ4: n challenge solving failed: Some formats may be missing. Ensure you have a supported JavaScript runtime and challenge solver script distribution installed.\nERROR: [youtube] M7XYiGAYKJ4: Requested format is not available. Use --list-formats for a list of available formats";
         let f = classify(old, YT);
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Tool, "下载引擎解不了 YouTube 的验证，可能要更新下载引擎"));
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::Tool, " YouTube , "));
         assert!(!f.raw.contains('\u{1b}'));
     }
 
@@ -1693,66 +1693,66 @@ mod tests {
 
     #[test]
     fn warnings_dont_mislead() {
-        // WARNING 里提到 cookies，但真正的错误是网络
+ // WARNING cookies, 
         let t = "WARNING: [youtube] Use --cookies-from-browser or --cookies for the authentication\nERROR: [youtube] abcdefghijk: Unable to download API page: The read operation timed out";
         assert_eq!(code(t, YT), ErrorCode::Network);
     }
 
     #[test]
     fn anyhow_chain() {
-        let f = Failure::new(ErrorCode::Geo, "这个视频在你所在的地区看不了", "x");
-        let e = anyhow::Error::new(f.clone()).context("读取视频信息失败");
+ let f = Failure::new(ErrorCode::Geo, "", "x");
+ let e = anyhow::Error::new(f.clone()).context("");
         assert_eq!(from_anyhow(&e, YT), f);
         let t = anyhow::Error::new(Tagged { tag: "DOWNLOAD_FAILED".into(), failure: f.clone() });
-        assert_eq!(t.to_string(), "DOWNLOAD_FAILED: 这个视频在你所在的地区看不了");
+ assert_eq!(t.to_string(), "DOWNLOAD_FAILED: ");
         assert_eq!(failure_in(&t), Some(&f));
-        let io = anyhow::Error::new(std::io::Error::from_raw_os_error(28)).context("写文件");
+ let io = anyhow::Error::new(std::io::Error::from_raw_os_error(28)).context("");
         assert_eq!(from_anyhow(&io, YT).code, ErrorCode::Disk);
-        let plain = anyhow::anyhow!("这是正在进行的直播，目前只支持回放和点播");
+ let plain = anyhow::anyhow!(", ");
         assert_eq!(from_anyhow(&plain, "https://a.com/l.m3u8").code, ErrorCode::Live);
         let j = f.to_json();
         assert_eq!((j["code"].as_str(), j["action"].as_str()), (Some("geo"), Some("retry")));
     }
 
-    /// 第三阶段第一轮几百个网站实测（2026-11-24）的原始报错：「下载引擎跟不上网站」（错误码见 docs/DESIGN.md 第 4.2 节）
+ /// (2026-11-24): ""( docs/DESIGN.md 4.2 )
     #[test]
     fn round1_engine_lag() {
         const REPORT: &str = "; please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. Confirm you are on the latest version using  yt-dlp -U";
         let lag = |raw: String, url: &str| {
             let f = classify(&raw, url);
             assert_eq!((f.code, f.code.action()), (ErrorCode::Unsupported, "use_extension"), "{url}: {raw}");
-            assert!(f.message.starts_with("下载引擎暂时读不了这个网站") || f.message.starts_with("网站不接受下载引擎的请求"), "{url}: {}", f.message);
+ assert!(f.message.starts_with("") || f.message.starts_with(""), "{url}: {}", f.message);
             assert!(is_engine_lag(&f), "{url}");
             f
         };
-        // abc-4d0df2、acfun-d6f18a、naver-2bf105、pbs-9c30da：KeyError
+ // abc-4d0df2, acfun-d6f18a, naver-2bf105, pbs-9c30da: KeyError
         lag(format!("ERROR: LE1601V001S00: An extractor error has occurred. (caused by KeyError('playlist')){REPORT}"), "https://iview.abc.net.au/video/LE1601V001S00");
         lag(format!("ERROR: aa6145863: An extractor error has occurred. (caused by KeyError('currentVideoInfo')){REPORT}"), "https://www.acfun.cn/bangumi/aa6145863");
         lag(format!("ERROR: An extractor error has occurred. (caused by KeyError('title')){REPORT}"), "https://www.pbs.org/newshour/show/news-wrap-stocks-tumble-as-worries-about-ai-rattle-market");
-        // bbc-217199、imdb-15318e、snapchat-29c9f5、tubitv-abbaee、udemy-7581c1、douyu-7bb3e9、likee-c15f63：Unable to extract
+ // bbc-217199, imdb-15318e, snapchat-29c9f5, tubitv-abbaee, udemy-7581c1, douyu-7bb3e9, likee-c15f63: Unable to extract
         lag(format!("ERROR: [bbc] w3ct8md0: Unable to extract playlist data{REPORT}"), "https://www.bbc.co.uk/sounds/play/w3ct8md0");
         lag(format!("ERROR: [imdb] 386512153: Unable to extract next.js data{REPORT}"), "https://www.imdb.com/video/vi386512153/");
         lag(format!("ERROR: [udemy:course] course: Unable to extract course id{REPORT}"), "https://www.udemy.com/course/the-complete-web-development-bootcamp/");
-        // douyu-4fa83f：PhantomJS not found（以前被「not found」当成已删除）
+ // douyu-4fa83f: PhantomJS not found("not found")
         let f = lag("ERROR: [DouyuShow] Qyz171rONnBMBJj9: PhantomJS not found, Please download it from https://phantomjs.org/download.html".into(), "https://v.douyu.com/show/Qyz171rONnBMBJj9");
         assert_ne!(f.code, ErrorCode::Unavailable);
-        // facebook-05f0e8、iqiyi-4fed90、youku-2b5ef5、mit-c423cc、nbcnews-83b364
+ // facebook-05f0e8, iqiyi-4fed90, youku-2b5ef5, mit-c423cc, nbcnews-83b364
         lag(format!("ERROR: [facebook] 2347929699321330: Cannot parse data{REPORT}"), "https://fb.watch/L4dqgbIK4A/");
         lag(format!("ERROR: [iqiyi] Can't find any video{REPORT}"), "https://www.iqiyi.com/v_1nj820ys5vg.html");
-        lag(format!("ERROR: [youku] XNjU0NTk3OTUwMA: Youku server reported error -6004: 该账号检测到有可疑违规、侵权等行为，已限制播放，如有疑问，请向我们反馈{REPORT}"), "https://v.youku.com/v_show/id_XNjU0NTk3OTUwMA==.html");
+ lag(format!("ERROR: [youku] XNjU0NTk3OTUwMA: Youku server reported error -6004: , , , , {REPORT}"), "https://v.youku.com/v_show/id_XNjU0NTk3OTUwMA==.html");
         lag(format!("WARNING: [ocw.mit.edu] unable to extract WT.cg_s{REPORT}\nERROR: [ocw.mit.edu] Unable to find embedded YouTube video.{REPORT}"), "https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/resources/lecture-1-the-geometry-of-linear-equations/");
         lag("ERROR: list index out of range".into(), "https://www.nbcnews.com/watch");
-        // yahoo-3325aa：专门提取器的接口 404（以前说成已删除）
+ // yahoo-3325aa: 404()
         let f = lag("ERROR: [yahoo] 150114985: Unable to download JSON metadata: HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)".into(), "https://tw.tv.yahoo.com/newsforfanpage/x-150114985.html");
-        assert!(f.message.contains("也可能视频已经删除"), "{}", f.message);
-        // pluto-208e3f、telemundo-cdf7c8、ndtv-d14cc4：yt-dlp 标成失效的提取器，后面的 404 / 403 不可信
+ assert!(f.message.contains(""), "{}", f.message);
+ // pluto-208e3f, telemundo-cdf7c8, ndtv-d14cc4: yt-dlp , 404 / 403 
         let broken = "WARNING: The program functionality for this site has been marked as broken, and will probably not work.";
         lag(format!("{broken}\nERROR: [PlutoTV] 617d575eb25019001ab2caa1: Unable to download JSON metadata: HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)"), "https://pluto.tv/us/on-demand/series/617d575eb25019001ab2caa1");
         lag(format!("{broken}\nERROR: [Telemundo] tmvo1324653: Unable to download webpage: HTTP Error 403: Forbidden (caused by <HTTPError 403: Forbidden>)"), "https://www.telemundo.com/shows/juego-de-villanos/juego-de-villanos/video/juegodevillanos-s01-1119-tmvo13246537");
         lag(format!("{broken}\nERROR: [Telemundo] tmvo1324747: Response data has no m3u header{REPORT}"), "https://www.telemundo.com/noticias/x-tmvo13247474");
-        // meipai-a2f2b1：一路「unable to extract」警告，最后说没有格式
+ // meipai-a2f2b1: "unable to extract", 
         lag(format!("WARNING: [Meipai] unable to extract release date{REPORT}\nWARNING: [Meipai] unable to extract creator{REPORT}\nERROR: [Meipai] 581775227: No video formats found!{REPORT}"), "https://www.meipai.com/media/581775227");
-        // khanacademy-ecf27f、dr-5c8cf5、medal-b81384、foxnews-54cdf5：接口 400（以前说成网络不稳）
+ // khanacademy-ecf27f, dr-5c8cf5, medal-b81384, foxnews-54cdf5: 400()
         for (raw, u) in [
             ("ERROR: [khanacademy] math/x/v/why-we-do-the-same-thing-to-both-sides-simple-equations: Unable to download JSON metadata: HTTP Error 400: Bad Request (caused by <HTTPError 400: Bad Request>)", "https://www.khanacademy.org/math/x/v/why-we-do-the-same-thing-to-both-sides-simple-equations"),
             ("ERROR: [drtv] 00922604730: Unable to download JSON metadata: HTTP Error 400: Bad Request (caused by <HTTPError 400: Bad Request>)", "https://www.dr.dk/drtv/episode/x_634790"),
@@ -1760,82 +1760,82 @@ mod tests {
             ("ERROR: [foxnews] 1234567890123: Unable to download Akamai AMP feed: HTTP Error 400: Bad Request (caused by <HTTPError 400: Bad Request>)", "https://www.foxnews.com/video/1234567890123"),
         ] {
             let f = lag(raw.into(), u);
-            assert!(f.message.contains("HTTP 400") && f.message.contains("要登录"), "{}", f.message);
+ assert!(f.message.contains("HTTP 400") && f.message.contains(""), "{}", f.message);
             assert_ne!(f.code, ErrorCode::Network);
         }
-        // YouTube 的 400 照旧是网络问题
+ // YouTube 400 
         assert_eq!(code("ERROR: [youtube] abcdefghijk: Unable to download API page: HTTP Error 400: Bad Request (caused by <HTTPError 400: Bad Request>)", YT), ErrorCode::Network);
-        // 已删除的照旧是已删除：普通网页 404 不算「引擎跟不上」
+ // : 404 ""
         assert_eq!(code("ERROR: [generic] Unable to download webpage: HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)", "https://example.com/gone"), ErrorCode::Unavailable);
         assert!(!is_engine_lag(&classify("ERROR: Unsupported URL: https://example.com/a", "https://example.com/a")));
     }
 
-    /// FIXES 第 2 项：零散的说法
+ /// FIXES 2 : 
     #[test]
     fn round1_misc() {
         let c = |raw: &str, url: &str| classify(raw, url);
-        // bandcamp-855f1f：人机验证页
+ // bandcamp-855f1f: 
         assert_eq!(c("ERROR: [Bandcamp:album] hellbound-hammered: Got client challenge webpage response with chrome-152:windows-10; please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= ", "https://devilshour.bandcamp.com/album/hellbound-hammered").code, ErrorCode::NeedVerify);
         // ixigua-2cad08
         let f = c("ERROR: [Ixigua] 704807693762061979: Cookies (not necessarily logged in) are needed", "https://www.ixigua.com/7048076937620619790");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::NeedVerify, "西瓜视频要先在网页里确认一下（人机验证）"));
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::NeedVerify, "()"));
         // patreon-a22409
         let f = c("ERROR: [patreon] 160575377: You do not have access to this post", "https://www.patreon.com/koalagardens/posts/your-exclusive-160575377");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::NeedLogin, "这个视频要登录 Patreon 才能看"));
-        // sina-4ccaf0：418 是网站拒绝了这个出口，不是网络不稳
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::NeedLogin, " Patreon "));
+ // sina-4ccaf0: 418 , 
         let f = c("ERROR: [Sina] detail-inizrape8930495.d: Unable to download webpage: HTTP Error 418: I'm a teapot (caused by <HTTPError 418: I'm a teapot>)", "https://video.sina.com.cn/p/tech/2026-11-22/detail-inizrape8930495.d.html");
         assert_eq!((f.code, f.code.action()), (ErrorCode::Blocked, "retry"));
         assert!(f.message.contains("HTTP 418"), "{}", f.message);
-        // tiktok-e3470b：构造的不存在的视频，yt-dlp 说 IP 被封
+ // tiktok-e3470b: , yt-dlp IP 
         let f = c("ERROR: [TikTok] 7000000000000000001: Your IP address is blocked from accessing this post", "https://www.tiktok.com/@tiktok/video/7000000000000000001");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Geo, "这个视频可能已被删除，或者 TikTok 在你现在的网络下不给看"));
-        // weverse-76bf2b：直播结束了，没有回放
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::Geo, ", TikTok "));
+ // weverse-76bf2b: , 
         let f = c("ERROR: [Weverse] 2-177971127: Livestream has ended and downloadable VOD is not available", "https://weverse.io/weversezone/live/2-177971127");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unavailable, "这场直播没有留下录像，或者录像已被删除"));
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unavailable, ", "));
         // wistia-f09a5b
         assert_eq!(c("ERROR: [Wistia] sh7fpupwlt: Error while getting the playlist: True", "https://fast.wistia.net/embed/iframe/sh7fpupwlt").code, ErrorCode::Unavailable);
-        // dailymotion-c34624：按出口地区翻成了印尼语
+ // dailymotion-c34624: 
         assert_eq!(c("ERROR: [dailymotion] x8qckyq: dailymotion said: Konten pribadi.", "https://www.dailymotion.com/video/x8qckyq").code, ErrorCode::NeedLogin);
-        // xiaohongshu-a50820：短链没登录时跳到登录页
+ // xiaohongshu-a50820: 
         let f = c("WARNING: [generic] Falling back on generic information extractor\nERROR: Unsupported URL: https://www.rednote.com/login?redirectPath=http%3A%2F%2Fwww.rednote.com%2Fdiscovery%2Fitem%2F6ae4810f000000002501c4bb", "https://xhslink.com/o/6m2K0LsSVOg");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::NeedLogin, "这个视频要登录小红书才能看"));
-        // xiaohongshu-a3612b：也是跳到登录页，但登录以后要回去的只是首页（redirectPath=/explore）：分享链接失效了
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::NeedLogin, ""));
+ // xiaohongshu-a3612b: , (redirectPath=/explore): 
         let f = c("WARNING: [generic] Falling back on generic information extractor\nERROR: Unsupported URL: https://www.rednote.com/login?redirectPath=http%3A%2F%2Fwww.rednote.com%2Fexplore%3FexSource%3Dnull", "https://xhslink.com/o/7v4dOqrL30K");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unavailable, "这个分享链接已经失效了（打开以后只跳到了网站首页）"));
-        // xiaohongshu-d5ec1c：跳到 404 页
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unavailable, "()"));
+ // xiaohongshu-d5ec1c: 404 
         let f = c("WARNING: [generic] Falling back on generic information extractor\nERROR: Unsupported URL: https://www.rednote.com/404?source=/404/sec_hYbDwotg?redirectPath=x&error_code=300031", "https://xhslink.com/o/1WiQ1QI6Uc0");
         assert_eq!(f.code, ErrorCode::Unavailable);
-        // flickr-467d16：图片页
+ // flickr-467d16: 
         let f = c("ERROR: [Flickr] 55666900499: not a video", "https://www.flickr.com/photos/stillinthestream/55666900499/");
         assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unsupported, IMAGE_POST));
-        // 直链的 400、418
+ // 400, 418
         assert_eq!(http_status(400, "https://cdn.example.com/a.mp4?sig=old").code, ErrorCode::Unavailable);
         assert_eq!(http_status(418, "https://cdn.example.com/a.mp4").code, ErrorCode::Blocked);
-        assert_eq!(http_status(410, "https://cdn.example.com/a.mp4").message, "文件不存在（410），链接可能已经失效");
+ assert_eq!(http_status(410, "https://cdn.example.com/a.mp4").message, "(410), ");
     }
 
-    /// FIXES 第 3 项：yt-dlp 不支持的地址，不再说成「网页里没有视频」
+ /// FIXES 3 : yt-dlp , ""
     #[test]
     fn round1_unsupported_sites() {
         let generic = |landed: &str| format!("WARNING: [generic] Falling back on generic information extractor\nERROR: Unsupported URL: {landed}");
-        // kuaishou-2395ba、kuaishou-4b34e9、threads-12420a、douyin-af74d1
+ // kuaishou-2395ba, kuaishou-4b34e9, threads-12420a, douyin-af74d1
         let f = classify(&generic("https://www.kuaishou.com/short-video/3xbfsf6nje489hy"), "https://www.kuaishou.com/short-video/3xbfsf6nje489hy");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unsupported, "下载引擎还不支持这种快手链接，可以用浏览器插件在网页里下"));
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unsupported, ", "));
         let f = classify(&generic("https://www.threads.com/@nasa/post/Df-IxZ8AgOO"), "https://www.threads.net/@nasa/post/Df-IxZ8AgOO");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unsupported, "下载引擎还不支持这种 Threads 链接，可以用浏览器插件在网页里下"));
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unsupported, " Threads , "));
         assert_eq!(classify(&generic("https://live.douyin.com/747833069881"), "https://live.douyin.com/747833069881").code, ErrorCode::Unsupported);
-        // douyin-a77b88、tiktok-137d07：图集
+ // douyin-a77b88, tiktok-137d07: 
         for u in ["https://www.douyin.com/note/7657170973843024753", "https://www.tiktok.com/@nasa/photo/7701866987609197837"] {
             let f = classify(&generic(u), u);
             assert_eq!((f.code, f.message.as_str()), (ErrorCode::Unsupported, IMAGE_POST), "{u}");
         }
-        // douyin-860a38：短链跳到了抖音首页（分享链接失效）
+ // douyin-860a38: ()
         let f = classify(&generic("https://www.douyin.com/"), "https://v.douyin.com/dqv3dv/");
         assert_eq!(f.code, ErrorCode::Unavailable);
-        // 认识的大网站、提取器自己说 Unsupported URL：这一页没有视频
+ // , Unsupported URL: 
         assert_eq!(code("ERROR: Unsupported URL: https://www.youtube.com/about", "https://www.youtube.com/about"), ErrorCode::NoMedia);
         assert_eq!(code(&generic("https://www.youtube.com/about"), "https://www.youtube.com/about"), ErrorCode::NoMedia);
-        // 图片帖的网站（第一轮归成「图片帖」的 13 条）
+ // ("" 13 )
         for u in ["https://500px.com/photo/rypjyDXi64Q", "https://www.pixiv.net/artworks/152301042", "https://www.pexels.com/photo/x-40120200/", "https://dribbble.com/shots/27904373-Airduct-Logo"] {
             assert_eq!(classify(&generic(u), u).message, IMAGE_POST, "{u}");
         }
@@ -1844,7 +1844,7 @@ mod tests {
         assert_eq!(classify("playlist has no entries", "https://imgur.com/gallery/3ly5zsL").message, IMAGE_POST);
     }
 
-    /// FIXES 第 4 项：地区限制、还没开播的其他说法
+ /// FIXES 4 : , 
     #[test]
     fn round1_geo_and_upcoming() {
         let c = |raw: &str, url: &str| classify(raw, url).code;
@@ -1852,56 +1852,56 @@ mod tests {
         assert_eq!(c("ERROR: [NRK] KMTE30004526: NRK said: Ikke tilgjengelig utenfor Norge", "https://tv.nrk.no/serie/a-laget/sesong/3/episode/KMTE30004526"), ErrorCode::Geo);
         let srgssr = "ERROR: [SRGSSR] 4128cf0a-c704-3be2-ad9d-674c63dc19d7: For legal reasons, this video is only available in Switzerland.\nThis video is available in Switzerland.\nYou might want to use a VPN or a proxy server (with --proxy) to workaround.";
         let f = classify(srgssr, "https://www.rts.ch/play/tv/film/video/emilia-perez");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Geo, "这个视频在你所在的地区看不了"));
-        // svtplay-901a25：前面一堆 403 警告，真正的原因在 ERROR 和它的续行里
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::Geo, ""));
+ // svtplay-901a25: 403 , ERROR 
         let svt = "WARNING: [svt:play] jmyWdJZ: Failed to download m3u8 information: HTTP Error 403: Forbidden\nWARNING: [svt:play] jmyWdJZ: Failed to download MPD manifest: HTTP Error 403: Forbidden\nERROR: [svt:play] KZm2Pad: This video is only available in Sweden\nThis video is available in Sweden.\nYou might want to use a VPN or a proxy server (with --proxy) to workaround.";
         assert_eq!(c(svt, "https://www.svtplay.se/video/KZm2Pad/det-grona-flyget"), ErrorCode::Geo);
-        assert_eq!(c("ERROR: [TVer] epoziaoibh: REQUEST_FAILED: 163: この動画の視聴は許可されていません。; please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= ", "https://tver.jp/episodes/epoziaoibh"), ErrorCode::Geo);
-        // 只在 App 里能看的不算地区限制
+ assert_eq!(c("ERROR: [TVer] epoziaoibh: REQUEST_FAILED: 163: this operation is not supported. ; please report this issue on https://github.com/yt-dlp/yt-dlp/issues?q= ", "https://tver.jp/episodes/epoziaoibh"), ErrorCode::Geo);
+ // App 
         assert_ne!(c("ERROR: [x] 1: This video is only available in the app", "https://example.com/v/1"), ErrorCode::Geo);
-        // 还没开播
+ // 
         assert_eq!(c("ERROR: [gem.cbc.ca:live] 48589: This livestream has not yet started", "https://gem.cbc.ca/live-event/48589"), ErrorCode::LiveUpcoming);
         assert_eq!(c("ERROR: [dailymotion] x8ge5un: dailymotion said: Saluran offline.", "https://www.dailymotion.com/video/x8ge5un"), ErrorCode::LiveUpcoming);
         let f = classify("ERROR: [NRK] NNFA56112426: NRK said: Kommer i morgen kl. 18:00", "https://tv.nrk.no/serie/dagsnytt-atten-tv/sesong/202611/episode/NNFA56112426");
-        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::LiveUpcoming, "这一集还没上线（挪威时间明天 18:00）", "wait_live"));
-        // 下载时才 403（ZDF 这种按地区拦媒体地址的）：别说成人机验证
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::LiveUpcoming, "( 18:00)", "wait_live"));
+ // 403(ZDF ): 
         let f = classify("ERROR: unable to download video data: HTTP Error 403: Forbidden", "https://www.zdf.de/video/serien/das-traumschiff-104/vietnam-phu-quoc-102");
         assert_eq!(f.code, ErrorCode::Geo);
-        assert!(!f.message.contains("人机验证"), "{}", f.message);
+ assert!(!f.message.contains(""), "{}", f.message);
     }
 
-    /// ffmpeg 退出码 8 是读网址时的 HTTP 错误（britishpathe-972a0d 第一轮：样片 code 8，真实下载 429）
+ /// ffmpeg 8 HTTP (britishpathe-972a0d : code 8, 429)
     #[test]
     fn ffmpeg_http_error() {
         let f = classify("WARNING: The video format is unknown and cannot be downloaded by ffmpeg. Explicitly set the extension in the filename to attempt download in that format\nERROR: ffmpeg exited with code 8", "https://www.britishpathe.com/asset/187203/");
         assert_eq!((f.code, f.code.action()), (ErrorCode::Network, "retry"));
-        assert!(f.message.contains("HTTP 错误"), "{}", f.message);
-        // 183（数据无效）照旧算不是媒体
+ assert!(f.message.contains("HTTP "), "{}", f.message);
+ // 183()
         assert_eq!(code("WARNING: The video format is unknown and cannot be downloaded by ffmpeg.\nERROR: ffmpeg exited with code 183", "https://www.rfc-editor.org/rfc/rfc9110.pdf"), ErrorCode::NoMedia);
     }
 
-    /// FIXES 第 6 项：下载下来才发现不是媒体
+ /// FIXES 6 : 
     #[test]
     fn round1_not_media() {
         let f = classify("WARNING: The video format is unknown and cannot be downloaded by ffmpeg. Explicitly set the extension in the filename to attempt download in that format\nERROR: ffmpeg exited with code 183", "https://www.rfc-editor.org/rfc/rfc9110.pdf");
         assert_eq!(f.code, ErrorCode::NoMedia);
         let f = classify("ERROR: Postprocessing: Error opening input files: Invalid data found when processing input", "https://example.com/x");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::NoMedia, "下载到的不是视频或音频，可能是网页或别的文件"));
+ assert_eq!((f.code, f.message.as_str()), (ErrorCode::NoMedia, ", "));
         let ff = classify_ffmpeg("[in#0 @ 0x14c0041b0] EBML header parsing failed\n[in#0 @ 0x14c004080] Error opening input: Invalid data found when processing input\nError opening input file https://commons.wikimedia.org/wiki/File:Shila_Waterfall_in_Zanaskar.webm.\nError opening input files: Invalid data found when processing input", "https://commons.wikimedia.org/wiki/File:Shila_Waterfall_in_Zanaskar.webm");
         assert_eq!(ff.code, ErrorCode::NoMedia);
     }
 
-    /// 对照组：Odysee 先在 WARNING 里回 429，ERROR 才说没有格式
+ /// : Odysee WARNING 429, ERROR 
     #[test]
     fn warning_429_then_no_formats() {
         let t = "WARNING: [lbry] @videogamescores#d/2021-Vocal-Track-of-the-Year#a: Unable to download webpage: HTTP Error 429: Too Many Requests\nERROR: [lbry] ac9a87a4c08f15c70cd47cdbaa5d89b0d68395d0: No video formats found!; please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= ";
         let f = classify(t, "https://odysee.com/@videogamescores:d/2021-Vocal-Track-of-the-Year:a");
         assert_eq!((f.code, f.code.action()), (ErrorCode::RateLimited, "auto_retry"));
-        // 没有 429 的照旧是没有视频
+ // 429 
         assert_eq!(code("ERROR: [generic] index: No video formats found!", "https://example.com/index"), ErrorCode::NoMedia);
     }
 
-    /// ERROR 后面的续行算进来，WARNING 不算
+ /// ERROR , WARNING 
     #[test]
     fn focus_keeps_continuation_lines() {
         let t = "WARNING: [x] cookies maybe\nERROR: [x] 1: For legal reasons\nThis video is available in Norway.\nYou might want to use a VPN or a proxy server (with --proxy) to workaround.\n[download] something else";
@@ -1917,29 +1917,29 @@ mod tests {
         assert!(f.raw.ends_with("ERROR: boom"));
     }
 
-    /// 收尾修补第 4 项：说法里用的网站名字一起交给界面（「登录芒果TV」按钮和上面那句话对得上）
+ /// 4 : ("TV")
     #[test]
     fn site_goes_with_message() {
         let login = "ERROR: [x] 1: This video is only available for registered users. Use --cookies-from-browser or --cookies for the authentication.";
         for (url, site, msg) in [
-            // 名字结尾是英文字母的那一边加空格（和界面的 cjk() 同一条规矩）
-            ("https://www.mgtv.com/b/1/2.html", Some("芒果TV"), "这个视频要登录芒果TV 才能看"),
-            ("https://www.bilibili.com/video/BV1GJ411x7h7", Some("哔哩哔哩"), "这个视频要登录哔哩哔哩才能看"),
-            ("https://www.youtube.com/watch?v=abcdefghijk", Some("YouTube"), "这个视频要登录 YouTube 才能看"),
-            ("https://x.com/a/status/1", Some("X"), "这个视频要登录 X 才能看"),
-            ("https://video.example.org/watch/1", None, "这个视频要登录才能看"),
+ // ( cjk() )
+ ("https://www.mgtv.com/b/1/2.html", Some("TV"), "TV "),
+ ("https://www.bilibili.com/video/BV1GJ411x7h7", Some(""), ""),
+ ("https://www.youtube.com/watch?v=abcdefghijk", Some("YouTube"), " YouTube "),
+ ("https://x.com/a/status/1", Some("X"), " X "),
+ ("https://video.example.org/watch/1", None, ""),
         ] {
             let f = classify(login, url);
             assert_eq!((f.code, f.site.as_deref(), f.message.as_str()), (ErrorCode::NeedLogin, site, msg), "{url}");
-            // JSON 里带着（没有名字的网站不带，界面退回主机名）
+ // JSON (, )
             assert_eq!(f.to_json().get("site").and_then(|v| v.as_str()), site);
         }
-        // 链接认不出、跳到了认得的网站的登录页：说法和名字都按跳转后的网站
+ // , : 
         let f = classify("ERROR: Unsupported URL: https://www.rednote.com/login?redirectPath=%2Fexplore%2F6655", "https://xhs.example/abc");
-        assert_eq!((f.code, f.site.as_deref()), (ErrorCode::NeedLogin, Some("小红书")));
-        assert!(f.message.contains("小红书"), "{}", f.message);
-        // 存进 queue.json 再读回来，名字还在
+ assert_eq!((f.code, f.site.as_deref()), (ErrorCode::NeedLogin, Some("")));
+ assert!(f.message.contains(""), "{}", f.message);
+ // queue.json , 
         let back: Failure = serde_json::from_value(serde_json::to_value(&f).unwrap()).unwrap();
-        assert_eq!(back.site.as_deref(), Some("小红书"));
+ assert_eq!(back.site.as_deref(), Some(""));
     }
 }

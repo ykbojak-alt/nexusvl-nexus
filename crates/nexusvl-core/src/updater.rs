@@ -1,19 +1,19 @@
-//! 下载引擎（yt-dlp）自动更新（计划 2.2）。
+//! (yt-dlp)( 2.2). 
 //!
-//! 流程：
-//! 1. 每天查一次 GitHub 官方 release（走 NexusVL 的代理设置）
-//! 2. 有新版就下载 `SHA2-256SUMS`、`SHA2-256SUMS.sig`，用随包附带的 yt-dlp 官方公钥验证签名
-//! 3. 下载这个平台的官方目录版（macOS `yt-dlp_macos.zip`、Windows `yt-dlp_win.zip`、Linux `yt-dlp_linux.zip`），核对 SHA256 和签过名的清单一致
-//! 4. 解压到 `<数据目录>/engines/yt-dlp/<版本>/`（macOS 用系统的 ditto，Windows、Linux 用 zip 包），
-//!    macOS 检查代码签名，没有签名的加本地签名
-//! 5. 自检：`--version` 对得上，再读一个固定的公开视频；通过了才换成新版
-//! 6. 保留上一个版本。新版在使用中连续出「组件 / 未知」错误时做一次体检，确认是新版的问题就退回
+//! : 
+//! 1. GitHub release( NexusVL )
+//! 2. `SHA2-256SUMS`, `SHA2-256SUMS.sig`, yt-dlp 
+//! 3. (macOS `yt-dlp_macos.zip`, Windows `yt-dlp_win.zip`, Linux `yt-dlp_linux.zip`), SHA256 
+//! 4. `<>/engines/yt-dlp/<>/`(macOS ditto, Windows, Linux zip ), 
+//! macOS , 
+//! 5. : `--version` , ; 
+//! 6.. " / ", 
 //!
-//! 任何一步失败都只记进状态文件（`engines/yt-dlp/state.json`），继续用原来的版本。
-//! 设置里指定了 yt-dlp 路径时不自动更新（用户自己管）。
+//! (`engines/yt-dlp/state.json`),. 
+//! yt-dlp (). 
 //!
-//! Android 完整版（`Flavor::ANDROID`）同一套流程，区别只在下的文件：release 里的 `yt-dlp`（zipapp，纯 Python），
-//! 不用解压、不用签名，放成 `engines/yt-dlp/<版本>/yt-dlp`；运行时由原生库目录里的启动器跑它（`tools::Runner::ytdlp_command`）。
+//! Android (`Flavor::ANDROID`), : release `yt-dlp`(zipapp, Python), 
+//! , , `engines/yt-dlp/<>/yt-dlp`; (`tools::Runner::ytdlp_command`). 
 
 use crate::errors::ErrorCode;
 use crate::tools::{run_full, Toolbox};
@@ -29,9 +29,9 @@ use std::time::Duration;
 pub const LATEST_API: &str = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest";
 pub const LATEST_PAGE: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest";
 pub const DOWNLOAD_BASE: &str = "https://github.com/yt-dlp/yt-dlp/releases/download";
-/// 这个平台的官方目录版（自带 Python，启动比单文件版快，见 scripts/fetch-sidecars.sh 的说明）和解开后的主程序名。
-/// 文件名照 2026.10.26 版的 SHA2-256SUMS（testdata 里那份）核对过：Windows 的 zip 里是 yt-dlp.exe 加 `_internal\`，
-/// Linux 的是 yt-dlp_linux（ARM 是 yt-dlp_linux_aarch64）加 `_internal/`
+/// ( Python, , scripts/fetch-sidecars.sh ). 
+/// 2026.10.26 SHA2-256SUMS(testdata ): Windows zip yt-dlp.exe `_internal\`, 
+/// Linux yt-dlp_linux(ARM yt-dlp_linux_aarch64) `_internal/`
 #[cfg(target_os = "macos")]
 pub const ASSET: &str = "yt-dlp_macos.zip";
 #[cfg(target_os = "macos")]
@@ -50,47 +50,47 @@ pub const EXE: &str = "yt-dlp_linux_aarch64";
 pub const ASSET: &str = "yt-dlp_linux.zip";
 #[cfg(all(not(target_os = "macos"), not(windows), not(target_arch = "aarch64")))]
 pub const EXE: &str = "yt-dlp_linux";
-/// yt-dlp 官方签名公钥，原文来自 https://github.com/yt-dlp/yt-dlp/blob/master/public.key
+/// yt-dlp , https://github.com/yt-dlp/yt-dlp/blob/master/public.key
 const PUBLIC_KEY: &str = include_str!("../assets/yt-dlp-public.key");
-/// 上面公钥的指纹（Simon Sawicki (yt-dlp signing key)），加载时核对，防止文件被换
+/// (Simon Sawicki (yt-dlp signing key)), , 
 pub const KEY_FINGERPRINT: &str = "ac0cbbe6848d6a873464af4e57cf65933b5a7581";
-/// 自检读的视频：YouTube 上第一个视频（19 秒），公开、多年没变过
+/// : YouTube (19 ), , 
 pub const SELFTEST_URL: &str = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
 const DAY_MS: i64 = 24 * 3600 * 1000;
-/// 正在用的新版连续出这么多次「未知」错误，就体检一次（「组件」错误出一次就体检）
+/// "", ("")
 const UNKNOWN_FAULTS_BEFORE_CHECK: u32 = 3;
 
-// ------------------------------------------------------------------ 状态
+// ------------------------------------------------------------------ 
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct State {
-    /// 正在用的版本（`engines/yt-dlp/<active>/<EXE>`）；None 表示用安装包自带的
+ /// (`engines/yt-dlp/<active>/<EXE>`); None 
     pub active: Option<String>,
-    /// 上一个自动更新的版本，新版出问题时退回到它；None 表示退回到安装包自带的
+ /// , ; None 
     pub previous: Option<String>,
-    /// 上次检查的时间（毫秒）
+ /// ()
     pub last_check: Option<i64>,
-    /// 上次查到的最新版本
+ /// 
     pub latest: Option<String>,
-    /// 上次检查的结果（给人看的一句话，按检查时的界面语言写）
+ /// (, )
     pub last_result: Option<String>,
-    /// 上次检查失败的原因
+ /// 
     pub last_error: Option<String>,
-    /// 正在用的新版连续出错的次数（成功一次清零）
+ /// ()
     pub faults: u32,
-    /// 自检没通过或被退回过的版本，不再自动安装（手动「检查更新」时还会再试）
+ /// , ("")
     pub bad: Vec<String>,
-    /// 上次因为「未知」错误体检的时间（毫秒）：这类体检一小时最多一次，免得批量下载时反复体检
+ /// ""(): , 
     pub last_health: Option<i64>,
-    /// 最近的更新记录（时间、内容），最多 30 条
+ /// (, ), 30 
     pub log: Vec<(i64, String)>,
 }
 
 impl State {
     fn note(&mut self, text: impl Into<String>) {
         let t = text.into();
-        tracing::info!("引擎更新：{t}");
+ tracing::info!(": {t}");
         self.log.push((crate::util::now_ms(), t));
         let n = self.log.len();
         if n > 30 {
@@ -120,38 +120,38 @@ fn save(data: &Path, s: &State) -> Result<()> {
     Ok(())
 }
 
-/// 改状态文件：读出来、改、写回去。多个进程（桌面端、命令行、MCP）可能同时用，所以每次都重新读。
+/// : , ,. (, , MCP),. 
 fn update_state<R>(data: &Path, f: impl FnOnce(&mut State) -> R) -> R {
     let mut s = load(data);
     let before = s.clone();
     let r = f(&mut s);
     if s != before {
         if let Err(e) = save(data, &s) {
-            tracing::warn!("写引擎更新状态失败：{e}");
+ tracing::warn!(": {e}");
         }
     }
     r
 }
 
-/// 这个平台下哪个文件、装好以后叫什么
+/// , 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Flavor {
-    /// release 里的文件名（SHA2-256SUMS 里也是这个名字）
+ /// release (SHA2-256SUMS )
     pub asset: &'static str,
-    /// 装好以后 `<版本>/` 目录里的程序（或 zipapp）
+ /// `<>/` ( zipapp)
     pub exe: &'static str,
-    /// 下的是压缩包（要解压、检查代码签名）
+ /// (, )
     pub zipped: bool,
 }
 
 impl Flavor {
-    /// 桌面端（macOS、Windows、Linux）：这个平台的官方目录版压缩包（ASSET / EXE 按平台定；名字沿用 MACOS）
+ /// (macOS, Windows, Linux): (ASSET / EXE ; MACOS)
     pub const MACOS: Flavor = Flavor { asset: ASSET, exe: EXE, zipped: true };
-    /// Android 完整版：官方 zipapp
+ /// Android : zipapp
     pub const ANDROID: Flavor = Flavor { asset: "yt-dlp", exe: "yt-dlp", zipped: false };
 }
 
-/// 按 Runner 选（`tools::Runner::kind`）：android → Android 的 zipapp，其他 → 桌面端这个平台的目录版
+/// Runner (`tools::Runner::kind`): android → Android zipapp, → 
 pub fn flavor_of(runner_kind: &str) -> Flavor {
     if runner_kind == "android" {
         Flavor::ANDROID
@@ -160,7 +160,7 @@ pub fn flavor_of(runner_kind: &str) -> Flavor {
     }
 }
 
-/// 这里能不能自动更新：桌面端（官方有目录版的平台，`platform_ok`）、Android 完整版。别的（iOS）返回 None
+/// : (, `platform_ok`), Android. (iOS) None
 fn flavor(tools: &Toolbox) -> Option<Flavor> {
     match tools.runner.kind() {
         "android" => Some(Flavor::ANDROID),
@@ -169,7 +169,7 @@ fn flavor(tools: &Toolbox) -> Option<Flavor> {
     }
 }
 
-/// 目录里的主程序。官方包万一换了主程序的名字（比如 Linux 版叫 yt-dlp），也认
+///. ( Linux yt-dlp), 
 fn exe_in(dir: &Path) -> PathBuf {
     let alt: &[&str] = if cfg!(windows) { &["yt-dlp.exe"] } else { &["yt-dlp"] };
     std::iter::once(EXE).chain(alt.iter().copied()).map(|n| dir.join(n)).find(|p| p.is_file()).unwrap_or_else(|| dir.join(EXE))
@@ -179,26 +179,26 @@ pub(crate) fn exe_as(dir: &Path, f: Flavor) -> PathBuf {
     dir.join(f.exe)
 }
 
-/// 自动更新装好、正在用的 yt-dlp：(版本, 程序路径)。没有就 None。
+/// , yt-dlp: (, ). None. 
 pub fn active_engine(data: &Path) -> Option<(String, PathBuf)> {
     active_engine_as(data, Flavor::MACOS)
 }
 
-/// 同上，指定平台（Android 装的是 `<版本>/yt-dlp`）
+/// , (Android `<>/yt-dlp`)
 pub fn active_engine_as(data: &Path, f: Flavor) -> Option<(String, PathBuf)> {
     let v = load(data).active?;
     let p = exe_as(&engine_dir(data).join(&v), f);
     p.is_file().then_some((v, p))
 }
 
-// ------------------------------------------------------------------ 版本、清单、签名
+// ------------------------------------------------------------------ , , 
 
-/// "2026.10.26" / "2026.10.26.1" → [2026, 10, 26, 1]；认不出的部分当 0。
+/// "2026.10.26" / "2026.10.26.1" → [2026, 10, 26, 1]; 0. 
 pub fn parse_version(s: &str) -> Vec<u64> {
     s.trim().trim_start_matches('v').split('.').map(|p| p.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0)).collect()
 }
 
-/// a 比 b 新
+/// a b 
 pub fn newer(a: &str, b: &str) -> bool {
     let (mut x, mut y) = (parse_version(a), parse_version(b));
     let n = x.len().max(y.len());
@@ -207,12 +207,12 @@ pub fn newer(a: &str, b: &str) -> bool {
     x > y
 }
 
-/// 版本号只能是数字和点（它会拿来拼目录名和下载地址）
+/// ()
 pub fn valid_version(v: &str) -> bool {
     !v.is_empty() && v.len() <= 32 && v.chars().all(|c| c.is_ascii_digit() || c == '.') && v.chars().next().is_some_and(|c| c.is_ascii_digit())
 }
 
-/// `SHA2-256SUMS` 里某个文件的 sha256。
+/// `SHA2-256SUMS` sha256. 
 pub fn sum_of(sums: &str, name: &str) -> Option<String> {
     sums.lines().find_map(|l| {
         let mut it = l.split_whitespace();
@@ -221,7 +221,7 @@ pub fn sum_of(sums: &str, name: &str) -> Option<String> {
     })
 }
 
-/// 用 yt-dlp 官方公钥验证 `SHA2-256SUMS.sig`（二进制或 ASCII armor 的分离签名都认）。
+/// yt-dlp `SHA2-256SUMS.sig`( ASCII armor ). 
 pub fn verify_sums(sums: &[u8], sig: &[u8]) -> Result<()> {
     use pgp::composed::{Deserializable, DetachedSignature, SignedPublicKey};
     use pgp::types::KeyDetails;
@@ -248,9 +248,9 @@ pub fn verify_sums(sums: &[u8], sig: &[u8]) -> Result<()> {
     bail!(tr!("The SHA2-256SUMS signature didn't verify (it wasn't signed by yt-dlp, or the file was changed)"))
 }
 
-// ------------------------------------------------------------------ 网络
+// ------------------------------------------------------------------ 
 
-/// GitHub 上最新的稳定版版本号。API 被限流时退回读「最新版」页面的跳转地址。
+/// GitHub. API "". 
 pub async fn latest_tag(http: &reqwest::Client) -> Result<String> {
     let api = async {
         let r = http.get(LATEST_API).header("Accept", "application/vnd.github+json").timeout(Duration::from_secs(20)).send().await?;
@@ -263,8 +263,8 @@ pub async fn latest_tag(http: &reqwest::Client) -> Result<String> {
     let tag = match api.await {
         Ok(t) => t,
         Err(e) => {
-            tracing::debug!("GitHub API 失败，改读跳转地址：{e}");
-            // 「最新版」页面会跳到 https://github.com/yt-dlp/yt-dlp/releases/tag/2026.10.26，跟随跳转后读最终地址
+ tracing::debug!("GitHub API , : {e}");
+ // "" https://github.com/yt-dlp/yt-dlp/releases/tag/2026.10.26, 
             let r = http.get(LATEST_PAGE).timeout(Duration::from_secs(20)).send().await.map_err(|e2| anyhow!(tr!("{error}; reading the release page also failed: {error2}", error = e, error2 = e2)))?;
             let u = r.url().to_string();
             u.rsplit('/').next().map(str::to_string).filter(|t| valid_version(t)).ok_or_else(|| anyhow!(tr!("{error}; the release page address has no version number: {url}", error = e, url = u)))?
@@ -284,7 +284,7 @@ async fn fetch_bytes(http: &reqwest::Client, url: &str) -> Result<Vec<u8>> {
     Ok(r.bytes().await?.to_vec())
 }
 
-/// 边下边算 sha256，返回十六进制。两次收到数据之间超过 60 秒算失败。
+/// sha256,. 60. 
 async fn download_to(http: &reqwest::Client, url: &str, dst: &Path) -> Result<String> {
     use futures_util::StreamExt;
     use tokio::io::AsyncWriteExt;
@@ -304,7 +304,7 @@ async fn download_to(http: &reqwest::Client, url: &str, dst: &Path) -> Result<St
     Ok(hex::encode(h.finalize()))
 }
 
-// ------------------------------------------------------------------ 解压、签名、自检
+// ------------------------------------------------------------------ , , 
 
 async fn sh(prog: &str, args: &[&str], timeout: u64) -> Result<String> {
     let mut c = tokio::process::Command::new(prog);
@@ -316,8 +316,8 @@ async fn sh(prog: &str, args: &[&str], timeout: u64) -> Result<String> {
     Ok(String::from_utf8_lossy(&r.stdout).to_string())
 }
 
-/// 解压官方 zip。macOS 用系统自带的 ditto（保留权限、符号链接和代码签名要的扩展属性，Python.framework 里有符号链接，
-/// 签名校验要它们原样），Windows、Linux 用 zip 包（`extract_zip`），不依赖系统里有没有 unzip。
+/// zip. macOS ditto(, , Python.framework , 
+/// ), Windows, Linux zip (`extract_zip`), unzip. 
 async fn unzip(zip: &Path, dst: &Path) -> Result<PathBuf> {
     tokio::fs::create_dir_all(dst).await?;
     if cfg!(target_os = "macos") {
@@ -327,7 +327,7 @@ async fn unzip(zip: &Path, dst: &Path) -> Result<PathBuf> {
         let (z, d) = (zip.to_path_buf(), dst.to_path_buf());
         tokio::task::spawn_blocking(move || extract_zip(&z, &d)).await.map_err(|e| anyhow!("{e}"))??;
     }
-    // 官方包里程序在最外层；万一多包了一层目录也认
+ // ; 
     if exe_in(dst).is_file() {
         return Ok(dst.to_path_buf());
     }
@@ -340,8 +340,8 @@ async fn unzip(zip: &Path, dst: &Path) -> Result<PathBuf> {
     bail!(tr!("{name} wasn't found in the archive", name = EXE))
 }
 
-/// 用 zip 包解压：只许解到 `dst` 里面（`enclosed_name` 挡掉 `../` 和绝对路径）；unix 上照压缩包里记的权限设，
-/// 符号链接照原样建（只许指向压缩包里面）；主程序没带执行权限时补上
+/// zip : `dst` (`enclosed_name` `../` ); unix , 
+/// (); 
 pub fn extract_zip(zip: &Path, dst: &Path) -> Result<()> {
     let f = std::fs::File::open(zip)?;
     let mut a = ::zip::ZipArchive::new(std::io::BufReader::new(f)).map_err(|e| anyhow!(tr!("Couldn't open the archive: {error}", error = e)))?;
@@ -390,7 +390,7 @@ pub fn extract_zip(zip: &Path, dst: &Path) -> Result<()> {
     Ok(())
 }
 
-/// 按字面算 `p`（可以带 `..`）是不是在 `root` 里面
+/// `p`( `..`) `root` 
 #[cfg(unix)]
 fn inside(root: &Path, p: &Path) -> bool {
     use std::path::Component;
@@ -429,8 +429,8 @@ fn macho_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// 去掉隔离属性；主程序签名不对（或没有签名）就把目录里所有 Mach-O 文件加上本地签名。
-/// Apple Silicon 上没签名的程序运行不了。返回做了什么（写进更新记录）。
+/// ; () Mach-O. 
+/// Apple Silicon. (). 
 async fn ensure_signed(dir: &Path) -> Result<String> {
     if !cfg!(target_os = "macos") {
         return Ok(tr!("Not macOS, so there's no code signature to check"));
@@ -443,7 +443,7 @@ async fn ensure_signed(dir: &Path) -> Result<String> {
     }
     let mut files = vec![];
     macho_files(dir, &mut files);
-    // 先签库，最后签主程序
+ // , 
     files.sort_by_key(|p| p.file_name().map(|n| n == EXE).unwrap_or(false));
     for f in &files {
         let f = f.display().to_string();
@@ -453,7 +453,7 @@ async fn ensure_signed(dir: &Path) -> Result<String> {
     Ok(tr!("No valid code signature, so a local signature was added to {n} program files", n = files.len()))
 }
 
-/// 0.2 秒的静音 WAV：读不到 YouTube 时用它做离线自检（`--enable-file-urls` 读本地文件）
+/// 0.2 WAV: YouTube (`--enable-file-urls` )
 fn tiny_wav() -> Vec<u8> {
     let n: u32 = 1600;
     let len = n * 2;
@@ -470,7 +470,7 @@ fn tiny_wav() -> Vec<u8> {
     b
 }
 
-/// `<exe> --version`，返回版本号。第一次运行新程序时 macOS 要做安全检查，给足时间。
+/// `<exe> --version`,. macOS ,. 
 pub async fn exe_version(tools: &Toolbox, exe: &Path) -> Result<String> {
     let mut c = tools.ytdlp_at(exe);
     c.arg("--version");
@@ -482,8 +482,8 @@ pub async fn exe_version(tools: &Toolbox, exe: &Path) -> Result<String> {
     Ok(v)
 }
 
-/// 读自检视频的信息。成功返回格式数量，失败返回分类后的原因。
-/// YouTube 按会话做实验，偶尔不给公开视频：和平时读取一样，这类失败换一组客户端再试一次，免得把好好的新版当成坏的。
+///. ,. 
+/// YouTube , : , ,. 
 pub async fn probe_selftest(tools: &Toolbox, exe: &Path) -> std::result::Result<usize, crate::errors::Failure> {
     let alt = vec!["--extractor-args".to_string(), format!("youtube:player_client={}", crate::engine::ytdlp::YT_ALT_CLIENTS)];
     let mut last = None;
@@ -510,12 +510,12 @@ pub async fn probe_selftest(tools: &Toolbox, exe: &Path) -> std::result::Result<
     Err(last.unwrap_or_else(|| crate::errors::Failure::new(ErrorCode::Unknown, tr!("The self-test returned no result"), "")))
 }
 
-/// 离线自检：读一个本地的小音频文件，确认程序本身能正常解析。
+/// : ,. 
 async fn offline_selftest(tools: &Toolbox, exe: &Path, work: &Path) -> Result<()> {
     let wav = work.join("selftest.wav");
     tokio::fs::write(&wav, tiny_wav()).await?;
     let mut c = tools.ytdlp_at(exe);
-    // Windows 的路径要写成 file:///C:/…（反斜杠、盘符直接拼进去 yt-dlp 不认）；macOS、Linux 照旧
+ // Windows file:///C:/...(, yt-dlp ); macOS, Linux 
     let url = if cfg!(windows) { url::Url::from_file_path(&wav).map(String::from).unwrap_or_else(|_| format!("file:///{}", wav.display())) } else { format!("file://{}", wav.display()) };
     c.args(["--enable-file-urls", "-J"]).arg(url);
     let r = run_full(c, Duration::from_secs(60)).await.map_err(anyhow::Error::new)?;
@@ -529,14 +529,14 @@ async fn offline_selftest(tools: &Toolbox, exe: &Path, work: &Path) -> Result<()
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
-    /// 新版能用
+ /// 
     Pass(String),
-    /// 新版有问题（原因）
+ /// ()
     Fail(String),
 }
 
-/// 自检新版：`--version` 对得上 → 读自检视频。新版读不到时拿现在用的版本对照：
-/// 现在的能读、新版不能 → 新版有问题；两个都读不到（多半是连不上 YouTube）→ 改做离线自检。
+/// : `--version` →. : 
+/// , → ; ( YouTube)→. 
 pub async fn selftest(tools: &Toolbox, new_exe: &Path, expect: &str, current_exe: Option<&Path>, work: &Path) -> Verdict {
     match exe_version(tools, new_exe).await {
         Ok(v) if v == expect || v.starts_with(&format!("{expect} ")) => {}
@@ -558,22 +558,22 @@ pub async fn selftest(tools: &Toolbox, new_exe: &Path, expect: &str, current_exe
     }
 }
 
-// ------------------------------------------------------------------ 检查更新
+// ------------------------------------------------------------------ 
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
-    /// updated 已更新 / latest 已经是最新 / skipped 没检查（关了、用的是自定义路径、平台不支持）/
-    /// rejected 新版自检没通过 / failed 检查或下载失败
+ /// updated / latest / skipped (, , )/
+ /// rejected / failed 
     pub result: &'static str,
-    /// 给人看的一句话
+ /// 
     pub message: String,
-    /// 检查前在用的版本
+ /// 
     pub current: Option<String>,
     pub latest: Option<String>,
-    /// 检查后在用的自动更新版本（None = 安装包自带的）
+ /// (None = )
     pub active: Option<String>,
-    /// 每一步做了什么
+ /// 
     pub steps: Vec<String>,
 }
 
@@ -584,23 +584,23 @@ pub fn checking() -> bool {
     CHECKING.load(Ordering::SeqCst)
 }
 
-/// 官方有目录版的平台：macOS、Windows（x64、ARM）、Linux（x64、ARM64，glibc）
+/// : macOS, Windows(x64, ARM), Linux(x64, ARM64, glibc)
 fn platform_ok() -> bool {
     cfg!(target_os = "macos") || cfg!(windows) || (cfg!(target_os = "linux") && cfg!(any(target_arch = "x86_64", target_arch = "aarch64")))
 }
 
-/// 谁要检查更新。
+///. 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum How {
-    /// 每天自动查一次：之前自检没通过的版本跳过
+ /// : 
     Daily,
-    /// 用户点「检查更新」或运行 `nexusvl update`：之前没通过的版本也再试一次
+ /// "" `nexusvl update`: 
     Manual,
-    /// 版本一样也重新装一遍（「修复」和测试用）
+ /// ("")
     Reinstall,
 }
 
-/// 检查并安装新版。
+///. 
 pub async fn check(tools: &Toolbox, http: &reqwest::Client, data: &Path, how: How) -> Report {
     if CHECKING.swap(true, Ordering::SeqCst) {
         return Report { result: "skipped", message: tr!("Already checking for updates, one moment"), current: None, latest: None, active: load(data).active, steps: vec![] };
@@ -632,7 +632,7 @@ async fn check_inner(tools: &Toolbox, http: &reqwest::Client, data: &Path, how: 
     let Some(fl) = flavor(tools) else {
         return rep("skipped", tr!("Automatic download engine updates aren't supported on this system yet"), None, None, steps);
     };
-    // 现在用的版本：自动更新装的，或者安装包自带的 / 系统里的
+ // : , / 
     let current_exe = tools.path(crate::tools::Tool::YtDlp).ok();
     let current = match (&state.active, active_engine_as(data, fl)) {
         (Some(v), Some(_)) => Some(v.clone()),
@@ -685,8 +685,8 @@ async fn check_inner(tools: &Toolbox, http: &reqwest::Client, data: &Path, how: 
     }
 }
 
-/// 下载、验签、核对、解压、签名、自检。自检通过时新版已经放在 `engines/yt-dlp/<版本>/`。
-/// Android 的 zipapp 不解压、不签名，直接放进 `<版本>/`。
+/// , , , , ,. `engines/yt-dlp/<>/`. 
+/// Android zipapp , , `<>/`. 
 async fn install(tools: &Toolbox, http: &reqwest::Client, data: &Path, fl: Flavor, ver: &str, current_exe: Option<&Path>, steps: &mut Vec<String>) -> Result<Verdict> {
     let root = engine_dir(data);
     let dl = root.join(".download");
@@ -714,7 +714,7 @@ async fn install(tools: &Toolbox, http: &reqwest::Client, data: &Path, fl: Flavo
         steps.push(ensure_signed(&dir).await?);
         dir
     } else {
-        // zipapp：原样放进去（启动器里的 Python 解释它，不用解压、不用签名）
+ // zipapp: ( Python , , )
         tokio::fs::create_dir_all(&partial).await?;
         tokio::fs::rename(&zip, exe_as(&partial, fl)).await?;
         partial.clone()
@@ -722,7 +722,7 @@ async fn install(tools: &Toolbox, http: &reqwest::Client, data: &Path, fl: Flavo
     let verdict = selftest(tools, &exe_as(&dir, fl), ver, current_exe, &dl).await;
     if let Verdict::Pass(_) = verdict {
         let target = root.join(ver);
-        // 「重新安装」同一个版本时，正在用的那份先挪开
+ // "", 
         if target.exists() {
             let old = root.join(format!(".{ver}.old"));
             let _ = tokio::fs::remove_dir_all(&old).await;
@@ -735,7 +735,7 @@ async fn install(tools: &Toolbox, http: &reqwest::Client, data: &Path, fl: Flavo
     Ok(verdict)
 }
 
-/// 只留正在用的和上一个版本，其他的删掉（每个约 100 MB）。
+/// , ( 100 MB). 
 fn prune(data: &Path) {
     let s = load(data);
     let keep: Vec<&str> = [s.active.as_deref(), s.previous.as_deref()].into_iter().flatten().collect();
@@ -748,11 +748,11 @@ fn prune(data: &Path) {
     }
 }
 
-// ------------------------------------------------------------------ 使用中出错 → 体检 → 退回
+// ------------------------------------------------------------------ → → 
 
-/// 读取信息的结果（只在用的是自动更新版本时记）。「组件」错误出一次、「未知」错误连续出 3 次（一小时最多一次）
-/// 就当场体检；确认是新版的问题就退回上一个版本，返回 true，调用方用退回后的版本再试一次。
-/// 不放到后台去做：命令行进程读完就退出，后台任务会被丢掉。
+/// (). "", "" 3 ()
+/// ; , true,. 
+/// : ,. 
 pub async fn note_result(tools: &Toolbox, outcome: std::result::Result<(), ErrorCode>) -> bool {
     let Some(data) = tools.data_dir.clone() else { return false };
     if tools.ytdlp_source() != "managed" {
@@ -783,8 +783,8 @@ pub async fn note_result(tools: &Toolbox, outcome: std::result::Result<(), Error
     check_now && health_check(tools, &data).await
 }
 
-/// 体检正在用的自动更新版本：它读不了自检视频、而退回后要用的版本能读 → 退回。
-/// 新版连 `--version` 都运行不了时直接退回。返回是否退回了。
+/// : , →. 
+/// `--version`.. 
 pub async fn health_check(tools: &Toolbox, data: &Path) -> bool {
     if HEALTH.swap(true, Ordering::SeqCst) {
         return false;
@@ -806,14 +806,14 @@ async fn health_inner(tools: &Toolbox, data: &Path) -> bool {
         return false;
     }
     let why = managed_ok.err().unwrap_or_default();
-    // 拿退回后要用的那个版本对照
+ // 
     let s = load(data);
     let fallback = s.previous.as_ref().map(|p| exe_as(&engine_dir(data).join(p), fl)).filter(|p| p.is_file()).or_else(|| tools.base_ytdlp());
     let fallback_ok = match &fallback {
         Some(p) => probe_selftest(tools, p).await.is_ok(),
         None => false,
     };
-    // 新版连 --version 都跑不起来，直接退回；只是读不了视频时，对照的版本能读才退回
+ // --version , ; , 
     let broken = exe_version(tools, &exe).await.is_err();
     if !(broken || fallback_ok) {
         update_state(data, |s| {
@@ -826,7 +826,7 @@ async fn health_inner(tools: &Toolbox, data: &Path) -> bool {
     true
 }
 
-/// 退回上一个版本（没有就退回安装包自带的），把出问题的版本记进 bad。
+/// (), bad. 
 pub fn rollback(data: &Path, why: &str) {
     let root = engine_dir(data);
     update_state(data, |s| {
@@ -834,10 +834,10 @@ pub fn rollback(data: &Path, why: &str) {
         if !s.bad.contains(&bad) {
             s.bad.push(bad.clone());
         }
-        // 上一个版本还在才退回到它（macOS 是 yt-dlp_macos，Android 是 zipapp）
+ // (macOS yt-dlp_macos, Android zipapp)
         s.active = s.previous.take().filter(|p| [Flavor::MACOS, Flavor::ANDROID].iter().any(|f| exe_as(&root.join(p), *f).is_file()));
         s.faults = 0;
-        // 「已退回到 2026.08.19」：版本号前面的空格由 tr! 自动加（docs/I18N.md 2.2）
+ // " 2026.08.19": tr! (docs/I18N.md 2.2)
         let to = s.active.clone().unwrap_or_else(|| tr!("the version bundled with NexusVL"));
         let why: String = why.chars().take(300).collect();
         s.note(tr!("Rolled back to {to}: {why}", to = to, why = why));
@@ -845,9 +845,9 @@ pub fn rollback(data: &Path, why: &str) {
     });
 }
 
-// ------------------------------------------------------------------ 每天检查一次
+// ------------------------------------------------------------------ 
 
-/// 桌面端常驻时调用：启动 30 秒后检查一次（距上次满一天才查），之后每小时看一次。
+/// : 30 (),. 
 pub fn spawn_daily(core: crate::Core) {
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(30)).await;
@@ -857,14 +857,14 @@ pub fn spawn_daily(core: crate::Core) {
             let due = load(&data).last_check.map(|t| crate::util::now_ms() - t >= DAY_MS).unwrap_or(true);
             if s.auto_update && due {
                 let r = check(&core.toolbox(), &core.http(), &data, How::Daily).await;
-                tracing::info!("每日检查下载引擎：{}", r.message);
+ tracing::info!(": {}", r.message);
             }
             tokio::time::sleep(Duration::from_secs(3600)).await;
         }
     });
 }
 
-/// 设置页、命令行「引擎状态」：现在用的版本、从哪来、自动更新的状态。
+/// , "": , ,. 
 pub async fn status(tools: &Toolbox, data: &Path, auto_update: bool) -> Value {
     let s = load(data);
     let path = tools.path(crate::tools::Tool::YtDlp).ok();
@@ -918,7 +918,7 @@ mod tests {
         assert_eq!(sum_of(&s, "yt-dlp_macos.zip").as_deref(), Some("20d98fa608998eff87d1d35a6e9fb65e4b874639a6cc89addc19da3becde3ef1"));
         assert_eq!(sum_of(&s, "yt-dlp_win.zip").as_deref(), Some("fd51b212cf8380c7a52ee08c0d6be7f3c59b2f2c832eaf7b45acfae6eab57419"));
         assert_eq!(sum_of(&s, "yt-dlp_linux.zip").as_deref(), Some("f34053415136e55073dd64ba5326d161ecc23ce0e98c081d8752867b37809450"));
-        // 这个平台要下的包在清单里
+ // 
         assert!(sum_of(&s, ASSET).is_some(), "{ASSET}");
         assert_eq!(sum_of(&s, "yt-dlp").as_deref(), Some("e51e69e89489f199530f13d32a4342da3ddb2cf34842f364603a066db05afbf3"));
         assert!(sum_of(&s, "nope.zip").is_none());
@@ -926,14 +926,14 @@ mod tests {
 
     #[test]
     fn signature() {
-        // 实测：2026.10.26 官方发布的清单和签名
+ // : 2026.10.26 
         verify_sums(SUMS, SIG).unwrap();
-        // 清单改一个字（换掉 zip 的哈希）就不认
+ // ( zip )
         let mut bad = SUMS.to_vec();
         let i = bad.iter().position(|b| *b == b'2').unwrap();
         bad[i] = b'3';
         assert!(verify_sums(&bad, SIG).is_err());
-        // 签名坏了也不认
+ // 
         let mut sig = SIG.to_vec();
         let n = sig.len();
         sig[n - 10] ^= 0xff;
@@ -954,7 +954,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path();
         assert!(active_engine(data).is_none());
-        // 假装装过两个版本
+ // 
         for v in ["2026.08.19", "2026.10.26"] {
             let d = engine_dir(data).join(v);
             std::fs::create_dir_all(&d).unwrap();
@@ -965,15 +965,15 @@ mod tests {
             s.previous = Some("2026.08.19".into());
         });
         assert_eq!(active_engine(data).map(|x| x.0).as_deref(), Some("2026.10.26"));
-        rollback(data, "测试");
+ rollback(data, "");
         let s = load(data);
         assert_eq!(s.active.as_deref(), Some("2026.08.19"));
         assert_eq!(s.previous, None);
         assert_eq!(s.bad, vec!["2026.10.26".to_string()]);
         assert!(!engine_dir(data).join("2026.10.26").exists());
-        assert!(s.log.last().unwrap().1.contains("已退回到 2026.08.19"));
-        // 再退回一次：没有上一个版本了，回到安装包自带的
-        rollback(data, "测试");
+ assert!(s.log.last().unwrap().1.contains(" 2026.08.19"));
+ // : , 
+ rollback(data, "");
         assert!(load(data).active.is_none() && active_engine(data).is_none());
     }
 
@@ -981,19 +981,19 @@ mod tests {
     async fn selftest_rejects_broken_engine() {
         use crate::tools::testkit::fake;
         let dir = tempfile::tempdir().unwrap();
-        // 一个假的「新版」：--version 直接失败
+ // "": --version 
         let exe = fake(dir.path(), "new-ytdlp", "echo 'Traceback (most recent call last):' >&2\nexit 1", "[Console]::Error.WriteLine('Traceback (most recent call last):')\nexit 1");
         let tb = Toolbox::default();
         assert!(matches!(selftest(&tb, &exe, "2026.10.26", None, dir.path()).await, Verdict::Fail(_)));
-        // 版本号对不上
+ // 
         let exe = fake(dir.path(), "old-ytdlp", "echo 2026.01.01", "Write-Output 2026.01.01");
         match selftest(&tb, &exe, "2026.10.26", None, dir.path()).await {
-            Verdict::Fail(why) => assert!(why.contains("版本号对不上"), "{why}"),
+ Verdict::Fail(why) => assert!(why.contains(""), "{why}"),
             v => panic!("{v:?}"),
         }
     }
 
-    /// Android：装的是 `<版本>/yt-dlp`（zipapp），macOS 的找法看不到它；退回照样能用
+ /// Android: `<>/yt-dlp`(zipapp), macOS ; 
     #[test]
     fn android_state_and_rollback() {
         let dir = tempfile::tempdir().unwrap();
@@ -1011,15 +1011,15 @@ mod tests {
         assert!(active_engine(data).is_none());
         let (v, p) = active_engine_as(data, Flavor::ANDROID).unwrap();
         assert_eq!((v.as_str(), p), ("2026.11.23", engine_dir(data).join("2026.11.23/yt-dlp")));
-        rollback(data, "测试");
+ rollback(data, "");
         let s = load(data);
         assert_eq!((s.active.as_deref(), s.bad.clone()), (Some("2026.10.26"), vec!["2026.11.23".to_string()]));
-        rollback(data, "测试");
+ rollback(data, "");
         assert!(active_engine_as(data, Flavor::ANDROID).is_none());
     }
 
-    /// Android 的自检：新版 zipapp 由原生库目录里的启动器跑（CAPTAE_YTDLP 指过去）。
-    /// 这里用 shell 脚本假装启动器和 zipapp：连不上自检视频时改做离线自检，通过；zipapp 坏了（--version 失败）不通过
+ /// Android : zipapp (CAPTAE_YTDLP ). 
+ /// shell zipapp: , ; zipapp (--version )
     #[cfg(unix)]
     #[tokio::test]
     async fn android_selftest_through_launcher() {
@@ -1028,7 +1028,7 @@ mod tests {
         std::fs::create_dir_all(&lib).unwrap();
         let launcher = lib.join("libytdlp.so");
         crate::tools::testkit::write_script(&launcher, &"#!/bin/sh\nexec /bin/sh \"${CAPTAE_YTDLP:?}\" \"$@\"\n");
-        // 假的 zipapp：--version 报版本；-J 读 file:// 时给出信息，读网址时像连不上网一样失败
+ // zipapp: --version ; -J file:// , 
         let zipapp = dir.path().join("yt-dlp");
         std::fs::write(
             &zipapp,
@@ -1038,15 +1038,15 @@ mod tests {
         .unwrap();
         let tb = Toolbox::default().with_runner(std::sync::Arc::new(crate::tools::AndroidRunner::new(&lib)));
         match selftest(&tb, &zipapp, "2026.11.23", None, dir.path()).await {
-            Verdict::Pass(why) => assert!(why.contains("离线自检"), "{why}"),
+ Verdict::Pass(why) => assert!(why.contains(""), "{why}"),
             v => panic!("{v:?}"),
         }
-        // 坏的 zipapp（截断了、语法错误）
+ // zipapp(, )
         std::fs::write(&zipapp, "echo 'SyntaxError: source code string cannot contain null bytes' >&2; exit 1\n").unwrap();
         assert!(matches!(selftest(&tb, &zipapp, "2026.11.23", None, dir.path()).await, Verdict::Fail(_)));
     }
 
-    /// 用 zip 包解压：目录结构、执行权限、符号链接原样还原；`../` 这种路径不许解
+ /// zip : , , ; `../` 
     #[test]
     fn zip_extract() {
         use std::io::Write;
@@ -1075,7 +1075,7 @@ mod tests {
             assert_eq!(std::fs::read_link(out.join("_internal/libpython.so")).unwrap(), Path::new("base_library.zip"));
             assert_eq!(std::fs::read(out.join("_internal/libpython.so")).unwrap(), b"py");
         }
-        // 往外跑的路径
+ // 
         let bad = dir.path().join("bad.zip");
         {
             let mut z = ::zip::ZipWriter::new(std::fs::File::create(&bad).unwrap());

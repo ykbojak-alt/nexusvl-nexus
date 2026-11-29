@@ -1,9 +1,9 @@
-//! NexusVL 桌面端（Tauri 2）。
+//! The NexusVL desktop app (Tauri 2).
 //!
-//! 界面是 React 单页应用（apps/desktop/src，`npm run build` 输出到 apps/desktop/dist，打包时嵌进来），这里只做三件事：
-//! 1. 启动 nexusvl-core（下载队列、素材库、剪贴板监听）和本地控制接口（给 CLI / MCP / 浏览器插件用）
-//! 2. 把 core 的事件转发给页面（`nexusvl://event`）
-//! 3. 提供页面调用的命令
+//! The UI is a React single-page app (apps/desktop/src, `npm run build` output in apps/desktop/dist, embedded at package time); this side does only three things:
+//! 1. Start nexusvl-core (download queue, library, clipboard watching) and the local control interface (for the CLI / MCP / browser extension)
+//! 2. Forward core events to the page (`nexusvl://event`)
+//! 3. Provide the commands the page calls
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -46,7 +46,7 @@ struct App {
 }
 
 fn mcp_command() -> String {
-    // 装在 PATH 上就写 nexusvl，否则给出安装包里的完整路径
+    // Write nexusvl when it is on PATH, otherwise give the full path from the install bundle
     if nexusvl_core::tools::which("nexusvl").is_some() {
         return "nexusvl".into();
     }
@@ -63,7 +63,7 @@ fn boot(app: State<App>) -> R<Value> {
     let tools: Vec<Value> = nexusvl_core::agent::TOOLS.iter().map(|t| json!({"name": nexusvl_core::agent::display_name(t.name), "label": t.label})).collect();
     let sniffed: Vec<Value> = c.sniffed().into_iter().map(|s| serde_json::to_value(s).unwrap()).collect();
     Ok(json!({
-        // 界面语言：settings.language 为空（跟随系统）时用 systemLang；lang 是现在实际用的（i18n.rs）
+        // UI language: use systemLang when settings.language is empty (follow the system); lang is the one in effect now (i18n.rs)
         "systemLang": nexusvl_core::i18n::system().code(),
         "lang": nexusvl_core::i18n::current().code(),
         "settings": c.settings(),
@@ -71,7 +71,7 @@ fn boot(app: State<App>) -> R<Value> {
         "sniffed": sniffed,
         "presets": c.presets(),
         "libraryCount": c.lib.count().map_err(e)?,
-        // 素材库的分类（侧栏「分类」那一组）
+        // Library categories (the "Categories" group in the sidebar)
         "categories": c.lib.categories().map_err(e)?.0,
         "tools": tools,
         "calls": c.lib.calls(100).map_err(e)?,
@@ -79,11 +79,11 @@ fn boot(app: State<App>) -> R<Value> {
     }))
 }
 
-/// 只传改动的字段：`{"concurrency": 4}`。返回合并后的完整设置。
+/// Pass only the changed fields: `{"concurrency": 4}`. Returns the full merged settings.
 #[tauri::command]
 fn set_settings(handle: tauri::AppHandle, app: State<App>, patch: Value) -> R<Settings> {
     let s = app.core.patch_settings(&patch).map_err(e)?;
-    // 改了界面语言（patch_settings 里已经换好）：macOS 的菜单栏按新的语言重建
+    // The UI language changed (already swapped in patch_settings): rebuild the macOS menu bar in the new language
     #[cfg(target_os = "macos")]
     if patch.get("language").is_some() {
         menu::apply(&handle);
@@ -97,20 +97,20 @@ fn set_settings(handle: tauri::AppHandle, app: State<App>, patch: Value) -> R<Se
 async fn deps_status(st: State<'_, App>) -> R<Value> {
     let tools = st.core.toolbox();
     let mut v = json!(tools.status().await);
-    // 语音转文字：顺带告诉界面哪些模型已经下载好了
+    // Speech to text: also tell the UI which models are already downloaded
     if let Some(w) = v.as_array_mut().and_then(|a| a.iter_mut().find(|d| d["key"] == "whisper")) {
         w["models"] = json!(st.core.whisper_models());
     }
     Ok(v)
 }
 
-/// 一键安装语音识别（faster-whisper + 模型），作为后台任务跑，进度走 task 事件（kind = setup）。
+/// One-click speech-recognition install (faster-whisper + model), run as a background task with progress via task events (kind = setup).
 #[tauri::command]
 async fn install_whisper(st: State<'_, App>, model: Option<String>) -> R<Value> {
     let core = st.core.clone();
     let model = model.filter(|m| !m.is_empty()).unwrap_or_else(|| core.settings().whisper_model);
     let c2 = core.clone();
-    // 组件已经能用、只是这个模型还没下载：只下模型
+    // Components already work and only this model is not downloaded yet: download just the model
     let ready = core.toolbox().status().await.iter().any(|d| d.key == "whisper" && d.ok);
     core.run_task("setup", tr!("Speech to text"), None, |rep| async move {
         if ready {
@@ -124,11 +124,11 @@ async fn install_whisper(st: State<'_, App>, model: Option<String>) -> R<Value> 
     .map_err(e)
 }
 
-/// 插件文件夹：安装包里随附在 Resources/extension，开发时用仓库里的 extension/。
-/// 仓库的位置是编译时写进程序的绝对路径（里面有编译人的用户名），只在调试版里编译，正式版只认安装包里的（scripts/build-release.sh）
+/// The extension folder: bundled in Resources/extension in the install package; in development the repo's extension/ is used.
+/// The repo location is an absolute path baked in at compile time (containing the builder's username), compiled only into debug builds; release builds only accept the bundled one (scripts/build-release.sh)
 fn extension_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
     let bundled = app.path().resource_dir().ok().map(|d| d.join("extension"));
-    // Linux 的 AppImage：用拷到数据目录里的那份（ext_cmds::stable_extension_dir）
+    // Linux AppImage: use the copy in the data directory (ext_cmds::stable_extension_dir)
     let bundled = match (bundled, app.try_state::<App>()) {
         (Some(b), Some(a)) if b.join("manifest.json").exists() => Some(ext_cmds::stable_extension_dir(b, &a.core.paths.data)),
         (b, _) => b,
@@ -145,23 +145,23 @@ fn extension_path(app: tauri::AppHandle) -> R<PathBuf> {
     extension_dir(&app).ok_or_else(|| tr!("Couldn't find the extension folder"))
 }
 
-/// 插件还没上架商店：在文件管理器（访达 / 文件资源管理器）里显示插件文件夹，并用对应浏览器打开扩展程序页面，用户照着「加载已解压的扩展程序」装。
-/// 认得的浏览器和插件宿主登记的是同一张表（`native_host::browsers`）；`browser` 是表里的 id（chrome / edge-beta / vivaldi / aside……）。
-/// 怎么把浏览器起起来按系统分（open_browser.rs）
+/// The extension is not in a store yet: reveal the extension folder in the file manager (Finder / Explorer) and open the extensions page in the matching browser, so the user installs it via "Load unpacked".
+/// The browsers it recognises are the same table the extension host registers with (`native_host::browsers`); `browser` is an id from the table (chrome / edge-beta / vivaldi / aside...).
+/// How to launch the browser differs by platform (open_browser.rs)
 #[tauri::command]
 fn extension_install_help(app: tauri::AppHandle, browser: Option<String>) -> R<PathBuf> {
     let dir = extension_dir(&app).ok_or_else(|| tr!("Couldn't find the extension folder"))?;
     let _ = reveal_path(&dir);
     let id = browser.unwrap_or_else(|| "chrome".into());
     let list = nexusvl_core::native_host::browsers(&nexusvl_core::native_host::home_dir());
-    // macOS 上表里没有这一家时退回 Chrome（和原来一样）；Windows / Linux 照样按 id 去找
+    // On macOS fall back to Chrome when this one is not in the table (as before); Windows / Linux still look it up by id
     let b = list.iter().find(|b| b.id == id).or_else(|| if cfg!(target_os = "macos") { list.iter().find(|b| b.id == "chrome") } else { None });
     let id = b.map(|b| b.id).unwrap_or(&id);
     open_browser::open(id, b, extensions_page(id))?;
     Ok(dir)
 }
 
-/// 各家浏览器的扩展程序页面。Chromium 系的分支大多也认 chrome://，认不出的一律用它
+/// Each browser's extensions page. Most Chromium forks also understand chrome://; anything unrecognised uses it
 fn extensions_page(id: &str) -> &'static str {
     match id {
         x if x.starts_with("edge") => "edge://extensions",
@@ -173,7 +173,7 @@ fn extensions_page(id: &str) -> &'static str {
     }
 }
 
-/// 来源链接等外部网址用系统浏览器打开（Tauri 里 target=_blank 不会自己开）。
+/// Open external URLs such as source links in the system browser (in Tauri, target=_blank does not open on its own).
 #[tauri::command]
 fn open_url(url: String) -> R<()> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
@@ -233,15 +233,15 @@ fn reveal(path: Option<PathBuf>) -> R<()> {
     reveal_path(&p)
 }
 
-/// 在文件管理器里显示（选中这个文件）。
-/// Linux 上 opener 走 D-Bus 的 org.freedesktop.FileManager1（Nautilus、Dolphin、Nemo 都有），没有的话走桌面门户打开文件夹；
-/// 两样都没有（精简的桌面、窗口管理器）时再退一步，用默认程序（xdg-open）打开所在的文件夹，不选中
+/// Reveal in the file manager (select this file).
+/// On Linux the opener goes through D-Bus's org.freedesktop.FileManager1 (Nautilus, Dolphin, Nemo all have it); failing that, it opens the folder through the desktop portal;
+/// failing both (minimal desktops, window managers) it falls back further and opens the containing folder with the default program (xdg-open) without selecting
 fn reveal_path(p: &std::path::Path) -> R<()> {
     match tauri_plugin_opener::reveal_item_in_dir(p) {
         Ok(()) => Ok(()),
         #[cfg(all(unix, not(target_os = "macos")))]
         Err(err) => {
-            tracing::info!("没能在文件管理器里选中 {}（{err}），改成打开所在的文件夹", p.display());
+            tracing::info!("Couldn't select {} in the file manager ({err}); opening the containing folder instead", p.display());
             let dir = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
             tauri_plugin_opener::open_path(dir, None::<&str>).map_err(e)
         }
@@ -257,9 +257,9 @@ fn open_path(path: PathBuf) -> R<()> {
 
 #[tauri::command]
 fn copy_text(text: String) -> R<()> {
-    // 调试版的测试开关 CAPTAE_TEST_NO_CLIPBOARD：不写系统剪贴板，只记一行（不记内容）
+    // Debug-build test switch CAPTAE_TEST_NO_CLIPBOARD: do not write the system clipboard, just log one line (not the content)
     if nexusvl_core::clipboard::writes_disabled() {
-        tracing::info!("测试开关 CAPTAE_TEST_NO_CLIPBOARD 开着：没有写系统剪贴板（{} 字）", text.chars().count());
+        tracing::info!("Test switch CAPTAE_TEST_NO_CLIPBOARD is on: did not write the system clipboard ({} chars)", text.chars().count());
         return Ok(());
     }
     clip::set_text(&text)
@@ -294,7 +294,7 @@ async fn choose_save_dir(app: tauri::AppHandle, st: State<'_, App>) -> R<Option<
 fn save_dir_label(app: State<App>) -> String {
     let s = app.core.settings();
     if s.save_dir.is_empty() {
-        // 系统里那个文件夹的叫法：macOS「影片」，Windows、Linux（GNOME、KDE 的中文界面）「视频」
+        // The name of that folder in the system: "Movies" on macOS, "Videos" on Windows and Linux
         if cfg!(target_os = "macos") {
             tr!("Movies › NexusVL")
         } else {
@@ -322,13 +322,13 @@ fn window_ctl(window: tauri::Window, action: String) -> R<()> {
     .map_err(e)
 }
 
-/// 素材库一页：`items` 是这一页，`total` 是符合筛选的总数，`all` 是库里一共多少，
-/// `sites` / `tags` 给筛选条用。翻页用 q.limit / q.offset。
+/// One library page: `items` is this page, `total` is how many match the filter, `all` is how many are in the library in total,
+/// and `sites` / `tags` feed the filter bar. Page with q.limit / q.offset.
 #[tauri::command]
 fn library_query(handle: tauri::AppHandle, app: State<App>, q: Query) -> R<Value> {
     let lib = &app.core.lib;
     let (items, total) = lib.query(&q).map_err(e)?;
-    // 这一页素材所在的文件夹（网格里图片素材直接用原文件、预览播放用原文件）
+    // The folders this page's assets live in (image assets in the grid and preview playback use the original files)
     asset_scope::allow_assets(&handle, &items);
     Ok(json!({"items": items, "total": total, "all": lib.count().map_err(e)?, "sites": lib.sites().map_err(e)?, "tags": lib.tags().map_err(e)?}))
 }
@@ -376,7 +376,7 @@ async fn task_subtitle(st: State<'_, App>, id: i64, opts: SubOpts, burn: bool) -
     let url = if a.page.is_empty() { a.url.clone() } else { a.page.clone() };
     let c2 = core.clone();
     let p2 = p.clone();
-    // 任务标题先单独算好：tr! 的参数是借用（&dyn Display，不能跨线程），不能一直留到下面的 .await
+    // Compute the task title separately first: tr!'s arguments are borrowed (&dyn Display, not Send), so they cannot be held across the .await below
     let title = tr!("Subtitles for {title}", title = a.title);
     let r = core
         .run_task("subtitle", title, Some(id), |rep| async move {
@@ -384,7 +384,7 @@ async fn task_subtitle(st: State<'_, App>, id: i64, opts: SubOpts, burn: bool) -
             let mut v = serde_json::to_value(&r)?;
             v["preview"] = json!(r.list.iter().take(6).map(|c| (nexusvl_core::util::clock(c.start).max("0:00".into()), c.text.clone())).collect::<Vec<_>>());
             if burn {
-                // 导出的格式可能是 TXT（没有时间轴），烧录一律用字幕内容另写的 SRT
+                // The exported format may be TXT (no timeline), so burning always uses an SRT written separately from the subtitle content
                 let b = nexusvl_core::subtitle::burn(&c2, &p2, &r.list, |x| rep.pct(0.6 + x * 0.4)).await?;
                 v["burnedId"] = json!(c2.import_file(&b, Some(id), None).await?);
                 v["burned"] = json!(b);
@@ -401,7 +401,7 @@ async fn task_trim(st: State<'_, App>, id: i64, opts: TrimOpts) -> R<Value> {
     let core = st.core.clone();
     let (a, p) = asset_path(&core, id)?;
     let tools = core.toolbox();
-    // 任务标题先单独算好（同 task_subtitle）
+    // Compute the task title separately first (as in task_subtitle)
     let title = tr!("Clip of {title}", title = a.title);
     let out = core
         .run_task("trim", title, Some(id), |rep| async move {
@@ -416,11 +416,11 @@ async fn task_trim(st: State<'_, App>, id: i64, opts: TrimOpts) -> R<Value> {
 }
 
 fn show_main(app: &tauri::AppHandle) {
-    // 开发调试：测试版不把窗口拿到前面（插件实测时点「在 NexusVL 里查看」「打开 NexusVL」会让测试版弹到屏幕最上面、抢走焦点，
-    // 用户在用电脑时会被打扰、甚至当成自己的 NexusVL 来用）。页面照样跳到要去的地方，用调试入口读页面核对。正式版不包含
+    // Dev/debug: the test build does not bring the window to the front (when testing the extension, "View in NexusVL" / "Open NexusVL" would pop the test build to the top of the screen and steal focus,
+    // disturbing the user and even being mistaken for their own NexusVL). The page still jumps to where it should; the debug entry point reads the page to verify. Not in release builds
     #[cfg(debug_assertions)]
     if std::env::var_os("CAPTAE_TEST_NO_SHOW").is_some() {
-        tracing::info!("测试开关 CAPTAE_TEST_NO_SHOW 开着：没有把窗口拿到前面");
+        tracing::info!("Test switch CAPTAE_TEST_NO_SHOW is on: did not bring the window to the front");
         return;
     }
     if let Some(w) = app.get_webview_window("main") {
@@ -446,16 +446,16 @@ fn fit_to_screen(w: &tauri::WebviewWindow) {
     let _ = w.center();
 }
 
-/// 插件、命令行要求打开窗口时带的目的地（core 的 `FocusTarget::href`，比如 /library?asset=5），
-/// 交给页面自己跳（`window.nexusvlGo`，见 src/lib/route.ts），不重新加载页面。
+/// The destination the extension or CLI asks for when opening the window (core's `FocusTarget::href`, e.g. /library?asset=5),
+/// handed to the page to navigate itself (`window.nexusvlGo`, see src/lib/route.ts) without reloading the page.
 fn go_to(app: &tauri::AppHandle, href: &str) {
     let Some(w) = app.get_webview_window("main") else { return };
     let js = format!("window.nexusvlGo && window.nexusvlGo({})", serde_json::to_string(&route_of(href)).unwrap_or_default());
     let _ = w.eval(&js);
 }
 
-/// 路由照原样用；旧界面的地址也认（app-library.html#asset=5 → /library?asset=5，app-downloads.html#paste → /downloads?paste，
-/// app-agent.html → /agent），以免哪里还有旧写法。认不出的页面一律去下载页。
+/// Routes are used as-is; old UI addresses are also recognised (app-library.html#asset=5 -> /library?asset=5, app-downloads.html#paste -> /downloads?paste,
+/// app-agent.html -> /agent) so no stale spelling is left behind. Any page it does not recognise goes to the downloads page.
 fn route_of(href: &str) -> String {
     let (path, hash) = match href.split_once('#') {
         Some(x) => x,
@@ -470,26 +470,26 @@ fn route_of(href: &str) -> String {
     }
 }
 
-/// 写进 `<数据目录>/app_path`，插件宿主在桌面端没开时用它把桌面端拉起来
+/// Written into `<data dir>/app_path`; the extension host uses it to launch the desktop app when it is closed
 fn app_path() -> Option<PathBuf> {
-    // Linux 的 AppImage：程序实际跑在每次启动都换地方的临时挂载点里（/tmp/.mount_XXXX/usr/bin/…），
-    // 要写的是 .AppImage 文件本身（AppImage 的运行时把它放在环境变量 APPIMAGE 里）
+    // Linux AppImage: the program actually runs from a temp mount point that changes every launch (/tmp/.mount_XXXX/usr/bin/...),
+    // so what must be written is the .AppImage file itself (the AppImage runtime puts it in the APPIMAGE environment variable)
     #[cfg(target_os = "linux")]
     if let Some(p) = std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_file()) {
         return Some(p);
     }
     let exe = std::env::current_exe().ok()?;
-    // macOS：写 .app 包路径，给 `open -a` 用
+    // macOS: write the .app bundle path, used by `open -a`
     if cfg!(target_os = "macos") {
         if let Some(app) = exe.ancestors().find(|p| p.extension().map(|e| e == "app").unwrap_or(false)) {
             return Some(app.to_path_buf());
         }
     }
-    // Windows：安装目录里的 nexusvl-desktop.exe；Linux 的 deb：/usr/bin/nexusvl-desktop（current_exe 已经解开了符号链接）
+    // Windows: nexusvl-desktop.exe in the install directory; Linux deb: /usr/bin/nexusvl-desktop (current_exe has already resolved symlinks)
     Some(exe)
 }
 
-/// 页面脚本出错时写进日志，方便排查用户反馈。
+/// Log page script errors for debugging user reports.
 #[tauri::command]
 fn js_log(level: String, msg: String) {
     if level == "error" {
@@ -499,16 +499,16 @@ fn js_log(level: String, msg: String) {
     }
 }
 
-// ------------------------------------------------------------------ 下载可靠性（第一阶段）新加的命令
+// ------------------------------------------------------------------ Download reliability (phase one): newly added commands
 
-/// 下载引擎（yt-dlp）的状态：版本、来源（custom / managed / bundled / system）、自动更新的记录、JS 运行时。
+/// Download engine (yt-dlp) status: version, source (custom / managed / bundled / system), auto-update record, JS runtime.
 #[tauri::command]
 async fn engine_status(st: State<'_, App>) -> R<Value> {
     let c = &st.core;
     Ok(nexusvl_core::updater::status(&c.toolbox(), &c.paths.data, c.settings().auto_update).await)
 }
 
-/// 「检查更新」：查 GitHub 上 yt-dlp 的最新版，有就下载、验签、自检后换上。`force` 为真时同一版本也重装一遍。
+/// "Check for updates": query the latest yt-dlp on GitHub and, if there is one, download it, verify its signature, self-test, and swap it in. When `force` is true, reinstall even the same version.
 #[tauri::command]
 async fn engine_update(st: State<'_, App>, force: Option<bool>) -> R<nexusvl_core::updater::Report> {
     use nexusvl_core::updater::{check, How};
@@ -517,20 +517,20 @@ async fn engine_update(st: State<'_, App>, force: Option<bool>) -> R<nexusvl_cor
     Ok(check(&c.toolbox(), &c.http(), &c.paths.data, how).await)
 }
 
-/// 现在走的代理：{mode, http, https, noProxy, pac, system, aria2}。
+/// The proxy currently in use: {mode, http, https, noProxy, pac, system, aria2}.
 #[tauri::command]
 async fn proxy_status(st: State<'_, App>) -> R<Value> {
     Ok(nexusvl_core::net::status(&st.core.settings()))
 }
 
-/// 播放列表 / 多视频帖子选好了条目：每个条目单独成一个下载任务，原来等选择的那个任务去掉。
-/// `ids` 是 `entries[].id`（也认序号 `n`），`["all"]` 表示全部。返回新建的任务。
+/// The user chose entries from a playlist / multi-video post: each entry becomes its own download task and the task that was waiting for the choice is removed.
+/// `ids` is `entries[].id` (an index `n` is also accepted); `["all"]` means all. Returns the new tasks.
 #[tauri::command]
 fn choose_entries(app: State<App>, id: u64, ids: Vec<String>) -> R<Vec<Job>> {
     app.core.choose(id, &ids).map_err(e)
 }
 
-/// 数据目录：设了 CAPTAE_HOME（测试版）就用它下面的，否则用正式的
+/// Data directory: under CAPTAE_HOME (test builds) when set, otherwise the release one
 fn data_paths() -> anyhow::Result<Paths> {
     match std::env::var_os("CAPTAE_HOME") {
         Some(h) => Ok(Paths::portable(&PathBuf::from(h))),
@@ -539,61 +539,61 @@ fn data_paths() -> anyhow::Result<Paths> {
 }
 
 fn main() {
-    // Linux：Chrome 给它启动的程序（插件宿主，宿主再拉起 NexusVL）设 DBUS_SESSION_BUS_ADDRESS=disabled:，
-    // 单实例插件连会话总线时认不得这个写法，一启动就 panic（2026-11-25 Devin 上插件拉起 AppImage 实测）。
-    // 去掉它，按默认位置（$XDG_RUNTIME_DIR/bus）找会话总线。要在起任何线程之前做
+    // Linux: Chrome sets DBUS_SESSION_BUS_ADDRESS=disabled: for the programs it launches (the extension host, which in turn launches NexusVL),
+    // and the single-instance plugin does not understand that spelling when connecting to the session bus and panics on startup (2026-11-25, Devin: extension launching the AppImage).
+    // Remove it so the session bus is looked up in the default location ($XDG_RUNTIME_DIR/bus). Must be done before starting any thread
     #[cfg(target_os = "linux")]
     if std::env::var("DBUS_SESSION_BUS_ADDRESS").is_ok_and(|v| v.trim().is_empty() || v.starts_with("disabled")) {
         std::env::remove_var("DBUS_SESSION_BUS_ADDRESS");
     }
-    // 日志写 stderr（和命令行一样）：插件宿主拉起桌面端时把 stderr 接到 launch.log，Windows 的图形程序 stdout 常常没有地方去
+    // Logs go to stderr (like the CLI): the extension host pipes stderr to launch.log when launching the desktop app, and a Windows GUI program often has nowhere for stdout to go
     tracing_subscriber::fmt().with_writer(std::io::stderr).with_env_filter(tracing_subscriber::EnvFilter::from_env("CAPTAE_LOG")).init();
     let args: Vec<String> = std::env::args().collect();
     let background = args.iter().any(|a| a == "--background");
-    // --page library|agent：直接打开某一页（托盘菜单、系统通知点进来用）
+    // --page library|agent: open a specific page directly (used by the tray menu and system notifications)
     let start_page = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).cloned();
-    // 界面语言：macOS 的菜单栏在 setup 之前就建好装上（menu.rs），先按设置定下来（Core::open 里会按同一份设置再定一次）
+    // UI language: the macOS menu bar is built and installed before setup (menu.rs), so set it from the settings first (Core::open sets it again from the same settings)
     nexusvl_core::i18n::apply(&data_paths().map(|p| Settings::load(&p.settings()).language).unwrap_or_default());
     let builder = tauri::Builder::default();
-    // macOS：菜单栏换成自己建的、跟着界面语言走的（Tauri 默认的那份是写死的英文）；其他平台没有菜单栏，保持现状
+    // macOS: swap in our own menu bar that follows the UI language (Tauri's default one is hard-coded English); other platforms have no menu bar, so leave them as-is
     #[cfg(target_os = "macos")]
     let builder = builder.menu(menu::initial);
     builder
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        // NexusVL 自己的更新（app_update.rs）：只在 Rust 里用，页面不直接调插件（没给 updater:* 权限）
+        // NexusVL's own updater (app_update.rs): used only from Rust; the page does not call the plugin directly (no updater:* permission granted)
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let paths = data_paths()?;
             let sidecar = std::env::current_exe().ok().and_then(|p| nexusvl_core::tools::sidecar_dir_of(&p));
             let core = tauri::async_runtime::block_on(Core::open(Options { paths: paths.clone(), sidecar_dir: sidecar, restore: true }))?;
             let _ = core.lib.interrupt_running_calls();
-            // 页面能用 asset 协议读的地方：缩略图和保存位置，素材所在的文件夹用到时再放行（asset_scope.rs）
+            // Where the page can read via the asset protocol: thumbnails and the save location; an asset's folder is allowed when used (asset_scope.rs)
             asset_scope::init(app.handle(), &core);
-            // Linux：素材库播放走本机小服务（WebKitGTK 放不了 asset 协议的视频，见 media_server.rs）
+            // Linux: library playback goes through the small local service (WebKitGTK cannot play asset: video, see media_server.rs)
             #[cfg(target_os = "linux")]
             media_server::MediaServer::start(app.handle());
-            // 登录窗口的存储交给核心库（下载时按网站读 cookies），越早越好：恢复的任务马上就会开始
+            // Hand the sign-in store to the core library (downloads read cookies per site); do it early because restored tasks start right away
             app.manage(login::Login::default());
             login::prepare(app.handle());
             core.set_login_store(std::sync::Arc::new(login::DesktopStore(app.handle().clone())));
-            // 看不见的网页（抖音这种下载引擎读不了、网页自己拿得到的网站，见 page_reader.rs）
+            // The invisible page (sites like Douyin the download engine cannot read but the page itself can obtain, see page_reader.rs)
             nexusvl_core::webpage::set_reader(std::sync::Arc::new(page_reader::Reader::new(app.handle().clone())));
-            // 再跑一次「用 AI 复刻」时已有的工程移进废纸篓（核心库没有 trash，见 web.rs 的 set_trasher）
+            // A later "clone with AI" run moves the existing project to the Trash (the core has no trash; see set_trasher in web.rs)
             nexusvl_core::web::set_trasher(std::sync::Arc::new(|p: &std::path::Path| library_cmds::move_to_trash(p).map_err(library_cmds::trash_error)));
             if !login::separate_store() {
-                tracing::info!("macOS 14 以下没有单独的网页数据存储：登录窗口用默认存储（和 NexusVL 界面共用）");
+                tracing::info!("Below macOS 14 there is no separate web data store: the sign-in window uses the default store (shared with the NexusVL UI)");
             }
-            // 本地控制接口：CLI、MCP、浏览器插件通过它找到这个窗口
+            // Local control interface: the CLI, MCP and browser extension find this window through it
             let h = app.handle().clone();
             let on_focus: nexusvl_core::api::OnFocus = std::sync::Arc::new(move |t: nexusvl_core::api::FocusTarget| {
                 let h2 = h.clone();
                 let _ = h.run_on_main_thread(move || {
-                    // 插件「在访达中显示」下好的字幕：只在文件管理器里选中，不把 NexusVL 拿到前面
+                    // The extension's "Show in Finder" for a downloaded subtitle: only select it in the file manager, do not bring NexusVL to the front
                     if let Some(p) = &t.reveal {
                         if let Err(err) = reveal_path(p) {
-                            tracing::info!("没能在文件管理器里显示 {}：{err}", p.display());
+                            tracing::info!("Couldn't reveal {} in the file manager: {err}", p.display());
                         }
                         return;
                     }
@@ -604,29 +604,29 @@ fn main() {
                 });
             });
             tauri::async_runtime::block_on(nexusvl_core::api::serve(core.clone(), on_focus))?;
-            // 让手机连接这台电脑（局域网，和上面的本机控制接口分开）：上次开着就接着开（remote_cmds.rs）
+            // Let phones connect to this computer (LAN, separate from the local control interface above): start again if it was on last time (remote_cmds.rs)
             remote_cmds::init(app.handle(), &core);
             if let Some(p) = app_path() {
                 let _ = std::fs::write(paths.data.join("app_path"), p.display().to_string());
             }
-            // 浏览器插件的宿主：没注册或指向别的 nexusvl 就重新注册。
-            // 用 CAPTAE_HOME 跑的测试版不注册（不然会把浏览器里的插件指到测试版上），要测插件时设 CAPTAE_REGISTER_HOST=1
+            // The browser-extension host: re-register if unregistered or pointing at another nexusvl.
+            // A test build run with CAPTAE_HOME does not register (otherwise it would point the browser extension at the test build); set CAPTAE_REGISTER_HOST=1 when testing the extension
             if std::env::var_os("CAPTAE_HOME").is_none() || std::env::var_os("CAPTAE_REGISTER_HOST").is_some() {
                 ext_cmds::register_native_host(&paths.data);
             }
-            // 剪贴板提示：复制了视频链接、1 分钟内把 NexusVL 拿到前面才问（clip_ask.rs）
+            // Clipboard prompt: after a video link is copied, ask only if NexusVL is brought to the front within 1 minute (clip_ask.rs)
             clip_ask::start(app.handle().clone(), &paths.data);
-            // 预热外部工具：macOS 第一次运行一个陌生程序要做安全检查（yt-dlp 要 10 秒左右），
-            // 启动时在后台先各跑一次，用户第一次下载就不用等
+            // Prewarm the external tools: on macOS the first run of an unfamiliar program does a security check (yt-dlp takes about 10 s),
+            // so run each once in the background at startup and the user need not wait on the first download
             {
                 let c = core.clone();
                 tauri::async_runtime::spawn(async move {
                     let t = std::time::Instant::now();
                     let _ = c.toolbox().status().await;
-                    tracing::info!("外部工具预热用了 {:.1}s", t.elapsed().as_secs_f64());
+                    tracing::info!("Prewarming the external tools took {:.1}s", t.elapsed().as_secs_f64());
                 });
             }
-            // 素材库整理过、开着自动归类：补上还没归类的（上次没分成的、NexusVL 关着时命令行下的）。等启动忙完再做
+            // The library was organized and auto-categorizing is on: catch up the uncategorized (those not filed last time, or added from the CLI while NexusVL was closed). Do it after startup settles
             {
                 let c = core.clone();
                 tauri::async_runtime::spawn(async move {
@@ -634,14 +634,14 @@ fn main() {
                     nexusvl_core::categorize::sweep(&c).await;
                 });
             }
-            // core 事件 → 页面
+            // core events -> the page
             let mut rx = core.subscribe();
             let h = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 loop {
                     match rx.recv().await {
                         Ok(ev) => {
-                            // 新下载好的文件、换了的保存位置：先放行，页面收到事件去读的时候就能显示
+                            // A newly downloaded file or a changed save location: allow it first, so the page can show it when it reads after receiving the event
                             asset_scope::on_event(&h, &ev);
                             let _ = h.emit("nexusvl://event", &ev);
                         }
@@ -651,14 +651,14 @@ fn main() {
                 }
             });
             app.manage(App { core });
-            // AppImage：启动时就把插件文件夹拷到数据目录（换了新版的 AppImage 时更新它），插件从这里重新加载自己
+            // AppImage: copy the extension folder to the data directory at startup (updating it when the AppImage moves to a new version); the extension reloads itself from there
             #[cfg(target_os = "linux")]
             let _ = extension_dir(app.handle());
-            // NexusVL 自己的更新：读记录、算装不装得了，打开 1 分钟后查一次，之后每 24 小时一次（app_update.rs）
+            // NexusVL's own updater: read records, work out whether it can install, check once 1 minute after launch and then every 24 hours (app_update.rs)
             app_update::init(app.handle(), &paths.data);
-            // 被 kill（SIGTERM）、终端关掉（SIGHUP）、终端里按 Ctrl-C（SIGINT）时也和 ⌘Q 一样收拾再退出
+            // On kill (SIGTERM), terminal closed (SIGHUP) or Ctrl-C in a terminal (SIGINT), clean up and exit just like ⌘Q
             quit_on_signals(app.handle().clone());
-            // --page library：页面还没加载，直接把地址换成 index.html#/library（单页应用按 # 选页面）
+            // --page library: the page is not loaded yet, so swap the URL straight to index.html#/library (the single-page app selects a page by the #)
             if let (Some(p), Some(w)) = (start_page.as_deref(), app.get_webview_window("main")) {
                 if matches!(p, "downloads" | "library" | "agent" | "extension") {
                     if let Ok(mut u) = w.url() {
@@ -668,11 +668,11 @@ fn main() {
                     }
                 }
             }
-            // 开发调试：登录窗口的测试钩子（<数据目录>/login-test.json，见 login.rs，正式版不包含）
+            // Dev/debug: the sign-in window test hook (<data dir>/login-test.json, see login.rs; not in release builds)
             #[cfg(debug_assertions)]
             login::debug_hooks(app.handle().clone(), paths.data.clone());
-            // 开发调试：台前调度开着时，没抢到前台的测试版主窗口会被收进侧边条（报出来的大小是缩略图那么小）、WebKit 也不画。
-            // 实测时设 CAPTAE_TEST_ONTOP 让主窗口浮在最上面、照常画（和登录窗口一样；正式版不包含）
+            // Dev/debug: with Stage Manager on, a test build's main window that does not get the foreground shrinks into the sidebar (reporting a thumbnail-sized size) and WebKit stops drawing.
+            // Set CAPTAE_TEST_ONTOP when testing to float the main window on top and keep drawing (as with the sign-in window; not in release builds)
             #[cfg(all(debug_assertions, target_os = "macos"))]
             if std::env::var_os("CAPTAE_TEST_ONTOP").is_some() {
                 if let Some(w) = app.get_webview_window("main") {
@@ -680,7 +680,7 @@ fn main() {
                     let _ = w.with_webview(login::keep_painting_pv);
                 }
             }
-            // 开发调试：把 JS 写进 <数据目录>/eval.js，主窗口会执行它（用于自动化走查界面，正式版不包含）
+            // Dev/debug: write JS into <data dir>/eval.js and the main window runs it (for automated UI walkthroughs; not in release builds)
             #[cfg(debug_assertions)]
             {
                 let h = app.handle().clone();
@@ -697,8 +697,8 @@ fn main() {
                     }
                 });
             }
-            // 默认 1440×900 比小屏幕（13 寸笔记本）的可用区域大时，按屏幕缩小并居中，
-            // 否则系统会把窗口压小而网页层不跟着变，内容整体下移、底部被截掉。
+            // When the default 1440x900 is larger than a small screen's (13" laptop) usable area, shrink to the screen and center,
+            // otherwise the system squashes the window while the web layer does not follow, shifting the content down and cutting off the bottom.
             if let Some(w) = app.get_webview_window("main") {
                 fit_to_screen(&w);
             }
@@ -707,25 +707,25 @@ fn main() {
                     let _ = w.hide();
                 }
             }
-            // Windows / Linux 的主窗口一开始就是无边框的（tauri.windows.conf.json、tauri.linux.conf.json），窗口按钮由界面画（shell/WindowControls.tsx）；
-            // 不在这里运行时再去边框，免得先画出系统标题栏再消失、闪一下。
-            // 这两个配置里主窗口一开始是藏着的：按屏幕缩好大小以后再显示，带 --background 启动（插件宿主拉起来的）就一直不显示，不会先闪一下再藏起来
+            // The Windows / Linux main window starts borderless (tauri.windows.conf.json, tauri.linux.conf.json) and draws its own window buttons (shell/WindowControls.tsx);
+            // do not remove the border at runtime here, which would draw the system title bar and then have it disappear, flashing.
+            // In both configs the main window starts hidden: show it only after fitting it to the screen, and with --background (launched by the extension host) it stays hidden and never flashes then hides
             #[cfg(not(target_os = "macos"))]
             if !background {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.show();
                 }
             }
-            // 刚更新完的第一次打开：把主窗口拿到前面。macOS 上 Tauri 的 restart 经 LaunchServices 用 `open -n -g` 打开（-g：不到前台），
-            // 旧窗口一关、新窗口出来却在别的窗口后面；Windows 是安装程序把它打开的，也不一定在前面。带 --background 启动的不动
+            // First launch after an update: bring the main window to the front. On macOS Tauri's restart opens it through LaunchServices with `open -n -g` (-g: not to the front),
+            // so with the old window closed the new one appears behind other windows; on Windows the installer launches it, also not necessarily in front. A --background launch is left alone
             if !background && app.try_state::<app_update::AppUpdate>().is_some_and(|u| u.just_updated()) {
                 show_main(app.handle());
             }
             Ok(())
         })
         .on_window_event(|w, ev| {
-            // 剪贴板提示要知道 NexusVL 在不在前台、主窗口什么时候被拿到前面（登录窗口里复制的也算在 NexusVL 里复制的）。
-            // Windows 上焦点在 WebView2 的子窗口里，这个事件不可靠，由 clip_ask 自己看前台窗口
+            // The clipboard prompt needs to know whether NexusVL is in the foreground and when the main window is brought to the front (a copy inside the sign-in window also counts as inside NexusVL).
+            // On Windows the focus lives in a WebView2 child window, so this event is unreliable; clip_ask watches the foreground window itself
             #[cfg(not(windows))]
             if let tauri::WindowEvent::Focused(f) = ev {
                 clip_ask::focus_changed(w.app_handle(), w.label(), *f);
@@ -734,7 +734,7 @@ fn main() {
                 login::on_window_event(w, ev);
                 return;
             }
-            // 只有主窗口关了才算退出：删掉 control.json（命令行、MCP、插件靠它找桌面端），登录窗口也一起关
+            // Only closing the main window counts as exiting: delete control.json (the CLI, MCP and extension find the desktop app through it) and close the sign-in window too
             if let (tauri::WindowEvent::Destroyed, "main") = (ev, w.label()) {
                 if let Some(a) = w.app_handle().try_state::<App>() {
                     nexusvl_core::api::clear(&a.core);
@@ -742,30 +742,30 @@ fn main() {
                 login::close_all(w.app_handle());
                 page_reader::close(w.app_handle());
                 remote_cmds::shutdown(w.app_handle());
-                // 退出时还在下载、转换：把 yt-dlp、ffmpeg、aria2c 连同它们的子进程结束，不留在后台继续跑
+                // Still downloading or converting at exit: end yt-dlp, ffmpeg, aria2c along with their child processes, so they do not keep running in the background
                 nexusvl_core::tools::kill_all();
             }
         })
         .invoke_handler(invoke_handler())
         .build(tauri::generate_context!())
-        .expect("NexusVL 启动失败")
+        .expect("NexusVL failed to start")
         .run(|app, ev| {
-            // ⌘Q（菜单里的「退出」）走的是 NSApp terminate：主窗口来不及收到 Destroyed，进程就结束了。
-            // 这里同样删掉 control.json，把还在跑的 yt-dlp、ffmpeg、aria2c、Python 连同子进程结束。
-            // 收到 SIGTERM、SIGHUP、SIGINT（Windows 是控制台的 Ctrl-C、Ctrl-Break、关掉控制台）时也走这里（quit_on_signals 调 AppHandle::exit）。
-            // Windows 关机、注销：系统发 WM_ENDSESSION，tao 收到后结束事件循环，Tauri 发 RunEvent::Exit，也走这里，
-            // 在这个回调返回之前做完（返回以后系统才结束进程），见 docs/DESIGN.md 第 11 节「退出」
-            // 录直播的原始数据是边写边能读的格式，留在原处，下次打开时整理好（queue.rs 的 recover_recording）
+            // ⌘Q (the menu's "Quit") goes through NSApp terminate: the main window does not get Destroyed before the process ends.
+            // This also deletes control.json and ends the running yt-dlp, ffmpeg, aria2c, Python along with their child processes.
+            // SIGTERM, SIGHUP, SIGINT (on Windows the console's Ctrl-C, Ctrl-Break, closing the console) also come here (quit_on_signals calls AppHandle::exit).
+            // Windows shutdown or sign-out: the system sends WM_ENDSESSION, tao ends the event loop on receipt and Tauri emits RunEvent::Exit, which comes here too,
+            // finishing before this callback returns (only then does the system end the process); see docs/DESIGN.md section 11 "Quitting"
+            // The raw data of a live recording is written in a readable-while-writing format; leave it in place and tidy it up on the next launch (recover_recording in queue.rs)
             if let tauri::RunEvent::Exit = ev {
                 cleanup_on_exit(app);
-                // 有下好的新版：正常退出时装上，下次打开就是新版（收到结束信号、关机时不装，见 app_update::on_exit）
+                // A new version is downloaded: install it on a normal exit so the next launch is the new version (not installed on a quit signal or shutdown; see app_update::on_exit)
                 app_update::on_exit(app, QUITTING.load(std::sync::atomic::Ordering::SeqCst));
             }
         });
 }
 
-/// 退出时要做的收拾：删 control.json（命令行、MCP、插件靠它找桌面端）、关掉给手机的服务、结束还在跑的 yt-dlp、ffmpeg、aria2c 连同子进程。
-/// Windows 上装更新时插件会直接结束进程，运行安装程序之前也调它（app_update.rs 的 on_before_exit）
+/// Cleanup on exit: delete control.json (the CLI, MCP and extension find the desktop app through it), stop the phone service, and end the running yt-dlp, ffmpeg, aria2c along with their child processes.
+/// On Windows the updater plugin ends the process outright; it also calls this before running the installer (app_update.rs's on_before_exit)
 fn cleanup_on_exit(app: &tauri::AppHandle) {
     if let Some(a) = app.try_state::<App>() {
         nexusvl_core::api::clear(&a.core);
@@ -774,24 +774,24 @@ fn cleanup_on_exit(app: &tauri::AppHandle) {
     nexusvl_core::tools::kill_all();
 }
 
-/// 已经开始退出了（收到过一个结束信号）
+/// Already exiting (an end signal has been received)
 static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// 收到 SIGTERM（`kill`、系统关机时结束进程）、SIGHUP（启动它的终端关掉了）、SIGINT（终端里按 Ctrl-C）：
-/// 走 `AppHandle::exit(0)`，触发 `RunEvent::Exit`，和 ⌘Q 一样删掉 control.json、结束还在跑的 yt-dlp、ffmpeg、aria2c 连同子进程。
-/// 不接住的话进程直接没了，退出流程一步都不走，它们留成孤儿接着下载、接着录。录直播的原始数据留在原处，下次打开时整理好（recover_recording）。
-/// 兜底：正常退出 5 秒还没走完（界面卡住了），或者又收到一个信号，就自己收拾完直接退出。Linux 上也是这一份（注销、关机时 systemd 先发 SIGTERM）
+/// On SIGTERM (`kill`, the system ending the process on shutdown), SIGHUP (the terminal that started it closed), SIGINT (Ctrl-C in a terminal):
+/// call `AppHandle::exit(0)`, which triggers `RunEvent::Exit`, deleting control.json and ending the running yt-dlp, ffmpeg, aria2c along with their child processes just like ⌘Q.
+/// Without catching them the process would vanish and the exit path would not run at all, leaving them as orphans that keep downloading and recording. The raw data of a live recording stays in place and is tidied up next launch (recover_recording).
+/// Fallback: if the normal exit has not finished in 5 s (the UI hung), or another signal arrives, clean up ourselves and exit directly. Linux uses this one too (systemd sends SIGTERM first on sign-out or shutdown)
 #[cfg(unix)]
 fn quit_on_signals(app: tauri::AppHandle) {
     use tokio::signal::unix::{signal, SignalKind};
     for (kind, name) in [(SignalKind::terminate(), "SIGTERM"), (SignalKind::hangup(), "SIGHUP"), (SignalKind::interrupt(), "SIGINT")] {
         let app = app.clone();
-        // signal() 要挂到 tokio 运行时上，得在运行时里调：setup 跑在主线程上，不在运行时里（直接调会 panic）
+        // signal() attaches to the tokio runtime and must be called inside it: setup runs on the main thread, outside the runtime (calling it directly panics)
         tauri::async_runtime::spawn(async move {
             let mut s = match signal(kind) {
                 Ok(s) => s,
                 Err(err) => {
-                    tracing::warn!("接不住 {name}：{err}");
+                    tracing::warn!("Failed to catch {name}: {err}");
                     return;
                 }
             };
@@ -802,8 +802,8 @@ fn quit_on_signals(app: tauri::AppHandle) {
     }
 }
 
-/// Windows：正式版是窗口程序、没有控制台，关机和注销走 WM_ENDSESSION（见 main 里 `RunEvent::Exit` 的注释），这里不用管。
-/// 调试版、或者从命令行带控制台跑的时候，接住控制台的 Ctrl-C、Ctrl-Break、关掉控制台窗口，和 unix 收到信号一样收拾完再退出
+/// Windows: the release build is a windowed program with no console, and shutdown or sign-out goes through WM_ENDSESSION (see the comment on `RunEvent::Exit` in main), so nothing to do here.
+/// For a debug build, or one run from a console on the command line, catch the console's Ctrl-C, Ctrl-Break and console close, and clean up and exit just like unix signals
 #[cfg(windows)]
 fn quit_on_signals(app: tauri::AppHandle) {
     use tokio::signal::windows::{ctrl_break, ctrl_c, ctrl_close};
@@ -814,7 +814,7 @@ fn quit_on_signals(app: tauri::AppHandle) {
                 let mut s = match $make {
                     Ok(s) => s,
                     Err(err) => {
-                        tracing::warn!("接不住 {}：{err}", $name);
+                        tracing::warn!("Failed to catch {}: {err}", $name);
                         return;
                     }
                 };
@@ -826,31 +826,31 @@ fn quit_on_signals(app: tauri::AppHandle) {
     }
     on!(ctrl_c(), "Ctrl-C");
     on!(ctrl_break(), "Ctrl-Break");
-    on!(ctrl_close(), "关掉控制台");
+    on!(ctrl_close(), "closing the console");
 }
 
 #[cfg(not(any(unix, windows)))]
 fn quit_on_signals(_app: tauri::AppHandle) {}
 
-/// 收到一个结束信号：第一次走正常的退出流程，5 秒没走完就直接收拾完退出；又来一个就不等了
+/// An end signal arrived: the first one takes the normal exit path, and if it has not finished in 5 s, clean up and exit directly; another one no longer waits
 #[cfg(any(unix, windows))]
 fn quit_on(app: &tauri::AppHandle, name: &str) {
     use std::sync::atomic::Ordering;
     if QUITTING.swap(true, Ordering::SeqCst) {
-        tracing::info!("又收到 {name}：不等了，直接收拾完退出");
+        tracing::info!("Got {name} again: no more waiting, cleaning up and exiting directly");
         force_quit(app);
     }
-    tracing::info!("收到 {name}：和 ⌘Q 一样收拾完再退出");
+    tracing::info!("Got {name}: cleaning up and exiting like ⌘Q");
     app.exit(0);
     let a2 = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(5));
-        tracing::warn!("正常退出 5 秒还没走完：直接收拾完退出");
+        tracing::warn!("Normal exit did not finish in 5 s: cleaning up and exiting directly");
         force_quit(&a2);
     });
 }
 
-/// 不走 Tauri 的退出流程，自己做 `RunEvent::Exit` 里那两件事再退出
+/// Skip Tauri's exit path: do the two things from `RunEvent::Exit` ourselves and exit
 #[cfg(any(unix, windows))]
 fn force_quit(app: &tauri::AppHandle) -> ! {
     if let Some(a) = app.try_state::<App>() {
@@ -860,10 +860,10 @@ fn force_quit(app: &tauri::AppHandle) -> ! {
     std::process::exit(0);
 }
 
-/// 页面能调的命令。登录窗口里的 webview 先过一层白名单（login::allowed）：网站那块什么都不能调，
-/// 工具条只能调它自己那几个。（Tauri 对远程来源本来就要过权限检查，这是第二道。）
+/// The commands the page may call. Webviews in the sign-in window pass a whitelist first (login::allowed): the website webview may call nothing,
+/// the toolbar only its own few. (Tauri already runs a permission check on remote origins; this is a second layer.)
 fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    // 让编译器知道 generate_handler! 生成的闭包收的是什么
+    // Let the compiler know what the closure generate_handler! builds receives
     fn typed<F: Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static>(f: F) -> F {
         f
     }
@@ -890,7 +890,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
     move |invoke| {
         let (label, cmd) = (invoke.message.webview_ref().label().to_string(), invoke.message.command().to_string());
         if !login::allowed(&label, &cmd) {
-            tracing::warn!("拒绝了 {label} 调用 {cmd}");
+            tracing::warn!("Refused {cmd} from {label}");
             invoke.resolver.reject(tr!("{cmd} isn't allowed here", cmd = cmd));
             return true;
         }
@@ -904,20 +904,20 @@ mod tests {
 
     #[test]
     fn routes() {
-        // core 现在给的路由
+        // The routes core gives now
         assert_eq!(route_of("/library?asset=5"), "/library?asset=5");
         assert_eq!(route_of("/downloads?paste"), "/downloads?paste");
         assert_eq!(route_of("/extension"), "/extension");
-        // 插件「在 NexusVL 里查看」某个任务（core FocusTarget::job）：下载页认 ?t=
+        // The extension's "View in NexusVL" for a task (core FocusTarget::job): the downloads page understands ?t=
         let job = nexusvl_core::api::FocusTarget { page: Some("downloads".into()), job: Some(12), ..Default::default() };
         assert_eq!(route_of(&job.href().unwrap()), "/downloads?t=12");
         assert_eq!(route_of("/downloads?t=12"), "/downloads?t=12");
-        // 旧界面的写法也认
+        // Old UI spellings are also recognised
         assert_eq!(route_of("app-library.html#asset=5"), "/library?asset=5");
         assert_eq!(route_of("app-downloads.html#paste"), "/downloads?paste");
         assert_eq!(route_of("app-downloads.html#t=12"), "/downloads?t=12");
         assert_eq!(route_of("app-agent.html"), "/agent");
-        // 认不出的去下载页
+        // Anything unrecognised goes to the downloads page
         assert_eq!(route_of("nowhere.html"), "/downloads");
     }
 }

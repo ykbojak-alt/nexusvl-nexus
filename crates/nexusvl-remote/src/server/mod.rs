@@ -1,12 +1,12 @@
-//! 电脑端：「让手机连接这台电脑」打开以后，在局域网上开一个 HTTPS 服务，手机配对以后经它遥控 NexusVL。
+//! : "", HTTPS , NexusVL. 
 //!
-//! - 和只听 127.0.0.1 的本机控制接口（nexusvl-core 的 api.rs）完全分开：端口、令牌、路由都不共用。
-//! - 自签证书第一次打开时生成，放在 `<数据目录>/remote/`（目录 0700、文件 0600）。手机按二维码里的指纹钉死它。
-//! - 配对：二维码里的一次性码（5 分钟、用一次作废），或者 6 位数（5 分钟、错 5 次作废，走 SPAKE2，见 proto.rs）。
-//!   换来 256 位的设备令牌，电脑上只存它的 SHA-256。每台手机能单独撤销。
-//! - 开关和已配对的手机存在 `<数据目录>/remote/state.json`，不进 settings.json（AI 助手、命令行改设置时动不到它）。
-//! - 能做的事只有白名单里那些（routes.rs），其余一律 403。
-//! - Bonjour 广播 `_nexusvl._tcp`：交给系统的 mDNSResponder（bonjour.rs，不自己收发组播），TXT 里有协议版本、证书指纹、电脑名，手机据此在换了地址以后找回这台电脑。
+//! - 127.0.0.1 (nexusvl-core api.rs): , ,. 
+//! - , `<>/remote/`( 0700, 0600).. 
+//! - : (5 , ), 6 (5 , 5 , SPAKE2, proto.rs). 
+//! 256 , SHA-256.. 
+//! - `<>/remote/state.json`, settings.json(AI , ). 
+//! - (routes.rs), 403. 
+//! - Bonjour `_nexusvl._tcp`: mDNSResponder(bonjour.rs, ), TXT , , ,. 
 
 mod bonjour;
 mod routes;
@@ -26,30 +26,30 @@ use store::{Device, Store};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
-/// 有变化时（配对了、撤销了、手机连上 / 断开、开关变了）通知桌面端界面刷新
+/// (, , / , )
 pub type OnChange = Arc<dyn Fn() + Send + Sync>;
 
 pub struct Opts {
-    /// 电脑名（「Sol 的 MacBook Pro」），二维码、Bonjour、配对回应里用
+ /// ("Sol MacBook Pro"), , Bonjour, 
     pub name: String,
     pub on_change: Option<OnChange>,
-    /// 监听哪个地址。None = 所有网卡（0.0.0.0）。测试时用 127.0.0.1：不弹 macOS 防火墙的询问、局域网上也看不到
+ ///. None = (0.0.0.0). 127.0.0.1: macOS , 
     pub bind: Option<IpAddr>,
-    /// 广播 Bonjour。测试时关掉
+ /// Bonjour. 
     pub bonjour: bool,
 }
 
-/// 「设置 › 手机」看到的状态
+/// " › "
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     pub enabled: bool,
     pub running: bool,
     pub port: Option<u16>,
-    /// 二维码里写的局域网地址
+ /// 
     pub hosts: Vec<String>,
     pub name: String,
-    /// 打开时出的错（端口被占、证书写不进去……）
+ /// (,......)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub devices: Vec<DeviceView>,
@@ -64,41 +64,41 @@ pub struct DeviceView {
     pub paired_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_seen: Option<i64>,
-    /// 现在连着（收着实时事件）
+ /// ()
     pub online: bool,
 }
 
-/// 现在显示的配对码
+/// 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PairingView {
-    /// 二维码内容 `nexusvl://pair?…`
+ /// `nexusvl://pair?...`
     pub uri: String,
-    /// 6 位数
+ /// 6 
     pub code: String,
-    /// 毫秒时间戳
+ /// 
     pub expires_at: i64,
-    /// 6 位数错了 5 次、作废了（二维码照样能用，到期前不自动换，免得一直猜）
+ /// 6 5 , (, , )
     pub void: bool,
-    /// 6 位数还能试几次
+ /// 6 
     pub left: u32,
 }
 
-/// 一轮配对码：二维码里的一次性码和 6 位数一起生成、一起过期。任何一种配对成功后整轮作废
+/// : 6 ,. 
 struct Pairing {
     gen: u64,
     qr: String,
     digits: String,
     expires: i64,
-    /// 二维码码错的次数（128 位随机数猜不中，错多了也作废，挡住乱试）
+ /// (128 , , )
     qr_wrong: u32,
-    /// 6 位数试了几次（每次 SPAKE2 开始算一次：一次开始只能验证一个猜测）
+ /// 6 ( SPAKE2 : )
     tries: u32,
-    /// 6 位数试满、最后一次也没对：作废
+ /// 6 , : 
     void: bool,
 }
 
-/// 6 位数配对进行到一半（电脑已经回了消息和确认码，等手机的确认码）
+/// 6 (, )
 struct Session {
     gen: u64,
     key: Vec<u8>,
@@ -111,7 +111,7 @@ struct Running {
     port: u16,
     hosts: Vec<String>,
     cancel: CancellationToken,
-    /// Bonjour 广播；丢掉就撤回
+ /// Bonjour ; 
     advert: Option<bonjour::Advert>,
 }
 
@@ -123,18 +123,18 @@ pub(crate) struct Shared {
     pairing: Mutex<Option<Pairing>>,
     sessions: Mutex<HashMap<String, Session>>,
     run: Mutex<Option<Running>>,
-    /// 撤销一次加一，连着的实时事件据此检查自己还在不在
+ /// , 
     revoked: watch::Sender<u64>,
-    /// 每台手机连着几条实时事件
+ /// 
     online: Mutex<HashMap<String, usize>>,
-    /// 每台手机上次把「上次连接」写进文件的时刻（不每个请求都写）
+ /// ""()
     seen_saved: Mutex<HashMap<String, i64>>,
-    /// 打开时出的错
+ /// 
     error: Mutex<Option<String>>,
     next_gen: std::sync::atomic::AtomicU64,
 }
 
-/// 电脑端的远程控制服务。克隆出来的是同一个
+///. 
 #[derive(Clone)]
 pub struct Remote(pub(crate) Arc<Shared>);
 
@@ -143,7 +143,7 @@ fn now_ms() -> i64 {
 }
 
 impl Remote {
-    /// 读开关和已配对的手机（`<数据目录>/remote/state.json`），还不监听
+ /// (`<>/remote/state.json`), 
     pub fn new(core: Core, opts: Opts) -> Remote {
         let dir = core.paths.data.join("remote");
         let store = Store::load(&dir);
@@ -164,18 +164,18 @@ impl Remote {
         }))
     }
 
-    /// 桌面端启动时：上次开着就接着开。出错只记下（「设置 › 手机」里显示），不挡启动
+ /// :. (" › "), 
     pub async fn start_if_enabled(&self) {
         if !self.0.store.lock().unwrap().enabled {
             return;
         }
         if let Err(e) = self.listen().await {
-            tracing::warn!("远程控制没打开：{e:#}");
+ tracing::warn!(": {e:#}");
             *self.0.error.lock().unwrap() = Some(e.to_string());
         }
     }
 
-    /// 「让手机连接这台电脑」开关
+ /// ""
     pub async fn set_enabled(&self, on: bool) -> Result<Status> {
         if on {
             self.listen().await?;
@@ -213,7 +213,7 @@ impl Remote {
         }
     }
 
-    /// 现在的配对码；没有、过期了、`refresh` 时换一轮新的。服务没开时报错
+ /// ; , , `refresh`. 
     pub fn pairing(&self, refresh: bool) -> Result<PairingView> {
         let s = &self.0;
         let (port, hosts) = {
@@ -241,7 +241,7 @@ impl Remote {
         Ok(PairingView { uri: link.to_uri(), code: x.digits.clone(), expires_at: x.expires, void: x.void, left: proto::PAIR_MAX_TRIES.saturating_sub(x.tries) })
     }
 
-    /// 撤销一台手机：它的令牌马上失效，连着的实时事件马上断开
+ /// : , 
     pub fn revoke(&self, id: &str) -> Result<()> {
         let s = &self.0;
         {
@@ -258,20 +258,20 @@ impl Remote {
         Ok(())
     }
 
-    /// 停止监听（关掉开关、桌面端退出）。已经连着的实时事件马上断开，配对码作废
+ /// (, ). , 
     pub fn stop(&self) {
         let s = &self.0;
         if let Some(r) = s.run.lock().unwrap().take() {
             r.cancel.cancel();
-            // 撤回 Bonjour 广播
+ // Bonjour 
             drop(r.advert);
-            tracing::info!("远程控制已关闭（端口 {}）", r.port);
+ tracing::info!("( {})", r.port);
         }
         *s.pairing.lock().unwrap() = None;
         s.sessions.lock().unwrap().clear();
     }
 
-    /// 证书指纹（第一次调用时生成证书）
+ /// ()
     pub fn fingerprint(&self) -> Result<String> {
         tls::fingerprint_of(&self.0.dir)
     }
@@ -284,7 +284,7 @@ impl Remote {
         let (config, fp) = tls::load_or_create(&s.dir).context(tr!("The security certificate isn’t ready"))?;
         let ip = s.opts.bind.unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
         let saved = s.store.lock().unwrap().port;
-        // 先用上次的端口（手机记着它），没有就用默认端口，都被占了用随机端口
+ // (), , 
         let mut tcp = None;
         for port in [saved.unwrap_or(proto::DEFAULT_PORT), proto::DEFAULT_PORT, 0] {
             if let Ok(l) = tokio::net::TcpListener::bind(SocketAddr::new(ip, port)).await {
@@ -308,7 +308,7 @@ impl Remote {
             tokio::spawn(async move {
                 let r = axum::serve(listener, app).with_graceful_shutdown(async move { c.cancelled().await }).await;
                 if let Err(e) = r {
-                    tracing::warn!("远程控制服务停了：{e}");
+ tracing::warn!(": {e}");
                 }
             });
         }
@@ -316,15 +316,15 @@ impl Remote {
             match bonjour::Advert::register(&s.opts.name, port, &fp) {
                 Ok(m) => Some(m),
                 Err(e) => {
-                    // 广播不了只是手机自动发现不到，扫码照样能连
-                    tracing::warn!("Bonjour 广播没开成：{e:#}");
+ // , 
+ tracing::warn!("Bonjour : {e:#}");
                     None
                 }
             }
         } else {
             None
         };
-        tracing::info!("远程控制已打开：端口 {port}，地址 {hosts:?}");
+ tracing::info!(": {port}, {hosts:?}");
         *s.run.lock().unwrap() = Some(Running { port, hosts, cancel, advert });
         Ok(())
     }
@@ -337,7 +337,7 @@ impl Shared {
         }
     }
 
-    /// 令牌 → 手机；顺便记「上次连接」（每台手机最多一分钟写一次文件）
+ /// → ; ""()
     fn device_by_token(&self, token: &str) -> Option<Device> {
         let h = proto::token_hash(token);
         let now = now_ms();
@@ -355,7 +355,7 @@ impl Shared {
         if save {
             let st = self.store.lock().unwrap();
             if let Err(e) = st.save(&self.dir) {
-                tracing::warn!("记不下手机的上次连接时间：{e}");
+ tracing::warn!(": {e}");
             }
             drop(st);
             self.changed();
@@ -380,7 +380,7 @@ impl Shared {
         self.run.lock().unwrap().as_ref().map(|r| r.cancel.clone())
     }
 
-    /// 配对成功：记下这台手机，发令牌，整轮配对码作废
+ /// : , , 
     fn add_device(&self, phone: &PhoneHello) -> Result<proto::Paired> {
         let token = proto::random_b64(32);
         let platform = match phone.platform.trim().to_ascii_lowercase().as_str() {
@@ -400,13 +400,13 @@ impl Shared {
         }
         *self.pairing.lock().unwrap() = None;
         self.sessions.lock().unwrap().clear();
-        tracing::info!("配对了一台手机：{}（{}）", dev.name, dev.platform);
+ tracing::info!(": {}({})", dev.name, dev.platform);
         self.changed();
         Ok(proto::Paired { token, device: dev.id, name: self.opts.name.clone() })
     }
 }
 
-/// 手机报的名字：去掉控制字符和首尾空白，最多 40 个字
+/// : , 40 
 fn clean_name(s: &str) -> Option<String> {
     let t: String = s.chars().filter(|c| !c.is_control()).take(40).collect();
     let t = t.trim().to_string();
@@ -418,7 +418,7 @@ fn six_digits() -> String {
     format!("{:06}", rand::rng().random_range(0..1_000_000u32))
 }
 
-/// 二维码里写的局域网地址：IPv4、不是本机回环和 169.254 的；私有网段排前面
+/// : IPv4, 169.254 ; 
 fn lan_hosts() -> Vec<String> {
     let mut v: Vec<(bool, String)> = if_addrs::get_if_addrs()
         .unwrap_or_default()
@@ -433,7 +433,7 @@ fn lan_hosts() -> Vec<String> {
     v.into_iter().map(|(_, h)| h).take(4).collect()
 }
 
-/// 这台电脑的名字（「Sol 的 MacBook Pro」）：macOS 读「共享」里的电脑名，其他系统用主机名
+/// ("Sol MacBook Pro"): macOS "", 
 pub fn computer_name() -> String {
     #[cfg(target_os = "macos")]
     if let Ok(o) = std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]).output() {

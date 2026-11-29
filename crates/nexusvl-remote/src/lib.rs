@@ -1,10 +1,10 @@
-//! NexusVL 远程控制：手机在同一个 Wi-Fi 下遥控电脑上的 NexusVL。
+//! NexusVL : Wi-Fi NexusVL. 
 //!
-//! - `server`（默认开）：桌面端的局域网 HTTPS 服务、配对、白名单接口、实时事件、Bonjour 广播。见 [`server`]。
-//! - `client`（默认开）：手机端的客户端，按证书指纹钉死连接。见 [`client`] 和 CLIENT.md。
-//! - `discover`：用 Rust 做 Bonjour 发现（iOS 不开，用系统的 NWBrowser）。
+//! - `server`(): HTTPS , , , , Bonjour. [`server`]. 
+//! - `client`(): ,. [`client`] CLIENT.md. 
+//! - `discover`: Rust Bonjour (iOS , NWBrowser). 
 //!
-//! 设计见 work/mobile/PLAN.md 5.3，结果和实测记录见 work/mobile/M2.md。
+//! work/mobile/PLAN.md 5.3, work/mobile/M2.md. 
 
 pub mod proto;
 

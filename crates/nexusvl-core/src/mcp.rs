@@ -1,13 +1,13 @@
-//! MCP Server（stdio 传输，JSON-RPC 2.0，一行一条消息）。
+//! MCP Server(stdio , JSON-RPC 2.0, ). 
 //!
-//! 由 `nexusvl mcp --stdio` 启动。桌面端在运行时，工具调用转发给桌面端（队列、进度、调用记录都在界面上可见）；
-//! 桌面端没开时在本进程里直接执行，共用同一个素材库。
+//! `nexusvl mcp --stdio`. , (, , ); 
+//! ,. 
 //!
-//! 除了协议本身，这个进程还做两件事：
-//! - 盯着 settings.json：用户在界面上关掉 AI 访问或某个功能时，发 `notifications/tools/list_changed`，
-//!   客户端重新取 tools/list 就看不到被关掉的工具了
-//! - 把连上来的客户端（名字、版本、最近一次调用）写进 `<数据目录>/mcp_clients/<pid>.json`，
-//!   桌面端「AI 助手」页据此显示真实的连接状态
+//! , : 
+//! - settings.json: AI , `notifications/tools/list_changed`, 
+//! tools/list 
+//! - (, , ) `<>/mcp_clients/<pid>.json`, 
+//! "AI "
 
 use crate::agent;
 use crate::tr;
@@ -26,13 +26,13 @@ pub const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05
 
 pub type CallFut = Pin<Box<dyn Future<Output = Result<Value>> + Send>>;
 
-/// 工具调用的执行方：本进程 Core 或远端桌面端。
+/// : Core. 
 pub trait Backend: Send + Sync + 'static {
     fn call(&self, client: String, name: String, args: Value) -> CallFut;
     fn settings(&self) -> crate::config::Settings;
 }
 
-/// 当前设置下 AI 能看到的工具（按 agent::TOOLS 的顺序）。AI 访问关掉时一个都没有。
+/// AI ( agent::TOOLS ). AI. 
 pub fn visible_tools(s: &crate::config::Settings) -> Vec<&'static str> {
     if !s.mcp_on {
         return vec![];
@@ -46,7 +46,7 @@ pub fn tools_list(s: &crate::config::Settings) -> Value {
         .iter()
         .filter(|t| names.contains(&t.name))
         .map(|t| {
-            // title 是 AI 客户端显示给用户看的名字：跟着界面语言（label 存的是中文原文）；description 是给 AI 看的，只有英文
+ // title AI : (label ); description AI , 
             let title = crate::i18n::dynamic(t.label);
             json!({
                 "name": t.name,
@@ -60,14 +60,14 @@ pub fn tools_list(s: &crate::config::Settings) -> Value {
     json!({"tools": tools})
 }
 
-/// 给 AI 看的固定说明：只用英文，不跟界面语言（docs/I18N.md 第 1 节）
+/// AI : , (docs/I18N.md 1 )
 const INSTRUCTIONS: &str = "NexusVL is a local media tool on the user's computer. When you need a video, audio or image from a web page, use download \
 (you don't need to deal with anti-scraping measures or formats yourself). Process existing files with convert / trim / subtitle. \
 Check the library with library_query first in case the file is already there. To understand what a video is about, use share_video, \
 which gives you a transcript and key frames. Only download content the user has the right to use. \
 The tool list changes with the user's settings (tools the user turned off don't appear).";
 
-/// 把工具结果转成 MCP content。share_video 的关键帧作为图片附上，agent 能直接看到画面。
+/// MCP content. share_video , agent. 
 pub fn to_content(name: &str, v: &Value) -> Value {
     let mut content = vec![];
     if name == "share_video" {
@@ -92,29 +92,29 @@ pub fn to_content(name: &str, v: &Value) -> Value {
     json!({"content": content, "structuredContent": v, "isError": false})
 }
 
-/// 工具失败时的结果：`{"error": 机器读的代码, "message": 给人看的一句话（跟着界面语言）}`，放在 isError 的结果里。
-/// 下载一类的失败另带 `code`（错误码）、`next`（下一步怎么办）、`action`、`raw`，见 `agent::error_json`。
+/// : `{"error": , "message": ()}`, isError. 
+/// `code`(), `next`(), `action`, `raw`, `agent::error_json`. 
 pub fn error_content(e: &anyhow::Error) -> Value {
     let v = agent::error_json(e);
     json!({"content": [{"type": "text", "text": serde_json::to_string_pretty(&v).unwrap_or_default()}], "structuredContent": v, "isError": true})
 }
 
-// ------------------------------------------------------------------ 会话
+// ------------------------------------------------------------------ 
 
-/// 一个 stdio 连接的状态。
+/// stdio. 
 pub struct Session {
-    /// 界面上显示的客户端名字（Claude Desktop / Cursor …）
+ /// (Claude Desktop / Cursor...)
     pub client: Mutex<String>,
     rec: Mutex<Option<ClientRecord>>,
-    /// 客户端最近一次拿到的工具列表，设置变了和它比较，决定要不要发 list_changed
+ /// , , list_changed
     listed: Mutex<Option<Vec<&'static str>>>,
     status_dir: Option<PathBuf>,
 }
 
 impl Session {
     pub fn new(data: Option<&Path>) -> Session {
-        // 「AI 助手」是存进调用记录、状态文件的原文（界面显示时再翻译），不在这里翻
-        Session { client: Mutex::new("AI 助手".into()), rec: Mutex::new(None), listed: Mutex::new(None), status_dir: data.map(clients_dir) }
+ // "AI ", (), 
+ Session { client: Mutex::new("AI ".into()), rec: Mutex::new(None), listed: Mutex::new(None), status_dir: data.map(clients_dir) }
     }
 
     fn touch(&self, f: impl FnOnce(&mut ClientRecord)) {
@@ -127,7 +127,7 @@ impl Session {
         }
     }
 
-    /// 设置变了以后调用：可见工具和客户端上次看到的不一样时返回 true（并记下新的列表）。
+ /// : true(). 
     pub fn tools_changed(&self, s: &crate::config::Settings) -> bool {
         let now = visible_tools(s);
         let mut l = self.listed.lock().unwrap();
@@ -150,7 +150,7 @@ pub async fn handle(backend: &Arc<dyn Backend>, session: &Session, msg: Value) -
             let want = params.get("protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOL_VERSIONS[0]);
             let ver = if PROTOCOL_VERSIONS.contains(&want) { want } else { PROTOCOL_VERSIONS[0] };
             let raw = params.pointer("/clientInfo/name").and_then(Value::as_str).unwrap_or("").to_string();
-            let name = if raw.is_empty() { "AI 助手".to_string() } else { pretty_client(&raw) };
+ let name = if raw.is_empty() { "AI ".to_string() } else { pretty_client(&raw) };
             *session.client.lock().unwrap() = name.clone();
             let now = crate::util::now_ms();
             *session.rec.lock().unwrap() = Some(ClientRecord {
@@ -190,7 +190,7 @@ pub async fn handle(backend: &Arc<dyn Backend>, session: &Session, msg: Value) -
             });
             match backend.call(who, name.clone(), args).await {
                 Ok(v) => Ok(to_content(&name, &v)),
-                // 工具执行失败按 MCP 约定放进结果里（isError），让 agent 能读到原因并调整
+ // MCP (isError), agent 
                 Err(e) => Ok(error_content(&e)),
             }
         }
@@ -224,11 +224,11 @@ fn pretty_client(n: &str) -> String {
 pub const LIST_CHANGED: &str = r#"{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}"#;
 
 pub struct ServeOpts {
-    /// 数据目录：settings.json 在这里，连接状态也写在这里。None 时不写状态、每次轮询都重读设置
+ /// : settings.json ,. None , 
     pub data: Option<PathBuf>,
-    /// 多久看一次 settings.json
+ /// settings.json
     pub poll: Duration,
-    /// 多久刷新一次连接状态文件
+ /// 
     pub heartbeat: Duration,
 }
 
@@ -261,7 +261,7 @@ where
     });
     let session = Arc::new(Session::new(opts.data.as_deref()));
 
-    // 设置变了 → list_changed；顺带刷新连接状态的心跳
+ // → list_changed; 
     let watcher = {
         let (b, s, tx) = (backend.clone(), session.clone(), tx.clone());
         let settings_file = opts.data.as_ref().map(|d| d.join("settings.json"));
@@ -276,7 +276,7 @@ where
                 if settings_file.is_none() || m != last_m {
                     last_m = m;
                     let fresh = b.settings();
-                    // 界面语言改了：之后给人看的说法跟着换（给 AI 看的说明只有英文，不受影响）
+ // : ( AI , )
                     crate::i18n::apply(&fresh.language);
                     if s.tools_changed(&fresh) {
                         let _ = tx.send(serde_json::from_str(LIST_CHANGED).unwrap());
@@ -302,11 +302,11 @@ where
                 continue;
             }
         };
-        // 批量请求（2025-03-26 允许）
+ // (2025-03-26 )
         let msgs = if let Value::Array(a) = msg { a } else { vec![msg] };
         for m in msgs {
             let (b, s, tx) = (backend.clone(), session.clone(), tx.clone());
-            // initialize 要先处理完再处理后续消息，保证 client 名字已知
+ // initialize , client 
             if m.get("method").and_then(Value::as_str) == Some("initialize") {
                 if let Some(r) = handle(&b, &s, m).await {
                     let _ = tx.send(r);
@@ -326,14 +326,14 @@ where
         r.ended = true;
     });
     drop(tx);
-    // 还在跑的工具调用各自持有 tx，等它们写完结果
+ // tx, 
     let _ = writer.await;
     Ok(())
 }
 
-// ------------------------------------------------------------------ 连接状态
+// ------------------------------------------------------------------ 
 
-/// 心跳间隔；超过 CONNECTED_WITHIN 没有心跳就算断开（进程被强杀时没机会写 ended）。
+/// ; CONNECTED_WITHIN ( ended). 
 pub const HEARTBEAT: Duration = Duration::from_secs(20);
 pub const CONNECTED_WITHIN_MS: i64 = 65_000;
 
@@ -346,12 +346,12 @@ pub struct ClientRecord {
     pub version: String,
     pub protocol: String,
     pub started: i64,
-    /// 最近一次心跳
+ /// 
     pub seen: i64,
     pub last_call: Option<i64>,
     pub last_tool: Option<String>,
     pub calls: u64,
-    /// 客户端正常断开
+ /// 
     pub ended: bool,
 }
 
@@ -360,7 +360,7 @@ pub struct ClientRecord {
 pub struct ClientStatus {
     pub name: String,
     pub version: String,
-    /// 最近一次有动静（心跳或调用），毫秒时间戳
+ /// (), 
     pub last_seen: i64,
     pub last_call: Option<i64>,
     pub last_tool: Option<String>,
@@ -381,8 +381,8 @@ fn write_record(dir: &Path, r: &ClientRecord) -> Result<()> {
     Ok(())
 }
 
-/// 读出所有客户端的状态：同一个客户端（名字相同）只留最近的一条，连着的排前面。
-/// 断开超过 30 天的记录顺手删掉。
+/// : (),. 
+/// 30. 
 pub fn client_status(data: &Path, now: i64) -> Vec<ClientStatus> {
     let dir = clients_dir(data);
     let mut all: Vec<ClientStatus> = vec![];
@@ -404,7 +404,7 @@ pub fn client_status(data: &Path, now: i64) -> Vec<ClientStatus> {
     let mut out: Vec<ClientStatus> = vec![];
     for c in all {
         match out.iter_mut().find(|x| x.name == c.name) {
-            // 同名的另一个进程（比如 Claude 重启过）：连接状态取“有一个连着就算”，调用时间取最近的
+ // ( Claude ): "", 
             Some(x) => {
                 x.connected |= c.connected;
                 x.last_call = x.last_call.max(c.last_call);
@@ -416,16 +416,16 @@ pub fn client_status(data: &Path, now: i64) -> Vec<ClientStatus> {
     out
 }
 
-// ------------------------------------------------------------------ 写入客户端配置
+// ------------------------------------------------------------------ 
 
-/// 客户端的 MCP 配置文件。`home` 是用户目录（测试时换成临时目录）。
-/// - Claude Desktop：macOS `~/Library/Application Support/Claude/`；Windows `%APPDATA%\Claude\`，
-///   商店版 / MSIX 版的 Claude 读的是包里的虚拟目录（`%LOCALAPPDATA%\Packages\Claude_<发布者>\LocalCache\Roaming\Claude\`），
-///   那里已经有配置文件时写那一份；Linux（官方没有 Linux 版，社区打包的照 Electron 的惯例）`$XDG_CONFIG_HOME/Claude/`，默认 `~/.config/Claude/`
-/// - Cursor：三个平台都是 `~/.cursor/mcp.json`（Windows 是 `%USERPROFILE%\.cursor\mcp.json`）
+/// MCP. `home` (). 
+/// - Claude Desktop: macOS `~/Library/Application Support/Claude/`; Windows `%APPDATA%\Claude\`, 
+/// / MSIX Claude (`%LOCALAPPDATA%\Packages\Claude_<>\LocalCache\Roaming\Claude\`), 
+/// ; Linux( Linux , Electron )`$XDG_CONFIG_HOME/Claude/`, `~/.config/Claude/`
+/// - Cursor: `~/.cursor/mcp.json`(Windows `%USERPROFILE%\.cursor\mcp.json`)
 pub fn client_config_path(client: &str, home: &Path) -> Option<PathBuf> {
     const CLAUDE: &str = "claude_desktop_config.json";
-    // 传进来的就是这个用户的主目录时，才用环境变量里的 %APPDATA% / %LOCALAPPDATA% / XDG_CONFIG_HOME（测试时 home 是临时目录）
+ // , %APPDATA% / %LOCALAPPDATA% / XDG_CONFIG_HOME( home )
     let real = home == crate::util::home_dir();
     let env_dir = |k: &str| real.then(|| std::env::var_os(k)).flatten().map(PathBuf::from).filter(|p| p.is_absolute());
     match client {
@@ -449,7 +449,7 @@ pub fn client_config_path(client: &str, home: &Path) -> Option<PathBuf> {
     }
 }
 
-/// 写进配置里的那一项：`"nexusvl": {"command": ..., "args": ["mcp", "--stdio"]}`
+/// : `"nexusvl": {"command":..., "args": ["mcp", "--stdio"]}`
 pub fn server_entry(command: &str) -> Value {
     json!({"command": command, "args": ["mcp", "--stdio"]})
 }
@@ -459,13 +459,13 @@ pub fn server_entry(command: &str) -> Value {
 pub struct ConfigPlan {
     pub path: PathBuf,
     pub exists: bool,
-    /// 要合并进去的内容（整段 JSON 文字，界面上原样给用户看）
+ /// ( JSON , )
     pub snippet: String,
-    /// 原来已经有的 nexusvl 设置（会被替换）
+ /// nexusvl ()
     pub previous: Option<Value>,
-    /// 已经一模一样，不需要写
+ /// , 
     pub unchanged: bool,
-    /// 文件里其他的 MCP 服务器，合并后原样保留
+ /// MCP , 
     pub others: Vec<String>,
 }
 
@@ -480,7 +480,7 @@ fn parse_config(text: &str) -> Result<serde_json::Map<String, Value>> {
     }
 }
 
-/// 把 `entry` 合并进已有配置（mcpServers.nexusvl），其他内容保持原样。返回新文件内容。
+/// `entry` (mcpServers.nexusvl),.. 
 pub fn merge_config(existing: &str, entry: &Value) -> Result<String> {
     let mut m = parse_config(existing)?;
     let servers = m.entry("mcpServers").or_insert_with(|| json!({}));
@@ -512,12 +512,12 @@ pub fn plan_config(path: &Path, entry: &Value) -> Result<ConfigPlan> {
 #[serde(rename_all = "camelCase")]
 pub struct ConfigWritten {
     pub path: PathBuf,
-    /// 原文件的备份；原来没有这个文件时为空
+ /// ; 
     pub backup: Option<PathBuf>,
     pub unchanged: bool,
 }
 
-/// 合并写入客户端配置：先把原文件备份成 `.bak`，再原子替换。原文件解析失败时什么都不改。
+/// : `.bak`,.. 
 pub fn write_config(path: &Path, entry: &Value) -> Result<ConfigWritten> {
     let plan = plan_config(path, entry)?;
     if plan.unchanged {
@@ -594,7 +594,7 @@ mod tests {
         assert!(handle(&b, &s, json!({"jsonrpc":"2.0","method":"notifications/initialized"})).await.is_none());
         let r = handle(&b, &s, json!({"jsonrpc":"2.0","id":5,"method":"nope"})).await.unwrap();
         assert_eq!(r["error"]["code"], -32601);
-        // 连接状态文件
+ // 
         let st = client_status(dir.path(), crate::util::now_ms());
         assert_eq!(st.len(), 1);
         assert_eq!(st[0].name, "Claude Desktop");
@@ -609,11 +609,11 @@ mod tests {
     fn list_filtering() {
         let all = Settings::default();
         assert_eq!(visible_tools(&all).len(), agent::TOOLS.len());
-        // 总开关关掉：一个工具都不给
+ // : 
         let off = Settings { mcp_on: false, ..Default::default() };
         assert!(visible_tools(&off).is_empty());
         assert_eq!(tools_list(&off)["tools"].as_array().unwrap().len(), 0);
-        // 单独关掉：界面上的名字、内部名字、旧版界面名字都认
+ // : , , 
         for o in ["nexusvl.library.query", "library_query", "nexusvl.library.add.tag", "nexusvl.share.video"] {
             let s = Settings { tools_off: vec![o.into()], ..Default::default() };
             let v = visible_tools(&s);
@@ -628,20 +628,20 @@ mod tests {
     fn list_changed_tracking() {
         let s = Session::new(None);
         let on = Settings::default();
-        // 客户端还没取过列表时不发通知
+ // 
         assert!(!s.tools_changed(&Settings { mcp_on: false, ..Default::default() }));
         *s.listed.lock().unwrap() = Some(visible_tools(&on));
         assert!(!s.tools_changed(&on));
-        // 和工具无关的设置变化不发
+ // 
         assert!(!s.tools_changed(&Settings { concurrency: 9, ..Default::default() }));
         assert!(s.tools_changed(&Settings { tools_off: vec!["nexusvl.trim".into()], ..Default::default() }));
-        // 已经通知过，同样的状态不重复发
+ // , 
         assert!(!s.tools_changed(&Settings { tools_off: vec!["nexusvl.trim".into()], ..Default::default() }));
         assert!(s.tools_changed(&Settings { mcp_on: false, ..Default::default() }));
         assert!(s.tools_changed(&on));
     }
 
-    /// 真实的 serve 循环：settings.json 变了以后客户端收到 list_changed，再取列表时工具少了。
+ /// serve : settings.json list_changed,. 
     #[tokio::test]
     async fn serve_sends_list_changed() {
         let dir = tempfile::tempdir().unwrap();
@@ -673,7 +673,7 @@ mod tests {
         cw.write_all(&send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}))).await.unwrap();
         let r: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
         assert_eq!(names(&r).len(), agent::TOOLS.len());
-        // 用户在界面上关掉了 AI 访问（mtime 精度可能是秒，等一下再写）
+ // AI (mtime , )
         tokio::time::sleep(Duration::from_millis(1100)).await;
         Settings { mcp_on: false, ..Default::default() }.save(&sp).unwrap();
         let n: Value = tokio::time::timeout(Duration::from_secs(5), lines.next_line()).await.unwrap().unwrap().map(|l| serde_json::from_str(&l).unwrap()).unwrap();
@@ -687,7 +687,7 @@ mod tests {
         assert!(st[0].connected);
         cw.shutdown().await.unwrap();
         tokio::time::timeout(Duration::from_secs(5), task).await.unwrap().unwrap().unwrap();
-        // 客户端断开后记为未连接
+ // 
         let st = client_status(dir.path(), crate::util::now_ms());
         assert!(!st[0].connected);
     }
@@ -700,9 +700,9 @@ mod tests {
         let rec = |pid, name: &str, seen, last_call, ended| ClientRecord { pid, name: name.into(), seen, last_call, ended, ..Default::default() };
         write_record(&d, &rec(1, "Claude Desktop", now - 5_000, Some(now - 120_000), false)).unwrap();
         write_record(&d, &rec(2, "Claude Desktop", now - 900_000, Some(now - 60_000), true)).unwrap();
-        // 被强杀、很久没心跳
+ // , 
         write_record(&d, &rec(3, "Cursor", now - 600_000, None, false)).unwrap();
-        // 一个多月前断开的，会被清理
+ // , 
         write_record(&d, &rec(4, "Old", now - 40 * 86_400_000, None, true)).unwrap();
         let st = client_status(dir.path(), now);
         assert_eq!(st.len(), 2);
@@ -718,7 +718,7 @@ mod tests {
     fn config_merge() {
         let home = tempfile::tempdir().unwrap();
         let entry = server_entry("/Applications/NexusVL.app/Contents/MacOS/nexusvl");
-        // 没有文件：新建
+ // : 
         let p = client_config_path("cursor", home.path()).unwrap();
         assert!(p.ends_with(".cursor/mcp.json"));
         let plan = plan_config(&p, &entry).unwrap();
@@ -727,10 +727,10 @@ mod tests {
         assert!(w.backup.is_none());
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
         assert_eq!(v["mcpServers"]["nexusvl"], entry);
-        // 再写一次：一模一样，不动文件也不备份
+ // : , 
         assert!(write_config(&p, &entry).unwrap().unchanged);
 
-        // 已有别的服务器和其他设置：保留，原文件备份
+ // : , 
         let p = client_config_path("claude", home.path()).unwrap();
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         let orig = r#"{"globalShortcut":"Cmd+Space","mcpServers":{"fs":{"command":"npx","args":["x"]},"nexusvl":{"command":"old"}}}"#;
@@ -748,27 +748,27 @@ mod tests {
         assert_eq!(v["globalShortcut"], "Cmd+Space");
         assert_eq!(v["mcpServers"]["fs"]["command"], "npx");
         assert_eq!(v["mcpServers"]["nexusvl"], entry);
-        // 原来的键顺序保留
+ // 
         assert!(text.find("globalShortcut").unwrap() < text.find("mcpServers").unwrap());
-        // 第二次备份不覆盖第一次的
+ // 
         let entry2 = server_entry("nexusvl");
         let w2 = write_config(&p, &entry2).unwrap();
         assert_ne!(w2.backup.unwrap(), bak);
         assert_eq!(std::fs::read_to_string(&bak).unwrap(), orig);
 
-        // 坏掉的 JSON：拒绝，原文件不动
+ // JSON: , 
         std::fs::write(&p, "{oops").unwrap();
         assert!(write_config(&p, &entry).is_err());
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "{oops");
         std::fs::write(&p, r#"{"mcpServers": []}"#).unwrap();
         assert!(write_config(&p, &entry).is_err());
-        // 空文件当成空配置
+ // 
         std::fs::write(&p, "").unwrap();
         write_config(&p, &entry).unwrap();
         assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&p).unwrap()).unwrap()["mcpServers"]["nexusvl"], entry);
     }
 
-    /// 各平台客户端配置文件的位置；Windows 的路径写进 JSON 时反斜杠要转义
+ /// ; Windows JSON 
     #[test]
     fn config_paths_per_platform() {
         let dir = tempfile::tempdir().unwrap();
@@ -785,14 +785,14 @@ mod tests {
         assert_eq!(rel, want);
         assert_eq!(client_config_path("cursor", home).unwrap(), home.join(".cursor").join("mcp.json"));
         assert!(client_config_path("nope", home).is_none());
-        // Windows：MSIX 版 Claude 的虚拟目录里已经有配置文件时写那一份
+ // Windows: MSIX Claude 
         if cfg!(windows) {
             let v = home.join(r"AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\Claude");
             std::fs::create_dir_all(&v).unwrap();
             std::fs::write(v.join("claude_desktop_config.json"), "{}").unwrap();
             assert_eq!(client_config_path("claude", home).unwrap(), v.join("claude_desktop_config.json"));
         }
-        // nexusvl.exe 的路径写进 JSON：反斜杠转义成 \\，读回来原样
+ // nexusvl.exe JSON: \\, 
         let entry = server_entry(r"C:\Program Files\NexusVL\nexusvl.exe");
         let text = merge_config("", &entry).unwrap();
         assert!(text.contains(r#""command": "C:\\Program Files\\NexusVL\\nexusvl.exe""#), "{text}");

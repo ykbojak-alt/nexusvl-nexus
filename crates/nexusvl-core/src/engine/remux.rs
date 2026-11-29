@@ -1,14 +1,14 @@
-//! 不用 ffmpeg，把 M3U8 下好的分片封装成 MP4（手机上用；桌面端照旧用 ffmpeg，见 `tools::Runner::has`）。
+//! Remux downloaded M3U8 segments into MP4 without ffmpeg (used on phones; desktop still uses ffmpeg, see `tools::Runner::has`).
 //!
-//! - MPEG-TS（H.264 / HEVC 画面、ADTS 封装的 AAC 声音）：拆出每一帧。画面从 Annex B（起始码）改成带长度的格式，
-//!   参数集（SPS / PPS / VPS）放进 avcC / hvcC；声音去掉 ADTS 头、生成 AudioSpecificConfig（和 ffmpeg 的 `aac_adtstoasc` 一样）
-//! - fMP4（带 EXT-X-MAP 初始化分片的）：读 moov 和每个 moof 里的样本表，样本原样搬过去，sample entry（avc1 / mp4a……）原样用
-//! - 画面和单独一路声音（EXT-X-MEDIA）合进同一个 MP4，两路各自的起点用 edit list 对齐（ffmpeg `-c copy` 也是这样做的）
+//! - MPEG-TS (H.264 / HEVC video, ADTS-wrapped AAC audio): split out every frame. Video goes from Annex B (start codes) to a length-prefixed format,
+//!   parameter sets (SPS / PPS / VPS) go into avcC / hvcC; audio drops the ADTS headers and gets an AudioSpecificConfig (same as ffmpeg's `aac_adtstoasc`)
+//! - fMP4 (with an EXT-X-MAP init segment): read moov and the sample tables in each moof, copy the samples over as-is, keep sample entries (avc1 / mp4a…) as-is
+//! - Video and a separate audio track (EXT-X-MEDIA) go into one MP4, each track's start aligned via the edit list (what ffmpeg `-c copy` does too)
 //!
-//! 输出是普通（不分片）的 MP4，moov 在前（和 `-movflags +faststart` 一样），不重新编码。
-//! 只认上面这几种编码，别的（MP3、AC-3、E-AC-3……）报错说清楚。
-//! 全部是同步读写，调用方用 `remux_async`（放进 `spawn_blocking`，被丢掉时中途停下、删掉没写完的文件）。
-//! 拆出来的画面、声音先写进工作目录里的临时文件（不全放内存：手机上一部电影的分片有几个 GB），最后按顺序抄进 MP4。
+//! The output is a plain (non-fragmented) MP4 with moov up front (like `-movflags +faststart`), with no re-encoding.
+//! Only the codecs above are handled; others (MP3, AC-3, E-AC-3…) produce a clear error.
+//! Everything is synchronous read/write; the caller uses `remux_async` (runs in `spawn_blocking`, and when dropped stops midway and deletes the unfinished file).
+//! The extracted video and audio are first written to temp files in the work directory (not all in memory: on phones a movie's segments run to several GB), then copied into the MP4 in order.
 
 use crate::tr;
 use anyhow::{anyhow, bail, Context, Result};
@@ -20,20 +20,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 const TS: usize = 188;
-/// ADTS 的采样率表（sampling_frequency_index）
+/// ADTS sample-rate table (sampling_frequency_index)
 const AAC_RATES: [u32; 13] = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
 
-/// 一帧（一个 MP4 样本）。时间都按所在轨道的 timescale
+/// One frame (one MP4 sample). Times are in the containing track's timescale
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 struct Sample {
-    /// 解码时间（TS 是 90 kHz 的 DTS，解开了 33 位回绕）
+    /// Decode time (TS is 90 kHz DTS, with the 33-bit wrap unwrapped)
     dts: i64,
     dur: u32,
-    /// 显示时间 - 解码时间（有 B 帧时不是 0）
+    /// Presentation time − decode time (non-zero with B-frames)
     cto: i32,
     size: u32,
     sync: bool,
-    /// 数据在 `Track::data` 文件里的位置
+    /// The data's position in the `Track::data` file
     off: u64,
 }
 
@@ -41,14 +41,14 @@ struct Sample {
 struct Track {
     video: bool,
     timescale: u32,
-    /// 完整的 sample entry box（avc1 / hvc1 / mp4a，或者 fMP4 初始化分片里原样拿来的）
+    /// The complete sample entry box (avc1 / hvc1 / mp4a, or taken as-is from the fMP4 init segment)
     entry: Vec<u8>,
     width: u32,
     height: u32,
     samples: Vec<Sample>,
     data: PathBuf,
-    /// fMP4 初始化分片里原有的 edit list：(开头空着几秒, 媒体时间轴上从哪开始显示)。
-    /// 空着的一段是各路之间的起点差，media_time 是 B 帧的显示延迟、AAC 编码器的预读样本这类。TS 没有，按第一帧的显示时间算
+    /// The edit list already present in the fMP4 init segment: (seconds of empty lead-in, where the media timeline starts displaying).
+    /// The empty lead-in is the start-time difference between tracks; media_time accounts for B-frame display delay, the AAC encoder's priming samples, and the like. TS has none, so it's computed from the first frame's presentation time
     edit: Option<(f64, i64)>,
 }
 
@@ -56,15 +56,15 @@ impl Track {
     fn media_dur(&self) -> u64 {
         self.samples.iter().map(|s| s.dur as u64).sum()
     }
-    /// 最早显示的那一帧的显示时间
+    /// The presentation time of the earliest-displayed frame
     fn first_pts(&self) -> i64 {
         self.samples.iter().map(|s| s.dts + s.cto as i64).min().unwrap_or(0)
     }
     fn first_dts(&self) -> i64 {
         self.samples.first().map(|s| s.dts).unwrap_or(0)
     }
-    /// 写出去的 edit list 的 media_time：从这一路的第一帧（解码时间）起跳过多少才开始显示
-    /// （有 B 帧时是第一帧的显示偏移；fMP4 照原来的 edit list）
+    /// The media_time of the written edit list: how much to skip from this track's first frame (decode time) before display starts
+    /// (with B-frames it's the first frame's display offset; for fMP4 it follows the original edit list)
     fn media_time(&self) -> i64 {
         match self.edit {
             Some((_, mt)) => mt - self.first_dts(),
@@ -72,7 +72,7 @@ impl Track {
         }
         .max(0)
     }
-    /// 这一路从什么时候开始显示（秒）。TS 各路共用一个时钟（PTS）；fMP4 照原来 edit list 开头空着的那一段
+    /// When this track starts displaying (seconds). TS tracks share one clock (PTS); fMP4 follows the original edit list's empty lead-in
     fn start_secs(&self) -> f64 {
         match self.edit {
             Some((empty, _)) => empty,
@@ -81,23 +81,23 @@ impl Track {
     }
 }
 
-/// 封装完的结果
+/// The remux result
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Remuxed {
     pub video: bool,
     pub audio: bool,
-    /// 时长（秒）
+    /// Duration (seconds)
     pub secs: f64,
 }
 
-// ------------------------------------------------------------------ 入口
+// ------------------------------------------------------------------ Entry points
 
-/// 把 `video`（TS 或 fMP4，可能也带着声音）和可选的单独一路声音 `audio` 封装成 `out`。
-/// `work` 放拆出来的临时文件，做完删掉；`on` 报进度（0..1）；`stop` 变成 true 时中途停下
+/// Remux `video` (TS or fMP4, possibly with audio too) and the optional separate audio track `audio` into `out`.
+/// `work` holds the extracted temp files, deleted when done; `on` reports progress (0..1); stops midway when `stop` becomes true
 fn remux_with(video: &Path, audio: Option<&Path>, out: &Path, work: &Path, on: &mut dyn FnMut(f64), stop: &AtomicBool) -> Result<Remuxed> {
     std::fs::create_dir_all(work)?;
     let r = (|| {
-        // 有单独一路声音时，画面那个文件里只要画面（和 ffmpeg 的 `-map 0:v:0 -map 1:a:0` 一样）
+        // With a separate audio track, keep only video in the video file (like ffmpeg's `-map 0:v:0 -map 1:a:0`)
         let mut tracks = load(video, work, "v", true, audio.is_none())?;
         if let Some(a) = audio {
             tracks.extend(load(a, work, "a", false, true)?);
@@ -114,12 +114,12 @@ fn remux_with(video: &Path, audio: Option<&Path>, out: &Path, work: &Path, on: &
     r
 }
 
-/// 同步版（测试、命令行用）
+/// Synchronous version (for tests and the CLI)
 pub fn remux(video: &Path, audio: Option<&Path>, out: &Path, work: &Path, mut on: impl FnMut(f64)) -> Result<Remuxed> {
     remux_with(video, audio, out, work, &mut on, &AtomicBool::new(false))
 }
 
-/// 放到后台线程里封装。这个 future 被丢掉（任务暂停、取消）时让后台线程停下、删掉没写完的 `out`
+/// Remux on a background thread. When this future is dropped (job paused or cancelled), have the background thread stop and delete the unfinished `out`
 pub async fn remux_async(video: PathBuf, audio: Option<PathBuf>, out: PathBuf, work: PathBuf, mut on: impl FnMut(f64) + Send + 'static) -> Result<Remuxed> {
     struct StopOnDrop(Arc<AtomicBool>);
     impl Drop for StopOnDrop {
@@ -132,8 +132,8 @@ pub async fn remux_async(video: PathBuf, audio: Option<PathBuf>, out: PathBuf, w
     tokio::task::spawn_blocking(move || remux_with(&video, audio.as_deref(), &out, &work, &mut on, &stop)).await.map_err(|e| anyhow!("remux: {e}"))?
 }
 
-/// 录直播录到的原始数据（M3U8 引擎写的 video.ts / audio.ts，或者 fMP4）整理成 `dir` 下能播放的文件：
-/// 有画面的是 `<stem>.mp4`，只有声音的是 `<stem>.m4a`。手机上 `ffmpeg::tidy_recording` 交给这里
+/// Tidy the raw data recorded from a live stream (video.ts / audio.ts written by the M3U8 engine, or fMP4) into a playable file under `dir`:
+/// with video it's `<stem>.mp4`, audio-only it's `<stem>.m4a`. On phones `ffmpeg::tidy_recording` hands off here
 pub async fn tidy_recording(raw: &Path, audio: Option<&Path>, dir: &Path, stem: &str) -> Result<PathBuf> {
     tokio::fs::create_dir_all(dir).await?;
     let stem = crate::util::safe_name(stem);
@@ -187,7 +187,7 @@ fn load(p: &Path, work: &Path, tag: &str, want_video: bool, want_audio: bool) ->
     }
 }
 
-/// 33 位的 PTS / DTS 回绕：取离上一个值最近的那一圈
+/// 33-bit PTS / DTS wrap: pick the cycle nearest the previous value
 fn unwrap_ts(prev: Option<i64>, raw: i64) -> i64 {
     const W: i64 = 1 << 33;
     match prev {
@@ -198,12 +198,12 @@ fn unwrap_ts(prev: Option<i64>, raw: i64) -> i64 {
 
 // ------------------------------------------------------------------ MPEG-TS
 
-/// PES 包头里的 PTS / DTS（5 字节，33 位）
+/// PTS / DTS in a PES packet header (5 bytes, 33 bits)
 fn pes_ts(b: &[u8]) -> i64 {
     (((b[0] as i64 >> 1) & 7) << 30) | ((b[1] as i64) << 22) | ((b[2] as i64 >> 1) << 15) | ((b[3] as i64) << 7) | (b[4] as i64 >> 1)
 }
 
-/// 一个完整的 PES → (PTS, DTS, 负载)
+/// One complete PES → (PTS, DTS, payload)
 fn parse_pes(b: &[u8]) -> Option<(Option<i64>, Option<i64>, &[u8])> {
     if b.len() < 9 || b[0..3] != [0, 0, 1] {
         return None;
@@ -220,7 +220,7 @@ fn parse_pes(b: &[u8]) -> Option<(Option<i64>, Option<i64>, &[u8])> {
     Some((pts, dts, &b[hl..end]))
 }
 
-/// PAT → 第一个节目的 PMT 的 PID
+/// PAT → the PMT PID of the first program
 fn parse_pat(pl: &[u8]) -> Option<u16> {
     let s = pl.get(1 + *pl.first()? as usize..)?;
     if s.len() < 8 || s[0] != 0 {
@@ -239,7 +239,7 @@ fn parse_pat(pl: &[u8]) -> Option<u16> {
     None
 }
 
-/// PMT 里的各路：(stream_type, PID)
+/// The tracks in the PMT: (stream_type, PID)
 fn parse_pmt(pl: &[u8]) -> Vec<(u8, u16)> {
     let mut out = vec![];
     let Some(s) = pl.first().and_then(|p| pl.get(1 + *p as usize..)) else { return out };
@@ -260,7 +260,7 @@ fn parse_pmt(pl: &[u8]) -> Vec<(u8, u16)> {
     out
 }
 
-/// stream_type 的名字（报「封装不了」时说是什么编码）
+/// The stream_type's name (says which codec when reporting "can't remux")
 fn stream_name(st: u8) -> String {
     match st {
         0x03 | 0x04 => "MP3".into(),
@@ -274,7 +274,7 @@ fn stream_name(st: u8) -> String {
     }
 }
 
-/// Annex B 的字节流按起始码（00 00 01 / 00 00 00 01）切成一个个 NAL
+/// Split an Annex B byte stream into individual NALs by start code (00 00 01 / 00 00 00 01)
 fn annexb(d: &[u8]) -> Vec<&[u8]> {
     let mut out = vec![];
     let mut start: Option<usize> = None;
@@ -305,7 +305,7 @@ fn annexb(d: &[u8]) -> Vec<&[u8]> {
     out
 }
 
-/// 拆出来的数据先写进临时文件
+/// The extracted data is written to temp files first
 struct Es {
     path: PathBuf,
     out: BufWriter<File>,
@@ -329,7 +329,7 @@ struct VideoSink {
     es: Es,
     samples: Vec<Sample>,
     last: Option<i64>,
-    /// 第一次见到的参数集：H.264 是 [SPS, PPS]，HEVC 是 [VPS, SPS, PPS]
+    /// The parameter sets seen the first time: [SPS, PPS] for H.264, [VPS, SPS, PPS] for HEVC
     ps: [Option<Vec<u8>>; 3],
 }
 
@@ -340,7 +340,7 @@ impl VideoSink {
         for nal in annexb(data) {
             let slot = if self.hevc {
                 match (nal[0] >> 1) & 0x3F {
-                    // AUD、填充：MP4 里不要
+                    // AUD, filler: not wanted in MP4
                     35 | 38 => continue,
                     32 => Some(0),
                     33 => Some(1),
@@ -364,7 +364,7 @@ impl VideoSink {
                 }
             };
             if let Some(k) = slot {
-                // 参数集放进 avcC / hvcC；和第一次的一样就不再留在帧里，不一样的（换了分辨率）留在帧里，解码器照样认
+                // Parameter sets go into avcC / hvcC; ones identical to the first occurrence are no longer kept in frames, ones that differ (resolution change) stay in frames and the decoder still recognizes them
                 match &self.ps[k] {
                     None => {
                         self.ps[k] = Some(nal.to_vec());
@@ -388,7 +388,7 @@ impl VideoSink {
                 self.last = Some(d);
                 self.samples.push(Sample { dts: d, dur: 0, cto: (p - d) as i32, size, sync, off: start });
             }
-            // 没带时间戳的 PES：是上一帧的后半截
+            // A PES with no timestamp: the back half of the previous frame
             None => {
                 if let Some(s) = self.samples.last_mut() {
                     s.size += size;
@@ -423,15 +423,15 @@ impl VideoSink {
 struct AudioSink {
     es: Es,
     samples: Vec<Sample>,
-    /// 这个 PES 的 PTS（90 kHz，解开了回绕）
+    /// This PES's PTS (90 kHz, wrap unwrapped)
     pts: Option<i64>,
     last: Option<i64>,
-    /// 下一帧的时间（按采样率）
+    /// The next frame's time (from the sample rate)
     next: Option<i64>,
     rate: u32,
     chans: u16,
     asc: Option<[u8; 2]>,
-    /// 跨 PES 的半帧
+    /// A half-frame spanning PES packets
     carry: Vec<u8>,
 }
 
@@ -441,7 +441,7 @@ impl AudioSink {
             let p = unwrap_ts(self.last, p);
             self.last = Some(p);
             self.pts = Some(p);
-            // 中间断了一截（不连续）：时间跟着 PTS 跳过去；平时按帧数一帧帧往后排，不受 PTS 的抖动影响
+            // A gap in the middle (discontinuity): time jumps along with the PTS; otherwise frames advance one by one by count, unaffected by PTS jitter
             if let (Some(n), true, true) = (self.next, self.carry.is_empty(), self.rate > 0) {
                 let at = p * self.rate as i64 / 90_000;
                 if (at - n).abs() > self.rate as i64 / 2 {
@@ -454,7 +454,7 @@ impl AudioSink {
         let mut i = 0;
         while i + 7 <= buf.len() {
             let h = &buf[i..];
-            // 同步字 0xFFF、layer 00
+            // Sync word 0xFFF, layer 00
             if !(h[0] == 0xFF && h[1] & 0xF6 == 0xF0) {
                 i += 1;
                 continue;
@@ -476,7 +476,7 @@ impl AudioSink {
             if self.asc.is_none() {
                 self.rate = AAC_RATES[sfi as usize];
                 self.chans = if ch == 0 { 2 } else if ch == 7 { 8 } else { ch as u16 };
-                // AudioSpecificConfig：audioObjectType（5 位）= ADTS 的 profile + 1，采样率序号（4 位），声道（4 位）
+                // AudioSpecificConfig: audioObjectType (5 bits) = ADTS profile + 1, sample-rate index (4 bits), channel config (4 bits)
                 self.asc = Some([((profile + 1) << 3) | (sfi >> 1), ((sfi & 1) << 7) | (ch << 3)]);
             }
             let next = *self.next.get_or_insert_with(|| self.pts.unwrap_or(0) * self.rate as i64 / 90_000);
@@ -499,7 +499,7 @@ impl AudioSink {
     }
 }
 
-/// 每帧的时长 = 下一帧的解码时间 - 这一帧的；最后一帧照前一帧
+/// Each frame's duration = the next frame's decode time − this frame's; the last frame follows the previous one
 fn fill_durations(s: &mut [Sample], fallback: u32) {
     for i in 0..s.len() {
         if i + 1 < s.len() {
@@ -537,7 +537,7 @@ fn demux_ts(p: &Path, work: &Path, tag: &str, want_video: bool, want_audio: bool
         if read_full(&mut r, &mut pkt)? < TS {
             break;
         }
-        // 丢了同步：找到下一个 0x47 接着读
+        // Lost sync: find the next 0x47 and keep reading
         if pkt[0] != 0x47 {
             let Some(i) = pkt.iter().position(|&b| b == 0x47) else { continue };
             pkt.copy_within(i.., 0);
@@ -594,7 +594,7 @@ fn demux_ts(p: &Path, work: &Path, tag: &str, want_video: bool, want_audio: bool
                 flush(pid, pes, &mut vsink, &mut asink, vpid)?;
             }
         } else if b.is_empty() {
-            // 开头不在文件里的半个 PES：丢掉
+            // A half PES whose start isn't in the file: drop it
             continue;
         }
         bufs.entry(pid).or_default().extend_from_slice(pl);
@@ -613,7 +613,7 @@ fn demux_ts(p: &Path, work: &Path, tag: &str, want_video: bool, want_audio: bool
         out.extend(a.finish()?);
     }
     if out.is_empty() {
-        // 有画面 / 声音，只是编码不认得
+        // Has video / audio, just an unrecognized codec
         let names: Vec<String> = streams.iter().filter(|(st, _)| !matches!(st, 0x15 | 0x86 | 0x06 | 0x0F | 0x1B | 0x24)).map(|(st, _)| stream_name(*st)).collect();
         if !names.is_empty() {
             bail!(tr!("This codec can't be made into a video file on a phone yet: {codec}", codec = crate::i18n::join(&names)));
@@ -622,9 +622,9 @@ fn demux_ts(p: &Path, work: &Path, tag: &str, want_video: bool, want_audio: bool
     Ok(out)
 }
 
-// ------------------------------------------------------------------ 参数集
+// ------------------------------------------------------------------ Parameter sets
 
-/// 读位（去掉了防竞争字节的 RBSP）
+/// Bit reader (RBSP with emulation-prevention bytes removed)
 struct Bits<'a> {
     d: &'a [u8],
     p: usize,
@@ -660,7 +660,7 @@ impl Bits<'_> {
     }
 }
 
-/// 去掉防竞争字节（00 00 03 里的 03）
+/// Remove emulation-prevention bytes (the 03 in 00 00 03)
 fn rbsp(nal: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(nal.len());
     let mut zeros = 0;
@@ -682,7 +682,7 @@ struct SpsInfo {
     chroma: u32,
     depth_luma: u32,
     depth_chroma: u32,
-    /// HEVC：profile_tier_level 的前 12 字节，最多几层子层、是否嵌套
+    /// HEVC: the first 12 bytes of profile_tier_level, the max sub-layer count, and whether it's nested
     ptl: Vec<u8>,
     sub_layers: u32,
     nested: u32,
@@ -696,7 +696,7 @@ fn crop_units(chroma: u32) -> (u32, u32) {
     }
 }
 
-/// H.264 的 SPS（含 1 字节 NAL 头）
+/// H.264 SPS (with the 1-byte NAL header)
 fn avc_sps(nal: &[u8]) -> Option<SpsInfo> {
     let d = rbsp(nal.get(1..)?);
     let mut b = Bits { d: &d, p: 0 };
@@ -762,7 +762,7 @@ fn avc_sps(nal: &[u8]) -> Option<SpsInfo> {
     Some(SpsInfo { width: w, height: h, chroma, depth_luma: dl, depth_chroma: dc, ..Default::default() })
 }
 
-/// HEVC 的 SPS（含 2 字节 NAL 头）
+/// HEVC SPS (with the 2-byte NAL header)
 fn hevc_sps(nal: &[u8]) -> Option<SpsInfo> {
     let d = rbsp(nal.get(2..)?);
     if d.len() < 13 {
@@ -846,7 +846,7 @@ fn be64(b: &[u8], i: usize) -> u64 {
     u64::from_be_bytes(b[i..i + 8].try_into().unwrap())
 }
 
-/// 一层里的各个 box：(类型, 整个 box, box 的内容)
+/// The boxes within one level: (type, whole box, box contents)
 fn children(d: &[u8]) -> Vec<([u8; 4], &[u8], &[u8])> {
     let mut out = vec![];
     let mut i = 0;
@@ -901,7 +901,7 @@ struct FTrack {
 
 fn parse_moov(moov: &[u8]) -> Result<Vec<FTrack>> {
     let mut tracks = vec![];
-    // edit list 里空着的那一段按影片的 timescale 记
+    // The empty lead-in in the edit list is recorded in the movie's timescale
     let movie_ts = child(moov, b"mvhd").and_then(|m| match m.first() {
         Some(1) if m.len() >= 24 => Some(be32(m, 20)),
         Some(0) if m.len() >= 16 => Some(be32(m, 12)),
@@ -947,7 +947,7 @@ fn parse_moov(moov: &[u8]) -> Result<Vec<FTrack>> {
     Ok(tracks)
 }
 
-/// edit list：开头空着的几段加起来几秒、第一段非空的 media_time（media_time 是 -1 的是空的一段）
+/// edit list: the total seconds of the empty lead-in segments, and the media_time of the first non-empty one (media_time of -1 is an empty segment)
 fn elst_start(trak: &[u8], movie_ts: u32) -> Option<(f64, i64)> {
     let e = path(trak, &[b"edts", b"elst"])?;
     let v1 = *e.first()? == 1;
@@ -1052,7 +1052,7 @@ fn demux_fmp4(p: &Path, want_video: bool, want_audio: bool) -> Result<Vec<Track>
             let mut body = vec![0u8; (size - hl) as usize];
             read_full(&mut f, &mut body)?;
             if &typ == b"moov" {
-                // 每个分片前都可能重复一份初始化分片（拼接时只写了一次，这里也只认第一份）
+                // An init segment may repeat before each fragment (concatenation wrote it only once, so only the first is recognized here)
                 if tracks.is_empty() {
                     tracks = parse_moov(&body)?;
                 }
@@ -1077,7 +1077,7 @@ fn demux_fmp4(p: &Path, want_video: bool, want_audio: bool) -> Result<Vec<Track>
     Ok(out)
 }
 
-// ------------------------------------------------------------------ 写 MP4
+// ------------------------------------------------------------------ Writing MP4
 
 fn bx(typ: &[u8; 4], f: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
     let mut b = vec![0, 0, 0, 0];
@@ -1088,7 +1088,7 @@ fn bx(typ: &[u8; 4], f: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
     b
 }
 
-/// full box：版本 + 标志
+/// full box: version + flags
 fn fbx(typ: &[u8; 4], ver: u8, flags: u32, f: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
     bx(typ, |b| {
         b.extend_from_slice(&((ver as u32) << 24 | flags).to_be_bytes());
@@ -1127,7 +1127,7 @@ fn visual_entry(typ: &[u8; 4], w: u32, h: u32, cfg: &[u8]) -> Vec<u8> {
 }
 
 fn audio_entry(chans: u16, rate: u32, asc: &[u8]) -> Vec<u8> {
-    // MPEG-4 描述符：标签 + 长度（都小于 128，一个字节）
+    // MPEG-4 descriptor: tag + length (both under 128, one byte each)
     let desc = |tag: u8, body: &[u8]| -> Vec<u8> {
         let mut v = vec![tag, body.len() as u8];
         v.extend_from_slice(body);
@@ -1154,7 +1154,7 @@ fn audio_entry(chans: u16, rate: u32, asc: &[u8]) -> Vec<u8> {
     })
 }
 
-/// 一个块：同一路里连着的几帧（最多 1 秒），写在 mdat 里挨着
+/// One chunk: consecutive frames in the same track (at most 1 second), written next to each other in mdat
 struct Chunk {
     track: usize,
     first: usize,
@@ -1163,7 +1163,7 @@ struct Chunk {
     bytes: u64,
 }
 
-/// 每一路的块：(这块几帧, 在文件里的位置)
+/// Each track's chunks: (frames in this chunk, position in the file)
 type ChunkMap = Vec<Vec<(u32, u64)>>;
 
 fn trak(t: &Track, id: u32, chunks: &[(u32, u64)], co64: bool, t0: f64) -> Vec<u8> {
@@ -1381,7 +1381,7 @@ fn moov(tracks: &[Track], chunks: &ChunkMap, co64: bool) -> Vec<u8> {
 }
 
 fn write_mp4(tracks: &[Track], out: &Path, on: &mut dyn FnMut(f64), stop: &AtomicBool) -> Result<Remuxed> {
-    // 分块：每一路每块最多 1 秒，各路的块按时间交错排（播放时不用来回跳着读）
+    // Chunking: at most 1 second per chunk per track, tracks' chunks interleaved by time (so playback doesn't have to jump back and forth)
     let t0 = tracks.iter().map(Track::start_secs).fold(f64::INFINITY, f64::min);
     let mut list: Vec<Chunk> = vec![];
     for (ti, t) in tracks.iter().enumerate() {
@@ -1412,7 +1412,7 @@ fn write_mp4(tracks: &[Track], out: &Path, on: &mut dyn FnMut(f64), stop: &Atomi
     for c in &list {
         map[c.track].push((c.n as u32, 0));
     }
-    // 第一遍定 moov 有多大（位置的值不影响大小），再决定 32 位还是 64 位的块位置
+    // The first pass fixes how big moov is (the position values don't affect the size), then decides 32-bit or 64-bit chunk offsets
     let mut co64 = false;
     let probe_len = moov(tracks, &map, false).len() as u64;
     if ftyp.len() as u64 + probe_len + 16 + total > u32::MAX as u64 {
@@ -1475,10 +1475,10 @@ fn write_mp4(tracks: &[Track], out: &Path, on: &mut dyn FnMut(f64), stop: &Atomi
     Ok(Remuxed { video: tracks.iter().any(|t| t.video), audio: tracks.iter().any(|t| !t.video), secs })
 }
 
-// ------------------------------------------------------------------ 读 MP4 的基本信息（没有 ffprobe 时入库用）
+// ------------------------------------------------------------------ Reading basic MP4 info (for the library when there's no ffprobe)
 
-/// 没有 ffprobe 时（手机上）从 MP4 / M4A / MOV 的 moov 读出类型、宽高、时长、编码，素材库里照样有这些信息。
-/// 不是这几种文件、读不懂时返回 None（入库照旧，只是少这些信息）
+/// Without ffprobe (on phones) read the type, dimensions, duration, and codec from an MP4 / M4A / MOV's moov, so the library still has this info.
+/// For other file types, or when unreadable, return None (import still happens, just without this info)
 pub fn mp4_info(p: &Path) -> Option<crate::ffmpeg::Probe> {
     let mut f = File::open(p).ok()?;
     let len = f.metadata().ok()?.len();
@@ -1501,7 +1501,7 @@ pub fn mp4_info(p: &Path) -> Option<crate::ffmpeg::Probe> {
             return None;
         }
         if &typ == b"moov" {
-            // moov 只有几 MB；太大的不是正常文件
+            // moov is only a few MB; anything much larger isn't a normal file
             if size - hl > 64 << 20 {
                 return None;
             }
@@ -1594,11 +1594,11 @@ mod tests {
 
     #[test]
     fn adts_to_asc() {
-        // AAC-LC、44.1 kHz、立体声、一帧 10 字节（7 字节头 + 3 字节数据）
+        // AAC-LC, 44.1 kHz, stereo, 10 bytes per frame (7-byte header + 3 bytes of data)
         let frame = [0xFF, 0xF1, 0x50, 0x80, 0x01, 0x5F, 0xFC, 0xAA, 0xBB, 0xCC];
         let dir = tempfile::tempdir().unwrap();
         let mut a = AudioSink { es: Es::new(dir.path().join("a")).unwrap(), samples: vec![], pts: None, last: None, next: None, rate: 0, chans: 2, asc: None, carry: vec![] };
-        // 第一帧被切成两个 PES
+        // The first frame is split across two PES packets
         a.push(Some(90_000), &frame[..5]).unwrap();
         a.push(None, &[&frame[5..], &frame[..]].concat()).unwrap();
         assert_eq!(a.asc, Some([0x12, 0x10]));
@@ -1617,7 +1617,7 @@ mod tests {
         std::process::Command::new("ffmpeg").args(["-hide_banner", "-loglevel", "error", "-y"]).args(args).status().is_ok_and(|s| s.success())
     }
 
-    /// ffprobe 读出来的：(编码列表, 时长, 宽, 高)
+    /// What ffprobe reports: (codec list, duration, width, height)
     fn probe(p: &Path) -> (Vec<String>, f64, u32, u32) {
         let o = std::process::Command::new("ffprobe").args(["-v", "error", "-show_entries", "stream=codec_name,width,height:format=duration", "-of", "json"]).arg(p).output().unwrap();
         let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
@@ -1628,7 +1628,7 @@ mod tests {
         (codecs, v["format"]["duration"].as_str().and_then(|d| d.parse().ok()).unwrap_or(0.0), w, h)
     }
 
-    /// 整个文件解一遍，ffmpeg 没报错
+    /// Decode the whole file; ffmpeg reports no error
     fn decodes(p: &Path) -> bool {
         let o = std::process::Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(p).args(["-f", "null", "-"]).output().unwrap();
         o.status.success() && o.stderr.is_empty()
@@ -1636,11 +1636,11 @@ mod tests {
 
     const SRC: [&str; 8] = ["-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=3", "-f", "lavfi", "-i", "sine=frequency=440:duration=3"];
 
-    /// 本机有 ffmpeg 时：TS（H.264 + AAC，带 B 帧）→ MP4，ffprobe 和解码核对
+    /// When ffmpeg is available locally: TS (H.264 + AAC, with B-frames) → MP4, verified with ffprobe and decoding
     #[test]
     fn ts_h264_aac() {
         if !have("ffmpeg") || !have("ffprobe") {
-            eprintln!("没有 ffmpeg，跳过");
+            eprintln!("No ffmpeg, skipping");
             return;
         }
         let d = tempfile::tempdir().unwrap();
@@ -1655,48 +1655,48 @@ mod tests {
         assert!((dur - 3.0).abs() < 0.2, "{dur}");
         assert_eq!(w, 320);
         assert!(decodes(&out));
-        assert!(!d.path().join("work").exists(), "临时文件没删");
-        // 没有 ffprobe 时入库用的基本信息
+        assert!(!d.path().join("work").exists(), "temp files not deleted");
+        // Basic info used for the library when there's no ffprobe
         let info = mp4_info(&out).unwrap();
         assert_eq!((info.kind.as_str(), info.width, info.height, info.vcodec.as_deref(), info.acodec.as_deref(), info.format.as_str()), ("video", Some(320), Some(240), Some("h264"), Some("aac"), "MP4"));
         assert!((info.duration.unwrap() - 3.0).abs() < 0.2, "{:?}", info.duration);
         assert!(mp4_info(&ts).is_none());
-        // 和 ffmpeg `-c copy -bsf:a aac_adtstoasc` 封装出来的对照：每一路的帧数、起点一样（音画对得齐）
+        // Compared against ffmpeg's `-c copy -bsf:a aac_adtstoasc` output: same frame count and start per track (audio and video stay in sync)
         let reference = d.path().join("ref.mp4");
         assert!(ffmpeg(&["-i", ts.to_str().unwrap(), "-c", "copy", "-bsf:a", "aac_adtstoasc", reference.to_str().unwrap()]));
-        // 起点允许差 2 毫秒：edit list 按毫秒记，不同版本的 ffmpeg 写出来的起点有零点几毫秒的出入（比如 0.023000 和 0.023222）
+        // Starts may differ by 2 ms: the edit list is recorded in milliseconds, and different ffmpeg versions write starts that differ by a fraction of a millisecond (e.g. 0.023000 vs 0.023222)
         let (a, b) = (starts(&out), starts(&reference));
         assert_eq!(a.iter().map(|x| (&x.0, &x.1)).collect::<Vec<_>>(), b.iter().map(|x| (&x.0, &x.1)).collect::<Vec<_>>());
         for (x, y) in a.iter().zip(&b) {
-            assert!((x.2 - y.2).abs() < 0.002, "{} 的起点 {} 和 ffmpeg 的 {} 差太多（{a:?} / {b:?}）", x.0, x.2, y.2);
+            assert!((x.2 - y.2).abs() < 0.002, "{} start {} differs too much from ffmpeg's {} ({a:?} / {b:?})", x.0, x.2, y.2);
         }
     }
 
-    /// 每一路的 (编码, 帧数, 起点秒数)
+    /// Each track's (codec, frame count, start seconds)
     fn starts(p: &Path) -> Vec<(String, String, f64)> {
         streams(p).into_iter().map(|(c, n, t)| (c, n, t.trim_matches('"').parse().unwrap_or(0.0))).collect()
     }
 
-    /// 画面比声音晚几秒（第一路画面、第二路声音）
+    /// Video starts a few seconds after audio (first track video, second track audio)
     fn offset(s: &[(String, String, f64)]) -> f64 {
         s[0].2 - s[1].2
     }
 
-    /// 编码、帧数和 ffmpeg 的一样；画面比声音晚的秒数是 `want`（edit list 按毫秒记，容差 2 毫秒）
+    /// The codec and frame count match ffmpeg's; the seconds video lags audio is `want` (the edit list is recorded in milliseconds, 2 ms tolerance)
     fn same_tracks(out: &Path, reference: &Path, want: f64) {
         let (a, b) = (starts(out), starts(reference));
         assert_eq!(a.iter().map(|x| (&x.0, &x.1)).collect::<Vec<_>>(), b.iter().map(|x| (&x.0, &x.1)).collect::<Vec<_>>());
-        assert!((offset(&a) - want).abs() < 0.002, "两路起点差 {} 应该是 {want}（{a:?}）", offset(&a));
+        assert!((offset(&a) - want).abs() < 0.002, "the two tracks' start difference {} should be {want} ({a:?})", offset(&a));
     }
 
-    /// 每一路的 (编码, 帧数, 起点)
+    /// Each track's (codec, frame count, start)
     fn streams(p: &Path) -> Vec<(String, String, String)> {
         let o = std::process::Command::new("ffprobe").args(["-v", "error", "-count_packets", "-show_entries", "stream=codec_name,nb_read_packets,start_time", "-of", "json"]).arg(p).output().unwrap();
         let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
         v["streams"].as_array().unwrap().iter().map(|s| (s["codec_name"].to_string(), s["nb_read_packets"].to_string(), s["start_time"].to_string())).collect()
     }
 
-    /// 画面和声音分两路（EXT-X-MEDIA）
+    /// Video and audio are separate tracks (EXT-X-MEDIA)
     #[test]
     fn ts_separate_audio() {
         if !have("ffmpeg") || !have("ffprobe") {
@@ -1709,13 +1709,13 @@ mod tests {
         let out = d.path().join("out.mp4");
         remux(&v, Some(&a), &out, &d.path().join("work"), |_| {}).unwrap();
         let (codecs, dur, w, h) = probe(&out);
-        assert_eq!((w, h), (320, 180), "SPS 里的裁剪没算对");
+        assert_eq!((w, h), (320, 180), "the SPS cropping was computed wrong");
         assert_eq!(codecs, vec!["h264", "aac"]);
         assert!((dur - 3.0).abs() < 0.2, "{dur}");
         assert!(decodes(&out));
     }
 
-    /// HEVC（本机 ffmpeg 有 libx265 时）
+    /// HEVC (when local ffmpeg has libx265)
     #[test]
     fn ts_hevc() {
         if !have("ffmpeg") || !have("ffprobe") {
@@ -1724,7 +1724,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let ts = d.path().join("in.ts");
         if !ffmpeg(&[&SRC[..], &["-c:v", "libx265", "-x265-params", "log-level=error", "-c:a", "aac", "-f", "mpegts", ts.to_str().unwrap()]].concat()) {
-            eprintln!("ffmpeg 没有 libx265，跳过");
+            eprintln!("ffmpeg has no libx265, skipping");
             return;
         }
         let out = d.path().join("out.mp4");
@@ -1736,7 +1736,7 @@ mod tests {
         assert!(decodes(&out));
     }
 
-    /// fMP4 的分片（初始化分片 + 各分片直接拼起来，和 M3U8 引擎的 concat 一样）
+    /// fMP4 fragments (the init segment plus the fragments concatenated directly, the same as the M3U8 engine's concat)
     #[test]
     fn fmp4_segments() {
         if !have("ffmpeg") || !have("ffprobe") {
@@ -1758,13 +1758,13 @@ mod tests {
         assert_eq!(codecs, vec!["h264", "aac"]);
         assert!((dur - 3.0).abs() < 0.2, "{dur}");
         assert!(decodes(&out));
-        // 带 B 帧的 fMP4 原来就有 edit list（开头空一段 + 跳过显示延迟）：帧数和 ffmpeg 封装的一样，两路的起点差和源文件一样（音画对得齐）
+        // An fMP4 with B-frames already has an edit list (an empty lead-in + skipping display delay): the frame count matches ffmpeg's remux, and the two tracks' start difference matches the source (audio and video stay in sync)
         let reference = d.path().join("ref.mp4");
         assert!(ffmpeg(&["-i", src.to_str().unwrap(), "-c", "copy", reference.to_str().unwrap()]));
         same_tracks(&out, &reference, offset(&starts(&src)));
     }
 
-    /// fMP4 画面和声音分两路（EXT-X-MEDIA），各自带 edit list：和 ffmpeg `-map 0:v -map 1:a -c copy` 的结果对照
+    /// fMP4 with video and audio as separate tracks (EXT-X-MEDIA), each with an edit list: compared against ffmpeg's `-map 0:v -map 1:a -c copy` output
     #[test]
     fn fmp4_separate_audio() {
         if !have("ffmpeg") || !have("ffprobe") {
@@ -1789,14 +1789,14 @@ mod tests {
         let out = d.path().join("out.mp4");
         remux(&parts[0], Some(&parts[1]), &out, &d.path().join("work"), |_| {}).unwrap();
         assert!(decodes(&out));
-        // ffmpeg 两个输入各自从 0 算（不看两路共用的时间轴），起点差不拿它比，拿两个源文件自己的起点差比
+        // ffmpeg counts each of the two inputs from 0 (ignoring the shared timeline), so don't compare against it for the start difference; compare the two source files' own start difference
         let reference = d.path().join("ref.mp4");
         assert!(ffmpeg(&["-i", parts[0].to_str().unwrap(), "-i", parts[1].to_str().unwrap(), "-map", "0:v", "-map", "1:a", "-c", "copy", reference.to_str().unwrap()]));
         let want = starts(&parts[0])[0].2 - starts(&parts[1])[0].2;
         same_tracks(&out, &reference, want);
     }
 
-    /// 认不得的编码（MP3 进 TS）说清楚
+    /// An unrecognized codec (MP3 in TS) is reported clearly
     #[test]
     fn unsupported_codec() {
         if !have("ffmpeg") {

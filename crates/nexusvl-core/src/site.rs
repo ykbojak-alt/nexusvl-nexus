@@ -1,20 +1,20 @@
-//! 复刻整站：在这台电脑上回放插件录下的网站（docs/DESIGN.md 第 8 节「复刻整站」）。
+//! Cloned whole sites: replay, on this computer, a site the extension recorded (docs/DESIGN.md section 8 “Cloned whole sites”).
 //!
-//! 插件用 Chrome 的调试接口（CDP）把打开网页时浏览器真拿到的每一份响应原样录下来（`extension/lib/clone.js`），
-//! 文件夹里是 `nexusvl-site.json`（清单）、`files/<主机>/<路径>`（响应原文）、`snapshots/`（每一页的定格版）、`shots/`（整页截图）。
-//! 打开时在 127.0.0.1 的随机端口起一个小服务：
-//! - 第一次打开任何地址回一个引导页：注册 Service Worker（`/__nexusvl_sw.js`），注册好刷新一次；
-//! - Service Worker 拦下网页发出的所有请求（主站的、别的域名的），按「方法 + 网址 + 请求体 hash」问这里（`/__nexusvl/r`），
-//!   回录下的那一份；没录到的回 404，不联网（原站的统计、追踪不会把访问报回去，也保证真的是离线）；
-//! - 主站 HTML 里指向原站自己的绝对地址改成相对地址（点链接留在本机），去掉 CSP 和 integrity（地址和字节换过了，留着会被浏览器拦）；
-//! - 只认 `Host: 127.0.0.1:<端口>`（挡 DNS 重绑定：别的网页把自己的域名解析到 127.0.0.1 来读），不加 CORS 头；
-//! - 访问令牌：每次起服务生成一个随机令牌，`open()` 给的入口地址 `/__nexusvl/enter?t=<令牌>&to=<第一页>` 换成 HttpOnly、SameSite=Strict 的 cookie
-//!   再跳到第一页，之后每个请求都核对 cookie（或者 `x-nexusvl-token` 头，插件的 AI 复刻页用）。这台电脑上别的程序、别的账号连得上端口也读不到录下的东西
-//!   （复刻时带着登录状态，私密页面也录下来了）；
-//! - 视频这类分段读的（`Range`）：录下的是完整文件就按要的那一段回 206 + Content-Range（Chrome 放 `<video>` 先要 `bytes=0-`，回 206 却没有 Content-Range 当成放不了）。
+//! The extension uses Chrome's debugging interface (CDP) to record, byte for byte, every response the browser actually received when the page was opened (`extension/lib/clone.js`),
+//! the folder holds `nexusvl-site.json` (manifest), `files/<host>/<path>` (raw responses), `snapshots/` (a frozen copy of each page) and `shots/` (full-page screenshots).
+//! On open, a small service starts on a random 127.0.0.1 port:
+//! - the first open of any address returns a bootstrap page: register the Service Worker (`/__nexusvl_sw.js`), then reload once it's registered;
+//! - the Service Worker intercepts every request the page makes (to the main site and other domains) and asks here by “method + URL + request body hash” (`/__nexusvl/r`),
+//!   getting back the recorded copy; ones not recorded get 404, with no network access (the original site's analytics and trackers can't report the visit back, and it really is offline);
+//! - absolute addresses in the main site's HTML that point at the original site itself are rewritten to relative ones (clicking links stays local), and CSP and integrity are stripped (the address and bytes have changed, so keeping them would make the browser block it);
+//! - only `Host: 127.0.0.1:<port>` is accepted (blocking DNS rebinding: another page resolving its own domain to 127.0.0.1 to read this), and no CORS headers are added;
+//! - access token: a random token is generated each time the service starts, and the entry address `open()` returns, `/__nexusvl/enter?t=<token>&to=<first page>`, is traded for an HttpOnly, SameSite=Strict cookie
+//!   and then redirects to the first page; every later request checks the cookie (or the `x-nexusvl-token` header, used by the extension's AI clone page). Other programs and other accounts on this computer can connect to the port but still can't read what was recorded
+//!   (cloning carries the sign-in state, so private pages were recorded too);
+//! - videos and other range-read content (`Range`): if the recorded copy is the whole file, the requested range comes back as 206 + Content-Range (Chrome asks `<video>` for `bytes=0-` first, and a 206 without Content-Range is treated as unplayable).
 //!
-//! 已知做不到：WebSocket、跨域 iframe 里的网页不经过 Service Worker；依赖当前时间、随机数的内容回放时可能不一样；
-//! 检查 `location.hostname` 的网页（只许在自己域名上运行）会不工作；没录到的交互没有数据；录的时候没读完的视频（只录到前面一截）放不全。
+//! Known limitations: WebSockets and pages inside cross-origin iframes don't pass through the Service Worker; content depending on the current time or randomness may replay differently;
+//! pages that check `location.hostname` (only allowed to run on their own domain) won't work; interactions that weren't recorded have no data; a video not fully read while recording (only the first part captured) won't play in full.
 
 use anyhow::{bail, Context, Result};
 use axum::body::Body;
@@ -28,16 +28,16 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use url::Url;
 
-/// 清单的文件名（复刻文件夹的根上）
+/// The manifest's file name (at the root of the clone folder)
 pub const MANIFEST: &str = "nexusvl-site.json";
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Manifest {
     pub version: u32,
-    /// 第一页的源（`https://aside.com`）
+    /// The first page's origin (`https://aside.com`)
     pub origin: String,
-    /// 第一页的网址
+    /// The first page's URL
     pub start: String,
     pub title: String,
     pub pages: Vec<Page>,
@@ -49,33 +49,33 @@ pub struct Manifest {
 pub struct Page {
     pub url: String,
     pub title: String,
-    /// 这一页的定格版（`snapshots/p01.html`），没存成的是空的
+    /// This page's frozen copy (`snapshots/p01.html`); empty when none was saved
     pub snapshot: String,
-    /// 整页截图（`shots/p01.jpg`）
+    /// Full-page screenshot (`shots/p01.jpg`)
     pub shot: String,
-    /// 网页大纲（`outline/p01.json`，extension/lib/outline.js），AI 复刻用
+    /// The page outline (`outline/p01.json`, extension/lib/outline.js), used by the AI clone feature
     pub outline: String,
 }
 
-/// 录下的一个请求和它的响应
+/// One recorded request and its response
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Entry {
-    /// 方法
+    /// Method
     pub m: String,
-    /// 网址（不含 # 后面）
+    /// URL (without the part after #)
     pub u: String,
-    /// 请求体的 SHA-256（十六进制）；没有请求体是空的
+    /// SHA-256 of the request body (hex); empty when there's no body
     pub b: String,
-    /// 状态码
+    /// Status code
     pub s: u16,
     /// Content-Type
     pub t: String,
-    /// 跳转到哪（3xx）
+    /// Where it redirects (3xx)
     pub loc: String,
-    /// 响应原文在文件夹里的相对路径；没有响应体（204、取不到的）是空的
+    /// The response body's relative path in the folder; empty when there's no body (204, ones that couldn't be fetched)
     pub f: String,
-    /// 录的时候响应的 Content-Range（206 才有，`bytes 0-26287/26288`）；旧版录的没有
+    /// The response's Content-Range at record time (only 206s, `bytes 0-26287/26288`); old versions didn't record it
     #[serde(skip_serializing_if = "String::is_empty")]
     pub cr: String,
 }
@@ -85,7 +85,7 @@ impl Manifest {
         let b = std::fs::read(dir.join(MANIFEST)).with_context(|| format!("read {}", dir.join(MANIFEST).display()))?;
         match serde_json::from_slice(&b) {
             Ok(m) => Ok(m),
-            // 旧版插件写的清单里可能有孤立的代理项转义（标题、简介截在 emoji 中间）：换成 U+FFFD 再读，已经录下的复刻照样打得开
+            // Manifests written by older extensions may have lone surrogate escapes (a title or description cut in the middle of an emoji): replace them with U+FFFD before reading, so clones recorded earlier still open
             Err(e) => {
                 let s = std::str::from_utf8(&b).map_err(|_| anyhow::anyhow!(e.to_string()))?;
                 serde_json::from_str(&crate::util::fix_lone_surrogates(s)).map_err(|_| e.into())
@@ -94,7 +94,7 @@ impl Manifest {
     }
 }
 
-/// 网址统一成一个样子：去掉 # 后面。读不了的原样
+/// Normalize a URL: drop everything after #. Ones that can't be parsed are left as is
 fn norm(u: &str) -> String {
     match Url::parse(u) {
         Ok(mut x) => {
@@ -105,13 +105,13 @@ fn norm(u: &str) -> String {
     }
 }
 
-/// 同一个路径、不看参数时的键：源 + 路径
+/// The key for the same path ignoring the query: origin + path
 fn path_key(u: &str) -> Option<String> {
     let x = Url::parse(u).ok()?;
     Some(format!("{}{}", x.origin().ascii_serialization(), x.path()))
 }
 
-/// 路径结尾有没有斜杠的另一种写法（`/docs` ↔ `/docs/`）
+/// The other spelling of a path's trailing slash (`/docs` ↔ `/docs/`)
 fn slash_variant(u: &str) -> Option<String> {
     let mut x = Url::parse(u).ok()?;
     let p = x.path().to_string();
@@ -125,18 +125,18 @@ fn slash_variant(u: &str) -> Option<String> {
 struct Site {
     dir: PathBuf,
     m: Manifest,
-    /// 主站的源（`https://aside.com`）
+    /// The main site's origin (`https://aside.com`)
     origin: String,
-    /// (方法, 网址) → 清单里的几条
+    /// (method, URL) → the manifest's entries
     exact: HashMap<(String, String), Vec<usize>>,
-    /// (方法, 源 + 路径) → 清单里的几条（参数不一样时按参数最接近的挑）
+    /// (method, origin + path) → the manifest's entries (when the query differs, pick the closest one)
     by_path: HashMap<(String, String), Vec<usize>>,
-    /// 只认这个 Host
+    /// The only Host accepted
     host: String,
     sw: String,
-    /// 这次起服务生成的访问令牌
+    /// The access token generated for this run
     token: String,
-    /// 放令牌的 cookie 名字：cookie 不分端口，同时开着几个复刻时各用各的
+    /// The cookie name holding the token: cookies aren't per-port, so several clones open at once each use their own
     cookie: String,
 }
 
@@ -156,7 +156,7 @@ impl Site {
         Site { dir, m, origin, exact, by_path, host: format!("127.0.0.1:{port}"), sw, token, cookie: format!("nexusvl_site_{port}") }
     }
 
-    /// 请求带的令牌对不对：cookie（浏览器里打开的网页、Service Worker）或者 `x-nexusvl-token` 头（插件的 AI 复刻页）
+    /// Whether the request's token is right: the cookie (pages opened in the browser, the Service Worker) or the `x-nexusvl-token` header (the extension's AI clone page)
     fn authed(&self, h: &HeaderMap) -> bool {
         if h.get("x-nexusvl-token").and_then(|v| v.to_str().ok()).is_some_and(|t| same(t, &self.token)) {
             return true;
@@ -169,8 +169,8 @@ impl Site {
             .any(|(k, v)| k == self.cookie && same(v, &self.token))
     }
 
-    /// 找录下的那一份：同方法同网址（请求体一样的优先）→ 结尾斜杠的另一种写法 → HEAD 当 GET →
-    /// 同路径、参数最接近的（时间戳之类的参数每次都不一样；只给网页里的请求用，打开网页要网址对得上，免得给错页面）
+    /// Find the recorded copy: same method and URL (one with an identical body preferred) → the other spelling of the trailing slash → HEAD as GET →
+    /// same path with the closest query (parameters like timestamps differ every time; used only for requests from the page, opening a page needs the URL to match, so the wrong page isn't served)
     fn find(&self, m: &str, u: &str, b: &str, nav: bool) -> Option<&Entry> {
         let u = norm(u);
         let mut methods = vec![m.to_ascii_uppercase()];
@@ -182,7 +182,7 @@ impl Site {
             urls.extend(slash_variant(&u));
             for x in &urls {
                 if let Some(v) = self.exact.get(&(method.clone(), x.clone())) {
-                    // 跳回自己的（Chrome 内部的 307、HSTS）不算；请求体一样的优先，有内容的比跳转优先
+                    // Redirects back to itself (Chrome's internal 307s, HSTS) don't count; identical bodies are preferred, ones with content over redirects
                     let v: Vec<usize> = v.iter().copied().filter(|&i| !self.self_redirect(&self.m.entries[i])).collect();
                     let pick = |ok: &dyn Fn(&Entry) -> bool| v.iter().copied().find(|&i| ok(&self.m.entries[i]));
                     let i = pick(&|e| e.b == b && !is_redirect(e)).or_else(|| pick(&|e| e.b == b)).or_else(|| pick(&|e| !is_redirect(e))).or_else(|| v.first().copied());
@@ -202,7 +202,7 @@ impl Site {
             .map(|&i| {
                 let e = &self.m.entries[i];
                 let theirs: Vec<(String, String)> = Url::parse(&e.u).map(|x| x.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect()).unwrap_or_default();
-                // 一样的参数加分，名字一样值不一样的不扣，只有一边有的扣分；请求体一样再加分
+                // Same parameters add points, same name with a different value doesn't subtract, ones only on one side subtract; an identical body adds more
                 let same = pairs.iter().filter(|p| theirs.contains(p)).count() as i64;
                 let names = |a: &[(String, String)], b: &[(String, String)]| a.iter().filter(|p| !b.iter().any(|q| q.0 == p.0)).count() as i64;
                 let score = same * 2 - names(&pairs, &theirs) - names(&theirs, &pairs) + if e.b == b { 1 } else { 0 };
@@ -212,12 +212,12 @@ impl Site {
             .map(|(_, i)| &self.m.entries[i])
     }
 
-    /// 跳回自己（去掉 # 以后网址一样）的跳转：录下来回放会转圈
+    /// A redirect back to itself (the same URL after dropping #): replaying a recorded one would loop
     fn self_redirect(&self, e: &Entry) -> bool {
         is_redirect(e) && Url::parse(&e.u).and_then(|b| b.join(&e.loc)).map(|x| norm(x.as_str()) == norm(&e.u)).unwrap_or(false)
     }
 
-    /// 清单里写的相对路径 → 文件夹里的文件（不许跑出文件夹）
+    /// A relative path from the manifest → the file in the folder (must not escape the folder)
     fn file(&self, rel: &str) -> Option<PathBuf> {
         let p = Path::new(rel);
         if rel.is_empty() || p.components().any(|c| !matches!(c, Component::Normal(_))) {
@@ -226,7 +226,7 @@ impl Site {
         Some(self.dir.join(p))
     }
 
-    /// 主站 HTML：链接里指向原站自己的绝对地址改成相对地址，去掉 CSP 和 integrity（脚本、样式里面不动）
+    /// The main site's HTML: absolute addresses in links that point at the original site itself become relative, and CSP and integrity are stripped (nothing inside scripts or styles is touched)
     fn rewrite_html(&self, html: &str) -> String {
         rewrite_html(html, &self.origin)
     }
@@ -243,9 +243,9 @@ fn host_of(origin: &str) -> String {
     })).unwrap_or_default()
 }
 
-/// 见 `Site::rewrite_html`。`href="https://aside.com/x"` → `href="/x"`，`href="https://aside.com"` → `href="/"`；`https://aside.com.evil.com` 这种不动。
-/// 只改 `<script>`、`<style>` 外面的标记：Next.js 这类网站把页面数据写在脚本里，按字节数分段（`1a:T4f2,` 后面跟 0x4f2 个字节），
-/// 改了里面的网址长度就对不上，整页报错（aside.com 回放出来是「This page couldn't load」）。图片、脚本的地址不用改：它们都经过 Service Worker
+/// See `Site::rewrite_html`. `href="https://aside.com/x"` → `href="/x"`, `href="https://aside.com"` → `href="/"`; ones like `https://aside.com.evil.com` are left alone.
+/// Only markup outside `<script>` and `<style>` is changed: sites like Next.js write page data into scripts, split by byte count (a `1a:T4f2,` followed by 0x4f2 bytes),
+/// and changing the URL length inside breaks the count and errors out the whole page (aside.com replays as “This page couldn't load”). Image and script addresses don't need changing: they all go through the Service Worker
 pub fn rewrite_html(html: &str, origin: &str) -> String {
     let host = regex::escape(&host_of(origin));
     if host.is_empty() {
@@ -262,7 +262,7 @@ pub fn rewrite_html(html: &str, origin: &str) -> String {
         let out = csp.replace_all(&out, "");
         sri.replace_all(&out, "").into_owned()
     };
-    // 按 <script>…</script>、<style>…</style> 切开，只改外面
+    // Split on <script>…</script> and <style>…</style> and only change what's outside
     let lower = html.to_ascii_lowercase();
     let mut out = String::with_capacity(html.len());
     let mut at = 0;
@@ -283,7 +283,7 @@ fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-/// 令牌比较不因为前几位对上而快一点（和桌面端 media_server.rs 一样）
+/// Token comparison doesn't return early on a matching prefix (same as the desktop app's media_server.rs)
 fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
@@ -295,8 +295,8 @@ fn random_hex(bytes: usize) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// `Range: bytes=…` 解析成 [start, end]（含两端），和桌面端 media_server.rs 的同一套：没有 Range 是 Ok(None)；格式不认、超出大小是 Err（回 416）。
-/// 多段（逗号分开）只取第一段：播放器只会要一段
+/// Parse `Range: bytes=…` into [start, end] (inclusive), the same scheme as the desktop app's media_server.rs: no Range is Ok(None); a bad format or a value beyond the size is Err (answers 416).
+/// Multiple ranges (comma-separated) use only the first: players only ever ask for one
 fn parse_range(h: Option<&str>, len: u64) -> Result<Option<(u64, u64)>, ()> {
     let Some(h) = h else { return Ok(None) };
     let spec = h.trim().strip_prefix("bytes=").ok_or(())?.split(',').next().unwrap_or("").trim();
@@ -322,7 +322,7 @@ fn parse_range(h: Option<&str>, len: u64) -> Result<Option<(u64, u64)>, ()> {
     Ok(Some(r))
 }
 
-/// 录下的 Content-Range（`bytes 0-26287/26288`）→ (起, 止, 总长)
+/// The recorded Content-Range (`bytes 0-26287/26288`) → (start, end, total length)
 fn parse_content_range(s: &str) -> Option<(u64, u64, u64)> {
     let (r, total) = s.trim().strip_prefix("bytes")?.trim().split_once('/')?;
     let (a, b) = r.split_once('-')?;
@@ -330,8 +330,8 @@ fn parse_content_range(s: &str) -> Option<(u64, u64, u64)> {
     (a <= b && b < total).then_some((a, b, total))
 }
 
-/// 录下的响应体按请求的 Range 回：录下的是完整文件（200，或者 206 但 Content-Range 是从头到尾，旧版没记 Content-Range 的当完整的）时
-/// 没要 Range 回 200 整个，要了回 206 + Content-Range；录下的只是一截时，要的那段在这一截里就从里面切，不然 416
+/// Serve the recorded body by the requested Range: when the recorded copy is the whole file (200, or 206 with a Content-Range from start to end, and ones from old versions without a recorded Content-Range are treated as whole)
+/// no Range wanted returns the whole 200, a Range wanted returns 206 + Content-Range; when only a part was recorded, the requested range is sliced from it if inside it, otherwise 416
 fn ranged(status: StatusCode, ct: &str, body: Vec<u8>, recorded: &str, want: Option<&str>) -> Response {
     let len = body.len() as u64;
     let (a, b, total) = parse_content_range(recorded).unwrap_or((0, len.saturating_sub(1), len));
@@ -345,7 +345,7 @@ fn ranged(status: StatusCode, ct: &str, body: Vec<u8>, recorded: &str, want: Opt
             Err(()) => unsatisfiable(),
         };
     }
-    // 只录到一截（a..=b，总长 total）：只回落在这一截里的
+    // Only a part was recorded (a..=b, total length total): only serve what falls inside it
     let (s, e) = match parse_range(want, total) {
         Ok(Some((s, e))) if s >= a && s <= b => (s, e.min(b)),
         Ok(None) => (a, b),
@@ -373,7 +373,7 @@ fn resp(status: StatusCode, ct: &str, body: impl Into<Body>) -> Response {
         .unwrap()
 }
 
-/// 浏览器第一次打开（还没有 Service Worker 管着）时的引导页：注册 Service Worker，注册好刷新一次
+/// The bootstrap page for the browser's first open (no Service Worker controlling it yet): register the Service Worker, then reload once
 fn bootstrap(site: &Site) -> Response {
     let snap = site.m.pages.iter().find(|p| !p.snapshot.is_empty()).map(|p| p.snapshot.clone()).unwrap_or_default();
     let link = if snap.is_empty() { String::new() } else { format!(r#" <a href="/__nexusvl/{}">{}</a>"#, esc(&snap), esc(&crate::tr!("View the snapshot"))) };
@@ -395,7 +395,7 @@ else navigator.serviceWorker.register('/__nexusvl_sw.js', {{ scope: '/' }}).then
     resp(StatusCode::OK, "text/html; charset=utf-8", html)
 }
 
-/// 打开的网页没有录下来
+/// The opened page wasn't recorded
 fn missing_page(site: &Site, url: &str) -> Response {
     let html = format!(
         r#"<!DOCTYPE html><html><head><meta charset="utf-8"><title>{t}</title>
@@ -411,12 +411,12 @@ fn missing_page(site: &Site, url: &str) -> Response {
     resp(StatusCode::NOT_FOUND, "text/html; charset=utf-8", html)
 }
 
-/// 回放的网页里不许加载别的域名的 iframe：iframe 里的网页不经过 Service Worker，会直接联网（统计、嵌入的视频）。
-/// 回放服务把它放在 `x-nexusvl-csp` 里，Service Worker 照它给网页加上 CSP
+/// Replayed pages aren't allowed to load iframes from other domains: pages inside an iframe don't pass through the Service Worker and would go online directly (analytics, embedded videos).
+/// The replay service puts this in `x-nexusvl-csp`, and the Service Worker adds it as the page's CSP
 const FRAME_CSP: &str = "frame-src 'self' data: blob:";
 
-/// Service Worker：拦下网页发出的所有请求，问回放服务要录下的那一份。`%MAIN%` 换成主站的源
-const SW: &str = r#"// NexusVL：回放复刻的网站（crates/nexusvl-core/src/site.rs）
+/// Service Worker: intercept every request the page makes and ask the replay service for the recorded copy. `%MAIN%` is replaced with the main site's origin
+const SW: &str = r#"// NexusVL: replay a cloned site (crates/nexusvl-core/src/site.rs)
 const MAIN = %MAIN%;
 const HERE = self.location.origin;
 self.addEventListener('install', () => self.skipWaiting());
@@ -437,7 +437,7 @@ async function replay(req) {
     try { const buf = await req.clone().arrayBuffer(); if (buf.byteLength) b = hex(await crypto.subtle.digest('SHA-256', buf)); } catch (e) {}
   }
   const nav = req.mode === 'navigate' ? '1' : '';
-  // 视频这类分段读的：Range 转过去，回 206 时带上 Content-Range（没有它 Chrome 当成放不了）
+  // Videos and other range-read content: pass the Range through and add Content-Range on a 206 (without it Chrome treats it as unplayable)
   const range = req.headers.get('range');
   for (let hop = 0; hop < 6; hop++) {
     const r = await fetch('/__nexusvl/r?' + new URLSearchParams({ u: orig, m, b, nav }), { cache: 'no-store', headers: range ? { 'x-nexusvl-range': range } : {} });
@@ -461,7 +461,7 @@ async function replay(req) {
 }
 "#;
 
-/// 没带令牌（别的程序直接连端口、收藏了回放地址以后再打开、NexusVL 重开过）：打开网页时给一句说明，别的请求回空的 403
+/// No token (another program connecting to the port directly, a replay address opened from a bookmark later, NexusVL restarted): give a note page on opening a page, an empty 403 for other requests
 fn locked(headers: &HeaderMap) -> Response {
     let page = headers.get("sec-fetch-dest").and_then(|v| v.to_str().ok()) == Some("document")
         || headers.get(header::ACCEPT).and_then(|v| v.to_str().ok()).is_some_and(|a| a.contains("text/html"));
@@ -478,13 +478,13 @@ fn locked(headers: &HeaderMap) -> Response {
     resp(StatusCode::FORBIDDEN, "text/html; charset=utf-8", html)
 }
 
-/// 入口：`/__nexusvl/enter?t=<令牌>&to=<本机路径>`。令牌对就放进 cookie（HttpOnly、SameSite=Strict，只在这个端口用），跳到 to
+/// Entry: `/__nexusvl/enter?t=<token>&to=<local path>`. If the token matches, put it in a cookie (HttpOnly, SameSite=Strict, only for this port) and redirect to to
 fn enter(site: &Site, uri: &Uri) -> Response {
     let q: HashMap<String, String> = url::form_urlencoded::parse(uri.query().unwrap_or("").as_bytes()).into_owned().collect();
     if !q.get("t").is_some_and(|t| same(t, &site.token)) {
         return resp(StatusCode::FORBIDDEN, "text/plain", "");
     }
-    // 只跳到本机的路径（`/x`），不跳到别处（`//evil.com`、`https://…`）
+    // Only redirect to local paths (`/x`), never elsewhere (`//evil.com`, `https://…`)
     let to = q.get("to").map(String::as_str).filter(|t| t.starts_with('/') && !t.starts_with("//") && !t.starts_with("/\\")).unwrap_or("/");
     Response::builder()
         .status(StatusCode::FOUND)
@@ -497,7 +497,7 @@ fn enter(site: &Site, uri: &Uri) -> Response {
 }
 
 async fn handle(State(site): State<Arc<Site>>, method: Method, uri: Uri, headers: HeaderMap) -> Response {
-    // 只认自己的 Host：别的网页把自己的域名解析到 127.0.0.1 来读（DNS 重绑定）时 Host 对不上
+    // Only accept our own Host: when another page resolves its own domain to 127.0.0.1 to read this (DNS rebinding) the Host won't match
     if headers.get(header::HOST).and_then(|h| h.to_str().ok()) != Some(site.host.as_str()) {
         return resp(StatusCode::FORBIDDEN, "text/plain", "");
     }
@@ -505,11 +505,11 @@ async fn handle(State(site): State<Arc<Site>>, method: Method, uri: Uri, headers
     if path == "/__nexusvl/enter" {
         return enter(&site, &uri);
     }
-    // 别的请求都要带令牌（cookie 或 x-nexusvl-token 头）
+    // Every other request must carry the token (cookie or x-nexusvl-token header)
     if !site.authed(&headers) {
         return locked(&headers);
     }
-    // 网页注册自己的 Service Worker 时也给它我们的（同一个作用域下后注册的会顶掉先注册的）
+    // When the page registers its own Service Worker, also give it ours (a later registration in the same scope replaces an earlier one)
     if path == "/__nexusvl_sw.js" || headers.get("service-worker").and_then(|v| v.to_str().ok()) == Some("script") {
         return Response::builder()
             .header(header::CONTENT_TYPE, "text/javascript; charset=utf-8")
@@ -552,14 +552,14 @@ async fn handle(State(site): State<Arc<Site>>, method: Method, uri: Uri, headers
             r.headers_mut().insert("x-nexusvl-csp", FRAME_CSP.parse().unwrap());
             return r;
         }
-        // 分段读的（视频）、录的时候就是 206 的：按 Range 回（Service Worker 把网页请求的 Range 放在 x-nexusvl-range 里）
+        // Range-read (video), or recorded as a 206: serve by Range (the Service Worker puts the page's request Range in x-nexusvl-range)
         let want = headers.get("x-nexusvl-range").and_then(|v| v.to_str().ok());
         if want.is_some() || status == StatusCode::PARTIAL_CONTENT {
             return ranged(status, ct, body, &e.cr, want);
         }
         return resp(status, ct, body);
     }
-    // 复刻文件夹里的东西：清单、定格版、整页截图、网页大纲（AI 复刻读这些），AI 写出来的工程（/__nexusvl/project/，按普通网站给）
+    // Things in the clone folder: manifest, frozen copies, full-page screenshots, page outlines (the AI clone reads these), and projects the AI wrote (`/__nexusvl/project/`, served like an ordinary site)
     if let Some(rest) = path.strip_prefix("/__nexusvl/") {
         if rest == "manifest" {
             return resp(StatusCode::OK, "application/json", serde_json::to_vec(&site.m).unwrap_or_default());
@@ -582,7 +582,7 @@ async fn handle(State(site): State<Arc<Site>>, method: Method, uri: Uri, headers
     resp(StatusCode::NOT_FOUND, "text/plain", "")
 }
 
-/// 按扩展名的 Content-Type（复刻文件夹里自己的文件：定格版、截图、大纲、AI 写的工程）
+/// Content-Type by extension (for the clone folder's own files: frozen copies, screenshots, outlines, projects the AI wrote)
 fn mime_of(p: &str) -> &'static str {
     match p.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
         "html" | "htm" => "text/html; charset=utf-8",
@@ -606,7 +606,7 @@ fn mime_of(p: &str) -> &'static str {
     }
 }
 
-/// 清单里一个网址录下的文件（AI 复刻往工程里复制图片、字体时用）：GET、跳回自己的不算，有内容的那一份
+/// The file recorded for one URL in the manifest (used by the AI clone feature when copying images and fonts into a project): GET, redirects-to-self don't count, the one with content
 pub fn recorded_file(dir: &Path, m: &Manifest, url: &str) -> Option<PathBuf> {
     let u = norm(url);
     let e = m.entries.iter().find(|e| e.m.eq_ignore_ascii_case("GET") && norm(&e.u) == u && !e.f.is_empty())?;
@@ -621,7 +621,7 @@ fn percent_decode(s: &str) -> String {
     url::form_urlencoded::parse(format!("x={}", s.replace('+', "%2B")).as_bytes()).next().map(|(_, v)| v.into_owned()).unwrap_or_default()
 }
 
-/// 一个起好的回放服务：地址（`http://127.0.0.1:<端口>`）、访问令牌、第一页在本机的路径
+/// A started replay service: address (`http://127.0.0.1:<port>`), access token, and the first page's local path
 #[derive(Debug, Clone)]
 pub struct Opened {
     pub base: String,
@@ -630,24 +630,24 @@ pub struct Opened {
 }
 
 impl Opened {
-    /// 打开 to（本机路径，`/`、`/__nexusvl/project/`）用的入口地址：先换 cookie 再跳过去
+    /// The entry address for opening to (a local path, `/`, `/__nexusvl/project/`): trade for a cookie first, then redirect
     pub fn url(&self, to: &str) -> String {
         let q: String = url::form_urlencoded::Serializer::new(String::new()).append_pair("t", &self.token).append_pair("to", to).finish();
         format!("{}/__nexusvl/enter?{q}", self.base)
     }
-    /// 打开第一页的入口地址
+    /// The entry address for opening the first page
     pub fn start_url(&self) -> String {
         self.url(&self.start)
     }
 }
 
-/// 已经打开的复刻：文件夹 → (地址, 令牌)（同一个复刻再打开用同一个端口：Service Worker 已经注册过了）
+/// Already opened clones: folder → (address, token) (opening the same clone again uses the same port: the Service Worker is already registered)
 fn sites() -> &'static Mutex<HashMap<PathBuf, (String, String)>> {
     static S: OnceLock<Mutex<HashMap<PathBuf, (String, String)>>> = OnceLock::new();
     S.get_or_init(Default::default)
 }
 
-/// 起一个复刻的回放服务（已经起过就用原来的，地址和令牌不变）
+/// Start a clone's replay service (reuse the existing one if already started, address and token unchanged)
 pub async fn serve(dir: &Path) -> Result<Opened> {
     let key = dir.canonicalize().with_context(|| format!("open {}", dir.display()))?;
     let m = Manifest::load(&key)?;
@@ -671,7 +671,7 @@ pub async fn serve(dir: &Path) -> Result<Opened> {
     Ok(Opened { base, token, start })
 }
 
-/// 打开一个复刻：起回放服务，返回打开第一页用的入口地址（带令牌）
+/// Open a clone: start the replay service and return the entry address for opening the first page (with token)
 pub async fn open(dir: &Path) -> Result<String> {
     Ok(serve(dir).await?.start_url())
 }
@@ -695,7 +695,7 @@ mod tests {
         assert!(o.contains(r#"href="/about""#) && o.contains(r#"href="/""#) && o.contains(r#"href="/x?y=1""#) && o.contains(r#"action="/search""#), "{o}");
         assert!(o.contains("https://ex.com.evil.com/") && o.contains("https://cdn.ex.net/a.js") && o.contains(r#"<base href="/">"#), "{o}");
         assert!(!o.contains("integrity") && !o.contains("Content-Security-Policy"), "{o}");
-        // 脚本、样式里面原样（Next.js 的分段长度不能变），图片地址不改（经过 Service Worker）
+        // Inside scripts and styles unchanged (Next.js segment lengths must not change), image addresses unchanged (go through the Service Worker)
         assert!(o.contains(r#"<a href=\"https://ex.com/in-script\">"#) && o.contains(r#""u":"https:\/\/ex.com\/api""#), "{o}");
         assert!(o.contains("url(https://ex.com/bg.png)") && o.contains(r#"src="https://ex.com/a.png""#), "{o}");
     }
@@ -709,13 +709,13 @@ mod tests {
             std::fs::create_dir_all(f.parent().unwrap()).unwrap();
             std::fs::write(f, b).unwrap();
         };
-        w("files/ex.com/index.html", r#"<html><a href="https://ex.com/about">关于</a><script src="https://cdn.ex.net/a.js" integrity="sha384-x"></script></html>"#);
+        w("files/ex.com/index.html", r#"<html><a href="https://ex.com/about">About</a><script src="https://cdn.ex.net/a.js" integrity="sha384-x"></script></html>"#);
         w("files/ex.com/about/index.html", "<p>about</p>");
         w("files/cdn.ex.net/a.js", "console.log(1)");
         w("files/ex.com/api/one.json", r#"{"q":1}"#);
         w("files/ex.com/api/two.json", r#"{"q":2}"#);
         w("files/ex.com/data.json", r#"{"d":1}"#);
-        w("snapshots/p01.html", "<p>定格</p>");
+        w("snapshots/p01.html", "<p>frozen</p>");
         let vid: Vec<u8> = (0u8..100).collect();
         std::fs::create_dir_all(dir.join("files/ex.com")).unwrap();
         std::fs::write(dir.join("files/ex.com/v.mp4"), &vid).unwrap();
@@ -746,7 +746,7 @@ mod tests {
         let start = open(dir).await.unwrap();
         assert!(o.base.starts_with("http://127.0.0.1:") && o.token.len() == 32, "{o:?}");
         assert_eq!(start, format!("{}/__nexusvl/enter?t={}&to=%2F", o.base, o.token));
-        // 同一个复刻再打开：同一个端口、同一个令牌
+        // Opening the same clone again: same port, same token
         assert_eq!(open(dir).await.unwrap(), start);
         let base = o.base.clone();
         let port = base.rsplit(':').next().unwrap().to_string();
@@ -758,7 +758,7 @@ mod tests {
             c.get(format!("{base}/__nexusvl/r?{qs}")).header(header::COOKIE, format!("other=1; {cookie}")).send()
         };
 
-        // 令牌：入口换 cookie 再跳到第一页；令牌不对、没带 cookie 一律 403（别的程序、别的账号连得上端口也读不到）
+        // Token: the entry trades for a cookie then redirects to the first page; a wrong token or no cookie is always 403 (other programs and accounts can connect to the port but can't read)
         let ent = c.get(&start).send().await.unwrap();
         assert_eq!(ent.status(), 302);
         assert_eq!(ent.headers()["location"], "/");
@@ -772,72 +772,72 @@ mod tests {
             let wrong = c.get(format!("{base}{p}")).header(header::COOKIE, format!("nexusvl_site_{port}=00000000000000000000000000000000")).send().await.unwrap();
             assert_eq!(wrong.status(), 403, "{p}");
         }
-        // 别的端口的 cookie（cookie 不分端口）不算
+        // A cookie from another port (cookies aren't per-port) doesn't count
         let other = c.get(format!("{base}/__nexusvl/manifest")).header(header::COOKIE, format!("nexusvl_site_1={}", o.token)).send().await.unwrap();
         assert_eq!(other.status(), 403);
         let page = c.get(format!("{base}/x")).header(header::ACCEPT, "text/html").send().await.unwrap();
         assert_eq!(page.status(), 403);
-        assert!(page.text().await.unwrap().contains("要从 NexusVL 打开"));
-        // 插件的 AI 复刻页用 x-nexusvl-token 头
+        assert!(page.text().await.unwrap().contains("Open it from NexusVL"));
+        // The extension's AI clone page uses the x-nexusvl-token header
         assert_eq!(c.get(format!("{base}/__nexusvl/manifest")).header("x-nexusvl-token", &o.token).send().await.unwrap().status(), 200);
 
-        // 第一次打开：引导页注册 Service Worker
+        // First open: the bootstrap page registers the Service Worker
         let t = get("/some/page").await.unwrap().text().await.unwrap();
         assert!(t.contains("serviceWorker.register('/__nexusvl_sw.js'"), "{t}");
         let sw = get("/__nexusvl_sw.js").await.unwrap();
         assert_eq!(sw.headers()["service-worker-allowed"], "/");
         assert!(sw.text().await.unwrap().contains(r#"const MAIN = "https://ex.com";"#));
-        // 网页自己注册的 Service Worker 也换成我们的
+        // A Service Worker the page registers itself is replaced with ours
         let own = c.get(format!("{base}/sw.js")).header("service-worker", "script").header(header::COOKIE, cookie.clone()).send().await.unwrap().text().await.unwrap();
         assert!(own.contains("const MAIN"));
 
-        // 首页：自己的绝对地址改成相对，去掉 integrity
+        // Home page: its own absolute addresses become relative, integrity stripped
         let home = r(&[("u", "https://ex.com/"), ("m", "GET"), ("nav", "1")]).await.unwrap();
         assert_eq!(home.status(), 200);
         assert!(home.headers()["content-type"].to_str().unwrap().starts_with("text/html"));
-        // 跳回自己的 307 不算；主站 HTML 带着挡 iframe 的 CSP
+        // A 307 back to itself doesn't count; the main site's HTML carries the CSP blocking iframes
         assert!(home.headers().get("x-nexusvl-redirect").is_none());
         assert_eq!(home.headers()["x-nexusvl-csp"], FRAME_CSP);
         let home = home.text().await.unwrap();
         assert!(home.contains(r#"href="/about""#) && !home.contains("integrity"), "{home}");
-        // 别的域名的原样
+        // Other domains left as is
         assert_eq!(r(&[("u", "https://cdn.ex.net/a.js"), ("m", "GET")]).await.unwrap().text().await.unwrap(), "console.log(1)");
-        // 结尾斜杠的另一种写法、HEAD 当 GET
+        // The other spelling of the trailing slash; HEAD as GET
         assert_eq!(r(&[("u", "https://ex.com/about/"), ("m", "HEAD"), ("nav", "1")]).await.unwrap().status(), 200);
-        // POST 按请求体挑；请求体对不上的给同网址的第一份
+        // POST picks by body; a mismatched body gets the first copy of the same URL
         let one = hash(r#"{"n":1}"#);
         let two = hash(r#"{"n":2}"#);
         assert_eq!(r(&[("u", "https://ex.com/api"), ("m", "POST"), ("b", &two)]).await.unwrap().text().await.unwrap(), r#"{"q":2}"#);
         assert_eq!(r(&[("u", "https://ex.com/api"), ("m", "POST"), ("b", &one)]).await.unwrap().text().await.unwrap(), r#"{"q":1}"#);
         assert_eq!(r(&[("u", "https://ex.com/api"), ("m", "POST"), ("b", "ff")]).await.unwrap().status(), 200);
-        // 跳转交给 Service Worker
+        // Redirects handed to the Service Worker
         let red = r(&[("u", "https://ex.com/old"), ("m", "GET"), ("nav", "1")]).await.unwrap();
         assert_eq!(red.headers()["x-nexusvl-redirect"], "https://ex.com/about");
-        // 参数里的时间戳不一样也找得到；打开网页时不这样猜
+        // A different timestamp in the query is still found; opening a page doesn't guess like this
         assert_eq!(r(&[("u", "https://ex.com/data.json?x=1&t=999"), ("m", "GET")]).await.unwrap().text().await.unwrap(), r#"{"d":1}"#);
-        // 没录到的：网页里的请求 404，打开网页给一页说明
+        // Not recorded: a request from the page gets 404, opening the page gets a note page
         let miss = r(&[("u", "https://tracker.example/hit"), ("m", "GET")]).await.unwrap();
         assert_eq!((miss.status().as_u16(), miss.headers()["x-nexusvl-missing"].to_str().unwrap()), (404, "1"));
         let miss = r(&[("u", "https://ex.com/nope"), ("m", "GET"), ("nav", "1")]).await.unwrap();
         assert_eq!(miss.status(), 404);
         assert!(miss.text().await.unwrap().contains("https://ex.com/nope"));
-        // 清单里写的路径跑出文件夹：不读
+        // A path in the manifest escaping the folder: not read
         assert_eq!(r(&[("u", "https://ex.com/../../etc/passwd"), ("m", "GET")]).await.unwrap().text().await.unwrap(), "");
-        // 定格版、清单、AI 写的工程（目录给 index.html）
-        assert_eq!(get("/__nexusvl/snapshots/p01.html").await.unwrap().text().await.unwrap(), "<p>定格</p>");
+        // Frozen copies, manifest, projects written by the AI (a directory gives index.html)
+        assert_eq!(get("/__nexusvl/snapshots/p01.html").await.unwrap().text().await.unwrap(), "<p>frozen</p>");
         assert!(get("/__nexusvl/manifest").await.unwrap().text().await.unwrap().contains("\"start\":\"https://ex.com/\""));
-        w("project/index.html", "<p>工程</p>");
+        w("project/index.html", "<p>project</p>");
         w("project/styles.css", "p{}");
-        assert_eq!(get("/__nexusvl/project/").await.unwrap().text().await.unwrap(), "<p>工程</p>");
+        assert_eq!(get("/__nexusvl/project/").await.unwrap().text().await.unwrap(), "<p>project</p>");
         let css = get("/__nexusvl/project/styles.css").await.unwrap();
         assert_eq!(css.headers()["content-type"], "text/css; charset=utf-8");
         assert_eq!(get("/__nexusvl/files/ex.com/index.html").await.unwrap().status(), 404);
         assert_eq!(recorded_file(dir, &m, "https://cdn.ex.net/a.js#x"), Some(dir.join("files/cdn.ex.net/a.js")));
-        // Host 对不上（DNS 重绑定）：带着令牌也拒绝
+        // Host doesn't match (DNS rebinding): rejected even with the token
         let bad = c.get(format!("{base}/")).header(header::HOST, format!("evil.example:{port}")).header(header::COOKIE, cookie.clone()).send().await.unwrap();
         assert_eq!(bad.status(), 403);
 
-        // 视频：录下的是完整文件（206，Content-Range 从头到尾）按 Range 回 206 + Content-Range，没要 Range 回 200；只录到一截的只回这一截里的
+        // Video: a recorded whole file (206, Content-Range from start to end) answered by Range as 206 + Content-Range, and 200 without a Range; a partial recording serves only what falls inside it
         let rr = |u: &str, range: Option<&str>| {
             let qs: String = url::form_urlencoded::Serializer::new(String::new()).extend_pairs([("u", u), ("m", "GET")]).finish();
             let q = c.get(format!("{base}/__nexusvl/r?{qs}")).header(header::COOKIE, cookie.clone());
@@ -856,7 +856,7 @@ mod tests {
         let whole = rr("https://ex.com/v.mp4", None).await.unwrap();
         assert_eq!((whole.status().as_u16(), whole.headers().get("content-range").is_none()), (200, true));
         assert_eq!(rr("https://ex.com/v.mp4", Some("bytes=200-")).await.unwrap().status(), 416);
-        // 录的时候是 200 的文件，网页要 Range 也照样切
+        // A file recorded as 200 still slices when the page asks for a Range
         let plain = rr("https://cdn.ex.net/a.js", Some("bytes=0-6")).await.unwrap();
         assert_eq!((plain.status().as_u16(), plain.headers()["content-range"].to_str().unwrap()), (206, "bytes 0-6/14"));
         assert_eq!(plain.text().await.unwrap(), "console");
@@ -866,7 +866,7 @@ mod tests {
         assert_eq!(rr("https://ex.com/part.mp4", Some("bytes=500-")).await.unwrap().status(), 416);
     }
 
-    /// 旧版插件写的清单里有孤立的代理项转义（标题截在 emoji 中间）：照样读得出来
+    /// A manifest written by an older extension has lone surrogate escapes (a title cut in the middle of an emoji): still readable
     #[test]
     fn loads_manifest_with_lone_surrogates() {
         let d = tempfile::tempdir().unwrap();

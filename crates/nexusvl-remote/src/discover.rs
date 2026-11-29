@@ -1,23 +1,23 @@
-//! 用 Rust 做 Bonjour 发现（feature `discover`，mdns-sd 自己收发组播）。
-//! iOS 上收发组播要 Apple 特批的权限（com.apple.developer.networking.multicast），所以 iOS 不用这里，改用系统的 `NWBrowser`
-//! 找 `_nexusvl._tcp`（Info.plist 写 `NSBonjourServices`），拿到地址、端口和 TXT 里的 fp 以后照样交给 [`crate::client`]。
-//! Android 可以用这里，也可以用系统的 NSD。
+//! Rust Bonjour (feature `discover`, mdns-sd ). 
+//! iOS Apple (com.apple.developer.networking.multicast), iOS , `NWBrowser`
+//! `_nexusvl._tcp`(Info.plist `NSBonjourServices`), , TXT fp [`crate::client`]. 
+//! Android , NSD. 
 
 use crate::proto;
 use anyhow::Result;
 use std::time::{Duration, Instant};
 
-/// 发现的一台电脑。TXT 里的 fp 没有经过验证，只用来认出「这是配对过的哪一台」；连接时照样按配对时的指纹钉死
+///. TXT fp , ""; 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
-    /// 电脑名（TXT 的 name，没有就用实例名）
+ /// (TXT name, )
     pub name: String,
     pub fp: Option<String>,
     pub hosts: Vec<String>,
     pub port: u16,
 }
 
-/// 找 `wait` 这么久，回找到的电脑（按指纹去重）
+/// `wait` , ()
 pub async fn discover(wait: Duration) -> Result<Vec<Found>> {
     tokio::task::spawn_blocking(move || {
         let mdns = mdns_sd::ServiceDaemon::new()?;

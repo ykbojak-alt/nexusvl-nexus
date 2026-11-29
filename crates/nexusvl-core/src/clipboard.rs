@@ -1,28 +1,28 @@
-//! 剪贴板提示：复制了一个视频链接、而且 1 分钟内把 NexusVL 拿到前面（或者打开 NexusVL），才在界面里问一句要不要下载。
-//! 复制的那一刻什么都不弹（原来复制了就提示，用户觉得打扰：复制链接多半是要发给别人）。
+//! Clipboard hint: only when a video link was copied and NexusVL is brought to the front (or opened) within 1 minute does the app ask whether to download it.
+//! Nothing pops up at the moment of copying (it used to hint on every copy, which users found intrusive: a copied link is usually meant for someone else).
 //!
-//! - NexusVL 开着时：桌面端每半秒看一眼系统剪贴板的变更次数（只看次数，不读内容），记下最近一次变化的时间、
-//!   那时 NexusVL 在不在前台（`AskGate`）；NexusVL 被拿到前面时才读一次剪贴板，是视频链接才问。
-//!   在 NexusVL 自己里面复制的不问，一次复制最多问一次。
-//! - NexusVL 没开时没人看剪贴板：浏览器插件在网页里看到复制了视频链接，经宿主写一个 `copied-link.json`
-//!   （什么链接、什么时候，`write_hint`），打开 NexusVL 时读走它（`take_hint`），剪贴板里还是这个链接、又在 1 分钟内，就问。
-//!   别的程序里复制、NexusVL 又没开的，不知道是什么时候复制的，不问。
+//! - While NexusVL is running: the desktop app checks the system clipboard's change count every half second (only the count, never the content), recording when it last changed and
+//!   whether NexusVL was in the foreground then (`AskGate`); the clipboard is read once only when NexusVL is brought to the front, and it asks only if it's a video link.
+//!   Copies made inside NexusVL itself aren't asked about, and at most one question per copy.
+//! - While NexusVL isn't running nothing watches the clipboard: the browser extension sees a video link copied on a web page and, through the host, writes a `copied-link.json`
+//!   (which link, when, via `write_hint`); when NexusVL opens it reads it away (`take_hint`), and if the clipboard still holds this link and it's within 1 minute, it asks.
+//!   Copies made in other programs while NexusVL wasn't running have an unknown copy time, so they aren't asked about.
 //!
-//! 只认一整段就是链接的文本，而且得是平台视频页、媒体直链或 m3u8，普通网页链接不打扰。
+//! Only text that is exactly a link counts, and it must be a platform video page, a direct media link or an m3u8; ordinary web page links aren't bothered with.
 
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::detect::{detect, Kind};
 
-/// 复制以后多久内把 NexusVL 拿到前面才问
+/// How long after copying NexusVL must be brought to the front to ask
 pub const ASK_WITHIN: Duration = Duration::from_secs(60);
 
-/// 插件记下的复制（NexusVL 没开时），放在数据目录里
+/// A copy recorded by the extension (while NexusVL wasn't running), kept in the data directory
 const HINT_FILE: &str = "copied-link.json";
 
-/// 调试版的测试开关：环境变量 `CAPTAE_TEST_NO_CLIPBOARD` 设了以后，NexusVL 不写系统剪贴板（「发给 AI」、复制按钮），
-/// 写的地方改成记一行日志。实测时一律开着，免得覆盖用户剪贴板里的东西。正式版编译不进去，永远是 false
+/// Test switch for debug builds: with the `CAPTAE_TEST_NO_CLIPBOARD` environment variable set, NexusVL doesn't write the system clipboard (“Send to AI”, copy buttons),
+/// just logging a line instead. Turned on for all manual testing so the user's clipboard isn't overwritten. Not compiled into release builds, always false there
 pub fn writes_disabled() -> bool {
     #[cfg(debug_assertions)]
     {
@@ -47,21 +47,21 @@ pub fn is_media_link(text: &str) -> Option<String> {
     }
 }
 
-/// NexusVL 被拿到前面时，要不要读剪贴板
+/// Whether to read the clipboard when NexusVL is brought to the front
 #[derive(Debug, PartialEq, Eq)]
 pub enum Ask {
-    /// 不问
+    /// Don't ask
     No,
-    /// 读剪贴板，是视频链接就问
+    /// Read the clipboard and ask if it's a video link
     Any,
-    /// 读剪贴板，还是这个链接才问（插件记下的那次复制：别的程序里后来又复制过，就不知道是什么时候复制的了）
+    /// Read the clipboard and ask only if it's still this link (the copy the extension recorded: if something else was copied since, the copy time is unknown)
     Only(String),
 }
 
-/// 剪贴板最近一次变化的记录，决定 NexusVL 被拿到前面时问不问（规则见文件开头）。时间都由调用方传进来，方便测试
+/// A record of the clipboard's last change, deciding whether to ask when NexusVL is brought to the front (rules at the top of the file). All times are passed in by the caller, to make testing easy
 #[derive(Debug, Default)]
 pub struct AskGate {
-    /// 上次看到的变更次数；None = 还没看过（刚启动时剪贴板里已经有的东西不算新复制的）
+    /// The change count last seen; None = not seen yet (whatever the clipboard already held at startup doesn't count as a new copy)
     seen: Option<isize>,
     last: Option<Change>,
 }
@@ -69,11 +69,11 @@ pub struct AskGate {
 #[derive(Debug)]
 struct Change {
     at: Instant,
-    /// 变化时 NexusVL 在前台：是在 NexusVL 里面复制的
+    /// NexusVL was in the foreground when it changed: copied inside NexusVL
     front: bool,
-    /// 插件记下的链接（NexusVL 没开时复制的）
+    /// The link recorded by the extension (copied while NexusVL wasn't running)
     url: Option<String>,
-    /// 这次复制已经问过，或者判断过不问
+    /// This copy has been asked about, or already judged not to ask
     done: bool,
 }
 
@@ -82,7 +82,7 @@ impl AskGate {
         Self { seen: None, last: None }
     }
 
-    /// 看一眼剪贴板的变更次数（后台定时看；NexusVL 被拿到前面时也先看一眼）。front：NexusVL 这时在不在前台
+    /// Check the clipboard's change count (checked periodically in the background; also checked right before NexusVL is brought to the front). front: whether NexusVL is in the foreground right now
     pub fn observe(&mut self, count: isize, now: Instant, front: bool) {
         if self.seen.is_some_and(|s| s != count) {
             self.last = Some(Change { at: now, front, url: None, done: false });
@@ -90,12 +90,12 @@ impl AskGate {
         self.seen = Some(count);
     }
 
-    /// 插件记下的复制：at 时复制了 url（那时 NexusVL 没开）
+    /// A copy recorded by the extension: url was copied at at (NexusVL wasn't running then)
     pub fn hinted(&mut self, url: String, at: Instant) {
         self.last = Some(Change { at, front: false, url: Some(url), done: false });
     }
 
-    /// NexusVL 被拿到前面了。count 是这一刻的变更次数：在后台两次查看之间复制、马上切过来的，算在切过来之前（不是在 NexusVL 里复制的）
+    /// NexusVL was brought to the front. count is the change count at this moment: a copy made between two background checks and switched over at once counts as before the switch (not a copy inside NexusVL)
     pub fn activate(&mut self, count: isize, now: Instant, within: Duration) -> Ask {
         self.observe(count, now, false);
         let Some(c) = self.last.as_mut() else { return Ask::No };
@@ -113,7 +113,7 @@ impl AskGate {
     }
 }
 
-/// 插件：网页里复制了视频链接（宿主调用）。NexusVL 开没开都写，打开 NexusVL 时才读
+/// Extension: a video link was copied on a web page (called by the host). Written whether or not NexusVL is running, read only when NexusVL opens
 pub fn write_hint(data_dir: &Path, url: &str) -> std::io::Result<()> {
     let at = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
     let tmp = data_dir.join(format!("{HINT_FILE}.tmp"));
@@ -121,7 +121,7 @@ pub fn write_hint(data_dir: &Path, url: &str) -> std::io::Result<()> {
     std::fs::rename(tmp, data_dir.join(HINT_FILE))
 }
 
-/// 打开 NexusVL 时：读走插件记下的复制（读完就删），返回链接和过去了多久；超过 within 的、时间在将来的（改过钟）不要
+/// When NexusVL opens: read away the copy recorded by the extension (deleted once read), returning the link and how long ago; ones older than within or with a future time (clock changed) are discarded
 pub fn take_hint(data_dir: &Path, within: Duration) -> Option<(String, Duration)> {
     let f = data_dir.join(HINT_FILE);
     let s = std::fs::read_to_string(&f).ok()?;
@@ -143,7 +143,7 @@ mod tests {
         assert!(is_media_link(" https://a.com/x.mp4 ").is_some());
         assert!(is_media_link("https://vimeo.com/1084537").is_some());
         assert!(is_media_link("https://news.example.com/article").is_none());
-        assert!(is_media_link("看这个 https://youtube.com/watch?v=1").is_none());
+        assert!(is_media_link("Look at this https://youtube.com/watch?v=1").is_none());
     }
 
     #[test]
@@ -152,41 +152,41 @@ mod tests {
         let s = |n: u64| t0 + Duration::from_secs(n);
         let w = ASK_WITHIN;
 
-        // 刚启动时剪贴板里已有的不算
+        // Whatever's already on the clipboard at startup doesn't count
         let mut g = AskGate::new();
         g.observe(5, s(0), false);
         assert_eq!(g.activate(5, s(1), w), Ask::No);
-        // 在别的程序里复制，30 秒后切过来：问；再切过来一次：不再问
+        // Copied in another program, switched over 30 seconds later: asks; switched over again: no more asking
         g.observe(6, s(10), false);
         assert_eq!(g.activate(6, s(40), w), Ask::Any);
         assert_eq!(g.activate(6, s(45), w), Ask::No);
-        // 复制以后过了 1 分钟才切过来：不问
+        // Switched over 1 minute after copying: doesn't ask
         g.observe(7, s(100), false);
         assert_eq!(g.activate(7, s(161), w), Ask::No);
-        // 正好 1 分钟：还问
+        // Exactly 1 minute: still asks
         g.observe(8, s(200), false);
         assert_eq!(g.activate(8, s(260), w), Ask::Any);
-        // 在 NexusVL 里面复制的（那时 NexusVL 在前台）：不问
+        // Copied inside NexusVL (NexusVL was in the foreground then): doesn't ask
         g.observe(9, s(300), true);
         assert_eq!(g.activate(9, s(310), w), Ask::No);
-        // 复制完马上切过来，后台还没看到这次变化：算在切过来之前，问
+        // Switched over right after copying, the background hasn't seen this change yet: counts as before the switch, asks
         assert_eq!(g.activate(10, s(400), w), Ask::Any);
-        // 从没变过（只是切来切去）：不问
+        // Never changed (just switching back and forth): doesn't ask
         assert_eq!(g.activate(10, s(405), w), Ask::No);
 
-        // 插件记下的（NexusVL 没开时复制的）：只认这个链接
+        // Recorded by the extension (copied while NexusVL wasn't running): only this link counts
         let mut g = AskGate::new();
         g.hinted("https://youtu.be/x".into(), s(0));
         g.observe(3, s(5), false);
         assert_eq!(g.activate(3, s(20), w), Ask::Only("https://youtu.be/x".into()));
         assert_eq!(g.activate(3, s(25), w), Ask::No);
-        // 插件记下以后又复制了别的：以后来的为准
+        // Something else copied after the extension recorded it: the later one wins
         let mut g = AskGate::new();
         g.hinted("https://youtu.be/x".into(), s(0));
         g.observe(3, s(1), false);
         g.observe(4, s(2), false);
         assert_eq!(g.activate(4, s(3), w), Ask::Any);
-        // 插件记下的超过 1 分钟才打开：不问
+        // Opening more than 1 minute after the extension recorded it: doesn't ask
         let mut g = AskGate::new();
         g.hinted("https://youtu.be/x".into(), s(0));
         assert_eq!(g.activate(1, s(61), w), Ask::No);
@@ -199,15 +199,15 @@ mod tests {
         let (url, age) = take_hint(d.path(), ASK_WITHIN).unwrap();
         assert_eq!(url, "https://youtu.be/x");
         assert!(age < Duration::from_secs(5));
-        // 读走就删了
+        // Deleted once read
         assert!(!d.path().join(HINT_FILE).exists());
         assert!(take_hint(d.path(), ASK_WITHIN).is_none());
-        // 太旧的不要，也删掉
+        // Too old ones are discarded, and deleted too
         let old = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64 - 120_000;
         std::fs::write(d.path().join(HINT_FILE), format!(r#"{{"url":"https://youtu.be/y","at":{old}}}"#)).unwrap();
         assert!(take_hint(d.path(), ASK_WITHIN).is_none());
         assert!(!d.path().join(HINT_FILE).exists());
-        // 时间在将来（改过钟）的不要
+        // Ones with a future time (clock changed) are discarded
         let later = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64 + 600_000;
         std::fs::write(d.path().join(HINT_FILE), format!(r#"{{"url":"https://youtu.be/z","at":{later}}}"#)).unwrap();
         assert!(take_hint(d.path(), ASK_WITHIN).is_none());

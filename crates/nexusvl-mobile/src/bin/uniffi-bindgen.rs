@@ -1,5 +1,5 @@
-//! 生成 Swift / Kotlin 绑定：`cargo run -p nexusvl-mobile --features bindgen --bin uniffi-bindgen -- generate --library <库> --language swift --out-dir <目录>`
-//! 只在电脑上跑（scripts/mobile/build-rust-*.sh 调它）。
+//! Swift / Kotlin : `cargo run -p nexusvl-mobile --features bindgen --bin uniffi-bindgen -- generate --library <> --language swift --out-dir <>`
+//! (scripts/mobile/build-rust-*.sh ). 
 fn main() {
     uniffi::uniffi_bindgen_main()
 }

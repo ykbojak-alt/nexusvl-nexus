@@ -1,8 +1,8 @@
-//! 白名单接口。这里没列的路径和方法一律 403 `NOT_ALLOWED`（路由的 fallback 和 method_not_allowed_fallback）。
-//! 请求体自己解析（`deny_unknown_fields`）：带了保存位置、yt-dlp / ffmpeg 参数这类字段的请求整个拒掉，不悄悄丢掉那几项。
+//!. 403 `NOT_ALLOWED`( fallback method_not_allowed_fallback). 
+//! (`deny_unknown_fields`): , yt-dlp / ffmpeg ,. 
 //!
-//! 不用登录：`GET /v1/info`、`POST /v1/pair`、`POST /v1/pair/start`、`POST /v1/pair/finish`
-//! 要带 `Authorization: Bearer <设备令牌>`：其余全部。
+//! : `GET /v1/info`, `POST /v1/pair`, `POST /v1/pair/start`, `POST /v1/pair/finish`
+//! `Authorization: Bearer <>`:. 
 
 use super::{now_ms, Remote, Session, Shared};
 use crate::proto::{self, code, AddJob, LibQuery, PairReq, SpakeFinish, SpakeStart, SpakeStarted};
@@ -26,7 +26,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 type St = State<Remote>;
 
-/// 已经验过令牌的手机（中间件放进请求里）
+/// ()
 #[derive(Clone)]
 struct Phone {
     id: String,
@@ -58,7 +58,7 @@ pub fn router(r: Remote) -> Router {
         .with_state(r)
 }
 
-// ------------------------------------------------------------------ 回应
+// ------------------------------------------------------------------ 
 
 fn reply(status: StatusCode, code: &str, msg: String) -> Response {
     (status, Json(json!({"error": msg, "code": code}))).into_response()
@@ -76,7 +76,7 @@ fn not_found() -> Response {
     reply(StatusCode::NOT_FOUND, code::NOT_FOUND, tr!("Not found. It may have been deleted on the computer"))
 }
 
-/// 核心库的错误 → 回应。分类过的下载失败带上 `fail`（和桌面端同一套错误码），有固定代码的带上代码
+/// →. `fail`(), 
 fn fail(e: anyhow::Error) -> Response {
     let msg = e.to_string();
     if let Some(f) = failure_in(&e) {
@@ -92,10 +92,10 @@ fn fail(e: anyhow::Error) -> Response {
     reply(st, &c, msg)
 }
 
-/// 请求体 → 结构。多了字段、类型不对都拒掉
+/// →. , 
 fn parse<T: DeserializeOwned>(b: &Bytes) -> Result<T, Response> {
     serde_json::from_slice(b).map_err(|e| {
-        tracing::debug!("手机发来的请求不对：{e}");
+ tracing::debug!(": {e}");
         bad(tr!("The request isn’t in the right format"))
     })
 }
@@ -104,7 +104,7 @@ fn path_id(p: Result<Path<u64>, axum::extract::rejection::PathRejection>) -> Res
     p.map(|x| x.0).map_err(|_| not_found())
 }
 
-/// 任务给手机看的样子：去掉电脑上的文件路径、录直播的中间目录、本机的封面文件路径
+/// : , , 
 pub(crate) fn job_json(j: &Job) -> Value {
     let mut v = serde_json::to_value(j).unwrap_or_default();
     if let Some(o) = v.as_object_mut() {
@@ -120,7 +120,7 @@ pub(crate) fn job_json(j: &Job) -> Value {
     v
 }
 
-/// 素材给手机看的样子：没有电脑上的路径，封面只说有没有（用 `/v1/library/{id}/thumb` 拿）
+/// : , ( `/v1/library/{id}/thumb` )
 fn asset_json(a: &nexusvl_core::library::Asset) -> Value {
     let mut v = serde_json::to_value(a).unwrap_or_default();
     if let Some(o) = v.as_object_mut() {
@@ -132,7 +132,7 @@ fn asset_json(a: &nexusvl_core::library::Asset) -> Value {
     v
 }
 
-// ------------------------------------------------------------------ 登录
+// ------------------------------------------------------------------ 
 
 async fn auth(State(r): St, mut req: Request, next: Next) -> Response {
     let token = req.headers().get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).map(str::trim).map(str::to_string);
@@ -154,9 +154,9 @@ async fn me(State(r): St, Extension(p): Extension<Phone>) -> Json<Value> {
     Json(json!({"device": p.id, "name": p.name, "computer": r.0.opts.name, "version": env!("CARGO_PKG_VERSION")}))
 }
 
-// ------------------------------------------------------------------ 配对
+// ------------------------------------------------------------------ 
 
-/// 现在有效的一轮配对码（没有、过期了就报错）
+/// (, )
 fn live_pairing(s: &Shared) -> Result<(), Response> {
     let p = s.pairing.lock().unwrap();
     match p.as_ref() {
@@ -166,7 +166,7 @@ fn live_pairing(s: &Shared) -> Result<(), Response> {
     }
 }
 
-/// 扫二维码配对：一次性码对了就发令牌
+/// : 
 async fn pair(State(r): St, body: Bytes) -> Response {
     let req: PairReq = match parse(&body) {
         Ok(x) => x,
@@ -181,7 +181,7 @@ async fn pair(State(r): St, body: Bytes) -> Response {
         let x = p.as_mut().unwrap();
         if !proto::same(&x.qr, req.code.trim()) {
             x.qr_wrong += 1;
-            // 128 位的码猜不中；有人乱试 20 次，整轮作废，电脑上会换新的
+ // 128 ; 20 , , 
             if x.qr_wrong >= 20 {
                 *p = None;
                 drop(p);
@@ -196,7 +196,7 @@ async fn pair(State(r): St, body: Bytes) -> Response {
     }
 }
 
-/// 6 位数配对第一步：收手机的 SPAKE2 消息，回电脑的消息和确认码。每次开始算试一次（一次只能验证一个猜测）
+/// 6 : SPAKE2 ,. ()
 async fn pair_start(State(r): St, body: Bytes) -> Response {
     use spake2::{Ed25519Group, Identity, Password, Spake2};
     let req: SpakeStart = match parse(&body) {
@@ -242,7 +242,7 @@ async fn pair_start(State(r): St, body: Bytes) -> Response {
     Json(SpakeStarted { session, msg: proto::b64(&msg_desktop), confirm: proto::b64(&confirm), name: s.opts.name.clone() }).into_response()
 }
 
-/// 6 位数配对第二步：手机的确认码对了（手机知道 6 位数、看到的是这张证书）就发令牌
+/// 6 : ( 6 , )
 async fn pair_finish(State(r): St, body: Bytes) -> Response {
     let req: SpakeFinish = match parse(&body) {
         Ok(x) => x,
@@ -286,13 +286,13 @@ async fn pair_finish(State(r): St, body: Bytes) -> Response {
     }
 }
 
-// ------------------------------------------------------------------ 任务
+// ------------------------------------------------------------------ 
 
 async fn jobs(State(r): St) -> Json<Value> {
     Json(Value::Array(r.0.core.jobs().iter().map(job_json).collect()))
 }
 
-/// 加任务：只认链接、清晰度、格式、只要声音、预设名。来源记成 `remote:<手机名>`，桌面端写「来自 iPhone」
+/// : , , , ,. `remote:<>`, " iPhone"
 async fn add(State(r): St, Extension(p): Extension<Phone>, body: Bytes) -> Response {
     let a: AddJob = match parse(&body) {
         Ok(x) => x,
@@ -348,7 +348,7 @@ struct VariantBody {
     index: usize,
 }
 
-/// M3U8 选清晰度（倒计时里换一档）。选好马上开始用 action `pickgo`
+/// M3U8 (). action `pickgo`
 async fn variant(State(r): St, id: Result<Path<u64>, axum::extract::rejection::PathRejection>, body: Bytes) -> Response {
     let id = match path_id(id) {
         Ok(x) => x,
@@ -373,7 +373,7 @@ struct EntriesBody {
     ids: Vec<String>,
 }
 
-/// 播放列表、多视频帖子选条目：每个条目一个新任务（`["all"]` = 全部）
+/// , : (`["all"]` = )
 async fn entries(State(r): St, id: Result<Path<u64>, axum::extract::rejection::PathRejection>, body: Bytes) -> Response {
     let id = match path_id(id) {
         Ok(x) => x,
@@ -398,7 +398,7 @@ struct ProbeBody {
     url: String,
 }
 
-/// 读取视频信息（标题、时长、封面、各清晰度大小）。不带任何登录状态
+/// (, , , ). 
 async fn probe(State(r): St, body: Bytes) -> Response {
     let b: ProbeBody = match parse(&body) {
         Ok(x) => x,
@@ -416,7 +416,7 @@ async fn probe(State(r): St, body: Bytes) -> Response {
     }
 }
 
-// ------------------------------------------------------------------ 素材库
+// ------------------------------------------------------------------ 
 
 async fn library(State(r): St, q: Result<Query<LibQuery>, axum::extract::rejection::QueryRejection>) -> Response {
     let Ok(Query(q)) = q else { return bad(tr!("The request isn’t in the right format")) };
@@ -428,7 +428,7 @@ async fn library(State(r): St, q: Result<Query<LibQuery>, axum::extract::rejecti
         days: q.days,
         since: None,
         tags: q.tag.into_iter().collect(),
-        // 按分类筛手机端还没有（协议里没有这个参数），以后手机端做分类时再加
+ // (), 
         cat: None,
         category: None,
         limit: Some(q.limit.unwrap_or(60).clamp(1, 200)),
@@ -467,7 +467,7 @@ async fn thumb(State(r): St, id: Result<Path<u64>, axum::extract::rejection::Pat
     }
 }
 
-/// 下载素材文件。支持 `Range: bytes=a-b`（断点续传）和 `If-Range`
+///. `Range: bytes=a-b`() `If-Range`
 async fn file(State(r): St, id: Result<Path<u64>, axum::extract::rejection::PathRejection>, h: HeaderMap) -> Response {
     let a = match get_asset(&r, id) {
         Ok(a) => a,
@@ -499,7 +499,7 @@ fn mime_of(p: &std::path::Path) -> &'static str {
     }
 }
 
-/// `Range: bytes=a-b` / `bytes=a-` / `bytes=-n` → [起, 止]（含）。只认一段；多段、看不懂的当成没有 Range
+/// `Range: bytes=a-b` / `bytes=a-` / `bytes=-n` → [, ](). ; , Range
 pub(crate) fn parse_range(v: &str, len: u64) -> Option<Result<(u64, u64), ()>> {
     let spec = v.trim().strip_prefix("bytes=")?;
     if spec.contains(',') {
@@ -524,13 +524,13 @@ pub(crate) fn parse_range(v: &str, len: u64) -> Option<Result<(u64, u64), ()>> {
     Some(Ok(r))
 }
 
-/// 文件的 ETag：大小 + 修改时间（文件变了，续传就从头来）
+/// ETag: + (, )
 fn etag_of(m: &std::fs::Metadata) -> String {
     let t = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
     format!("\"{:x}-{:x}\"", m.len(), t)
 }
 
-/// 文件名放进 Content-Disposition（RFC 5987：UTF-8 百分号编码）
+/// Content-Disposition(RFC 5987: UTF-8 )
 fn disposition(p: &std::path::Path) -> String {
     let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("file");
     let enc: String = name
@@ -545,7 +545,7 @@ async fn send_file(p: &std::path::Path, h: &HeaderMap, attach: bool) -> Response
     let Ok(meta) = f.metadata().await else { return not_found() };
     let len = meta.len();
     let etag = etag_of(&meta);
-    // If-Range 对不上（文件换过了）：整个重新给
+ // If-Range (): 
     let if_range_ok = h.get(header::IF_RANGE).and_then(|v| v.to_str().ok()).is_none_or(|v| v == etag);
     let range = h.get(header::RANGE).and_then(|v| v.to_str().ok()).filter(|_| if_range_ok).and_then(|v| parse_range(v, len));
     let mut res = Response::builder()
@@ -574,9 +574,9 @@ async fn send_file(p: &std::path::Path, h: &HeaderMap, attach: bool) -> Response
     res.status(status).header(header::CONTENT_LENGTH, n).body(body).unwrap_or_else(|_| not_found())
 }
 
-// ------------------------------------------------------------------ 实时事件
+// ------------------------------------------------------------------ 
 
-/// 推给手机的事件：只有任务（`job`、`job_removed`、`finished`）和素材库（`library`），设置、AI 调用、剪贴板这些不推
+/// : (`job`, `job_removed`, `finished`)(`library`), , AI , 
 pub(crate) fn event_json(e: &Event) -> Option<Value> {
     match e {
         Event::Job { job } => Some(json!({"type": "job", "job": job_json(job)})),
@@ -599,8 +599,8 @@ fn close(code: u16, why: &str) -> Message {
     Message::Close(Some(CloseFrame { code, reason: why.to_string().into() }))
 }
 
-/// 一条实时事件连接：先发一份任务快照（`{"type":"jobs","jobs":[…]}`，断线重连后据此对齐），再一条条推。
-/// 推得太慢落下了也发快照。这台手机被撤销、服务关掉时用 4001 / 4002 关掉
+/// : (`{"type":"jobs","jobs":[...]}`, ),. 
+///. , 4001 / 4002 
 async fn ws_loop(mut ws: WebSocket, s: Arc<Shared>, p: Phone) {
     let Some(cancel) = s.cancel_token() else { return };
     let mut rx = s.core.subscribe();

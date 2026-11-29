@@ -1,18 +1,18 @@
-//! Android 上的 JNI 入口：初始化系统证书校验（rustls-platform-verifier 要拿到 App 的 Context 才能调 Android 的证书库）。
+//! Android JNI : (rustls-platform-verifier App Context Android ). 
 //!
-//! Kotlin 那边（`kotlin/NexusVLTls.kt`，构建脚本复制到绑定旁边）在建 `MobileCore` 之前调一次：
+//! Kotlin (`kotlin/NexusVLTls.kt`, ) `MobileCore` : 
 //! ```kotlin
 //! NexusVLTls.init(applicationContext)
 //! ```
-//! 没调的话核心库退回编进程序的 Mozilla 根证书（webpki-roots），不会崩。
-//! 另外 App 要带上 rustls-platform-verifier 的 Kotlin 部分（Maven 包 `rustls:rustls-platform-verifier`），见 work/mobile/M1.md。
+//! Mozilla (webpki-roots),. 
+//! App rustls-platform-verifier Kotlin (Maven `rustls:rustls-platform-verifier`), work/mobile/M1.md. 
 
 use jni::errors::LogErrorAndDefault;
 use jni::objects::{JClass, JObject};
 use jni::sys::jboolean;
 use jni::EnvUnowned;
 
-/// `app.nexusvl.core.NexusVLTls.init(context)`：成功返回 true。失败只记日志、返回 false（不抛 Java 异常），核心库退回编进程序的根证书
+/// `app.nexusvl.core.NexusVLTls.init(context)`: true. , false( Java ), 
 #[no_mangle]
 pub extern "system" fn Java_app_nexusvl_core_NexusVLTls_init<'local>(mut env: EnvUnowned<'local>, _class: JClass<'local>, context: JObject<'local>) -> jboolean {
     let ok = env
@@ -23,7 +23,7 @@ pub extern "system" fn Java_app_nexusvl_core_NexusVLTls_init<'local>(mut env: En
                     Ok(true)
                 }
                 Err(e) => {
-                    tracing::warn!("系统证书校验初始化失败，退回编进程序的根证书：{e}");
+ tracing::warn!(", : {e}");
                     Ok(false)
                 }
             }

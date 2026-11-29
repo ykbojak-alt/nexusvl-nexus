@@ -1,5 +1,5 @@
-//! yt-dlp 路径。先 `-J` 读信息（界面上的「读取视频信息」），再用 `--load-info-json` 下载，
-//! 避免重复解析页面；进度用 `--progress-template` 输出成一行一条的机器可读格式。
+//! yt-dlp path. First read info with `-J` (the UI's "Reading video info"), then download with `--load-info-json`,
+//! to avoid re-parsing the page; progress is emitted by `--progress-template` as one machine-readable line per update.
 
 use super::{Ctx, MediaInfo, Output, SpeedMeter};
 use crate::errors::{self, ErrorCode, Failure};
@@ -17,12 +17,12 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 
 const TAG: &str = "CAPTAE|";
 
-/// 读取信息最多等多久（YouTube 带 deno 平均 3 秒；慢的网站、长播放列表要久一些）
+/// How long to wait for info at most (YouTube with deno averages 3 seconds; slow sites and long playlists take longer)
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(120);
-/// 播放列表最多列多少条（频道、超长列表只列前面这些）
+/// How many playlist entries to list at most (channels and very long lists list only the first few)
 pub const MAX_ENTRIES: u32 = 500;
-/// YouTube 默认客户端读不到公开视频时换用的一组 player_client。
-/// 2026-11-23 用 yt-dlp 2026.10.26 实测（换一组客户端的做法见 docs/DESIGN.md 第 4.1 节）
+/// A set of player_client values to switch to when YouTube's default client can't read a public video.
+/// Measured 2026-11-23 with yt-dlp 2026.10.26 (the client-switching approach is in docs/DESIGN.md section 4.1)
 pub const YT_ALT_CLIENTS: &str = "tv_simply,web_embedded";
 
 pub fn info_from_json(v: &Value) -> MediaInfo {
@@ -50,7 +50,7 @@ pub fn info_from_json(v: &Value) -> MediaInfo {
     }
 }
 
-/// 下载时要知道的视频形状：竖屏（清晰度按短边，选格式要按宽度）、单张图片（不装进 MP4）
+/// The video shape the download needs: portrait (quality by short side, choose formats by width), a single image (not put into MP4)
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Shape {
     pub vertical: bool,
@@ -67,7 +67,7 @@ impl Shape {
     }
 }
 
-/// 画质选项 → yt-dlp 格式选择器。清晰度按短边叫：竖屏视频的「1080p」是宽 1080，按宽度选
+/// Quality choice → yt-dlp format selector. Qualities are named by the short side: a portrait video's "1080p" means width 1080, so select by width
 pub fn format_selector(req: &AddRequest, no_watermark: bool, vertical: bool) -> String {
     let side = if vertical { "width" } else { "height" };
     let base = if req.audio_only {
@@ -79,7 +79,7 @@ pub fn format_selector(req: &AddRequest, no_watermark: bool, vertical: bool) -> 
         }
     };
     if no_watermark {
-        // TikTok / 抖音提取器会给带水印的格式标 format_note=watermarked，优先选没有水印的那条
+        // The TikTok / Douyin extractor tags watermarked formats with format_note=watermarked; prefer the one without a watermark
         let clean: Vec<String> = base.split('/').map(|s| format!("{s}[format_note!*=watermark]")).collect();
         format!("{}/{}", clean.join("/"), base)
     } else {
@@ -87,8 +87,8 @@ pub fn format_selector(req: &AddRequest, no_watermark: bool, vertical: bool) -> 
     }
 }
 
-/// 每个任务自己的中间文件目录（`<保存位置>/.nexusvl-tmp/<任务的链接算出来的名字>`）：暂停后继续还是同一个目录，能接着下；
-/// 失败、取消时能整个删掉，不会碰到别的任务的（FIXES 第 6 项：失败以后 .nexusvl-tmp 里留下 dummy.unknown_video）
+/// Each job's own intermediate-file directory (`<save location>/.nexusvl-tmp/<name derived from the job's URL>`): resuming after a pause uses the same directory and can continue;
+/// on failure/cancel it can be deleted whole without touching other jobs' (FIXES item 6: after a failure .nexusvl-tmp was left with dummy.unknown_video)
 pub fn temp_dir(out_dir: &Path, url: &str, item: Option<u32>) -> PathBuf {
     let key = match item {
         Some(n) => crate::util::url_key(&format!("{url}#item={n}")),
@@ -97,7 +97,7 @@ pub fn temp_dir(out_dir: &Path, url: &str, item: Option<u32>) -> PathBuf {
     out_dir.join(".nexusvl-tmp").join(&key[..12.min(key.len())])
 }
 
-/// 构建下载参数（不含 URL）。单独拆出来方便测试。`remux`：MP4 时要不要让 yt-dlp 自己转封装（转不了时改由 NexusVL 转码）
+/// Build the download args (without the URL). Split out for easy testing. `remux`: for MP4, whether to let yt-dlp remux itself (when it can't, NexusVL transcodes instead)
 #[allow(clippy::too_many_arguments)]
 pub fn download_args(req: &AddRequest, out_dir: &Path, tmp: &Path, ffmpeg: Option<&Path>, use_aria2: Option<(&Path, u32)>, no_watermark: bool, shape: Shape, remux: bool) -> Vec<String> {
     let mut a: Vec<String> = vec![
@@ -127,7 +127,7 @@ pub fn download_args(req: &AddRequest, out_dir: &Path, tmp: &Path, ffmpeg: Optio
     }
     let fmt = req.format.as_deref().unwrap_or("MP4").to_ascii_uppercase();
     if shape.image {
-        // 单张图片（picsum、Truth Social 引用帖）：照原样存，不装进 MP4（FIXES 第 8 项）
+        // A single image (picsum, a Truth Social quote post): save as-is, don't put it into MP4 (FIXES item 8)
     } else if req.audio_only {
         a.push("-x".into());
         let af = match fmt.as_str() {
@@ -142,7 +142,7 @@ pub fn download_args(req: &AddRequest, out_dir: &Path, tmp: &Path, ffmpeg: Optio
         }
     } else {
         match fmt.as_str() {
-            // 编码未知时 vcodec:h264 分不出先后，再按容器排（Archive.org 只有 mp4 240p 和 ogv 304p，选了 ogv 转不进 MP4，FIXES 第 16 项）
+            // When the codec is unknown vcodec:h264 can't order them, so sort by container next (Archive.org has only mp4 240p and ogv 304p; choosing ogv can't be remuxed into MP4, FIXES item 16)
             "MP4" if remux => a.extend(["-S".into(), "vcodec:h264,ext:mp4:m4a,res,acodec:m4a".into(), "--merge-output-format".into(), "mp4".into(), "--remux-video".into(), "mp4".into()]),
             "MP4" => a.extend(["-S".into(), "vcodec:h264,ext:mp4:m4a,res,acodec:m4a".into()]),
             "WEBM" => a.extend(["-S".into(), "ext:webm".into(), "--merge-output-format".into(), "webm".into()]),
@@ -151,11 +151,11 @@ pub fn download_args(req: &AddRequest, out_dir: &Path, tmp: &Path, ffmpeg: Optio
         }
     }
     if let Some(n) = req.playlist_item {
-        // 多视频帖子里选中的那一个（信息过期、要重新解析时才用得上）
+        // The chosen item in a multi-video post (only needed when the info is stale and must be re-parsed)
         a.extend(["--playlist-items".into(), n.to_string()]);
     }
     if let Some(n) = req.threads {
-        // DASH / HLS 分段站点：同时下几段，跟着「下载加速」走
+        // DASH / HLS segmented sites: download several segments at once, following the "Download speed" setting
         a.extend(["-N".into(), (n / 2).clamp(1, 8).to_string()]);
     }
     if let Some((aria, n)) = use_aria2 {
@@ -178,31 +178,31 @@ pub fn download_args(req: &AddRequest, out_dir: &Path, tmp: &Path, ffmpeg: Optio
     a
 }
 
-// ------------------------------------------------------------------ 读取信息
+// ------------------------------------------------------------------ Reading info
 
-/// 读取信息要的参数。
+/// The parameters for reading info.
 pub struct ProbeReq<'a> {
     pub url: &'a str,
     pub headers: &'a BTreeMap<String, String>,
-    /// 多视频帖子里的第几个（`--playlist-items`）
+    /// Which item in a multi-video post (`--playlist-items`)
     pub item: Option<u32>,
-    /// 正在直播也照样读（从现在开始录）
+    /// Read even when it's currently live (record from now on)
     pub record_live: bool,
-    /// 自动重试时写一句给人看的说明（任务日志）
+    /// Write a human-readable note on automatic retry (job log)
     pub note: &'a (dyn Fn(String) + Send + Sync),
-    /// 这次要带的登录状态（没有就是 None）
+    /// The login state to carry this time (None if none)
     pub auth: Option<&'a Auth>,
-    /// 一开始就加上的参数（YouTube 下载时 403，换一组客户端重新读：`youtube:player_client=…`）
+    /// Args added from the start (YouTube 403 on download, re-read with another client set: `youtube:player_client=…`)
     pub extra: Vec<String>,
 }
 
-/// 读取信息的结果。
+/// The result of reading info.
 #[derive(Debug, Clone)]
 pub enum Probed {
-    /// 单个视频。`raw` 是 yt-dlp 的原始 JSON（下载时 `--load-info-json` 用）；
-    /// `extra` 是读取时额外加过的参数（YouTube 换了客户端），下载时照用
+    /// A single video. `raw` is yt-dlp's original JSON (used by `--load-info-json` at download time);
+    /// `extra` is args that were added during probing (YouTube switched clients); reused at download time
     Video { info: MediaInfo, raw: Value, playlist: Option<PlaylistRef>, extra: Vec<String> },
-    /// 播放列表、多视频帖子：等用户选条目。`id` 是列表本身的编号（Instagram 多图帖子是帖子的短编号，插件拿它比对是不是这条帖子）
+    /// A playlist or multi-video post: waiting for the user to pick entries. `id` is the list's own ID (an Instagram multi-image post uses the post's short code; the extension compares it to tell whether it's the same post)
     List { title: Option<String>, entries: Vec<Entry>, id: Option<String> },
 }
 
@@ -210,7 +210,7 @@ pub fn is_youtube(url: &str) -> bool {
     errors::site_name(url) == Some("YouTube")
 }
 
-/// YouTube 链接里的视频 id（watch?v=、youtu.be/、shorts/、live/、embed/）。
+/// The video ID in a YouTube link (watch?v=, youtu.be/, shorts/, live/, embed/).
 pub fn youtube_id(url: &str) -> Option<String> {
     let u = url::Url::parse(url.trim()).ok()?;
     let host = u.host_str()?.to_ascii_lowercase();
@@ -231,7 +231,7 @@ pub fn youtube_id(url: &str) -> Option<String> {
     }
 }
 
-/// YouTube `watch?v=…&list=…`：这个视频属于哪个播放列表。
+/// YouTube `watch?v=…&list=…`: which playlist this video belongs to.
 pub fn youtube_list_of(url: &str) -> Option<PlaylistRef> {
     youtube_id(url)?;
     let u = url::Url::parse(url.trim()).ok()?;
@@ -242,14 +242,14 @@ pub fn youtube_list_of(url: &str) -> Option<PlaylistRef> {
     Some(PlaylistRef { url: format!("https://www.youtube.com/playlist?list={id}"), id, count: None, index: None })
 }
 
-/// B 站多 P 视频：链接里没写 `?p=` 时把各 P 都列出来让用户选（FIXES 第 18 项）；写了就只读那一 P
+/// Bilibili multi-part video: when the link has no `?p=`, list all parts for the user to choose (FIXES item 18); when it does, read only that part
 pub fn bilibili_parts(url: &str) -> bool {
     let Ok(u) = url::Url::parse(url.trim()) else { return false };
     let host = u.host_str().unwrap_or("").to_ascii_lowercase();
     (host == "bilibili.com" || host.ends_with(".bilibili.com")) && u.path().starts_with("/video/") && !u.query_pairs().any(|(k, _)| k == "p")
 }
 
-/// B 站 `…/video/BV…?p=2`：这一 P 属于哪个分 P 视频（整套的地址就是去掉 p 参数）
+/// Bilibili `…/video/BV…?p=2`: which multi-part video this P belongs to (the whole set's URL is this one with the p param removed)
 pub fn bilibili_set_of(url: &str) -> Option<PlaylistRef> {
     let mut u = url::Url::parse(url.trim()).ok()?;
     let host = u.host_str()?.to_ascii_lowercase();
@@ -267,8 +267,8 @@ pub fn bilibili_set_of(url: &str) -> Option<PlaylistRef> {
     Some(PlaylistRef { id, url: u.to_string(), count: None, index: Some(index) })
 }
 
-/// B 站写了 `?p=` 的链接：再读一次分 P 列表，知道一共几 P（界面上写「第 2 P，共 5 P」，可以去选别的）。
-/// 只有 1 P 的（分享链接常带 `?p=1`）不算分 P 视频；列表读不到时照旧，只是不写共几 P
+/// A Bilibili link with `?p=`: read the part list once more to learn the total (the UI shows "Part 2 of 5", so you can pick another).
+/// A one-part video (share links often carry `?p=1`) doesn't count as multi-part; when the list can't be read, behave as before, just without the part count
 pub async fn bilibili_set(http: &reqwest::Client, url: &str) -> Option<PlaylistRef> {
     let mut set = bilibili_set_of(url)?;
     let api = format!("https://api.bilibili.com/x/player/pagelist?bvid={}", set.id);
@@ -277,7 +277,7 @@ pub async fn bilibili_set(http: &reqwest::Client, url: &str) -> Option<PlaylistR
     (set.count != Some(1)).then_some(set)
 }
 
-/// B 站分 P 列表接口（`x/player/pagelist`）回来的 JSON → 一共几 P
+/// The JSON from Bilibili's part-list API (`x/player/pagelist`) → the total part count
 pub fn pagelist_count(v: &Value) -> Option<u32> {
     if v.get("code").and_then(Value::as_i64).unwrap_or(0) != 0 {
         return None;
@@ -286,7 +286,7 @@ pub fn pagelist_count(v: &Value) -> Option<u32> {
     (n > 0).then_some(n)
 }
 
-/// YouTube oEmbed：Some(true) 公开视频，Some(false) 不公开或不存在，None 没问到（网络问题）。
+/// YouTube oEmbed: Some(true) public video, Some(false) not public or nonexistent, None couldn't ask (network problem).
 pub async fn youtube_public(http: &reqwest::Client, url: &str) -> Option<bool> {
     let id = youtube_id(url)?;
     let watch = format!("https://www.youtube.com/watch?v={id}");
@@ -299,7 +299,7 @@ pub async fn youtube_public(http: &reqwest::Client, url: &str) -> Option<bool> {
     }
 }
 
-/// YouTube 按会话做实验时的几种报错（DIAGNOSIS 第 1 节）：公开视频也可能这样，换一组客户端常常就好了。
+/// Several errors YouTube gives for per-session experiments (DIAGNOSIS section 1): even public videos can hit these, and switching the client set often fixes it.
 pub(crate) fn youtube_flaky(f: &Failure) -> bool {
     if f.code == ErrorCode::Tool {
         return false;
@@ -309,14 +309,14 @@ pub(crate) fn youtube_flaky(f: &Failure) -> bool {
 }
 
 async fn run_probe(tools: &Toolbox, url: &str, headers: &BTreeMap<String, String>, item: Option<u32>, extra: &[String], auth: Option<&Auth>) -> std::result::Result<Value, Failure> {
-    // 登录状态：临时 cookies 文件只给这一次的 yt-dlp 用，这个函数返回（或者被取消）时 `_cookies` 被丢掉，文件就删了
+    // Login: the temporary cookies file is only for this one yt-dlp run; when this function returns (or is cancelled) `_cookies` is dropped and the file is deleted
     let (auth_args, _cookies) = match auth {
         Some(a) => a.ytdlp().map_err(|e| errors::from_anyhow(&e, url))?,
         None => (vec![], None),
     };
     let mut c = tools.command(Tool::YtDlp).map_err(|e| errors::from_anyhow(&e, url))?;
     c.arg("-J");
-    // B 站多 P：yt-dlp 把分 P 当播放列表，加了 --no-playlist 就只给第 1 P
+    // Bilibili multi-part: yt-dlp treats parts as a playlist; with --no-playlist it only gives part 1
     if !bilibili_parts(url) {
         c.arg("--no-playlist");
     }
@@ -324,7 +324,7 @@ async fn run_probe(tools: &Toolbox, url: &str, headers: &BTreeMap<String, String
         Some(n) => {
             c.arg("--playlist-items").arg(n.to_string());
         }
-        // 播放列表只列条目（标题、时长、缩略图），不逐个解析，快很多
+        // A playlist only lists entries (title, duration, thumbnail) without resolving each one, much faster
         None => {
             c.args(["--flat-playlist", "--playlist-end"]).arg(MAX_ENTRIES.to_string());
         }
@@ -334,7 +334,7 @@ async fn run_probe(tools: &Toolbox, url: &str, headers: &BTreeMap<String, String
     }
     c.args(auth_args).args(extra).arg(url);
     let r = crate::tools::run_full(c, PROBE_TIMEOUT).await?;
-    // 报错进任务记录、错误原文、AI 助手之前，先把 cookie 的值抹掉
+    // Before the error goes into the job record, the raw text, and the AI assistant, redact cookie values
     let stderr = match auth {
         Some(a) => a.redact(&r.stderr),
         None => r.stderr,
@@ -345,9 +345,9 @@ async fn run_probe(tools: &Toolbox, url: &str, headers: &BTreeMap<String, String
     serde_json::from_slice(&r.stdout).map_err(|e| Failure::new(ErrorCode::Tool, tr!("Couldn't read the information returned by the download component"), format!("{}\n{stderr}", tr!("Couldn't parse the JSON from yt-dlp: {error}", error = e))))
 }
 
-/// yt-dlp `-J` 的结果里，每个格式的 `cookies` 字段是这个格式适用的 cookies（明文，见 YoutubeDL._calc_headers）。
-/// 结果要存成 info.json 给下载用，存之前去掉其中我们带进去的登录 cookie（按值，或按名字加域名认）；
-/// 网站在读取过程中自己种下的留着（有的网站下载时要用）。下载时会重新带上临时 cookies 文件。
+/// In yt-dlp's `-J` result, each format's `cookies` field holds the cookies that apply to that format (plaintext, see YoutubeDL._calc_headers).
+/// The result is saved as info.json for the download; before saving, strip the login cookies we fed in (matched by value, or by name plus domain);
+/// keep what the site planted on its own during probing (some sites need it at download time). The download re-attaches the temporary cookies file.
 pub fn strip_auth_cookies(v: &mut Value, auth: &Auth) {
     if auth.cookies.is_empty() {
         return;
@@ -378,7 +378,7 @@ pub fn strip_auth_cookies(v: &mut Value, auth: &Auth) {
     }
 }
 
-/// `"SESSDATA=v; Domain=.bilibili.com; Path=/; Secure; Expires=1; buvid3=x; Domain=.bilibili.com"` → 去掉登录状态里的那几个
+/// `"SESSDATA=v; Domain=.bilibili.com; Path=/; Secure; Expires=1; buvid3=x; Domain=.bilibili.com"` → remove the ones from the login state
 fn filter_cookie_field(s: &str, auth: &Auth) -> String {
     const ATTRS: &[&str] = &["domain", "path", "expires", "max-age", "secure", "httponly", "version", "samesite", "comment"];
     let mut groups: Vec<Vec<&str>> = vec![];
@@ -402,21 +402,21 @@ fn filter_cookie_field(s: &str, auth: &Auth) -> String {
         .join("; ")
 }
 
-/// 读取视频信息：超时、YouTube 换客户端重试、网络问题重试一次、播放列表列条目、直播判断，都在这里。
-// ------------------------------------------------------------------ 读取结果的缓存（手机端：读取不做两遍）
+/// Read video info: timeout, YouTube client-switch retry, one retry on network problems, playlist entry listing, live detection — all here.
+// ------------------------------------------------------------------ Caching probe results (phones: don't probe twice)
 //
-// 手机上输入卡先「读取信息」（probe.rs，界面上有流光），用户点下载以后队列的读取阶段又调一次 yt-dlp，YouTube 一次要 20 多秒。
-// 所以手机上把 yt-dlp 读到的结果按「链接 + 条目 + 是否录直播 + 请求头」记 10 分钟（和 probe.rs 的缓存一样长），
-// 加任务时同一条链接直接用（下载照旧 `--load-info-json` 这份 JSON，等于原来读第二遍的结果）。
-// 带了登录状态（cookies）或额外参数（YouTube 换客户端重读）的不记、也不用：登录以后能看到的不一样，也不能把登录状态留在内存里。
-// 桌面端（DesktopRunner）不开，行为和原来一样。
+// On phones the input card probes first (probe.rs, the UI shows a shimmer), and after the user clicks download the queue's probe stage calls yt-dlp again; a YouTube probe takes 20+ seconds.
+// So on phones the yt-dlp result is cached for 10 minutes keyed by "URL + item + record-live + headers" (as long as probe.rs's cache),
+// and queuing the same URL reuses it (the download still uses `--load-info-json` on this JSON, equal to what the second probe would have produced).
+// Results with a login state (cookies) or extra args (YouTube client-switch re-read) are neither cached nor reused: what you can see after signing in differs, and the login state mustn't linger in memory.
+// Not enabled on desktop (DesktopRunner); behavior is as before.
 
 const PROBE_TTL: Duration = Duration::from_secs(600);
 
 type ProbeCache = std::sync::Mutex<HashMap<String, (std::time::Instant, Probed)>>;
 static PROBE_CACHE: std::sync::LazyLock<ProbeCache> = std::sync::LazyLock::new(Default::default);
 
-/// 缓存的键；这次不该用缓存时 None
+/// The cache key; None when the cache shouldn't be used this time
 fn probe_cache_key(tools: &Toolbox, r: &ProbeReq<'_>) -> Option<String> {
     if tools.runner.kind() == "desktop" || r.auth.is_some_and(|a| !a.is_empty()) || !r.extra.is_empty() {
         return None;
@@ -439,11 +439,11 @@ fn probe_remember(key: String, v: &Probed) {
     c.insert(key, (std::time::Instant::now(), v.clone()));
 }
 
-/// 用 yt-dlp 读一个链接的信息（`-J`）。手机上 10 分钟内读过同一条链接（同样的条目、请求头，没带登录状态）直接用上次的结果，见上面
+/// Read a link's info with yt-dlp (`-J`). On phones, if the same URL was read within 10 minutes (same item, headers, no login state), reuse the last result — see above
 pub async fn probe_url(tools: &Toolbox, http: &reqwest::Client, r: &ProbeReq<'_>) -> std::result::Result<Probed, Failure> {
     let key = probe_cache_key(tools, r);
     if let Some(v) = key.as_deref().and_then(probe_cached) {
-        tracing::info!("10 分钟内读过 {}，直接用上次读到的信息", r.url);
+        tracing::info!("Read {} within the last 10 minutes; reusing the previous result", r.url);
         return Ok(v);
     }
     let v = probe_url_uncached(tools, http, r).await?;
@@ -457,7 +457,7 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
     if errors::is_wechat_channels(r.url) {
         return Err(errors::wechat_channels(r.url));
     }
-    // 跳转包装先拆开：YouTube 的 /redirect?q=、lnkd.in 的提示页……（FIXES 第 11 项）
+    // Unwrap redirect wrappers first: YouTube's /redirect?q=, lnkd.in's notice page… (FIXES item 11)
     let start = match crate::detect::unwrap_remote(http, r.url).await {
         Some(t) => {
             (r.note)(tr!("This is a redirect link. It goes to {target}", target = t));
@@ -465,7 +465,7 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
         }
         None => crate::detect::canonical(r.url),
     };
-    // 抖音的视频：yt-dlp 读不了，从看不见的网页里读（只有桌面端有，见 douyin.rs）
+    // Douyin videos: yt-dlp can't read them; read from an invisible web page (desktop only, see douyin.rs)
     if let Some(res) = crate::douyin::probe(http, &start, r.note).await {
         return res;
     }
@@ -477,8 +477,8 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
     let mut public = None;
     loop {
         let res = run_probe(tools, &url, r.headers, r.item, &extra, r.auth).await;
-        // 用的是自动更新的新版：出错时可能当场体检并退回上一个版本，退回了就用旧版再试一次。
-        // 「下载引擎跟不上网站」以前算 unknown，体检照旧把它算作引擎出错（新版把某个提取器改坏了也是这样报）
+        // Using the auto-updated new version: on error it may self-check and roll back to the previous version; if it did, retry with the old version.
+        // "Download engine out of step with the site" used to count as unknown; the self-check still counts it as an engine error (a new version breaking an extractor reports this too)
         let outcome = res.as_ref().map(|_| ()).map_err(|f| if errors::is_engine_lag(f) { ErrorCode::Unknown } else { f.code });
         if crate::updater::note_result(tools, outcome).await && !rolled_back {
             rolled_back = true;
@@ -488,11 +488,11 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
         let mut f = match res {
             Ok(v) => match interpret(v, &url, r.item, r.record_live)? {
                 Interp::Done(Probed::Video { mut info, mut raw, .. }) => {
-                    // yt-dlp 没说出来的几样：试看片段、正在直播、不是媒体的直链、付费电影的预告片。
-                    // 付费电影按这次实际读的地址比视频 id（跟过一层链接时，用户贴的地址里的 id 不算数）
+                    // Things yt-dlp didn't say: a preview clip, currently live, a non-media direct link, a paid movie's trailer.
+                    // For a paid movie, compare video IDs against the URL actually read this time (when a link was followed, the ID in the URL the user pasted doesn't count)
                     if vet(http, &start, &url, &raw, r.record_live).await? {
-                        // 要从现在开始录的直播：告诉 yt-dlp 这是直播（通用提取器找到的直播 HLS 它自己认不出来），
-                        // 它才会交给 ffmpeg 一直录下去，收到「停止」（SIGINT）时当作正常结束、照常整理
+                        // A live stream to record from now on: tell yt-dlp it's live (it can't recognize a live HLS found by the generic extractor on its own),
+                        // only then does it hand off to ffmpeg to keep recording, treating "stop" (SIGINT) as a normal finish and tidying as usual
                         mark_live(&mut raw);
                         info.live_status = Some("is_live".into());
                     }
@@ -512,7 +512,7 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
                     };
                     return Ok(Probed::List { title, entries, id });
                 }
-                // YouTube 频道主页：「条目」是 Videos / Live / Shorts 几个标签页，改读「视频」标签（FIXES 第 14 项）
+                // YouTube channel homepage: the "entries" are the Videos / Live / Shorts tabs; read the "Videos" tab instead (FIXES item 14)
                 Interp::Tab { url: u, channel: c, label } if !followed => {
                     followed = true;
                     (r.note)(tr!("This is a channel page. Listing the latest videos in the “{tab}” tab ({url})", tab = tab_name(label), url = u));
@@ -520,7 +520,7 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
                     url = u;
                     continue;
                 }
-                // 只有一条、而且是个链接（还没解析）：接着读那条
+                // Only one entry, and it's a link (not yet resolved): follow that one
                 Interp::Follow(u) if !followed => {
                     followed = true;
                     url = u;
@@ -530,13 +530,13 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
             },
             Err(f) => f,
         };
-        // Dailymotion 的报错按出口地区翻译了（印尼语「Konten pribadi」「Saluran offline」），看接口里的错误号
+        // Dailymotion's errors are localized by exit region (Indonesian "Konten pribadi", "Saluran offline"), so read the error code from the API
         if f.raw.contains("dailymotion said:") {
             if let Some(g) = dailymotion_failure(http, &url, &f).await {
                 f = g;
             }
         }
-        // YouTube：「不可用」一类先问 oEmbed 是不是公开视频，公开的换一组客户端再试一次
+        // YouTube: for "not available" errors first ask oEmbed whether it's a public video; if public, retry with another client set
         if is_youtube(&start) && !tried_clients && youtube_flaky(&f) {
             tried_clients = true;
             public = youtube_public(http, &start).await;
@@ -546,32 +546,32 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
                 continue;
             }
         }
-        // 网络问题、说不清的，和「下载引擎跟不上网站」（以前算 unknown，照旧再试一次）
+        // Network problems and unclear ones, plus "download engine out of step with the site" (used to count as unknown; still retried)
         if !tried_again && (f.code.transient() || errors::is_engine_lag(&f)) {
             tried_again = true;
             (r.note)(tr!("Couldn't get the info ({reason}). Retrying automatically in 2 seconds", reason = short(&f)));
             tokio::time::sleep(Duration::from_secs(2)).await;
             continue;
         }
-        // 公开视频换了客户端还是读不到：YouTube 这次不给，过一会儿多半就好了
+        // A public video still unreadable after switching clients: YouTube isn't serving it right now and will likely be fine later
         if public == Some(true) && youtube_flaky(&f) {
-            // 说法换了，原来的细分和短说法不再对得上
+            // The message changed, so the old reason and brief no longer match
                 f = Failure { code: ErrorCode::RateLimited, message: tr!("YouTube didn't return the video this time (it's public). Retrying automatically in a while"), reason: None, brief: None, ..f };
         }
         return Err(f);
     }
 }
 
-/// YouTube 换一组 player_client 的参数（读取时 A/B 实验、下载时 403 都用这一组）
+/// Args to switch YouTube's player_client set (the same set is used for the probe A/B experiment and for a 403 at download time)
 pub fn alt_clients() -> Vec<String> {
     vec!["--extractor-args".into(), format!("youtube:player_client={YT_ALT_CLIENTS}")]
 }
 
-// ------------------------------------------------------------------ 读到以后再看一遍
+// ------------------------------------------------------------------ A second look after probing
 
-/// 读到了单个视频，再看几样 yt-dlp 没说出来的（FIXES 第 6、7、10、13 项）。
-/// `url` 是用户给的地址（理顺过的），`probed` 是这次交给 yt-dlp 读的地址（跟过一层链接时两个不一样）。
-/// 返回这是不是要从现在开始录的直播（`record_live` 而且确实在直播）
+/// After reading a single video, check a few things yt-dlp didn't say (FIXES items 6, 7, 10, 13).
+/// `url` is the address the user gave (normalized); `probed` is the address handed to yt-dlp this time (they differ when a link was followed).
+/// Returns whether this is a live stream to record from now on (`record_live` and actually live)
 async fn vet(http: &reqwest::Client, url: &str, probed: &str, v: &Value, record_live: bool) -> std::result::Result<bool, Failure> {
     if let Some(f) = youtube_paid(probed, v) {
         return Err(f);
@@ -606,28 +606,28 @@ async fn vet(http: &reqwest::Client, url: &str, probed: &str, v: &Value, record_
     Ok(false)
 }
 
-/// 标成正在直播（存进 info.json，下载时 `--load-info-json` 读的就是它）
+/// Mark as currently live (stored into info.json; the download reads it via `--load-info-json`)
 pub fn mark_live(v: &mut Value) {
     if let Some(o) = v.as_object_mut() {
         o.insert("is_live".into(), Value::Bool(true));
         o.insert("live_status".into(), Value::String("is_live".into()));
         o.remove("duration");
-        // yt-dlp 每处理一次正在直播的信息，就在标题后面加一次「 2026-11-24 06:11」（YoutubeDL.process_video_result）：
-        // 读取（-J）时已经加过，下载（--load-info-json）时还会再加一次，文件名里就有两个日期。存盘前去掉读取时加的那个
+        // Each time yt-dlp processes info for a live stream it appends " 2026-11-24 06:11" to the title (YoutubeDL.process_video_result):
+        // once during probing (-J) and again during download (--load-info-json), leaving two dates in the file name. Strip the one added during probing before saving
         if let Some(t) = o.get("title").and_then(Value::as_str).map(strip_live_date) {
             o.insert("title".into(), Value::String(t));
         }
     }
 }
 
-/// 去掉标题末尾 yt-dlp 给直播加的日期（「 2026-11-24 06:11」）
+/// Strip the date yt-dlp appends to a live stream's title (" 2026-11-24 06:11")
 pub fn strip_live_date(t: &str) -> String {
     static RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r" \d{4}-\d{2}-\d{2} \d{2}:\d{2}$").unwrap());
     RE.replace(t, "").to_string()
 }
 
-/// Audius 付费解锁的曲目（页面写着 PAY TO UNLOCK）：yt-dlp 给的是完整时长，真去下才 403（FIXES 第 2 项 audius-9d89b6）。
-/// 读一次接口：`access.stream` 是 false 就是没买
+/// Audius pay-to-unlock tracks (the page says PAY TO UNLOCK): yt-dlp reports the full duration; the 403 only comes when you actually download (FIXES item 2, audius-9d89b6).
+/// Read the API once: `access.stream` false means not purchased
 async fn audius_gated(http: &reqwest::Client, v: &Value) -> Option<Failure> {
     if v.get("extractor_key").and_then(Value::as_str) != Some("Audius") {
         return None;
@@ -642,12 +642,12 @@ async fn audius_gated(http: &reqwest::Client, v: &Value) -> Option<Failure> {
     locked.then(|| Failure::new(ErrorCode::NeedLogin, tr!("This song is pay-to-unlock. Without buying it, you can only hear a preview on the web page. For the full version, sign in to the Audius account that bought it"), format!("{api}: is_stream_gated, access.stream=false")))
 }
 
-/// 格式自己带的请求头（yt-dlp 读到的 User-Agent、Referer……），NexusVL 自己去读格式地址时照用
+/// Headers a format carries (the User-Agent, Referer… yt-dlp read), reused when NexusVL fetches the format URL itself
 fn headers_of(v: &Value) -> BTreeMap<String, String> {
     v.get("http_headers").and_then(Value::as_object).map(|m| m.iter().filter_map(|(k, x)| x.as_str().map(|x| (k.clone(), x.to_string()))).collect()).unwrap_or_default()
 }
 
-/// 「30 秒」「5 分钟」「2 分 27 秒」
+/// "30 seconds", "5 minutes", "2 min 27 sec"
 fn human_len(secs: f64) -> String {
     let s = secs.round().max(1.0) as u64;
     match (s / 60, s % 60) {
@@ -657,10 +657,10 @@ fn human_len(secs: f64) -> String {
     }
 }
 
-/// 会员、付费内容没登录只拿到试看片段：算失败（need_login），不进素材库（用户定的做法，FIXES 第 7 项）
+/// Members-only / paid content where without signing in you only get a preview clip: counts as failure (need_login) and stays out of the library (the user's decision, FIXES item 7)
 pub fn preview_failure(url: &str, secs: Option<f64>, audio: bool, raw: String) -> Failure {
     let site = errors::site_name(url);
-    // 知不知道片段多长、是试听还是试看、认不认得网站：各是一整句，不拼片段（docs/I18N.md 2.3）
+    // Whether the clip length is known, audio or video preview, whether the site is known: each is one whole sentence, not pieced together (docs/I18N.md 2.3)
     let message = match (site.map(crate::i18n::dynamic), secs.map(human_len), audio) {
         (Some(site), Some(len), false) => tr!("This is members-only content. Without signing in, you only get a preview clip of {len}. For the full version, sign in to a {site} account with a membership", len = len, site = site),
         (Some(site), Some(len), true) => tr!("This is members-only content. Without signing in, you only get an audio preview of {len}. For the full version, sign in to a {site} account with a membership", len = len, site = site),
@@ -672,13 +672,13 @@ pub fn preview_failure(url: &str, secs: Option<f64>, audio: bool, raw: String) -
         (None, None, true) => tr!("This is members-only content. Without signing in, you only get an audio preview. For the full version, sign in to an account with a membership"),
     };
     let mut f = Failure::new(ErrorCode::NeedLogin, message, raw);
-    // 「登录芒果TV」按钮和这句话用同一个名字（存中文原文，界面显示时自己翻）
+    // The "Sign in to Mango TV" button and this sentence use the same name (store the source name; the UI translates it when displayed)
     f.site = site.map(str::to_string);
     f
 }
 
-/// YouTube 付费电影（购买、租借）：yt-dlp 读到的是它的预告片，视频 id 和链接里的不一样（youtube-f7f8d2：TrD-Woa_8Rk → XbR2BJZyaRo）。
-/// 买了以后也是 Widevine 加密的，登录了也下不了，所以直接说 DRM（这一点和其他会员试看不同，见 FIXLOG）
+/// YouTube paid movies (buy or rent): yt-dlp reads its trailer, whose video ID differs from the one in the link (youtube-f7f8d2: TrD-Woa_8Rk → XbR2BJZyaRo).
+/// even after buying it's Widevine-encrypted and can't be downloaded even when signed in, so it says DRM outright (unlike other members-only previews, see FIXLOG)
 fn youtube_paid(url: &str, v: &Value) -> Option<Failure> {
     let want = youtube_id(url)?;
     let got = v.get("id").and_then(Value::as_str)?;
@@ -692,9 +692,9 @@ fn youtube_paid(url: &str, v: &Value) -> Option<Failure> {
     Some(Failure::new(ErrorCode::Drm, message, format!("youtube paid content: {want} → trailer {got}")))
 }
 
-/// 读取时就认得出来的试看、试听片段：
-/// - 每个格式都标着 preview / sample（SoundCloud Go+ 的 `http_mp3_1_0_preview`、喜马拉雅的 `format_note: Sample`）
-/// - 只有声音、大小和码率算出来的长度远短于时长（网易云 VIP 歌：320 秒，给的流 48 万字节、128 kbps，只有 30 秒）
+/// Preview clips recognizable at probe time:
+/// - every format is tagged preview / sample (SoundCloud Go+'s `http_mp3_1_0_preview`, Ximalaya's `format_note: Sample`)
+/// - audio only, and the length computed from size and bitrate is far shorter than the duration (NetEase Cloud VIP song: 320 s, the stream given is 480 KB at 128 kbps, only 30 s)
 fn preview(url: &str, v: &Value) -> Option<Failure> {
     let formats: Vec<&Value> = match v.get("formats").and_then(Value::as_array) {
         Some(a) if !a.is_empty() => a.iter().collect(),
@@ -722,7 +722,7 @@ fn preview(url: &str, v: &Value) -> Option<Failure> {
     None
 }
 
-/// 会员试看的网站，分片列表的总时长对不上节目时长就是试看（芒果 TV：标 80 分钟，分片一共 5 分钟）。只多读一个分片列表
+/// For members-only-preview sites, if the segment list's total duration doesn't match the program's duration it's a preview (Mango TV: labeled 80 minutes, segments total 5). Reads only one extra segment list
 async fn vip_preview(http: &reqwest::Client, url: &str, v: &Value) -> Option<Failure> {
     const VIP: &[&str] = &["mgtv.com", "iqiyi.com", "v.qq.com", "youku.com", "miguvideo.com", "tv.sohu.com", "le.com"];
     let host = url::Url::parse(url).ok()?.host_str()?.trim_start_matches("www.").to_ascii_lowercase();
@@ -739,11 +739,11 @@ async fn vip_preview(http: &reqwest::Client, url: &str, v: &Value) -> Option<Fai
     (m.endlist && total > 0.0 && total < d * 0.6 && d - total >= 30.0).then(|| preview_failure(url, Some(total), false, format!("segments add up to {total:.0}s, duration says {d}s ({furl})")))
 }
 
-/// 文件开头几个字节是什么
+/// What the first bytes of a file are
 #[derive(Debug, PartialEq)]
 pub enum Magic {
     Media,
-    /// 不是媒体：PDF、压缩包、网页、JSON、文本
+    /// Not media: PDF, archive, web page, JSON, text
     Not(&'static str),
     Unknown,
 }
@@ -754,44 +754,44 @@ pub fn magic(b: &[u8]) -> Magic {
         return Magic::Media;
     }
     if b.len() >= 2 && b[0] == 0xff && (b[1] & 0xe0) == 0xe0 {
-        // MPEG 音频帧、ADTS
+        // MPEG audio frame, ADTS
         return Magic::Media;
     }
     if head(&[0xff, 0xd8, 0xff]) || head(&[0x89, b'P', b'N', b'G']) || head(b"GIF8") || (b.len() >= 12 && &b[8..12] == b"WEBP") {
         return Magic::Media;
     }
     if head(b"%PDF") {
-        return Magic::Not("PDF 文档");
+        return Magic::Not("PDF document");
     }
     if head(b"PK\x03\x04") || head(&[0x1f, 0x8b]) || head(b"7z\xbc\xaf") || head(b"Rar!") {
-        return Magic::Not("压缩包");
+        return Magic::Not("archive");
     }
     let t = String::from_utf8_lossy(b).trim_start().to_ascii_lowercase();
     if t.starts_with("<!doctype") || t.starts_with("<html") || t.starts_with("<?xml") || t.starts_with("<head") {
-        return Magic::Not("网页");
+        return Magic::Not("web page");
     }
     if t.starts_with('{') || t.starts_with('[') {
-        return Magic::Not("一段数据（JSON）");
+        return Magic::Not("data (JSON)");
     }
     if !b.is_empty() && std::str::from_utf8(b).is_ok() && b.iter().all(|c| !matches!(c, 0..=8 | 14..=31)) {
-        return Magic::Not("文本");
+        return Magic::Not("text");
     }
     Magic::Unknown
 }
 
-/// `Magic::Not` 里的种类（中文原文，测试按它比较）→ 放进说法里的名字
+/// The kinds in `Magic::Not` (English source; tests compare against it) → the name used in the message
 fn kind_label(what: &str) -> String {
     match what {
-        "PDF 文档" => tr!("PDF document"),
-        "压缩包" => tr!("archive"),
-        "网页" => tr!("web page§file kind, used mid-sentence"),
-        "一段数据（JSON）" => tr!("data (JSON)"),
-        "文本" => tr!("text§file kind, used mid-sentence"),
+        "PDF document" => tr!("PDF document"),
+        "archive" => tr!("archive"),
+        "web page" => tr!("web page§file kind, used mid-sentence"),
+        "data (JSON)" => tr!("data (JSON)"),
+        "text" => tr!("text§file kind, used mid-sentence"),
         x => x.to_string(),
     }
 }
 
-/// 通用提取器把不是网页的地址一律当成直链视频（`direct: true`，ext 多半是 unknown_video）：看一眼文件开头（FIXES 第 6 项）
+/// The generic extractor treats any non-web-page URL as a direct video link (`direct: true`, ext usually unknown_video): peek at the first bytes (FIXES item 6)
 async fn direct_not_media(http: &reqwest::Client, url: &str, v: &Value) -> Option<Failure> {
     let ext = v.get("ext").and_then(Value::as_str).unwrap_or("");
     if matches!(crate::detect::media_kind_of_ext(ext), "video" | "audio" | "image") {
@@ -818,13 +818,13 @@ async fn direct_not_media(http: &reqwest::Client, url: &str, v: &Value) -> Optio
     let Magic::Not(what) = magic(&b) else { return None };
     let kind = kind_label(what);
     let raw = format!("generic direct link is not media ({kind}, ext={ext}): {target}");
-    // 失效的短链接（b23.tv 不跳转，回一段「啥都木有」的 JSON）
+    // A dead short link (b23.tv doesn't redirect and returns a "nothing here" JSON blob)
     let short = url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_string)).is_some_and(|h| ["b23.tv", "v.douyin.com", "xhslink.com", "t.co", "bit.ly", "fb.watch", "vm.tiktok.com"].contains(&h.as_str()));
     Some(if short { Failure::new(ErrorCode::Unavailable, tr!("This short link has expired"), raw) } else { Failure::new(ErrorCode::NoMedia, tr!("This link is a file ({kind}), not video or audio", kind = kind), raw) })
 }
 
-/// 没有 live_status、也没有时长的直播（FIXES 第 10、13 项）：提取器名字带 Live（虎牙）、HLS 分段列表没有结尾（OK.ru、DW 官网直播页）、
-/// 通用提取器的音频直链是电台流（Radio Paradise）
+/// Live streams with no live_status and no duration (FIXES items 10, 13): extractor name contains Live (Huya), HLS segment list has no end (OK.ru, DW's official live page),
+/// the generic extractor's audio direct link is a radio stream (Radio Paradise)
 async fn live_guess(http: &reqwest::Client, v: &Value) -> Option<Failure> {
     if v.get("duration").and_then(Value::as_f64).is_some_and(|d| d > 0.0) {
         return None;
@@ -853,16 +853,16 @@ async fn live_guess(http: &reqwest::Client, v: &Value) -> Option<Failure> {
     None
 }
 
-/// 提取器本身是看直播的（虎牙的 HuyaLive / huya:live）。只认名字的一节是 live，「Olive」「Delivery」这种不算
+/// The extractor itself is for live streams (Huya's HuyaLive / huya:live). Only a name segment that is exactly live counts; "Olive" and "Delivery" don't
 fn live_extractor(v: &Value) -> bool {
     let key = v.get("extractor_key").and_then(Value::as_str).unwrap_or("");
     let name = v.get("extractor").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
     key.ends_with("Live") || name.split([':', ' ', '_', '-']).any(|p| p == "live")
 }
 
-/// Dailymotion 只把接口的 error.title 放进报错（还按出口地区翻译了），读一次接口拿错误号。
-/// 要带上 `embedder`（视频页地址）和 `locale=en`：不带时接口一律回 DM016「不能在这个网站上看」，和 yt-dlp 看到的不一样
-/// （2026-11-24 实测 x8qckyq：不带是 DM016，带上是 DM020 私密；x8ge5un 是 DM003 频道没开播）
+/// Dailymotion only puts the API's error.title into the error (localized by exit region too), so read the API once to get the error code.
+/// It must carry `embedder` (the video page URL) and `locale=en`: without them the API always returns DM016 "can't be watched on this website", unlike what yt-dlp sees
+/// (measured 2026-11-24 on x8qckyq: without them DM016, with them DM020 private; x8ge5un is DM003 channel not live)
 async fn dailymotion_failure(http: &reqwest::Client, url: &str, f: &Failure) -> Option<Failure> {
     let u = url::Url::parse(url).ok()?;
     let xid = u.path_segments()?.skip_while(|s| *s != "video").nth(1)?.split('_').next()?.to_string();
@@ -880,12 +880,12 @@ async fn dailymotion_failure(http: &reqwest::Client, url: &str, f: &Failure) -> 
     Some(n)
 }
 
-/// Dailymotion 接口的错误号 → 错误码和说法。没见过的号按英文的 title / raw_message 归类，归不了就 None（照用 yt-dlp 的报错）
+/// Dailymotion API error code → error code and message. Unseen codes are classified by the English title / raw_message; if that fails, None (use yt-dlp's error as-is)
 pub fn dailymotion_code(code: &str, title: &str, detail: &str, url: &str) -> Option<(ErrorCode, String)> {
     dailymotion_said(code, title, detail, url).map(|f| (f.code, f.message))
 }
 
-/// 同 `dailymotion_code`，另外带上细分（reason）和去掉插件提示的短说法（brief）。raw 是空的，用的地方补上
+/// Like `dailymotion_code`, plus the reason and a short brief without the extension hint. raw is empty; callers fill it in
 fn dailymotion_said(code: &str, title: &str, detail: &str, url: &str) -> Option<Failure> {
     let says = |c: ErrorCode, m: String| Failure::new(c, m, "");
     Some(match code {
@@ -895,7 +895,7 @@ fn dailymotion_said(code: &str, title: &str, detail: &str, url: &str) -> Option<
         "DM008" | "DM009" => says(ErrorCode::NeedLogin, tr!("This video is age-restricted. You need to sign in to {site} to watch it", site = "Dailymotion")),
         "DM001" | "DM002" | "DM005" => says(ErrorCode::Unavailable, tr!("The video was deleted or doesn't exist")),
         "DM004" => says(ErrorCode::Unavailable, tr!("This video was taken down for copyright reasons")),
-        // 作者只让在 Dailymotion 自己的网站上播（「has limited its access to Dailymotion」）
+        // The creator only allows playback on Dailymotion's own site ("has limited its access to Dailymotion")
         "DM016" => says(ErrorCode::Unsupported, tr!("The creator only allows this video to be watched on the Dailymotion website. You can download it on the web page with the browser extension")).with_brief(tr!("The creator only allows this video to be watched on the Dailymotion website")),
         _ => {
             let g = errors::classify(&format!("ERROR: [dailymotion] x: dailymotion said: {title} {detail}"), url);
@@ -907,7 +907,7 @@ fn dailymotion_said(code: &str, title: &str, detail: &str, url: &str) -> Option<
     })
 }
 
-/// B 站多 P 的条目（`--flat-playlist` 只有 `?p=N` 的地址）：读一次分 P 列表补上每一 P 的名字和时长
+/// Bilibili multi-part entries (`--flat-playlist` only has `?p=N` URLs): read the part list once to fill in each part's name and duration
 async fn name_bilibili_parts(http: &reqwest::Client, url: &str, entries: &mut [Entry]) {
     let Some(bv) = url::Url::parse(url).ok().and_then(|u| u.path_segments().and_then(|mut s| s.nth(1).map(str::to_string))) else { return };
     let api = format!("https://api.bilibili.com/x/player/pagelist?bvid={bv}");
@@ -929,16 +929,16 @@ async fn name_bilibili_parts(http: &reqwest::Client, url: &str, entries: &mut [E
     }
 }
 
-/// 没有标题的条目叫什么（「第 3 个」）。`name_bilibili_parts` 拿它认出「这一条没有标题」
+/// What an untitled entry is called ("Item 3"). `name_bilibili_parts` uses it to recognize "this entry has no title"
 fn default_entry_title(n: u32) -> String {
     tr!("Item {n}", n = n)
 }
 
-/// 频道标签页的名字（`Interp::Tab` 里是中文原文，测试按它比较）→ 给人看的
+/// A channel-tab name (`Interp::Tab` holds the English source; tests compare against it) → what's shown
 fn tab_name(label: &str) -> String {
     match label {
-        "视频" => tr!("Videos§YouTube channel tab"),
-        "直播" => tr!("Live§YouTube channel tab"),
+        "Videos" => tr!("Videos§YouTube channel tab"),
+        "Live" => tr!("Live§YouTube channel tab"),
         x => x.to_string(),
     }
 }
@@ -950,13 +950,13 @@ fn short(f: &Failure) -> String {
 enum Interp {
     Done(Probed),
     Follow(String),
-    /// YouTube 频道主页：改读这个标签页（`/@xxx/videos`）。`label` 是标签页给人看的名字（视频 / Shorts / 直播）
+    /// YouTube channel homepage: read this tab instead (`/@xxx/videos`). `label` is the tab's display name (Videos / Shorts / Live)
     Tab { url: String, channel: String, label: &'static str },
 }
 
-/// YouTube 频道主页 `--flat-playlist` 的「条目」是 Videos / Live / Shorts 几个标签页（每个本身又是列表）：
-/// 返回要读的标签页地址、频道名和标签页的名字。有「Videos」就读它；只有 Shorts 或直播的频道读那一个。
-/// t.co → bit.ly → 频道页这种，按 yt-dlp 最后落到的 webpage_url 算
+/// A YouTube channel homepage's `--flat-playlist` "entries" are the Videos / Live / Shorts tabs (each a list itself):
+/// Returns the tab URL to read, the channel name, and the tab name. If there's a "Videos" tab read it; a channel with only Shorts or live reads that one.
+/// For t.co → bit.ly → channel page chains, use the webpage_url yt-dlp finally lands on
 fn channel_videos_tab(v: &Value, url: &str) -> Option<(String, String, &'static str)> {
     let base = v.get("webpage_url").and_then(Value::as_str).unwrap_or(url);
     if !is_youtube(base) {
@@ -978,18 +978,18 @@ fn channel_videos_tab(v: &Value, url: &str) -> Option<(String, String, &'static 
         _ => return None,
     };
     let name = v.get("channel").or_else(|| v.get("uploader")).or_else(|| v.get("title")).and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| tr!("This channel"));
-    // 标签页的标题是「频道名 - Videos」，没解析的条目地址以 /videos 结尾
+    // A tab's title is "Channel name - Videos", and an unresolved entry's URL ends in /videos
     let has = |suffix: &str, path: &str| {
         entries.iter().any(|e| e.get("title").and_then(Value::as_str).is_some_and(|t| t.ends_with(suffix)) || e.get("url").and_then(Value::as_str).is_some_and(|u| u.trim_end_matches('/').ends_with(path)))
     };
     let (path, label) = if has(" - Videos", "/videos") {
-        ("videos", "视频")
+        ("videos", "Videos")
     } else if has(" - Shorts", "/shorts") {
         ("shorts", "Shorts")
     } else if has(" - Live", "/streams") {
-        ("streams", "直播")
+        ("streams", "Live")
     } else {
-        ("videos", "视频")
+        ("videos", "Videos")
     };
     Some((format!("https://www.youtube.com/{root}/{path}"), name, label))
 }
@@ -998,7 +998,7 @@ fn is_flat(e: &Value) -> bool {
     matches!(e.get("_type").and_then(Value::as_str), Some("url") | Some("url_transparent"))
 }
 
-/// yt-dlp `-J` 的结果 → 单个视频 / 播放列表。
+/// yt-dlp `-J` result → a single video / playlist.
 fn interpret(v: Value, url: &str, item: Option<u32>, record_live: bool) -> std::result::Result<Interp, Failure> {
     let ty = v.get("_type").and_then(Value::as_str).unwrap_or("video");
     if ty != "playlist" && ty != "multi_video" {
@@ -1031,8 +1031,8 @@ fn interpret(v: Value, url: &str, item: Option<u32>, record_live: bool) -> std::
     Ok(Interp::Done(Probed::List { title, entries: entries_from(&entries, url), id }))
 }
 
-/// 列表条目 → 界面上的条目。还没解析的（`_type: url`）直接下它自己的地址；
-/// 已经解析好的（多视频帖子）和帖子是同一个地址，按序号下载。
+/// List entry → a UI entry. An unresolved one (`_type: url`) downloads its own URL;
+/// an already-resolved one (multi-video post) shares the post's URL and downloads by index.
 pub fn entries_from(list: &[Value], parent: &str) -> Vec<Entry> {
     list.iter()
         .enumerate()
@@ -1055,7 +1055,7 @@ pub fn entries_from(list: &[Value], parent: &str) -> Vec<Entry> {
         .collect()
 }
 
-/// 单个视频：直播、还没开始的直播、没有格式，这里拦下来。
+/// Single video: live, upcoming live, no formats — caught here.
 fn single(v: Value, url: &str, record_live: bool) -> std::result::Result<Probed, Failure> {
     match v.get("live_status").and_then(Value::as_str) {
         Some("is_live") if !record_live => {
@@ -1080,7 +1080,7 @@ fn single(v: Value, url: &str, record_live: bool) -> std::result::Result<Probed,
 pub enum Line {
     Progress { status: String, got: f64, total: Option<f64>, fmt: String },
     File(PathBuf),
-    /// 实际选中的格式说明（抖音 / TikTok 带水印的会标 watermarked）
+    /// The description of the format actually selected (watermarked Douyin / TikTok formats are tagged watermarked)
     Note(String),
     Other(String),
 }
@@ -1116,8 +1116,8 @@ pub async fn download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
     let mp4 = !snap.req.audio_only && !shape.image && snap.req.format.as_deref().unwrap_or("MP4").eq_ignore_ascii_case("MP4");
     let r = run_download(ctx, url, info_json, out_dir, &tmp, no_watermark, shape, true).await;
     let out = match r {
-        // 只有 MP4 装不下的格式（Theora 这类）：yt-dlp 转封装失败。按原格式下，再由 NexusVL 用 ffmpeg 转成 MP4（FIXES 第 16 项）。
-        // 录直播不重下（直播回不去了），录到的部分在 run_download 里已经整理过
+        // Only formats MP4 can't hold (Theora and the like): yt-dlp's remux fails. Download in the original format, then NexusVL transcodes it to MP4 with ffmpeg (FIXES item 16).
+        // Don't re-download a recorded live stream (it can't be replayed); the recorded part is already tidied in run_download
         Err(e) if mp4 && !snap.live && errors::failure_in(&e).is_some_and(|f| f.raw.to_ascii_lowercase().contains("conversion failed")) => {
             ctx.h.update(|j| j.warn(tr!("This video's format doesn't fit in MP4. Downloading it in its original format first, then converting to MP4")));
             let mut o = run_download(ctx, url, info_json, out_dir, &tmp, no_watermark, shape, false).await?;
@@ -1131,8 +1131,8 @@ pub async fn download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
     Ok(out)
 }
 
-/// 存成 info.json 给下载用之前理一下。Giphy 的媒体地址看到浏览器式的 `Accept: text/html` 就回网页
-/// （下到的 .mp4 其实是 6 万字节的 HTML，FIXES 第 8 项），改成 `*/*`（浏览器的 <video> 就是这样请求的）
+/// Tidy up before saving as info.json for the download. A Giphy media URL returns a web page when it sees a browser-style `Accept: text/html`
+/// (the downloaded .mp4 is actually 60 KB of HTML, FIXES item 8), so set it to `*/*` (which is how a browser's <video> requests it)
 pub fn prepare_info(v: &mut Value) {
     fn fix(f: &mut Value) {
         let giphy = f.get("url").and_then(Value::as_str).and_then(|u| url::Url::parse(u).ok()).and_then(|u| u.host_str().map(|h| h == "giphy.com" || h.ends_with(".giphy.com"))).unwrap_or(false);
@@ -1159,17 +1159,17 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
     let live = snap.live;
     let mut req = snap.req;
     let ffmpeg = ctx.tools.path(Tool::Ffmpeg).ok();
-    // 录直播不交给 aria2c（它录不了直播；`m3u8:native` 也会被 yt-dlp 改交给 ffmpeg，这里干脆不加）
+    // Don't hand live recording to aria2c (it can't record live; yt-dlp redirects `m3u8:native` to ffmpeg anyway, so don't add it at all here)
     let aria = if ctx.settings.ytdlp_use_aria2 && !live { ctx.tools.path(Tool::Aria2).ok() } else { None };
     req.threads = req.threads.or(Some(ctx.settings.threads));
     let mut args = download_args(&req, out_dir, tmp, ffmpeg.as_deref(), aria.as_deref().map(|p| (p, ctx.settings.threads)), no_watermark, shape, remux);
-    // 读取信息时 YouTube 换过客户端：信息过期重新解析时也用那一组
+    // During probing YouTube switched clients: use that set when re-parsing stale info too
     args.extend(snap.probe_args.iter().cloned());
-    // 登录状态：临时 cookies 文件只给这一次的 yt-dlp 用，yt-dlp 退出后 `_cookies` 被丢掉时删掉（取消时也一样）
+    // Login: the temporary cookies file is only for this yt-dlp run, deleted once `_cookies` is dropped after yt-dlp exits (same on cancel)
     let (auth_args, _cookies) = ctx.auth.ytdlp()?;
     let mut c = ctx.tools.command(Tool::YtDlp)?;
     c.args(&args).args(auth_args);
-    // 交给安装包里的 aria2c 下载时，aria2c 继承 yt-dlp 的环境变量：一样告诉它 OpenSSL 模块在哪（见 tools::aria2_modules）
+    // When the bundled aria2c does the download it inherits yt-dlp's environment: tell it where the OpenSSL module is too (see tools::aria2_modules)
     if let Some(m) = aria.as_deref().and_then(crate::tools::aria2_modules) {
         c.env("OPENSSL_MODULES", m);
     }
@@ -1178,10 +1178,10 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
         None => c.arg(url),
     };
     c.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-    // 暂停、取消时整个 future 被丢掉：yt-dlp 和它启动的 ffmpeg、aria2c 一起结束（tools::Proc）
+    // On pause/cancel the whole future is dropped: yt-dlp ends along with the ffmpeg and aria2c it started (tools::Proc)
     let mut child = crate::tools::spawn(&mut c).map_err(|e| crate::tools::spawn_failure("yt-dlp", &e))?;
     let pid = child.id();
-    // 录直播：录到的东西在这个任务的中间目录里（NexusVL 中途退出时，下次打开从这里整理）；yt-dlp 交给 ffmpeg 录时不报进度，看文件大小
+    // Live recording: what's recorded lives in this job's intermediate directory (tidied from here next time if NexusVL exits midway); yt-dlp reports no progress when handing recording to ffmpeg, so watch the file size
     let mut watch = None;
     if live {
         ctx.note_raw(tmp);
@@ -1199,21 +1199,21 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
         buf
     });
 
-    // 视频和音频分开下时会有两轮进度，按 format_id 累加
+    // Downloading video and audio separately gives two progress rounds; sum them by format_id
     let mut per_fmt: HashMap<String, (f64, f64)> = HashMap::new();
     let mut meter = SpeedMeter::default();
     let mut last_emit = std::time::Instant::now() - std::time::Duration::from_secs(1);
     let mut file: Option<PathBuf> = None;
     let mut merging_logged = false;
     let mut lines = BufReader::new(stdout).lines();
-    // 录直播点了「停止并保存」：给 yt-dlp 发 SIGINT（Windows 是往它的控制台发 Ctrl-C，见 tools::interrupt），让它自己收尾，最多等到这个时刻
+    // Live recording, "Stop and save" pressed: send SIGINT to yt-dlp (on Windows a Ctrl-C to its console, see tools::interrupt) and let it finish on its own; wait until at most this instant
     let mut stop_by: Option<tokio::time::Instant> = None;
     loop {
         let next = match stop_by {
             Some(t) => match tokio::time::timeout_at(t, lines.next_line()).await {
                 Ok(l) => l?,
                 Err(_) => {
-                    // 没按时收尾：结束整棵进程树，录到的部分下面由 NexusVL 自己整理
+                    // Didn't finish in time: kill the whole process tree; the recorded part is tidied by NexusVL below
                     ctx.h.update(|j| j.warn(tr!("The download engine didn't finish in time. Stopping it, and NexusVL will process what was recorded")));
                     if let Some(p) = pid {
                         crate::tools::kill_tree(p);
@@ -1226,7 +1226,7 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
                 _ = ctx.finish.cancelled() => {
                     ctx.note_stopping();
                     watch = None;
-                    // 请求送不到（Windows 上没有 nexusvl 帮忙发 Ctrl-C 时）：不用等，马上结束进程树，录到的部分由 NexusVL 整理
+                    // If the request can't be delivered (no nexusvl to send Ctrl-C on Windows): don't wait, kill the process tree right away, and let NexusVL tidy the recorded part
                     let sent = pid.is_some_and(crate::tools::interrupt);
                     stop_by = Some(tokio::time::Instant::now() + if sent { STOP_WAIT } else { Duration::ZERO });
                     continue;
@@ -1252,7 +1252,7 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
                     last_emit = std::time::Instant::now();
                     ctx.h.update(|j| {
                         j.got = mb(got_all);
-                        // 预估总大小只增不减，避免进度条倒退。录直播没有总大小
+                        // The estimated total only grows, to keep the progress bar from going backwards. Live recording has no total
                         if !live {
                             j.size = j.size.max(mb(total_all)).max(j.got);
                         }
@@ -1279,7 +1279,7 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
     }
     drop(watch);
     let status = match stop_by {
-        // 收尾时 yt-dlp 已经关了输出，进程最多再等一会儿
+        // At wrap-up yt-dlp has already closed its output; wait at most a little longer for the process
         Some(_) => match tokio::time::timeout(Duration::from_secs(15), child.wait()).await {
             Ok(s) => Some(s?),
             Err(_) => {
@@ -1294,9 +1294,9 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
     let stderr = ctx.auth.redact(&err_task.await.unwrap_or_default());
     let ok = status.is_some_and(|s| s.success());
     if live {
-        // 收尾成功（停止并保存、直播自己结束）：yt-dlp 已经整理好、放到了保存位置（给出了路径就是放好了）。
-        // 它录直播写的是 MPEG-TS；画面和声音分两路（交给 ffmpeg 合在一起）时不会再转成 MP4（YoutubeDL 的 fixup 遇到 requested_formats 就跳过），
-        // 文件叫 .mp4、里面却是 TS，QuickTime 放不了（2026-11-24 录 YouTube 直播 144p 实测）：这种就原样整理成真正的 MP4
+        // Wrap-up succeeded (stop-and-save, or the stream ended on its own): yt-dlp has tidied it and put it in the save location (a path given means it's in place).
+        // Its live recording writes MPEG-TS; with video and audio as two tracks (merged by ffmpeg) it isn't converted to MP4 (YoutubeDL's fixup skips on requested_formats),
+        // so the file is named .mp4 but contains TS, which QuickTime can't play (measured 2026-11-24 recording a YouTube live stream at 144p): tidy this into a real MP4 as-is
         if let Some(p) = file.filter(|p| p.exists()) {
             let p = match crate::ffmpeg::container(&ctx.tools, &p).await {
                 Some(c) if c.contains("mpegts") => {
@@ -1307,7 +1307,7 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
             };
             return Ok(Output { path: p, format_done: true });
         }
-        // 没收好尾（被直接结束、网络断了）：中间目录里写了一半的那个就是录到的部分
+        // Wrap-up didn't happen (killed outright, network dropped): the half-written file in the intermediate directory is what was recorded
         let why = (!ok && stop_by.is_none()).then(|| errors::classify(&stderr, url));
         return leftover(ctx, tmp, out_dir, why).await;
     }
@@ -1318,11 +1318,11 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
     Ok(Output { path, format_done: true })
 }
 
-/// 点了「停止并保存」以后，最多等 yt-dlp 自己收尾多久（ffmpeg 写完文件，再把 MPEG-TS 原样转成 MP4；长的录像要多等一会儿）
+/// After "Stop and save", how long to wait at most for yt-dlp to wrap up (ffmpeg finishes the file, then converts the MPEG-TS to MP4 as-is; long recordings need longer)
 const STOP_WAIT: Duration = Duration::from_secs(120);
 
-/// 录直播没有正常收尾：把中间目录里录到的部分整理成能播放的文件，放进保存位置。`why` 是录制中断的原因（自己点的停止时没有）。
-/// 什么都没录到时报原来的错
+/// Live recording didn't wrap up normally: tidy the recorded part in the intermediate directory into a playable file and put it in the save location. `why` is the interruption reason (absent when the user pressed stop).
+/// When nothing was recorded, report the original error
 async fn leftover(ctx: &Ctx, tmp: &Path, out_dir: &Path, why: Option<Failure>) -> Result<Output> {
     let raw = super::largest_file(tmp).filter(|p| std::fs::metadata(p).is_ok_and(|m| m.len() > 4096));
     let Some(raw) = raw else {
@@ -1341,17 +1341,17 @@ async fn leftover(ctx: &Ctx, tmp: &Path, out_dir: &Path, why: Option<Failure>) -
     Ok(Output { path, format_done: true })
 }
 
-/// 用于标题：没读到时用 host 兜住。
+/// For titles: fall back to the host when nothing was read.
 pub fn title_or(info: &MediaInfo, fallback: &str) -> String {
     info.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| fallback.to_string())
 }
 
 pub fn fmt_label(req: &AddRequest, info: &MediaInfo) -> String {
     if req.audio_only {
-        // 界面按「 · 」拆这一串，分隔符留在外面
+        // The UI splits this string on " · "; keep the separator outside
         return format!("{} · {}", req.format.clone().unwrap_or_else(|| "MP3".into()), tr!("High quality"));
     }
-    let f = req.format.clone().filter(|f| f != "保持原格式").unwrap_or_else(|| info.ext.clone().unwrap_or_default().to_uppercase());
+ let f = req.format.clone().filter(|f| f != "Keep original format" && f != "").unwrap_or_else(|| info.ext.clone().unwrap_or_default().to_uppercase());
     match info.height {
         Some(h) => format!("{f} · {h}p"),
         None => f,
@@ -1384,7 +1384,7 @@ mod tests {
         assert_eq!(format_selector(&r, false, false), "bv*+ba/b");
         r.quality = Some("1080p".into());
         assert_eq!(format_selector(&r, false, false), "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b");
-        // 竖屏的「1080p」是宽 1080（清晰度按短边叫）
+        // A portrait "1080p" means width 1080 (qualities named by the short side)
         assert_eq!(format_selector(&r, false, true), "bv*[width<=1080]+ba/b[width<=1080]/bv*+ba/b");
         r.audio_only = true;
         assert_eq!(format_selector(&r, false, false), "ba/b");
@@ -1406,7 +1406,7 @@ mod tests {
     #[test]
     fn playlists() {
         use serde_json::json;
-        // 多视频帖子：条目已经解析好（有 formats），和帖子同一个地址 → 按序号下载
+        // Multi-video post: entries are already resolved (have formats) and share the post's URL → download by index
         let tweet = json!({"_type": "playlist", "id": "2108384911245869197", "title": "Higgsfield - post",
             "entries": [
                 {"id": "1", "title": "Higgsfield - post #1", "duration": 12.5, "thumbnail": "https://pbs.twimg.com/a.jpg", "webpage_url": "https://twitter.com/higgsfield/status/2108384911245869197", "formats": [{"url": "https://video.twimg.com/a.mp4"}]},
@@ -1418,11 +1418,11 @@ mod tests {
         assert_eq!(entries.len(), 2);
         assert_eq!((entries[1].n, entries[1].item, entries[1].dur), (2, Some(2), Some(8.0)));
         assert_eq!(entries[0].thumb.as_deref(), Some("https://pbs.twimg.com/a.jpg"));
-        // 选了第 2 个：--playlist-items 2 的结果只剩一条
+        // Chose item 2: the result of --playlist-items 2 has only one entry left
         let one = json!({"_type": "playlist", "entries": [tweet["entries"][1].clone()]});
         let Ok(Interp::Done(Probed::Video { info, .. })) = interpret(one, u, Some(2), false) else { panic!() };
         assert_eq!(info.title.as_deref(), Some("Higgsfield - post #2"));
-        // YouTube 播放列表（--flat-playlist）：条目只是链接 → 各自下载自己的地址
+        // YouTube playlist (--flat-playlist): entries are just links → each downloads its own URL
         let yt = json!({"_type": "playlist", "title": "Mix", "entries": [
             {"_type": "url", "ie_key": "Youtube", "id": "mC73amqYFpQ", "url": "https://www.youtube.com/watch?v=mC73amqYFpQ", "title": "A", "duration": 61.0, "thumbnails": [{"url": "https://i.ytimg.com/vi/mC73amqYFpQ/hq.jpg"}]},
             {"_type": "url", "ie_key": "Youtube", "id": "eXOYqJ6XdqA", "url": "https://www.youtube.com/watch?v=eXOYqJ6XdqA", "title": "B"}
@@ -1430,10 +1430,10 @@ mod tests {
         let Ok(Interp::Done(Probed::List { entries, .. })) = interpret(yt, "https://www.youtube.com/playlist?list=PLx", None, false) else { panic!() };
         assert_eq!((entries[0].url.as_str(), entries[0].item), ("https://www.youtube.com/watch?v=mC73amqYFpQ", None));
         assert_eq!(entries[0].thumb.as_deref(), Some("https://i.ytimg.com/vi/mC73amqYFpQ/hq.jpg"));
-        // 只有一条、还是个链接：接着读那条
+        // Only one entry, and it's a link: follow that one
         let single_link = json!({"_type": "playlist", "entries": [{"_type": "url", "url": "https://www.youtube.com/watch?v=mC73amqYFpQ"}]});
         assert!(matches!(interpret(single_link, "https://x", None, false), Ok(Interp::Follow(u)) if u.ends_with("mC73amqYFpQ")));
-        // 空列表
+        // Empty list
         assert_eq!(interpret(json!({"_type": "playlist", "entries": []}), "https://x", None, false).err().unwrap().code, ErrorCode::NoMedia);
     }
 
@@ -1450,30 +1450,30 @@ mod tests {
         assert_eq!(single(json!({"id": "x", "formats": []}), "https://a", false).err().unwrap().code, ErrorCode::NoMedia);
     }
 
-    /// FIXES 第 10 项：没有时长时，靠提取器名字认直播（huya-61010b 是 HuyaLive / huya:live）
+    /// FIXES item 10: with no duration, recognize live by extractor name (huya-61010b is HuyaLive / huya:live)
     #[test]
     fn live_extractor_names() {
         use serde_json::json;
         assert!(live_extractor(&json!({"extractor_key": "HuyaLive", "extractor": "huya:live"})));
         assert!(live_extractor(&json!({"extractor_key": "X", "extractor": "afreecatv:live"})));
-        // 名字里碰巧有 live 这几个字母的不算
+        // A name that happens to contain the letters live doesn't count
         assert!(!live_extractor(&json!({"extractor_key": "OliveTV", "extractor": "olivetv"})));
         assert!(!live_extractor(&json!({"extractor_key": "VideoDelivery", "extractor": "videodelivery"})));
         assert!(!live_extractor(&json!({"extractor_key": "Odnoklassniki", "extractor": "Odnoklassniki"})));
     }
 
-    /// FIXES 第 2、4 项：Dailymotion 接口的错误号（2026-11-24 带 embedder 和 locale=en 读到的原文）
+    /// FIXES items 2, 4: Dailymotion API error codes (raw text read 2026-11-24 with embedder and locale=en)
     #[test]
     fn dailymotion_codes() {
         let u = "https://www.dailymotion.com/video/x8qckyq";
-        // dailymotion-c34624：yt-dlp 说「Konten pribadi」，接口是 DM020 私密
+        // dailymotion-c34624: yt-dlp says "Konten pribadi"; the API says DM020 private
         let (c, m) = dailymotion_code("DM020", "Private content.", "We're sorry, but we cannot display this content because it has been labelled private by its author.", u).unwrap();
-        assert_eq!((c, m.as_str()), (ErrorCode::NeedLogin, "这是私密视频，要登录有权限的账号才能看"));
-        // dailymotion-e539f8：频道没开播
+        assert_eq!((c, m.as_str()), (ErrorCode::NeedLogin, "This is a private video. You need to sign in to an account that has access"));
+        // dailymotion-e539f8: channel not live
         assert_eq!(dailymotion_code("DM003", "Channel offline.", "Follow jovempannews to receive updates about upcoming live streams.", u).unwrap().0, ErrorCode::LiveUpcoming);
-        // 不带 embedder 时的 DM016：作者只让在 Dailymotion 网站上播
+        // DM016 without embedder: the creator only allows playback on the Dailymotion website
         assert_eq!(dailymotion_code("DM016", "Content not Available", "The video you requested cannot be displayed on this website. trans7officialstream has limited its access to Dailymotion.", u).unwrap().0, ErrorCode::Unsupported);
-        // 没见过的号：按英文原文归类，归不了就不改
+        // Unseen code: classify by the English raw text; if it can't be classified, leave it unchanged
         assert_eq!(dailymotion_code("DM099", "This video is not available from your location", "", u).unwrap().0, ErrorCode::Geo);
         assert!(dailymotion_code("DM098", "Something odd", "", u).is_none());
     }
@@ -1506,28 +1506,28 @@ mod tests {
         strip_auth_cookies(&mut v, &auth);
         let text = v.to_string();
         assert!(!text.contains("sess-secret-1") && !text.contains("cf-secret-22"), "{text}");
-        // 网站自己种下的留着
+        // Keep what the site planted on its own
         assert_eq!(v["cookies"], "seen=1; Domain=example.com; Path=/");
         assert_eq!(v["formats"][0]["cookies"], "buvid3=keep-me; Domain=.bilibili.com; Path=/");
-        // 名字和域名都对上的（值被网站换过）也去掉；整个字段空了就删掉
+        // Also strip ones whose name and domain both match (value replaced by the site); delete the field if it's empty
         assert!(v["formats"][1].get("cookies").is_none());
         assert!(v["http_headers"].get("Cookie").is_none());
-        // 没有带登录状态时原样不动
+        // With no login state, leave it untouched
         let mut w = json!({"cookies": "a=b; Domain=x.com"});
         strip_auth_cookies(&mut w, &Auth::default());
         assert_eq!(w["cookies"], "a=b; Domain=x.com");
     }
 
-    /// 带登录状态读取：临时 cookies 文件在 yt-dlp 运行时是 600、有内容；结束就删；报错原文里没有 cookie 的值。
-    /// 先试 GNU 的 `stat -c`（Linux），不行再用 BSD 的 `stat -f`（macOS）：反过来的话 GNU stat 的 -f 是看文件系统，不报错，退不过去。
-    /// 只在 unix 上跑：看的是文件权限 600（Windows 上临时文件在用户自己的数据目录里，没有这一项）
+    /// Probing with a login: the temporary cookies file is mode 600 and has content while yt-dlp runs; deleted when done; no cookie value in the raw error.
+    /// Try GNU's `stat -c` (Linux) first, then BSD's `stat -f` (macOS): reversed, GNU stat's -f looks at the filesystem, doesn't error, and the fallback never triggers.
+    /// Only runs on unix: checks file mode 600 (on Windows temp files live in the user's own data directory and there's no such check)
     #[cfg(unix)]
     #[tokio::test]
     async fn probe_with_login_cleans_up() {
         use crate::login::{Auth, Cookie};
         let dir = tempfile::tempdir().unwrap();
         let seen = dir.path().join("seen.txt");
-        // 假的 yt-dlp：记下 --cookies 文件的权限、内容和位置，再报一个带着 cookie 值的错
+        // Fake yt-dlp: record the --cookies file's mode, contents, and location, then error with a cookie value in it
         let fake = dir.path().join("yt-dlp");
         let script = format!(
             "#!/bin/sh\nf=''; prev=''\nfor a in \"$@\"; do if [ \"$prev\" = \"--cookies\" ]; then f=\"$a\"; fi; prev=\"$a\"; done\n\
@@ -1540,7 +1540,7 @@ mod tests {
         let tools = Toolbox::from_settings(&s, None, None);
         let ck = Cookie { name: "SESSDATA".into(), value: "sess-secret-1".into(), domain: ".bilibili.com".into(), path: "/".into(), secure: true, http_only: true, host_only: false, expires: None };
         let auth_dir = dir.path().join("work/auth");
-        let auth = Auth { cookies: vec![ck], user_agent: Some(crate::login::safari_ua_for("27.2")), impersonate: Some("safari:macos".into()), browser: None, from: "测试".into(), dir: auth_dir.clone() };
+        let auth = Auth { cookies: vec![ck], user_agent: Some(crate::login::safari_ua_for("27.2")), impersonate: Some("safari:macos".into()), browser: None, from: "test".into(), dir: auth_dir.clone() };
         let headers = BTreeMap::new();
         let note = |_: String| {};
         let pr = ProbeReq { url: "https://www.bilibili.com/video/BV121yjzQEWf", headers: &headers, item: None, record_live: false, note: &note, auth: Some(&auth), extra: vec![] };
@@ -1553,54 +1553,54 @@ mod tests {
         assert!(seen.contains("--user-agent Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15 --impersonate safari:macos"), "{seen}");
         let used = seen.lines().find_map(|l| l.strip_prefix("path=")).unwrap();
         assert!(used.starts_with(&auth_dir.display().to_string()));
-        assert!(!Path::new(used).exists(), "yt-dlp 结束就删");
+        assert!(!Path::new(used).exists(), "deleted when yt-dlp exits");
         assert_eq!(std::fs::read_dir(&auth_dir).unwrap().count(), 0);
     }
 
-    /// 第三阶段 FIXES 第 7 项：读取时就认出试看、试听片段（字段取自 2026-11-24 用附带的 yt-dlp 读到的原始 JSON）
+    /// Phase 3 FIXES item 7: recognize preview clips at probe time (fields taken from raw JSON read 2026-11-24 with the bundled yt-dlp)
     #[test]
     fn previews() {
         use serde_json::json;
-        // soundcloud-846f28：SoundCloud Go+ 曲目，每个格式都是 preview
+        // soundcloud-846f28: a SoundCloud Go+ track, every format is preview
         let sc = json!({"id": "2439118695", "extractor_key": "Soundcloud", "duration": 30.0, "vcodec": "none", "acodec": "mp3", "format_id": "http_mp3_1_0_preview",
             "formats": [{"format_id": "hls_mp3_1_0_preview", "vcodec": "none", "url": "https://cf-hls-media.sndcdn.com/playlist/0/30/C4rmdfHXMaI5.128.mp3/playlist.m3u8"},
                         {"format_id": "http_mp3_1_0_preview", "vcodec": "none", "url": "https://cf-preview-media.sndcdn.com/preview/0/30/C4rmdfHXMaI5.128.mp3"}]});
         let f = preview("https://soundcloud.com/tomorrowxtogether/angel-bite", &sc).unwrap();
         assert_eq!((f.code, f.code.action()), (ErrorCode::NeedLogin, "login"));
-        assert_eq!(f.message, "这是会员内容，没登录只能下到 30 秒的试听片段，完整版要登录开了会员的 SoundCloud 账号");
-        // ximalaya-b5dfef：喜马拉雅付费有声书，format_note: Sample
+        assert_eq!(f.message, "This is members-only content. Without signing in, you only get an audio preview of 30 seconds. For the full version, sign in to a SoundCloud account with a membership");
+        // ximalaya-b5dfef: a paid Ximalaya audiobook, format_note: Sample
         let xm = json!({"id": "573096483", "duration": 180, "vcodec": "none", "format_id": "vip", "format_note": "Sample",
             "formats": [{"format_id": "vip", "format_note": "Sample", "vcodec": "none", "url": "http://audiofreepay.ali.xmcdn.com/download/1.0.0/storages/99c9-audiopay/62/D9/GKwRINsHCwReAFDeOwGpFfg7-aacv2-48K_preview_1138282.m4a"}]});
-        assert_eq!(preview("https://www.ximalaya.com/sound/573096483", &xm).unwrap().message, "这是会员内容，没登录只能下到 3 分钟的试听片段，完整版要登录开了会员的喜马拉雅账号");
-        // 163-bca24d：网易云 VIP 歌，元数据 320 秒，给的流只有 481115 字节、128 kbps（30 秒）
+        assert_eq!(preview("https://www.ximalaya.com/sound/573096483", &xm).unwrap().message, "This is members-only content. Without signing in, you only get an audio preview of 3 minutes. For the full version, sign in to a Ximalaya account with a membership");
+        // 163-bca24d: a NetEase Cloud VIP song, metadata says 320 s, the stream given is only 481115 bytes at 128 kbps (30 s)
         let ne = json!({"id": "287398", "duration": 320, "vcodec": "none", "acodec": "mp3", "abr": 128, "tbr": 128, "filesize": 481115, "format_id": "standard",
             "formats": [{"format_id": "standard", "vcodec": "none", "acodec": "mp3", "abr": 128, "filesize": 481115, "url": "http://m802.music.126.net/x.mp3"}]});
-        assert_eq!(preview("https://music.163.com/#/song?id=287398", &ne).unwrap().message, "这是会员内容，没登录只能下到 30 秒的试听片段，完整版要登录开了会员的网易云音乐账号");
-        // 普通的歌、普通的视频不算
+        assert_eq!(preview("https://music.163.com/#/song?id=287398", &ne).unwrap().message, "This is members-only content. Without signing in, you only get an audio preview of 30 seconds. For the full version, sign in to a NetEase Cloud Music account with a membership");
+        // An ordinary song or ordinary video doesn't count
         let ok = json!({"duration": 320, "vcodec": "none", "abr": 128, "filesize": 5_120_000, "formats": [{"format_id": "standard", "vcodec": "none", "url": "https://a/x.mp3"}]});
         assert!(preview("https://music.163.com/#/song?id=1", &ok).is_none());
         let yt = json!({"duration": 212, "vcodec": "avc1", "formats": [{"format_id": "18", "url": "https://rr3---sn.googlevideo.com/videoplayback"}, {"format_id": "140", "vcodec": "none", "url": "https://rr3---sn.googlevideo.com/videoplayback"}]});
         assert!(preview("https://www.youtube.com/watch?v=dQw4w9WgXcQ", &yt).is_none());
-        // youtube-f7f8d2：付费电影，yt-dlp 读到的是预告片（id 不一样）
+        // youtube-f7f8d2: a paid movie; yt-dlp reads the trailer (different ID)
         let movie = json!({"id": "XbR2BJZyaRo", "extractor_key": "Youtube", "duration": 147, "title": "KUNG FU PANDA 4", "channel": "YouTube Movies"});
         let f = youtube_paid("https://www.youtube.com/watch?v=TrD-Woa_8Rk", &movie).unwrap();
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Drm, "这是付费电影，没购买只能下到 2 分 27 秒的预告片；完整版受版权保护（DRM），NexusVL 不能下载"));
+        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Drm, "This is a paid movie. Without buying it, you only get the trailer (2 min 27 sec). The full movie is copy-protected (DRM), so NexusVL can't download it"));
         assert!(youtube_paid("https://www.youtube.com/watch?v=XbR2BJZyaRo", &movie).is_none());
-        // 播放列表嵌入地址 /embed/videoseries：路径里的「videoseries」正好 11 个字符，像一个视频 id。
-        // 读到的是跟过去的那一条，按实际读的地址比，不会误报付费电影
+        // Playlist embed URL /embed/videoseries: "videoseries" in the path is exactly 11 characters, looking like a video ID.
+        // We read the entry it followed to, comparing against the actually-read URL, so it won't falsely report a paid movie
         assert!(youtube_paid("https://www.youtube.com/watch?v=XbR2BJZyaRo", &movie).is_none() && youtube_id("https://www.youtube.com/embed/videoseries?list=PLx").as_deref() == Some("videoseries"));
-        assert_eq!(human_len(4849.0), "80 分 49 秒");
-        assert_eq!(human_len(300.0), "5 分钟");
+        assert_eq!(human_len(4849.0), "80 min 49 sec");
+        assert_eq!(human_len(300.0), "5 minutes");
     }
 
-    /// FIXES 第 6 项：通用提取器当成直链的文件，看开头几个字节
+    /// FIXES item 6: a file the generic extractor took as a direct link, peeking at the first bytes
     #[test]
     fn file_magic() {
-        assert_eq!(magic(b"%PDF-1.7\n%\xe2\xe3"), Magic::Not("PDF 文档"));
-        assert_eq!(magic(b"PK\x03\x04\x14\x00\x00\x00"), Magic::Not("压缩包"));
-        assert_eq!(magic("{\"code\":-404,\"message\":\"啥都木有\"}".as_bytes()), Magic::Not("一段数据（JSON）"));
-        assert_eq!(magic(b"<!DOCTYPE html><html>"), Magic::Not("网页"));
-        assert_eq!(magic(b"5f32a366  yt-dlp\n0123abcd  yt-dlp.exe\n"), Magic::Not("文本"));
+        assert_eq!(magic(b"%PDF-1.7\n%\xe2\xe3"), Magic::Not("PDF document"));
+        assert_eq!(magic(b"PK\x03\x04\x14\x00\x00\x00"), Magic::Not("archive"));
+        assert_eq!(magic("{\"code\":-404,\"message\":\"nothing here\"}".as_bytes()), Magic::Not("data (JSON)"));
+        assert_eq!(magic(b"<!DOCTYPE html><html>"), Magic::Not("web page"));
+        assert_eq!(magic(b"5f32a366  yt-dlp\n0123abcd  yt-dlp.exe\n"), Magic::Not("text"));
         assert_eq!(magic(b"\x00\x00\x00\x20ftypisom\x00\x00\x02\x00"), Magic::Media);
         assert_eq!(magic(&[0x1a, 0x45, 0xdf, 0xa3, 0x01]), Magic::Media);
         assert_eq!(magic(b"ID3\x04\x00"), Magic::Media);
@@ -1609,7 +1609,7 @@ mod tests {
         assert_eq!(magic(&[0x00, 0x01, 0x02, 0x9f, 0x80]), Magic::Unknown);
     }
 
-    /// FIXES 第 14 项：YouTube 频道主页的「条目」是标签页（youtube-a237de 的原始 JSON 里是三个嵌套的 playlist）
+    /// FIXES item 14: a YouTube channel homepage's "entries" are tabs (youtube-a237de's raw JSON has three nested playlists)
     #[test]
     fn channel_tabs() {
         use serde_json::json;
@@ -1618,37 +1618,37 @@ mod tests {
                         {"_type": "playlist", "id": "UCBR8-60-B28hp2BmDPdntcQ", "title": "YouTube - Live"},
                         {"_type": "playlist", "id": "UCBR8-60-B28hp2BmDPdntcQ", "title": "YouTube - Shorts"}]});
         let Ok(Interp::Tab { url, channel, label }) = interpret(ch.clone(), "https://www.youtube.com/@YouTube", None, false) else { panic!() };
-        assert_eq!(label, "视频");
+        assert_eq!(label, "Videos");
         assert_eq!((url.as_str(), channel.as_str()), ("https://www.youtube.com/@YouTube/videos", "YouTube"));
-        // x-86abcd：t.co → bit.ly → 频道页，按 yt-dlp 最后落到的地址
+        // x-86abcd: t.co → bit.ly → channel page, using the URL yt-dlp finally lands on
         assert!(matches!(interpret(ch, "https://t.co/CjqYlRu1cK", None, false), Ok(Interp::Tab { url, .. }) if url == "https://www.youtube.com/@YouTube/videos"));
         let c2 = json!({"_type": "playlist", "webpage_url": "https://www.youtube.com/channel/UCabc/featured", "entries": [{"_type": "url", "url": "https://www.youtube.com/channel/UCabc/videos"}, {"_type": "url", "url": "https://www.youtube.com/channel/UCabc/shorts"}]});
         assert!(matches!(interpret(c2, "https://www.youtube.com/channel/UCabc", None, false), Ok(Interp::Tab { url, .. }) if url == "https://www.youtube.com/channel/UCabc/videos"));
-        // 只有 Shorts 的频道：读 Shorts 标签，不去读不存在的「视频」标签
+        // A Shorts-only channel: read the Shorts tab, not the nonexistent "Videos" tab
         let shorts = json!({"_type": "playlist", "channel": "S", "webpage_url": "https://www.youtube.com/@onlyshorts", "entries": [{"_type": "playlist", "title": "S - Shorts"}, {"_type": "playlist", "title": "S - Live"}]});
         assert!(matches!(interpret(shorts, "https://www.youtube.com/@onlyshorts", None, false), Ok(Interp::Tab { url, label: "Shorts", .. }) if url == "https://www.youtube.com/@onlyshorts/shorts"));
-        // 普通播放列表不受影响
+        // An ordinary playlist is unaffected
         let pl = json!({"_type": "playlist", "webpage_url": "https://www.youtube.com/playlist?list=PLx", "entries": [{"_type": "url", "url": "https://www.youtube.com/watch?v=mC73amqYFpQ"}, {"_type": "url", "url": "https://www.youtube.com/watch?v=eXOYqJ6XdqA"}]});
         assert!(matches!(interpret(pl, "https://www.youtube.com/playlist?list=PLx", None, false), Ok(Interp::Done(Probed::List { .. }))));
     }
 
-    /// FIXES 第 18 项：B 站多 P（bilibili-d0e5fb，--yes-playlist --flat-playlist 的条目是 ?p=1、?p=2）
-    /// 集成和收尾第 4 项：写了 `?p=` 的 B 站链接，分 P 列表里有几 P（接口回来的 JSON）；只有 1 P 的不算分 P 视频
+    /// FIXES item 18: Bilibili multi-part (bilibili-d0e5fb, entries of --yes-playlist --flat-playlist are ?p=1, ?p=2)
+    /// Integration-and-wrap-up item 4: for a Bilibili link with `?p=`, how many parts the part list has (JSON from the API); a one-part video doesn't count as multi-part
     #[test]
     fn bilibili_part_count() {
         let v = serde_json::json!({"code": 0, "message": "0", "data": [{"cid": 1, "page": 1, "part": "a", "duration": 60}, {"cid": 2, "page": 2, "part": "b", "duration": 70}, {"cid": 3, "page": 3, "part": "c", "duration": 80}]});
         assert_eq!(pagelist_count(&v), Some(3));
-        assert_eq!(pagelist_count(&serde_json::json!({"code": -404, "message": "啥都木有"})), None);
+        assert_eq!(pagelist_count(&serde_json::json!({"code": -404, "message": "nothing here"})), None);
         assert_eq!(pagelist_count(&serde_json::json!({"code": 0, "data": []})), None);
         let r = bilibili_set_of("https://www.bilibili.com/video/BV1LpD3YsETa?p=3").unwrap();
         assert_eq!((r.index, r.count), (Some(3), None));
-        // 标成直播：下载时 yt-dlp 读到 is_live，交给 ffmpeg 一直录
+        // Marked live: at download time yt-dlp reads is_live and hands off to ffmpeg to keep recording
         let mut v = serde_json::json!({"id": "x", "duration": 0.0, "url": "https://a/live.m3u8", "title": "christmas lofi radio 🎄 cozy ambience 2026-11-24 06:11"});
         mark_live(&mut v);
         assert_eq!((v["is_live"].as_bool(), v["live_status"].as_str(), v.get("duration")), (Some(true), Some("is_live"), None));
-        // 读取时 yt-dlp 已经给标题加过日期，下载时还会再加：存盘前去掉读取时加的那个
+        // yt-dlp already appended a date to the title during probing and will again at download; strip the one added during probing before saving
         assert_eq!(v["title"].as_str(), Some("christmas lofi radio 🎄 cozy ambience"));
-        assert_eq!(strip_live_date("2026 年终直播"), "2026 年终直播");
+        assert_eq!(strip_live_date("2026 year-end stream"), "2026 year-end stream");
     }
 
     #[test]
@@ -1660,7 +1660,7 @@ mod tests {
         let r = bilibili_set_of("https://www.bilibili.com/video/BV1LpD3YsETa/?p=2&spm_id_from=333").unwrap();
         assert_eq!((r.id.as_str(), r.url.as_str()), ("BV1LpD3YsETa", "https://www.bilibili.com/video/BV1LpD3YsETa/?spm_id_from=333"));
         assert!(bilibili_set_of("https://www.bilibili.com/video/BV1LpD3YsETa/").is_none());
-        let v = json!({"_type": "playlist", "id": "BV1LpD3YsETa", "title": "【教学】b站视频 手机怎么分集分p ?", "entries": [
+        let v = json!({"_type": "playlist", "id": "BV1LpD3YsETa", "title": "Tutorial: how to split a Bilibili video into parts", "entries": [
             {"_type": "url", "ie_key": "BiliBili", "url": "https://www.bilibili.com/video/BV1LpD3YsETa?p=1"},
             {"_type": "url", "ie_key": "BiliBili", "url": "https://www.bilibili.com/video/BV1LpD3YsETa?p=2"}]});
         let Ok(Interp::Done(Probed::List { entries, .. })) = interpret(v, "https://www.bilibili.com/video/BV1LpD3YsETa/", None, false) else { panic!() };
@@ -1668,27 +1668,27 @@ mod tests {
         assert_eq!((entries[1].url.as_str(), entries[1].item), ("https://www.bilibili.com/video/BV1LpD3YsETa?p=2", None));
     }
 
-    /// FIXES 第 8、16 项和竖屏：下载参数
+    /// FIXES items 8, 16 and portrait: download args
     #[test]
     fn args_shape() {
         let r = AddRequest { format: Some("MP4".into()), quality: Some("1080p".into()), ..Default::default() };
         let tmp = temp_dir(Path::new("/o"), "https://archive.org/details/Popeye_forPresident", None);
         assert!(tmp.starts_with("/o/.nexusvl-tmp/") && tmp != Path::new("/o/.nexusvl-tmp"));
-        assert_eq!(tmp, temp_dir(Path::new("/o"), "https://archive.org/details/Popeye_forPresident", None), "暂停后继续还是同一个目录");
+        assert_eq!(tmp, temp_dir(Path::new("/o"), "https://archive.org/details/Popeye_forPresident", None), "resuming after a pause still uses the same directory");
         let a = download_args(&r, Path::new("/o"), &tmp, None, None, false, Shape::default(), true);
         let at = |k: &str| a.iter().position(|x| x == k).map(|i| a[i + 1].clone());
-        // 编码未知时按容器排：mp4 先于 ogv
+        // When the codec is unknown, sort by container: mp4 before ogv
         assert_eq!(at("-S").as_deref(), Some("vcodec:h264,ext:mp4:m4a,res,acodec:m4a"));
         assert_eq!(at("--remux-video").as_deref(), Some("mp4"));
         assert_eq!(at("-P").as_deref(), Some("/o"));
         assert!(a.contains(&format!("temp:{}", tmp.display())));
-        // 转封装失败以后重下：不让 yt-dlp 转，交给 NexusVL
+        // Re-download after a failed remux: don't let yt-dlp remux, hand it to NexusVL
         let a = download_args(&r, Path::new("/o"), &tmp, None, None, false, Shape::default(), false);
         assert!(!a.contains(&"--remux-video".to_string()) && !a.contains(&"--merge-output-format".to_string()));
-        // 单张图片：不装进 MP4
+        // A single image: don't put it into MP4
         let a = download_args(&r, Path::new("/o"), &tmp, None, None, false, Shape { vertical: false, image: true }, true);
         assert!(!a.contains(&"-S".to_string()) && !a.contains(&"--remux-video".to_string()));
-        // 竖屏：按宽度选
+        // Portrait: select by width
         let a = download_args(&r, Path::new("/o"), &tmp, None, None, false, Shape { vertical: true, image: false }, true);
         assert!(a.iter().any(|x| x.contains("[width<=1080]")));
         let info = MediaInfo { width: Some(864), height: Some(1920), ext: Some("mp4".into()), ..Default::default() };
@@ -1697,7 +1697,7 @@ mod tests {
         assert!(Shape::of(Some(&pic)).image && !Shape::of(None).image);
     }
 
-    /// giphy-1d28e6：媒体地址看到 Accept: text/html 就回网页
+    /// giphy-1d28e6: the media URL returns a web page when it sees Accept: text/html
     #[test]
     fn giphy_accept() {
         use serde_json::json;
@@ -1709,7 +1709,7 @@ mod tests {
         assert_eq!(v["formats"][0]["http_headers"]["Accept"], "*/*");
         let mut yt = json!({"url": "https://rr3---sn.googlevideo.com/videoplayback", "http_headers": {"Accept": "text/html"}});
         prepare_info(&mut yt);
-        assert_eq!(yt["http_headers"]["Accept"], "text/html", "别的网站不动");
+        assert_eq!(yt["http_headers"]["Accept"], "text/html", "other sites are left alone");
     }
 
     #[test]

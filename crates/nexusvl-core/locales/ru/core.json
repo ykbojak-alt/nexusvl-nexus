@@ -375,13 +375,5 @@
   "The computer isn’t showing a pairing code. On the computer, open NexusVL › Settings › Phones": "Компьютер не показывает код сопряжения. На компьютере откройте NexusVL › Настройки › Телефоны",
   "This QR code has been replaced. Scan the one the computer shows now": "Этот QR-код заменён. Отсканируйте тот, что компьютер показывает сейчас",
   "The code was entered wrong 5 times and no longer works. Get a new one on the computer": "Код ввели неверно 5 раз, он больше не действует. Получите новый на компьютере",
-  "The requested range is beyond the end of the file": "Запрошенный диапазон выходит за конец файла",
-  "Task not found": "Задача не найдена",
-  "Sign in to {site} to watch this video": "Войдите в {site}, чтобы посмотреть это видео",
-  "There are {n} videos here": "Здесь {n} видео",
-  "Download§sidebar page name": "Скачать§sidebar page name",
-  "…": "…",
-  "source": "исходный текст",
-  "source {x}": "исходный текст {x}",
-  "There are {n} videos": "Здесь {n} видео"
+  "The requested range is beyond the end of the file": "Запрошенный диапазон выходит за конец файла"
 }

@@ -1,7 +1,7 @@
-// Windows：给 nexusvl.exe 写上版本资源（文件属性里的「文件版本」「产品版本」、产品名、说明、版权），和桌面端（tauri-build 写的）一样。
-// 没有的话文件属性里版本是空的（0.0.0.0），安装包里只有它对不上（Devin 的 Windows U2）。
-// 用依赖树里本来就有的 tauri-winres（tauri-build 也用它）：MSVC 用 Windows SDK 的 rc.exe，交叉检查（x86_64-pc-windows-gnu）用 mingw 的 windres。
-// 只看要编译出的程序是不是 Windows 的（build.rs 在打包的机器上运行，cfg!(windows) 说的是那台机器）
+// Windows: write the version resource for nexusvl.exe (File version and Product version in the file properties, product name, description, copyright), same as the desktop app (written by tauri-build).
+// Without it, the version in the file properties is empty (0.0.0.0) and only that one doesn't match in the installer (Devin's Windows U2).
+// Uses tauri-winres, already in the dependency tree (tauri-build uses it too): MSVC uses the Windows SDK's rc.exe, the cross check (x86_64-pc-windows-gnu) uses mingw's windres.
+// Only checks whether the program being built is for Windows (build.rs runs on the packaging machine; cfg!(windows) refers to that machine)
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
@@ -15,6 +15,6 @@ fn main() {
         .set("CompanyName", "NexusVL contributors")
         .set("LegalCopyright", "NexusVL contributors · AGPL-3.0-or-later");
     if let Err(e) = r.compile() {
-        panic!("nexusvl.exe 的版本资源没编进去：{e}");
+        panic!("nexusvl.exe's version resource wasn't compiled in: {e}");
     }
 }

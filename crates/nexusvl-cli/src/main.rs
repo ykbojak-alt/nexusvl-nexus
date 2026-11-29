@@ -1,18 +1,18 @@
-//! `nexusvl` 命令行。
+//! `nexusvl`. 
 //!
-//!   nexusvl mcp --stdio                       MCP Server，给 Claude Desktop / Cursor / Pi Agent 用
-//!   nexusvl native-host                       浏览器插件的 Native Messaging 宿主（浏览器自动启动）
-//!   nexusvl install-native-host               给 Chromium 系浏览器注册宿主（桌面端启动时也会自动注册装了的）
-//!   nexusvl probe <链接>                       读取视频信息：标题、时长、各清晰度；播放列表列出条目
-//!   nexusvl download <链接> [选项]             下载（桌面端在运行就交给它，否则在本进程里下）
-//!   nexusvl download <链接> --sample <MB>      只下开头几 MB，用 ffprobe 检查能不能读（批量测试用，不进队列、不入素材库）
-//!   nexusvl update [--force]                  检查下载引擎（yt-dlp）有没有新版，有就下载、验签、自检后换上
-//!   nexusvl engine [--health]                 下载引擎的版本、来源和自动更新状态；--health 体检正在用的新版
-//!   nexusvl query [关键词]                     检索素材库
-//!   nexusvl status                            看看桌面端和工具是否就绪
+//! nexusvl mcp --stdio MCP Server, Claude Desktop / Cursor / Pi Agent 
+//! nexusvl native-host Native Messaging ()
+//! nexusvl install-native-host Chromium ()
+//! nexusvl probe <> : , , ; 
+//! nexusvl download <> [] (, )
+//! nexusvl download <> --sample <MB> MB, ffprobe (, , )
+//! nexusvl update [--force] (yt-dlp), , , 
+//! nexusvl engine [--health] , ; --health 
+//! nexusvl query [] 
+//! nexusvl status 
 //!
-//! probe、download、update、engine 加 `--json` 输出一行机器读的 JSON。
-//! 退出码：0 成功；1 失败（JSON 里有错误码 `code`）；2 用法不对；3 是播放列表或多视频帖子，要用 `--items` 选条目。
+//! probe, download, update, engine `--json` JSON. 
+//! : 0 ; 1 (JSON `code`); 2 ; 3 , `--items`. 
 
 use anyhow::Result;
 use nexusvl_core::api::Client;
@@ -48,7 +48,7 @@ async fn local_core(p: Paths) -> Result<Core> {
     Core::open(Options { paths: p, sidecar_dir: sidecar_dir(), restore: false }).await
 }
 
-/// 本进程用的工具和 HTTP 客户端（读同一份设置：自动更新的引擎、JS 运行时、代理）。
+/// HTTP (: , JS , ). 
 fn local_tools(p: &Paths) -> (Settings, Toolbox, nexusvl_core::net::HttpClient) {
     let s = Settings::load(&p.settings());
     let tools = Toolbox::from_settings(&s, sidecar_dir(), Some(p.data.clone()));
@@ -79,7 +79,7 @@ impl Backend for Local {
     }
 }
 
-/// 桌面端在运行就转发给它；否则每次调用时在本进程里懒加载一个 Core。
+/// ; Core. 
 struct Auto {
     paths: Paths,
     local: Arc<tokio::sync::OnceCell<Core>>,
@@ -101,9 +101,9 @@ impl Backend for Auto {
     }
 }
 
-// ------------------------------------------------------------------ 参数
+// ------------------------------------------------------------------ 
 
-/// 用法不对（退出码 2）。
+/// ( 2). 
 #[derive(Debug)]
 struct Usage(String);
 impl std::fmt::Display for Usage {
@@ -125,7 +125,7 @@ fn has(args: &[String], k: &str) -> bool {
     args.iter().any(|a| a == k)
 }
 
-/// `--header 'Referer: https://…'`，可以给多个。
+/// `--header 'Referer: https://...'`,. 
 fn headers(args: &[String]) -> Result<BTreeMap<String, String>> {
     let mut h = BTreeMap::new();
     for (i, a) in args.iter().enumerate() {
@@ -138,7 +138,7 @@ fn headers(args: &[String]) -> Result<BTreeMap<String, String>> {
     Ok(h)
 }
 
-/// 第一个参数后面的链接；不像链接就算用法不对。
+/// ;. 
 fn url_arg(args: &[String], help: &str) -> Result<String> {
     let u = args.get(1).filter(|a| !a.starts_with("--")).ok_or_else(|| usage(help))?;
     if nexusvl_core::detect::detect(u).is_none() {
@@ -151,7 +151,7 @@ fn print_json(v: &Value) {
     println!("{}", serde_json::to_string(v).unwrap_or_default());
 }
 
-/// `{"ok": …, "url": …, "ms": …}` 后面接上 `rest` 里的字段。
+/// `{"ok":..., "url":..., "ms":...}` `rest`. 
 fn with_head(ok: bool, url: &str, ms: u128, rest: Value) -> Value {
     let mut m = serde_json::Map::new();
     m.insert("ok".into(), json!(ok));
@@ -183,7 +183,7 @@ fn mb(b: Option<u64>) -> String {
     b.map(|b| format!("{} MB", nexusvl_core::i18n::decimal(b as f64 / 1e6, 1))).unwrap_or_else(|| tr!("unknown size"))
 }
 
-/// 设置项开着还是关着（engine、status 的输出）
+/// (engine, status )
 fn on_off(on: bool) -> String {
     if on {
         tr!("on§setting state in CLI output")
@@ -192,7 +192,7 @@ fn on_off(on: bool) -> String {
     }
 }
 
-// ------------------------------------------------------------------ 命令
+// ------------------------------------------------------------------ 
 
 fn help_probe() -> String {
     tr!("Usage: nexusvl probe <url> [--json] [--header 'Name: value']")
@@ -315,7 +315,7 @@ async fn download(args: &[String]) -> Result<i32> {
         }
     }
     let mut max: Option<f64> = None;
-    // 最多录几分钟：不写就一直录到 Ctrl-C（命令行不套用给 AI 助手的 10 分钟默认值和 180 分钟上限，见 agent::live_limit）
+ // : Ctrl-C( AI 10 180 , agent::live_limit)
     if has(args, "--max-minutes") {
         if !live {
             return Err(usage(tr!("--max-minutes only works with --record-live (the most minutes to record a live stream)")));
@@ -328,7 +328,7 @@ async fn download(args: &[String]) -> Result<i32> {
     let paths = paths()?;
     let b = Auto { paths: paths.clone(), local: Default::default() };
     if live {
-        // 录制中按 Ctrl-C：先让录制「停止并保存」（见 on_signals）
+ // Ctrl-C: ""( on_signals)
         let before = match Client::connect(&paths.control()).await {
             Some(c) => c.jobs().await.ok().and_then(|v| v.as_array().map(|a| a.iter().filter_map(|j| j["id"].as_u64()).collect())).unwrap_or_default(),
             None => vec![],
@@ -348,12 +348,12 @@ async fn download(args: &[String]) -> Result<i32> {
     let t0 = Instant::now();
     let r = b.call(nexusvl_core::agent::CLI_CLIENT.into(), "download".into(), a).await;
     let ms = t0.elapsed().as_millis();
-    // 录直播：录到的文件在哪（JSON 里也有 path，这里给人看）
+ // : (JSON path, )
     if let (true, false, Ok(v)) = (live, json, &r) {
         if let Some(p) = v["path"].as_str() {
             let rec = &v["recording"];
-            // 录满设定的时长、自动停的：看 full（固定字段）。没有这一项的（旧版桌面端）照旧看说法是不是「录满」开头：说法跟着界面语言变
-            let full = rec["full"].as_bool().unwrap_or_else(|| rec["note"].as_str().is_some_and(|n| n.starts_with("录满")));
+ // , : full(). ()"": 
+ let full = rec["full"].as_bool().unwrap_or_else(|| rec["note"].as_str().is_some_and(|n| n.starts_with("")));
             let how = if CTRL_C_SAVED.load(std::sync::atomic::Ordering::SeqCst) {
                 tr!("stopped with Ctrl-C")
             } else if full {
@@ -440,7 +440,7 @@ async fn engine(args: &[String]) -> Result<i32> {
         return Ok(OK);
     }
     let st = |k: &str| v[k].as_str().map(str::to_string).unwrap_or_else(|| "-".into());
-    println!("{}", tr!("yt-dlp {version}（{source}）  {path}", version = st("version"), source = st("source"), path = st("path")));
+ println!("{}", tr!("yt-dlp {version}({source}) {path}", version = st("version"), source = st("source"), path = st("path")));
     println!(
         "{}",
         tr!("Bundled: {bundled}  Auto-update: {auto}  Auto-updated version in use: {active}  Previous: {previous}",
@@ -468,7 +468,7 @@ async fn run(args: &[String]) -> Result<i32> {
         "mcp" => {
             let p = paths()?;
             p.ensure()?;
-            // 数据目录：MCP 进程在这里盯 settings.json、写连接状态
+ // : MCP settings.json, 
             let data = p.data.clone();
             let backend: Arc<dyn Backend> = if has(args, "--local") {
                 Arc::new(Local(local_core(p).await?))
@@ -480,7 +480,7 @@ async fn run(args: &[String]) -> Result<i32> {
             nexusvl_core::mcp::serve_stdio(backend, Some(data)).await?;
             Ok(OK)
         }
-        // Windows 上浏览器直接启动 nexusvl.exe 当宿主，第一个参数是 chrome-extension://<插件 id>/（见 native_host::Install::wrapper）
+ // Windows nexusvl.exe , chrome-extension://< id>/( native_host::Install::wrapper)
         "native-host" => {
             nexusvl_core::native_host::run(paths()?, sidecar_dir()).await?;
             Ok(OK)
@@ -492,7 +492,7 @@ async fn run(args: &[String]) -> Result<i32> {
         "install-native-host" => {
             let o = nexusvl_core::native_host::Install {
                 ext_id: arg_val(args, "--extension-id"),
-                // 命令行是手动注册：所有浏览器都写上，之后再装的浏览器也能直接用
+ // : , 
                 all: true,
                 ..nexusvl_core::native_host::Install::new(std::env::current_exe()?, paths()?.data)
             };
@@ -509,7 +509,7 @@ async fn run(args: &[String]) -> Result<i32> {
             let b = Auto { paths: paths()?, local: Default::default() };
             let r = b.call(nexusvl_core::agent::CLI_CLIENT.into(), "library_query".into(), json!({"q": args.get(1), "limit": 50})).await?;
             for it in r["items"].as_array().cloned().unwrap_or_default() {
-                // 来源是存进素材库的名字（「本地」、站点名），显示时翻译
+ // ("", ), 
                 let src = nexusvl_core::i18n::dynamic(it["source"].as_str().unwrap_or(""));
                 println!("{:>5}  {:<6} {:<10} {}", it["asset_id"], it["type"].as_str().unwrap_or(""), src, it["title"].as_str().unwrap_or(""));
             }
@@ -545,24 +545,24 @@ async fn run(args: &[String]) -> Result<i32> {
     }
 }
 
-/// `download --record-live` 正在录制时，第一次 Ctrl-C 交给它：让这次的录制「停止并保存」（录到的部分整理好、放进素材库），
-/// download 照常返回、打印文件在哪以后正常退出。录制可能在本进程自己起的 Core 里，也可能交给了开着的桌面端
+/// `download --record-live` , Ctrl-C : ""(, ), 
+/// download ,. Core , 
 struct Saver {
     paths: Paths,
-    /// 本进程自己起的 Core（桌面端没开时 Auto 懒加载的那个）
+ /// Core( Auto )
     local: Arc<tokio::sync::OnceCell<Core>>,
-    /// 交给桌面端之前桌面端已经有的任务：按 Ctrl-C 时只停这次新加的
+ /// : Ctrl-C 
     before: Vec<u64>,
-    /// 这次要录的链接（理顺过的，和任务里的 url 一样）：认桌面端里哪个任务是这次加的
+ /// (, url ): 
     url: String,
 }
 
 static SAVER: std::sync::OnceLock<Saver> = std::sync::OnceLock::new();
-/// 这次的录制是按 Ctrl-C 停下的（最后那句「按了 Ctrl-C 停止」）
+/// Ctrl-C (" Ctrl-C ")
 static CTRL_C_SAVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 impl Saver {
-    /// 有正在录制的就让它停止并保存，返回 true；还没开始录（在读取信息）、已经在保存了，返回 false（照旧直接退出）
+ /// , true; (), , false()
     async fn save(&self) -> bool {
         let any = self.stop_recording().await;
         if any {
@@ -571,23 +571,23 @@ impl Saver {
         any
     }
 
-    /// 第二次 Ctrl-C 直接退出时：本进程自己录的、还没整理的原始数据在哪（交给桌面端的由桌面端接着保存）
+ /// Ctrl-C : , ()
     fn leftovers(&self) -> Vec<PathBuf> {
         let Some(core) = self.local.get() else { return vec![] };
         core.jobs().into_iter().filter(|j| j.state != nexusvl_core::model::JobState::Done).filter_map(|j| j.rec.and_then(|r| r.raw)).filter(|p| p.exists()).collect()
     }
 
-    /// 没整理就退出了：原始数据留在原处，保留 7 天，之后 NexusVL 或命令行启动时自动删掉（recordings.rs）。
-    /// 保存位置里 yt-dlp 的中间目录要先记下来，启动时才找得到；电台流是 aria2 直接写在保存位置的文件，本身能播放，不删
+ /// : , 7 , NexusVL (recordings.rs). 
+ /// yt-dlp , ; aria2 , , 
     fn left_behind(&self, left: &[PathBuf]) {
         use nexusvl_core::recordings::{remember, swept, KEEP};
         remember(&self.paths, left);
         for p in left {
             if swept(&self.paths, p) {
-                // 保留几天按 KEEP 算（7 天），英文等要分单复数
+ // KEEP (7 ), 
                 eprintln!("\n{}", tr!("Exited before the recording was processed. The raw data is in {path} and will be deleted automatically after {n} days (move it somewhere else to keep it)", path = p.display(), n = KEEP.as_secs() / 86_400));
             } else {
-                // aria2 的控制文件没用了（录制的 aria2c 已经结束）
+ // aria2 ( aria2c )
                 let _ = std::fs::remove_file(format!("{}.aria2", p.display()));
                 eprintln!("\n{}", tr!("Exited before the recording was processed. What was recorded is in {path} (it hasn't been processed, so some players can't seek in it. Delete it if you don't need it)", path = p.display()));
             }
@@ -604,9 +604,9 @@ impl Saver {
         let Ok(all) = c.jobs().await else { return false };
         let mine = all.as_array().into_iter().flatten().filter(|j| {
             let id = j["id"].as_u64().unwrap_or(0);
-            // 这次命令行加的：链接就是这次要录的（固定字段）。任务记录第一行「来自 AI 助手（命令行）」跟着界面语言变，只当旧版桌面端的退路
+ // : (). " AI ()", 
             let from_cli = j["url"].as_str() == Some(self.url.as_str())
-                || j["log"][0][1].as_str().is_some_and(|l| l.starts_with(&format!("来自 AI 助手（{}）", nexusvl_core::agent::CLI_CLIENT)));
+ || j["log"][0][1].as_str().is_some_and(|l| l.starts_with(&format!(" AI ({})", nexusvl_core::agent::CLI_CLIENT)));
             let r = &j["rec"];
             let recording = j["state"] == "run" && j["phase"] == "dl" && r.is_object() && r["until"].is_null() && r["stopping"].as_bool() != Some(true);
             !self.before.contains(&id) && from_cli && recording
@@ -621,10 +621,10 @@ impl Saver {
     }
 }
 
-/// 被 SIGTERM / SIGINT / SIGHUP 结束时（终端 Ctrl-C、`kill`、浏览器关掉插件宿主）：先把正在跑的 yt-dlp、ffmpeg、aria2c
-/// 连同它们的子进程结束再退出。进程直接退出时下载的 future 不会被丢掉，不这样做它们会留成孤儿（第三阶段 FIXES 第 15 项）。
-/// 例外：`download --record-live` 正在录制时，第一次 Ctrl-C 是「停止并保存」（`Saver`），第二次才直接退出；SIGTERM、SIGHUP 照旧。
-/// 直接退出时本进程录到一半、没整理的原始数据留在原处，保留 7 天（`Saver::left_behind`）
+/// SIGTERM / SIGINT / SIGHUP ( Ctrl-C, `kill`, ): yt-dlp, ffmpeg, aria2c
+///. future , ( FIXES 15 ). 
+/// : `download --record-live` , Ctrl-C ""(`Saver`), ; SIGTERM, SIGHUP. 
+/// , , 7 (`Saver::left_behind`)
 #[cfg(unix)]
 fn on_signals() {
     use tokio::signal::unix::{signal, SignalKind};
@@ -641,9 +641,9 @@ fn on_signals() {
     }
 }
 
-/// Windows：Ctrl-C 和 unix 的 SIGINT 一样（录直播时第一次停止并保存、第二次直接退出）；Ctrl-Break、关掉控制台窗口、
-/// 注销、关机和 SIGTERM 一样直接收拾好退出。关控制台时系统只给 5 秒左右，结束进程树（Job）是一下子的事，来得及。
-/// 外部工具各有自己看不见的控制台（CREATE_NO_WINDOW），收不到这里的 Ctrl-C，全靠这里转告
+/// Windows: Ctrl-C unix SIGINT (, ); Ctrl-Break, , 
+/// , SIGTERM. 5 , (Job),. 
+/// (CREATE_NO_WINDOW), Ctrl-C, 
 #[cfg(windows)]
 fn on_signals() {
     use tokio::signal::windows::{ctrl_break, ctrl_c, ctrl_close, ctrl_logoff, ctrl_shutdown};
@@ -676,7 +676,7 @@ fn on_signals() {
 #[cfg(not(any(unix, windows)))]
 fn on_signals() {}
 
-/// 收到一次结束信号。`ctrl_c`：是 Ctrl-C（录直播时第一次是停止并保存，这时返回、接着等）；别的情况收拾好退出
+///. `ctrl_c`: Ctrl-C(, , ); 
 async fn on_stop(ctrl_c: bool, saving: &mut bool, code: i32) {
     if ctrl_c && !*saving {
         if let Some(sv) = SAVER.get() {
@@ -687,7 +687,7 @@ async fn on_stop(ctrl_c: bool, saving: &mut bool, code: i32) {
             }
         }
     }
-    // 本进程自己录的、还没整理的原始数据（第二次 Ctrl-C，或者录制中被 kill、终端关了）：留在原处，记下来、说清楚
+ // , ( Ctrl-C, kill, ): , , 
     let left = SAVER.get().map(Saver::leftovers).unwrap_or_default();
     nexusvl_core::tools::kill_all();
     if let Some(sv) = SAVER.get() {
@@ -700,16 +700,16 @@ async fn on_stop(ctrl_c: bool, saving: &mut bool, code: i32) {
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    // Windows 上「停止并保存」的辅助进程：`nexusvl __ctrl-c <pid>` 往那个进程的控制台发一次 Ctrl-C 就退出（见 tools::interrupt）。
-    // 要在接 Ctrl-C 之前处理：它自己也会连到那个控制台上
+ // Windows "": `nexusvl __ctrl-c <pid>` Ctrl-C ( tools::interrupt). 
+ // Ctrl-C : 
     if args.first().map(String::as_str) == Some(nexusvl_core::tools::CTRL_C_ARG) {
         let ok = args.get(1).and_then(|p| p.parse().ok()).is_some_and(nexusvl_core::tools::send_ctrl_c);
         std::process::exit(if ok { 0 } else { 1 });
     }
-    // MCP 和 native-host 的 stdout 是协议通道，日志只能写 stderr
+ // MCP native-host stdout , stderr
     tracing_subscriber::fmt().with_writer(std::io::stderr).with_env_filter(tracing_subscriber::EnvFilter::from_env("CAPTAE_LOG")).init();
     on_signals();
-    // 界面语言：按设置（空 = 跟随系统），提示、报错、帮助都用它；数据目录读不到时跟随系统
+ // : ( = ), , , ; 
     nexusvl_core::i18n::apply(&paths().map(|p| nexusvl_core::Settings::load(&p.settings()).language).unwrap_or_default());
     let code = match run(&args).await {
         Ok(c) => c,
@@ -722,8 +722,8 @@ async fn main() {
             FAILED
         }
     };
-    // MCP 的客户端断开、插件宿主被浏览器关掉时 run 也会返回，这时可能还有下载在跑：
-    // process::exit 不会丢掉那些 future，先把还在跑的 yt-dlp、ffmpeg、aria2c 连同子进程结束
+ // MCP , run , : 
+ // process::exit future, yt-dlp, ffmpeg, aria2c 
     nexusvl_core::tools::kill_all();
     let _ = std::io::stdout().flush();
     std::process::exit(code);

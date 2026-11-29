@@ -1,6 +1,6 @@
-//! 本地控制接口：桌面端运行时在 127.0.0.1 上开一个随机端口的 HTTP 服务，
-//! 地址和一次性令牌写进 `<data>/control.json`（只有当前用户可读）。
-//! `nexusvl` 命令行、MCP 进程、浏览器插件的 Native Messaging 宿主都通过它把请求交给桌面端。
+//! Local control interface: while the desktop app runs it serves HTTP on a random 127.0.0.1 port,
+//! with the address and a one-time token written into `<data>/control.json` (readable only by the current user).
+//! The `nexusvl` command line, MCP processes and the browser extension's Native Messaging host all hand requests to the desktop app through it.
 
 use crate::model::{AddRequest, JobAction};
 use crate::queue::Core;
@@ -22,29 +22,29 @@ pub struct ControlInfo {
     pub pid: u32,
 }
 
-/// 插件、命令行要求把窗口拿到前面时，顺便要去的地方。
+/// Where to go when the extension or command line asks for the window to be brought to the front.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FocusTarget {
     /// downloads / library / agent / extension
     pub page: Option<String>,
-    /// 素材库里选中这条素材
+    /// Select this item in the library
     pub asset: Option<i64>,
-    /// 下载页里选中这个任务（插件「在 NexusVL 里查看」还没下好的任务）
+    /// Select this job on the Downloads page (the extension's “View in NexusVL” for a job not yet finished)
     pub job: Option<u64>,
-    /// 下载页，并打开粘贴链接的输入框
+    /// The Downloads page, with the paste-link box opened
     pub paste: bool,
-    /// 在访达（文件管理器）里显示这个后台任务写出来的文件（插件「在访达中显示」下好的字幕）。
-    /// 插件只能指定是哪个任务，不能传路径：路径由下面的 `reveal` 在本机接口里按任务结果填上
+    /// Reveal the file this background task produced in Finder (the file manager) (the extension's “Show in Finder” for downloaded subtitles).
+    /// The extension can only name the task, not pass a path: the path is filled in by `reveal` below, from the task's result, in this local interface
     #[serde(skip_serializing_if = "Option::is_none")]
     pub task: Option<u64>,
-    /// 要在文件管理器里选中的文件（只由本机接口按 `task` 填，不从请求里读）
+    /// The file to select in the file manager (filled in only by this local interface from `task`, never read from the request)
     #[serde(skip)]
     pub reveal: Option<std::path::PathBuf>,
 }
 
 impl FocusTarget {
-    /// 窗口要去的界面路由（单页应用，`#/library?asset=5` 里 `#` 后面那段）；None 表示只把窗口拿到前面，不换页。
+    /// The interface route the window should go to (a single-page app; the part after `#` in `#/library?asset=5`); None means just bring the window forward without changing the page.
     pub fn href(&self) -> Option<String> {
         if let Some(id) = self.asset {
             return Some(format!("/library?asset={id}"));
@@ -68,13 +68,13 @@ pub type OnFocus = std::sync::Arc<dyn Fn(FocusTarget) + Send + Sync>;
 struct AppState {
     core: Core,
     token: String,
-    /// 桌面端想知道的额外事件（比如插件要求打开窗口）
+    /// Extra events the desktop app wants to know about (e.g. the extension asking to open the window)
     on_focus: OnFocus,
 }
 
 struct ApiError(anyhow::Error);
 impl IntoResponse for ApiError {
-    /// `{"error": 一句话}`；分类过的失败另带 `fail`（错误码、原文……），客户端据此还原，MCP、插件才拿得到错误码。
+    /// `{"error": one sentence}`; a classified failure also carries `fail` (error code, original text…), from which the client restores it, so MCP and the extension get the error code.
     fn into_response(self) -> Response {
         let mut v = json!({"error": self.0.to_string()});
         if let Some(f) = crate::errors::failure_in(&self.0) {
@@ -87,7 +87,7 @@ impl IntoResponse for ApiError {
     }
 }
 
-/// 失败的回应 → 错误。带 `fail` 时还原成 `Failure`（有大写代码的还原成 `Tagged`），错误码不会在转发时丢掉。
+/// A failure response → error. With `fail` it's restored into a `Failure` (into `Tagged` when it has an uppercase code), so the error code isn't lost in forwarding.
 fn api_error(v: &Value) -> anyhow::Error {
     let msg = v["error"].as_str().map(str::to_string).unwrap_or_else(|| crate::tr!("Request failed"));
     match serde_json::from_value::<crate::errors::Failure>(v["fail"].clone()) {
@@ -99,7 +99,7 @@ fn api_error(v: &Value) -> anyhow::Error {
                 anyhow::Error::new(crate::errors::Tagged { tag, failure })
             }
         }
-        // 带固定代码的（NOT_RECORDING……）还原成 Coded，插件宿主转发时代码还在
+        // Ones with a fixed code (NOT_RECORDING…) are restored into Coded, so the code survives when the extension host forwards it
         Err(_) => match v["code"].as_str() {
             Some(c) => crate::errors::coded(c, msg),
             None => anyhow!("{msg}"),
@@ -171,7 +171,7 @@ async fn share(State(s): State<AppState>, h: HeaderMap, Json(mut o): Json<crate:
             .run_task_as(id, "share", title, None, |rep| async move {
                 let b = crate::share::share(&c2, o, |p, _| rep.pct(p.min(0.99))).await?;
                 let mut v = serde_json::to_value(&b)?;
-                // 插件卡片上的关键帧小图
+                // Key frame thumbnails on the extension card
                 v["thumbs"] = json!(crate::share::frame_thumbs(&c2.toolbox(), &b.frames).await);
                 if let Ok(Some(a)) = c2.lib.get(b.asset_id) {
                     v["title"] = json!(a.title);
@@ -190,7 +190,7 @@ async fn task_cancel(State(s): State<AppState>, h: HeaderMap, AxPath(id): AxPath
     Ok(Json(json!({"ok": s.core.cancel_task(id)})))
 }
 
-/// 「再复制一次」：文字和关键帧重新放进剪贴板
+/// “Copy again”: put the text and key frames back on the clipboard
 async fn task_copy(State(s): State<AppState>, h: HeaderMap, AxPath(id): AxPath<u64>) -> Result<Json<Value>, Response> {
     authed(&s, &h).map_err(IntoResponse::into_response)?;
     let t = s.core.task(id).ok_or_else(|| ApiError(anyhow!(crate::tr!("The prepared material can't be found anymore"))).into_response())?;
@@ -220,7 +220,7 @@ struct ProbeBody {
     url: String,
     #[serde(default)]
     headers: std::collections::BTreeMap<String, String>,
-    /// 插件带来的浏览器 cookies 和 User-Agent（只用这一次，不留）
+    /// Browser cookies and User-Agent brought by the extension (used once, not kept)
     #[serde(default)]
     cookies: Vec<crate::login::Cookie>,
     #[serde(default)]
@@ -235,7 +235,7 @@ async fn probe(State(s): State<AppState>, h: HeaderMap, Json(b): Json<ProbeBody>
     let dir = crate::login::auth_dir(&s.core.paths);
     let p = crate::probe::probe_ext(&s.core.toolbox(), &s.core.http(), &b.url, &headers, cookies, b.user_agent, dir).await.map_err(|e| ApiError(e).into_response())?;
     let mut v = serde_json::to_value(p).unwrap();
-    // 插件菜单「字幕」里要不要给「翻译成…」：设置里的「AI 模型」填了地址和模型才给
+    // Whether the extension's “Subtitles” menu offers “Translate into…”: only when an address and model are set under “AI model” in Settings
     let st = s.core.settings();
     if !v["subs"].is_null() && !st.llm_base_url.trim().is_empty() && !st.llm_model.trim().is_empty() {
         v["canTranslate"] = json!(true);
@@ -247,18 +247,18 @@ async fn probe(State(s): State<AppState>, h: HeaderMap, Json(b): Json<ProbeBody>
 #[serde(default)]
 struct HelloBody {
     version: Option<String>,
-    /// 插件自己猜的浏览器（background.js 只认得几家，认不出的都说 chrome）
+    /// The browser the extension guessed (background.js only knows a few; unknown ones are all reported as chrome)
     browser: Option<String>,
-    /// 宿主看父进程认出来的浏览器（native_host::browsers 的 id）
+    /// The browser the host recognized from the parent process (native_host::browsers' id)
     detected: Option<String>,
 }
 
-/// 插件打招呼（每分钟一次），桌面端据此显示「插件已连上 · Arc」。浏览器用宿主认出来的，认不出时用插件自己报的
+/// The extension says hello (once a minute); the desktop app shows “Extension connected · Arc” from it. The browser is the one the host recognized, falling back to what the extension reports
 async fn hello(State(s): State<AppState>, h: HeaderMap, Json(b): Json<HelloBody>) -> Result<Json<Value>, StatusCode> {
     authed(&s, &h)?;
     let browser = b.detected.filter(|d| !d.is_empty()).or(b.browser);
     s.core.note_extension(b.version, browser);
-    // 带上桌面端的版本：NexusVL 更新以后，浏览器还开着的旧宿主据此知道自己该退出了（native_host.rs 的 stale）
+    // Carries the desktop app's version: after NexusVL updates, an old host still running in the browser uses it to know it should exit (stale in native_host.rs)
     Ok(Json(json!({"ok": true, "version": env!("CARGO_PKG_VERSION")})))
 }
 
@@ -271,7 +271,7 @@ async fn focus(State(s): State<AppState>, h: HeaderMap, body: Option<Json<FocusT
     authed(&s, &h)?;
     let mut t = body.map(|b| b.0).unwrap_or_default();
     if let Some(id) = t.task {
-        // 只认字幕任务写出来、还在的文件
+        // Only accept files written by a subtitle task that still exist
         let path = s.core.task(id).filter(|x| x.kind == "subs").and_then(|x| x.result).and_then(|r| r["path"].as_str().map(std::path::PathBuf::from)).filter(|p| p.is_file());
         match path {
             Some(p) => t.reveal = Some(p),
@@ -290,8 +290,8 @@ struct WebImportBody {
     meta: crate::web::WebMeta,
 }
 
-/// 插件交来的存网页 / 复刻整站放进素材库（文件已经经宿主写进暂存文件夹，见 web.rs）。
-/// 先回话、在后台挪文件：挪完了回 `{id}`，还在挪回 `{pending: true}`，插件过一会儿再问（同一个会话问几次都行）
+/// Save a web page / cloned whole site handed over by the extension into the library (the files are already written to a staging folder by the host, see web.rs).
+/// Reply first, move the files in the background: `{id}` once moved, `{pending: true}` while still moving, and the extension asks again later (asking repeatedly within the same session is fine)
 async fn web_import(State(s): State<AppState>, h: HeaderMap, Json(b): Json<WebImportBody>) -> Result<Json<Value>, Response> {
     authed(&s, &h).map_err(IntoResponse::into_response)?;
     match s.core.import_web_poll(&b.session, &b.kind, &b.meta, std::time::Duration::from_secs(3)).await {
@@ -306,15 +306,15 @@ struct WebOpenBody {
     id: i64,
 }
 
-/// 打开一个复刻的整站（插件完成卡片上的「打开」、AI 复刻页）：起回放服务，回打开第一页的入口地址 `url`（带访问令牌，插件在浏览器里开），
-/// 另带 `base`、`token`（AI 复刻页读清单、截图时放在 x-nexusvl-token 头里，开工程时自己拼入口地址）
+/// Open a cloned whole site (the “Open” on the extension's completion card, the AI clone page): start the playback service and return the entry address `url` for the first page (carrying an access token, opened by the extension in the browser),
+/// plus `base` and `token` (the AI clone page reads the manifest and takes screenshots with them in the x-nexusvl-token header, and builds the entry address itself when opening the project)
 async fn web_open(State(s): State<AppState>, h: HeaderMap, Json(b): Json<WebOpenBody>) -> Result<Json<Value>, Response> {
     authed(&s, &h).map_err(IntoResponse::into_response)?;
     let o = s.core.serve_site(b.id).await.map_err(|e| ApiError(e).into_response())?;
     Ok(Json(json!({"url": o.start_url(), "base": o.base, "token": o.token})))
 }
 
-/// 素材库里复刻的整站（插件的 AI 复刻页列出来选）
+/// Cloned whole sites in the library (listed for selection on the extension's AI clone page)
 async fn web_sites(State(s): State<AppState>, h: HeaderMap) -> Result<Json<Value>, Response> {
     authed(&s, &h).map_err(IntoResponse::into_response)?;
     let list = s.core.sites().map_err(|e| ApiError(e).into_response())?;
@@ -324,7 +324,7 @@ async fn web_sites(State(s): State<AppState>, h: HeaderMap) -> Result<Json<Value
 #[derive(Deserialize)]
 struct SiteProjectBody {
     id: i64,
-    /// 一次新的复刻的第一轮：已有的工程移进废纸篓
+    /// First round of a fresh clone: move the existing project to the trash
     #[serde(default)]
     fresh: bool,
     #[serde(default)]
@@ -335,7 +335,7 @@ struct SiteProjectBody {
     copies: Vec<crate::web::ProjectCopy>,
 }
 
-/// 插件的 AI 复刻页写工程（每一轮一次，见 web.rs 的 write_site_project）
+/// The extension's AI clone page writes the project (once per round, see write_site_project in web.rs)
 async fn site_project(State(s): State<AppState>, h: HeaderMap, Json(b): Json<SiteProjectBody>) -> Result<Json<Value>, Response> {
     authed(&s, &h).map_err(IntoResponse::into_response)?;
     let core = s.core.clone();
@@ -346,13 +346,13 @@ async fn site_project(State(s): State<AppState>, h: HeaderMap, Json(b): Json<Sit
     Ok(Json(json!({"copied": n})))
 }
 
-/// 浏览器插件菜单「字幕」那一节：按网址只下网站上的一条字幕，在后台任务里跑，回 `{task}`，插件轮询 `/v1/tasks/{id}`。
-/// 种类叫 subs（不叫 subtitle）：桌面端下载页把它列成一行；subtitle 是素材库「生成字幕」的，素材库按它认自己的进度
+/// The “Subtitles” section of the browser extension's menu: download just one subtitle from the site by URL, run as a background task, return `{task}`, and the extension polls `/v1/tasks/{id}`.
+/// The kind is called subs (not subtitle): the desktop app lists it as a row on the Downloads page; subtitle belongs to the library's “Generate subtitles”, and the library tracks its own progress by that
 async fn subs(State(s): State<AppState>, h: HeaderMap, Json(o): Json<crate::subtitle::UrlSubs>) -> Result<Json<Value>, StatusCode> {
     authed(&s, &h)?;
     let core = s.core.clone();
     let title = o.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| o.url.clone());
-    // 已经在素材库里的视频：任务记在那条素材上（素材库里看得到进度）
+    // A video already in the library: record the task on that item (progress is visible in the library)
     let asset = core.lib.find_by_url(&o.url, true).ok().flatten().filter(|a| a.kind == "video").map(|a| a.id);
     let id = core.new_task_id();
     tokio::spawn(async move {
@@ -360,7 +360,7 @@ async fn subs(State(s): State<AppState>, h: HeaderMap, Json(o): Json<crate::subt
         let _ = core
             .run_task_as(id, "subs", title, asset, |rep| async move {
                 rep.source(&o.url);
-                // 进度带一句「现在在做什么」（TaskStatus.note）：下载页那一行、插件卡片照着显示
+                // Progress carries a note of what's happening now (TaskStatus.note): the Downloads page row and the extension card show it
                 crate::subtitle::from_url(&c2, o, |p, note| rep.progress(p.min(0.99), note, None)).await
             })
             .await;
@@ -368,7 +368,7 @@ async fn subs(State(s): State<AppState>, h: HeaderMap, Json(o): Json<crate::subt
     Ok(Json(json!({"task": id})))
 }
 
-/// 启动控制接口，返回写入 control.json 的信息。
+/// Start the control interface, returning the info written into control.json.
 pub async fn serve(core: Core, on_focus: OnFocus) -> Result<ControlInfo> {
     let token: String = {
         use rand::Rng;
@@ -421,7 +421,7 @@ pub fn clear(core: &Core) {
     let _ = std::fs::remove_file(core.paths.control());
 }
 
-/// 客户端：命令行和 MCP 进程用。
+/// Client: used by the command line and MCP processes.
 #[derive(Clone)]
 pub struct Client {
     base: String,
@@ -430,7 +430,7 @@ pub struct Client {
 }
 
 impl Client {
-    /// 桌面端在运行就返回客户端，否则 None。
+    /// Returns a client if the desktop app is running, otherwise None.
     pub async fn connect(control: &Path) -> Option<Client> {
         Self::connect_within(control, 800).await
     }
@@ -442,9 +442,9 @@ impl Client {
         ok.then_some(c)
     }
 
-    /// 和 `connect` 一样，但 control.json 里的桌面端进程还活着、只是一时没回 ping 时（正忙：几个下载同时收尾、入库截图）
-    /// 再等一等、多问两次，不把「忙」当成「没开」。插件宿主用：浏览器插件的卡片曾因为一次 800ms 没回话就说「NexusVL 关掉了」。
-    /// 真的没开时（没有 control.json，或者里面的进程已经不在了）和 `connect` 一样马上返回
+    /// Like `connect`, but when the desktop app process in control.json is alive and just didn't answer the ping in time (busy: several downloads finishing at once, thumbnails being added)
+    /// it waits a bit and asks a couple more times, without treating “busy” as “not running”. Used by the extension host: the browser extension's card once said “NexusVL is closed” after one 800ms timeout.
+    /// When it really isn't running (no control.json, or the process in it is gone) it returns immediately like `connect`
     pub async fn connect_patient(control: &Path) -> Option<Client> {
         for ms in [800, 2000, 4000] {
             if let Some(c) = Self::connect_within(control, ms).await {
@@ -454,7 +454,7 @@ impl Client {
             if !crate::tools::alive(info.pid) {
                 return None;
             }
-            tracing::info!("桌面端（进程 {}）{ms}ms 没回话，再问一次", info.pid);
+            tracing::info!("The desktop app (process {}) didn't answer in {ms}ms, asking again", info.pid);
         }
         None
     }
@@ -531,7 +531,7 @@ impl Client {
     pub async fn probe(&self, url: &str, headers: &std::collections::BTreeMap<String, String>, cookies: &[crate::login::Cookie], user_agent: Option<&str>) -> Result<Value> {
         self.post("/v1/probe", &json!({"url": url, "headers": headers, "cookies": cookies, "user_agent": user_agent})).await
     }
-    /// `browser` 是插件自己报的，`detected` 是宿主认出来的（认不出是 None）
+    /// `browser` is what the extension reports, `detected` is what the host recognized (None when it can't tell)
     pub async fn hello(&self, version: Option<&str>, browser: Option<&str>, detected: Option<&str>) -> Result<Value> {
         self.post("/v1/hello", &json!({"version": version, "browser": browser, "detected": detected})).await
     }
@@ -549,13 +549,13 @@ mod tests {
         assert_eq!(FocusTarget { page: Some("../../etc".into()), ..Default::default() }.href(), None);
         let t: FocusTarget = serde_json::from_value(json!({})).unwrap();
         assert_eq!(t, FocusTarget::default());
-        // 插件「在 NexusVL 里查看」还没下好的任务：{page: 'downloads', job: 12}
+        // The extension's “View in NexusVL” for a job not yet finished: {page: 'downloads', job: 12}
         let t: FocusTarget = serde_json::from_value(json!({"page": "downloads", "job": 12})).unwrap();
         assert_eq!(t.href().as_deref(), Some("/downloads?t=12"));
-        // 任务号是空的（插件那边还没拿到）：只去下载页
+        // No job number (the extension doesn't have it yet): just go to the Downloads page
         let t: FocusTarget = serde_json::from_value(json!({"page": "downloads", "job": null})).unwrap();
         assert_eq!(t.href().as_deref(), Some("/downloads"));
-        // 素材优先（下好了就看素材）
+        // The item takes priority (once downloaded, look at the item)
         assert_eq!(FocusTarget { asset: Some(5), job: Some(12), ..Default::default() }.href().as_deref(), Some("/library?asset=5"));
     }
 
@@ -571,7 +571,7 @@ mod tests {
         assert_eq!(seen.lock().unwrap()[0].asset, Some(7));
         c.focus(&FocusTarget { page: Some("downloads".into()), job: Some(12), ..Default::default() }).await.unwrap();
         assert_eq!(seen.lock().unwrap()[1].href().as_deref(), Some("/downloads?t=12"));
-        // 浏览器：宿主认出来的为准，认不出（空的、没给）时用插件自己报的
+        // Browser: the host's detection wins; when it can't tell (empty, not given), use what the extension reports
         c.hello(Some("0.2.0"), Some("chrome"), Some("arc")).await.unwrap();
         assert!(core.extension_status().connected);
         assert_eq!(core.extension_status().browser.as_deref(), Some("arc"));
@@ -589,22 +589,22 @@ mod tests {
     #[test]
     fn errors_keep_their_code() {
         use crate::errors::{failure_in, ErrorCode, Failure};
-        // 桌面端回的失败：MCP 进程、插件宿主还原以后错误码还在
-        let f = Failure::new(ErrorCode::Blocked, "连接被你的网络拦截了，检查代理设置", "ERROR: [vimeo] 1084537: Unable to download webpage: certificate verify failed");
-        let e = api_error(&json!({"error": "DOWNLOAD_FAILED: 连接被你的网络拦截了，检查代理设置", "fail": f.to_json()}));
+        // A failure returned by the desktop app: the error code is still there after the MCP process and extension host restore it
+        let f = Failure::new(ErrorCode::Blocked, "Your network blocked the connection. Check your proxy settings", "ERROR: [vimeo] 1084537: Unable to download webpage: certificate verify failed");
+        let e = api_error(&json!({"error": "DOWNLOAD_FAILED: Your network blocked the connection. Check your proxy settings", "fail": f.to_json()}));
         assert_eq!(failure_in(&e).map(|x| x.code), Some(ErrorCode::Blocked));
         let j = crate::agent::error_json(&e);
         assert_eq!((j["error"].as_str(), j["code"].as_str(), j["action"].as_str()), (Some("DOWNLOAD_FAILED"), Some("blocked"), Some("retry")));
         assert!(j["next"].as_str().is_some_and(|n| n.contains("proxy")));
-        // 没有大写代码：还原成 Failure 本身
-        let e = api_error(&json!({"error": "微信视频号暂不支持", "fail": crate::errors::wechat_channels("https://weixin.qq.com/sph/x").to_json()}));
-        assert_eq!(e.to_string(), "微信视频号暂不支持");
+        // No uppercase code: restored into the Failure itself
+        let e = api_error(&json!({"error": "WeChat Channels isn't supported yet", "fail": crate::errors::wechat_channels("https://weixin.qq.com/sph/x").to_json()}));
+        assert_eq!(e.to_string(), "WeChat Channels isn't supported yet");
         assert_eq!(failure_in(&e).map(|x| x.code), Some(ErrorCode::Unsupported));
-        // 普通错误照旧
-        let e = api_error(&json!({"error": "没有这个任务"}));
-        assert!(failure_in(&e).is_none() && e.to_string() == "没有这个任务");
-        // 固定代码：转发以后还在
-        let e = api_error(&json!({"error": "只有正在录制的直播才能「停止并保存」", "code": "NOT_RECORDING"}));
-        assert_eq!((crate::errors::code_in(&e), e.to_string().as_str()), (Some("NOT_RECORDING"), "只有正在录制的直播才能「停止并保存」"));
+        // Ordinary errors as before
+        let e = api_error(&json!({"error": "There's no such task"}));
+        assert!(failure_in(&e).is_none() && e.to_string() == "There's no such task");
+        // A fixed code: still there after forwarding
+        let e = api_error(&json!({"error": "Only a live stream that's being recorded can use “Stop and save”", "code": "NOT_RECORDING"}));
+        assert_eq!((crate::errors::code_in(&e), e.to_string().as_str()), (Some("NOT_RECORDING"), "Only a live stream that's being recorded can use “Stop and save”"));
     }
 }

@@ -1,4 +1,4 @@
-//! 浏览器插件推来的嗅探结果。桌面端侧栏「浏览器里发现的」就是这个列表。
+//! Sniffed results pushed by the browser extension. The “Found in the browser” list in the desktop app's sidebar shows them.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -6,19 +6,19 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Sniffed {
-    /// 文件名或标题
+    /// File name or title
     pub t: String,
-    /// 在线视频 / MP4 视频 / 图片
+    /// Online video / MP4 video / image
     pub m: String,
     pub host: String,
     pub url: String,
-    /// 图标：list(m3u8) / film / music / image
+    /// Icon: list(m3u8) / film / music / image
     pub i: String,
     pub page_url: String,
     pub page_title: String,
     pub size: Option<u64>,
     pub content_type: Option<String>,
-    /// M3U8 主列表里的清晰度（插件已解析）
+    /// Qualities in the M3U8 master playlist (already parsed by the extension)
     pub variants: Vec<String>,
     pub headers: BTreeMap<String, String>,
     pub at: i64,
@@ -30,7 +30,7 @@ impl Sniffed {
         let kind = content_type.and_then(crate::detect::from_content_type).unwrap_or(d.kind);
         let name = url::Url::parse(url).ok()?.path_segments()?.next_back()?.to_string();
         let ext = d.ext.clone().unwrap_or_default();
-        // m 是给人看的类型说法（侧栏「浏览器里发现的」），生成时按当时的界面语言写
+        // m is the human-readable kind label (the sidebar's “Found in the browser”), written in whatever the interface language was at the time
         let (m, i) = match kind {
             crate::detect::Kind::Hls => (crate::tr!("Streaming video"), "list"),
             _ => match crate::detect::media_kind_of_ext(&ext) {

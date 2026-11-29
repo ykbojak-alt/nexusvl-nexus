@@ -1,11 +1,11 @@
-//! 外部命令行工具：yt-dlp、ffmpeg、ffprobe、aria2c、python(faster-whisper)、deno（JS 运行时）。
+//! : yt-dlp, ffmpeg, ffprobe, aria2c, python(faster-whisper), deno(JS ). 
 //!
-//! 全部通过子进程调用，不链接它们的源码。这是许可证策略的前提：
-//! ffmpeg(GPL 构建)、aria2(GPLv2+) 作为独立程序随包分发，属于「聚合」而非衍生作品，
-//! NexusVL 自己的代码用什么许可证不受它们约束（现在是 AGPL-3.0，以后按路线图放宽）。详见 docs/LICENSING.md。
+//! ,. : 
+//! ffmpeg(GPL ), aria2(GPLv2+) , "", 
+//! NexusVL ( AGPL-3.0, ). docs/LICENSING.md. 
 //!
-//! 找工具的顺序：设置里指定的 → （yt-dlp）自动更新下载的新版 → 安装包附带的 → PATH 和 Homebrew。
-//! 启动子进程时统一加上：yt-dlp 的 `--ignore-config` 和 `--js-runtimes`，以及所有联网工具的代理。
+//! : → (yt-dlp) → → PATH Homebrew. 
+//! : yt-dlp `--ignore-config` `--js-runtimes`,. 
 
 use crate::config::Settings;
 use crate::errors::{ErrorCode, Failure};
@@ -17,11 +17,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::process::Command;
 
-/// 找不到外部工具（设置里没指定、安装包里没有、PATH 里也没有）。说法跟着界面语言，
-/// 所以错误归类按这个类型认（`errors::from_anyhow`），不看说法里的字
+/// (, , PATH ). , 
+/// (`errors::from_anyhow`), 
 #[derive(Debug, Clone)]
 pub struct Missing {
-    /// 找的是哪个：yt-dlp、ffmpeg、ffprobe、aria2c、python3、deno
+ /// : yt-dlp, ffmpeg, ffprobe, aria2c, python3, deno
     pub name: String,
     message: String,
 }
@@ -41,8 +41,8 @@ pub enum Tool {
     Ffprobe,
     Aria2,
     Python,
-    /// JS 运行时：yt-dlp 解 YouTube 的 JS 验证要用。默认是安装包自带的 deno，
-    /// 也可能是设置里指定的、或系统里装的 node / bun
+ /// JS : yt-dlp YouTube JS. deno, 
+ /// , node / bun
     Deno,
     /// WanGP: WAN-мост к generative-art серверу через MCP stdio + Python subprocess.
     WanGp,
@@ -62,24 +62,24 @@ impl Tool {
     }
 }
 
-/// yt-dlp 能用的 JS 运行时。
+/// yt-dlp JS. 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct JsRuntime {
     /// deno / node / bun / quickjs
     pub kind: &'static str,
     pub path: PathBuf,
-    /// custom（设置里指定）/ bundled（安装包自带）/ system（PATH、Homebrew）
+ /// custom()/ bundled()/ system(PATH, Homebrew)
     pub source: &'static str,
 }
 
 impl JsRuntime {
-    /// `--js-runtimes` 的值：deno:/Applications/NexusVL.app/Contents/MacOS/deno
+ /// `--js-runtimes` : deno:/Applications/NexusVL.app/Contents/MacOS/deno
     pub fn arg(&self) -> String {
         format!("{}:{}", self.kind, self.path.display())
     }
 }
 
-/// 路径 → 运行时种类（看文件名）。
+/// → (). 
 pub fn js_kind(p: &Path) -> &'static str {
     let n = p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     if n.contains("node") {
@@ -93,52 +93,52 @@ pub fn js_kind(p: &Path) -> &'static str {
     }
 }
 
-// ------------------------------------------------------------------ Runner：外部程序在这个平台上怎么找、怎么跑
+// ------------------------------------------------------------------ Runner: , 
 
-/// 外部程序（yt-dlp、ffmpeg、ffprobe、aria2c、python、JS 运行时）在这个平台上怎么找、能不能跑。
+/// (yt-dlp, ffmpeg, ffprobe, aria2c, python, JS ),. 
 ///
-/// - 桌面端（`DesktopRunner`，默认）：照原来的查找顺序找程序，起子进程。
-/// - Android 完整版（`AndroidRunner`）：也是子进程，但 Android 10 起只许执行 App 原生库目录里的文件，
-///   程序打包时改名成 `lib<名字>.so`（`libffmpeg.so`、`libaria2c.so`……），目录由 App 启动时传进来。
-/// - iOS（`InProcessRunner`）：不能起子进程，以后（M6）yt-dlp 在进程里的 Python 跑、ffmpeg 调库函数。
-///   现在什么工具都没有，要用时返回 `Missing`（归成 `tool` 错误码）。
+/// - (`DesktopRunner`, ): ,. 
+/// - Android (`AndroidRunner`): , Android 10 App , 
+/// `lib<>.so`(`libffmpeg.so`, `libaria2c.so`......), App. 
+/// - iOS(`InProcessRunner`): , (M6)yt-dlp Python , ffmpeg. 
+/// , `Missing`( `tool` ). 
 ///
-/// 起进程、结束进程树（`spawn` / `kill_tree` / `kill_all`）、取消、半成品清理不归 Runner 管，子进程的两种 Runner 共用原来那一套。
+/// , (`spawn` / `kill_tree` / `kill_all`), , Runner , Runner. 
 pub trait Runner: Send + Sync + std::fmt::Debug {
-    /// 日志、排错用：desktop / android / in-process
+ /// , : desktop / android / in-process
     fn kind(&self) -> &'static str;
 
-    /// 找这个工具的程序
+ /// 
     fn locate(&self, tb: &Toolbox, t: Tool) -> Result<PathBuf>;
 
-    /// 有没有这个工具（不启动它）。引擎据此选路：没有 aria2c 时直链交给 Rust 自己下（engine/direct.rs），
-    /// 没有 ffmpeg 时 M3U8 用 Rust 封装成 MP4（engine/remux.rs）。
-    /// 桌面端一律说有：找不到时照旧在启动那一刻报 `tool`（行为和以前一样，不悄悄换成别的下载方式）
+ /// (). : aria2c Rust (engine/direct.rs), 
+ /// ffmpeg M3U8 Rust MP4(engine/remux.rs). 
+ /// : `tool`(, )
     fn has(&self, tb: &Toolbox, t: Tool) -> bool;
 
-    /// 启动程序时另外要设的环境变量（Android：`LD_LIBRARY_PATH` 指向原生库目录，ffmpeg 的动态库在那里）
+ /// (Android: `LD_LIBRARY_PATH` , ffmpeg )
     fn env(&self) -> Vec<(String, String)> {
         vec![]
     }
 
-    /// 能不能起子进程。iOS 不能：要用的工具在进程里跑（M6 接上）
+ ///. iOS : (M6 )
     fn spawns(&self) -> bool {
         true
     }
 
-    /// 起某一份 yt-dlp 的命令（还没加参数）。`target` 是 `locate(YtDlp)` 找到的、自动更新装的、或者自检要试的那一份。
-    /// 桌面端它就是程序本身；Android 上新版 yt-dlp 是 zipapp（纯数据，不能直接执行），要由原生库目录里的启动器去跑
+ /// yt-dlp (). `target` `locate(YtDlp)` , ,. 
+ /// ; Android yt-dlp zipapp(, ), 
     fn ytdlp_command(&self, target: &Path) -> Command {
         Command::new(target)
     }
 
-    /// 随 App 带的 yt-dlp（桌面端由 `Toolbox::bundled_ytdlp` 按安装包目录找，这里返回 None；Android 是原生库目录里的启动器）
+ /// App yt-dlp( `Toolbox::bundled_ytdlp` , None; Android )
     fn bundled_ytdlp(&self) -> Option<PathBuf> {
         None
     }
 }
 
-/// 桌面端：设置里指定的 → （yt-dlp）自动更新的 → 安装包附带的 → PATH 和 Homebrew
+/// : → (yt-dlp) → → PATH Homebrew
 #[derive(Debug, Clone, Copy, Default)]
 pub struct DesktopRunner;
 
@@ -154,8 +154,8 @@ impl Runner for DesktopRunner {
     }
 }
 
-/// Android 完整版：程序在 App 的原生库目录（`ApplicationInfo.nativeLibraryDir`）里，名字是 `lib<名字>.so`。
-/// 设置里指定的路径照样优先（调试用）
+/// Android : App (`ApplicationInfo.nativeLibraryDir`), `lib<>.so`. 
+/// ()
 #[derive(Debug, Clone)]
 pub struct AndroidRunner {
     pub lib_dir: PathBuf,
@@ -166,7 +166,7 @@ impl AndroidRunner {
         AndroidRunner { lib_dir: lib_dir.into() }
     }
 
-    /// 打包时的文件名：yt-dlp → libytdlp.so、aria2c → libaria2c.so、python3 → libpython3.so、JS 运行时 → libqjs.so（QuickJS）
+ /// : yt-dlp → libytdlp.so, aria2c → libaria2c.so, python3 → libpython3.so, JS → libqjs.so(QuickJS)
     pub fn file_name(t: Tool) -> &'static str {
         match t {
             Tool::YtDlp => "libytdlp.so",
@@ -189,7 +189,7 @@ impl Runner for AndroidRunner {
         if let Some(p) = tb.override_of(key) {
             return Ok(p);
         }
-        // 自动更新装好、正在用的 yt-dlp（zipapp）：启动器还在才用（ytdlp_command 由启动器跑它）
+ // , yt-dlp(zipapp): (ytdlp_command )
         if t == Tool::YtDlp && self.lib_dir.join(Self::file_name(t)).is_file() {
             if let Some((_, p)) = tb.managed_ytdlp() {
                 return Ok(p);
@@ -208,8 +208,8 @@ impl Runner for AndroidRunner {
     fn env(&self) -> Vec<(String, String)> {
         vec![("LD_LIBRARY_PATH".into(), self.lib_dir.display().to_string())]
     }
-    /// 启动器（libytdlp.so）本身：跑随 App 带的那份 yt-dlp。别的（自动更新装的、自检要试的、设置里指定的）都是 zipapp，
-    /// 用 `CAPTAE_YTDLP` 告诉启动器跑哪个（Android 10 起可写目录里的文件不能直接执行，zipapp 由启动器里的 Python 解释）
+ /// (libytdlp.so): App yt-dlp. (, , ) zipapp, 
+ /// `CAPTAE_YTDLP` (Android 10 , zipapp Python )
     fn ytdlp_command(&self, target: &Path) -> Command {
         let launcher = self.lib_dir.join(Self::file_name(Tool::YtDlp));
         let mut c = Command::new(&launcher);
@@ -224,8 +224,8 @@ impl Runner for AndroidRunner {
     }
 }
 
-/// iOS：不能起子进程。M6 在这里接进程内的 Python（yt-dlp）和 ffmpeg 库；现在哪个工具都没有，
-/// 要用时返回 `Missing`（`errors::from_anyhow` 归成 `tool`）
+/// iOS:. M6 Python(yt-dlp) ffmpeg ; , 
+/// `Missing`(`errors::from_anyhow` `tool`)
 #[derive(Debug, Clone, Copy, Default)]
 pub struct InProcessRunner;
 
@@ -250,15 +250,15 @@ fn missing(name: &str) -> anyhow::Error {
 
 #[derive(Debug, Clone)]
 pub struct Toolbox {
-    /// 随安装包附带的 sidecar 目录（Tauri 的 externalBin 会放在可执行文件旁边）
+ /// sidecar (Tauri externalBin )
     pub sidecar_dir: Option<PathBuf>,
     pub overrides: Vec<(String, PathBuf)>,
-    /// 数据目录：自动更新下载的 yt-dlp 在 `<data>/engines/yt-dlp/<版本>/`
+ /// : yt-dlp `<data>/engines/yt-dlp/<>/`
     pub data_dir: Option<PathBuf>,
-    /// 代理设置（system / none / manual），子进程启动时按它设代理
+ /// (system / none / manual), 
     pub proxy_mode: String,
     pub proxy_url: String,
-    /// 外部程序在这个平台上怎么找、能不能跑（默认桌面端）
+ /// , ()
     pub runner: std::sync::Arc<dyn Runner>,
 }
 
@@ -269,13 +269,13 @@ impl Default for Toolbox {
 }
 
 impl Toolbox {
-    /// 换一个 Runner（手机端用）
+ /// Runner()
     pub fn with_runner(mut self, runner: std::sync::Arc<dyn Runner>) -> Self {
         self.runner = runner;
         self
     }
 
-    /// 有没有这个工具（不启动它）。见 `Runner::has`
+ /// (). `Runner::has`
     pub fn has(&self, t: Tool) -> bool {
         self.runner.has(self, t)
     }
@@ -287,8 +287,8 @@ impl Toolbox {
                 overrides.push((k.to_string(), PathBuf::from(v.trim())));
             }
         }
-        // ffprobe 跟着 ffmpeg 走：同一个目录，文件名里的 ffmpeg 换成 ffprobe（ffmpeg.exe → ffprobe.exe、ffmpeg-9 → ffprobe-9），
-        // 文件名里没有 ffmpeg 的就叫 ffprobe
+ // ffprobe ffmpeg : , ffmpeg ffprobe(ffmpeg.exe → ffprobe.exe, ffmpeg-9 → ffprobe-9), 
+ // ffmpeg ffprobe
         if !s.ffmpeg_path.trim().is_empty() {
             let p = PathBuf::from(s.ffmpeg_path.trim());
             if let Some(dir) = p.parent() {
@@ -304,8 +304,8 @@ impl Toolbox {
         self.overrides.iter().find(|(k, _)| k == key).map(|(_, p)| p.clone())
     }
 
-    /// 安装包附带的 yt-dlp：官方目录版放在 Tauri 的资源目录的 `yt-dlp/` 下，没有就找 sidecar 目录里的单文件版。
-    /// 资源目录各平台不同（`bundled_ytdlp_candidates`）。Android：原生库目录里的启动器（跑随 App 带的那份）
+ /// yt-dlp: Tauri `yt-dlp/` , sidecar. 
+ /// (`bundled_ytdlp_candidates`). Android: ( App )
     pub fn bundled_ytdlp(&self) -> Option<PathBuf> {
         if let Some(p) = self.runner.bundled_ytdlp() {
             return Some(p);
@@ -314,13 +314,13 @@ impl Toolbox {
         bundled_ytdlp_candidates(dir).into_iter().find(|p| p.is_file())
     }
 
-    /// 自动更新下载、自检通过、正在用的 yt-dlp（没有就 None）。
+ /// , , yt-dlp( None). 
     pub fn managed_ytdlp(&self) -> Option<(String, PathBuf)> {
         crate::updater::active_engine_as(self.data_dir.as_deref()?, crate::updater::flavor_of(self.runner.kind()))
     }
 
-    /// 桌面端用不用自动更新装的那份：有，而且不比安装包自带的旧。
-    /// NexusVL 更新带来了更新的 yt-dlp、而 yt-dlp 的自动更新关着（或者还没来得及查）时，用安装包自带的
+ /// : ,. 
+ /// NexusVL yt-dlp, yt-dlp (), 
     fn managed_ytdlp_in_use(&self) -> Option<PathBuf> {
         let (v, p) = self.managed_ytdlp()?;
         let bundled = self.bundled_ytdlp().as_deref().and_then(bundled_ytdlp_version);
@@ -330,7 +330,7 @@ impl Toolbox {
         }
     }
 
-    /// yt-dlp 从哪来：custom / managed / bundled / system
+ /// yt-dlp : custom / managed / bundled / system
     pub fn ytdlp_source(&self) -> &'static str {
         if self.override_of("yt-dlp").is_some() {
             "custom"
@@ -343,17 +343,17 @@ impl Toolbox {
         }
     }
 
-    /// 不算自动更新的那一份：设置里指定的 → 安装包自带的 → PATH。自动更新拿它比版本、出问题时退回到它。
+ /// : → → PATH. ,. 
     pub fn base_ytdlp(&self) -> Option<PathBuf> {
         self.override_of("yt-dlp").or_else(|| self.bundled_ytdlp()).or_else(|| which("yt-dlp"))
     }
 
-    /// 工具的程序在哪（按 Runner 找；手机上找不到、iOS 上一律是 `Missing`）
+ /// ( Runner ; , iOS `Missing`)
     pub fn path(&self, t: Tool) -> Result<PathBuf> {
         self.runner.locate(self, t)
     }
 
-    /// 桌面端的查找顺序（`DesktopRunner` 用）
+ /// (`DesktopRunner` )
     fn desktop_path(&self, t: Tool) -> Result<PathBuf> {
         let name = t.exe();
         if t == Tool::Deno {
@@ -385,8 +385,8 @@ impl Toolbox {
         which(name).ok_or_else(|| missing(name))
     }
 
-    /// yt-dlp 用的 JS 运行时：设置里指定的 → 安装包自带的 deno → PATH / Homebrew 里的 deno、node、bun。
-    /// 手机上按 Runner 找（Android 是原生库目录里的 QuickJS）
+ /// yt-dlp JS : → deno → PATH / Homebrew deno, node, bun. 
+ /// Runner (Android QuickJS)
     pub fn js_runtime(&self) -> Option<JsRuntime> {
         if let Some(p) = self.override_of("js-runtime") {
             return Some(JsRuntime { kind: js_kind(&p), path: p, source: "custom" });
@@ -400,7 +400,7 @@ impl Toolbox {
                 return Some(JsRuntime { kind: "deno", path: p, source: "bundled" });
             }
         }
-        // deno、bun 官方安装脚本装在用户目录下（Windows 也是 %USERPROFILE%\.deno\bin\deno.exe）
+ // deno, bun (Windows %USERPROFILE%\.deno\bin\deno.exe)
         let home = crate::util::home_dir();
         for (kind, extra) in [("deno", home.join(".deno/bin").join(exe_name("deno"))), ("node", PathBuf::new()), ("bun", home.join(".bun/bin").join(exe_name("bun")))] {
             if let Some(p) = which(kind).or_else(|| is_exe(&extra).then(|| extra.clone())) {
@@ -410,7 +410,7 @@ impl Toolbox {
         None
     }
 
-    /// 现在实际要用的代理（跟随系统时每 30 秒重新读一次系统设置）。
+ /// ( 30 ). 
     pub fn proxy(&self) -> crate::net::Effective {
         crate::net::effective_from(&self.proxy_mode, &self.proxy_url)
     }
@@ -425,8 +425,8 @@ impl Toolbox {
         Ok(c)
     }
 
-    /// 用指定位置的 yt-dlp（自动更新的自检、体检用），参数、JS 运行时、代理和平时一样。
-    /// Android 上 `exe` 是 zipapp，由启动器跑（`Runner::ytdlp_command`）
+ /// yt-dlp(, ), , JS ,. 
+ /// Android `exe` zipapp, (`Runner::ytdlp_command`)
     pub fn ytdlp_at(&self, exe: &Path) -> Command {
         let mut c = self.prepare(self.runner.ytdlp_command(exe), Tool::YtDlp);
         for (k, v) in self.runner.env() {
@@ -439,29 +439,29 @@ impl Toolbox {
         c.kill_on_drop(true).stdin(std::process::Stdio::null());
         match t {
             Tool::YtDlp => {
-                // 用户自己的 yt-dlp 配置（~/.config/yt-dlp/config 里的 -o、-f、--write-subs、--embed-thumbnail …）
-                // 会叠加到 NexusVL 的参数上，改掉文件名、格式和下载位置，所以一律不读
+ // yt-dlp (~/.config/yt-dlp/config -o, -f, --write-subs, --embed-thumbnail...)
+ // NexusVL , , , 
                 c.arg("--ignore-config");
                 python_utf8(&mut c);
-                // 从访达打开时 PATH 里没有 deno，yt-dlp 自己找不到 JS 运行时，YouTube 会报 This video is not available
-                // （DIAGNOSIS 第 1 节）。这里明确告诉它用哪个，先清掉默认值，免得 PATH 里的旧 deno 抢先
+ // PATH deno, yt-dlp JS , YouTube This video is not available
+ // (DIAGNOSIS 1 ). , , PATH deno 
                 if let Some(js) = self.js_runtime() {
                     c.arg("--no-js-runtimes").arg("--js-runtimes").arg(js.arg());
                 }
                 let eff = self.proxy();
                 c.args(crate::net::ytdlp_args(&eff));
                 crate::net::apply_env(&mut c, &eff);
-                // 往管道里打印（`--print after_move:…%(filepath)s`、进度）一律用 UTF-8。yt-dlp 打印时按 stdout 的编码 `encode(…, 'ignore')`，
-                // Windows 上是 ANSI 代码页：全角的「？」「：」「｜」被直接丢掉，NexusVL 拿到的路径和磁盘上的文件名对不上，报「不是视频或音频」
-                // （2026-11-25 Devin 实测）。PyInstaller 打包的 yt-dlp 不认 PYTHONUTF8 这类环境变量，只能用它自己的 --encoding
+ // (`--print after_move:...%(filepath)s`, ) UTF-8. yt-dlp stdout `encode(..., 'ignore')`, 
+ // Windows ANSI : "?"": """, NexusVL , ""
+ // (2026-11-25 Devin ). PyInstaller yt-dlp PYTHONUTF8 , --encoding
                 c.args(["--encoding", "utf-8"]);
             }
             Tool::Aria2 => {
                 let eff = self.proxy();
                 c.args(crate::net::aria2_args(&eff));
                 crate::net::apply_env(&mut c, &eff);
-                // Linux：静态编译的 aria2c 默认读编译时写死的证书包路径，那个文件不在时只报警告、不退回系统默认位置，
-                // https 一律验证失败；明确告诉它系统证书包在哪（用户自己设了 SSL_CERT_FILE 时不动）
+ // Linux: aria2c , , , 
+ // https ; ( SSL_CERT_FILE )
                 if cfg!(target_os = "linux") && std::env::var_os("SSL_CERT_FILE").is_none() {
                     if let Some(ca) = system_ca_file() {
                         c.arg(format!("--ca-certificate={}", ca.display()));
@@ -472,7 +472,7 @@ impl Toolbox {
                 }
             }
             Tool::Ffmpeg | Tool::Ffprobe => crate::net::apply_env(&mut c, &self.proxy()),
-            // 语音识别脚本打印的字幕里有各种语言的字（Windows 上按 ANSI 代码页写会出错）
+ // (Windows ANSI )
             Tool::Python => python_utf8(&mut c),
             _ => {}
         }
@@ -483,7 +483,7 @@ impl Toolbox {
         c
     }
 
-    /// 各工具版本，用于「设置 › 关于」和排错。
+ /// , " › ". 
     pub async fn versions(&self) -> Vec<(String, Option<String>)> {
         let mut out = vec![];
         for (t, arg) in [(Tool::YtDlp, "--version"), (Tool::Ffmpeg, "-version"), (Tool::Aria2, "--version"), (Tool::Deno, "--version")] {
@@ -497,7 +497,7 @@ impl Toolbox {
     }
 }
 
-/// 上手引导和「设置 › 关于」用：每个外部工具找没找到、版本、实际路径。
+/// " › ": , ,. 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct DepStatus {
     /// ytdlp / ffmpeg / aria2 / deno / whisper
@@ -507,7 +507,7 @@ pub struct DepStatus {
     pub version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<PathBuf>,
-    /// 从哪来：custom / managed / bundled / system（yt-dlp、JS 运行时才有）
+ /// : custom / managed / bundled / system(yt-dlp, JS )
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<&'static str>,
 }
@@ -528,7 +528,7 @@ impl Toolbox {
             };
             out.push(DepStatus { key, ok: version.is_some(), version, path, source });
         }
-        // 语音转文字：python 能 import faster_whisper 才算可用
+ // : python import faster_whisper 
         let path = self.path(Tool::Python).ok();
         let version = match self.command(Tool::Python) {
             Ok(mut c) => output(c.args(["-c", "import faster_whisper,sys;sys.stdout.write(faster_whisper.__version__)"]))
@@ -543,13 +543,13 @@ impl Toolbox {
     }
 }
 
-/// 安装包附带的 yt-dlp 可能在的位置（`dir` 是可执行文件所在的目录），按顺序找：
-/// - macOS：`Contents/Resources/yt-dlp/yt-dlp_macos`（可执行文件在 `Contents/MacOS/`）
-/// - Windows（NSIS）：资源目录就是安装目录，`yt-dlp\yt-dlp.exe`（官方 `yt-dlp_win.zip` 解开就是 yt-dlp.exe 加 `_internal\`）
-/// - Linux：.deb 的程序在 `/usr/bin/`、资源在 `/usr/lib/<productName>/`，AppImage 里也是 `usr/bin` 和 `usr/lib/<productName>`；
-///   官方 `yt-dlp_linux.zip` 解开是 yt-dlp_linux 加 `_internal/`
-/// - 最后：可执行文件旁边的单文件版 yt-dlp（开发时、只放了单文件版的打包）
-/// 安装包自带的 yt-dlp 是哪一版：打包时写在它旁边的 `version.txt`（fetch-sidecars 三个脚本），不用运行它
+/// yt-dlp (`dir` ), : 
+/// - macOS: `Contents/Resources/yt-dlp/yt-dlp_macos`( `Contents/MacOS/`)
+/// - Windows(NSIS): , `yt-dlp\yt-dlp.exe`( `yt-dlp_win.zip` yt-dlp.exe `_internal\`)
+/// - Linux:.deb `/usr/bin/`, `/usr/lib/<productName>/`, AppImage `usr/bin` `usr/lib/<productName>`; 
+/// `yt-dlp_linux.zip` yt-dlp_linux `_internal/`
+/// - : yt-dlp(, )
+/// yt-dlp : `version.txt`(fetch-sidecars ), 
 pub fn bundled_ytdlp_version(exe: &Path) -> Option<String> {
     let v = std::fs::read_to_string(exe.parent()?.join("version.txt")).ok()?;
     let v = v.trim();
@@ -563,7 +563,7 @@ fn bundled_ytdlp_candidates(dir: &Path) -> Vec<PathBuf> {
     } else if cfg!(windows) {
         v.push(dir.join("yt-dlp").join("yt-dlp.exe"));
     } else {
-        // 官方目录版的主程序名：x86_64 是 yt-dlp_linux，ARM 是 yt-dlp_linux_aarch64
+ // : x86_64 yt-dlp_linux, ARM yt-dlp_linux_aarch64
         let main = if cfg!(target_arch = "aarch64") { "yt-dlp/yt-dlp_linux_aarch64" } else { "yt-dlp/yt-dlp_linux" };
         for name in ["NexusVL", "nexusvl", "nexusvl-desktop"] {
             v.push(dir.join("../lib").join(name).join(main));
@@ -574,9 +574,9 @@ fn bundled_ytdlp_candidates(dir: &Path) -> Vec<PathBuf> {
     v
 }
 
-/// 安装包附带程序所在的目录。一般就是程序自己所在的目录（macOS 的 Contents/MacOS、Windows 的安装目录）；
-/// Linux 的 deb 和 AppImage 把附带程序平铺在 Tauri 的资源目录 `<exe 目录>/../lib/NexusVL/` 里（放 /usr/bin 会和系统的 ffmpeg、aria2c 冲突，
-/// 见 scripts/build-release-linux.sh），那里有 nexusvl 时用那里。桌面端、命令行、找插件宿主程序都用它
+///. (macOS Contents/MacOS, Windows ); 
+/// Linux deb AppImage Tauri `<exe >/../lib/NexusVL/` ( /usr/bin ffmpeg, aria2c , 
+/// scripts/build-release-linux.sh), nexusvl. , , 
 pub fn sidecar_dir_of(exe: &Path) -> Option<PathBuf> {
     let dir = exe.parent()?;
     if cfg!(target_os = "linux") {
@@ -588,7 +588,7 @@ pub fn sidecar_dir_of(exe: &Path) -> Option<PathBuf> {
     Some(dir.to_path_buf())
 }
 
-/// 不分大小写，把第一个 `from` 换成 `to`（文件名里的 FFmpeg.exe 也认）
+/// , `from` `to`( FFmpeg.exe )
 fn replace_ci(s: &str, from: &str, to: &str) -> String {
     match s.to_ascii_lowercase().find(&from.to_ascii_lowercase()) {
         Some(i) => format!("{}{to}{}", &s[..i], &s[i + from.len()..]),
@@ -596,11 +596,11 @@ fn replace_ci(s: &str, from: &str, to: &str) -> String {
     }
 }
 
-/// 让 Python 程序（yt-dlp 是打包好的 Python）往管道里写字时用 UTF-8、不缓冲。
-/// Windows 上不设的话用系统的 ANSI 代码页（cp1252、cp936……）：yt-dlp 把文件名里的 `?` `:` 换成全角的 `？` `：`，
-/// 打印最终路径（`--print after_move:…%(filepath)s`）时全角字编不进代码页，NexusVL 拿到的路径和磁盘上的文件对不上，
-/// 下载完报「不是视频或音频」（2026-11-24 Devin 上 TED、Dailymotion 实测）；别的语言的标题还会让按行读输出直接出错。
-/// pip 的进度不缓冲才能一行行及时读到。macOS、Linux 上从图形界面打开时语言环境可能是 C，设上也一样稳妥
+/// Python (yt-dlp Python) UTF-8,. 
+/// Windows ANSI (cp1252, cp936......): yt-dlp `?` `:` `?` `: `, 
+/// (`--print after_move:...%(filepath)s`), NexusVL , 
+/// ""(2026-11-24 Devin TED, Dailymotion );. 
+/// pip. macOS, Linux C, 
 pub fn python_utf8(c: &mut Command) {
     c.env("PYTHONIOENCODING", "utf-8").env("PYTHONUTF8", "1").env("PYTHONUNBUFFERED", "1");
 }
@@ -616,9 +616,9 @@ fn exe_name(n: &str) -> String {
 pub fn which(name: impl AsRef<OsStr>) -> Option<PathBuf> {
     let name = name.as_ref();
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-    // 从访达/程序坞打开的 app、被 Chrome 拉起的插件宿主，PATH 只有 /usr/bin:/bin:/usr/sbin:/sbin，
-    // 找不到 Homebrew 和 pipx 装的工具，这里补上常见位置（排在 PATH 之后）。
-    // Linux 从桌面菜单打开的程序 PATH 里常常没有 ~/.local/bin（pipx、pip --user 装的 yt-dlp 在这里）
+ // / app, Chrome , PATH /usr/bin:/bin:/usr/sbin:/sbin, 
+ // Homebrew pipx , ( PATH ). 
+ // Linux PATH ~/.local/bin(pipx, pip --user yt-dlp )
     let home = crate::util::home_dir();
     let extra: Vec<PathBuf> = if cfg!(target_os = "macos") {
         vec![PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin"), home.join(".local/bin")]
@@ -632,7 +632,7 @@ pub fn which(name: impl AsRef<OsStr>) -> Option<PathBuf> {
             dirs.push(d);
         }
     }
-    // Windows：没写扩展名的按 .exe 找（不认 .bat / .cmd：NexusVL 直接启动它们会经过 cmd.exe，参数里的特殊字符不安全）
+ // Windows:.exe (.bat /.cmd: NexusVL cmd.exe, )
     let win_exe = cfg!(windows) && Path::new(name).extension().is_none();
     for dir in dirs {
         let p = dir.join(name);
@@ -653,8 +653,8 @@ fn is_exe(p: &Path) -> bool {
     p.is_file()
 }
 
-/// Windows：命令行程序起来时不弹控制台窗口（桌面端是窗口程序，不加这个每起一个工具就闪一下黑窗）。
-/// 不经过 `Toolbox::command` 起的程序（建 Python 环境、pip）也要调它
+/// Windows: (, ). 
+/// `Toolbox::command` ( Python , pip)
 #[cfg(windows)]
 pub fn no_window(c: &mut Command) {
     c.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
@@ -662,18 +662,18 @@ pub fn no_window(c: &mut Command) {
 #[cfg(not(windows))]
 pub fn no_window(_: &mut Command) {}
 
-/// 附带的 ffmpeg 9 是静态编译的 OpenSSL：默认校验证书，却找不到系统的根证书，读 https 地址一律
-/// 「certificate verify failed」（2026-11-23 实测，直连也一样）。告诉它用 macOS 自带的根证书包 /etc/ssl/cert.pem，
-/// 不关掉校验。yt-dlp 也设：它在 `--download-sections`、部分直播流时会调用 ffmpeg 读网址（它自己用 certifi，不受影响），
-/// 交给 aria2c 下载时 aria2c 也继承这个设置。
-/// aria2c 也设：附带的 aria2c 从 Homebrew 拷来，用 OpenSSL 校验证书，默认读打包那台电脑上 Homebrew 的 cert.pem，
-/// 没装 Homebrew 的 Mac 上所有 https 直链都「unable to get local issuer certificate」（2026-11-24 挡住 Homebrew 目录实测）。
+/// ffmpeg 9 OpenSSL: , , https 
+/// "certificate verify failed"(2026-11-23 , ). macOS /etc/ssl/cert.pem, 
+///. yt-dlp : `--download-sections`, ffmpeg ( certifi, ), 
+/// aria2c aria2c. 
+/// aria2c : aria2c Homebrew , OpenSSL , Homebrew cert.pem, 
+/// Homebrew Mac https "unable to get local issuer certificate"(2026-11-24 Homebrew ). 
 ///
-/// Linux：附带的 ffmpeg（BtbN 的静态构建）静态链了 OpenSSL，默认读 /etc/ssl/cert.pem，Debian / Ubuntu 上没有这个文件
-/// （它们的证书包在 /etc/ssl/certs/ca-certificates.crt），静态编译的 aria2c 也一样；按发行版的惯例找系统证书包，找到哪个用哪个。
-/// Windows 不用设：附带的 ffmpeg（BtbN 的 Windows 构建，用 schannel，2026-11-24 核对 FFmpeg-Builds 的 scripts.d/50-schannel.sh、25-openssl.sh：
-/// OpenSSL 只给 Linux 用）和 aria2c（官方 Windows 版用 WinTLS）都读系统的证书库；yt-dlp 用它自带的 certifi。
-/// 用户自己已经设了 SSL_CERT_FILE 时不动
+/// Linux: ffmpeg(BtbN ) OpenSSL, /etc/ssl/cert.pem, Debian / Ubuntu 
+/// ( /etc/ssl/certs/ca-certificates.crt), aria2c ; ,. 
+/// Windows : ffmpeg(BtbN Windows , schannel, 2026-11-24 FFmpeg-Builds scripts.d/50-schannel.sh, 25-openssl.sh: 
+/// OpenSSL Linux ) aria2c( Windows WinTLS); yt-dlp certifi. 
+/// SSL_CERT_FILE 
 fn ca_bundle(c: &mut Command) {
     if std::env::var_os("SSL_CERT_FILE").is_some() {
         return;
@@ -683,7 +683,7 @@ fn ca_bundle(c: &mut Command) {
     }
 }
 
-/// 系统的根证书包（PEM），没有时 None
+/// (PEM), None
 pub fn system_ca_file() -> Option<&'static Path> {
     ca_candidates().iter().map(Path::new).find(|p| p.is_file())
 }
@@ -693,15 +693,15 @@ fn ca_candidates() -> &'static [&'static str] {
         &["/etc/ssl/cert.pem"]
     } else if cfg!(target_os = "linux") {
         &[
-            // Debian、Ubuntu、Arch、Gentoo
+ // Debian, Ubuntu, Arch, Gentoo
             "/etc/ssl/certs/ca-certificates.crt",
-            // Fedora、RHEL
+ // Fedora, RHEL
             "/etc/pki/tls/certs/ca-bundle.crt",
             "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
             // openSUSE
             "/etc/ssl/ca-bundle.pem",
             "/var/lib/ca-certificates/ca-bundle.pem",
-            // Alpine、别的
+ // Alpine, 
             "/etc/ssl/cert.pem",
         ]
     } else {
@@ -709,40 +709,40 @@ fn ca_candidates() -> &'static [&'static str] {
     }
 }
 
-/// 安装包附带的 aria2c 要用的 OpenSSL 模块目录（Contents/Resources/aria2-libs/ossl-modules），不是安装包里那个 aria2c 时是 None。
-/// aria2c 是从 Homebrew 拷来的，它带的 libcrypto 把模块目录写死成打包那台电脑上的 /opt/homebrew/Cellar/openssl@3/<版本>/lib/ossl-modules；
-/// aria2 1.37 一启动就加载其中的 legacy 模块，加载不了直接退出（「OSSL_PROVIDER_load 'legacy' failed」）。
-/// 别人的 Mac 上没有那个目录；Developer ID 签名的包开着库校验，也不许加载别人签的模块。所以模块随包带着（scripts/fetch-sidecars.sh），
-/// 启动 aria2c 时用 OPENSSL_MODULES 指过去（yt-dlp 把下载交给 aria2c 时也一样，aria2c 继承 yt-dlp 的环境变量）。
-/// 设置里指定的、Homebrew 自己的 aria2c 旁边没有这个目录，不管
+/// aria2c OpenSSL (Contents/Resources/aria2-libs/ossl-modules), aria2c None. 
+/// aria2c Homebrew , libcrypto /opt/homebrew/Cellar/openssl@3/<>/lib/ossl-modules; 
+/// aria2 1.37 legacy , ("OSSL_PROVIDER_load 'legacy' failed"). 
+/// Mac ; Developer ID ,. (scripts/fetch-sidecars.sh), 
+/// aria2c OPENSSL_MODULES (yt-dlp aria2c , aria2c yt-dlp ). 
+/// , Homebrew aria2c , 
 pub fn aria2_modules(aria2: &Path) -> Option<PathBuf> {
     let d = aria2.parent()?.join("../Resources/aria2-libs/ossl-modules");
     d.join("legacy.dylib").is_file().then_some(d)
 }
 
-/// 子进程启动不了（文件没有、没有执行权限、CPU 架构不对）→ 组件问题。
+/// (, , CPU )→. 
 pub fn spawn_failure(what: &str, e: &std::io::Error) -> Failure {
     Failure::new(ErrorCode::Tool, tr!("Something's wrong with a download component ({tool} won't start)", tool = what), tr!("Couldn't start an external tool: {tool}: {error}", tool = what, error = e))
 }
 
-// ------------------------------------------------------------------ 子进程：连同它启动的子孙进程一起结束
+// ------------------------------------------------------------------ : 
 
-/// 用 `spawn` 启动的外部工具。被丢掉时（超时、暂停、取消：整个 future 被丢掉）如果还在跑，
-/// 把它和它启动的子孙进程一起结束（`kill_tree`）。
+/// `spawn`. (, , : future ), 
+/// (`kill_tree`). 
 ///
-/// 以前只靠 `kill_on_drop`：只给直接子进程（yt-dlp）发 SIGKILL，yt-dlp 来不及收拾它自己启动的 ffmpeg，
-/// ffmpeg 留成孤儿继续跑（第三阶段 FIXES 第 15 项：腾讯视频的样片超时以后 ffmpeg 在后台跑了 23 分钟）。
+/// `kill_on_drop`: (yt-dlp) SIGKILL, yt-dlp ffmpeg, 
+/// ffmpeg ( FIXES 15 : ffmpeg 23 ). 
 ///
-/// 没有让工具进自己的进程组（`process_group(0)` + killpg）：那样从外面对 NexusVL 所在的进程组发信号
-/// （终端里按 Ctrl-C、测试脚本 `run.py` 超时时 `os.killpg(…, SIGKILL)`）就到不了 yt-dlp 和 ffmpeg，反而会留下孤儿。
-/// 现在它们还和 NexusVL 在同一个进程组，外面结束整个组照样都结束；NexusVL 自己结束时按进程树找。
+/// (`process_group(0)` + killpg): NexusVL 
+/// ( Ctrl-C, `run.py` `os.killpg(..., SIGKILL)`) yt-dlp ffmpeg,. 
+/// NexusVL , ; NexusVL. 
 ///
-/// Windows：每个工具起来以后放进自己的 Job Object（设了「Job 句柄关掉时结束组里所有进程」），它起的 ffmpeg、aria2c 自动也在组里。
-/// `kill_tree` 结束整个 Job；`Proc` 被丢掉时关掉 Job 句柄，组里还剩的进程（包括工具正常退出后留下的孙进程）一起结束；
-/// NexusVL 自己崩了、被任务管理器结束时，系统关掉它的句柄，工具也跟着结束。
+/// Windows: Job Object("Job "), ffmpeg, aria2c. 
+/// `kill_tree` Job; `Proc` Job , (); 
+/// NexusVL , , ,. 
 pub struct Proc {
     child: tokio::process::Child,
-    /// 启动时的进程号（登记在 LIVE 里）
+ /// ( LIVE )
     pid: Option<u32>,
 }
 
@@ -760,7 +760,7 @@ impl std::ops::DerefMut for Proc {
 }
 
 impl Proc {
-    /// 等它结束，同时读完 stdout、stderr（和 `Command::output` 一样，但被丢掉时整棵进程树都会结束）
+ /// , stdout, stderr( `Command::output` , )
     pub async fn output(&mut self) -> std::io::Result<std::process::Output> {
         use tokio::io::AsyncReadExt;
         let mut out = self.child.stdout.take();
@@ -786,7 +786,7 @@ impl Proc {
 
 impl Drop for Proc {
     fn drop(&mut self) {
-        // 已经正常结束（wait 过了）的不用管；还在跑的连同子孙一起结束
+ // (wait ); 
         if matches!(self.child.try_wait(), Ok(None)) {
             if let Some(pid) = self.child.id() {
                 kill_tree(pid);
@@ -794,23 +794,23 @@ impl Drop for Proc {
         }
         if let Some(pid) = self.pid {
             LIVE.lock().unwrap().remove(&pid);
-            // 关掉 Job 句柄：组里还剩的进程（工具自己退出了、它起的子进程还在）一起结束
+ // Job : (, )
             #[cfg(windows)]
             win::release(pid);
         }
     }
 }
 
-/// 正在跑的外部工具（`spawn` 启动、还没丢掉的）。命令行、插件宿主收到 SIGTERM 时用 `kill_all` 把它们连同子孙一起结束：
-/// 进程直接退出时 future 不会被丢掉，`Proc` 没机会收拾
+/// (`spawn` , ). , SIGTERM `kill_all` : 
+/// future , `Proc` 
 static LIVE: std::sync::Mutex<std::collections::BTreeSet<u32>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
 
-/// 启动外部工具（`Toolbox::command` 准备好的命令）。返回的 `Proc` 被丢掉时，它启动的 ffmpeg、aria2c 也一起结束。
+/// (`Toolbox::command` ). `Proc` , ffmpeg, aria2c. 
 pub fn spawn(c: &mut Command) -> std::io::Result<Proc> {
     let child = c.spawn()?;
     let pid = child.id();
     if let Some(p) = pid {
-        // Windows：马上放进它自己的 Job。放进去之前那一瞬间它已经起的子进程不在组里，`kill_tree` 再按进程快照补上
+ // Windows: Job. , `kill_tree` 
         #[cfg(windows)]
         if let Some(h) = child.raw_handle() {
             win::adopt(p, h);
@@ -820,23 +820,23 @@ pub fn spawn(c: &mut Command) -> std::io::Result<Proc> {
     Ok(Proc { child, pid })
 }
 
-/// 跑完一个命令、拿到全部输出（和 `Command::output` 一样），只是经过 `spawn`：登记在正在跑的外部工具里，
-/// NexusVL 退出时还没跑完的连同子进程一起结束（检查组件、查版本、找关键画面这类）；被取消时也一样
+/// , ( `Command::output` ), `spawn`: , 
+/// NexusVL (, , ); 
 pub async fn output(c: &mut Command) -> std::io::Result<std::process::Output> {
     c.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     spawn(c)?.output().await
 }
 
-/// 进程正在退出：`kill_all` 开始结束附带程序以后为真。下载队列据此不把被结束的 aria2c、yt-dlp 当成下载出错（queue.rs 的 `start`）
+/// : `kill_all`. aria2c, yt-dlp (queue.rs `start`)
 static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn quitting() -> bool {
     QUITTING.load(std::sync::atomic::Ordering::SeqCst)
 }
 
-/// 结束所有还在跑的外部工具和它们的子孙（进程要退出时调用），再删掉它们没写完的输出文件（转换、剪辑到一半的，见 `tasks::Partial`）。
-/// 下载的断点续传文件、录直播录到的部分不在里面（下次打开接着下、整理好）。
-/// 调了它就算开始退出（`quitting`）：之后被结束的下载不记成失败
+/// (), (, , `tasks::Partial`). 
+/// , (, ). 
+/// (`quitting`): 
 pub fn kill_all() {
     QUITTING.store(true, std::sync::atomic::Ordering::SeqCst);
     let pids: Vec<u32> = LIVE.lock().unwrap().iter().copied().collect();
@@ -846,14 +846,14 @@ pub fn kill_all() {
     crate::tasks::discard_partials();
 }
 
-/// 结束一个进程和它的全部子孙：先从上往下逐个 SIGSTOP（停住的进程不能再起新的子进程，父进程也还在，
-/// 子进程不会被交给 launchd、从树上丢掉），全部停住以后再一起 SIGKILL。
+/// : SIGSTOP(, , 
+/// launchd, ), SIGKILL. 
 #[cfg(unix)]
 pub fn kill_tree(root: u32) {
     let me = std::process::id() as i32;
     let mut seen: Vec<i32> = vec![];
     let mut stack = vec![root as i32];
-    // 第二遍：停住以后再看一遍，接住正在 fork 的那一刻冒出来的
+ // : , fork 
     for _ in 0..2 {
         while let Some(p) = stack.pop() {
             if p <= 1 || p == me || seen.contains(&p) {
@@ -873,9 +873,9 @@ pub fn kill_tree(root: u32) {
     }
 }
 
-/// 结束一个进程和它的全部子孙（Windows）：先结束它的 Job（`spawn` 时放进去的，组里的子孙一起结束），
-/// 再按进程快照找不在组里的子孙逐个结束（放进 Job 之前那一瞬间起的、Job 没建成的），看两遍，接住正在起的。
-/// Windows 的进程号会复用，父进程号对得上还要看创建时间：比父进程早创建的不是它的孩子
+/// (Windows): Job(`spawn` , ), 
+/// ( Job , Job ), ,. 
+/// Windows , : 
 #[cfg(windows)]
 pub fn kill_tree(root: u32) {
     let me = std::process::id();
@@ -883,8 +883,8 @@ pub fn kill_tree(root: u32) {
         return;
     }
     win::terminate_job(root);
-    // 找到的进程（进程号，创建时间）。第一遍从根往下找、全部结束；第二遍从找到的这些往下再找一遍，只结束新冒出来的
-    // （结束过的不再碰：它的进程号可能已经被别的程序复用了）
+ // (, ). , ; , 
+ // (: )
     let mut seen: Vec<(u32, u64)> = vec![(root, win::created(root).unwrap_or(0))];
     let mut done = 0;
     for _ in 0..2 {
@@ -916,27 +916,27 @@ pub fn kill_tree(root: u32) {
 #[cfg(not(any(unix, windows)))]
 pub fn kill_tree(_root: u32) {}
 
-/// 请一个进程自己收尾（SIGINT，和在终端里按 Ctrl-C 一样），只发给这一个进程、不发给它的子进程。
-/// 录直播「停止并保存」用：yt-dlp 收到以后让它起的 ffmpeg 写完文件（往 ffmpeg 的输入里写 q），直播当作正常结束接着整理；
-/// aria2c 收到以后把缓存写进文件再退出。收不了尾的，调用方过一会儿再用 `kill_tree` 结束整棵进程树。
-/// 返回请求送没送到：送不到时调用方不用等，马上结束进程树、自己整理录到的部分
+/// (SIGINT, Ctrl-C ), ,. 
+/// "": yt-dlp ffmpeg ( ffmpeg q), ; 
+/// aria2c. , `kill_tree`. 
+/// : , , 
 #[cfg(unix)]
 pub fn interrupt(pid: u32) -> bool {
     pid > 1 && pid as i32 != std::process::id() as i32 && unsafe { sys::kill(pid as i32, sys::SIGINT) } == 0
 }
 
-/// Windows 没有 SIGINT。外部工具起的时候带 CREATE_NO_WINDOW，各有一个看不见的控制台；往那个控制台发 Ctrl-C
-/// （`GenerateConsoleCtrlEvent(CTRL_C_EVENT)`），控制台里的进程都收到：
-/// - yt-dlp（Python）把 Ctrl-C 当 KeyboardInterrupt，录直播时当作正常结束、接着整理（`ExternalFD.real_download` 里 `is_live` 的那段），
-///   它起的 ffmpeg 在同一个控制台里也收到 Ctrl-C，自己写完文件（yt-dlp 源码里的注释：Windows 上 ffmpeg 这样收尾得到的文件能播）；
-/// - aria2c 收到 Ctrl-C（SIGINT）把缓存写进文件再退出。
+/// Windows SIGINT. CREATE_NO_WINDOW, ; Ctrl-C
+/// (`GenerateConsoleCtrlEvent(CTRL_C_EVENT)`), : 
+/// - yt-dlp(Python) Ctrl-C KeyboardInterrupt, , (`ExternalFD.real_download` `is_live` ), 
+/// ffmpeg Ctrl-C, (yt-dlp : Windows ffmpeg ); 
+/// - aria2c Ctrl-C(SIGINT). 
 ///
-/// 没用 CTRL_BREAK + CREATE_NEW_PROCESS_GROUP：Python 对 Ctrl-Break 默认直接结束进程（不进 KeyboardInterrupt），yt-dlp 收不了尾；
-/// aria2c 也只接 SIGINT。新进程组还会让组里的进程忽略 Ctrl-C。
+/// CTRL_BREAK + CREATE_NEW_PROCESS_GROUP: Python Ctrl-Break ( KeyboardInterrupt), yt-dlp ; 
+/// aria2c SIGINT. Ctrl-C. 
 ///
-/// 只能往自己连着的控制台发，而换控制台（FreeConsole / AttachConsole）是整个进程的事，命令行自己的控制台、别的线程都会受影响，
-/// 所以交给一个一次性的辅助进程去发：`nexusvl __ctrl-c <pid>`（见 `send_ctrl_c`），它没有控制台、发完就退出。
-/// 找不到 nexusvl（只编了桌面端）或者发不出去时返回 false，调用方走兜底：结束进程树，用 ffmpeg 原样整理录到的部分
+/// , (FreeConsole / AttachConsole), , , 
+/// : `nexusvl __ctrl-c <pid>`( `send_ctrl_c`), ,. 
+/// nexusvl() false, : , ffmpeg 
 #[cfg(windows)]
 pub fn interrupt(pid: u32) -> bool {
     use std::os::windows::process::CommandExt;
@@ -944,7 +944,7 @@ pub fn interrupt(pid: u32) -> bool {
         return false;
     }
     let Some(helper) = ctrl_c_helper() else {
-        tracing::info!("没有找到 nexusvl，发不了 Ctrl-C，直接结束进程树");
+ tracing::info!(" nexusvl, Ctrl-C, ");
         return false;
     };
     let mut c = std::process::Command::new(&helper);
@@ -953,7 +953,7 @@ pub fn interrupt(pid: u32) -> bool {
     match c.status() {
         Ok(s) => s.success(),
         Err(e) => {
-            tracing::warn!("启动 {} 发 Ctrl-C 失败：{e}", helper.display());
+ tracing::warn!(" {} Ctrl-C : {e}", helper.display());
             false
         }
     }
@@ -964,11 +964,11 @@ pub fn interrupt(_pid: u32) -> bool {
     false
 }
 
-/// 命令行的隐藏子命令：`nexusvl __ctrl-c <pid>`，给 `interrupt` 当辅助进程（Windows）
+/// : `nexusvl __ctrl-c <pid>`, `interrupt` (Windows)
 pub const CTRL_C_ARG: &str = "__ctrl-c";
 
-/// 发 Ctrl-C 的辅助程序：自己就是 nexusvl（命令行）就用自己；桌面端用旁边的 nexusvl.exe（安装包里的 sidecar）；
-/// 开发时测试程序在 target/<profile>/deps/ 里，nexusvl.exe 在上一层
+/// Ctrl-C : nexusvl(); nexusvl.exe( sidecar); 
+/// target/<profile>/deps/ , nexusvl.exe 
 #[cfg(windows)]
 fn ctrl_c_helper() -> Option<PathBuf> {
     let me = std::env::current_exe().ok()?;
@@ -979,8 +979,8 @@ fn ctrl_c_helper() -> Option<PathBuf> {
     [dir.join("nexusvl.exe"), dir.join("../nexusvl.exe")].into_iter().find(|p| p.is_file())
 }
 
-/// `nexusvl __ctrl-c <pid>` 里做的事：连到那个进程的控制台，发一次 Ctrl-C。只在辅助进程里调用：
-/// 它会换掉本进程的控制台，并让本进程从此忽略 Ctrl-C。送到了返回 true
+/// `nexusvl __ctrl-c <pid>` : , Ctrl-C. : 
+/// , Ctrl-C. true
 #[cfg(windows)]
 pub fn send_ctrl_c(pid: u32) -> bool {
     use windows_sys::Win32::System::Console::{AttachConsole, FreeConsole, GenerateConsoleCtrlEvent, SetConsoleCtrlHandler, CTRL_C_EVENT};
@@ -989,10 +989,10 @@ pub fn send_ctrl_c(pid: u32) -> bool {
         if AttachConsole(pid) == 0 {
             return false;
         }
-        // 自己也连在这个控制台上，先让自己忽略 Ctrl-C
+ // , Ctrl-C
         SetConsoleCtrlHandler(None, 1);
         let ok = GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0) != 0;
-        // Ctrl-C 是另起线程送到各个进程的，等一会儿再断开
+ // Ctrl-C , 
         std::thread::sleep(Duration::from_millis(300));
         FreeConsole();
         ok
@@ -1004,7 +1004,7 @@ pub fn send_ctrl_c(_pid: u32) -> bool {
     false
 }
 
-/// 测试用：这个进程还在不在（unix：kill 0 只看不发信号，结束了没被收走的僵尸进程也算在；Windows：`alive`）
+/// : (unix: kill 0 , ; Windows: `alive`)
 #[cfg(all(test, unix))]
 pub(crate) fn test_alive(pid: u32) -> bool {
     unsafe { sys::kill(pid as i32, 0) == 0 }
@@ -1015,8 +1015,8 @@ pub(crate) fn test_alive(pid: u32) -> bool {
     alive(pid)
 }
 
-/// 这个进程还在不在（kill 0 只看不发信号；进程在、但不归我们管时回 EPERM，也算在）。
-/// 插件宿主据此分清桌面端是「没开」还是「一时没回话」
+/// (kill 0 ; , EPERM, ). 
+/// """"
 #[cfg(unix)]
 pub fn alive(pid: u32) -> bool {
     if pid <= 1 {
@@ -1026,7 +1026,7 @@ pub fn alive(pid: u32) -> bool {
     r == 0 || std::io::Error::last_os_error().raw_os_error() == Some(1)
 }
 
-/// 这个进程还在不在（Windows：打开它、看退出码是不是 STILL_ACTIVE；打不开但回「拒绝访问」的是别人的进程，也算在）
+/// (Windows: , STILL_ACTIVE; "", )
 #[cfg(windows)]
 pub fn alive(pid: u32) -> bool {
     pid != 0 && win::alive(pid)
@@ -1048,11 +1048,11 @@ pub(crate) mod win {
     };
     use windows_sys::Win32::System::Threading::{GetExitCodeProcess, GetProcessTimes, OpenProcess, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE};
 
-    /// 每个外部工具的 Job：进程号 → Job 句柄（存成 usize：裸指针不能放进 static）
+ /// Job: → Job ( usize: static)
     static JOBS: Mutex<BTreeMap<u32, usize>> = Mutex::new(BTreeMap::new());
 
-    /// 建一个「句柄关掉就结束组里所有进程」的 Job，把刚起的工具放进去。失败（比如 NexusVL 自己所在的 Job 不许嵌套）就算了，
-    /// `kill_tree` 退回按进程快照找子孙
+ /// "" Job,. ( NexusVL Job ), 
+ /// `kill_tree` 
     pub fn adopt(pid: u32, process: std::os::windows::io::RawHandle) {
         unsafe {
             let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
@@ -1064,7 +1064,7 @@ pub(crate) mod win {
             let ok = SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const _, std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32) != 0
                 && AssignProcessToJobObject(job, process as HANDLE) != 0;
             if !ok {
-                tracing::debug!("外部工具 {pid} 放不进 Job（{}），结束时按进程树找", GetLastError());
+ tracing::debug!(" {pid} Job({}), ", GetLastError());
                 CloseHandle(job);
                 return;
             }
@@ -1074,21 +1074,21 @@ pub(crate) mod win {
         }
     }
 
-    /// 结束这个工具的 Job 里所有进程（没有 Job 时什么也不做）
+ /// Job ( Job )
     pub fn terminate_job(pid: u32) {
         if let Some(j) = JOBS.lock().unwrap().get(&pid) {
             unsafe { TerminateJobObject(*j as HANDLE, 1) };
         }
     }
 
-    /// 关掉 Job 句柄（KILL_ON_JOB_CLOSE：组里还在的进程一起结束）
+ /// Job (KILL_ON_JOB_CLOSE: )
     pub fn release(pid: u32) {
         if let Some(j) = JOBS.lock().unwrap().remove(&pid) {
             unsafe { CloseHandle(j as HANDLE) };
         }
     }
 
-    /// 所有进程的（进程号，父进程号）
+ /// (, )
     pub fn snapshot() -> Vec<(u32, u32)> {
         let mut out = vec![];
         unsafe {
@@ -1111,14 +1111,14 @@ pub(crate) mod win {
         out
     }
 
-    /// 直接子进程（按快照的父进程号，比父进程早创建的不算：那是进程号被复用了）
+ /// (, : )
     #[cfg(test)]
     pub fn children(pid: u32) -> Vec<u32> {
         let born = created(pid).unwrap_or(0);
         snapshot().into_iter().filter(|(c, p)| *p == pid && *c != 0 && *c != pid && created(*c).is_none_or(|t| t >= born)).map(|(c, _)| c).collect()
     }
 
-    /// 进程的创建时间（FILETIME，100 纳秒为单位），打不开时 None
+ /// (FILETIME, 100 ), None
     pub fn created(pid: u32) -> Option<u64> {
         unsafe {
             let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
@@ -1133,7 +1133,7 @@ pub(crate) mod win {
         }
     }
 
-    /// 进程的程序完整路径（QueryFullProcessImageNameW），打不开时 None。插件宿主认浏览器用
+ /// (QueryFullProcessImageNameW), None. 
     pub fn image_path(pid: u32) -> Option<std::path::PathBuf> {
         use std::os::windows::ffi::OsStringExt;
         use windows_sys::Win32::System::Threading::{QueryFullProcessImageNameW, PROCESS_NAME_WIN32};
@@ -1181,13 +1181,13 @@ mod sys {
     }
     pub const SIGKILL: i32 = 9;
     pub const SIGINT: i32 = 2;
-    // Android 的 target_os 是 "android" 不是 "linux"，信号编号和 Linux 一样（SIGSTOP 是 19；17 在 Linux 上是 SIGCHLD）
+ // Android target_os "android" "linux", Linux (SIGSTOP 19; 17 Linux SIGCHLD)
     #[cfg(any(target_os = "linux", target_os = "android"))]
     pub const SIGSTOP: i32 = 19;
     #[cfg(not(any(target_os = "linux", target_os = "android")))]
     pub const SIGSTOP: i32 = 17;
 
-    /// 直接子进程（macOS：libproc 的 proc_listchildpids，在系统库 libSystem 里）
+ /// (macOS: libproc proc_listchildpids, libSystem )
     #[cfg(target_os = "macos")]
     pub fn children(pid: i32) -> Vec<i32> {
         extern "C" {
@@ -1203,7 +1203,7 @@ mod sys {
         buf
     }
 
-    /// 直接子进程（Linux、Android：扫 /proc/*/stat 的父进程号）
+ /// (Linux, Android: /proc/*/stat )
     #[cfg(any(target_os = "linux", target_os = "android"))]
     pub fn children(pid: i32) -> Vec<i32> {
         let Ok(rd) = std::fs::read_dir("/proc") else { return vec![] };
@@ -1224,7 +1224,7 @@ mod sys {
     }
 }
 
-/// 跑一个命令直到结束，失败时把 stderr 最后几行带进错误里。
+/// , stderr. 
 pub async fn run_ok(mut c: Command) -> Result<Vec<u8>> {
     let what = c.as_std().get_program().to_string_lossy().to_string();
     c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
@@ -1239,7 +1239,7 @@ pub async fn run_ok(mut c: Command) -> Result<Vec<u8>> {
     Ok(out.stdout)
 }
 
-/// 跑完一个命令，stdout、stderr 都留着（分类要看全部的 WARNING / ERROR）。
+/// , stdout, stderr ( WARNING / ERROR). 
 pub struct Ran {
     pub ok: bool,
     pub code: Option<i32>,
@@ -1247,7 +1247,7 @@ pub struct Ran {
     pub stderr: String,
 }
 
-/// 带超时地跑一个命令。启动不了 → 组件问题；超时 → 网络问题（子进程连同它启动的 ffmpeg 一起结束，见 `Proc`）。
+///. → ; → ( ffmpeg , `Proc`). 
 pub async fn run_full(mut c: Command, timeout: Duration) -> std::result::Result<Ran, Failure> {
     let what = c.as_std().get_program().to_string_lossy().to_string();
     c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
@@ -1267,14 +1267,14 @@ mod tests {
     #[test]
     fn js_runtime_order() {
         let dir = tempfile::tempdir().unwrap();
-        // 安装包里的 deno 优先于系统里的
+ // deno 
         let deno = dir.path().join(exe_name("deno"));
         std::fs::write(&deno, b"").unwrap();
         let tb = Toolbox { sidecar_dir: Some(dir.path().to_path_buf()), ..Default::default() };
         let r = tb.js_runtime().unwrap();
         assert_eq!((r.kind, r.source, r.path.clone()), ("deno", "bundled", deno.clone()));
         assert_eq!(r.arg(), format!("deno:{}", deno.display()));
-        // 设置里指定的最优先，种类看文件名
+ // , 
         let s = Settings { js_runtime_path: "/opt/homebrew/bin/node".into(), ..Default::default() };
         let tb = Toolbox::from_settings(&s, Some(dir.path().to_path_buf()), None);
         let r = tb.js_runtime().unwrap();
@@ -1290,7 +1290,7 @@ mod tests {
         let bin = dir.path().join("usr/bin");
         std::fs::create_dir_all(&bin).unwrap();
         let exe = bin.join("nexusvl-desktop");
-        // 旁边没有 lib/NexusVL：就是程序所在的目录
+ // lib/NexusVL: 
         assert_eq!(sidecar_dir_of(&exe), Some(bin.clone()));
         let lib = dir.path().join("usr/lib/NexusVL");
         std::fs::create_dir_all(&lib).unwrap();
@@ -1306,7 +1306,7 @@ mod tests {
     #[tokio::test]
     async fn ytdlp_gets_js_runtime_and_proxy() {
         let dir = tempfile::tempdir().unwrap();
-        // 假的 yt-dlp：把收到的参数和代理环境变量打印出来
+ // yt-dlp: 
         let fake = testkit::fake(dir.path(), "yt-dlp", "echo \"$@\"\necho \"proxy=$https_proxy\"", "Write-Output ($args -join ' ')\nWrite-Output \"proxy=$env:https_proxy\"");
         std::fs::write(dir.path().join(exe_name("deno")), b"").unwrap();
         let s = Settings { ytdlp_path: fake.display().to_string(), proxy_mode: "manual".into(), proxy_url: "127.0.0.1:7890".into(), ..Default::default() };
@@ -1318,55 +1318,55 @@ mod tests {
         assert!(out.starts_with("--ignore-config --no-js-runtimes --js-runtimes deno:"), "{out}");
         assert!(out.contains("--proxy http://127.0.0.1:7890 --encoding utf-8 URL"), "{out}");
         assert!(out.contains("proxy=http://127.0.0.1:7890"), "{out}");
-        // Python 往管道里写 UTF-8（Windows 上不设会按 ANSI 代码页写，全角的文件名对不上）
+ // Python UTF-8(Windows ANSI , )
         let c = tb.command(Tool::YtDlp).unwrap();
         let env = |k: &str| c.as_std().get_envs().find(|(n, _)| *n == OsStr::new(k)).and_then(|(_, v)| v.map(|v| v.to_string_lossy().to_string()));
         assert_eq!((env("PYTHONIOENCODING").as_deref(), env("PYTHONUTF8").as_deref()), (Some("utf-8"), Some("1")));
         assert!(out.contains("--encoding utf-8"), "{out}");
     }
 
-    /// 安装包里的 aria2c 启动时带上 OPENSSL_MODULES（指向随包带的 OpenSSL 模块）；别的 aria2c 不带。
-    /// 只看命令上设了什么，不运行它（运行的话结果会受跑测试的这个进程自己的环境变量影响）
+ /// aria2c OPENSSL_MODULES( OpenSSL ); aria2c. 
+ /// , ()
     #[test]
     fn bundled_aria2_gets_openssl_modules() {
         let dir = tempfile::tempdir().unwrap();
-        // 和安装包一样的布局：Contents/MacOS/aria2c、Contents/Resources/aria2-libs/ossl-modules/legacy.dylib
+ // : Contents/MacOS/aria2c, Contents/Resources/aria2-libs/ossl-modules/legacy.dylib
         let macos = dir.path().join("Contents/MacOS");
         let modules = dir.path().join("Contents/Resources/aria2-libs/ossl-modules");
         std::fs::create_dir_all(&macos).unwrap();
         std::fs::create_dir_all(&modules).unwrap();
         let aria2 = macos.join(exe_name("aria2c"));
         std::fs::write(&aria2, b"").unwrap();
-        // 不用代理：免得测试去读这台电脑的系统代理设置
+ // : 
         let tb = Toolbox { sidecar_dir: Some(macos.clone()), proxy_mode: "off".into(), ..Default::default() };
-        // 命令上设的 OPENSSL_MODULES（没设就是 None）
+ // OPENSSL_MODULES( None)
         let modules_of = |c: &Command| {
             c.as_std().get_envs().find(|(k, _)| *k == OsStr::new("OPENSSL_MODULES")).and_then(|(_, v)| v.map(PathBuf::from))
         };
         let same = |a: &Path, b: &Path| a.canonicalize().unwrap() == b.canonicalize().unwrap();
 
-        // 模块不在：不带
+ // : 
         assert!(modules_of(&tb.command(Tool::Aria2).unwrap()).is_none());
         assert!(aria2_modules(&aria2).is_none());
-        // 模块在：带上，指的就是那个目录
+ // : , 
         std::fs::write(modules.join("legacy.dylib"), b"").unwrap();
-        let got = modules_of(&tb.command(Tool::Aria2).unwrap()).expect("应该带上 OPENSSL_MODULES");
+ let got = modules_of(&tb.command(Tool::Aria2).unwrap()).expect(" OPENSSL_MODULES");
         assert!(same(&got, &modules), "{}", got.display());
         assert!(same(&aria2_modules(&aria2).unwrap(), &modules));
-        // 根证书：和 ffmpeg 一样用 macOS 自带的（附带的 aria2c 默认读 Homebrew 的 cert.pem）
+ // : ffmpeg macOS ( aria2c Homebrew cert.pem)
         if cfg!(target_os = "macos") && std::env::var_os("SSL_CERT_FILE").is_none() && Path::new("/etc/ssl/cert.pem").is_file() {
             let c = tb.command(Tool::Aria2).unwrap();
             let ca = c.as_std().get_envs().find(|(k, _)| *k == OsStr::new("SSL_CERT_FILE")).and_then(|(_, v)| v);
             assert_eq!(ca, Some(OsStr::new("/etc/ssl/cert.pem")));
         }
-        // 别的工具不带模块目录
+ // 
         std::fs::write(macos.join(exe_name("ffmpeg")), b"").unwrap();
         assert!(modules_of(&tb.command(Tool::Ffmpeg).unwrap()).is_none());
-        // Homebrew 那种布局（旁边没有 Resources/aria2-libs）：不带
+ // Homebrew ( Resources/aria2-libs): 
         assert!(aria2_modules(Path::new("/opt/homebrew/bin/aria2c")).is_none());
     }
 
-    /// 超时以后，脚本自己起的子进程（相当于 yt-dlp 起的 ffmpeg）也要结束（第三阶段 FIXES 第 15 项）
+ /// , ( yt-dlp ffmpeg)( FIXES 15 )
     #[tokio::test]
     async fn timeout_kills_grandchildren() {
         let dir = tempfile::tempdir().unwrap();
@@ -1374,17 +1374,17 @@ mod tests {
         let fake = testkit::fake(dir.path(), "fake-ytdlp", &testkit::sh_wait_child(&pidf), &testkit::ps_wait_child(&pidf));
         let pidf2 = pidf.clone();
         let watch = tokio::spawn(async move { testkit::read_pids(&pidf2).await });
-        // 超时给 2.5 秒：一起跑的测试多（有几个在用 ffmpeg 编码）时，脚本 800ms 内可能还没起子进程就被结束了（2026-11-24 偶发过一次）。
-        // Windows 上假程序是 PowerShell，起来要一两秒，多给一些
+ // 2.5 : ( ffmpeg ), 800ms (2026-11-24 ). 
+ // Windows PowerShell, , 
         let wait = if cfg!(windows) { 8000 } else { 2500 };
         let f = run_full(Command::new(&fake), Duration::from_millis(wait)).await.err().unwrap();
         assert_eq!(f.code, ErrorCode::Network);
         for p in watch.await.unwrap() {
-            assert!(testkit::gone(p).await, "超时以后进程 {p} 还在跑");
+ assert!(testkit::gone(p).await, " {p} ");
         }
     }
 
-    /// 暂停、取消：整个 future 被丢掉，Proc 跟着丢掉，孙进程也要结束
+ /// , : future , Proc , 
     #[tokio::test]
     async fn dropped_proc_kills_grandchildren() {
         let dir = tempfile::tempdir().unwrap();
@@ -1395,17 +1395,17 @@ mod tests {
         let p = spawn(&mut c).unwrap();
         let root = p.id().unwrap();
         let pids = testkit::read_pids(&pidf).await;
-        // 能列出直接子进程。unix：脚本（root）起了 sleep；Windows：cmd（root）起了 PowerShell，PowerShell 起了 ping
+ //. unix: (root) sleep; Windows: cmd(root) PowerShell, PowerShell ping
         #[cfg(unix)]
-        assert_eq!(sys::children(root as i32), vec![pids[1] as i32], "能列出直接子进程");
+ assert_eq!(sys::children(root as i32), vec![pids[1] as i32], "");
         #[cfg(windows)]
-        assert!(win::children(root).contains(&pids[0]) && win::children(pids[0]).contains(&pids[1]), "能列出直接子进程");
+ assert!(win::children(root).contains(&pids[0]) && win::children(pids[0]).contains(&pids[1]), "");
         drop(p);
-        assert!(testkit::gone(root).await, "丢掉以后 {root} 还在");
+ assert!(testkit::gone(root).await, " {root} ");
         for p in pids {
-            assert!(testkit::gone(p).await, "丢掉以后 {p} 还在");
+ assert!(testkit::gone(p).await, " {p} ");
         }
-        // 正常结束的不受影响
+ // 
         let mut c = if cfg!(windows) { Command::new("cmd") } else { Command::new("/bin/echo") };
         if cfg!(windows) {
             c.args(["/c", "echo", "hi"]);
@@ -1418,8 +1418,8 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "hi");
     }
 
-    /// 手机的 Runner：Android 在原生库目录里找 lib*.so（设置里指定的优先），iOS 一个都没有、报 Missing（归成 tool）；
-    /// 桌面端的照旧说什么都有（找不到时在启动那一刻报错）
+ /// Runner: Android lib*.so(), iOS , Missing( tool); 
+ /// ()
     #[test]
     fn runners() {
         let dir = tempfile::tempdir().unwrap();
@@ -1430,31 +1430,31 @@ mod tests {
         assert!(tb.has(Tool::Ffmpeg) && !tb.has(Tool::Aria2) && !tb.has(Tool::YtDlp));
         let e = tb.path(Tool::Aria2).unwrap_err();
         assert_eq!(crate::errors::from_anyhow(&e, "").code, ErrorCode::Tool);
-        // JS 运行时是原生库目录里的 QuickJS
+ // JS QuickJS
         let js = tb.js_runtime().unwrap();
         assert_eq!((js.kind, js.path.clone()), ("quickjs", dir.path().join("libqjs.so")));
-        // 启动时带上 LD_LIBRARY_PATH（ffmpeg 的动态库在原生库目录里）
+ // LD_LIBRARY_PATH(ffmpeg )
         let c = tb.command(Tool::Ffmpeg).unwrap();
         let ld = c.as_std().get_envs().find(|(k, _)| *k == OsStr::new("LD_LIBRARY_PATH")).and_then(|(_, v)| v.map(PathBuf::from));
         assert_eq!(ld, Some(dir.path().to_path_buf()));
-        // 设置里指定的优先
+ // 
         let s = Settings { ffmpeg_path: "/custom/ffmpeg".into(), ..Default::default() };
         let tb = Toolbox::from_settings(&s, None, None).with_runner(std::sync::Arc::new(AndroidRunner::new(dir.path())));
         assert_eq!(tb.path(Tool::Ffmpeg).unwrap(), PathBuf::from("/custom/ffmpeg"));
-        // iOS：什么都没有
+ // iOS: 
         let tb = Toolbox::default().with_runner(std::sync::Arc::new(InProcessRunner));
         assert!(!tb.has(Tool::Ffmpeg) && !tb.runner.spawns());
         let e = tb.command(Tool::YtDlp).unwrap_err();
         assert_eq!(crate::errors::from_anyhow(&e, "").code, ErrorCode::Tool);
         assert!(tb.js_runtime().is_none());
-        // 桌面端：默认就是它，一律说有
+ // : , 
         let tb = Toolbox::default();
         assert_eq!(tb.runner.kind(), "desktop");
         assert!(tb.has(Tool::Aria2));
     }
 
-    /// Android 的 yt-dlp：平时是原生库目录里的启动器；自动更新装了新版（zipapp）以后用新版，由启动器跑（CAPTAE_YTDLP）。
-    /// 桌面端的起法不变（程序本身，不加环境变量）
+ /// Android yt-dlp: ; (zipapp), (CAPTAE_YTDLP). 
+ /// (, )
     #[test]
     fn android_ytdlp_launcher() {
         let lib = tempfile::tempdir().unwrap();
@@ -1465,12 +1465,12 @@ mod tests {
         std::fs::write(&launcher, b"").unwrap();
         let envs = |c: &Command| c.as_std().get_envs().filter_map(|(k, v)| Some((k.to_string_lossy().to_string(), v?.to_string_lossy().to_string()))).collect::<Vec<_>>();
         let ytdlp_env = |c: &Command| envs(c).into_iter().find(|(k, _)| k == "CAPTAE_YTDLP").map(|(_, v)| v);
-        // 随 App 带的：启动器本身
+ // App : 
         assert_eq!((tb.path(Tool::YtDlp).unwrap(), tb.ytdlp_source()), (launcher.clone(), "bundled"));
         assert_eq!(tb.base_ytdlp(), Some(launcher.clone()));
         let c = tb.command(Tool::YtDlp).unwrap();
         assert_eq!((PathBuf::from(c.as_std().get_program()), ytdlp_env(&c)), (launcher.clone(), None));
-        // 装了新版
+ // 
         let d = crate::updater::engine_dir(data.path()).join("2026.11.23");
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("yt-dlp"), b"PK").unwrap();
@@ -1481,17 +1481,17 @@ mod tests {
         assert_eq!(PathBuf::from(c.as_std().get_program()), launcher);
         assert_eq!(ytdlp_env(&c), Some(zipapp.display().to_string()));
         assert!(c.as_std().get_args().any(|a| a == "--ignore-config"));
-        // 自检用的 ytdlp_at：同样由启动器跑，带 LD_LIBRARY_PATH
+ // ytdlp_at: , LD_LIBRARY_PATH
         let c = tb.ytdlp_at(&zipapp);
         assert_eq!(PathBuf::from(c.as_std().get_program()), launcher);
         assert!(envs(&c).iter().any(|(k, _)| k == "LD_LIBRARY_PATH"));
-        // 桌面端：ytdlp_at 就是程序本身，不加环境变量
+ // : ytdlp_at , 
         let c = Toolbox::default().ytdlp_at(Path::new("/x/yt-dlp_macos"));
         assert_eq!(PathBuf::from(c.as_std().get_program()), PathBuf::from("/x/yt-dlp_macos"));
         assert!(ytdlp_env(&c).is_none() && !envs(&c).iter().any(|(k, _)| k == "LD_LIBRARY_PATH"));
     }
 
-    /// `alive`：自己在；跑完的子进程不在；明显不存在的进程号不在
+ /// `alive`: ; ; 
     #[tokio::test]
     async fn alive_checks() {
         assert!(alive(std::process::id()));
@@ -1500,8 +1500,8 @@ mod tests {
         let mut child = c.spawn().unwrap();
         let pid = child.id().unwrap();
         child.wait().await.unwrap();
-        // unix：wait 过就被收走了；Windows：句柄还在时进程对象还在，但退出码不是 STILL_ACTIVE
-        assert!(!alive(pid), "{pid} 已经结束了");
+ // unix: wait ; Windows: , STILL_ACTIVE
+ assert!(!alive(pid), "{pid} ");
         assert!(!alive(0));
     }
 
@@ -1533,7 +1533,7 @@ mod tests {
         assert_eq!(probe("/x/fake.cmd"), Path::new("/x").join(exe_name("ffprobe")));
     }
 
-    /// 自动更新装的 yt-dlp 比安装包自带的旧（NexusVL 更新带来了更新的 yt-dlp、yt-dlp 的自动更新关着）时用自带的
+ /// yt-dlp (NexusVL yt-dlp, yt-dlp )
     #[test]
     fn newer_bundled_ytdlp_wins() {
         let dir = tempfile::tempdir().unwrap();
@@ -1544,22 +1544,22 @@ mod tests {
         std::fs::create_dir_all(bundled.parent().unwrap()).unwrap();
         std::fs::write(&bundled, b"").unwrap();
         let tb = Toolbox { sidecar_dir: Some(bin.clone()), data_dir: Some(data.path().to_path_buf()), ..Default::default() };
-        // 自动更新装了 2026.11.23
+ // 2026.11.23
         let f = crate::updater::flavor_of(tb.runner.kind());
         let managed = crate::updater::exe_as(&crate::updater::engine_dir(data.path()).join("2026.11.23"), f);
         std::fs::create_dir_all(managed.parent().unwrap()).unwrap();
         std::fs::write(&managed, b"").unwrap();
         std::fs::write(crate::updater::engine_dir(data.path()).join("state.json"), br#"{"active":"2026.11.23"}"#).unwrap();
-        // 自带的没写版本（老的安装包）：照旧用自动更新装的
+ // (): 
         assert_eq!((tb.path(Tool::YtDlp).unwrap(), tb.ytdlp_source()), (managed.clone(), "managed"));
-        // 自带的更旧：还是自动更新装的
+ // : 
         std::fs::write(bundled.parent().unwrap().join("version.txt"), "2026.10.26\n").unwrap();
         assert_eq!(bundled_ytdlp_version(&bundled).as_deref(), Some("2026.10.26"));
         assert_eq!(tb.ytdlp_source(), "managed");
-        // 自带的更新：用自带的
+ // : 
         std::fs::write(bundled.parent().unwrap().join("version.txt"), "2026.12.24\n").unwrap();
         assert_eq!((tb.path(Tool::YtDlp).unwrap(), tb.ytdlp_source()), (bundled.clone(), "bundled"));
-        // 版本号乱写的不认
+ // 
         std::fs::write(bundled.parent().unwrap().join("version.txt"), "../x").unwrap();
         assert_eq!(bundled_ytdlp_version(&bundled), None);
     }
@@ -1571,7 +1571,7 @@ mod tests {
         std::fs::create_dir_all(&bin).unwrap();
         let tb = Toolbox { sidecar_dir: Some(bin.clone()), ..Default::default() };
         assert!(tb.bundled_ytdlp().is_none());
-        // 各平台安装包里官方目录版的位置
+ // 
         let want = if cfg!(target_os = "macos") {
             dir.path().join("Resources/yt-dlp/yt-dlp_macos")
         } else if cfg!(windows) {
@@ -1592,28 +1592,28 @@ mod tests {
         ca_bundle(&mut c);
         let set = c.as_std().get_envs().find(|(k, _)| *k == OsStr::new("SSL_CERT_FILE")).and_then(|(_, v)| v.map(PathBuf::from));
         if std::env::var_os("SSL_CERT_FILE").is_some() || cfg!(windows) {
-            assert!(set.is_none(), "Windows 不设、用户自己设了的不动");
+ assert!(set.is_none(), "Windows , ");
         } else if let Some(ca) = system_ca_file() {
             assert_eq!(set.as_deref(), Some(ca));
         }
         if cfg!(target_os = "linux") {
-            assert!(system_ca_file().is_some(), "Linux 上应该找得到系统证书包");
+ assert!(system_ca_file().is_some(), "Linux ");
         }
     }
 
-    /// Windows：「停止并保存」往工具的控制台发 Ctrl-C（经过 nexusvl __ctrl-c 辅助进程），工具自己收尾。
-    /// 要先编出 nexusvl.exe（`cargo build -p nexusvl-cli`），没有就跳过
+ /// Windows: "" Ctrl-C( nexusvl __ctrl-c ),. 
+ /// nexusvl.exe(`cargo build -p nexusvl-cli`), 
     #[cfg(windows)]
     #[tokio::test]
     async fn interrupt_lets_tool_finish() {
         if ctrl_c_helper().is_none() {
-            eprintln!("跳过：没有 nexusvl.exe（先 cargo build -p nexusvl-cli）");
+ eprintln!(": nexusvl.exe( cargo build -p nexusvl-cli)");
             return;
         }
         let dir = tempfile::tempdir().unwrap();
         let (ready, saved) = (dir.path().join("ready"), dir.path().join("saved"));
         let q = |p: &Path| p.display().to_string().replace('\'', "''");
-        // 收到 Ctrl-C 时 PowerShell 停下脚本、跑 finally（相当于 yt-dlp 的 KeyboardInterrupt 收尾）
+ // Ctrl-C PowerShell , finally( yt-dlp KeyboardInterrupt )
         let ps = format!("[IO.File]::WriteAllText('{}', 'x')\ntry {{ while ($true) {{ Start-Sleep -Milliseconds 100 }} }} finally {{ [IO.File]::WriteAllText('{}', 'saved') }}", q(&ready), q(&saved));
         let fake = testkit::fake(dir.path(), "fake-live", "", &ps);
         let mut c = Command::new(&fake);
@@ -1622,31 +1622,31 @@ mod tests {
         let mut p = spawn(&mut c).unwrap();
         let t0 = std::time::Instant::now();
         while !ready.exists() {
-            assert!(t0.elapsed() < Duration::from_secs(20), "假程序没有起来");
+ assert!(t0.elapsed() < Duration::from_secs(20), "");
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        assert!(interrupt(p.id().unwrap()), "Ctrl-C 要送得到");
+ assert!(interrupt(p.id().unwrap()), "Ctrl-C ");
         let t0 = std::time::Instant::now();
         while !saved.exists() {
-            assert!(t0.elapsed() < Duration::from_secs(15), "收到 Ctrl-C 以后没有收尾");
+ assert!(t0.elapsed() < Duration::from_secs(15), " Ctrl-C ");
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         let _ = tokio::time::timeout(Duration::from_secs(10), p.wait()).await;
     }
 }
 
-/// 测试用的假外部程序：unix 是 sh 脚本，Windows 是一个 .cmd 调 PowerShell 跑同名的 .ps1
-/// （NexusVL 启动 .cmd 会经过 cmd.exe，所以 Windows 上的进程树是 cmd → powershell → 它起的程序）
+/// : unix sh , Windows.cmd PowerShell.ps1
+/// (NexusVL.cmd cmd.exe, Windows cmd → powershell → )
 #[cfg(test)]
 pub(crate) mod testkit {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
-    /// 写一个假程序，返回它的路径。`sh` 是 sh 脚本正文（不含第一行 #!），`ps` 是 PowerShell 正文（参数在 `$args` 里）
+ /// ,. `sh` sh ( #!), `ps` PowerShell ( `$args` )
     pub fn fake(dir: &Path, name: &str, sh: &str, ps: &str) -> PathBuf {
         if cfg!(windows) {
             let ps1 = dir.join(format!("{name}.ps1"));
-            // 带 BOM 的 UTF-8：Windows PowerShell 5 才不会把中文路径读成乱码
+ // BOM UTF-8: Windows PowerShell 5 
             let mut body = vec![0xEF, 0xBB, 0xBF];
             body.extend_from_slice(ps.as_bytes());
             std::fs::write(&ps1, body).unwrap();
@@ -1660,9 +1660,9 @@ pub(crate) mod testkit {
         }
     }
 
-    /// 写一个能直接运行的脚本（权限 755）。在子进程里写，这个测试进程里不留这个文件的写入句柄：
-    /// 测试是多线程一起跑的，别的测试线程正好在起子进程时，会把写入句柄带进它的子进程（到 exec 之前那一小段），
-    /// 这时运行这个脚本，Linux 会报 Text file busy（ETXTBSY），测试偶发失败（2026-11-28 在 Ubuntu 22.04 上碰到过）
+ /// ( 755). , : 
+ /// , , ( exec ), 
+ /// , Linux Text file busy(ETXTBSY), (2026-11-28 Ubuntu 22.04 )
     pub fn write_script(p: &Path, body: &str) {
         use std::io::Write;
         let mut c = std::process::Command::new("sh")
@@ -1674,19 +1674,19 @@ pub(crate) mod testkit {
             .spawn()
             .unwrap();
         c.stdin.take().unwrap().write_all(body.as_bytes()).unwrap();
-        assert!(c.wait().unwrap().success(), "写不了脚本 {}", p.display());
+ assert!(c.wait().unwrap().success(), " {}", p.display());
     }
 
     fn ps_quote(p: &Path) -> String {
         p.display().to_string().replace('\'', "''")
     }
 
-    /// sh：起一个一直等的子进程，把「脚本自己 子进程」两个进程号写进 `pidf`，然后等它
+ /// sh: , " " `pidf`, 
     pub fn sh_wait_child(pidf: &Path) -> String {
         format!("sleep 300 &\necho \"$$ $!\" > '{}'\nwait", pidf.display())
     }
 
-    /// PowerShell：起一个一直等的子进程（ping 300 秒），把「PowerShell 自己 子进程」两个进程号写进 `pidf`，然后等它
+ /// PowerShell: (ping 300 ), "PowerShell " `pidf`, 
     pub fn ps_wait_child(pidf: &Path) -> String {
         format!(
             "$si = New-Object Diagnostics.ProcessStartInfo 'ping.exe', '-n 300 127.0.0.1'\n$si.UseShellExecute = $false\n$si.RedirectStandardOutput = $true\n$si.CreateNoWindow = $true\n$c = [Diagnostics.Process]::Start($si)\n[IO.File]::WriteAllText('{}', \"$PID $($c.Id)\")\n$c.WaitForExit()",
@@ -1694,7 +1694,7 @@ pub(crate) mod testkit {
         )
     }
 
-    /// 读 `sh_wait_child` / `ps_wait_child` 写的进程号（最多等 10 秒）
+ /// `sh_wait_child` / `ps_wait_child` ( 10 )
     pub async fn read_pids(f: &Path) -> Vec<u32> {
         for _ in 0..500 {
             if let Some(v) = std::fs::read_to_string(f).ok().map(|s| s.split_whitespace().filter_map(|x| x.parse().ok()).collect::<Vec<u32>>()).filter(|v| v.len() == 2) {
@@ -1702,10 +1702,10 @@ pub(crate) mod testkit {
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        panic!("子进程没有起来");
+ panic!("");
     }
 
-    /// 等这个进程结束（最多 3 秒）。unix 上结束的孙进程要等 launchd / init 收走
+ /// ( 3 ). unix launchd / init 
     pub async fn gone(pid: u32) -> bool {
         for _ in 0..60 {
             if !super::test_alive(pid) {

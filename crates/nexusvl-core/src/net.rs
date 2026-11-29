@@ -1,35 +1,35 @@
-//! 网络：代理（跟随系统 / 不用 / 手动）和共用的 HTTP 客户端。
+//! : ( / / ) HTTP. 
 //!
-//! reqwest 自带的「读系统代理」只读 HTTP、HTTPS 两项，不认系统设置里「忽略这些主机」的例外列表，
-//! 也不会自动绕过 localhost；aria2c、ffmpeg 根本不读系统代理。只开系统代理、没开增强模式 / TUN 的用户，
-//! M3U8 和直链就会连不上（DIAGNOSIS 第 6 节）。所以这里自己读系统设置（macOS `scutil --proxy`；Windows 注册表
-//! Internet Settings；Linux 环境变量、GNOME 的 gsettings、KDE 的 kioslaverc），
-//! 算出「实际要用的代理」，reqwest、aria2c、ffmpeg、yt-dlp 都用同一份：
-//! - reqwest：`Proxy::http/https` + 例外列表
-//! - aria2c：`--all-proxy` + `--no-proxy`（aria2 只支持 HTTP 代理）
-//! - ffmpeg / ffprobe / yt-dlp：`http_proxy`、`https_proxy`、`no_proxy` 环境变量
-//! - yt-dlp 手动模式另加 `--proxy`，「不用代理」时加 `--proxy ""`
+//! reqwest "" HTTP, HTTPS , "", 
+//! localhost; aria2c, ffmpeg. , / TUN , 
+//! M3U8 (DIAGNOSIS 6 ). (macOS `scutil --proxy`; Windows 
+//! Internet Settings; Linux , GNOME gsettings, KDE kioslaverc), 
+//! "", reqwest, aria2c, ffmpeg, yt-dlp : 
+//! - reqwest: `Proxy::http/https` + 
+//! - aria2c: `--all-proxy` + `--no-proxy`(aria2 HTTP )
+//! - ffmpeg / ffprobe / yt-dlp: `http_proxy`, `https_proxy`, `no_proxy` 
+//! - yt-dlp `--proxy`, "" `--proxy ""`
 //!
-//! 设置里手动填的代理优先于系统代理。
+//!. 
 
 use crate::config::Settings;
 use serde::Serialize;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// 共用的 HTTP 客户端类型（命令行等不直接依赖 reqwest 的地方用这个名字）
+/// HTTP ( reqwest )
 pub use reqwest::Client as HttpClient;
 
-/// 和 Chrome 一样的 UA：有的网站对陌生 UA 直接 403。
+/// Chrome UA: UA 403. 
 pub const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Safari/537.36";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// 跟随系统
+ /// 
     System,
-    /// 不用代理
+ /// 
     Off,
-    /// 手动指定
+ /// 
     Manual,
 }
 
@@ -43,20 +43,20 @@ impl Mode {
     }
 }
 
-/// 系统设置里的代理（macOS `scutil --proxy`、Windows 注册表、Linux 环境变量 / GNOME / KDE 的结果）。
+/// (macOS `scutil --proxy`, Windows , Linux / GNOME / KDE ). 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct SystemProxy {
     /// "127.0.0.1:6152"
     pub http: Option<String>,
     pub https: Option<String>,
     pub socks: Option<String>,
-    /// 不走代理的主机（系统设置里「忽略这些主机与域的代理设置」）
+ /// ("")
     pub exceptions: Vec<String>,
-    /// 开了「自动代理配置（PAC）」：NexusVL 算不了 PAC，按直连处理
+ /// "(PAC)": NexusVL PAC, 
     pub pac: bool,
 }
 
-/// 解析 `scutil --proxy` 的输出。
+/// `scutil --proxy`. 
 pub fn parse_scutil(text: &str) -> SystemProxy {
     let mut kv = std::collections::HashMap::new();
     let mut exceptions = vec![];
@@ -104,8 +104,8 @@ fn read_system() -> Option<SystemProxy> {
     out.status.success().then(|| parse_scutil(&String::from_utf8_lossy(&out.stdout)))
 }
 
-/// Windows：读「设置 › 网络 › 代理」（`HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings`）。
-/// 没开手动代理时退回环境变量（命令行用户常这样设），都没有就是直连
+/// Windows: " › › "(`HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings`). 
+/// (), 
 #[cfg(windows)]
 fn read_system() -> Option<SystemProxy> {
     use winreg::enums::HKEY_CURRENT_USER;
@@ -123,9 +123,9 @@ fn read_system() -> Option<SystemProxy> {
     Some(sys)
 }
 
-/// Linux：先看环境变量（`http_proxy` 这些，终端、很多发行版的登录脚本会设）；没有再读桌面的设置：
-/// KDE 桌面先读 KDE 的（`~/.config/kioslaverc`），别的桌面先读 GNOME 的（`gsettings`，Ubuntu、Fedora 默认的桌面），
-/// gsettings 不在就算了
+/// Linux: (`http_proxy` , , ); : 
+/// KDE KDE (`~/.config/kioslaverc`), GNOME (`gsettings`, Ubuntu, Fedora ), 
+/// gsettings 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn read_system() -> Option<SystemProxy> {
     let env = from_env(|k| std::env::var(k).ok());
@@ -151,14 +151,14 @@ fn read_system() -> Option<SystemProxy> {
     Some(from_env(|k| std::env::var(k).ok()))
 }
 
-/// 「http://127.0.0.1:7890/」→「127.0.0.1:7890」（系统代理里只记主机和端口，协议另外按种类加）
+/// "http://127.0.0.1:7890/"→"127.0.0.1:7890"(, )
 fn host_port(u: &str) -> String {
     let u = u.trim();
     let u = u.split_once("://").map(|(_, r)| r).unwrap_or(u);
     u.trim_end_matches('/').to_string()
 }
 
-/// 环境变量里的代理：`http_proxy`、`https_proxy`、`all_proxy`（socks 开头的当 socks）、`no_proxy`，大小写都认
+/// : `http_proxy`, `https_proxy`, `all_proxy`(socks socks), `no_proxy`, 
 pub fn from_env(get: impl Fn(&str) -> Option<String>) -> SystemProxy {
     let env = |ks: &[&str]| ks.iter().find_map(|k| get(k).filter(|v| !v.trim().is_empty()));
     let all = env(&["all_proxy", "ALL_PROXY"]);
@@ -177,10 +177,10 @@ pub fn from_env(get: impl Fn(&str) -> Option<String>) -> SystemProxy {
     }
 }
 
-/// Windows 的代理设置。`server` 有两种写法：`127.0.0.1:7890`（所有协议用同一个），或者按协议分开的
-/// `http=127.0.0.1:7890;https=127.0.0.1:7890;socks=127.0.0.1:7891`（「socks=」是 SOCKS，按 socks5 用）。
-/// `bypass`（ProxyOverride）用分号隔开：`<local>` 表示不带点的主机名，这里认不了，跳过；`127.*`、`192.168.*` 换成网段写法。
-/// `pac` 是 AutoConfigURL（PAC 脚本地址），NexusVL 算不了 PAC，按直连处理（和 macOS 一样）
+/// Windows. `server` : `127.0.0.1:7890`(), 
+/// `http=127.0.0.1:7890;https=127.0.0.1:7890;socks=127.0.0.1:7891`("socks=" SOCKS, socks5 ). 
+/// `bypass`(ProxyOverride): `<local>` , , ; `127.*`, `192.168.*`. 
+/// `pac` AutoConfigURL(PAC ), NexusVL PAC, ( macOS )
 pub fn parse_windows(enable: bool, server: &str, bypass: &str, pac: &str) -> SystemProxy {
     let mut p = SystemProxy { pac: !pac.trim().is_empty(), ..Default::default() };
     if !enable || server.trim().is_empty() {
@@ -209,7 +209,7 @@ pub fn parse_windows(enable: bool, server: &str, bypass: &str, pac: &str) -> Sys
     p
 }
 
-/// `127.*` → `127.0.0.0/8`、`192.168.*` → `192.168.0.0/16`（reqwest、aria2 认网段，不认这种通配）；别的原样
+/// `127.*` → `127.0.0.0/8`, `192.168.*` → `192.168.0.0/16`(reqwest, aria2 , ); 
 fn wildcard_net(e: &str) -> String {
     let Some(head) = e.strip_suffix(".*") else { return e.to_string() };
     let parts: Vec<&str> = head.split('.').collect();
@@ -221,9 +221,9 @@ fn wildcard_net(e: &str) -> String {
     format!("{}/{}", oct.join("."), parts.len() * 8)
 }
 
-/// GNOME 的代理设置（`gsettings list-recursively org.gnome.system.proxy` 的输出）。
-/// mode 是 none 时返回直连；auto（自动配置）当 PAC；manual 读各协议的主机、端口和 ignore-hosts。
-/// 没有 mode 这一行（输出不对）时 None
+/// GNOME (`gsettings list-recursively org.gnome.system.proxy` ). 
+/// mode none ; auto() PAC; manual , ignore-hosts. 
+/// mode () None
 pub fn parse_gsettings(text: &str) -> Option<SystemProxy> {
     let mut kv = std::collections::HashMap::new();
     for l in text.lines() {
@@ -247,7 +247,7 @@ pub fn parse_gsettings(text: &str) -> Option<SystemProxy> {
         if host.is_empty() {
             return None;
         }
-        // 端口：「8080」或「uint32 8080」
+ // : "8080""uint32 8080"
         let port = kv.get(&format!("org.gnome.system.proxy.{proto} port")).and_then(|v| v.split_whitespace().last()).and_then(|v| v.parse::<u32>().ok()).filter(|p| *p > 0);
         Some(match port {
             Some(port) => format!("{}:{port}", host_port(&host)),
@@ -263,9 +263,9 @@ pub fn parse_gsettings(text: &str) -> Option<SystemProxy> {
     Some(p)
 }
 
-/// KDE 的代理设置（`~/.config/kioslaverc` 的 [Proxy Settings]）。ProxyType：0 直连、1 手动、2 PAC 脚本、3 自动发现（当 PAC）、
-/// 4 用环境变量（上面已经读过环境变量了，这里当直连）。地址写成 `http://127.0.0.1 8080`（空格隔开端口）或 `http://127.0.0.1:8080`。
-/// 没有 [Proxy Settings] 时 None
+/// KDE (`~/.config/kioslaverc` [Proxy Settings]). ProxyType: 0 , 1 , 2 PAC , 3 ( PAC), 
+/// 4 (, ). `http://127.0.0.1 8080`() `http://127.0.0.1:8080`. 
+/// [Proxy Settings] None
 pub fn parse_kioslaverc(text: &str) -> Option<SystemProxy> {
     let mut in_sec = false;
     let mut kv = std::collections::HashMap::new();
@@ -307,7 +307,7 @@ pub fn parse_kioslaverc(text: &str) -> Option<SystemProxy> {
     p.http = hp("httpProxy");
     p.https = hp("httpsProxy");
     p.socks = hp("socksProxy");
-    // ReversedException=true 是「只有这些走代理」，NexusVL 表达不了，不加例外
+ // ReversedException=true "", NexusVL , 
     if kv.get("ReversedException").map(String::as_str) != Some("true") {
         p.exceptions = kv.get("NoProxyFor").map(|v| v.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
     }
@@ -318,7 +318,7 @@ type SysCache = Mutex<Option<(Instant, Option<SystemProxy>)>>;
 static SYS: once_cell::sync::Lazy<SysCache> = once_cell::sync::Lazy::new(|| Mutex::new(None));
 const SYS_TTL: Duration = Duration::from_secs(30);
 
-/// 系统代理（30 秒内复用上一次读到的结果；读不了时 None）。
+/// (30 ; None). 
 pub fn system_proxy() -> Option<SystemProxy> {
     let mut g = SYS.lock().unwrap();
     if let Some((t, v)) = g.as_ref() {
@@ -331,22 +331,22 @@ pub fn system_proxy() -> Option<SystemProxy> {
     v
 }
 
-/// 实际要用的代理。
+///. 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Effective {
     /// system / manual / none
     pub mode: &'static str,
-    /// 给 http:// 地址用的代理：`http://host:port` 或 `socks5://host:port`；None = 直连
+ /// http:// : `http://host:port` `socks5://host:port`; None = 
     pub http: Option<String>,
-    /// 给 https:// 地址用的代理
+ /// https:// 
     pub https: Option<String>,
-    /// 不走代理的主机（已经把 `*.local` 换成 `.local`，并加上 localhost）
+ /// ( `*.local` `.local`, localhost)
     #[serde(rename = "noProxy")]
     pub no_proxy: Vec<String>,
-    /// 系统代理读不出来（scutil 出错这类）：交给 reqwest 自己读
+ /// (scutil ): reqwest 
     #[serde(skip)]
     pub unknown: bool,
-    /// 系统开了 PAC，NexusVL 按直连处理
+ /// PAC, NexusVL 
     pub pac: bool,
 }
 
@@ -354,20 +354,20 @@ impl Effective {
     pub fn direct() -> Effective {
         Effective { mode: "none", http: None, https: None, no_proxy: vec![], unknown: false, pac: false }
     }
-    /// aria2c / ffmpeg 能用的 HTTP 代理（它们不支持 socks）
+ /// aria2c / ffmpeg HTTP ( socks)
     pub fn http_only(&self) -> Option<&str> {
         self.https.as_deref().or(self.http.as_deref()).filter(|u| u.starts_with("http://") || u.starts_with("https://"))
     }
     pub fn no_proxy_list(&self) -> String {
         self.no_proxy.join(",")
     }
-    /// 有没有在走代理（给界面显示）
+ /// ()
     pub fn active(&self) -> bool {
         self.http.is_some() || self.https.is_some()
     }
 }
 
-/// 「127.0.0.1:6152」→「http://127.0.0.1:6152」；已经带协议的原样返回。
+/// "127.0.0.1:6152"→"http://127.0.0.1:6152";. 
 fn with_scheme(s: &str, scheme: &str) -> String {
     if s.contains("://") {
         s.to_string()
@@ -391,7 +391,7 @@ fn normalize_exceptions(list: &[String]) -> Vec<String> {
     out
 }
 
-/// 按设置算出实际要用的代理。
+///. 
 pub fn effective(s: &Settings) -> Effective {
     effective_from(&s.proxy_mode, &s.proxy_url)
 }
@@ -419,7 +419,7 @@ pub fn effective_from(mode: &str, manual: &str) -> Effective {
     }
 }
 
-/// 共用的 HTTP 客户端（M3U8、直链 HEAD、自动更新、翻译接口）。
+/// HTTP (M3U8, HEAD, , ). 
 pub fn build_client(s: &Settings) -> reqwest::Client {
     build_with(&effective(s))
 }
@@ -427,7 +427,7 @@ pub fn build_client(s: &Settings) -> reqwest::Client {
 pub fn build_with(eff: &Effective) -> reqwest::Client {
     let mut b = reqwest::Client::builder().user_agent(UA).connect_timeout(Duration::from_secs(15));
     if eff.unknown {
-        // 读不到系统代理：交给 reqwest 自己读（macos-system-configuration / 环境变量）
+ // : reqwest (macos-system-configuration / )
     } else if !eff.active() {
         b = b.no_proxy();
     } else {
@@ -446,21 +446,21 @@ pub fn build_with(eff: &Effective) -> reqwest::Client {
     b.build().unwrap_or_else(|_| reqwest::Client::new())
 }
 
-// ------------------------------------------------------------------ 手机上的证书校验
+// ------------------------------------------------------------------ 
 
-/// Android 上系统的证书校验要先在 Kotlin 那边初始化（JNI 拿到 Context，见 crates/nexusvl-mobile 的 NexusVLTls）。
-/// 初始化过才用；没初始化过（比如在 adb shell 里直接跑的冒烟程序，没有 JVM）退回编进程序的 Mozilla 根证书（webpki-roots），
-/// 不然一校验就 panic。iOS 不用初始化，一直用系统的
+/// Android Kotlin (JNI Context, crates/nexusvl-mobile NexusVLTls). 
+/// ; ( adb shell , JVM) Mozilla (webpki-roots), 
+/// panic. iOS , 
 #[cfg(target_os = "android")]
 static PLATFORM_TLS_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Android：系统证书校验初始化好了（nexusvl-mobile 的 JNI 入口调）。要在建 Core 之前调，Core 建好以后不会换掉已有的客户端
+/// Android: (nexusvl-mobile JNI ). Core , Core 
 #[cfg(target_os = "android")]
 pub fn set_platform_tls_ready() {
     PLATFORM_TLS_READY.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// 现在用的是哪种证书校验：platform（系统的）/ webpki（编进程序的 Mozilla 根证书）。排错、冒烟测试打印用
+/// : platform()/ webpki( Mozilla ). , 
 pub fn tls_kind() -> &'static str {
     #[cfg(target_os = "ios")]
     return "platform";
@@ -470,7 +470,7 @@ pub fn tls_kind() -> &'static str {
     return "webpki";
 }
 
-/// 用系统证书校验的 rustls 配置。和 reqwest 0.12 自己建的一样用 ring，只换掉证书校验
+/// rustls. reqwest 0.12 ring, 
 #[cfg(any(target_os = "ios", target_os = "android"))]
 fn platform_tls() -> Option<rustls::ClientConfig> {
     use rustls_platform_verifier::BuilderVerifierExt;
@@ -482,13 +482,13 @@ fn platform_tls() -> Option<rustls::ClientConfig> {
     match r {
         Ok(b) => Some(b.with_no_client_auth()),
         Err(e) => {
-            tracing::warn!("系统证书校验用不了，退回编进程序的根证书：{e}");
+ tracing::warn!(", : {e}");
             None
         }
     }
 }
 
-/// 子进程（yt-dlp、ffmpeg、ffprobe、aria2c）的代理环境变量。「不用代理」时清掉继承来的。
+/// (yt-dlp, ffmpeg, ffprobe, aria2c). "". 
 pub fn apply_env(c: &mut tokio::process::Command, eff: &Effective) {
     if eff.unknown {
         return;
@@ -507,19 +507,19 @@ pub fn apply_env(c: &mut tokio::process::Command, eff: &Effective) {
     }
 }
 
-/// aria2c 的代理参数。aria2 不支持 socks，系统只开了 socks 时不加。
+/// aria2c. aria2 socks, socks. 
 pub fn aria2_args(eff: &Effective) -> Vec<String> {
     if eff.unknown {
         return vec![];
     }
     match eff.http_only() {
         Some(p) => vec![format!("--all-proxy={p}"), format!("--no-proxy={}", eff.no_proxy_list())],
-        // 不用代理：明确告诉 aria2 别用（它会读 http_proxy 等环境变量）
+ // : aria2 ( http_proxy )
         None => vec!["--all-proxy=".into()],
     }
 }
 
-/// yt-dlp 的代理参数：手动 → `--proxy 地址`；不用 → `--proxy ""`；跟随系统 → 不加（环境变量 + 它自己读系统设置）。
+/// yt-dlp : → `--proxy `; → `--proxy ""`; → ( + ). 
 pub fn ytdlp_args(eff: &Effective) -> Vec<String> {
     match eff.mode {
         "manual" => eff.https.clone().map(|u| vec!["--proxy".to_string(), u]).unwrap_or_default(),
@@ -528,7 +528,7 @@ pub fn ytdlp_args(eff: &Effective) -> Vec<String> {
     }
 }
 
-/// 设置页和命令行用：现在走的是什么代理。
+/// :. 
 pub fn status(s: &Settings) -> serde_json::Value {
     let eff = effective(s);
     serde_json::json!({
@@ -546,7 +546,7 @@ pub fn status(s: &Settings) -> serde_json::Value {
 mod tests {
     use super::*;
 
-    // 实测：本机（Surge）`scutil --proxy` 的输出
+ // : (Surge)`scutil --proxy` 
     const SURGE: &str = "<dictionary> {
   ExceptionsList : <array> {
     0 : 127.0.0.1
@@ -580,10 +580,10 @@ mod tests {
         assert_eq!(p.exceptions.len(), 8);
         assert_eq!(p.exceptions[6], "*.local");
         assert!(!p.pac);
-        // 没开代理
+ // 
         let off = parse_scutil("<dictionary> {\n  HTTPEnable : 0\n  HTTPSEnable : 0\n}");
         assert_eq!(off, SystemProxy::default());
-        // 只开了 socks
+ // socks
         let s = parse_scutil("<dictionary> {\n  SOCKSEnable : 1\n  SOCKSPort : 1080\n  SOCKSProxy : 10.0.0.2\n}");
         assert_eq!(s.socks.as_deref(), Some("10.0.0.2:1080"));
     }
@@ -597,7 +597,7 @@ mod tests {
         assert_eq!(ytdlp_args(&e), vec!["--proxy".to_string(), "http://127.0.0.1:7890".to_string()]);
         let socks = Settings { proxy_mode: "manual".into(), proxy_url: "socks5://127.0.0.1:1080".into(), ..Default::default() };
         let e = effective(&socks);
-        // aria2 不支持 socks：不给它代理（也不强制直连）
+ // aria2 socks: ()
         assert_eq!(e.http_only(), None);
         assert_eq!(aria2_args(&e), vec!["--all-proxy=".to_string()]);
         assert_eq!(ytdlp_args(&e)[1], "socks5://127.0.0.1:1080");
@@ -606,7 +606,7 @@ mod tests {
         assert!(!e.active());
         assert_eq!(ytdlp_args(&e), vec!["--proxy".to_string(), String::new()]);
         assert_eq!(aria2_args(&e), vec!["--all-proxy=".to_string()]);
-        // 手动但没填地址：等于直连
+ // : 
         assert!(!effective(&Settings { proxy_mode: "manual".into(), ..Default::default() }).active());
     }
 
@@ -616,7 +616,7 @@ mod tests {
         assert_eq!(ex, vec![".local", "192.168.0.0/16", "localhost", "127.0.0.1", "::1"]);
     }
 
-    /// 打印全部环境变量的命令（unix 的 env，Windows 的 cmd /c set）
+ /// (unix env, Windows cmd /c set)
     fn env_cmd() -> tokio::process::Command {
         if cfg!(windows) {
             let mut c = tokio::process::Command::new("cmd");
@@ -636,7 +636,7 @@ mod tests {
         let s = String::from_utf8_lossy(&out.stdout);
         assert!(s.contains("https_proxy=http://127.0.0.1:6152"), "{s}");
         assert!(s.contains("no_proxy=.local,localhost"), "{s}");
-        // 不用代理：继承来的环境变量也清掉
+ // : 
         let mut c = env_cmd();
         c.env("HTTPS_PROXY", "http://x:1");
         apply_env(&mut c, &Effective::direct());
@@ -646,29 +646,29 @@ mod tests {
 
     #[test]
     fn windows_settings() {
-        // 所有协议用同一个（Clash、v2rayN 这样写）；例外里的 <local> 认不了、跳过，127.* 换成网段
+ // (Clash, v2rayN ); <local> , , 127.* 
         let p = parse_windows(true, "127.0.0.1:7890", "localhost;127.*;10.*;172.16.*;192.168.*;*.local;<local>", "");
         assert_eq!((p.http.as_deref(), p.https.as_deref(), p.socks.as_deref()), (Some("127.0.0.1:7890"), Some("127.0.0.1:7890"), None));
         assert_eq!(p.exceptions, vec!["localhost", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/16", "192.168.0.0/16", "*.local"]);
         assert!(!p.pac);
-        // 按协议分开写
+ // 
         let p = parse_windows(true, "http=127.0.0.1:8080;https=127.0.0.1:8443;ftp=x:21;socks=127.0.0.1:1080", "", "");
         assert_eq!((p.http.as_deref(), p.https.as_deref(), p.socks.as_deref()), (Some("127.0.0.1:8080"), Some("127.0.0.1:8443"), Some("127.0.0.1:1080")));
-        // 只有 socks：http、https 都走 socks（effective 里按 socks5）
+ // socks: http, https socks(effective socks5)
         let p = parse_windows(true, "socks=127.0.0.1:1080", "", "");
         assert_eq!((p.http, p.socks.as_deref()), (None, Some("127.0.0.1:1080")));
-        // 有的软件写成带协议的
+ // 
         assert_eq!(parse_windows(true, "http://127.0.0.1:7890/", "", "").https.as_deref(), Some("127.0.0.1:7890"));
-        // 关着：直连（地址还留在注册表里也不用）
+ // : ()
         assert_eq!(parse_windows(false, "127.0.0.1:7890", "localhost", ""), SystemProxy::default());
-        // 只开了「使用设置脚本」（PAC）
+ // ""(PAC)
         let p = parse_windows(false, "", "", "http://wpad/proxy.pac");
         assert!(p.pac && p.http.is_none());
     }
 
     #[test]
     fn gnome_settings() {
-        // Ubuntu 22.04 上 `gsettings list-recursively org.gnome.system.proxy` 的样子
+ // Ubuntu 22.04 `gsettings list-recursively org.gnome.system.proxy` 
         let manual = "org.gnome.system.proxy use-same-proxy true
 org.gnome.system.proxy mode 'manual'
 org.gnome.system.proxy autoconfig-url ''
@@ -687,15 +687,15 @@ org.gnome.system.proxy.https port 7890
         let p = parse_gsettings(manual).unwrap();
         assert_eq!((p.http.as_deref(), p.https.as_deref(), p.socks.as_deref()), (Some("127.0.0.1:7890"), Some("127.0.0.1:7890"), Some("127.0.0.1:7891")));
         assert_eq!(p.exceptions, vec!["localhost", "127.0.0.0/8", "::1", "*.local"]);
-        // 没开：直连
+ // : 
         let none = manual.replace("mode 'manual'", "mode 'none'");
         assert_eq!(parse_gsettings(&none).unwrap(), SystemProxy::default());
-        // 自动：当 PAC
+ // : PAC
         assert!(parse_gsettings(&manual.replace("mode 'manual'", "mode 'auto'")).unwrap().pac);
-        // 手动但没填 https、例外是空列表
+ // https, 
         let p = parse_gsettings("org.gnome.system.proxy mode 'manual'\norg.gnome.system.proxy ignore-hosts @as []\norg.gnome.system.proxy.http host 'proxy.lan'\norg.gnome.system.proxy.http port 3128\norg.gnome.system.proxy.https host ''\norg.gnome.system.proxy.https port 0\n").unwrap();
         assert_eq!((p.http.as_deref(), p.https.as_deref(), p.exceptions.len()), (Some("proxy.lan:3128"), None, 0));
-        // 输出不对
+ // 
         assert!(parse_gsettings("No such schema").is_none());
     }
 
@@ -707,7 +707,7 @@ org.gnome.system.proxy.https port 7890
         assert_eq!(p.exceptions, vec!["localhost", "127.0.0.1", ".lan"]);
         assert_eq!(parse_kioslaverc(&rc.replace("ProxyType=1", "ProxyType=0")).unwrap(), SystemProxy::default());
         assert!(parse_kioslaverc(&rc.replace("ProxyType=1", "ProxyType=2")).unwrap().pac);
-        // 「只有这些走代理」：例外不加
+ // "": 
         assert!(parse_kioslaverc(&rc.replace("ReversedException=false", "ReversedException=true")).unwrap().exceptions.is_empty());
         assert!(parse_kioslaverc("[General]\nx=1\n").is_none());
     }
@@ -718,7 +718,7 @@ org.gnome.system.proxy.https port 7890
         let p = from_env(vars(&[("https_proxy", "http://127.0.0.1:7890/"), ("HTTP_PROXY", "127.0.0.1:7890"), ("no_proxy", "localhost, .lan")]));
         assert_eq!((p.http.as_deref(), p.https.as_deref(), p.socks), (Some("127.0.0.1:7890"), Some("127.0.0.1:7890"), None));
         assert_eq!(p.exceptions, vec!["localhost", ".lan"]);
-        // all_proxy：socks 开头的当 socks，别的当 http、https 都用
+ // all_proxy: socks socks, http, https 
         let p = from_env(vars(&[("ALL_PROXY", "socks5://127.0.0.1:1080")]));
         assert_eq!((p.http, p.socks.as_deref()), (None, Some("127.0.0.1:1080")));
         let p = from_env(vars(&[("all_proxy", "http://10.0.0.2:3128")]));

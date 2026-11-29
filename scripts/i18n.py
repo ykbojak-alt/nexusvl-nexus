@@ -13,7 +13,7 @@ import sys
 from collections import OrderedDict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LANGS = ["en", "zh-TW", "ja", "ko", "es", "fr", "de"]
+LANGS = ["en", "ru", "ja", "ko", "es", "fr", "de"]
 UI_LANGS = ["en", "ru"]
 LANG_CHOICES = list(dict.fromkeys(LANGS + UI_LANGS))
 PLURAL_KEYS = {"zero", "one", "two", "few", "many", "other"}
@@ -304,6 +304,10 @@ def check(args):
             missing = [k for k in used if k not in merged]
             unused = [k for k in merged if k not in used]
             wrong = [(k, msg) for k, v in merged.items() if k in used for msg in problems_of(area, k, v)]
+            # 英文是原文：源码里的英文就是显示文本，词表只放「显示和原文不一样」的条目（复数、带占位符的模板），
+            # 所以英文不存在「缺」——不在词表里的原文按本身显示。缺的只有其它语言的译文。
+            if lang == "en":
+                missing = []
             # 英文以外的语言：条目要放在和英文同一个分册里
             misplaced = []
             if lang != "en":
@@ -434,7 +438,8 @@ def tidy(args):
         used = scan(area)
         parts = parts_of(area)
         en = {p: load_part(area, "en", p) for p in parts}
-        # 英文：源码里已经不用的删掉（原文改了，旧的那句就没用了）
+        # 英文词表只放「显示和原文不一样」的条目：源码里不再出现的删掉，用到的留着。
+        # 英文里已经没有、但源码里还在用的（只存在于其它语言词表里的译文别动，那是译文不是原文）
         for p in parts:
             for k in [k for k in en[p] if k not in used]:
                 del en[p][k]

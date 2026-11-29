@@ -1,5 +1,5 @@
-//! 电脑推来的 JSON（桌面端 `Job`、素材、读取信息的样子，见 apps/desktop/src/lib/types.ts）→ 手机这边的类型；
-//! nexusvl-remote 客户端的错误 → `MobileError`（固定代码 + 当前语言的说法）。
+//! JSON( `Job`, , , apps/desktop/src/lib/types.ts)→ ; 
+//! nexusvl-remote → `MobileError`( + ). 
 
 use crate::types::{bytes, MobileFailure};
 use crate::{MobileAsset, MobileEntry, MobileError, MobileJob, MobileJobState, MobileLogLine, MobilePlaylist, MobileProbe, MobileQuality, MobileVariant};
@@ -41,7 +41,7 @@ fn playlist(p: &Value) -> Option<MobilePlaylist> {
     p.is_object().then(|| MobilePlaylist { url: s(p, "url"), count: ou32(p, "count"), index: ou32(p, "index") })
 }
 
-/// 任务里的 `fail`（`Failure::to_json` 的样子）→ 失败详情。网站名按手机当前的语言翻译；说法是电脑那边生成的（电脑的语言）
+/// `fail`(`Failure::to_json` )→. ; ()
 pub fn failure(v: &Value) -> Option<MobileFailure> {
     if !v.is_object() {
         return None;
@@ -49,7 +49,7 @@ pub fn failure(v: &Value) -> Option<MobileFailure> {
     serde_json::from_value::<Failure>(v.clone()).ok().map(|f| MobileFailure::from_failure(&f))
 }
 
-/// 电脑上的一个任务 → `MobileJob`（电脑上的路径本来就不给手机，`path` 恒为空）。认不出的返回 None
+/// → `MobileJob`(, `path` ). None
 pub fn job(v: &Value) -> Option<MobileJob> {
     let id = v["id"].as_u64()?;
     let state = match v["state"].as_str()? {
@@ -62,7 +62,7 @@ pub fn job(v: &Value) -> Option<MobileJob> {
     };
     let phase = s(v, "phase");
     let rec = &v["rec"];
-    // 和 `Job::recording` 一样：在跑、在下、开始录了还没停
+ // `Job::recording` : , , 
     let recording = state == MobileJobState::Running && phase == "dl" && rec.is_object() && rec["until"].is_null() && !b(rec, "stopping");
     let fail = failure(&v["fail"]).or_else(|| {
         os(v, "err").map(|e| MobileFailure::from_failure(&Failure::new(errors::ErrorCode::Unknown, e.clone(), e)))
@@ -108,12 +108,12 @@ pub fn job(v: &Value) -> Option<MobileJob> {
     })
 }
 
-/// 任务是从哪台手机加的
+/// 
 pub fn job_from(v: &Value) -> Option<String> {
     os(v, "from")
 }
 
-/// 电脑上任务的记录（`log`：`[时间, 文字, 级别]`）
+/// (`log`: `[, , ]`)
 pub fn job_log(v: &Value) -> Vec<MobileLogLine> {
     v["log"]
         .as_array()
@@ -128,7 +128,7 @@ pub fn job_log(v: &Value) -> Vec<MobileLogLine> {
         .unwrap_or_default()
 }
 
-/// 电脑上的一条素材（`path` 去掉了，封面只说有没有：`hasThumb`）。`thumb` 填手机上缓存好的封面（有的话）
+/// (`path` , : `hasThumb`). `thumb` ()
 pub fn asset(v: &Value, thumb: Option<String>) -> Option<MobileAsset> {
     Some(MobileAsset {
         id: v["id"].as_i64()?,
@@ -154,7 +154,7 @@ pub fn asset(v: &Value, thumb: Option<String>) -> Option<MobileAsset> {
     })
 }
 
-/// 电脑上的一条素材 → 导入手机素材库时带的信息。来源存原文（`src`），显示时再翻译
+/// →. (`src`), 
 pub fn import_info(v: &Value, thumb: Option<String>) -> crate::ImportInfo {
     crate::ImportInfo {
         title: os(v, "title"),
@@ -174,7 +174,7 @@ pub fn import_info(v: &Value, thumb: Option<String>) -> crate::ImportInfo {
     }
 }
 
-/// 电脑读取信息的结果（`ProbeInfo` 的样子）
+/// (`ProbeInfo` )
 pub fn probe(v: &Value) -> MobileProbe {
     MobileProbe {
         kind: s(v, "kind"),
@@ -199,42 +199,42 @@ pub fn probe(v: &Value) -> MobileProbe {
     }
 }
 
-// ------------------------------------------------------------------ 错误
+// ------------------------------------------------------------------ 
 
-/// 手机端遥控电脑时的固定代码（小写，和本机的 `unsupported_here` 一个写法）。见 crates/nexusvl-mobile/REMOTE.md
+/// (, `unsupported_here` ). crates/nexusvl-mobile/REMOTE.md
 pub mod code {
-    /// 连不上电脑（不在同一个 Wi-Fi、电脑没开 NexusVL、没打开「让手机连接」）
+ /// ( Wi-Fi, NexusVL, "")
     pub const UNREACHABLE: &str = "unreachable";
-    /// 连上的不是配对过的那台（或者电脑重新生成了证书）：要重新配对
+ /// (): 
     pub const CERT_MISMATCH: &str = "cert_mismatch";
-    /// 6 位数配对：确认码对不上（输错了，或者有人冒充电脑）
+ /// 6 : (, )
     pub const PAIR_MISMATCH: &str = "pair_mismatch";
-    /// 二维码不是 NexusVL 的
+ /// NexusVL 
     pub const BAD_LINK: &str = "bad_link";
-    /// 被撤销了（或者令牌不对）：令牌已经删掉，要重新配对
+ /// (): , 
     pub const UNAUTHORIZED: &str = "unauthorized";
-    /// 电脑不让手机做这件事（白名单外）
+ /// ()
     pub const NOT_ALLOWED: &str = "not_allowed";
     pub const BAD_REQUEST: &str = "bad_request";
     pub const NOT_FOUND: &str = "not_found";
     pub const PAIR_EXPIRED: &str = "pair_expired";
-    /// 二维码的配对码不对
+ /// 
     pub const PAIR_WRONG: &str = "pair_wrong";
     pub const PAIR_VOID: &str = "pair_void";
     pub const PAIR_CLOSED: &str = "pair_closed";
-    /// 续传时电脑上的文件变了
+ /// 
     pub const RANGE: &str = "range";
-    /// 没有这台电脑（id 不对、已经删了）
+ /// (id , )
     pub const NO_DEVICE: &str = "no_device";
-    /// 安全存储里没有这台电脑的令牌 / 写不进去
+ /// / 
     pub const NEEDS_PAIRING: &str = "needs_pairing";
-    /// 没有这个「存到手机」/ 队列里没有这条
+ /// ""/ 
     pub const NO_TASK: &str = "no_task";
-    /// 和电脑通信出错（别的原因，`raw` 里有原文）
+ /// (, `raw` )
     pub const FAILED: &str = "remote_failed";
 }
 
-/// 固定代码 → 失败详情（`errors::coded` 生成，`types::to_mobile` 转换），按代码配上下一步按钮
+/// → (`errors::coded` , `types::to_mobile` ), 
 pub fn coded(code: &str, message: String) -> MobileError {
     let mut e = crate::types::to_mobile(&errors::coded(code, message), "");
     let MobileError::Failed { detail } = &mut e;
@@ -247,7 +247,7 @@ pub fn coded(code: &str, message: String) -> MobileError {
     e
 }
 
-/// nexusvl-remote 客户端的错误 → `MobileError`。下载失败带 `fail` 时用和桌面端同一套错误码
+/// nexusvl-remote → `MobileError`. `fail` 
 pub fn remote(e: &anyhow::Error) -> MobileError {
     let Some(r) = client::remote_error(e) else {
         let mut m = coded(code::FAILED, tr!("Something went wrong talking to the computer"));
@@ -264,7 +264,7 @@ pub fn remote(e: &anyhow::Error) -> MobileError {
     m
 }
 
-/// 错误代码（小写的手机端代码），判断用
+/// (), 
 pub fn code_of(e: &MobileError) -> &str {
     &e.detail().code
 }
@@ -284,7 +284,7 @@ fn from_remote(r: &RemoteError) -> MobileError {
         proto::code::PAIR_VOID => coded(code::PAIR_VOID, tr!("Too many wrong tries, so this pairing code no longer works. Get a new one on the computer")),
         proto::code::PAIR_CLOSED => coded(code::PAIR_CLOSED, tr!("The computer isn’t showing a pairing code. On the computer, open NexusVL › Settings › Phones and turn on “Let phones connect to this computer”")),
         proto::code::RANGE => coded(code::RANGE, tr!("The file changed on the computer. Save it again from the start")),
-        // 电脑上生成的说法（链接不完整这类）已经是给人看的句子（电脑的语言），照用
+ // ()(), 
         proto::code::BAD_REQUEST => coded(code::BAD_REQUEST, server_msg().unwrap_or_else(|| tr!("The computer didn’t accept this request"))),
         _ => coded(code::FAILED, server_msg().unwrap_or_else(|| tr!("Something went wrong talking to the computer"))),
     }
@@ -301,8 +301,8 @@ mod tests {
             "id": 7, "title": "Sintel", "src": "example.com/a.mp4", "url": "https://example.com/a.mp4", "eng": "aria2", "fmt": "MP4", "dur": "0:52",
             "audio": false, "size": 4.5, "got": 1.25, "speed": 2.0, "state": "run", "phase": "dl", "pri": 0, "boost": false,
             "vars": [{"r": "1920×1080", "p": "1080p", "b": 5.0, "mb": 120.5}], "vIdx": 0, "merge": 0.0, "segs": [2, 1, 0],
-            "from": "iPhone", "log": [[1700000000000i64, "来自 iPhone：https://example.com/a.mp4", ""]],
-            "fail": {"code": "network", "message": "网络断了", "raw": "x", "action": "retry", "next": "…", "site": "哔哩哔哩"}
+ "from": "iPhone", "log": [[1700000000000i64, " iPhone: https://example.com/a.mp4", ""]],
+ "fail": {"code": "network", "message": "", "raw": "x", "action": "retry", "next": "...", "site": ""}
         });
         let j = job(&v).unwrap();
         assert_eq!((j.id, j.state, j.total_bytes, j.got_bytes, j.speed), (7, MobileJobState::Running, 4_500_000, 1_250_000, 2_000_000));
@@ -310,11 +310,11 @@ mod tests {
         assert_eq!(j.segments, vec![2, 1, 0]);
         assert!(j.path.is_none() && !j.recording);
         let f = j.failure.unwrap();
-        assert_eq!((f.code.as_str(), f.action.as_str(), f.site.as_deref()), ("network", "retry", Some("哔哩哔哩")));
+ assert_eq!((f.code.as_str(), f.action.as_str(), f.site.as_deref()), ("network", "retry", Some("")));
         assert_eq!(job_from(&v).as_deref(), Some("iPhone"));
-        assert_eq!(job_log(&v)[0].text, "来自 iPhone：https://example.com/a.mp4");
-        assert!(job(&json!({"id": 1, "state": "什么"})).is_none());
-        // 录直播：在跑、在下、没停
+ assert_eq!(job_log(&v)[0].text, " iPhone: https://example.com/a.mp4");
+ assert!(job(&json!({"id": 1, "state": ""})).is_none());
+ // : , , 
         let rec = json!({"id": 2, "state": "run", "phase": "dl", "rec": {"since": 5, "max": 600}});
         let j = job(&rec).unwrap();
         assert!(j.recording);
@@ -329,9 +329,9 @@ mod tests {
         assert!(m.detail().message.contains('3'), "{}", m.detail().message);
         let e = anyhow::Error::new(RemoteError { status: 401, code: proto::code::UNAUTHORIZED.into(), message: "x".into(), fail: None, left: None });
         assert_eq!((code_of(&remote(&e)), remote(&e).detail().action.as_str()), (code::UNAUTHORIZED, "pair"));
-        // 下载失败带 fail：用桌面端同一套错误码
-        let e = anyhow::Error::new(RemoteError { status: 400, code: proto::code::FAILED.into(), message: "x".into(), fail: Some(json!({"code": "need_login", "message": "要登录", "raw": ""})), left: None });
+ // fail: 
+ let e = anyhow::Error::new(RemoteError { status: 400, code: proto::code::FAILED.into(), message: "x".into(), fail: Some(json!({"code": "need_login", "message": "", "raw": ""})), left: None });
         assert_eq!(code_of(&remote(&e)), "need_login");
-        assert_eq!(code_of(&remote(&anyhow::anyhow!("别的"))), code::FAILED);
+ assert_eq!(code_of(&remote(&anyhow::anyhow!(""))), code::FAILED);
     }
 }

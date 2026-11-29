@@ -1,6 +1,6 @@
-//! 遥控电脑的测试：在本机起一个电脑端的服务（只听 127.0.0.1、不广播 Bonjour），手机这边用 `RemoteHub` 去连。
-//! 覆盖：扫码和 6 位数配对、令牌只经安全存储回调、离线队列（存盘、重连后自动发、改到手机）、撤销后的状态、
-//! 合并视图、电脑素材库和存到手机。
+//! : ( 127.0.0.1, Bonjour), `RemoteHub`. 
+//! : 6 , , (, , ), , 
+//! ,. 
 
 use super::*;
 use crate::{InitOptions, Platform};
@@ -11,9 +11,9 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpListener};
 
-const PHONE: &str = "测试手机";
+const PHONE: &str = "";
 
-/// 内存里的安全存储；`fail` 时写不进去
+/// ; `fail` 
 #[derive(Default)]
 struct MemStore {
     map: Mutex<HashMap<String, String>>,
@@ -36,7 +36,7 @@ impl SecureStore for MemStore {
     }
 }
 
-/// 把回调记成一行行文字
+/// 
 #[derive(Default)]
 struct Log(Mutex<Vec<String>>);
 
@@ -85,7 +85,7 @@ impl RemoteListener for Log {
     }
 }
 
-/// 电脑那一头：自己的 Runtime、核心库（Rust 自己下直链，不用 aria2c）、远程服务
+/// : Runtime, (Rust , aria2c), 
 struct Desk {
     _dir: tempfile::TempDir,
     rt: tokio::runtime::Runtime,
@@ -101,7 +101,7 @@ impl Desk {
             let _g = crate::tests::lang_lock();
             rt.block_on(Core::open_with(Options { paths: Paths::portable(dir.path()), sidecar_dir: None, restore: false }, Arc::new(InProcessRunner))).unwrap()
         };
-        let remote = Remote::new(core.clone(), Opts { name: "测试电脑".into(), on_change: None, bind: Some(IpAddr::V4(Ipv4Addr::LOCALHOST)), bonjour: false });
+ let remote = Remote::new(core.clone(), Opts { name: "".into(), on_change: None, bind: Some(IpAddr::V4(Ipv4Addr::LOCALHOST)), bonjour: false });
         let st = rt.block_on(remote.set_enabled(true)).unwrap();
         assert!(st.running);
         Desk { _dir: dir, rt, core, remote }
@@ -147,7 +147,7 @@ fn opts(dir: &Path) -> RemoteOptions {
     RemoteOptions { phone_name: PHONE.into(), cache_dir: dir.join("cache").display().to_string() }
 }
 
-/// UniFFI 的 async 在 App 里由 Swift / Kotlin 驱动，不在 tokio 里；测试里也用一个不相干的小执行器
+/// UniFFI async App Swift / Kotlin , tokio ; 
 fn block<F: std::future::Future>(f: F) -> F::Output {
     tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(f)
 }
@@ -160,10 +160,10 @@ fn wait(what: &str, secs: u64, mut ok: impl FnMut() -> bool) {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    panic!("等了 {secs} 秒还没有：{what}");
+ panic!(" {secs} : {what}");
 }
 
-/// 本机文件服务器：GET / HEAD 任何路径都回同一份数据（`n` 字节）
+/// : GET / HEAD (`n` )
 fn files(n: usize) -> (u16, Vec<u8>) {
     let data: Vec<u8> = (0..n).map(|i| (i * 7 % 251) as u8).collect();
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -192,7 +192,7 @@ fn pair(p: &Phone, d: &Desk) -> MobileDevice {
 }
 
 fn online(p: &Phone, fp: &str) {
-    wait("电脑在线", 20, || p.hub.status_of(fp) == Some(DeviceStatus::Online));
+ wait("", 20, || p.hub.status_of(fp) == Some(DeviceStatus::Online));
 }
 
 #[test]
@@ -200,32 +200,32 @@ fn pairing_keeps_token_in_secure_store() {
     let d = Desk::new();
     let p = phone_with(Platform::IosStore);
 
-    // 不是 NexusVL 的二维码
+ // NexusVL 
     assert!(p.hub.parse_pair_link("https://example.com".into()).is_none());
     let e = block(p.hub.pair_qr("hello".into())).unwrap_err();
     assert_eq!(convert::code_of(&e), code::BAD_LINK);
 
     let uri = d.qr();
     let info = p.hub.parse_pair_link(uri.clone()).unwrap();
-    assert_eq!((info.name.as_str(), info.known), ("测试电脑", false));
+ assert_eq!((info.name.as_str(), info.known), ("", false));
     let dev = block(p.hub.pair_qr(uri.clone())).unwrap();
     assert_eq!(dev.id, info.fingerprint);
-    assert_eq!((dev.name.as_str(), dev.status), ("测试电脑", DeviceStatus::Idle));
+ assert_eq!((dev.name.as_str(), dev.status), ("", DeviceStatus::Idle));
     assert!(p.log.has("devices"));
-    // 同一个二维码再扫：用过一次就作废
+ // : 
     let e = block(p.hub.pair_qr(uri.clone())).unwrap_err();
     assert_eq!(convert::code_of(&e), code::PAIR_CLOSED);
     assert!(p.hub.parse_pair_link(uri).unwrap().known);
 
-    // 令牌只在安全存储里：256 位，computers.json 里没有
+ // : 256 , computers.json 
     let token = p.secure.read(store::token_key(&dev.id)).unwrap();
     assert_eq!(token.len(), 43);
     let file = std::fs::read_to_string(p.core.data_dir().join("remote/computers.json")).unwrap();
     assert!(file.contains(&dev.id) && !file.contains(&token), "{file}");
-    // 电脑上记下了这台手机的名字
+ // 
     assert_eq!(d.remote.status().devices[0].name, PHONE);
 
-    // 连上
+ // 
     p.hub.set_active(true);
     online(&p, &dev.id);
     assert!(p.log.has("device Online"));
@@ -233,7 +233,7 @@ fn pairing_keeps_token_in_secure_store() {
     assert_eq!(devs.len(), 2);
     assert_eq!((devs[0].id.as_str(), devs[0].local, devs[0].name.as_str()), (LOCAL_DEVICE, true, PHONE));
 
-    // 6 位数配对同一台：还是一台，令牌换了新的
+ // 6 : , 
     let code6 = d.remote.pairing(false).unwrap().code;
     let e = block(p.hub.pair_code("127.0.0.1".into(), d.port(), if code6 == "000000" { "111111".into() } else { "000000".into() })).unwrap_err();
     assert_eq!(convert::code_of(&e), code::PAIR_MISMATCH);
@@ -243,28 +243,28 @@ fn pairing_keeps_token_in_secure_store() {
     assert_ne!(p.secure.read(store::token_key(&dev.id)).unwrap(), token);
     online(&p, &dev.id);
 
-    // 改名只改手机这边
-    let r = p.hub.rename(dev.id.clone(), " 书房的 Mac ".into()).unwrap();
-    assert_eq!((r.name.as_str(), r.computer_name.as_str()), ("书房的 Mac", "测试电脑"));
+ // 
+ let r = p.hub.rename(dev.id.clone(), " Mac ".into()).unwrap();
+ assert_eq!((r.name.as_str(), r.computer_name.as_str()), (" Mac", ""));
 
-    // 重新打开：令牌从安全存储读；安全存储空了（钥匙串被清）就要重新配对
+ // : ; ()
     p.hub.set_active(false);
     let again = RemoteHub::new(p.core.clone(), opts(p._dir.path()), p.secure.clone()).unwrap();
     assert_eq!(again.device(dev.id.clone()).unwrap().status, DeviceStatus::Idle);
-    assert_eq!(again.device(dev.id.clone()).unwrap().name, "书房的 Mac");
+ assert_eq!(again.device(dev.id.clone()).unwrap().name, " Mac");
     let empty = RemoteHub::new(p.core.clone(), opts(p._dir.path()), Arc::new(MemStore::default())).unwrap();
     assert_eq!(empty.device(dev.id.clone()).unwrap().status, DeviceStatus::NeedsPairing);
     let e = block(empty.send(dev.id.clone(), SendOptions { url: "https://example.com/a.mp4".into(), ..Default::default() })).unwrap_err();
     assert_eq!(convert::code_of(&e), code::NEEDS_PAIRING);
 
-    // 安全存储写不进去：配对算失败，不留下没有令牌的电脑
+ // : , 
     let p2 = phone_with(Platform::Android);
     p2.secure.fail.store(true, Ordering::SeqCst);
     let e = block(p2.hub.pair_qr(d.qr())).unwrap_err();
     assert_eq!(convert::code_of(&e), code::NEEDS_PAIRING);
     assert_eq!(p2.hub.devices().len(), 1);
 
-    // 删掉：令牌一起删
+ // : 
     p.hub.remove(dev.id.clone()).unwrap();
     assert!(p.secure.read(store::token_key(&dev.id)).is_none());
     assert_eq!(p.hub.devices().len(), 1);
@@ -279,74 +279,74 @@ fn offline_queue_resends_after_reconnect() {
     p.hub.set_active(true);
     online(&p, &dev.id);
 
-    // 电脑关掉「让手机连接这台电脑」：手机看到离线
+ // "": 
     d.enable(false);
-    wait("电脑离线", 20, || p.hub.status_of(&dev.id) == Some(DeviceStatus::Offline));
+ wait("", 20, || p.hub.status_of(&dev.id) == Some(DeviceStatus::Offline));
 
     let url = format!("http://127.0.0.1:{fport}/queued.mp4");
-    let r = block(p.hub.send(dev.id.clone(), SendOptions { url: url.clone(), title: Some("等电脑".into()), ..Default::default() })).unwrap();
-    let SendResult::Queued { task } = r else { panic!("应该进队列") };
-    assert_eq!((task.url.as_str(), task.title.as_deref(), task.can_run_here), (url.as_str(), Some("等电脑"), true));
-    // 上架版不能在手机上下的网站也能排队，但改不到手机上
+ let r = block(p.hub.send(dev.id.clone(), SendOptions { url: url.clone(), title: Some("".into()),..Default::default() })).unwrap();
+ let SendResult::Queued { task } = r else { panic!("") };
+ assert_eq!((task.url.as_str(), task.title.as_deref(), task.can_run_here), (url.as_str(), Some(""), true));
+ // , 
     let yt = block(p.hub.send(dev.id.clone(), SendOptions { url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ".into(), ..Default::default() })).unwrap();
     let SendResult::Queued { task: yt } = yt else { panic!() };
     assert!(!yt.can_run_here);
-    // 坏链接不进队列
+ // 
     let e = block(p.hub.send(dev.id.clone(), SendOptions { url: "ftp://x".into(), ..Default::default() })).unwrap_err();
     assert_eq!(convert::code_of(&e), code::BAD_REQUEST);
     assert_eq!(p.hub.pending().len(), 2);
     assert_eq!(p.hub.device(dev.id.clone()).unwrap().waiting, 2);
     assert!(p.log.has("pending"));
-    // 存在数据目录里：重新打开还在
+ // : 
     let again = RemoteHub::new(p.core.clone(), opts(p._dir.path()), p.secure.clone()).unwrap();
     assert_eq!(again.pending().len(), 2);
     drop(again);
 
-    // 合并视图：电脑那组里有等它上线的任务
+ // : 
     let g = p.hub.merged_jobs(None, None);
     assert_eq!(g.len(), 2);
     assert_eq!((g[0].device.id.as_str(), g[0].pending.len()), (dev.id.as_str(), 2));
     assert_eq!(g[1].device.id, LOCAL_DEVICE);
-    assert_eq!(p.hub.merged_jobs(None, Some("等电脑".into()))[0].pending.len(), 1);
+ assert_eq!(p.hub.merged_jobs(None, Some("".into()))[0].pending.len(), 1);
 
-    // YouTube 那条先删掉，剩下的等电脑上线自动发
+ // YouTube , 
     p.hub.remove_pending(yt.id).unwrap();
     d.enable(true);
-    // App 发现到电脑（Bonjour 的 TXT 里有指纹）：马上再找，不等重连间隔
-    let svc = DiscoveredService { name: "测试电脑".into(), hosts: vec!["127.0.0.1".into()], port: d.port(), txt: HashMap::from([("fp".to_string(), dev.id.clone()), ("v".into(), "1".into())]) };
+ // App (Bonjour TXT ): , 
+ let svc = DiscoveredService { name: "".into(), hosts: vec!["127.0.0.1".into()], port: d.port(), txt: HashMap::from([("fp".to_string(), dev.id.clone()), ("v".into(), "1".into())]) };
     assert_eq!(p.hub.discovered(svc), Some(dev.id.clone()));
     online(&p, &dev.id);
-    wait("队列发出去了", 20, || p.hub.pending().is_empty());
-    wait("回调 on_pending_sent", 5, || p.log.has(&format!("sent {url}")));
-    // 电脑上的任务记着是这台手机加的
-    wait("电脑上有这个任务", 10, || d.core.jobs().iter().any(|j| j.url == url && j.from.as_deref() == Some(PHONE)));
-    wait("手机缓存里有电脑上的任务", 10, || p.hub.remote_jobs(dev.id.clone()).iter().any(|j| j.url == url));
+ wait("", 20, || p.hub.pending().is_empty());
+ wait(" on_pending_sent", 5, || p.log.has(&format!("sent {url}")));
+ // 
+ wait("", 10, || d.core.jobs().iter().any(|j| j.url == url && j.from.as_deref() == Some(PHONE)));
+ wait("", 10, || p.hub.remote_jobs(dev.id.clone()).iter().any(|j| j.url == url));
     let g = p.hub.merged_jobs(Some(dev.id.clone()), None);
     assert_eq!(g.len(), 1);
-    assert!(g[0].jobs.windows(2).all(|w| w[0].job.id > w[1].job.id), "新的在前");
+ assert!(g[0].jobs.windows(2).all(|w| w[0].job.id > w[1].job.id), "");
     assert!(g[0].jobs.iter().any(|j| j.job.url == url && j.from.as_deref() == Some(PHONE)));
-    // 下完：电脑的素材库里有它，存到手机字节一样
-    wait("电脑上下完", 30, || p.log.has("finished"));
+ // : , 
+ wait("", 30, || p.log.has("finished"));
     let secs = block(p.hub.merged_library(LibraryQuery::default(), None));
     assert_eq!(secs.len(), 2);
     assert_eq!(secs[0].device.id, dev.id);
     assert!(secs[0].error.is_none(), "{:?}", secs[0].error);
-    let a = secs[0].items.iter().find(|a| a.asset.url == url).expect("电脑素材库里有它").asset.clone();
-    assert!(a.path.is_empty(), "电脑上的路径不给手机");
+ let a = secs[0].items.iter().find(|a| a.asset.url == url).expect("").asset.clone();
+ assert!(a.path.is_empty(), "");
     assert_eq!(block(p.hub.remote_asset(dev.id.clone(), a.id)).unwrap().unwrap().id, a.id);
-    // 没有 ffmpeg，电脑上没有封面
+ // ffmpeg, 
     assert_eq!(block(p.hub.remote_thumbnail(dev.id.clone(), a.id, false)).unwrap(), None);
     let dest = p._dir.path().join("saved/queued.mp4");
     let s = p.hub.save_to_phone(dev.id.clone(), a.id, dest.display().to_string()).unwrap();
-    wait("存到手机", 20, || p.hub.saves().iter().any(|x| x.id == s.id && x.state == SaveState::Done));
+ wait("", 20, || p.hub.saves().iter().any(|x| x.id == s.id && x.state == SaveState::Done));
     assert_eq!(std::fs::read(&dest).unwrap(), data);
     assert!(!dest.with_extension("mp4.etag").exists());
-    // 存完自动进了这台手机的素材库，带着电脑素材库里的标题、来源
+ // , , 
     let saved = p.hub.saves().into_iter().find(|x| x.id == s.id).unwrap();
-    let local = p.core.asset(saved.local_asset_id.expect("存完要导入手机素材库")).unwrap().unwrap();
+ let local = p.core.asset(saved.local_asset_id.expect("")).unwrap().unwrap();
     assert_eq!((local.title.as_str(), local.url.as_str(), local.site.as_str(), local.bytes), (a.title.as_str(), a.url.as_str(), a.site.as_str(), data.len() as u64));
     assert_eq!(local.path, dest.display().to_string());
-    // 存到一半马上暂停、马上继续，反复几次：续传的位置对，字节一样
+ // , , : , 
     let dest2 = p._dir.path().join("saved/again.mp4");
     let s2 = p.hub.save_to_phone(dev.id.clone(), a.id, dest2.display().to_string()).unwrap();
     for _ in 0..5 {
@@ -354,23 +354,23 @@ fn offline_queue_resends_after_reconnect() {
         p.hub.pause_save(s2.id).unwrap();
         p.hub.resume_save(s2.id).unwrap();
     }
-    wait("暂停继续以后存完", 20, || p.hub.saves().iter().any(|x| x.id == s2.id && x.state == SaveState::Done));
+ wait("", 20, || p.hub.saves().iter().any(|x| x.id == s2.id && x.state == SaveState::Done));
     assert_eq!(std::fs::read(&dest2).unwrap(), data);
-    // 取消：删掉下了一半的文件
+ // : 
     let dest3 = p._dir.path().join("saved/cancel.mp4");
     let s3 = p.hub.save_to_phone(dev.id.clone(), a.id, dest3.display().to_string()).unwrap();
     let c = p.hub.cancel_save(s3.id).unwrap();
     assert!(matches!(c.state, SaveState::Cancelled | SaveState::Done));
     if c.state == SaveState::Cancelled {
-        // 还在路上的写入落到删掉的那个文件上，路径上不会再冒出来
+ // , 
         std::thread::sleep(Duration::from_millis(200));
         assert!(!dest3.exists());
     }
     assert!(p.hub.saves().iter().all(|x| x.id != s3.id));
 
-    // 再离线、再排一条，这次改成在手机上下（直链，上架版也行）
+ // , , (, )
     d.enable(false);
-    wait("电脑离线", 20, || p.hub.status_of(&dev.id) == Some(DeviceStatus::Offline));
+ wait("", 20, || p.hub.status_of(&dev.id) == Some(DeviceStatus::Offline));
     let url2 = format!("http://127.0.0.1:{fport}/phone.mp4");
     let SendResult::Queued { task: t2 } = block(p.hub.send(dev.id.clone(), SendOptions { url: url2.clone(), ..Default::default() })).unwrap() else { panic!() };
     let m = p.hub.move_to_phone(vec![]);
@@ -388,17 +388,17 @@ fn revoked_computer_is_locked_out() {
     let dev = pair(&p, &d);
     p.hub.set_active(true);
     online(&p, &dev.id);
-    wait("收到任务快照", 10, || p.log.has("resync"));
+ wait("", 10, || p.log.has("resync"));
 
     let id = d.remote.status().devices[0].id.clone();
     d.remote.revoke(&id).unwrap();
-    wait("手机看到被撤销", 20, || p.hub.status_of(&dev.id) == Some(DeviceStatus::Revoked));
+ wait("", 20, || p.hub.status_of(&dev.id) == Some(DeviceStatus::Revoked));
     assert!(p.log.has("device Revoked"));
-    // 令牌删掉了，computers.json 记着被撤销
+ // , computers.json 
     assert!(p.secure.read(store::token_key(&dev.id)).is_none());
     let file = std::fs::read_to_string(p.core.data_dir().join("remote/computers.json")).unwrap();
     assert!(file.contains("\"revoked\": true"), "{file}");
-    // 再发任务、查素材库：直接拒绝，不进队列
+ // , : , 
     let e = block(p.hub.send(dev.id.clone(), SendOptions { url: "https://example.com/a.mp4".into(), ..Default::default() })).unwrap_err();
     assert_eq!((convert::code_of(&e), e.detail().action.as_str()), (code::UNAUTHORIZED, "pair"));
     assert!(p.hub.pending().is_empty());
@@ -406,14 +406,14 @@ fn revoked_computer_is_locked_out() {
     assert_eq!(convert::code_of(&e), code::UNAUTHORIZED);
     let secs = block(p.hub.merged_library(LibraryQuery::default(), None));
     assert_eq!(secs[0].error.as_ref().map(|e| e.code.as_str()), Some(code::UNAUTHORIZED));
-    // 重新打开还是被撤销；set_active 不会再去连
+ // ; set_active 
     let again = RemoteHub::new(p.core.clone(), opts(p._dir.path()), p.secure.clone()).unwrap();
     assert_eq!(again.device(dev.id.clone()).unwrap().status, DeviceStatus::Revoked);
     again.set_active(true);
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(again.device(dev.id.clone()).unwrap().status, DeviceStatus::Revoked);
 
-    // 电脑上已经撤销、手机这边没发现（不在线时被撤销）：第一次调接口拿到 401 时记下
+ // , (): 401 
     let d2 = Desk::new();
     let p2 = phone_with(Platform::IosStore);
     let dev2 = pair(&p2, &d2);
@@ -430,26 +430,26 @@ fn rejected_pending_task_is_not_resent() {
     let d = Desk::new();
     let p = phone_with(Platform::IosStore);
     let dev = pair(&p, &d);
-    // 电脑只收 4096 个字以内的链接：手机这边看着是个链接，电脑会拒
+ // 4096 : , 
     let long = format!("https://example.com/{}.mp4", "a".repeat(5000));
-    // App 在后台（没 set_active）：发的任务进队列，不去连
-    let SendResult::Queued { task } = block(p.hub.send(dev.id.clone(), SendOptions { url: long, ..Default::default() })).unwrap() else { panic!("后台时进队列") };
+ // App ( set_active): , 
+ let SendResult::Queued { task } = block(p.hub.send(dev.id.clone(), SendOptions { url: long,..Default::default() })).unwrap() else { panic!("") };
     assert_eq!(p.hub.status_of(&dev.id), Some(DeviceStatus::Idle));
-    // 到前台：连上、发出去；电脑拒绝了就记下错误、留在队列里、不再自动发
+ // : , ; , , 
     p.hub.set_active(true);
     online(&p, &dev.id);
-    wait("记下电脑拒绝的原因", 20, || p.hub.pending().iter().any(|t| t.id == task.id && t.error.is_some()));
+ wait("", 20, || p.hub.pending().iter().any(|t| t.id == task.id && t.error.is_some()));
     let t = p.hub.pending().into_iter().find(|t| t.id == task.id).unwrap();
     assert_eq!(t.error.as_ref().unwrap().code, code::BAD_REQUEST);
-    // 重连一次也不会再发
+ // 
     p.hub.set_active(false);
     p.hub.set_active(true);
     online(&p, &dev.id);
     std::thread::sleep(Duration::from_millis(500));
     assert!(d.core.jobs().is_empty());
-    // 重试：照样被拒；删掉
+ // : ; 
     p.hub.retry_pending(t.id).unwrap();
-    wait("又被拒", 20, || p.hub.pending().iter().any(|x| x.id == t.id && x.error.is_some()));
+ wait("", 20, || p.hub.pending().iter().any(|x| x.id == t.id && x.error.is_some()));
     p.hub.remove_pending(t.id).unwrap();
     assert!(p.hub.pending().is_empty());
 }
@@ -459,12 +459,12 @@ fn sha256(b: &[u8]) -> String {
     format!("{:x}", Sha256::digest(b))
 }
 
-/// 电脑上下一个 `n` 字节的文件、进素材库，返回素材 id 和原数据
+/// `n` , , id 
 fn desk_asset(p: &Phone, d: &Desk, dev: &str, n: usize) -> (i64, Vec<u8>) {
     let (fport, data) = files(n);
     let url = format!("http://127.0.0.1:{fport}/big.mp4");
-    let SendResult::Sent { job } = block(p.hub.send(dev.to_string(), SendOptions { url, ..Default::default() })).unwrap() else { panic!("电脑在线时应该直接发") };
-    wait("电脑上下完", 60, || d.core.job(job.id).is_some_and(|j| j.asset_id.is_some()));
+ let SendResult::Sent { job } = block(p.hub.send(dev.to_string(), SendOptions { url,..Default::default() })).unwrap() else { panic!("") };
+ wait("", 60, || d.core.job(job.id).is_some_and(|j| j.asset_id.is_some()));
     (d.core.job(job.id).unwrap().asset_id.unwrap(), data)
 }
 
@@ -477,8 +477,8 @@ fn save_resumes_after_reopen() {
     online(&p, &dev.id);
     let (asset, data) = desk_asset(&p, &d, &dev.id, 24 * 1024 * 1024);
 
-    // App 存到一半被结束：丢掉 RemoteHub（后台任务一起停），saves.json 里还是「在下」。
-    // 本机很快，可能来不及停在中间：换个文件名再来，最多 8 次
+ // App : RemoteHub(), saves.json "". 
+ // , : , 8 
     let size = |f: &Path| std::fs::metadata(f).map(|m| m.len()).unwrap_or(0);
     let mut hit = None;
     let mut hub = p.hub.clone();
@@ -501,20 +501,20 @@ fn save_resumes_after_reopen() {
         }
     }
     let p_hub = hub;
-    let (id, dest, got) = hit.expect("8 次都没停在中间");
-    // 重开：找回这一条（进度按文件实际大小），到前台时发 on_saves_restored，电脑连上就接着下
+ let (id, dest, got) = hit.expect("8 ");
+ // : (), on_saves_restored, 
     let r = p_hub.saves().into_iter().find(|x| x.id == id).unwrap();
     assert_eq!((r.state, r.got_bytes), (SaveState::Running, got));
     let log = Arc::new(Log::default());
     p_hub.set_listener(log.clone());
     p_hub.set_active(true);
     assert!(log.has(&format!("restored [{id}]")), "{:?}", log.0.lock().unwrap());
-    wait("重开后接着存完", 30, || p_hub.saves().iter().any(|x| x.id == id && x.state == SaveState::Done));
+ wait("", 30, || p_hub.saves().iter().any(|x| x.id == id && x.state == SaveState::Done));
     let out = std::fs::read(&dest).unwrap();
-    assert_eq!(sha256(&out), sha256(&data), "续传后哈希一致");
+ assert_eq!(sha256(&out), sha256(&data), "");
     let done = p_hub.saves().into_iter().find(|x| x.id == id).unwrap();
     assert!(done.done_at.is_some());
-    // 再重开：下完的记录还在（7 天内），不会再发 on_saves_restored
+ // : (7 ), on_saves_restored
     let again = RemoteHub::new(p.core.clone(), opts(p._dir.path()), p.secure.clone()).unwrap();
     let log2 = Arc::new(Log::default());
     again.set_listener(log2.clone());
@@ -549,10 +549,10 @@ fn finished_saves_expire_after_seven_days() {
     let st = store::Store::open(p.core.data_dir().join("remote")).unwrap();
     st.save_saves(
         &[
-            rec(1, "done", Some(now_ms() - 8 * day), &dev.id),   // 下完 8 天：清掉
-            rec(2, "done", Some(now_ms() - day), &dev.id),       // 下完 1 天：留着
-            rec(3, "paused", None, &dev.id),                     // 没下完的不按时间清
-            rec(4, "done", Some(now_ms() - day), "别的电脑"),     // 电脑已经删掉了：清掉
+ rec(1, "done", Some(now_ms() - 8 * day), &dev.id), // 8 : 
+ rec(2, "done", Some(now_ms() - day), &dev.id), // 1 : 
+ rec(3, "paused", None, &dev.id), // 
+ rec(4, "done", Some(now_ms() - day), ""), // : 
             rec(5, "failed", None, &dev.id),
         ],
         6,
@@ -563,19 +563,19 @@ fn finished_saves_expire_after_seven_days() {
     assert_eq!(ids, vec![2, 3, 5]);
     let s2 = hub.saves().into_iter().find(|s| s.id == 2).unwrap();
     assert_eq!((s2.state, s2.done_at.is_some()), (SaveState::Done, true));
-    // 文件里也清掉了；新的编号接着排
+ // ; 
     let (left, next) = st.saves();
     assert_eq!(left.iter().map(|r| r.id).collect::<Vec<_>>(), vec![2, 3, 5]);
     assert_eq!(next, 6);
-    // 暂停、失败的不算「找回」，到前台不自动下
+ // , "", 
     let log = Arc::new(Log::default());
     hub.set_listener(log.clone());
     hub.set_active(true);
     assert!(!log.has("restored"));
-    // 忘掉一条：文件里也没了
+ // : 
     hub.forget_save(5);
     assert_eq!(st.saves().0.iter().map(|r| r.id).collect::<Vec<_>>(), vec![2, 3]);
-    // 删掉这台电脑：它的记录全清
+ // : 
     hub.remove(dev.id.clone()).unwrap();
     assert!(hub.saves().is_empty() && st.saves().0.is_empty());
 }

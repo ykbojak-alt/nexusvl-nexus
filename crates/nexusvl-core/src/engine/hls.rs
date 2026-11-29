@@ -1,11 +1,11 @@
-//! M3U8 流媒体下载。
+//! M3U8 streaming download.
 //!
-//! 1. 读主播放列表，列出清晰度（界面上的「有 4 种清晰度可选」）
-//! 2. 读选中清晰度的分片列表，8 路并发下载，每片最多重试 3 次（分片条 s0..s4 的状态来源）
-//! 3. AES-128 加密的分片在内存里解密后落盘
-//! 4. 按顺序拼接（TS 直接拼；fMP4 先写 init 段），再用 ffmpeg 无损封装成 MP4（没有 ffmpeg 时用 `remux.rs`）
+//! 1. Read the master playlist and list the qualities (the UI's "4 qualities available")
+//! 2. Read the segment list for the chosen quality, download 8 in parallel, each segment retried up to 3 times (the source of the segment bar s0..s4 states)
+//! 3. AES-128-encrypted segments are decrypted in memory, then written to disk
+//! 4. Concatenate in order (TS concatenated directly; fMP4 writes the init segment first), then losslessly remux into MP4 with ffmpeg (with `remux.rs` when there's no ffmpeg)
 //!
-//! 已经下好的分片留在工作目录里，暂停、重试、崩溃重启后都不会重下。
+//! Already-downloaded segments stay in the work directory, so pausing, retrying, or restarting after a crash never re-downloads them.
 
 use super::{Ctx, MediaInfo, Output, SpeedMeter};
 use crate::errors::{self, ErrorCode, Failure};
@@ -25,10 +25,10 @@ use url::Url;
 
 type Aes128CbcDec = cbc::Decryptor<aes::Aes128>;
 
-/// 默认并发分片数；实际按设置里的「下载加速」（4 / 8 / 16）走，见 `parallel()`。
+/// Default number of concurrent segments; the actual value follows the "Download speed" setting (4 / 8 / 16), see `parallel()`.
 pub const PARALLEL: usize = 8;
 
-/// 设置里的线程数 → 同时下几个分片。
+/// The thread count from settings → how many segments to download at once.
 pub fn parallel(threads: u32) -> usize {
     (threads as usize).clamp(2, 16)
 }
@@ -39,12 +39,12 @@ pub struct Key {
     pub method: String,
     pub uri: Option<String>,
     pub iv: Option<[u8; 16]>,
-    /// KEYFORMAT（Widevine / FairPlay / PlayReady 的 DRM 会写在这里）
+    /// KEYFORMAT (Widevine / FairPlay / PlayReady DRM is written here)
     pub keyformat: Option<String>,
 }
 
-/// fMP4 的初始化分片（`#EXT-X-MAP`）。`range` 是 (长度, 偏移)：Apple 的示例流整个视频是一个 main.mp4，
-/// 初始化分片只是开头几百字节（`BYTERANGE="719@0"`），不带 Range 去下就会把整个文件当初始化分片下一遍
+/// fMP4 initialization segment (`#EXT-X-MAP`). `range` is (length, offset): in Apple's example stream the whole video is one main.mp4,
+/// and the init segment is only the first few hundred bytes (`BYTERANGE="719@0"`); fetching it without Range downloads the whole file as the init segment
 #[derive(Debug, Clone, PartialEq)]
 pub struct Init {
     pub uri: String,
@@ -57,7 +57,7 @@ pub struct Segment {
     pub dur: f64,
     pub seq: u64,
     pub key: Option<Key>,
-    /// (长度, 偏移)
+    /// (length, offset)
     pub range: Option<(u64, Option<u64>)>,
 }
 
@@ -66,7 +66,7 @@ pub struct Media {
     pub segments: Vec<Segment>,
     pub map: Option<Init>,
     pub endlist: bool,
-    /// `#EXT-X-TARGETDURATION`：每段最长几秒（录直播时据此决定多久重新读一次列表）
+    /// `#EXT-X-TARGETDURATION`: the longest segment duration in seconds (used to decide how often to re-read the list while recording live)
     pub target: Option<f64>,
 }
 
@@ -80,7 +80,7 @@ fn join(base: &Url, u: &str) -> String {
     base.join(u).map(|x| x.to_string()).unwrap_or_else(|_| u.to_string())
 }
 
-/// 解析 `KEY="value",KEY2=value` 形式的属性列表。
+/// Parse an attribute list of the form `KEY="value",KEY2=value`.
 pub fn attrs(s: &str) -> HashMap<String, String> {
     let mut m = HashMap::new();
     let mut rest = s;
@@ -108,7 +108,7 @@ pub fn is_master(text: &str) -> bool {
     text.contains("#EXT-X-STREAM-INF")
 }
 
-/// 一种清晰度的预估大小（MB，两位小数）：码率（bit/s）× 时长
+/// Estimated size of one quality (MB, two decimals): bitrate (bit/s) × duration
 pub(crate) fn size_mb(bps: f64, secs: f64) -> f64 {
     (bps * secs / 8.0 / 1e6 * 100.0).round() / 100.0
 }
@@ -137,7 +137,7 @@ pub fn parse_master(text: &str, base: &Url) -> Vec<Variant> {
             if let Some(a) = pending.take() {
                 let bw: f64 = a.get("AVERAGE-BANDWIDTH").or(a.get("BANDWIDTH")).and_then(|b| b.parse().ok()).unwrap_or(0.0);
                 let res = a.get("RESOLUTION").cloned().unwrap_or_default();
-                // 清晰度按短边叫：竖屏的 1080×1920 是 1080p，不是 1920p
+                // Qualities are named by the short side: a portrait 1080×1920 is 1080p, not 1920p
                 let mut wh = res.split('x').map(|x| x.trim().parse::<u32>().ok());
                 let (w, h) = (wh.next().flatten(), wh.next().flatten());
                 let h = match (w, h) {
@@ -156,7 +156,7 @@ pub fn parse_master(text: &str, base: &Url) -> Vec<Variant> {
             }
         }
     }
-    // 从高到低；同分辨率保留码率高的
+    // Highest to lowest; for equal resolution keep the higher bitrate
     out.sort_by(|a, b| b.b.partial_cmp(&a.b).unwrap_or(std::cmp::Ordering::Equal));
     let mut seen = std::collections::HashSet::new();
     out.retain(|v| seen.insert(v.p.clone()));
@@ -173,7 +173,7 @@ pub fn parse_media(text: &str, base: &Url) -> Result<Media> {
     let mut key: Option<Key> = None;
     let mut dur: Option<f64> = None;
     let mut range: Option<(u64, Option<u64>)> = None;
-    // BYTERANGE 不写偏移时，接着同一个文件上一段的末尾
+    // When BYTERANGE omits the offset, continue from the end of the previous segment in the same file
     let mut next_off: HashMap<String, u64> = HashMap::new();
     for l in text.lines().map(str::trim) {
         if let Some(v) = l.strip_prefix("#EXT-X-MEDIA-SEQUENCE:") {
@@ -227,7 +227,7 @@ pub fn parse_media(text: &str, base: &Url) -> Result<Media> {
     Ok(m)
 }
 
-/// 发请求的地方都带上 `jar`：插件或登录存储给的 cookies，按每个请求的地址挑（不会把网站的 cookie 发给别的 CDN）
+/// Every place that sends a request carries `jar`: cookies from the extension or login store, chosen per request URL (it never sends a site's cookies to another CDN)
 async fn fetch_text(http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, jar: &Jar) -> Result<String> {
     let mut r = http.get(url);
     for (k, v) in headers {
@@ -245,7 +245,7 @@ fn live_failure(url: &str) -> Failure {
     Failure::new(ErrorCode::Live, tr!("This is a live stream in progress"), format!("M3U8 has no #EXT-X-ENDLIST: {url}"))
 }
 
-/// 加密方式、KEYFORMAT 是不是 DRM（Widevine、PlayReady、FairPlay、CENC 的 SAMPLE-AES）。AES-128 不算（自己能解）
+/// Whether the encryption method / KEYFORMAT is DRM (Widevine, PlayReady, FairPlay, CENC's SAMPLE-AES). AES-128 doesn't count (we can decrypt it)
 pub fn drm_key(method: &str, keyformat: Option<&str>) -> bool {
     let m = method.to_ascii_uppercase();
     let kf = keyformat.unwrap_or("").to_ascii_lowercase();
@@ -257,7 +257,7 @@ pub fn drm_key(method: &str, keyformat: Option<&str>) -> bool {
         || kf.contains("com.widevine")
 }
 
-/// 分段列表或主列表里有 DRM 的密钥：读取时就说清楚，免得用户选了清晰度、点了下载才发现（FIXES 第 19 项）
+/// A DRM key in the segment or master list: say so at probe time, so the user doesn't only find out after choosing a quality and starting the download (FIXES item 19)
 fn drm_in(master: Option<&str>, media: &Media) -> Option<String> {
     for l in master.unwrap_or("").lines().map(str::trim) {
         if let Some(v) = l.strip_prefix("#EXT-X-SESSION-KEY:") {
@@ -274,7 +274,7 @@ fn drm_failure(url: &str, why: String) -> Failure {
     Failure::new(ErrorCode::Drm, tr!("This video is copy-protected (DRM). NexusVL can't download it"), format!("{why} ({url})"))
 }
 
-/// 读一个列表：是主列表就接着读第一路（码率最高的），返回分段列表。给直播判断、试看片段判断用
+/// Read a playlist: if it's a master list, read the first variant (the highest bitrate) and return its segment list. Used for live detection and preview-clip detection
 pub(crate) async fn media_of(http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>) -> Result<Media> {
     let jar = Jar::default();
     let text = fetch_text(http, url, headers, &jar).await?;
@@ -288,10 +288,10 @@ pub(crate) async fn media_of(http: &reqwest::Client, url: &str, headers: &BTreeM
 
 pub struct Probe {
     pub variants: Vec<Variant>,
-    /// 只有一个清晰度时直接给出分片列表地址
+    /// When there's only one quality, give the segment-list URL directly
     pub media_url: Option<String>,
     pub info: MediaInfo,
-    /// 正在直播（分段列表没有结尾）。只有 `probe_live` 的 `record_live` 为真时才会读到
+    /// Currently live (the segment list has no end). Only read when `probe_live`'s `record_live` is true
     pub live: bool,
 }
 
@@ -299,7 +299,7 @@ pub async fn probe(http: &reqwest::Client, url: &str, headers: &BTreeMap<String,
     probe_live(http, url, headers, jar, false).await
 }
 
-/// 同 `probe`；`record_live` 为真时，正在直播的列表不报错，返回 `live: true`（从现在开始录）
+/// Same as `probe`; when `record_live` is true, a currently-live list doesn't error but returns `live: true` (record from now on)
 pub async fn probe_live(http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, jar: &Jar, record_live: bool) -> Result<Probe> {
     let base = Url::parse(url)?;
     let text = fetch_text(http, url, headers, jar).await?;
@@ -319,7 +319,7 @@ pub async fn probe_live(http: &reqwest::Client, url: &str, headers: &BTreeMap<St
     if vars.is_empty() {
         return Err(Failure::new(ErrorCode::NoMedia, tr!("Couldn't find a quality to download"), format!("master playlist has no variants: {url}")).into());
     }
-    // 读最高清晰度的分片列表来得到时长，用于估算各清晰度大小
+    // Read the highest quality's segment list to get the duration, used to estimate each quality's size
     let top = fetch_text(http, &vars[0].uri, headers, jar).await?;
     let m = parse_media(&top, &Url::parse(&vars[0].uri)?)?;
     if let Some(why) = drm_in(Some(&text), &m) {
@@ -330,11 +330,11 @@ pub async fn probe_live(http: &reqwest::Client, url: &str, headers: &BTreeMap<St
     }
     let h = vars[0].p.trim_end_matches('p').parse().ok();
     if !m.endlist {
-        // 直播没有总时长，各清晰度的大小估不出来（显示成 0）
+        // A live stream has no total duration, so each quality's size can't be estimated (shown as 0)
         return Ok(Probe { variants: vars, media_url: None, info: MediaInfo { height: h, live_status: Some("is_live".into()), ..Default::default() }, live: true });
     }
     let d = m.duration();
-    // 按原始码率算、留两位小数：原来先把码率舍到 0.1 Mbps、结果再取整到 MB，短片段两档会算成一样大（0.94 / 0.43 Mbps 的 10 秒都成了 1 MB）
+    // Computed from the raw bitrate, kept to two decimals: previously the bitrate was rounded to 0.1 Mbps and the result then rounded to MB, so short clips made two qualities look the same size (10 s at 0.94 / 0.43 Mbps both became 1 MB)
     for v in &mut vars {
         v.mb = size_mb(v.bps, d);
     }
@@ -360,7 +360,7 @@ fn seq_iv(seq: u64) -> [u8; 16] {
 struct Shared {
     keys: Mutex<HashMap<String, [u8; 16]>>,
     bytes: Mutex<f64>,
-    /// 最后一个一直没下好的分片的原因（错误分类用）
+    /// The reason for the last segment that kept failing (used for error classification)
     last_err: Mutex<Option<String>>,
 }
 
@@ -374,8 +374,8 @@ async fn fetch_segment(http: &reqwest::Client, seg: &Segment, headers: &BTreeMap
         let o = off.unwrap_or(0);
         r = r.header("Range", format!("bytes={}-{}", o, o + len.saturating_sub(1)));
     }
-    // 只限制「连上并拿到响应头」和「两次收到数据的间隔」，不限制整段下载的总时长：
-    // 大分片在多路并发、网速一般时要下很久，总超时会把正常下载当成失败反复重试。
+    // Only limit "connect and receive the response headers" and "the gap between two data chunks", not the total download time:
+    // a large segment on a multi-connection, average-speed download takes a long time, so a total timeout would treat a normal download as a failure and retry it over and over.
     const IDLE: std::time::Duration = std::time::Duration::from_secs(30);
     let resp = tokio::time::timeout(IDLE, r.send()).await.map_err(|_| anyhow!(tr!("Connection timed out")))??;
     if !resp.status().is_success() {
@@ -396,14 +396,14 @@ async fn fetch_segment(http: &reqwest::Client, seg: &Segment, headers: &BTreeMap
     }
     .await;
     if let Err(e) = res {
-        // 这次没下完，已经算进进度里的字节退回去，重试时再算
+        // This attempt didn't finish; give back the bytes already counted into progress, to be recounted on retry
         *sh.bytes.lock().await -= counted;
         return Err(e);
     }
     if let Some(k) = &seg.key {
         if k.method != "AES-128" {
-            // 分片的报错最后按文字归类（seg_failure）：中文认「可能是 DRM」，各种语言都认得说法里的 SAMPLE-AES。
-            // DRM 的密钥在读取信息时就拦下了（drm_in），走到这里的很少
+            // Segment errors are finally classified by text (seg_failure): every language recognizes SAMPLE-AES in the message.
+            // DRM keys are caught at probe time (drm_in); few reach here
             bail!("{}", tr!("Unsupported encryption method {method} (the video probably uses DRM protection)", method = k.method));
         }
         let ku = k.uri.clone().ok_or_else(|| anyhow!(tr!("The key URL is missing")))?;
@@ -428,13 +428,13 @@ async fn fetch_segment(http: &reqwest::Client, seg: &Segment, headers: &BTreeMap
     Ok(body)
 }
 
-/// 下载一个分片列表里的所有分片，更新 job.segs[offset..]。返回每个分片的本地路径。
-/// 第二个返回值：最后一个一直没下好的分片的原因（都下好了就是 None）。
+/// Download all segments in a segment list, updating job.segs[offset..]. Returns each segment's local path.
+/// Second return value: the reason for the last segment that kept failing (None if all succeeded).
 async fn download_segments(ctx: &Ctx, media: &Media, dir: &Path, offset: usize, headers: &BTreeMap<String, String>, jar: &Jar) -> Result<(Vec<PathBuf>, Option<String>)> {
     tokio::fs::create_dir_all(dir).await?;
     let n = media.segments.len();
     let paths: Vec<PathBuf> = (0..n).map(|i| dir.join(format!("{i:05}.seg"))).collect();
-    // 已有的分片直接算完成
+    // Segments already present count as done
     let mut todo = vec![];
     ctx.h.update(|j| {
         for (i, p) in paths.iter().enumerate() {
@@ -509,7 +509,7 @@ async fn download_segments(ctx: &Ctx, media: &Media, dir: &Path, offset: usize, 
             }
         });
     }
-    // 进度汇报
+    // Progress reporting
     let total_segs = ctx.h.snapshot().segs.len().max(1);
     let est_total = ctx.h.snapshot().size;
     let mut meter = SpeedMeter::default();
@@ -524,7 +524,7 @@ async fn download_segments(ctx: &Ctx, media: &Media, dir: &Path, offset: usize, 
         let sp = meter.push(b);
         ctx.h.update(|j| {
             let done = j.segs.iter().filter(|s| **s == SegState::Done).count();
-            // 分片大的时候按分片数算太跳，把正在下的字节也算进来，但不超过估计大小
+            // With large segments, counting by segment number jumps too much; include the bytes in flight, but not beyond the estimated size
             let by_segs = est_total * done as f64 / total_segs as f64;
             let by_bytes = (est_total * done0 as f64 / total_segs as f64 + mb(b)).min(est_total * 0.99);
             j.got = if done == total_segs { est_total } else { by_segs.max(by_bytes) };
@@ -540,7 +540,7 @@ async fn download_segments(ctx: &Ctx, media: &Media, dir: &Path, offset: usize, 
     Ok((paths, why))
 }
 
-/// 分片一直没下好 → 错误码：带 HTTP 状态码的（403、404……）按状态码，其他算网络问题（界面上有「再试一次」）。
+/// A segment that keeps failing → error code: with an HTTP status (403, 404, …) use the status, otherwise treat it as a network problem (the UI shows "Try again").
 fn seg_failure(why: &str, url: &str) -> Failure {
     static RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"HTTP (\d{3})").unwrap());
     if let Some(st) = RE.captures(why).and_then(|c| c[1].parse::<u16>().ok()) {
@@ -555,7 +555,7 @@ fn seg_failure(why: &str, url: &str) -> Failure {
     }
 }
 
-/// 分片按顺序写成一个文件。
+/// Write the segments in order into one file.
 async fn concat(paths: &[PathBuf], init: Option<&[u8]>, out: &Path) -> Result<()> {
     let mut f = tokio::fs::File::create(out).await?;
     if let Some(i) = init {
@@ -569,7 +569,7 @@ async fn concat(paths: &[PathBuf], init: Option<&[u8]>, out: &Path) -> Result<()
     Ok(())
 }
 
-/// 下载选中的清晰度并生成 MP4。
+/// Download the selected quality and produce an MP4.
 pub async fn download(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: &Path) -> Result<Output> {
     let req = ctx.h.snapshot().req;
     let headers = req.headers.clone();
@@ -607,7 +607,7 @@ pub async fn download(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: 
         return Err(seg_failure(&aerr.or(verr).unwrap_or_default(), media_url).into());
     }
 
-    // 合并
+    // Merge
     ctx.h.update(|j| {
         j.phase = crate::model::Phase::Merge;
         j.merge = 0.0;
@@ -633,7 +633,7 @@ pub async fn download(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: 
     };
     ctx.h.update(|j| j.merge = 30.0);
 
-    // 没有 ffmpeg（手机上，看 Runner）：用 Rust 封装（engine/remux.rs），不转码
+    // No ffmpeg (on phones, per the Runner): remux in Rust (engine/remux.rs), no transcoding
     if !ctx.tools.has(Tool::Ffmpeg) {
         let h = ctx.h.clone();
         super::remux::remux_async(joined_v.clone(), joined_a.clone(), out.to_path_buf(), work.join("remux"), move |p| {
@@ -667,7 +667,7 @@ pub async fn download(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: 
         if let Some(mut s) = child.stderr.take() {
             let _ = s.read_to_string(&mut e).await;
         }
-        // 有的流 aac_adtstoasc 不适用，去掉再试一次
+        // For some streams aac_adtstoasc doesn't apply; drop it and try again
         let mut c = ctx.tools.command(Tool::Ffmpeg)?;
         c.args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i"]).arg(&joined_v);
         if let Some(a) = &joined_a {
@@ -684,22 +684,22 @@ pub async fn download(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: 
     Ok(Output { path: out.to_path_buf(), format_done: true })
 }
 
-// ------------------------------------------------------------------ 录直播（插件嗅探到的直播列表、粘贴的直播 M3U8）
+// ------------------------------------------------------------------ Recording live (live lists sniffed by the extension, a pasted live M3U8)
 
-/// 直播的一路（画面，或者单独一路的声音）：接到第几段了、写到哪个文件
+/// One track of a live stream (video, or a separate audio track): which segment it's up to and which file it writes to
 struct LiveTrack {
     url: String,
-    /// `<目录>/video` 或 `<目录>/audio`，第一次读到列表时按有没有初始化分段补上扩展名（.mp4 / .ts）
+    /// `<dir>/video` or `<dir>/audio`; the extension (.mp4 / .ts) is added when the list is first read, depending on whether there's an init segment
     stem: PathBuf,
     file: Option<PathBuf>,
-    /// 下一段的序号（`#EXT-X-MEDIA-SEQUENCE` 起算）；还没开始时是 None
+    /// The next segment's sequence number (counting from `#EXT-X-MEDIA-SEQUENCE`); None before starting
     next: Option<u64>,
     bytes: u64,
-    /// 列表出现了 `#EXT-X-ENDLIST`：直播结束了
+    /// The list has `#EXT-X-ENDLIST`: the live stream has ended
     ended: bool,
-    /// 每段最长几秒
+    /// The longest segment duration in seconds
     target: f64,
-    /// 连着几段没下到（网络断了、地址过期了）
+    /// How many segments in a row failed to download (network dropped, URL expired)
     misses: u32,
 }
 
@@ -708,8 +708,8 @@ impl LiveTrack {
         LiveTrack { url: url.to_string(), stem, file: None, next: None, bytes: 0, ended: false, target: 6.0, misses: 0 }
     }
 
-    /// 读一次列表，把新出现的分段按顺序接在文件后面。返回这次接上了几段。
-    /// 点了「停止并保存」（`ctx.finish`）：正在下的那一段不要了，已经接上的都是完整的分段（不会在写到一半时被打断）
+    /// Read the list once and append the newly appeared segments to the file in order. Returns how many were appended this time.
+    /// "Stop and save" pressed (`ctx.finish`): drop the segment being downloaded; everything already appended is a complete segment (never interrupted mid-write)
     async fn poll(&mut self, ctx: &Ctx, headers: &BTreeMap<String, String>, jar: &Jar, sh: &Shared) -> Result<usize> {
         let text = tokio::select! {
             r = fetch_text(&ctx.http, &self.url, headers, jar) => r?,
@@ -724,7 +724,7 @@ impl LiveTrack {
             None => {
                 let f = self.stem.with_extension(if m.map.is_some() { "mp4" } else { "ts" });
                 let mut out = tokio::fs::File::create(&f).await?;
-                // fMP4：先写一次初始化分段，后面的分段直接接上就是一个能播放的分段式 MP4
+                // fMP4: write the init segment once; appending the later segments directly gives a playable fragmented MP4
                 if let Some(init) = &m.map {
                     out.write_all(&fetch_init(&ctx.http, init, headers, jar).await?).await?;
                     out.flush().await?;
@@ -733,8 +733,8 @@ impl LiveTrack {
                 f
             }
         };
-        // 第一次从最新的 3 段接起（和 ffmpeg、yt-dlp 录直播一样，留一点余量，不会一开始就等）；
-        // 直播重新开始、序号从头算了（新列表的最后一段比要接的还早很多）：也从最新的 3 段重新接
+        // The first time, start from the newest 3 segments (like ffmpeg and yt-dlp when recording live — a small margin, so it doesn't wait at the very start);
+        // The stream restarted and the sequence numbers reset (the new list's last segment is far earlier than what we're appending to): also restart from the newest 3 segments
         let start = match self.next {
             Some(n) if n <= last + 1 || n - last <= 30 => n,
             _ => m.segments[m.segments.len().saturating_sub(3)].seq,
@@ -773,9 +773,9 @@ impl LiveTrack {
     }
 }
 
-/// 录直播：每隔一会儿重新读分段列表，新出现的分段按顺序接在后面，直到点了「停止并保存」（`ctx.finish`）或者直播结束（列表出现 ENDLIST）。
-/// 接起来的原始数据在 `<数据目录>/work/hls-rec-…/`（NexusVL 中途退出时，下次打开从这里整理），最后原样封装成 `out` 旁边一个能播放的文件
-/// （扩展名按内容定，见 `ffmpeg::tidy_recording`）。网络断了、地址过期了：录到了东西就照样保存，什么都没录到才算失败
+/// Record live: re-read the segment list every so often and append the newly appeared segments in order, until "Stop and save" (`ctx.finish`) or the stream ends (ENDLIST appears in the list).
+/// The concatenated raw data lives in `<data dir>/work/hls-rec-…/` (if NexusVL exits midway, it's tidied from here next time), and is finally remuxed as-is into a playable file next to `out`
+/// (extension decided by content, see `ffmpeg::tidy_recording`). Network dropped, URL expired: whatever was recorded is still saved; only recording nothing counts as failure
 pub async fn record(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: &Path) -> Result<Output> {
     let req = ctx.h.snapshot().req;
     let headers = req.headers.clone();
@@ -798,7 +798,7 @@ pub async fn record(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: &P
             }
             anyhow::Ok(n)
         };
-        // 不在这里打断：poll 自己在两段之间看「停止」，写进文件的都是完整的分段
+        // Don't interrupt here: poll checks for "stop" between segments itself, so everything written to the file is a complete segment
         let got = step.await;
         if ctx.finish.is_cancelled() {
             stopped = true;
@@ -810,7 +810,7 @@ pub async fn record(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: &P
                 n
             }
             Err(e) => {
-                // 列表一时读不到（网络抖动）：过一会儿再读，连着 5 次读不到才算断了
+                // The list can't be read right now (network hiccup): read again later; only 5 failures in a row count as disconnected
                 fails += 1;
                 if fails >= 5 {
                     broke = Some(e);
@@ -829,7 +829,7 @@ pub async fn record(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: &P
             ctx.h.update(|j| j.log(tr!("The live stream ended")));
             break;
         }
-        // 有新分段：过一段的时长再读；没有：过半段再读（HLS 规范的建议），最少 1 秒、最多 10 秒
+        // New segments: wait one segment duration and re-read; none: wait half a segment (the HLS spec's suggestion), at least 1 second, at most 10 seconds
         let wait = if n > 0 { v.target } else { v.target / 2.0 }.clamp(1.0, 10.0);
         tokio::select! {
             _ = tokio::time::sleep(std::time::Duration::from_secs_f64(wait)) => {}
@@ -845,10 +845,10 @@ pub async fn record(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: &P
         let f = errors::from_anyhow(e, media_url);
         ctx.h.update(|j| j.warn(tr!("Recording was interrupted ({reason}). What was recorded is still saved", reason = f.message)));
     }
-    // 点了停止的话 act(Stop) 已经记过；直播自己结束、网络断了的这里记上（会重复记，没关系）
+    // If stop was pressed, act(Stop) is already recorded; the stream ending on its own or the network dropping is recorded here (may be recorded twice, which is fine)
     ctx.note_stopping();
     if !stopped && broke.is_none() {
-        tracing::debug!("直播的列表出现了结尾，录制结束");
+        tracing::debug!("The live playlist ended; recording finished");
     }
     ctx.h.update(|j| j.log(tr!("Turning what was recorded into a playable file")));
     let dir = out.parent().unwrap_or(Path::new("."));
@@ -860,13 +860,13 @@ pub async fn record(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: &P
     Ok(Output { path, format_done: true })
 }
 
-/// 录直播的中间目录里录到的部分（NexusVL 在录制中途退出、下次打开时整理用）：画面那一路和单独一路的声音
+/// The recorded part in the live-recording work directory (for tidying when NexusVL exits mid-recording and reopens): the video track and the separate audio track
 pub fn recorded_tracks(dir: &Path) -> (Option<PathBuf>, Option<PathBuf>) {
     let pick = |stem: &str| ["mp4", "ts"].iter().map(|e| dir.join(format!("{stem}.{e}"))).find(|p| std::fs::metadata(p).is_ok_and(|m| m.len() > 0));
     (pick("video"), pick("audio"))
 }
 
-// ------------------------------------------------------------------ 只下一小段（命令行 --sample）
+// ------------------------------------------------------------------ Downloading only a short piece (CLI --sample)
 
 async fn fetch_retry(http: &reqwest::Client, seg: &Segment, headers: &BTreeMap<String, String>, jar: &Jar, sh: &Shared) -> Result<Vec<u8>> {
     let mut tries = 0u8;
@@ -899,7 +899,7 @@ async fn fetch_init(http: &reqwest::Client, init: &Init, headers: &BTreeMap<Stri
         return Err(errors::http_status(resp.status().as_u16(), url).into());
     }
     let mut b = resp.bytes().await?.to_vec();
-    // 服务器不认 Range、回了整个文件（200）：只留要的那一段
+    // The server ignored Range and returned the whole file (200): keep only the piece we want
     if let Some((len, off)) = init.range {
         if b.len() as u64 > len {
             let start = (off as usize).min(b.len());
@@ -910,7 +910,7 @@ async fn fetch_init(http: &reqwest::Client, init: &Init, headers: &BTreeMap<Stri
     Ok(b)
 }
 
-/// 下前面的分片，攒够 `max_bytes`（或下完时长 `max_secs`）就停；返回下了多少秒。
+/// Download the leading segments and stop once `max_bytes` (or the duration `max_secs`) is reached; returns how many seconds were downloaded.
 async fn sample_track(http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, jar: &Jar, max_bytes: u64, max_secs: Option<f64>, out: &Path) -> Result<f64> {
     let media = parse_media(&fetch_text(http, url, headers, jar).await?, &Url::parse(url)?)?;
     if media.segments.is_empty() {
@@ -939,11 +939,11 @@ async fn sample_track(http: &reqwest::Client, url: &str, headers: &BTreeMap<Stri
     Ok(secs)
 }
 
-/// 只下开头一小段，封装成 MP4（命令行 `nexusvl download --sample`，批量测试用）。
-/// 视频按大小截（够 `max_bytes` 就停），单独的声音列表按视频的时长截。
+/// Download only a short piece from the start and remux it into an MP4 (CLI `nexusvl download --sample`, for batch testing).
+/// Video is cut by size (stop once `max_bytes` is reached); a separate audio list is cut to the video's duration.
 pub async fn sample(http: &reqwest::Client, tools: &crate::tools::Toolbox, media_url: &str, audio_url: Option<&str>, headers: &BTreeMap<String, String>, max_bytes: u64, work: &Path, out: &Path) -> Result<()> {
     tokio::fs::create_dir_all(work).await?;
-    // 命令行的样片：没有登录状态
+    // The CLI sample: no login state
     let jar = &Jar::default();
     let probe_media = parse_media(&fetch_text(http, media_url, headers, jar).await?, &Url::parse(media_url)?)?;
     let ext = if probe_media.map.is_some() { "mp4" } else { "ts" };
@@ -986,13 +986,13 @@ mod tests {
 
     #[test]
     fn variant_sizes_follow_bitrate() {
-        // iOS 实测的主列表：10 秒，两档 0.94 / 0.43 Mbps。原来都估成 1 MB
+        // Measured master list from iOS: 10 seconds, two qualities at 0.94 / 0.43 Mbps. Both used to be estimated at 1 MB
         let t = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=998656,AVERAGE-BANDWIDTH=939248,RESOLUTION=640x360\n0.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=469248,AVERAGE-BANDWIDTH=434656,RESOLUTION=320x180\n1.m3u8\n";
         let v = parse_master(t, &Url::parse("http://h/m.m3u8").unwrap());
         let (a, b) = (size_mb(v[0].bps, 10.0), size_mb(v[1].bps, 10.0));
         assert_eq!((a, b), (1.17, 0.54));
         assert!(a > b);
-        // 给人看的码率照旧一位小数
+        // The displayed bitrate still has one decimal
         assert_eq!((v[0].b, v[1].b), (0.9, 0.4));
     }
 
@@ -1002,9 +1002,9 @@ mod tests {
         assert_eq!(f.code, ErrorCode::NeedVerify);
         assert!(f.raw.contains("s1.ts"));
         assert_eq!(seg_failure("https://cdn.a.com/s1.ts → HTTP 404", "https://cdn.a.com/index.m3u8").code, ErrorCode::Unavailable);
-        let f = seg_failure("https://cdn.a.com/s1.ts → 30 秒没有收到数据", "https://cdn.a.com/index.m3u8");
-        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Network, "有一小部分一直没下载成功，可以再试一次"));
-        assert_eq!(seg_failure("不支持的加密方式 SAMPLE-AES（可能是 DRM 保护的视频）", "https://a/x.m3u8").code, ErrorCode::Drm);
+        let f = seg_failure("https://cdn.a.com/s1.ts → no data received for 30 seconds", "https://cdn.a.com/index.m3u8");
+        assert_eq!((f.code, f.message.as_str()), (ErrorCode::Network, "A small part kept failing to download. You can try again"));
+        assert_eq!(seg_failure("Unsupported encryption method SAMPLE-AES (the video probably uses DRM protection)", "https://a/x.m3u8").code, ErrorCode::Drm);
         let base = Url::parse("https://a.com/x.m3u8").unwrap();
         let e = parse_media("<html>login</html>", &base).unwrap_err();
         assert_eq!(errors::failure_in(&e).unwrap().code, ErrorCode::NoMedia);
@@ -1068,8 +1068,8 @@ seg9.ts
         let ct = Enc::new(&key.into(), &iv.into()).encrypt_padded_mut::<Pkcs7>(&mut buf, plain.len()).unwrap().to_vec();
         assert_eq!(decrypt(&ct, &key, &iv).unwrap(), plain);
     }
-    /// apple-da3434（bipbop_adv_example_hevc 的 v2/prog_index.m3u8 开头，2026-11-24 抓的）：整个视频是一个 main.mp4，
-    /// 初始化分片和每一段都是字节范围
+    /// apple-da3434 (the start of bipbop_adv_example_hevc's v2/prog_index.m3u8, captured 2026-11-24): the whole video is one main.mp4,
+    /// and both the init segment and every segment are byte ranges
     #[test]
     fn byterange_init() {
         let t = "#EXTM3U
@@ -1093,17 +1093,17 @@ main.mp4
         let m = parse_media(t, &Url::parse("https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_adv_example_hevc/v2/prog_index.m3u8").unwrap()).unwrap();
         let init = m.map.clone().unwrap();
         assert_eq!(init.uri, "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_adv_example_hevc/v2/main.mp4");
-        assert_eq!(init.range, Some((1118, 0)), "初始化分片只是开头 1118 字节，不是整个文件");
+        assert_eq!(init.range, Some((1118, 0)), "the init segment is just the first 1118 bytes, not the whole file");
         assert_eq!(m.segments[0].range, Some((283270, Some(1118))));
-        // 不写偏移：接着同一个文件上一段的末尾（284388 + 315608）
+        // No offset written: continue from the end of the previous segment in the same file (284388 + 315608)
         assert_eq!(m.segments[2].range, Some((312406, Some(599996))));
         assert!((m.duration() - 23.13333).abs() < 1e-6);
-        // 没有 BYTERANGE 的 MAP 照旧
+        // A MAP without BYTERANGE behaves as before
         let m = parse_media("#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:4,\ns1.m4s\n#EXT-X-ENDLIST\n", &Url::parse("https://a.com/x/i.m3u8").unwrap()).unwrap();
         assert_eq!(m.map, Some(Init { uri: "https://a.com/x/init.mp4".into(), range: None }));
     }
 
-    /// googleapis-30c1e9（Shaka 的 angel-one-widevine-hls，2026-11-24 抓的）：前两段不加密，后面是 Widevine
+    /// googleapis-30c1e9 (Shaka's angel-one-widevine-hls, captured 2026-11-24): the first two segments are unencrypted, the rest are Widevine
     #[test]
     fn widevine_is_drm() {
         let t = "#EXTM3U
@@ -1123,17 +1123,17 @@ v-0576p-1400k-libx264-s3.mp4
 ";
         let m = parse_media(t, &Url::parse("https://storage.googleapis.com/shaka-demo-assets/angel-one-widevine-hls/playlist_v-0576p-1400k-libx264.mp4.m3u8").unwrap()).unwrap();
         assert!(drm_in(None, &m).is_some_and(|w| w.contains("SAMPLE-AES-CTR")));
-        // AES-128 自己能解，不算 DRM
+        // AES-128 can be decrypted by us, so it doesn't count as DRM
         let aes = parse_media("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k.bin\"\n#EXTINF:4,\ns1.ts\n#EXT-X-ENDLIST\n", &Url::parse("https://a.com/x.m3u8").unwrap()).unwrap();
         assert!(drm_in(None, &aes).is_none());
-        // 主列表里的 SESSION-KEY（FairPlay）
+        // SESSION-KEY in the master list (FairPlay)
         let master = "#EXTM3U\n#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES,URI=\"skd://x\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n";
         assert!(drm_in(Some(master), &Media::default()).is_some());
         assert!(drm_key("SAMPLE-AES", Some("identity")) && !drm_key("AES-128", Some("identity")) && !drm_key("NONE", None));
         assert_eq!(drm_failure("https://a/x.m3u8", "x".into()).code, ErrorCode::Drm);
     }
 
-    /// 竖屏的清晰度按短边叫（插件发现：B 站竖屏列成「1920p、854p、640p」）
+    /// Portrait qualities are named by the short side (the extension found Bilibili listing portrait as "1920p, 854p, 640p")
     #[test]
     fn vertical_labels() {
         let t = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1080x1920\nhi.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=480x854\nmid.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=500000,RESOLUTION=360x640\nlo.m3u8\n";

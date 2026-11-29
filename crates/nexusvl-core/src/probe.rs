@@ -1,16 +1,16 @@
-//! 下载前看一眼：标题、时长、封面、每种清晰度大概多大。
-//! 浏览器插件的清晰度菜单、复制链接提示和弹出面板用它显示「1080p · 约 420 MB」。
+//! : , , ,. 
+//! , "1080p - 420 MB". 
 //!
-//! - 有提取器的网站（YouTube、B 站……）：`yt-dlp -J`，按格式表估算每个清晰度的大小
-//! - M3U8：读主列表和最高清晰度的分段列表，按码率 × 时长估算
-//! - 媒体直链：HEAD 拿大小
+//! - (YouTube, B......): `yt-dlp -J`, 
+//! - M3U8: , × 
+//! - : HEAD 
 //!
-//! 结果缓存 10 分钟：同一个视频，菜单、面板、复制提示会各问一次。
+//! 10 : , , ,. 
 //!
-//! 播放列表、多视频帖子：`choose: true` 加 `entries`（标题、时长、缩略图），qualities 是空的。
-//! 失败时错误链里带着 `errors::Failure`（错误码、一句话、原文），插件宿主和命令行据此返回错误码。
+//! , : `choose: true` `entries`(, , ), qualities. 
+//! `errors::Failure`(, , ),. 
 //!
-//! 插件可以带上浏览器里这个网站的 cookies（`probe_ext`）：YouTube 照样只在报要登录 / 要验证以后才带。
+//! cookies(`probe_ext`): YouTube /. 
 
 use crate::detect::{self, Kind};
 use crate::errors::ErrorCode;
@@ -31,12 +31,12 @@ pub struct Quality {
     /// 1080p
     pub label: String,
     pub height: Option<u32>,
-    /// 估算的字节数
+ /// 
     pub bytes: Option<u64>,
-    /// M3U8 这一路的分段列表地址，插件选定清晰度后直接下这一路
+ /// M3U8 , 
     #[serde(skip_serializing_if = "Option::is_none")]
     pub uri: Option<String>,
-    /// M3U8 这一路的声音在单独的列表里（直接下 uri 会没有声音）
+ /// M3U8 ( uri )
     #[serde(rename = "separateAudio", skip_serializing_if = "std::ops::Not::not")]
     pub separate_audio: bool,
 }
@@ -45,8 +45,8 @@ pub struct Quality {
 pub struct ProbeInfo {
     /// page / hls / file
     pub kind: String,
-    /// 网站上这个视频的编号（yt-dlp 的 `id`，X 是媒体编号、YouTube 是视频编号）。
-    /// 插件拿它和网页上取到的编号比，确认要下的就是这条帖子里的这个视频（对不上就不下）
+ /// (yt-dlp `id`, X , YouTube ). 
+ /// , ()
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub title: Option<String>,
@@ -55,27 +55,27 @@ pub struct ProbeInfo {
     pub site: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
-    /// 从高到低
+ /// 
     pub qualities: Vec<Quality>,
-    /// 「只要声音」大概多大
+ /// ""
     pub audio: Option<u64>,
-    /// 直链文件的大小
+ /// 
     pub size: Option<u64>,
-    /// 播放列表、多视频帖子：要用户选条目
+ /// , : 
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub choose: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub entries: Vec<Entry>,
-    /// YouTube `watch?v=…&list=…`：这个视频属于哪个播放列表
+ /// YouTube `watch?v=...&list=...`: 
     #[serde(skip_serializing_if = "Option::is_none")]
     pub playlist: Option<PlaylistRef>,
-    /// 直播（`record_live` 时才会读到）
+ /// (`record_live` )
     #[serde(rename = "isLive", skip_serializing_if = "std::ops::Not::not")]
     pub is_live: bool,
-    /// 网站上能下载的字幕（人工字幕全列，自动字幕只列原始语言，见 `subtitle::tracks_from_info`）。插件菜单的「字幕」那一节用
+ /// (, , `subtitle::tracks_from_info`). ""
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub subs: Vec<crate::subtitle::Track>,
-    /// 视频的语言（yt-dlp 的 `language`），插件排字幕顺序用（原语言的字幕排在前面）
+ /// (yt-dlp `language`), ()
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lang: Option<String>,
 }
@@ -102,8 +102,8 @@ pub async fn probe(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: 
     probe_with(tools, http, url, headers, &Auth::default()).await
 }
 
-/// 插件带着浏览器里的 cookies 来问（`cookies` 是 chrome.cookies.getAll 的结果，`user_agent` 是浏览器的）。
-/// YouTube：先不带，报要登录 / 要验证再带上读一次（和下载时的规矩一样）。临时 cookies 文件放 `dir`，用完就删
+/// cookies (`cookies` chrome.cookies.getAll , `user_agent` ). 
+/// YouTube: , / (). cookies `dir`, 
 pub async fn probe_ext(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, cookies: Vec<Cookie>, user_agent: Option<String>, dir: PathBuf) -> Result<ProbeInfo> {
     if cookies.is_empty() {
         return probe(tools, http, url, headers).await;
@@ -119,9 +119,9 @@ pub async fn probe_ext(tools: &Toolbox, http: &reqwest::Client, url: &str, heade
 }
 
 async fn probe_with(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, auth: &Auth) -> Result<ProbeInfo> {
-    // 跳转包装、B 站语言前缀、Dropbox 分享页、Commons 文件页先理顺（detect::canonical）
+ // , B , Dropbox , Commons (detect::canonical)
     let url = &crate::detect::canonical(url);
-    // 带了 cookies 的结果另外缓存（登录以后能看到的清晰度可能更多）
+ // cookies ()
     let key = if auth.is_empty() { url.to_string() } else { format!("{url}#login") };
     if let Some(v) = cached(&key) {
         return Ok(v);
@@ -132,7 +132,7 @@ async fn probe_with(tools: &Toolbox, http: &reqwest::Client, url: &str, headers:
         Kind::Hls => hls(http, url, headers, &jar).await?,
         Kind::File => match file(http, url, headers, &jar).await? {
             Some(v) => v,
-            // 地址以 .mp4/.jpg 结尾、打开却是网页（Dropbox 分享页、Commons 文件页）：交给下载引擎读（FIXES 第 9 项）
+ //.mp4/.jpg , (Dropbox , Commons ): (FIXES 9 )
             None => page(tools, http, url, headers, auth).await?,
         },
         Kind::Page => page(tools, http, url, headers, auth).await?,
@@ -142,7 +142,7 @@ async fn probe_with(tools: &Toolbox, http: &reqwest::Client, url: &str, headers:
 }
 
 async fn page(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, auth: &Auth) -> Result<ProbeInfo> {
-    // 读取本身最多 2 分钟，还可能自动重试，这里多留一点
+ // 2 , , 
     tokio::time::timeout(Duration::from_secs(300), ytdlp(tools, http, url, headers, auth))
         .await
         .map_err(|_| anyhow::Error::new(crate::errors::Failure::new(crate::errors::ErrorCode::Network, tr!("Getting video info is taking too long. The network may be unstable"), format!("probe timed out: {url}"))))?
@@ -150,7 +150,7 @@ async fn page(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTre
 
 async fn ytdlp(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, auth: &Auth) -> Result<ProbeInfo> {
     use crate::engine::ytdlp::{probe_url, ProbeReq, Probed};
-    let note = |s: String| tracing::info!("读取 {url}：{s}");
+ let note = |s: String| tracing::info!(" {url}: {s}");
     let r = ProbeReq { url, headers, item: None, record_live: false, note: &note, auth: (!auth.is_empty()).then_some(auth), extra: vec![] };
     Ok(match probe_url(tools, http, &r).await? {
         Probed::Video { raw, playlist, .. } => ProbeInfo { playlist, ..from_ytdlp(&raw) },
@@ -158,7 +158,7 @@ async fn ytdlp(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTr
     })
 }
 
-/// yt-dlp `-J` 的结果 → 各清晰度大小。单独拆出来方便测试。
+/// yt-dlp `-J` →.. 
 pub fn from_ytdlp(v: &Value) -> ProbeInfo {
     let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
     let dur = v.get("duration").and_then(Value::as_f64);
@@ -170,7 +170,7 @@ pub fn from_ytdlp(v: &Value) -> ProbeInfo {
         })
     };
     let codec = |f: &Value, k: &str| f.get(k).and_then(Value::as_str).map(|c| c != "none");
-    // 只有声音的格式里挑最好的一路
+ // 
     let audio = formats
         .iter()
         .filter(|f| codec(f, "vcodec") == Some(false) && codec(f, "acodec") != Some(false))
@@ -179,8 +179,8 @@ pub fn from_ytdlp(v: &Value) -> ProbeInfo {
             r(a).partial_cmp(&r(b)).unwrap_or(std::cmp::Ordering::Equal)
         });
     let audio_bytes = audio.and_then(size_of);
-    // 每个清晰度取码率最高的视频格式；没有声音的加上声音那一路。
-    // 清晰度按短边叫：竖屏的 1080×1920 是 1080p，不是 1920p（插件发现：B 站竖屏列成「1920p、854p、640p」）
+ // ;. 
+ // : 1080×1920 1080p, 1920p(: B "1920p, 854p, 640p")
     let mut best: BTreeMap<u32, (f64, Option<u64>)> = BTreeMap::new();
     for f in &formats {
         if codec(f, "vcodec") == Some(false) {
@@ -199,7 +199,7 @@ pub fn from_ytdlp(v: &Value) -> ProbeInfo {
     }
     let mut qualities: Vec<Quality> = best.into_iter().rev().map(|(h, (_, bytes))| Quality { label: format!("{h}p"), height: Some(h), bytes, ..Default::default() }).collect();
     if qualities.is_empty() {
-        // 没有格式表（直链网页之类）：至少给出整体大小
+ // (): 
         if let Some(h) = short_edge(v) {
             qualities.push(Quality { label: format!("{h}p"), height: Some(h), bytes: size_of(v), ..Default::default() });
         }
@@ -223,7 +223,7 @@ pub fn from_ytdlp(v: &Value) -> ProbeInfo {
     }
 }
 
-/// 格式的清晰度数字：宽高都有时取短边，只有高度时用高度
+/// : , 
 pub fn short_edge(f: &Value) -> Option<u32> {
     let n = |k: &str| f.get(k).and_then(Value::as_u64).map(|x| x as u32).filter(|x| *x > 0);
     match (n("width"), n("height")) {
@@ -245,25 +245,25 @@ async fn hls(http: &reqwest::Client, url: &str, headers: &BTreeMap<String, Strin
             separate_audio: v.audio.is_some(),
         })
         .collect::<Vec<_>>();
-    // 只要声音：粗估 128 kbps
+ // : 128 kbps
     let audio = p.info.duration.map(|d| (d * 128_000.0 / 8.0) as u64);
     Ok(ProbeInfo { kind: "hls".into(), duration: p.info.duration, height: p.info.height, qualities, audio, ..Default::default() })
 }
 
-/// 直链：HEAD 拿大小。打开是网页时返回 None（交给下载引擎）；电台流按直播报错（FIXES 第 13 项）
+/// : HEAD. None(); (FIXES 13 )
 async fn file(http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, jar: &Jar) -> Result<Option<ProbeInfo>> {
     let h = crate::engine::aria2::head(http, url, headers, jar).await?;
     if h.is_html() {
         return Ok(None);
     }
     if h.content_type.as_deref().is_some_and(|c| c.to_ascii_lowercase().contains("mpegurl")) {
-        // 地址没有 .m3u8 后缀，但其实是 M3U8
+ //.m3u8 , M3U8
         return hls(http, url, headers, jar).await.map(Some);
     }
     if h.is_stream() {
         return Err(anyhow::Error::new(crate::errors::radio(format!("audio stream without length (icy={}): {url}", h.icy))));
     }
-    // HEAD 的回应没有正文，reqwest 的 content_length() 给不出大小，直接读头
+ // HEAD , reqwest content_length() , 
     let size = match h.size {
         Some(s) => Some(s),
         None => {
@@ -301,15 +301,15 @@ mod tests {
         assert_eq!(p.title.as_deref(), Some("Sintel"));
         assert_eq!(p.height, Some(1080));
         let labels: Vec<_> = p.qualities.iter().map(|q| (q.label.as_str(), q.bytes)).collect();
-        // 1080p：最高码率的那一路 + 最好的声音；720p 没有大小就按码率 × 时长
+ // 1080p: + ; 720p × 
         assert_eq!(labels, vec![("1080p", Some(51_600_000)), ("720p", Some(25_000_000)), ("360p", Some(7_500_000))]);
         assert_eq!(p.audio, Some(1_600_000));
-        // 没有 id、字幕、语言的结果不带这几个字段
+ // id, , 
         let j = serde_json::to_value(&p).unwrap();
         assert!(p.id.is_none() && j.get("id").is_none() && j.get("subs").is_none() && j.get("lang").is_none());
     }
 
-    /// 插件比对用的编号：X 的帖子 yt-dlp 回的 `id` 是媒体编号（和网页上封面地址 amplify_video_thumb/<编号>/ 里的一样，2026-11-28 实测）
+ /// : X yt-dlp `id` ( amplify_video_thumb/<>/ , 2026-11-28 )
     #[test]
     fn ytdlp_id() {
         let v = json!({"id": "2126337185918201857", "display_id": "2126359984024027269", "title": "x", "duration": 5.0,
@@ -319,7 +319,7 @@ mod tests {
         assert_eq!(serde_json::to_value(&p).unwrap()["id"], "2126337185918201857");
     }
 
-    /// 插件菜单的「字幕」：读清晰度时顺便带回字幕列表和视频语言（YouTube 自动字幕只列原始语言那一条）
+ /// "": (YouTube )
     #[test]
     fn ytdlp_subs() {
         let v = json!({"id": "x", "language": "en", "duration": 5.0, "formats": [{"vcodec": "avc1", "acodec": "mp4a", "height": 720, "tbr": 900.0}],
@@ -331,10 +331,10 @@ mod tests {
         assert_eq!(j["subs"], json!([{"code": "zh-Hans", "name": "Chinese (Simplified)", "auto": false}, {"code": "en-orig", "name": "English", "auto": true}]));
     }
 
-    /// 竖屏的清晰度按短边叫（插件发现：B 站竖屏列成「1920p、854p、640p」）。bilibili-d0e5fb 是 864×1920
+ /// (: B "1920p, 854p, 640p"). bilibili-d0e5fb 864×1920
     #[test]
     fn vertical_labels() {
-        let v = json!({"title": "竖屏", "duration": 100.0, "width": 864, "height": 1920, "formats": [
+ let v = json!({"title": "", "duration": 100.0, "width": 864, "height": 1920, "formats": [
             {"format_id": "100026", "vcodec": "av01", "acodec": "none", "width": 864, "height": 1920, "tbr": 1000.0},
             {"format_id": "100024", "vcodec": "av01", "acodec": "none", "width": 480, "height": 854, "tbr": 500.0},
             {"format_id": "100023", "vcodec": "av01", "acodec": "none", "width": 360, "height": 640, "tbr": 300.0},
@@ -342,7 +342,7 @@ mod tests {
         let p = from_ytdlp(&v);
         assert_eq!(p.qualities.iter().map(|q| q.label.as_str()).collect::<Vec<_>>(), ["864p", "480p", "360p"]);
         assert_eq!(p.height, Some(864));
-        // 横屏照旧按高度
+ // 
         let h = json!({"duration": 10.0, "formats": [{"vcodec": "avc1", "width": 1920, "height": 1080, "tbr": 4000.0}, {"vcodec": "avc1", "width": 1920, "height": 800, "tbr": 3000.0}]});
         assert_eq!(from_ytdlp(&h).qualities.iter().map(|q| q.label.as_str()).collect::<Vec<_>>(), ["1080p", "800p"]);
         assert_eq!(short_edge(&json!({"height": 720})), Some(720));

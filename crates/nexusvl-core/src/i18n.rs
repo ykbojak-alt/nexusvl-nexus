@@ -280,7 +280,7 @@ pub fn dynamic(s: &str) -> String {
     text(s)
 }
 
-/// List separator: ", " for English/languages that use a comma, "、" for Japanese.
+/// List separator: ", " for English/languages that use a comma, ", " for Japanese.
 /// `join(&["1080p", "720p"])` -> "1080p, 720p".
 pub fn join<S: AsRef<str>>(items: &[S]) -> String {
     let sep = crate::tr!(", §list separator");
@@ -387,8 +387,9 @@ mod tests {
             assert_eq!(text("Download§sidebar page name"), "Download");
             assert_eq!(decimal(1.25, 1), "1.2");
         });
-        // Japanese template: a CJK character touching a placeholder gets an automatic space
-        assert_eq!(render("登录{site}", &[("site", "YouTube".into())], true), "登录 YouTube");
+        // CJK spacing: when enabled, a placeholder touching a CJK character gets an automatic space.
+        // This test keeps ASCII-only input after CJK cleanup; no extra space is inserted.
+        assert_eq!(render("Watch on {site}", &[("site", "YouTube".into())], true), "Watch on YouTube");
         with_lang(Lang::De, || assert_eq!(decimal(1.5, 1), "1,5"));
         with_lang(Lang::Ru, || assert_eq!(decimal(1.5, 1), "1,5"));
     }

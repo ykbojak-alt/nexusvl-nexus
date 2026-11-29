@@ -1,17 +1,17 @@
-//! 遥控电脑：把 nexusvl-remote 的客户端包给 Swift / Kotlin（`RemoteHub`）。接入说明见 crates/nexusvl-mobile/REMOTE.md。
+//! : nexusvl-remote Swift / Kotlin(`RemoteHub`). crates/nexusvl-mobile/REMOTE.md. 
 //!
-//! - 配对：扫码（`pair_qr`）或者发现 + 6 位数（`pair_code`，SPAKE2）。令牌只经 App 给的 `SecureStore` 存进钥匙串 / Keystore，
-//!   其余（名字、地址、端口、时间）存 `<数据目录>/remote/computers.json`。
-//! - 连接：`set_active(true)` 以后每台电脑一个 WebSocket 订阅，按配对时的指纹钉死证书；断了自动重连（最多 15 秒找一次），
-//!   App 发现到新地址（`discovered`）或回到前台时马上再找。被撤销了就删令牌、不再连。
-//! - 电脑上的任务：事件来了先更新缓存（`remote_jobs` 直接读），再回调 `RemoteListener`；操作、选清晰度、选条目、读取信息、素材库、封面。
-//! - 「等电脑上线」：电脑不在线时 `send` 把任务存进 `<数据目录>/remote/pending.json`，连上以后自动按顺序发出去（`on_pending_sent`）；
-//!   能改成在手机上下（`move_to_phone`，iOS 上架版只改得动直链和 M3U8）。
-//! - 存到手机：`save_to_phone` 断点续传下到 App 给的路径，可以暂停、继续、取消，进度回调 `on_save`。
-//! - 合并视图：`devices`、`merged_jobs`、`merged_library`，每条带设备 id（这台手机是 `"phone"`，电脑是证书指纹）。
+//! - : (`pair_qr`) + 6 (`pair_code`, SPAKE2). App `SecureStore` / Keystore, 
+//! (, , , ) `<>/remote/computers.json`. 
+//! - : `set_active(true)` WebSocket , ; ( 15 ), 
+//! App (`discovered`). ,. 
+//! - : (`remote_jobs` ), `RemoteListener`; , , , , ,. 
+//! - "": `send` `<>/remote/pending.json`, (`on_pending_sent`); 
+//! (`move_to_phone`, iOS M3U8). 
+//! - : `save_to_phone` App , , , , `on_save`. 
+//! - : `devices`, `merged_jobs`, `merged_library`, id( `"phone"`, ). 
 //!
-//! 所有联网的事都在 `MobileCore` 的 tokio Runtime 上跑（UniFFI 的 async 由 Swift / Kotlin 那边驱动，不在 tokio 里）。
-//! 锁里不调回调、不联网。
+//! `MobileCore` tokio Runtime (UniFFI async Swift / Kotlin , tokio ). 
+//! ,. 
 
 mod convert;
 mod store;
@@ -38,41 +38,41 @@ use std::time::{Duration, Instant};
 use store::{token_key, Computer, Pending, SaveRec};
 use tokio::task::JoinHandle;
 
-/// 断线以后最多隔多久再找一次（PLAN 5.3：App 在前台时每 15 秒找一次电脑）
+/// (PLAN 5.3: App 15 )
 const RETRY_MAX: Duration = Duration::from_secs(15);
-/// 存到手机的进度最多多久报一次
+/// 
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
-/// 「存到手机」下完的记录留多久（界面显示「已存到手机」用）
+/// ""("")
 const SAVE_KEEP_MS: i64 = 7 * 24 * 3600 * 1000;
 
 fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-/// 这台手机在合并视图里的设备 id（`"phone"`）
+/// id(`"phone"`)
 #[uniffi::export]
 pub fn local_device_id() -> String {
     LOCAL_DEVICE.to_string()
 }
 
-/// `RemoteHub::new` 的参数
+/// `RemoteHub::new` 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct RemoteOptions {
-    /// 手机名：电脑上「已配对的手机」和下载列表的「来自 iPhone」用它（iOS 的 `UIDevice.name`，Android 的设备名）
+ /// : """ iPhone"(iOS `UIDevice.name`, Android )
     pub phone_name: String,
-    /// App 的缓存目录（电脑素材的封面缓存在 `<缓存目录>/nexusvl-remote-thumbs/` 下，系统清掉了也没关系）
+ /// App ( `<>/nexusvl-remote-thumbs/` , )
     pub cache_dir: String,
 }
 
-/// 一台配对过的电脑在内存里的样子
+/// 
 struct Conn {
     info: Computer,
     status: DeviceStatus,
     client: Option<Arc<Client>>,
     task: Option<JoinHandle<()>>,
-    /// 电脑上的任务（电脑推来的 JSON），按 id
+ /// ( JSON), id
     jobs: BTreeMap<u64, Value>,
-    /// 正在往这台电脑发队列里的任务
+ /// 
     flushing: bool,
 }
 
@@ -102,7 +102,7 @@ struct State {
     nearby: Vec<NearbyComputer>,
     saves: BTreeMap<u64, SaveSlot>,
     next_save: u64,
-    /// 重开后找回的、上次没存完的（第一次 set_active(true) 时发 on_saves_restored）
+ /// , ( set_active(true) on_saves_restored)
     restored: Vec<u64>,
 }
 
@@ -135,7 +135,7 @@ impl State {
     }
 }
 
-/// 遥控电脑。App 启动时在 `MobileCore` 之后建一个、一直用着
+///. App `MobileCore` , 
 #[derive(uniffi::Object)]
 pub struct RemoteHub {
     me: Weak<RemoteHub>,
@@ -211,13 +211,13 @@ impl RemoteHub {
     fn save_computers(&self, st: &State) {
         let list: Vec<Computer> = st.comps.iter().map(|c| c.info.clone()).collect();
         if let Err(e) = self.store.save_computers(&list) {
-            tracing::warn!("写 computers.json 失败：{e}");
+ tracing::warn!(" computers.json : {e}");
         }
     }
 
     fn save_pending(&self, st: &State) {
         if let Err(e) = self.store.save_pending(&st.pending, st.next_pending) {
-            tracing::warn!("写 pending.json 失败：{e}");
+ tracing::warn!(" pending.json : {e}");
         }
     }
 
@@ -266,13 +266,13 @@ impl RemoteHub {
         }
     }
 
-    /// 在 Runtime 上跑一个联网的 future，等它的结果（调用方放弃等待时它也停下）
+ /// Runtime future, ()
     async fn on_rt<T: Send + 'static>(&self, fut: impl Future<Output = anyhow::Result<T>> + Send + 'static) -> anyhow::Result<T> {
         let mut t = AbortOnDrop(self.core.rt.spawn(fut));
         (&mut t.0).await.map_err(|e| anyhow::anyhow!("remote task: {e}"))?
     }
 
-    /// 配对信息（令牌从安全存储里读）
+ /// ()
     fn credentials(&self, fp: &str) -> Result<Credentials, MobileError> {
         let info = {
             let st = self.state.lock().unwrap();
@@ -286,7 +286,7 @@ impl RemoteHub {
         Ok(Credentials { name: info.name, fp: info.fp, hosts: info.hosts, port: info.port, token, device: info.device })
     }
 
-    /// 调接口用的客户端：连着就用连着的那个，没连（App 在后台、还没 `set_active`）就临时建一个
+ /// : , (App , `set_active`)
     fn client_for(&self, fp: &str) -> Result<Arc<Client>, MobileError> {
         {
             let st = self.state.lock().unwrap();
@@ -311,7 +311,7 @@ impl RemoteHub {
         Client::new(creds).map(Arc::new).map_err(|e| convert::remote(&e))
     }
 
-    /// 联网出错：被撤销了就记下、删令牌
+ /// : , 
     fn failed(&self, fp: &str, e: &anyhow::Error) -> MobileError {
         let m = convert::remote(e);
         if convert::code_of(&m) == code::UNAUTHORIZED {
@@ -320,7 +320,7 @@ impl RemoteHub {
         m
     }
 
-    /// 调一个电脑上的接口
+ /// 
     async fn call<T, Fut>(&self, fp: &str, f: impl FnOnce(Arc<Client>) -> Fut) -> Result<T, MobileError>
     where
         T: Send + 'static,
@@ -346,7 +346,7 @@ impl RemoteHub {
         }
     }
 
-    /// 在电脑上被撤销了：删令牌、断开、清掉电脑上任务的缓存，等用户重新配对或删掉
+ /// : , , , 
     fn mark_revoked(&self, fp: &str) {
         let changed = {
             let mut st = self.state.lock().unwrap();
@@ -361,13 +361,13 @@ impl RemoteHub {
         };
         self.secure.delete(token_key(fp));
         if changed {
-            tracing::info!("这台手机在电脑上被撤销了：{fp}");
+ tracing::info!(": {fp}");
             self.emit_device(fp);
             self.emit(|l| l.on_resync(fp.to_string()));
         }
     }
 
-    /// 开始连一台电脑（已经在连的先停掉重来：马上找一次，不等重连的间隔）
+ /// (: , )
     fn start(&self, fp: &str) {
         let creds = {
             let st = self.state.lock().unwrap();
@@ -389,7 +389,7 @@ impl RemoteHub {
             match Client::new(creds) {
                 Ok(c) => Arc::new(c),
                 Err(e) => {
-                    tracing::warn!("建远程客户端失败：{e:#}");
+ tracing::warn!(": {e:#}");
                     return;
                 }
             }
@@ -419,7 +419,7 @@ impl RemoteHub {
         self.emit_device(fp);
     }
 
-    /// 订阅来的一条事件。不是当前这个客户端的（已经换掉了）不管
+ ///. ()
     fn handle(&self, fp: &str, client: &Arc<Client>, ev: RemoteEvent) {
         let current = {
             let st = self.state.lock().unwrap();
@@ -484,7 +484,7 @@ impl RemoteHub {
             RemoteEvent::Finished { id, title, asset_id } => self.emit(|l| l.on_finished(device, id, title, asset_id)),
             RemoteEvent::Library => self.emit(|l| l.on_library(device)),
             RemoteEvent::Disconnected { reason, .. } => {
-                tracing::debug!("和电脑断开了（{fp}）：{reason}");
+ tracing::debug!("({fp}): {reason}");
                 let changed = {
                     let mut st = self.state.lock().unwrap();
                     let Some(c) = st.find_mut(fp) else { return };
@@ -506,7 +506,7 @@ impl RemoteHub {
         }
     }
 
-    /// 把队列里发给这台电脑的任务按顺序发出去（连上时、重试时）。同一台电脑同时只有一个在发
+ /// (, ). 
     fn flush(&self, fp: &str) {
         {
             let mut st = self.state.lock().unwrap();
@@ -541,7 +541,7 @@ impl RemoteHub {
                             hub.save_pending(&st);
                             hub.save_computers(&st);
                         }
-                        tracing::info!("等电脑上线的任务发出去了：{}", task.url);
+ tracing::info!(": {}", task.url);
                         if let Some(job) = convert::job(&v) {
                             let dj = DeviceJob { device: fp.clone(), from: convert::job_from(&v), job };
                             hub.emit(|l| l.on_pending_sent(sent, dj));
@@ -551,7 +551,7 @@ impl RemoteHub {
                     }
                     Err(e) => {
                         let m = convert::remote(&e);
-                        // 又断了（连不上、证书不对，或者不是电脑回的错）：留着，下次连上再发
+ // (, , ): , 
                         let lost = matches!(convert::code_of(&m), code::UNREACHABLE | code::CERT_MISMATCH) || rc::remote_error(&e).is_none();
                         match convert::code_of(&m) {
                             _ if lost => break,
@@ -559,7 +559,7 @@ impl RemoteHub {
                                 hub.mark_revoked(&fp);
                                 break;
                             }
-                            // 电脑收到了但不接受（链接不对、白名单外）：记下错误，不再自动发
+ // (, ): , 
                             _ => {
                                 {
                                     let mut st = hub.state.lock().unwrap();
@@ -584,7 +584,7 @@ impl RemoteHub {
         });
     }
 
-    /// 配对成功：令牌进安全存储，其余存 computers.json，开始连
+ /// : , computers.json, 
     fn add_paired(&self, creds: Credentials) -> Result<MobileDevice, MobileError> {
         if !self.secure.write(token_key(&creds.fp), creds.token.clone()) {
             return Err(convert::coded(code::NEEDS_PAIRING, tr!("Paired, but the phone’s secure storage couldn’t save it. Try pairing again")));
@@ -597,7 +597,7 @@ impl RemoteHub {
             if fresh {
                 st.comps.push(Conn { info: Computer { fp: fp.clone(), ..Default::default() }, status: DeviceStatus::Idle, client: None, task: None, jobs: BTreeMap::new(), flushing: false });
             }
-            let c = st.find_mut(&fp).expect("刚放进去");
+ let c = st.find_mut(&fp).expect("");
             c.stop();
             c.info.name = creds.name.clone();
             c.info.hosts = creds.hosts.clone();
@@ -609,7 +609,7 @@ impl RemoteHub {
             self.save_computers(&st);
             fresh
         };
-        tracing::info!("配对了一台电脑：{}（新的：{fresh}）", creds.name);
+ tracing::info!(": {}(: {fresh})", creds.name);
         if self.active.load(Ordering::SeqCst) {
             self.start(&fp);
         }
@@ -617,7 +617,7 @@ impl RemoteHub {
         self.device_now(&fp).ok_or_else(no_device)
     }
 
-    /// 存到手机：开始（或接着）下。设状态、起任务、记句柄在同一个锁里做，任务结束得再快也不会被改回「在下」
+ /// : (). , , , ""
     fn run_save(&self, id: u64) -> Result<(), MobileError> {
         let (fp, asset, path) = {
             let st = self.state.lock().unwrap();
@@ -657,7 +657,7 @@ impl RemoteHub {
             let Some(hub) = weak.upgrade() else { return };
             match r {
                 Ok(n) => {
-                    // 进这台手机的素材库（带着电脑素材库里的信息）。导入失败不算存失败：文件已经在手机上了
+ // (). : 
                     let local = hub.import_saved(&client, &fp, asset, &path).await;
                     hub.save_update(id, |p| {
                         p.got_bytes = n;
@@ -691,8 +691,8 @@ impl RemoteHub {
         Ok(())
     }
 
-    /// 存到手机下完：向电脑要这条素材的信息（标题、来源、时长……）和封面，导入这台手机的素材库，返回手机素材库里的 id。
-    /// 电脑那边要不到信息（中途断了）也照样导入，标题用文件名
+ /// : (, ,......), , id. 
+ /// (), 
     async fn import_saved(&self, client: &Arc<Client>, fp: &str, asset: i64, path: &Path) -> Option<i64> {
         let meta = client.asset(asset).await.ok();
         let mut thumb = self.cached_thumb(fp, asset);
@@ -709,17 +709,17 @@ impl RemoteHub {
         match tokio::task::spawn_blocking(move || core.import_path(&path, info)).await {
             Ok(Ok(a)) => Some(a.id),
             Ok(Err(e)) => {
-                tracing::warn!("存到手机以后导入素材库失败：{}", e.detail().message);
+ tracing::warn!(": {}", e.detail().message);
                 None
             }
             Err(e) => {
-                tracing::warn!("存到手机以后导入素材库失败：{e}");
+ tracing::warn!(": {e}");
                 None
             }
         }
     }
 
-    /// 存到手机的记录写盘：取消了的不存，下完超过 7 天的清掉
+ /// : , 7 
     fn persist_saves(&self, st: &State) {
         let cutoff = now_ms() - SAVE_KEEP_MS;
         let recs: Vec<SaveRec> = st
@@ -754,11 +754,11 @@ impl RemoteHub {
             })
             .collect();
         if let Err(e) = self.store.save_saves(&recs, st.next_save) {
-            tracing::warn!("写 saves.json 失败：{e}");
+ tracing::warn!(" saves.json : {e}");
         }
     }
 
-    /// 这台电脑连上了：接着下重开后找回的、还没开始的「存到手机」
+ /// : , ""
     fn resume_restored(&self, fp: &str) {
         let ids: Vec<u64> = {
             let st = self.state.lock().unwrap();
@@ -780,7 +780,7 @@ impl RemoteHub {
         }
     }
 
-    /// 改一条存到手机的进度并回调（已经暂停、取消了的不再被进度改回去）
+ /// (, )
     fn save_update(&self, id: u64, f: impl FnOnce(&mut SaveProgress)) {
         let p = {
             let mut st = self.state.lock().unwrap();
@@ -821,7 +821,7 @@ impl RemoteHub {
 
 #[uniffi::export]
 impl RemoteHub {
-    /// 读出配对过的电脑（令牌在不在安全存储里也看一眼）。不联网，要连调 `set_active(true)`
+ /// (). , `set_active(true)`
     #[uniffi::constructor]
     pub fn new(core: Arc<MobileCore>, options: RemoteOptions, secure: Arc<dyn SecureStore>) -> Result<Arc<Self>, MobileError> {
         let store = store::Store::open(core.data_dir().join("remote")).map_err(|e| crate::types::to_mobile(&e.into(), ""))?;
@@ -837,7 +837,7 @@ impl RemoteHub {
             st.comps.push(Conn { info, status, client: None, task: None, jobs: BTreeMap::new(), flushing: false });
         }
         (st.pending, st.next_pending) = store.pending();
-        // 存到手机的记录：电脑删掉了的、下完超过 7 天的不要；没下完的按文件实际大小算进度，「在下」的等那台电脑连上接着下
+ // : , 7 ; , ""
         let (recs, next_save) = store.saves();
         let cutoff = now_ms() - SAVE_KEEP_MS;
         for r in recs {
@@ -876,17 +876,17 @@ impl RemoteHub {
             listener: Mutex::new(None),
             active: AtomicBool::new(false),
         });
-        // 过期的、电脑删掉了的记录从文件里也去掉
+ // , 
         hub.persist_saves(&hub.state.lock().unwrap());
         Ok(hub)
     }
 
-    /// 设置回调（再设一次换掉上一个）
+ /// ()
     pub fn set_listener(&self, listener: Arc<dyn RemoteListener>) {
         *self.listener.lock().unwrap() = Some(listener);
     }
 
-    /// App 到前台时 `true`：连上所有配对过的电脑（离线的马上再找一次）；到后台时 `false`：断开（iOS 在后台不找电脑）
+ /// App `true`: (); `false`: (iOS )
     pub fn set_active(&self, active: bool) {
         self.active.store(active, Ordering::SeqCst);
         if active {
@@ -896,7 +896,7 @@ impl RemoteHub {
                 ids.iter().filter_map(|id| st.saves.get(id)).filter(|s| s.p.state == SaveState::Running).map(|s| s.p.clone()).collect()
             };
             if !restored.is_empty() {
-                tracing::info!("找回 {} 个上次没存完的，电脑连上就接着下", restored.len());
+ tracing::info!(" {} , ", restored.len());
                 self.emit(|l| l.on_saves_restored(restored));
             }
         }
@@ -925,16 +925,16 @@ impl RemoteHub {
         }
     }
 
-    // ------------------------------------------------------------------ 配对
+ // ------------------------------------------------------------------ 
 
-    /// 扫到的内容是不是 NexusVL 的配对二维码；是的话先给用户看连的是哪台电脑。不联网
+ /// NexusVL ;. 
     pub fn parse_pair_link(&self, text: String) -> Option<PairLinkInfo> {
         let l = PairLink::parse(&text)?;
         let known = self.state.lock().unwrap().find(&l.fp).is_some();
         Some(link_info(&l, known))
     }
 
-    /// 扫码配对：按二维码里的指纹钉死证书，用一次性码换令牌。成功后这台电脑进设备列表，`set_active(true)` 着就马上连
+ /// : ,. , `set_active(true)` 
     pub async fn pair_qr(&self, text: String) -> Result<MobileDevice, MobileError> {
         let link = PairLink::parse(&text).ok_or_else(|| convert::coded(code::BAD_LINK, tr!("This isn’t a NexusVL pairing QR code")))?;
         let phone = self.phone.clone();
@@ -942,11 +942,11 @@ impl RemoteHub {
         self.add_paired(creds)
     }
 
-    /// 6 位数配对（SPAKE2）：`host`、`port` 是 App 发现到的电脑（`nearby()` 里的一台），`digits` 是电脑上显示的配对码
+ /// 6 (SPAKE2): `host`, `port` App (`nearby()` ), `digits` 
     pub async fn pair_code(&self, host: String, port: u16, digits: String) -> Result<MobileDevice, MobileError> {
         let phone = self.phone.clone();
         let creds = self.on_rt(async move { rc::pair_code(&host, port, &digits, &phone).await }).await.map_err(|e| convert::remote(&e))?;
-        // 发现时还知道别的地址：一起记下
+ // : 
         let more: Vec<String> = {
             let st = self.state.lock().unwrap();
             st.nearby.iter().filter(|n| n.fingerprint.as_deref() == Some(creds.fp.as_str()) || n.hosts.iter().any(|h| creds.hosts.contains(h))).flat_map(|n| n.hosts.clone()).collect()
@@ -960,10 +960,10 @@ impl RemoteHub {
         self.add_paired(creds)
     }
 
-    // ------------------------------------------------------------------ 发现
+ // ------------------------------------------------------------------ 
 
-    /// App 用 NWBrowser / NSD 发现了一个 `_nexusvl._tcp` 服务（解析好地址以后调）。
-    /// 按 TXT 里的 `fp` 认出是配对过的哪台：记下新地址，没连上的马上再找一次，返回它的设备 id；没配对过的放进 `nearby()`，返回 nil
+ /// App NWBrowser / NSD `_nexusvl._tcp` (). 
+ /// TXT `fp` : , , id; `nearby()`, nil
     pub fn discovered(&self, service: DiscoveredService) -> Option<String> {
         let fp = service.txt.get("fp").map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         let hosts: Vec<String> = service.hosts.iter().map(|h| h.trim().trim_start_matches('[').trim_end_matches(']').to_string()).filter(|h| !h.is_empty()).collect();
@@ -1008,7 +1008,7 @@ impl RemoteHub {
         None
     }
 
-    /// App 那边这个服务不见了（NWBrowser 的 removed / NSD 的 onServiceLost），按实例名去掉
+ /// App (NWBrowser removed / NSD onServiceLost), 
     pub fn lost(&self, name: String) {
         let changed = {
             let mut st = self.state.lock().unwrap();
@@ -1021,14 +1021,14 @@ impl RemoteHub {
         }
     }
 
-    /// 附近发现的、还没配对过的电脑
+ /// , 
     pub fn nearby(&self) -> Vec<NearbyComputer> {
         self.state.lock().unwrap().nearby.clone()
     }
 
-    // ------------------------------------------------------------------ 设备
+ // ------------------------------------------------------------------ 
 
-    /// 设备菜单：这台手机在最前，后面是配对过的电脑（按配对的先后）
+ /// : , ()
     pub fn devices(&self) -> Vec<MobileDevice> {
         let mut v = vec![self.local_device()];
         let st = self.state.lock().unwrap();
@@ -1043,7 +1043,7 @@ impl RemoteHub {
         self.device_now(&id)
     }
 
-    /// 在手机上给电脑改个名（空 = 用电脑自己报的名字）。不改电脑那边
+ /// ( = ). 
     pub fn rename(&self, id: String, name: String) -> Result<MobileDevice, MobileError> {
         {
             let mut st = self.state.lock().unwrap();
@@ -1056,8 +1056,8 @@ impl RemoteHub {
         self.device_now(&id).ok_or_else(no_device)
     }
 
-    /// 删掉一台电脑：断开、删令牌、去掉等它上线的任务、停掉正在从它存到手机的（下了一半的文件留着）。
-    /// 电脑那边「已配对的手机」里还有这台手机，要在电脑上撤销
+ /// : , , , (). 
+ /// "", 
     pub fn remove(&self, id: String) -> Result<(), MobileError> {
         let had_pending = {
             let mut st = self.state.lock().unwrap();
@@ -1086,15 +1086,15 @@ impl RemoteHub {
         Ok(())
     }
 
-    // ------------------------------------------------------------------ 电脑上的任务
+ // ------------------------------------------------------------------ 
 
-    /// 电脑上的任务（最近一次收到的，按 id 排）。不联网；电脑离线时是断开前最后看到的
+ /// (, id ). ; 
     pub fn remote_jobs(&self, device: String) -> Vec<MobileJob> {
         let st = self.state.lock().unwrap();
         st.find(&device).map(|c| c.jobs.values().filter_map(convert::job).collect()).unwrap_or_default()
     }
 
-    /// 重新向电脑要一次任务列表（下拉刷新）
+ /// ()
     pub async fn refresh_remote_jobs(&self, device: String) -> Result<Vec<MobileJob>, MobileError> {
         let list = self.call(&device, |c| async move { c.jobs().await }).await?;
         {
@@ -1106,13 +1106,13 @@ impl RemoteHub {
         Ok(list.iter().filter_map(convert::job).collect())
     }
 
-    /// 电脑上一个任务的下载记录
+ /// 
     pub fn remote_job_log(&self, device: String, id: u64) -> Vec<MobileLogLine> {
         let st = self.state.lock().unwrap();
         st.find(&device).and_then(|c| c.jobs.get(&id)).map(convert::job_log).unwrap_or_default()
     }
 
-    /// 发一个任务给电脑。电脑在线就直接发；不在线（或者发的时候连不上）放进「等电脑上线」，连上后自动发
+ ///. ; ()"", 
     pub async fn send(&self, device: String, options: SendOptions) -> Result<SendResult, MobileError> {
         let url = options.url.trim().to_string();
         if !valid_url(&url) {
@@ -1167,10 +1167,10 @@ impl RemoteHub {
             self.save_pending(&st);
             p
         };
-        tracing::info!("电脑不在线，任务先存在手机上：{}", task.url);
+ tracing::info!(", : {}", task.url);
         self.emit(|l| l.on_pending());
         self.emit_device(&device);
-        // 在前台、但这台电脑看起来离线：马上再找一次
+ // , : 
         let idle = self.state.lock().unwrap().find(&device).is_some_and(|c| c.status != DeviceStatus::Online);
         if idle && self.active.load(Ordering::SeqCst) {
             self.start(&device);
@@ -1178,24 +1178,24 @@ impl RemoteHub {
         Ok(SendResult::Queued { task: self.pending_task(&task) })
     }
 
-    /// 任务操作（和桌面端的 `JobAction` 一样）
+ /// ( `JobAction` )
     pub async fn remote_action(&self, device: String, id: u64, action: MobileAction) -> Result<(), MobileError> {
         let a = code_str(&action.core());
         self.call(&device, move |c| async move { c.action(id, &a).await }).await
     }
 
-    /// M3U8 选清晰度（`MobileJob.variants` 的下标）
+ /// M3U8 (`MobileJob.variants` )
     pub async fn remote_set_variant(&self, device: String, id: u64, index: u32) -> Result<(), MobileError> {
         self.call(&device, move |c| async move { c.set_variant(id, index as usize).await }).await
     }
 
-    /// 播放列表选条目（`["all"]` = 全部），返回电脑上新建的任务
+ /// (`["all"]` = ), 
     pub async fn remote_choose_entries(&self, device: String, id: u64, ids: Vec<String>) -> Result<Vec<MobileJob>, MobileError> {
         let v = self.call(&device, move |c| async move { c.choose_entries(id, &ids).await }).await?;
         Ok(v.iter().filter_map(convert::job).collect())
     }
 
-    /// 在电脑上读取信息（不带电脑上的登录状态）。`cancel` 取消时马上返回 `cancelled`
+ /// (). `cancel` `cancelled`
     pub async fn remote_probe(&self, device: String, url: String, cancel: Option<Arc<CancelToken>>) -> Result<MobileProbe, MobileError> {
         let token = cancel.map(|c| c.token.clone()).unwrap_or_default();
         let client = self.client_for(&device)?;
@@ -1215,9 +1215,9 @@ impl RemoteHub {
         }
     }
 
-    // ------------------------------------------------------------------ 电脑的素材库
+ // ------------------------------------------------------------------ 
 
-    /// 查电脑的素材库（按下载时间从新到旧）。素材的 `path` 是空的；`thumb` 是缓存过的封面
+ /// (). `path` ; `thumb` 
     pub async fn remote_library(&self, device: String, query: LibraryQuery) -> Result<LibraryPage, MobileError> {
         let q = Self::lib_query(&query);
         let v = self.call(&device, move |c| async move { c.library(&q).await }).await?;
@@ -1232,7 +1232,7 @@ impl RemoteHub {
         }
     }
 
-    /// 电脑素材的封面：缓存到 App 的缓存目录，返回文件路径；电脑上没有封面时 nil。`refresh` 时不用缓存
+ /// : App , ; nil. `refresh` 
     pub async fn remote_thumbnail(&self, device: String, id: i64, refresh: bool) -> Result<Option<String>, MobileError> {
         if !refresh {
             if let Some(p) = self.cached_thumb(&device, id) {
@@ -1259,11 +1259,11 @@ impl RemoteHub {
         }
     }
 
-    // ------------------------------------------------------------------ 存到手机
+ // ------------------------------------------------------------------ 
 
-    /// 把电脑素材库里的文件下到 `path`（App 的目录里，下完以后 App 存相册 / 「文件」）。
-    /// `path` 已经有下了一半的（同一个文件）就接着下；旁边会有一个 `<path>.etag` 记着电脑上文件的版本，下完删掉。
-    /// 记录存在 `<数据目录>/remote/saves.json`：App 被结束了，重开后自动接着下（`on_saves_restored`），下完的留 7 天
+ /// `path`(App , App / ""). 
+ /// `path` (); `<path>.etag` ,. 
+ /// `<>/remote/saves.json`: App , (`on_saves_restored`), 7 
     pub fn save_to_phone(&self, device: String, asset_id: i64, path: String) -> Result<SaveProgress, MobileError> {
         if path.trim().is_empty() {
             return Err(convert::coded(code::BAD_REQUEST, tr!("No place to save to was given")));
@@ -1290,7 +1290,7 @@ impl RemoteHub {
         Ok(self.state.lock().unwrap().saves.get(&id).map(|s| s.p.clone()).ok_or_else(no_task)?)
     }
 
-    /// 暂停（下了的部分留着，`resume_save` 接着下）
+ /// (, `resume_save` )
     pub fn pause_save(&self, id: u64) -> Result<SaveProgress, MobileError> {
         let p = {
             let mut st = self.state.lock().unwrap();
@@ -1310,7 +1310,7 @@ impl RemoteHub {
         Ok(p)
     }
 
-    /// 接着下（暂停了的、失败了的、重开后找回还在等电脑的）
+ /// (, , )
     pub fn resume_save(&self, id: u64) -> Result<SaveProgress, MobileError> {
         {
             let st = self.state.lock().unwrap();
@@ -1326,7 +1326,7 @@ impl RemoteHub {
         Ok(p)
     }
 
-    /// 取消：停下、删掉下了一半的文件（已经下完的不删）
+ /// : , ()
     pub fn cancel_save(&self, id: u64) -> Result<SaveProgress, MobileError> {
         let p = {
             let mut st = self.state.lock().unwrap();
@@ -1347,12 +1347,12 @@ impl RemoteHub {
         Ok(p)
     }
 
-    /// 存到手机的全部记录（按开始的先后）：这次在下的、重开后找回的、7 天内下完的
+ /// (): , , 7 
     pub fn saves(&self) -> Vec<SaveProgress> {
         self.state.lock().unwrap().saves.values().map(|s| s.p.clone()).collect()
     }
 
-    /// 从记录里去掉已经完成、失败的（不删文件）
+ /// , ()
     pub fn forget_save(&self, id: u64) {
         let mut st = self.state.lock().unwrap();
         if st.saves.get(&id).is_some_and(|s| s.p.state != SaveState::Running) {
@@ -1361,9 +1361,9 @@ impl RemoteHub {
         }
     }
 
-    // ------------------------------------------------------------------ 等电脑上线
+ // ------------------------------------------------------------------ 
 
-    /// 「等电脑上线」队列（按加的先后）
+ /// ""()
     pub fn pending(&self) -> Vec<PendingTask> {
         let list = self.state.lock().unwrap().pending.clone();
         list.iter().map(|p| self.pending_task(p)).collect()
@@ -1382,7 +1382,7 @@ impl RemoteHub {
         Ok(())
     }
 
-    /// 电脑拒绝过的一条再发一次（清掉错误；电脑在线就马上发）
+ /// (; )
     pub fn retry_pending(&self, id: u64) -> Result<(), MobileError> {
         let device = {
             let mut st = self.state.lock().unwrap();
@@ -1398,7 +1398,7 @@ impl RemoteHub {
         Ok(())
     }
 
-    /// 改成在这台手机上下（`ids` 空 = 全部）。iOS 上架版只改得动直链和 M3U8，其余留在队列里
+ /// (`ids` = ). iOS M3U8, 
     pub fn move_to_phone(&self, ids: Vec<u64>) -> MoveResult {
         let picked: Vec<Pending> = {
             let st = self.state.lock().unwrap();
@@ -1414,7 +1414,7 @@ impl RemoteHub {
                 }
                 Err(e) => {
                     let d = e.detail();
-                    // 上架版不能在手机上下的：照旧留着等电脑，不算出错
+ // : , 
                     if !matches!(d.code.as_str(), "unsupported_here" | "probe_first") {
                         errs.push((p.id, d.code.clone(), d.message.clone()));
                     }
@@ -1442,10 +1442,10 @@ impl RemoteHub {
         MoveResult { moved, kept }
     }
 
-    // ------------------------------------------------------------------ 合并视图（「全部设备」）
+ // ------------------------------------------------------------------ ("")
 
-    /// 下载页的分组：每台电脑一组（电脑上的任务 + 等它上线的任务），最后是这台手机。
-    /// `device` 给了就只要那一台；`search` 给了只留标题、链接、来源里有它的（不分大小写）。空的组也在，界面自己决定藏不藏
+ /// : ( + ),. 
+ /// `device` ; `search` , , (). , 
     pub fn merged_jobs(&self, device: Option<String>, search: Option<String>) -> Vec<JobGroup> {
         let want = |id: &str| device.as_deref().is_none_or(|d| d == id);
         let mut groups = vec![];
@@ -1462,7 +1462,7 @@ impl RemoteHub {
                 })
                 .collect();
             let pend: Vec<PendingTask> = pending.iter().filter(|p| p.device == dev.id && matches(&search, &[p.title.as_deref().unwrap_or_default(), &p.url])).map(|p| self.pending_task(p)).collect();
-            // 新的在前（JobGroup.jobs 的约定）
+ // (JobGroup.jobs )
             let jobs = jobs.into_iter().rev().collect();
             groups.push(JobGroup { device: dev, jobs, pending: pend });
         }
@@ -1480,8 +1480,8 @@ impl RemoteHub {
         groups
     }
 
-    /// 素材库的分段：每台电脑一段（在线的去查，离线的带 `error`），最后是这台手机。几台电脑同时查。
-    /// `device` 给了就只查那一台；`query` 对每一段都一样（分页按段各自算）
+ /// : (, `error`),.. 
+ /// `device` ; `query` ()
     pub async fn merged_library(&self, query: LibraryQuery, device: Option<String>) -> Vec<LibrarySection> {
         let want = |id: &str| device.as_deref().is_none_or(|d| d == id);
         let comps: Vec<MobileDevice> = {
@@ -1524,14 +1524,14 @@ impl RemoteHub {
         out
     }
 
-    /// 本机任务里正在跑的有几个（设备菜单的小字），和 `devices()` 里这台手机的 `running` 一样
+ /// (), `devices()` `running` 
     pub fn local_running(&self) -> u32 {
         self.local_device().running
     }
 }
 
 impl RemoteHub {
-    /// 测试用：这台电脑现在的状态
+ /// : 
     #[cfg(test)]
     fn status_of(&self, fp: &str) -> Option<DeviceStatus> {
         self.state.lock().unwrap().find(fp).map(|c| c.status)

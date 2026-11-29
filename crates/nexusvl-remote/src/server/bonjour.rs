@@ -1,22 +1,22 @@
-//! Bonjour 广播 `_nexusvl._tcp`：交给系统的 mDNSResponder（`DNSServiceRegister`，macOS 的 libSystem 里就有，不用加依赖）。
+//! Bonjour `_nexusvl._tcp`: mDNSResponder(`DNSServiceRegister`, macOS libSystem , ). 
 //!
-//! 不自己收发组播（原来用 mdns-sd）：macOS 15 起，应用自己发局域网组播会弹「本地网络」权限的询问；
-//! 交给 mDNSResponder 广播，NexusVL 自己不碰组播。Info.plist 里照样写了 `NSLocalNetworkUsageDescription` 和 `NSBonjourServices`，
-//! 万一系统还是问，说明也是清楚的（apps/desktop/src-tauri/Info.plist）。
+//! ( mdns-sd): macOS 15 , ""; 
+//! mDNSResponder , NexusVL. Info.plist `NSLocalNetworkUsageDescription` `NSBonjourServices`, 
+//! , (apps/desktop/src-tauri/Info.plist). 
 //!
-//! TXT 记录：`v=<协议版本>`、`fp=<证书指纹>`、`name=<电脑名>`。手机按 fp 认出是配对过的哪一台。
-//! 其他系统（NexusVL 现在只发 macOS 版）不广播，扫码照样能连。
+//! TXT : `v=<>`, `fp=<>`, `name=<>`. fp. 
+//! (NexusVL macOS ),. 
 
 use anyhow::Result;
 
-/// 一次注册。丢掉它就撤回广播（mDNSResponder 会发告别包，手机那边马上知道电脑走了）
+///. (mDNSResponder , )
 pub struct Advert {
-    /// 不读它，只为了丢掉时撤回广播（Drop）
+ /// , (Drop)
     #[cfg(target_os = "macos")]
     _sd: mac::Ref,
 }
 
-/// TXT 记录：每项一个长度字节加 `键=值`，每项最长 255 字节（太长的截掉，按字符边界）
+/// TXT : `=`, 255 (, )
 pub(crate) fn txt_record(items: &[(&str, &str)]) -> Vec<u8> {
     let mut out = vec![];
     for (k, v) in items {
@@ -30,7 +30,7 @@ pub(crate) fn txt_record(items: &[(&str, &str)]) -> Vec<u8> {
     out
 }
 
-/// 实例名：电脑名，最长 63 字节（按字符边界截）；空的用「NexusVL」
+/// : , 63 (); "NexusVL"
 pub(crate) fn instance_name(name: &str) -> String {
     let mut s: String = name.chars().filter(|c| !c.is_control()).collect();
     while s.len() > 63 {
@@ -55,7 +55,7 @@ impl Advert {
         #[cfg(not(target_os = "macos"))]
         {
             let _ = (inst, port, txt);
-            tracing::info!("这个系统上不广播 Bonjour（只有 macOS 交给系统广播），手机扫码照样能连");
+ tracing::info!(" Bonjour( macOS ), ");
             Ok(Advert {})
         }
     }
@@ -74,7 +74,7 @@ mod mac {
     type DNSServiceRef = *mut Opaque;
     type Callback = Option<unsafe extern "C" fn(DNSServiceRef, u32, i32, *const c_char, *const c_char, *const c_char, *mut c_void)>;
 
-    // dns_sd.h（libSystem 自带）
+ // dns_sd.h(libSystem )
     unsafe extern "C" {
         fn DNSServiceRegister(
             sd_ref: *mut DNSServiceRef,
@@ -93,7 +93,7 @@ mod mac {
         fn DNSServiceRefDeallocate(sd_ref: DNSServiceRef);
     }
 
-    /// 注册拿到的句柄。只在注册和撤回时用到，中间不读写，所以可以跨线程交出去
+ ///. , , 
     pub struct Ref(DNSServiceRef);
     unsafe impl Send for Ref {}
     unsafe impl Sync for Ref {}
@@ -101,21 +101,21 @@ mod mac {
     impl Drop for Ref {
         fn drop(&mut self) {
             if !self.0.is_null() {
-                // 撤回广播，断开和 mDNSResponder 的连接
+ // , mDNSResponder 
                 unsafe { DNSServiceRefDeallocate(self.0) };
             }
         }
     }
 
     pub fn register(name: &str, port: u16, txt: &[u8]) -> Result<Ref> {
-        let name = CString::new(name).map_err(|_| anyhow!("电脑名里有空字符"))?;
+ let name = CString::new(name).map_err(|_| anyhow!(""))?;
         let regtype = CString::new("_nexusvl._tcp").unwrap();
         let mut sd: DNSServiceRef = ptr::null_mut();
-        // 回调传空：不要注册结果（名字冲突时系统自己改名，不用我们处理），也就不用跑 DNSServiceProcessResult 的循环。
-        // 端口要网络字节序
+ // : (, ), DNSServiceProcessResult. 
+ // 
         let err = unsafe { DNSServiceRegister(&mut sd, 0, 0, name.as_ptr(), regtype.as_ptr(), ptr::null(), ptr::null(), port.to_be(), txt.len() as u16, txt.as_ptr() as *const c_void, None, ptr::null_mut()) };
         if err != 0 || sd.is_null() {
-            return Err(anyhow!("DNSServiceRegister 出错：{err}"));
+ return Err(anyhow!("DNSServiceRegister : {err}"));
         }
         Ok(Ref(sd))
     }
@@ -128,21 +128,21 @@ mod tests {
     #[test]
     fn txt_and_name() {
         assert_eq!(txt_record(&[("v", "1"), ("fp", "ab")]), b"\x03v=1\x05fp=ab".to_vec());
-        let long = "长".repeat(100);
+ let long = "".repeat(100);
         let t = txt_record(&[("name", &long)]);
         assert!(t[0] as usize == t.len() - 1 && t.len() - 1 <= 255);
-        assert!(std::str::from_utf8(&t[1..]).is_ok(), "按字符边界截");
+ assert!(std::str::from_utf8(&t[1..]).is_ok(), "");
         assert_eq!(instance_name("  "), "NexusVL");
-        assert!(instance_name(&"字".repeat(40)).len() <= 63);
-        assert_eq!(instance_name("Sol 的 MacBook Pro"), "Sol 的 MacBook Pro");
+ assert!(instance_name(&"".repeat(40)).len() <= 63);
+ assert_eq!(instance_name("Sol MacBook Pro"), "Sol MacBook Pro");
     }
 
-    /// 真的交给 mDNSResponder 注册几秒（会在局域网上广播，所以默认不跑）：
-    /// `cargo test -p nexusvl-remote bonjour_registers -- --ignored`，同时在另一个终端 `dns-sd -L "NexusVL 自测" _nexusvl._tcp` 看 TXT
+ /// mDNSResponder (, ): 
+ /// `cargo test -p nexusvl-remote bonjour_registers -- --ignored`, `dns-sd -L "NexusVL " _nexusvl._tcp` TXT
     #[test]
     #[ignore]
     fn bonjour_registers() {
-        let a = Advert::register("NexusVL 自测", 47999, "dGVzdA").unwrap();
+ let a = Advert::register("NexusVL ", 47999, "dGVzdA").unwrap();
         std::thread::sleep(std::time::Duration::from_secs(4));
         drop(a);
     }

@@ -1,25 +1,25 @@
-//! 上架版读网页：不用 yt-dlp，只找网页里直接写着的媒体地址（`<video src>`、`og:video`、脚本里的 .m3u8 / .mp4 地址）。
-//! 找到的地址交给核心库照常读取信息、下载（直链、M3U8）。PLAN 5.4「读取视频信息只认直链、M3U8 和网页里直接写着的媒体地址」。
+//! : yt-dlp, (`<video src>`, `og:video`,.m3u8 /.mp4 ). 
+//! , (, M3U8). PLAN 5.4", M3U8 ". 
 
 use regex::Regex;
 use std::sync::LazyLock;
 use std::time::Duration;
 use url::Url;
 
-/// 网页最多读多少（够放下一般网页的 HTML，不读到视频里去）
+/// ( HTML, )
 const MAX_HTML: usize = 3 << 20;
 const TIMEOUT: Duration = Duration::from_secs(20);
 const EXTS: &str = "m3u8|mp4|m4v|mov|webm|mp3|m4a|aac|ogg|oga|opus|flac|wav";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Found {
-    /// 网页标题（og:title 优先，再是 <title>）
+ /// (og:title , <title>)
     pub title: Option<String>,
-    /// 媒体地址，按在网页里出现的顺序，og:video 排最前
+ /// , , og:video 
     pub media: Vec<String>,
 }
 
-/// 把网页里转义过的地址还原（JSON 里的 `\/`、`/`，HTML 的 `&amp;`）
+/// (JSON `\/`, `/`, HTML `&amp;`)
 fn unescape(s: &str) -> String {
     s.replace("\\/", "/").replace("\\u002F", "/").replace("\\u002f", "/").replace("&amp;", "&").replace("&#x2F;", "/").replace("&#47;", "/")
 }
@@ -28,7 +28,7 @@ fn html_text(s: &str) -> String {
     s.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// 相对地址按网页地址补全，只要 http / https
+/// , http / https
 fn resolve(base: &Url, raw: &str) -> Option<String> {
     let u = base.join(&unescape(raw.trim())).ok()?;
     matches!(u.scheme(), "http" | "https").then(|| u.to_string())
@@ -40,19 +40,19 @@ fn add(media: &mut Vec<String>, u: String) {
     }
 }
 
-/// 从 HTML 里找标题和媒体地址
+/// HTML 
 pub fn extract(html: &str, base: &Url) -> Found {
     static OG_VIDEO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)<meta[^>]+(?:property|name)\s*=\s*["']og:video(?::secure_url|:url)?["'][^>]*content\s*=\s*["']([^"']+)["']"#).unwrap());
     static OG_VIDEO2: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]*(?:property|name)\s*=\s*["']og:video(?::secure_url|:url)?["']"#).unwrap());
     static OG_TITLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)<meta[^>]+(?:property|name)\s*=\s*["']og:title["'][^>]*content\s*=\s*["']([^"']+)["']"#).unwrap());
     static TITLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<title[^>]*>(.*?)</title>").unwrap());
-    // 属性里的（可以是相对地址）
+ // ()
     static ATTR: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r#"(?i)\b(?:src|href|content|data-src|data-video|data-url)\s*=\s*["']([^"'<>\s]+?\.(?:{EXTS})(?:[?#][^"'<>\s]*)?)["']"#)).unwrap());
-    // 脚本、JSON 里的完整地址
+ // , JSON 
     static ABS: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r#"(?i)(?:https?:)?//[^\s"'<>()\\]+?\.(?:{EXTS})(?:\?[^\s"'<>\\]*)?"#)).unwrap());
 
     let mut media: Vec<String> = vec![];
-    // og:video 也可能是播放器页面（不是媒体），只留扩展名像媒体的
+ // og:video (), 
     let looks_media = |s: &str| nexusvl_core::detect::detect(s).is_some_and(|d| d.kind != nexusvl_core::detect::Kind::Page);
     for re in [&*OG_VIDEO, &*OG_VIDEO2] {
         for c in re.captures_iter(html) {
@@ -76,7 +76,7 @@ pub fn extract(html: &str, base: &Url) -> Found {
     Found { title, media }
 }
 
-/// 读网页、找媒体地址。网页地址本身回的就是媒体（没有扩展名的直链）时，媒体就是它自己
+/// ,. (), 
 pub async fn scan(http: &nexusvl_core::net::HttpClient, url: &str) -> anyhow::Result<Found> {
     let base = Url::parse(url)?;
     let mut resp = http
@@ -110,8 +110,8 @@ mod tests {
 
     #[test]
     fn finds_media() {
-        let html = r#"<html><head><title> 一段
-            演示 &amp; 测试 </title>
+ let html = r#"<html><head><title> 
+ &amp; </title>
             <meta property="og:video" content="https://cdn.example.com/v/clip.mp4?x=1&amp;y=2">
             <meta property="og:video:url" content="https://player.example.com/embed/42">
             </head><body>
@@ -121,7 +121,7 @@ mod tests {
             <img src="poster.jpg"><a href="mailto:a@b.mp4">x</a>
             </body></html>"#;
         let f = extract(html, &Url::parse("https://example.com/watch/page.html").unwrap());
-        assert_eq!(f.title.as_deref(), Some("一段 演示 & 测试"));
+ assert_eq!(f.title.as_deref(), Some(" & "));
         assert_eq!(
             f.media,
             vec![
@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn nothing_found() {
-        let f = extract("<html><title>空</title><img src=a.png></html>", &Url::parse("https://example.com/").unwrap());
-        assert_eq!(f, Found { title: Some("空".into()), media: vec![] });
+ let f = extract("<html><title></title><img src=a.png></html>", &Url::parse("https://example.com/").unwrap());
+ assert_eq!(f, Found { title: Some("".into()), media: vec![] });
     }
 }

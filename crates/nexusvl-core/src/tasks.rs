@@ -1,5 +1,5 @@
-//! 下载以外的后台任务：转换、字幕、剪辑、拼接、对本地文件跑预设、Share to Agent。
-//! 界面上的进度条（素材库检视面板里的「转码中 N%」）来自这里的事件。
+//! Background tasks other than downloads: convert, subtitles, trim, concat, running presets on local files, Share to Agent.
+//! The progress bar in the app (the “Transcoding N%” in the library inspector panel) comes from the events sent here.
 
 use crate::model::Event;
 use crate::queue::Core;
@@ -10,16 +10,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
-/// 取消任务时返回的错误文字，插件据此显示「已取消」而不是「没准备好」。
+/// The error text returned when a task is cancelled, from which the extension shows “Cancelled” rather than “Not ready”.
 pub const CANCELLED: &str = "CANCELLED";
 
-/// 正在写的输出文件。还没 `keep()` 就被丢掉（任务被取消时整个 future 被丢掉、或者中途出错返回）时，把文件删掉，不留半成品。
-/// `cancel_task` 只是丢掉正在跑的 future（子进程 kill_on_drop），自己往最终位置写文件的步骤挂一个这个（ffmpeg 的 Job::run）。
+/// An output file being written. When dropped before `keep()` (the whole future is dropped on cancel, or an error returns midway) the file is deleted, leaving no half-finished file.
+/// `cancel_task` only drops the running future (child processes are kill_on_drop), so steps that write files to their final location attach one of these (ffmpeg's Job::run).
 #[derive(Debug)]
 pub struct Partial(Option<std::path::PathBuf>);
 
-/// 正在写、还没 `keep()` 也没丢掉的输出文件。NexusVL 直接退出（⌘Q、命令行收到 SIGTERM）时 future 不会被丢掉，
-/// `Partial` 没机会删：退出前 `tools::kill_all` 结束 ffmpeg 以后调 `discard_partials` 把它们删掉（转到一半的 .mov 放不了）
+/// Output files being written, not yet `keep()`ed and not dropped. When NexusVL exits directly (⌘Q, or the command line getting SIGTERM) the future isn't dropped and
+/// `Partial` gets no chance to delete: before exiting, `tools::kill_all` ends ffmpeg and then `discard_partials` deletes them (a half-transcoded .mov won't play).
 static PARTIALS: Mutex<std::collections::BTreeSet<std::path::PathBuf>> = Mutex::new(std::collections::BTreeSet::new());
 
 impl Partial {
@@ -29,7 +29,7 @@ impl Partial {
         Partial(Some(p))
     }
 
-    /// 写完了，留着
+    /// Written fully, keep it
     pub fn keep(mut self) {
         if let Some(p) = self.0.take() {
             PARTIALS.lock().unwrap().remove(&p);
@@ -42,29 +42,29 @@ impl Drop for Partial {
         if let Some(p) = self.0.take() {
             PARTIALS.lock().unwrap().remove(&p);
             if std::fs::remove_file(&p).is_ok() {
-                tracing::info!("删掉了没写完的文件：{}", p.display());
+                tracing::info!("Deleted a half-finished file: {}", p.display());
             }
         }
     }
 }
 
-/// 进程要退出了：删掉所有还没写完的输出文件（先结束写它们的 ffmpeg，见 `tools::kill_all`）
+/// The process is about to exit: delete all half-written output files (ending the ffmpeg processes writing them first, see `tools::kill_all`)
 pub fn discard_partials() {
     let all: Vec<std::path::PathBuf> = std::mem::take(&mut *PARTIALS.lock().unwrap()).into_iter().collect();
     for p in all {
         if std::fs::remove_file(&p).is_ok() {
-            tracing::info!("退出时删掉了没写完的文件：{}", p.display());
+            tracing::info!("Deleted a half-finished file on exit: {}", p.display());
         }
     }
 }
 
-/// `<数据目录>/work/` 里自己建的中间文件或文件夹（网站字幕、语音识别的音频、嵌字幕用的 SRT、预设的中间结果）。
-/// 不管做完、出错还是任务被取消（future 被丢掉），离开作用域就删。
-/// 为了不误删，只删名字是这几种开头的（见 `SCRATCH`）；下载的断点续传文件不在里面。
+/// Scratch files or folders created under `<data dir>/work/` (site subtitles, audio for speech recognition, SRTs for burning in, preset intermediate results).
+/// Deleted on leaving scope whether it finished, errored, or the task was cancelled (the future dropped).
+/// To avoid deleting the wrong thing, only ones whose names start with these prefixes are deleted (see `SCRATCH`); downloaded resume files aren't among them.
 #[derive(Debug)]
 pub struct Scratch(std::path::PathBuf);
 
-/// 中间文件的名字开头。新加一种中间文件时加在这里，`sweep_scratch` 也认
+/// The name prefixes of scratch files. Add new kinds of scratch file here, and `sweep_scratch` recognizes them too
 pub const SCRATCH: [&str; 5] = ["subs-", "share-subs-", "whisper-", "burn-", "preset-"];
 
 fn is_scratch(p: &std::path::Path) -> bool {
@@ -85,13 +85,13 @@ impl Drop for Scratch {
         }
         let r = if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
         if r.is_ok() {
-            tracing::debug!("删掉了中间文件：{}", p.display());
+            tracing::debug!("Deleted a scratch file: {}", p.display());
         }
     }
 }
 
-/// 上次没来得及删的中间文件（NexusVL 被强制退出、断电时 `Scratch` 来不及删）：
-/// 删掉 `work/` 里一天以前、名字是 `SCRATCH` 这几种开头的。开始一个会建中间文件的任务前调一次。
+/// Scratch files that couldn't be deleted last time (when `Scratch` didn't get a chance under a forced quit or power loss):
+/// deletes ones in `work/` over a day old whose names start with these `SCRATCH` prefixes. Called before a task that will create scratch files
 pub fn sweep_scratch(work: &std::path::Path) {
     let Ok(rd) = std::fs::read_dir(work) else { return };
     let day = std::time::Duration::from_secs(24 * 3600);
@@ -107,23 +107,23 @@ pub fn sweep_scratch(work: &std::path::Path) {
 #[derive(Debug, Default)]
 pub struct Tasks {
     next: AtomicU64,
-    /// 最近的任务状态，浏览器插件没有事件通道，靠轮询这里看「发给 AI」的进度
+    /// Recent task status; the browser extension has no event channel and polls this to see the “Send to AI” progress
     recent: Mutex<std::collections::VecDeque<TaskStatus>>,
-    /// 还在跑的任务的取消开关
+    /// Cancel switches for tasks still running
     cancels: Mutex<HashMap<u64, CancellationToken>>,
-    /// 浏览器插件最近一次打招呼（桌面端「浏览器插件」页显示连接状态）
+    /// The browser extension's last hello (the desktop app's “Browser extension” page shows the connection status)
     ext: Mutex<Option<ExtSeen>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ExtSeen {
-    /// 毫秒时间戳
+    /// Millisecond timestamp
     pub at: i64,
     pub version: Option<String>,
     pub browser: Option<String>,
 }
 
-/// 插件每分钟打一次招呼，两分钟内见过就算连着。
+/// The extension says hello once a minute; seen within two minutes counts as connected.
 pub const EXT_ALIVE_MS: i64 = 120_000;
 
 #[derive(Debug, Clone, Serialize)]
@@ -164,13 +164,13 @@ pub struct TaskStatus {
     pub result: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub err: Option<String>,
-    /// 现在在做什么，给界面直接显示：「正在下载识别模型 · 312 / 484 MB」
+    /// What it's doing now, for the app to show directly: “Downloading the recognition model · 312 / 484 MB”
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    /// 估计还要多少秒，算不出来时为空
+    /// Estimated seconds left, empty when unknown
     #[serde(skip_serializing_if = "Option::is_none")]
     pub eta: Option<u64>,
-    /// 这个任务是对哪个网页做的（插件按网址下字幕的 subs 任务有）：下载列表那一行显示网站图标
+    /// Which web page this task is for (the extension's subs task that downloads subtitles by URL has it): the Downloads list row shows the site icon
     #[serde(skip_serializing_if = "Option::is_none")]
     pub src: Option<String>,
 }
@@ -184,7 +184,7 @@ pub struct Reporter {
 }
 
 impl Reporter {
-    /// 用户点了取消。任务本身在 `run_task_as` 里会被中止，这里给需要自己收尾的步骤用。
+    /// The user clicked cancel. The task itself is aborted in `run_task_as`; this is for steps that need to wrap up themselves.
     pub fn token(&self) -> CancellationToken {
         self.cancel.clone()
     }
@@ -193,7 +193,7 @@ impl Reporter {
         self.update(p, None);
     }
 
-    /// 记下这个任务是对哪个网页做的（马上发一次进度事件，界面马上看得到）
+    /// Record which web page this task is for (sends a progress event at once so the app shows it immediately)
     pub fn source(&self, url: &str) {
         let s = {
             let mut s = self.status.lock().unwrap();
@@ -204,14 +204,14 @@ impl Reporter {
         self.core.emit(Event::Task { task: s });
     }
 
-    /// 进度加说明：note 是给人看的一句话，eta 是估计剩余秒数。
+    /// Progress with a note: note is one sentence for people, eta is the estimated seconds left.
     pub fn progress(&self, p: f64, note: impl Into<String>, eta: Option<u64>) {
         self.update(p, Some((note.into(), eta)));
     }
 
     fn update(&self, p: f64, note: Option<(String, Option<u64>)>) {
         let mut last = self.last.lock().unwrap();
-        // 说明换了（「正在下载字幕…」→「正在翻译字幕…」）马上报，不和进度一起限频，免得界面一直停在上一句
+        // When the note changes (“Downloading subtitles…” → “Translating subtitles…”) report it at once, not rate-limited with progress, so the app doesn't stay on the previous line
         let new_note = note.as_ref().is_some_and(|(n, _)| self.status.lock().unwrap().note.as_deref() != Some(n.as_str()));
         if last.elapsed().as_millis() < 150 && p < 1.0 && !new_note {
             return;
@@ -232,7 +232,7 @@ impl Reporter {
 }
 
 impl Core {
-    /// 跑一个后台任务，期间发进度事件，返回结果。
+    /// Run a background task, sending progress events meanwhile, and return the result.
     pub async fn run_task<F, Fut>(&self, kind: &str, title: String, asset_id: Option<i64>, f: F) -> Result<serde_json::Value>
     where
         F: FnOnce(Reporter) -> Fut,
@@ -250,7 +250,7 @@ impl Core {
         self.tasks.recent.lock().unwrap().iter().find(|t| t.id == id).cloned()
     }
 
-    /// 取消一个还在跑的任务。已经结束的返回 false。
+    /// Cancel a task still running. Returns false for one already finished.
     pub fn cancel_task(&self, id: u64) -> bool {
         match self.tasks.cancels.lock().unwrap().get(&id) {
             Some(t) => {
@@ -261,7 +261,7 @@ impl Core {
         }
     }
 
-    /// 插件打了招呼（宿主转来的 hello）。
+    /// The extension said hello (the hello passed on by the host).
     pub fn note_extension(&self, version: Option<String>, browser: Option<String>) {
         *self.tasks.ext.lock().unwrap() = Some(ExtSeen { at: crate::util::now_ms(), version, browser });
     }
@@ -275,7 +275,7 @@ impl Core {
         }
     }
 
-    /// 同 run_task，但编号由调用方先拿好（接口要先把编号回给插件，再在后台跑）。
+    /// Like run_task, but the caller gets the id first (the interface must return the id to the extension before running in the background).
     pub async fn run_task_as<F, Fut>(&self, id: u64, kind: &str, title: String, asset_id: Option<i64>, f: F) -> Result<serde_json::Value>
     where
         F: FnOnce(Reporter) -> Fut,
@@ -292,7 +292,7 @@ impl Core {
             last: std::sync::Arc::new(std::sync::Mutex::new(std::time::Instant::now())),
             cancel: cancel.clone(),
         };
-        // 取消时直接丢掉正在跑的 future：子进程都是 kill_on_drop，需要额外收尾的步骤自己挂 drop guard（写文件的用 Partial）
+        // On cancel the running future is dropped directly: child processes are all kill_on_drop, and steps needing extra wrap-up attach their own drop guard (writing files uses Partial)
         let r = tokio::select! {
             r = f(rep.clone()) => r,
             _ = cancel.cancelled() => Err(anyhow!(CANCELLED)),
@@ -352,12 +352,12 @@ mod tests {
         assert_eq!(r.unwrap_err().to_string(), CANCELLED);
         let t = core.task(id).unwrap();
         assert_eq!((t.st, t.err.as_deref()), ("cancel", Some(CANCELLED)));
-        // 已经结束的任务取消不了
+        // A finished task can't be cancelled
         assert!(!core.cancel_task(id));
         assert!(!core.cancel_task(9999));
     }
 
-    /// 假的 ffmpeg：往输出（最后一个参数）写一点，然后 `then`（`wait` 一直等 / `ok` 正常退出 / `fail` 出错退出）
+    /// A fake ffmpeg: writes a little to the output (the last argument), then `then` (wait keeps waiting / ok exits normally / fail exits with an error)
     fn fake_ffmpeg(dir: &std::path::Path, then: &str) -> crate::tools::Toolbox {
         let (sh, ps) = match then {
             "wait" => ("exec sleep 30", "Start-Sleep -Seconds 30"),
@@ -374,7 +374,7 @@ mod tests {
         crate::tools::Toolbox::from_settings(&s, None, None)
     }
 
-    /// 取消一个正在写文件的转换：写了一半的文件要删掉；正常写完的留着；ffmpeg 出错的照旧删掉
+    /// Cancel a convert that's writing a file: the half-written file is deleted; a normally finished one is kept; one where ffmpeg errored is deleted as before
     #[tokio::test]
     async fn cancel_removes_partial_output() {
         let dir = tempfile::tempdir().unwrap();
@@ -391,26 +391,26 @@ mod tests {
             });
             (id, run)
         };
-        // 转到一半被取消
-        let out = dir.path().join("Sintel (转换).mp4");
+        // Cancelled halfway through
+        let out = dir.path().join("Sintel (converted).mp4");
         let (id, run) = job(fake_ffmpeg(dir.path(), "wait"), out.clone());
         let t0 = std::time::Instant::now();
         while !out.exists() {
-            assert!(t0.elapsed() < Duration::from_secs(10), "假的 ffmpeg 没有开始写");
+            assert!(t0.elapsed() < Duration::from_secs(10), "the fake ffmpeg didn't start writing");
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert!(core.cancel_task(id));
         let r = tokio::time::timeout(Duration::from_secs(2), run).await.expect("cancel is prompt").unwrap();
         assert_eq!(r.unwrap_err().to_string(), CANCELLED);
         assert_eq!(core.task(id).unwrap().st, "cancel");
-        assert!(!out.exists(), "取消以后不留半成品");
-        // 正常写完：留着
-        let done = dir.path().join("Sintel (转换 2).mp4");
+        assert!(!out.exists(), "nothing half-finished is left after a cancel");
+        // Finished normally: kept
+        let done = dir.path().join("Sintel (converted 2).mp4");
         let (_, run) = job(fake_ffmpeg(dir.path(), "ok"), done.clone());
         run.await.unwrap().unwrap();
         assert_eq!(std::fs::read_to_string(&done).unwrap(), "half");
-        // ffmpeg 自己出错：也删掉（原来就是这样）
-        let bad = dir.path().join("Sintel (转换 3).mp4");
+        // ffmpeg itself errors: deleted too (this was already the case)
+        let bad = dir.path().join("Sintel (converted 3).mp4");
         let (_, run) = job(fake_ffmpeg(dir.path(), "fail"), bad.clone());
         assert!(run.await.unwrap().is_err());
         assert!(!bad.exists());
@@ -437,7 +437,7 @@ mod tests {
         let s = core.extension_status();
         assert!(s.connected);
         assert_eq!(s.version.as_deref(), Some("0.2.0"));
-        // 太久没打招呼就算断开
+        // No hello for too long counts as disconnected
         core.tasks.ext.lock().unwrap().as_mut().unwrap().at -= EXT_ALIVE_MS + 1;
         assert!(!core.extension_status().connected);
     }
@@ -447,13 +447,13 @@ mod tests {
 mod scratch_tests {
     use super::*;
 
-    /// 正常走完、中途出错、future 被丢掉（取消）三种情况，中间文件和文件夹都删掉；名字不对的不删
+    /// In all three cases — finishing normally, erroring midway, the future dropped (cancel) — scratch files and folders are deleted; ones with the wrong name aren't
     #[tokio::test]
     async fn scratch_is_removed_however_it_ends() {
         let dir = tempfile::tempdir().unwrap();
         let work = dir.path().join("work");
         std::fs::create_dir_all(&work).unwrap();
-        // 正常走完：文件夹连里面的东西一起删
+        // Finishes normally: the folder is deleted together with its contents
         {
             let d = work.join("whisper-1");
             std::fs::create_dir_all(&d).unwrap();
@@ -461,15 +461,15 @@ mod scratch_tests {
             let _g = Scratch::new(&d);
         }
         assert!(!work.join("whisper-1").exists());
-        // 中途出错返回：文件也删
+        // Errors midway and returns: the file is deleted too
         let f = work.join("burn-2.srt");
         let r: Result<()> = (|| {
             std::fs::write(&f, b"1")?;
             let _g = Scratch::new(&f);
-            anyhow::bail!("出错了")
+            anyhow::bail!("something went wrong")
         })();
         assert!(r.is_err() && !f.exists());
-        // 任务被取消：future 停在 await 上被丢掉
+        // Task cancelled: the future is dropped while parked on await
         let d = work.join("subs-9-3");
         let d2 = d.clone();
         let fut = async move {
@@ -482,15 +482,15 @@ mod scratch_tests {
         assert!(d.exists());
         h.abort();
         let _ = h.await;
-        assert!(!d.exists(), "取消以后中间文件夹还在");
-        // 名字不是中间文件的：不删（防止误用删到别的东西）
+        assert!(!d.exists(), "the scratch folder is still there after a cancel");
+        // Names that aren't scratch files: not deleted (so a mistake can't delete something else)
         let keep = work.join("abc.info.json");
         std::fs::write(&keep, b"{}").unwrap();
         drop(Scratch::new(&keep));
         assert!(keep.exists());
     }
 
-    /// 只清一天以前、名字对得上的；新的、下载的续传文件都不动
+    /// Only ones over a day old with matching names are cleared; new ones and downloaded resume files are untouched
     #[test]
     fn sweep_only_old_scratch() {
         let dir = tempfile::tempdir().unwrap();
@@ -501,8 +501,8 @@ mod scratch_tests {
         age(&w.join("preset-1"));
         std::fs::write(w.join("burn-1.srt"), b"1").unwrap();
         age(&w.join("burn-1.srt"));
-        std::fs::create_dir_all(w.join("whisper-2")).unwrap(); // 新的：可能正在用
-        std::fs::write(w.join("k1.mp4.part"), b"1").unwrap(); // 下载的续传文件：再旧也不动
+        std::fs::create_dir_all(w.join("whisper-2")).unwrap(); // new: possibly in use
+        std::fs::write(w.join("k1.mp4.part"), b"1").unwrap(); // downloaded resume file: untouched no matter how old
         age(&w.join("k1.mp4.part"));
         sweep_scratch(w);
         assert!(!w.join("preset-1").exists() && !w.join("burn-1.srt").exists());

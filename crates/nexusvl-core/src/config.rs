@@ -1,7 +1,7 @@
-//! 目录约定和用户设置。
+//! Directory conventions and user settings.
 //!
-//! 设置存成 `<data_dir>/settings.json`，桌面端和 `nexusvl` 命令行共用同一份，
-//! 所以在界面里关掉「允许 AI 助手使用」，MCP 进程下一次调用就会被拒绝。
+//! Settings are stored as `<data_dir>/settings.json`, shared by the desktop app and the `nexusvl` command line,
+//! so turning off “Allow AI assistant access” in the app makes the next MCP process call fail.
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -9,32 +9,32 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
 pub struct Paths {
-    /// SQLite、设置、control.json、日志
+    /// SQLite, settings, control.json, logs
     pub data: PathBuf,
-    /// 下载中的临时文件（M3U8 分片等）
+    /// Temporary files while downloading (M3U8 segments etc.)
     pub work: PathBuf,
-    /// 影片 › NexusVL
+    /// Movies › NexusVL
     pub movies: PathBuf,
-    /// 音乐 › NexusVL
+    /// Music › NexusVL
     pub music: PathBuf,
-    /// 图片 › NexusVL
+    /// Pictures › NexusVL
     pub pictures: PathBuf,
-    /// 文稿 › NexusVL（Windows、Linux 叫「文档」）：插件存下的网页、复刻的整站（web.rs）。用到时才建
+    /// Documents › NexusVL: web pages saved and whole sites cloned by the extension (web.rs). Created only when needed
     pub documents: PathBuf,
-    /// 缩略图缓存
+    /// Thumbnail cache
     pub thumbs: PathBuf,
-    /// Share to Agent 打包目录
+    /// Share to Agent bundle directory
     pub shares: PathBuf,
 }
 
 impl Paths {
-    /// 数据目录：
-    /// - macOS：`~/Library/Application Support/app.NexusVL.NexusVL`
-    /// - Windows：`%LOCALAPPDATA%\NexusVL\data`。不放 %APPDATA%（漫游目录）：素材库、缩略图、自动更新的引擎（每个约 100 MB）、
-    ///   语音识别模型（几百 MB 到几 GB）不该跟着漫游配置文件在域里的电脑之间同步；也不用 directories 默认的「组织\应用」两层
-    /// - Linux：`$XDG_DATA_HOME/nexusvl`（默认 `~/.local/share/nexusvl`）
+    /// Data directory:
+ /// - macOS: `~/Library/Application Support/app.NexusVL.NexusVL`
+    /// - Windows: `%LOCALAPPDATA%\NexusVL\data`. Not under %APPDATA% (the roaming directory): the library, thumbnails, auto-updated engines (about 100 MB each)
+    ///   and speech recognition models (hundreds of MB to several GB) shouldn't roam with the profile between domain computers; nor uses directories' default two-level “Organization\App”
+    /// - Linux: `$XDG_DATA_HOME/nexusvl` (default `~/.local/share/nexusvl`)
     ///
-    /// 保存位置：系统的「视频」「音乐」「图片」文件夹下的 NexusVL（Linux 没设 XDG 用户目录时退回 ~/Videos 这些）
+    /// Save location: NexusVL under the system's “Videos”, “Music” and “Pictures” folders (Linux falls back to ~/Videos etc. when XDG user dirs aren't set)
     pub fn default_for_user() -> Result<Self> {
         let none = || anyhow::anyhow!(crate::tr!("Couldn't find the home folder"));
         let data = if cfg!(windows) {
@@ -52,7 +52,7 @@ impl Paths {
         Ok(Self::under(data, movies.join("NexusVL"), music.join("NexusVL"), pics.join("NexusVL"), docs.join("NexusVL")))
     }
 
-    /// 测试和便携模式：全部放在一个目录下面。
+    /// Tests and portable mode: everything under one directory.
     pub fn portable(root: &Path) -> Self {
         Self::under(root.join("data"), root.join("Movies"), root.join("Music"), root.join("Pictures"), root.join("Documents"))
     }
@@ -86,15 +86,15 @@ impl Paths {
     pub fn presets(&self) -> PathBuf {
         self.data.join("presets.json")
     }
-    /// 桌面端运行时写入 {port, token, pid}，命令行和 MCP 进程靠它找到桌面端。
+    /// Written while the desktop app runs as {port, token, pid}; the command line and MCP processes find the desktop app by it.
     pub fn control(&self) -> PathBuf {
         self.data.join("control.json")
     }
-    /// 自动更新下载的引擎：`<data>/engines/yt-dlp/<版本>/`
+    /// Auto-updated engines: `<data>/engines/yt-dlp/<version>/`
     pub fn engines(&self) -> PathBuf {
         self.data.join("engines")
     }
-    /// 在 NexusVL 里登录过 / 验证过的网站（只有网站和时间，没有 cookie），见 `login::Logins`
+    /// Sites signed in to / verified in NexusVL (only the site and time, no cookies), see `login::Logins`
     pub fn logins(&self) -> PathBuf {
         self.data.join("logins.json")
     }
@@ -108,9 +108,9 @@ impl Paths {
         }
     }
 
-    /// "~/Movies/NexusVL/x.mp4" → "影片 › NexusVL"，界面上的人话路径。
-    /// 跟着界面语言，文件夹名照系统在那种语言里的叫法（macOS 英文 Movies › NexusVL，docs/I18N.md 8.2）；
-    /// Windows、Linux 的视频文件夹叫「视频」（英文 Videos），音乐、图片和 macOS 一样
+    /// "~/Movies/NexusVL/x.mp4" → "Movies › NexusVL", the human-readable path shown in the app.
+    /// Follows the interface language, with folder names as the system calls them in that language (macOS English is Movies › NexusVL, docs/I18N.md 8.2);
+    /// the video folder on Windows and Linux is “Videos”; music and pictures are the same as macOS
     pub fn human_dir(&self, p: &Path) -> String {
         let movies = if cfg!(target_os = "macos") { crate::tr!("Movies › NexusVL") } else { crate::tr!("Videos › NexusVL") };
         let docs = if cfg!(target_os = "macos") { crate::tr!("Documents › NexusVL") } else { crate::tr!("Documents › NexusVL") };
@@ -127,63 +127,63 @@ impl Paths {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
-    /// 同时下载几个
+    /// How many downloads at once
     pub concurrency: u32,
-    /// aria2 每个文件的线程数
+    /// aria2 threads per file
     pub threads: u32,
-    /// 剪贴板监听
+    /// Clipboard watching
     pub clipboard: bool,
-    /// 允许 AI 助手使用 NexusVL（MCP 总开关）
+    /// Allow AI assistant access to NexusVL (the MCP master switch)
     pub mcp_on: bool,
-    /// 高级模式：agent 可以直接传 ffmpeg / yt-dlp / aria2 参数
+    /// Advanced mode: the agent can pass ffmpeg / yt-dlp / aria2 arguments directly
     pub adv: bool,
-    /// 单独关掉的工具
+    /// Tools turned off individually
     pub tools_off: Vec<String>,
-    /// M3U8 没选清晰度时几秒后自动用最高
+    /// How many seconds to wait before using the best quality when no M3U8 quality is chosen
     pub pick_seconds: u32,
-    /// faster-whisper 模型
+    /// faster-whisper model
     pub whisper_model: String,
-    /// 「AI 模型」：OpenAI 兼容接口（DeepSeek、OpenAI、本地 Ollama……），字幕翻译和素材库分类共用。地址或模型为空就不提供这两样
+    /// “AI model”: an OpenAI-compatible endpoint (DeepSeek, OpenAI, local Ollama…), shared by subtitle translation and library categorization. Both are unavailable when the address or model is empty
     pub llm_base_url: String,
     pub llm_model: String,
-    /// 密钥：不写进 settings.json，单独存在同一目录的 secrets.json（权限 600），见 `save` / `load`。
-    /// 界面拿不到它（序列化时跳过），只拿到 `llm_key_hint`；界面发来的 `llmApiKey` 照常收（填新的密钥）
+    /// The key: not written into settings.json, kept separately in secrets.json in the same directory (permissions 600), see `save` / `load`.
+    /// The app can't get it (skipped when serializing), only `llm_key_hint`; an `llmApiKey` sent by the app is accepted as usual (filling in a new key)
     #[serde(skip_serializing)]
     pub llm_api_key: String,
-    /// 密钥的提示（「…3f9a」），给界面显示「已设置」用。由 `with_hint` 算，不存盘
+    /// A hint of the key (“…3f9a”), for the app to show “set”. Computed by `with_hint`, never stored
     #[serde(skip_deserializing)]
     pub llm_key_hint: String,
-    /// 这个模型能不能看图：空 = 还不知道 / yes / no（设置里「测试连接」时测出来，见 llm.rs）
+    /// Whether this model can see images: empty = not known yet / yes / no (measured by “Test connection” in Settings, see llm.rs)
     pub llm_vision: String,
-    /// 素材库整理过以后，新下载的自动放进分类（categorize.rs）
+    /// Once the library has been organized, file newly downloaded items automatically (categorize.rs)
     pub ai_auto_categorize: bool,
-    /// 分类时，标题、简介看不出内容的素材附上封面给模型看
+    /// When categorizing, attach the cover for items whose title and description don't show what they are
     pub ai_send_covers: bool,
-    /// 自定义工具路径，为空时依次找：随包 sidecar → PATH
+    /// Custom tool paths; when empty, looked up in order: bundled sidecar → PATH
     pub ytdlp_path: String,
     pub ffmpeg_path: String,
     pub aria2_path: String,
     pub python_path: String,
-    /// 下载完成后是否自动用 aria2 加速 yt-dlp 的直链分段
+    /// Whether to auto-accelerate yt-dlp's direct media segments with aria2 after a download finishes
     pub ytdlp_use_aria2: bool,
-    /// 自定义保存位置；为空时按类型存到 影片 / 音乐 / 图片 › NexusVL
+    /// Custom save location; when empty, saved by type under Movies / Music / Pictures › NexusVL
     pub save_dir: String,
-    /// 上手引导里选的浏览器（chrome / edge / brave / arc），决定打开哪个扩展页
+    /// The browser chosen in onboarding (chrome / edge / brave / arc), deciding which extension page to open
     pub browser: String,
-    /// 自定义 JS 运行时（deno / node / bun 的路径），yt-dlp 解 YouTube 的验证要用；
-    /// 为空时依次用：安装包自带的 deno → PATH 和 Homebrew 里的 deno、node、bun
+    /// A custom JS runtime (deno / node / bun path), needed by yt-dlp to solve YouTube's checks;
+    /// when empty, used in order: the deno bundled with the installer → deno, node, bun on PATH and in Homebrew
     pub js_runtime_path: String,
-    /// 每天自动检查一次下载引擎（yt-dlp）有没有新版
+    /// Check once a day whether the download engine (yt-dlp) has a new version
     pub auto_update: bool,
-    /// 自动更新 NexusVL 本身（桌面端 app_update.rs）：查到新版就在后台下载、验签，下次正常退出时装上。
-    /// 关掉以后照样每天查，只是不自动下载，要用户自己点。和上面 yt-dlp 的 `auto_update` 是两回事
+    /// Auto-update NexusVL itself (desktop app_update.rs): on finding a new version, download and verify it in the background and install it on the next normal exit.
+    /// When off it still checks daily but doesn't download automatically, leaving it to the user. Separate from yt-dlp's `auto_update` above
     pub app_auto_update: bool,
-    /// 代理：system 跟随系统 / none 不用代理 / manual 手动指定
+    /// Proxy: system follows the OS / none uses no proxy / manual specifies one
     pub proxy_mode: String,
-    /// 手动代理地址，如 http://127.0.0.1:7890、socks5://127.0.0.1:1080（proxy_mode 为 manual 时用）
+    /// Manual proxy address, such as http://127.0.0.1:7890 or socks5://127.0.0.1:1080 (used when proxy_mode is manual)
     pub proxy_url: String,
-    /// 也读取浏览器里的登录状态（yt-dlp `--cookies-from-browser`）：空 = 不读（默认）；
-    /// chrome / safari / edge / brave / firefox / vivaldi / opera / chromium。YouTube 照样只在需要时才带
+    /// Also read sign-in state from the browser (yt-dlp `--cookies-from-browser`): empty = don't read (the default);
+    /// chrome / safari / edge / brave / firefox / vivaldi / opera / chromium. YouTube still only sends it when needed
     pub cookies_from_browser: String,
     /// UI language: empty = follow system (English when none of the system's preferred languages is supported); en / ru / de / es / fr / ja / ko. See i18n.rs
     pub language: String,
@@ -235,7 +235,7 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// 密钥文件：和 settings.json 同一个目录
+    /// Secrets file: in the same directory as settings.json
     pub fn secrets_path(p: &Path) -> PathBuf {
         p.with_file_name("secrets.json")
     }
@@ -246,10 +246,10 @@ impl Settings {
         let sp = Self::secrets_path(p);
         match std::fs::read(&sp).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) {
             Some(v) => s.llm_api_key = v["llmApiKey"].as_str().unwrap_or("").to_string(),
-            // 旧版把密钥写在 settings.json 里：挪到 secrets.json，settings.json 去掉它（失败了下次再挪，这次照常用）
+            // Older versions wrote the key into settings.json: move it to secrets.json and remove it from settings.json (retry next time on failure, use it as usual this time)
             None if !s.llm_api_key.is_empty() && raw.as_ref().is_some_and(|v| v.get("llmApiKey").is_some()) => {
                 if let Err(e) = s.save(p) {
-                    tracing::warn!("把密钥挪到 secrets.json 失败：{e}");
+                    tracing::warn!("Couldn't move the key to secrets.json: {e}");
                 }
             }
             None => {}
@@ -257,7 +257,7 @@ impl Settings {
         s.with_hint()
     }
 
-    /// 算好给界面看的密钥提示
+    /// Work out the key hint shown in the app
     pub fn with_hint(mut self) -> Self {
         let k = self.llm_api_key.trim();
         self.llm_key_hint = if k.is_empty() {
@@ -282,7 +282,7 @@ impl Settings {
     }
 }
 
-/// 只有自己能读写的文件（unix 600；Windows 上数据目录在 %LOCALAPPDATA%，本来只有这个用户能读）。先写临时文件再换过去
+/// A file only its owner can read and write (unix 600; on Windows the data directory is in %LOCALAPPDATA%, already readable only by this user). Write a temp file first, then swap it in
 fn write_private(p: &Path, bytes: &[u8]) -> Result<()> {
     use std::io::Write;
     let tmp = p.with_extension("json.tmp");
@@ -303,13 +303,13 @@ fn write_private(p: &Path, bytes: &[u8]) -> Result<()> {
 mod tests {
     use super::*;
 
-    /// 「影片 › NexusVL」这类人话路径跟着界面语言，英文用 macOS 的文件夹名（docs/I18N.md 8.2）
+    /// Human-readable paths like “Movies › NexusVL” follow the interface language; English uses macOS's folder names (docs/I18N.md 8.2)
     #[test]
     fn human_dir_follows_language() {
         let p = Paths::portable(Path::new("/nonexistent/nexusvl-test"));
         let f = p.movies.join("a.mp4");
         let mac = cfg!(target_os = "macos");
-        assert_eq!(p.human_dir(&f), if mac { "影片 › NexusVL" } else { "视频 › NexusVL" });
+        assert_eq!(p.human_dir(&f), if mac { "Movies › NexusVL" } else { "Videos › NexusVL" });
         crate::i18n::with_lang(crate::i18n::Lang::En, || {
             assert_eq!(p.human_dir(&f), if mac { "Movies › NexusVL" } else { "Videos › NexusVL" });
             assert_eq!(p.human_dir(&p.music.join("a.mp3")), "Music › NexusVL");
@@ -318,7 +318,7 @@ mod tests {
         assert_eq!(p.human_dir(Path::new("/nonexistent/x/a.mp4")), "/nonexistent/x");
     }
 
-    /// 密钥不进 settings.json：存在 secrets.json（600），读回来照样有；旧版写在 settings.json 里的打开时挪过去
+    /// The key doesn't go into settings.json: it's in secrets.json (600) and reads back as usual; one an older version wrote into settings.json is moved over on open
     #[test]
     fn api_key_lives_in_secrets_file() {
         let dir = tempfile::tempdir().unwrap();
@@ -335,25 +335,25 @@ mod tests {
         }
         let back = Settings::load(&p);
         assert_eq!((back.llm_api_key.as_str(), back.llm_key_hint.as_str()), ("sk-test-1234abcd", "…abcd"));
-        // 给界面的 JSON 里没有密钥，只有提示
+        // The JSON given to the app has no key, only the hint
         let ui = serde_json::to_value(&back).unwrap();
         assert!(ui.get("llmApiKey").is_none());
         assert_eq!(ui["llmKeyHint"], "…abcd");
-        // 界面发来新的密钥照常收
+        // A new key sent by the app is accepted as usual
         let patched: Settings = serde_json::from_value(serde_json::json!({"llmApiKey": "sk-new"})).unwrap();
         assert_eq!(patched.llm_api_key, "sk-new");
 
-        // 旧版：密钥在 settings.json 里，没有 secrets.json
+        // Older version: the key is in settings.json, no secrets.json
         let old = dir.path().join("old").join("settings.json");
         std::fs::create_dir_all(old.parent().unwrap()).unwrap();
         std::fs::write(&old, r#"{"llmBaseUrl":"http://localhost:11434/v1","llmModel":"qwen","llmApiKey":"sk-old-9999"}"#).unwrap();
         let s = Settings::load(&old);
         assert_eq!(s.llm_api_key, "sk-old-9999");
-        assert!(!std::fs::read_to_string(&old).unwrap().contains("sk-old"), "打开以后 settings.json 里不再有密钥");
+        assert!(!std::fs::read_to_string(&old).unwrap().contains("sk-old"), "settings.json no longer holds the key after opening");
         assert_eq!(Settings::load(&old).llm_api_key, "sk-old-9999");
     }
 
-    /// 默认数据目录（不设 CAPTAE_HOME 时）：Windows 在 %LOCALAPPDATA%\NexusVL\data，Linux 在 XDG 数据目录，macOS 照旧
+    /// Default data directory (without CAPTAE_HOME): Windows under %LOCALAPPDATA%\NexusVL\data, Linux under the XDG data dir, macOS as before
     #[test]
     fn default_data_dir() {
         let Ok(p) = Paths::default_for_user() else { return };

@@ -252,7 +252,7 @@ pub fn logged_in(key: &str, cookies: &[Cookie], now: i64) -> bool {
 // ------------------------------------------------------------------ cookie
 
 /// One cookie. Comes from the sign-in window's store or the browser extension (`chrome.cookies.getAll`'s result can be passed through as is:
-/// name / value / domain / path / secure / httpOnly / hostOnly / expirationDate）。
+/// name / value / domain / path / secure / httpOnly / hostOnly / expirationDate). 
 ///
 /// the value only appears in memory and temporary files: `Debug` doesn't print it, and `AddRequest` strips it before writing queue.json.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -757,7 +757,7 @@ pub async fn extension_auth(cookies: Vec<Cookie>, user_agent: Option<String>, to
 pub async fn store_auth(key: &str, how: How, cookies: Vec<Cookie>, tools: &crate::tools::Toolbox, dir: PathBuf) -> Auth {
     let ua = login_user_agent();
     let impersonate = pick_impersonate(&impersonate_targets(tools).await, ua_family(&ua).unwrap_or("safari"), ua_os(&ua));
-    // The site name is shown in the interface language; spaces between CJK and Latin text such as “的 YouTube 账号” are added by tr! automatically (docs/I18N.md 2.2)
+    // The site name is shown in the interface language; spaces between CJK and Latin text are added by tr! automatically (docs/I18N.md 2.2)
     let name = crate::i18n::dynamic(&key_name(key));
     let from = match how {
         How::Login => crate::tr!("your {site} account signed in through NexusVL", site = name),

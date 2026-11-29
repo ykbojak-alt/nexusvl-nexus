@@ -1,9 +1,9 @@
-//! 一键安装语音识别：在数据目录里建一个独立的 Python 虚拟环境装 faster-whisper，
-//! 再把识别模型下载到 `<数据目录>/models`。不动系统 Python，卸载 NexusVL 时一起删掉。
+//! : Python faster-whisper, 
+//! `<>/models`. Python, NexusVL. 
 //!
-//! 进度按真实下载的字节算：组件（pip，约 60 MB）和模型（small 约 480 MB）合成一条进度，
-//! 剩余时间用最近的下载速度估算。模型的字节数由识别脚本的 `--download` 模式汇报——
-//! 新版 huggingface_hub 走 xet 后端时文件最后才出现在 models 目录里，看目录大小是看不出进度的。
+//! : (pip, 60 MB)(small 480 MB), 
+//!. `--download` - - 
+//! huggingface_hub xet models ,. 
 
 use crate::queue::Core;
 use crate::tr;
@@ -11,10 +11,10 @@ use anyhow::{anyhow, bail, Context, Result};
 use std::path::PathBuf;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
-/// faster-whisper 连同依赖的下载量（实测约 56 MB），pip 事先不告诉总量，用它当分母。
+/// faster-whisper ( 56 MB), pip ,. 
 const PIP_EST: f64 = 60e6;
 
-/// 各模型的大致体积，脚本报出真实总量之前先用它。
+/// ,. 
 fn model_est(model: &str) -> f64 {
     match model {
         "tiny" => 78e6,
@@ -28,15 +28,15 @@ fn model_est(model: &str) -> f64 {
 fn mb(b: f64) -> String {
     let m = b / 1e6;
     if m >= 1000.0 {
-        // 小数点跟着界面语言（德文、法文、西班牙文用逗号）
+ // (, , )
         format!("{} GB", crate::i18n::decimal(m / 1000.0, 1))
     } else {
         format!("{m:.0} MB")
     }
 }
 
-/// 下载速度 → 剩余秒数。速度取最近 10 秒的平均（比逐次加权稳，汇报间隔不规则也不会乱跳）；
-/// 样本不到 3 秒时先不给。
+/// →. 10 (, ); 
+/// 3. 
 struct Eta {
     samples: std::collections::VecDeque<(std::time::Instant, f64)>,
 }
@@ -62,20 +62,20 @@ impl Eta {
     }
 }
 
-/// 系统里能用来建虚拟环境的 Python 3：按顺序试，跑得起来、是 3.x、带 venv 的第一个。
-/// Windows 先试 py（python.org 装的启动器），再试 python、python3：没装 Python 时 `python.exe`、`python3.exe` 是微软商店的占位程序
-/// （%LOCALAPPDATA%\Microsoft\WindowsApps 里，运行只会提示去商店装），跑一下才分得出来
+/// Python 3: , , 3.x, venv. 
+/// Windows py(python.org ), python, python3: Python `python.exe`, `python3.exe` 
+/// (%LOCALAPPDATA%\Microsoft\WindowsApps , ), 
 ///
-/// 先找语音识别组件（faster-whisper 依赖的 av、ctranslate2、onnxruntime）一定有现成 wheel 的几个版本（`PREFERRED`），
-/// 电脑上装了好几个 Python 时不挑最新的：2026-11-25 Devin 的 Windows 上 `py` 默认是 3.15，这几个包还没有 3.15 的 wheel，装不上。
-/// 这几个版本都没有，再用默认的那个。返回 (程序, 启动参数)：Windows 的 py 启动器要带 `-3.12` 这样的参数选版本
+/// (faster-whisper av, ctranslate2, onnxruntime) wheel (`PREFERRED`), 
+/// Python : 2026-11-25 Devin Windows `py` 3.15, 3.15 wheel,. 
+/// ,. (, ): Windows py `-3.12` 
 async fn system_python() -> Option<(PathBuf, Vec<String>)> {
     let mut tries: Vec<(&str, Vec<String>)> = vec![];
     if cfg!(windows) {
         tries.extend(PREFERRED.iter().map(|v| ("py", vec![format!("-{v}")])));
         tries.extend([("py", vec![]), ("python", vec![]), ("python3", vec![])]);
     } else {
-        // python3.12 这类带版本号的程序名（deadsnakes、Fedora 的并装版本）
+ // python3.12 (deadsnakes, Fedora )
         let named: Vec<String> = PREFERRED.iter().map(|v| format!("python{v}")).collect();
         for n in &named {
             if let Some(p) = crate::tools::which(n) {
@@ -95,10 +95,10 @@ async fn system_python() -> Option<(PathBuf, Vec<String>)> {
     None
 }
 
-/// 语音识别组件一定有现成 wheel 的 Python 版本，按先后挑
+/// wheel Python , 
 const PREFERRED: &[&str] = &["3.12", "3.13", "3.11", "3.10"];
 
-/// 跑得起来、是 3.x、带 venv
+/// , 3.x, venv
 async fn python_ok(p: &std::path::Path, args: &[String]) -> bool {
     let mut c = tokio::process::Command::new(p);
     c.args(args).args(["-c", "import sys, venv; print(sys.version_info[0])"]).kill_on_drop(true);
@@ -106,7 +106,7 @@ async fn python_ok(p: &std::path::Path, args: &[String]) -> bool {
     matches!(crate::tools::run_full(c, std::time::Duration::from_secs(30)).await, Ok(r) if r.ok && String::from_utf8_lossy(&r.stdout).trim() == "3")
 }
 
-/// 先把虚拟环境里的 pip 升到新版，返回 `--progress-bar` 用的值：pip 24.1 起有 raw（能按字节报进度），更老的用 off
+/// pip , `--progress-bar` : pip 24.1 raw(), off
 async fn pip_progress_arg(py: &std::path::Path) -> &'static str {
     let mut c = tokio::process::Command::new(py);
     c.args(["-m", "pip", "install", "--disable-pip-version-check", "--quiet", "--upgrade", "pip"]).kill_on_drop(true).stdin(std::process::Stdio::null());
@@ -114,19 +114,19 @@ async fn pip_progress_arg(py: &std::path::Path) -> &'static str {
     crate::tools::python_utf8(&mut c);
     match crate::tools::run_full(c, std::time::Duration::from_secs(300)).await {
         Ok(r) if r.ok => {}
-        Ok(r) => tracing::warn!("升级 pip 失败：{}", r.stderr.trim()),
-        Err(f) => tracing::warn!("升级 pip 失败：{}", f.raw),
+ Ok(r) => tracing::warn!(" pip : {}", r.stderr.trim()),
+ Err(f) => tracing::warn!(" pip : {}", f.raw),
     }
     let mut c = tokio::process::Command::new(py);
     c.args(["-m", "pip", "--version"]).kill_on_drop(true);
     crate::tools::no_window(&mut c);
     crate::tools::python_utf8(&mut c);
     let ver = crate::tools::run_full(c, std::time::Duration::from_secs(60)).await.ok().filter(|r| r.ok).map(|r| String::from_utf8_lossy(&r.stdout).to_string()).unwrap_or_default();
-    tracing::info!("pip 版本：{}", ver.trim());
+ tracing::info!("pip : {}", ver.trim());
     if pip_has_raw(&ver) { "raw" } else { "off" }
 }
 
-/// `pip 24.1.2 from …` → 24.1 及以上才有 raw 进度
+/// `pip 24.1.2 from...` → 24.1 raw 
 fn pip_has_raw(version_line: &str) -> bool {
     let v = version_line.split_whitespace().nth(1).unwrap_or("");
     let mut it = v.split('.').map(|x| x.parse::<u32>().unwrap_or(0));
@@ -134,7 +134,7 @@ fn pip_has_raw(version_line: &str) -> bool {
     (a, b) >= (24, 1)
 }
 
-/// 这个 python 的版本（「3.14」），读不到是 None
+/// python ("3.14"), None
 async fn python_version(py: &std::path::Path) -> Option<String> {
     let mut c = tokio::process::Command::new(py);
     c.args(["-c", "import sys; print('%d.%d' % sys.version_info[:2])"]).kill_on_drop(true);
@@ -143,7 +143,7 @@ async fn python_version(py: &std::path::Path) -> Option<String> {
     r.ok.then(|| String::from_utf8_lossy(&r.stdout).trim().to_string())
 }
 
-/// 没有 Python 3 时怎么装（按系统说）
+/// Python 3 ()
 fn no_python_hint() -> String {
     if cfg!(target_os = "macos") {
         tr!("Python 3 isn't installed on this computer. On macOS, run xcode-select --install in Terminal, or install python with Homebrew.")
@@ -168,20 +168,20 @@ impl Core {
         }
     }
 
-    /// 装好后返回虚拟环境里的 python 路径（同时写进设置，之后识别都用它）。
-    /// `on(进度 0–1, 现在在做什么, 估计还要几秒)`
+ /// python (, ). 
+ /// `on( 0–1, , )`
     pub async fn install_whisper(&self, model: &str, on: impl Fn(f64, String, Option<u64>)) -> Result<PathBuf> {
         let py = self.venv_python();
         let mut total = PIP_EST + model_est(model);
         let mut eta = Eta::new();
 
-        // ---- 1. Python 环境 ----
+ // ---- 1. Python ----
         if !py.exists() {
             on(0.0, tr!("Preparing the Python environment (1/2)"), None);
-            // 找一个系统里的 python3 来建环境（设置里的 python_path 可能已经指向旧的虚拟环境）
+ // python3 ( python_path )
             let (base, base_args) = system_python().await.ok_or_else(|| anyhow!(no_python_hint()))?;
-            tracing::info!("用 {} {} 建语音识别的 Python 环境", base.display(), base_args.join(" "));
-            // tools::spawn：安装被取消时 Python 连同它起的进程一起结束
+ tracing::info!(" {} {} Python ", base.display(), base_args.join(" "));
+ // tools::spawn: Python 
             let mut c = tokio::process::Command::new(&base);
             c.args(&base_args).arg("-m").arg("venv").arg(self.whisper_venv()).kill_on_drop(true).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
             crate::tools::no_window(&mut c);
@@ -189,7 +189,7 @@ impl Core {
             let out = crate::tools::spawn(&mut c).context(tr!("Couldn't start Python"))?.output().await.context(tr!("Couldn't start Python"))?;
             if !out.status.success() {
                 let err = String::from_utf8_lossy(&out.stderr);
-                // Debian、Ubuntu 的 python3 不带 venv（要另装 python3-venv），报的是 ensurepip 不可用
+ // Debian, Ubuntu python3 venv( python3-venv), ensurepip 
                 if cfg!(target_os = "linux") && (err.contains("ensurepip") || err.contains("python3-venv")) {
                     bail!(tr!("Couldn't set up the Python environment: the system Python has no venv module. Install python3-venv first (Ubuntu, Debian: sudo apt install python3-venv)"));
                 }
@@ -197,15 +197,15 @@ impl Core {
             }
         }
 
-        // ---- 2. 组件：pip 的 raw 进度是「Progress 已下 of 本文件大小」，一个文件一个文件报 ----
+ // ---- 2. : pip raw "Progress of ", ----
         on(0.0, tr!("Downloading components (1/2)"), None);
-        // raw 进度是 pip 24.1 才有的。Ubuntu 22.04 的 python3-venv 建出来的环境里是 pip 22.0.2，不认 raw，一上来就报错退出
-        // （2026-11-24 Devin 的 Ubuntu 上实测）。先把环境里的 pip 升到新版；升不了（离线、镜像没有）就按版本退回不报进度
+ // raw pip 24.1. Ubuntu 22.04 python3-venv pip 22.0.2, raw, 
+ // (2026-11-24 Devin Ubuntu ). pip ; (, )
         let progress = pip_progress_arg(&py).await;
         let mut c = tokio::process::Command::new(&py);
-        // av<19：faster-whisper 1.2.1 传给 av.open 的 metadata_errors 在 PyAV 19 里删了，转文字会报 TypeError（识别脚本里另有兜底）。
-        // --only-binary：只装现成的 wheel。系统的 Python 太新、某个依赖（ctranslate2、av……）还没有这个版本的 wheel 时，
-        // pip 默认会下源码自己编（要编译器、要很久，进度一直停在 0%，2026-11-24 Devin 的 Windows 上碰到），这样会马上报「没有对应的版本」
+ // av<19: faster-whisper 1.2.1 av.open metadata_errors PyAV 19 , TypeError(). 
+ // --only-binary: wheel. Python , (ctranslate2, av......) wheel , 
+ // pip (, , 0%, 2026-11-24 Devin Windows ), ""
         c.args(["-m", "pip", "install", "--disable-pip-version-check", "--progress-bar", progress, "--only-binary", ":all:", "--upgrade", "faster-whisper", "av<19"]);
         c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
         crate::tools::no_window(&mut c);
@@ -231,12 +231,12 @@ impl Core {
                 cur = (x, y);
                 let got = finished + x;
                 total = total.max(got + model_est(model));
-                // 剩余时间只估这一步：pip 镜像和模型服务器速度差很多，拿这一步的速度去猜模型要多久会差出好几倍
+ // : pip , 
                 let left = eta.push(got, PIP_EST.max(got * 1.02));
                 on((got / total).min(0.99), tr!("Downloading components (1/2) · {done} / about {total}", done = mb(got), total = mb(PIP_EST.max(got))), left);
             } else if !l.trim().is_empty() {
-                // 不是进度的行记进日志（卡住、失败时看得出卡在哪一步）
-                tracing::info!("pip：{}", l.trim());
+ // (, )
+ tracing::info!("pip: {}", l.trim());
             }
             if l.starts_with("Installing collected packages") {
                 on(((finished + cur.1) / total).min(0.99), tr!("Installing components (1/2)"), None);
@@ -245,14 +245,14 @@ impl Core {
         let st = child.wait().await?;
         let stderr = err_task.await.unwrap_or_default();
         if !st.success() {
-            tracing::warn!("pip 失败：{}", stderr.trim());
+ tracing::warn!("pip : {}", stderr.trim());
             if stderr.contains("No matching distribution") || stderr.contains("Could not find a version") || stderr.contains("ResolutionImpossible") {
                 let ver = python_version(&py).await.unwrap_or_default();
-                // 这个环境的 Python 用不了：删掉，装好合适的 Python 以后再点安装会用它重建（不然一直用这个装不上的环境）
+ // Python : , Python ()
                 let _ = tokio::fs::remove_dir_all(self.whisper_venv()).await;
                 bail!(tr!("Couldn't install speech recognition: there are no ready-made speech recognition packages for Python {version} on this computer yet. Install Python 3.12 (python.org), then try again", version = ver));
             }
-            // pip 的报错大多以 ERROR 开头；参数不认这类是 optparse 打印的一行，没有 ERROR，退回最后一行非空的
+ // pip ERROR ; optparse , ERROR, 
             let last = stderr
                 .lines()
                 .rev()
@@ -265,7 +265,7 @@ impl Core {
         let pip_bytes = finished + cur.1;
         self.patch_settings(&serde_json::json!({"pythonPath": py.display().to_string(), "whisperModel": model}))?;
 
-        // ---- 3. 模型 ----（中间安装组件那十几秒没有下载，重新开始测速）
+ // ---- 3. ----(, )
         let mut eta = Eta::new();
         self.download_whisper_model(model, |done, model_total| {
             let all = pip_bytes + model_total;
@@ -277,7 +277,7 @@ impl Core {
         Ok(py)
     }
 
-    /// 已经下载好的模型：small、medium …（看 models 目录里 huggingface 缓存的 model.bin）
+ /// : small, medium...( models huggingface model.bin)
     pub fn whisper_models(&self) -> Vec<String> {
         let dir = self.paths.data.join("models");
         let Ok(rd) = std::fs::read_dir(&dir) else { return vec![] };
@@ -298,7 +298,7 @@ impl Core {
         self.whisper_models().iter().any(|m| m == model)
     }
 
-    /// 只下载模型（组件已经装好、换了一个模型时用）。进度同安装。
+ /// (, ).. 
     pub async fn fetch_whisper_model(&self, model: &str, on: impl Fn(f64, String, Option<u64>)) -> Result<()> {
         let mut eta = Eta::new();
         self.download_whisper_model(model, |done, total| {
@@ -311,8 +311,8 @@ impl Core {
         Ok(())
     }
 
-    /// 让 faster-whisper 把模型拉到 models 目录（第一次识别就不用再等下载）。
-    /// `on(已下载字节, 总字节)`，总字节在脚本报出来之前用估计值。
+ /// faster-whisper models (). 
+ /// `on(, )`,. 
     pub async fn download_whisper_model(&self, model: &str, mut on: impl FnMut(f64, f64)) -> Result<()> {
         let script = self.paths.data.join("nexusvl_whisper.py");
         if tokio::fs::read_to_string(&script).await.ok().as_deref() != Some(crate::subtitle::WHISPER_SCRIPT) {
@@ -341,7 +341,7 @@ impl Core {
             match v["type"].as_str() {
                 Some("download") => {
                     let done = v["done"].as_f64().unwrap_or(0.0);
-                    // 刚开始可能只有几 KB 的配置文件在报进度，比模型估计小很多的不当作总量
+ // KB , 
                     let total = v["total"].as_f64().filter(|t| *t >= est * 0.5).unwrap_or(est).max(done);
                     on(done, total);
                 }
