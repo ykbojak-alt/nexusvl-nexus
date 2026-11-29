@@ -96,8 +96,13 @@ pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model:
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::process::Command;
 
-    let python: String = std::env::var("WAN_PYTHON").unwrap_or_else(|_| "python3".to_string());
-    let wgp: String = std::env::var("WAN_WGP").unwrap_or_else(|_| "wgp.py".to_string());
+    // WanGP needs its own venv (torch/tqdm); use <root>/env_uv python when present, and the root's wgp.py
+    let root_path = std::path::Path::new(&root);
+    let python: String = std::env::var("WAN_PYTHON")
+        .ok()
+        .or_else(|| nexusvl_core::engine::wan::venv_python(root_path))
+        .unwrap_or_else(|| "python".to_string());
+    let wgp: String = std::env::var("WAN_WGP").unwrap_or_else(|_| root_path.join("wgp.py").to_string_lossy().into_owned());
 
     let mut child = Command::new(&python)
         .arg(&wgp)
@@ -158,6 +163,38 @@ pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model:
         "root": root,
         "model": model,
     }))
+}
+
+/// Generate a video through the WanGP bridge (WAN2): runs wangp_generate over an MCP stdio session and
+/// returns the job id, the output path, the media id and the attribution credit. Blocking, so the UI
+/// calls it from an async task and shows a progress state.
+#[tauri::command]
+pub async fn wangp_generate(st: State<'_, App>, prompt: String, model: String) -> R<Value> {
+    let prompt = prompt.trim().to_string();
+    if prompt.is_empty() {
+        return Err(tr!("Describe what to generate"));
+    }
+    let cfg = nexusvl_core::engine::wan::wan_config_from_settings(&st.core.settings());
+    let model = if model.trim().is_empty() { cfg.model.clone() } else { model.trim().to_string() };
+    let gen = nexusvl_core::engine::wan::WanGenerateSettings {
+        model_type: model,
+        prompt,
+        wait: true,
+        timeout_s: None,
+        event_limit: 40,
+    };
+    let tools = st.core.toolbox();
+    let r = nexusvl_core::engine::wan::wan_generate(&gen, &cfg, &tools).await.map_err(|x| x.to_string())?;
+    let mut v = json!({ "job_id": r.job_id });
+    if let Some(o) = &r.output {
+        v["path"] = json!(o.path.display().to_string());
+        if !o.file_id.is_empty() {
+            v["media_id"] = json!(o.file_id);
+        }
+        // credit (WanGP Community License 2.0, §6): output may be sold only with attribution
+        v["credit"] = json!("Made with WanGP");
+    }
+    Ok(v)
 }
 
 #[tauri::command]

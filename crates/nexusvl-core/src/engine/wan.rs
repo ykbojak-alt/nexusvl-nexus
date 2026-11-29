@@ -50,14 +50,30 @@ impl WanConfig {
     }
 
     /// Python interpreter and wgp.py from root. Override layer for tests: WAN_PYTHON / WAN_WGP.
+    /// WanGP needs its own venv (F:\WAN2\env_uv) with torch/tqdm/etc — the system python lacks them.
+    /// Resolution order: WAN_PYTHON/WAN_WGP_PYTHON env -> <root>/env_uv venv -> "python".
     fn paths(&self) -> (String, String) {
         let python = std::env::var("WAN_PYTHON")
             .or_else(|_| std::env::var("WAN_WGP_PYTHON"))
-            .unwrap_or_else(|_| "python3".into());
+            .unwrap_or_else(|_| venv_python(&self.root).unwrap_or_else(|| "python".into()));
         // wgp.py is at root; WAN_WGP — full path (tests use mock script)
         let wgp = std::env::var("WAN_WGP").unwrap_or_else(|_| self.root.join("wgp.py").to_string_lossy().into_owned());
         (python, wgp)
     }
+}
+
+/// Find WanGP's own Python: Windows `<root>/env_uv/Scripts/python.exe`, Unix `<root>/env_uv/bin/python`.
+/// Returns None when the venv isn't there (caller falls back to "python").
+pub fn venv_python(root: &Path) -> Option<String> {
+    for cand in [
+        root.join("env_uv").join("Scripts").join("python.exe"),
+        root.join("env_uv").join("bin").join("python"),
+    ] {
+        if cand.is_file() {
+            return Some(cand.to_string_lossy().into_owned());
+        }
+    }
+    None
 }
 
 /// Poll response: phase, step, total.
