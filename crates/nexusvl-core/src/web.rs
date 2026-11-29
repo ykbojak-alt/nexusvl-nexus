@@ -412,7 +412,6 @@ impl Core {
 
     /// Add a saved page / cloned whole site handed over by the extension to the library, returning the item id (moved fully on this thread; the extension calls it via `import_web_poll`).
     /// A session already added (`.done`) returns the original id directly; on a failure halfway the staging is renamed back so it can be retried
-    /// A session already added (`.done`) returns the original id directly; on a failure halfway the staging is renamed back so it can be retried
     pub fn import_web(&self, session: &str, kind: &str, meta: &WebMeta) -> Result<i64> {
         let dir = session_dir(&self.paths, session)?;
         if let Some(id) = done_id(&dir) {

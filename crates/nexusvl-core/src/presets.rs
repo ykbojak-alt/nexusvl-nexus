@@ -68,9 +68,6 @@ fn canonical_step(t: &str) -> String {
 /// - parameterized steps: fill a template ("Download 1080p", "Convert to MP4", "Keep the first 30 seconds",
 ///   "Keep the first 2 minutes", "Move to {folder}", "Save to {folder}")
 /// - unrecognized: return as is
-///
-/// Also accepts the legacy Chinese forms (" 1080p", " MP4", " 30 ", "...", "...") so that
-/// presets saved by older versions still render correctly.
 pub fn step_label(s: &str) -> String {
     use crate::i18n::{decimal, dynamic};
     let t = canonical_step(s);
@@ -102,7 +99,6 @@ pub fn step_label(s: &str) -> String {
     }
     for (prefix, save) in [("Move to ", false), ("Save to ", true)] {
         if let Some(d) = t.strip_prefix(prefix).map(str::trim).filter(|d| !d.is_empty()) {
-            let d = legacy_dir(d);
             let dir = if DIR_NAMES.contains(&d) { dynamic(d) } else { d.to_string() };
             return if save { tr!("Save to {dir}", dir = dir) } else { tr!("Move to {dir}", dir = dir) };
         }
@@ -125,8 +121,7 @@ pub enum Step {
 }
 
 impl Step {
-    /// Parse a stored step. Understands both the current English canonical forms and the legacy
-    /// Chinese forms written by older versions of NexusVL (stored presets are not rewritten on load).
+    /// Parse a stored step. Stored steps are canonical English source strings.
     pub fn parse(s: &str) -> Step {
         let t = canonical_step(s);
         // audio-only: English "Download audio only…"
@@ -164,8 +159,7 @@ impl Step {
             return Step::Mute;
         }
         if let Some(name) = t.strip_prefix("Move to ").or_else(|| t.strip_prefix("Save to ")) {
-            let name = legacy_dir(name.trim());
-            return Step::MoveTo(Some(name.to_string()).filter(|s| s != "a chosen folder"));
+            return Step::MoveTo(Some(name.trim().to_string()).filter(|s| s != "a chosen folder"));
         }
         Step::Unknown(t.into())
     }
@@ -194,14 +188,14 @@ impl Preset {
         let ud = directories::UserDirs::new();
         let home = ud.as_ref().map(|u| u.home_dir().to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
         let l = label.unwrap_or("");
- if l.contains("Documents") || l.contains("") {
+        if l.contains("Documents") {
             return ud.as_ref().and_then(|u| u.document_dir().map(Path::to_path_buf)).unwrap_or_else(|| home.join("Documents")).join("NexusVL");
         }
         if l.contains("Final Cut") {
             // The folder name follows the UI language (English: Final Cut Media)
             return ud.as_ref().and_then(|u| u.video_dir().map(Path::to_path_buf)).unwrap_or_else(|| home.join("Movies")).join(tr!("Final Cut Media"));
         }
- let clean = l.trim_matches(|c| c == '"' || c == '"').replace("", "").replace(" folder", "");
+        let clean = l.trim_matches('"').replace(" folder", "");
         home.join(if clean.trim().is_empty() { "NexusVL" } else { clean.trim() })
     }
 }
@@ -226,16 +220,17 @@ pub fn save(p: &Path, v: &[Preset]) -> Result<()> {
     Ok(())
 }
 
-/// (""). 
+/// Result of running one step (the UI's "trial run" shows these one by one).
 #[derive(Debug, Clone, Serialize)]
 pub struct StepResult {
     pub index: usize,
     pub step: String,
     /// run / ok / skip / err
     pub status: &'static str,
- /// : , ()
+    /// Human-readable detail: reason for skipping, error message (follows the UI language)
     pub detail: String,
- /// (, detail : detail )
+    /// Skipped because this step wasn't understood (task records judge by this flag, not by `detail`,
+    /// whose text follows the UI language)
     #[serde(skip)]
     pub unknown: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -246,20 +241,20 @@ pub struct StepResult {
 pub struct RunReport {
     pub steps: Vec<StepResult>,
     pub outputs: Vec<PathBuf>,
- /// (, )
+    /// The asset produced at the end (the new asset after convert/trim)
     #[serde(rename = "assetId")]
     pub asset_id: i64,
- /// , 
+    /// Why a step failed, if one did; later steps are not run
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failed: Option<String>,
 }
 
-/// "",. 
+/// Run a preset's post-download steps on an asset already in the library; returns the files produced.
 pub async fn run_post(core: &Core, p: &Preset, asset_id: i64, h: Option<JobHandle>) -> Result<Vec<PathBuf>> {
     let n = p.steps.len().max(1);
     let r = run_steps(core, p, asset_id, false, |r| {
         let Some(h) = &h else { return };
- // : ()
+        // Task record: steps are shown in the current language (the stored text is English source)
         let msg = match r.status {
             "run" => tr!("Preset step {index}: {step}", index = r.index + 1, step = step_label(&r.step)),
             "skip" if r.unknown => tr!("Skipped unrecognized step “{step}”", step = r.step),
@@ -277,10 +272,11 @@ pub async fn run_post(core: &Core, p: &Preset, asset_id: i64, h: Option<JobHandl
     }
 }
 
-/// (, ), `on`. 
+/// Run a preset step by step (download steps are skipped; the asset is already in the library),
+/// calling `on` at the start and end of each step.
 ///
-/// `trial` "": , "...", 
-/// ,. 
+/// `trial` is the UI's "trial run": it runs on an asset the user already has, and for a "Move to…"
+/// step whose target is the original file itself, it copies instead, leaving the original in place.
 pub async fn run_steps(core: &Core, p: &Preset, asset_id: i64, trial: bool, mut on: impl FnMut(&StepResult)) -> RunReport {
     let mut rep = RunReport { asset_id, ..Default::default() };
     let mut cur_id = asset_id;
@@ -296,12 +292,13 @@ pub async fn run_steps(core: &Core, p: &Preset, asset_id: i64, trial: bool, mut 
         }
     };
     let mut transcript: Option<PathBuf> = None;
- // (, , ): , , 
- // , "()"
+    // Media steps (convert, trim, mute): intermediate results go in a temp dir and are not imported;
+    // only the last step's result is placed next to the original, named "original name (preset name)"
     let last_media = p.steps.iter().rposition(|s| matches!(Step::parse(s), Step::Convert(_) | Step::TrimHead(_) | Step::Mute));
     crate::tasks::sweep_scratch(&core.paths.work);
     let mc = MediaCtx { tmp: core.paths.work.join(format!("preset-{}", crate::util::now_ms())), orig: cur.clone(), name: p.name.clone() };
- // : , , (, )
+    // Intermediates: deleted when the run finishes, errors, or a trial run is cancelled (the last
+    // step's result goes next to the original, not in here)
     let _tmp = crate::tasks::Scratch::new(&mc.tmp);
     for (i, s) in p.steps.iter().enumerate() {
         let mut res = StepResult { index: i, step: s.clone(), status: "skip", detail: String::new(), unknown: false, output: None };
@@ -352,14 +349,15 @@ pub async fn run_steps(core: &Core, p: &Preset, asset_id: i64, trial: bool, mut 
 }
 
 struct MediaCtx {
- /// , 
+    /// Temp dir for intermediate results, deleted when the run finishes
     tmp: PathBuf,
- /// 
+    /// The original file at the start of the preset
     orig: PathBuf,
     name: String,
 }
 
-/// : ;. 
+/// Result of a media step: if it isn't the last one, just pass it along; the last one is renamed and
+/// placed next to the original, then imported.
 async fn place_media(core: &Core, mc: &MediaCtx, out: PathBuf, last: bool, cur_id: &mut i64, cur: &mut PathBuf) -> Result<Option<PathBuf>> {
     if !last {
         *cur = out;
@@ -368,8 +366,9 @@ async fn place_media(core: &Core, mc: &MediaCtx, out: PathBuf, last: bool, cur_i
     let dir = mc.orig.parent().map(Path::to_path_buf).unwrap_or_default();
     let stem = mc.orig.file_stem().unwrap_or_default().to_string_lossy().to_string();
     let ext = out.extension().unwrap_or_default().to_string_lossy().to_string();
- // "()": (" ()")
- // 255 (, ): , (Linux 255 )
+    // "original name (preset name)": follows the UI language (English: "original name (preset name)").
+    // The original name may already be near 255 bytes (long CJK titles, files from other apps): trim
+    // both parts by bytes so the joined name still fits (single filename max is 255 bytes on Linux)
     let preset = crate::util::safe_name(&mc.name);
     let preset = crate::util::cut_bytes(&preset, 60).trim_end();
     let name = tr!("{name} ({preset})§output file name of a preset’s last step: original name (preset name)", name = crate::util::cut_bytes(&stem, crate::util::NAME_BYTES), preset = preset);
@@ -487,15 +486,6 @@ mod tests {
         assert_eq!(Step::parse("Remove watermark"), Step::NoWatermark);
         assert_eq!(Step::parse("Save to the Documents folder"), Step::MoveTo(Some("the Documents folder".into())));
         assert_eq!(Step::parse("Move to a chosen folder"), Step::MoveTo(None));
-        // Legacy Chinese steps saved by older versions still parse the same way
- assert_eq!(Step::parse(" 1080p"), Step::Download { quality: Some("1080p".into()), audio: None });
- assert_eq!(Step::parse("(MP3)"), Step::Download { quality: None, audio: Some("MP3".into()) });
- assert_eq!(Step::parse(" ProRes 422"), Step::Convert("ProRes 422".into()));
- assert_eq!(Step::parse(" 30 "), Step::TrimHead(30.0));
- assert_eq!(Step::parse(" 2 "), Step::TrimHead(120.0));
- assert_eq!(Step::parse(""), Step::NoWatermark);
- assert_eq!(Step::parse(""""), Step::MoveTo(Some("the Documents folder".into())));
- assert_eq!(Step::parse(""), Step::MoveTo(None));
         for s in STEP_OPTIONS {
             assert!(!matches!(Step::parse(s), Step::Unknown(_)), "{s}");
         }
@@ -519,16 +509,6 @@ mod tests {
             assert_eq!(step_label("Move to the Final Cut Media folder"), "Move to the Final Cut Media folder");
             assert_eq!(step_label("Save to the Documents folder"), "Save to the Documents folder");
             assert_eq!(step_label("Move to ~/Desktop/clips"), "Move to ~/Desktop/clips");
-            // Legacy Chinese forms render the same as their English canonical equivalents
- assert_eq!(step_label(""), "Download best quality");
- assert_eq!(step_label(" 720p"), "Download 720p");
- assert_eq!(step_label(" MOV"), "Convert to MOV");
- assert_eq!(step_label(" 1 "), "Keep the first 1 minute");
- assert_eq!(step_label(" 1.5 "), "Keep the first 1.5 minutes");
- assert_eq!(step_label(""), "Move to a chosen folder");
- assert_eq!(step_label(" Final Cut "), "Move to the Final Cut Media folder");
- assert_eq!(step_label(""""), "Save to the Documents folder");
- assert_eq!(step_label(""), "");
             // All catalogued steps have English
             for s in STEP_OPTIONS.iter().chain(MORE_STEPS) {
                 let l = step_label(s);
@@ -548,11 +528,12 @@ mod tests {
         assert_eq!(r.quality.as_deref(), Some("1080p"));
     }
 
- /// : , "",. ffmpeg. 
+    /// Trial run: download steps skipped, "Move to" copies instead of moving the original, and a
+    /// failed step stops the later ones. Needs ffmpeg on the machine.
     #[tokio::test]
     async fn trial_run_steps() {
         if std::process::Command::new("ffmpeg").arg("-version").output().is_err() {
- eprintln!(" ffmpeg, ");
+            eprintln!("no ffmpeg, skipping");
             return;
         }
         let d = tempfile::tempdir().unwrap();
@@ -566,22 +547,22 @@ mod tests {
         assert!(st.success());
         let id = core.import_file(&src, None, None).await.unwrap();
         let out = d.path().join("out");
- let p = Preset { name: "t".into(), steps: [" 1080p", "", "", ""].map(String::from).to_vec(), agent: true, dir: Some(out.clone()) };
+        let p = Preset { name: "t".into(), steps: ["Download 1080p", "Move to a chosen folder", "Do some magic", "Remove audio"].map(String::from).to_vec(), agent: true, dir: Some(out.clone()) };
         let mut seen = vec![];
         let r = run_steps(&core, &p, id, true, |s| seen.push((s.index, s.status))).await;
         assert!(r.failed.is_none(), "{:?}", r.failed);
         let st: Vec<&str> = r.steps.iter().map(|s| s.status).collect();
         assert_eq!(st, ["skip", "ok", "skip", "ok"]);
         assert!(seen.contains(&(1, "run")) && seen.contains(&(1, "ok")));
- // , ; 
+        // The original is still in place and the library path is unchanged; the copy is a new asset
         assert!(src.exists());
         assert_eq!(core.lib.get(id).unwrap().unwrap().path, src);
         assert!(out.join("clip.mp4").exists());
         assert_ne!(r.asset_id, id);
         assert_eq!(r.outputs.len(), 2);
 
- // : 
- let p = Preset { name: "t2".into(), steps: ["", ""].map(String::from).to_vec(), agent: true, dir: None };
+        // A failing step: the ones after it are not run
+        let p = Preset { name: "t2".into(), steps: ["Export transcript", "Remove audio"].map(String::from).to_vec(), agent: true, dir: None };
         let r = run_steps(&core, &p, id, true, |_| {}).await;
         assert!(r.failed.is_some());
         assert_eq!(r.steps[0].status, "err");

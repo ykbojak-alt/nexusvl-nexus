@@ -302,7 +302,7 @@ impl Core {
             (Kind::File, false) => {
                 let src = d.ext.clone().unwrap_or_default().to_uppercase();
                 match req.format.as_deref() {
- Some(f) if f != "" && !f.eq_ignore_ascii_case(&src) && detect::media_kind_of_ext(&src.to_lowercase()) == "video" => format!("{src} → {}", f.to_uppercase()),
+                    Some(f) if f != "Keep original format" && !f.eq_ignore_ascii_case(&src) && detect::media_kind_of_ext(&src.to_lowercase()) == "video" => format!("{src} → {}", f.to_uppercase()),
                     _ => src,
                 }
             }
