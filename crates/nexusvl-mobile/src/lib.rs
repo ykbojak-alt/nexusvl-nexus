@@ -76,15 +76,15 @@ impl CancelToken {
 /// , Swift / Kotlin. Rust , 
 #[uniffi::export(with_foreign)]
 pub trait CoreListener: Send + Sync {
- /// (, ). 250 
+    /// A job changed (progress, state). Progress at most every 250 milliseconds
     fn on_job(&self, job: MobileJob);
- /// / 
+    /// A job was cancelled or removed
     fn on_removed(&self, id: u64);
- /// , 
+    /// Finished and added to the library
     fn on_finished(&self, id: u64, title: String, path: String, asset_id: Option<i64>);
- /// (, ), 
+    /// The library changed (new or deleted item); query it again
     fn on_library(&self);
- /// ()
+    /// A one-time notice (like a live stream still recording at last exit having been saved)
     fn on_notice(&self, key: String, title: String, text: String);
  /// , : `jobs()` 
     fn on_resync(&self);
@@ -230,7 +230,7 @@ impl MobileCore {
         Ok(Arc::new(MobileCore { core, platform: o.platform, listener: Mutex::new(None), rt: Rt(Some(rt)) }))
     }
 
- // ------------------------------------------------------------------ 
+    // ------------------------------------------------------------------ Jobs
 
  ///. yt-dlp (`unsupported_here`), `probe` `resolved_url` (`probe_first`)
     pub fn add(&self, o: AddOptions) -> Result<MobileJob, MobileError> {
@@ -270,7 +270,7 @@ impl MobileCore {
         self.core.job(id).as_ref().map(MobileJob::from)
     }
 
- /// ("")
+    /// The job record (the “download log” in job details)
     pub fn job_log(&self, id: u64) -> Vec<MobileLogLine> {
         self.core.job(id).map(|j| j.log.iter().map(|l| MobileLogLine { at: l.0, text: l.1.clone(), level: l.2.to_string() }).collect()).unwrap_or_default()
     }
@@ -320,9 +320,9 @@ impl MobileCore {
         }
     }
 
- // ------------------------------------------------------------------ 
+    // ------------------------------------------------------------------ Events
 
- /// ()
+    /// Set the callback (setting it again replaces the previous one)
     pub fn set_listener(&self, listener: Arc<dyn CoreListener>) {
         let mut rx = self.core.subscribe();
         let task = self.rt.spawn(async move {
@@ -345,9 +345,9 @@ impl MobileCore {
         }
     }
 
- // ------------------------------------------------------------------ 
+    // ------------------------------------------------------------------ Library
 
- /// ()
+    /// Query the library (newest to oldest by download time)
     pub fn library(&self, q: LibraryQuery) -> Result<LibraryPage, MobileError> {
         let query = nexusvl_core::library::Query {
             kind: q.kind.filter(|k| !k.is_empty() && k != "all"),
@@ -384,13 +384,13 @@ impl MobileCore {
         Ok(())
     }
 
- /// ()
+    /// The thumbnail file (if still there)
     pub fn thumbnail_path(&self, id: i64) -> Option<String> {
         let a = self.core.lib.get(id).ok().flatten()?;
         a.thumb.filter(|t| t.is_file()).map(|t| t.display().to_string())
     }
 
- // ------------------------------------------------------------------ 
+    // ------------------------------------------------------------------ Settings
 
     pub fn settings(&self) -> MobileSettings {
         let s = self.core.settings();
@@ -425,7 +425,7 @@ impl MobileCore {
         Ok(self.settings())
     }
 
- /// ( = ),. , , 
+    /// Change the interface language (empty = follow the system), returning the language code actually used. Wording generated afterwards and job records use the new language; already generated ones don't change
     pub fn set_language(&self, language: String) -> Result<String, MobileError> {
         let _g = self.rt.enter();
         self.core.patch_settings(&serde_json::json!({ "language": language }))?;
@@ -444,7 +444,7 @@ impl MobileCore {
 }
 
 impl MobileCore {
- /// (, )
+    /// The data directory (for tests and smoke programs)
     pub fn data_dir(&self) -> &Path {
         &self.core.paths.data
     }

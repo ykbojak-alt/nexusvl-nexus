@@ -241,16 +241,17 @@ mod tests {
     /// Now it also truncates by UTF-8 bytes to within NAME_BYTES without splitting a character; with the common suffixes the whole name stays within 255 bytes
     #[test]
     fn names_fit_in_255_bytes() {
- let zh = "".repeat(130);
+        // A 3-byte character, like the CJK titles this used to guard against
+        let zh = "\u{20ac}".repeat(130);
         let n = safe_name(&zh);
- assert!(n.len() <= NAME_BYTES && n.chars().all(|c| c == ''), "{} bytes", n.len());
+        assert!(n.len() <= NAME_BYTES && n.chars().all(|c| c == '\u{20ac}'), "{} bytes", n.len());
         assert_eq!(n.chars().count(), (NAME_BYTES - 1) / 3);
         // A 4-byte character (emoji) mixed with English: truncates between characters
-        let mixed = format!("{}{}", "a".repeat(100), "😀".repeat(30));
+        let mixed = format!("{}{}", "a".repeat(100), "\u{1f600}".repeat(30));
         let n = safe_name(&mixed);
-        assert!(n.len() <= NAME_BYTES && std::str::from_utf8(n.as_bytes()).is_ok() && n.ends_with('😀'), "{n}");
+        assert!(n.len() <= NAME_BYTES && std::str::from_utf8(n.as_bytes()).is_ok() && n.ends_with('\u{1f600}'), "{n}");
         // After truncation the end is a space or dot: still stripped
- let n = safe_name(&format!("{}..{}", "".repeat(48), "".repeat(10)));
+        let n = safe_name(&format!("{}. .{}", "\u{20ac}".repeat(48), "\u{20ac}".repeat(10)));
         assert!(!n.ends_with(' ') && !n.ends_with('.') && n.len() <= NAME_BYTES, "{n:?}");
         // The suffixes downloads, subtitles and converts append: the whole name stays within 255 bytes (even with ` (2)` from unique_path)
         for tail in [".zh-Hans.srt", ".ai-zh.srt", ".f137.mp4.part-Frag123", ".temp.mp4", ".mp4"] {
@@ -258,14 +259,14 @@ mod tests {
             assert!(full.len() <= 255, "{tail}: {} bytes", full.len());
         }
         // Short names behave as before
- assert_eq!(safe_name(""), "");
- assert_eq!(cut_bytes("", 4), "");
- assert_eq!(cut_bytes("", 2), "");
+        assert_eq!(safe_name("my video"), "my video");
+        assert_eq!(cut_bytes("\u{20ac}\u{20ac}", 4), "\u{20ac}");
+        assert_eq!(cut_bytes("\u{20ac}\u{20ac}", 2), "");
     }
     #[test]
     fn file_names_keep_extension() {
         // A very long file name from a site: truncate the stem, keep the extension
- let n = safe_file_name(&format!("{}.mp4", "".repeat(100)));
+        let n = safe_file_name(&format!("{}.mp4", "\u{20ac}".repeat(100)));
         assert!(n.ends_with(".mp4") && n.len() <= NAME_BYTES, "{n}");
         // Short ones behave like safe_name
         assert_eq!(safe_file_name("a/b.mp4"), "a_b.mp4");
@@ -273,7 +274,7 @@ mod tests {
         assert_eq!(safe_file_name("..hidden"), "hidden");
         assert_eq!(safe_file_name("no extension"), "no extension");
         // Joining a suffix: the stem is truncated so the whole name stays within FILE_BYTES
- let stem = "".repeat(84); // 252 bytes: a file written by other software, its name already close to 255
+        let stem = "\u{20ac}".repeat(84); // 252 bytes: a file written by other software, its name already close to 255
         let n = fit_name(&stem, ".zh-Hans.srt");
         assert!(n.len() <= FILE_BYTES && n.ends_with(".zh-Hans.srt"), "{} bytes", n.len());
         assert_eq!(fit_name("short", ".en.srt"), "short.en.srt");

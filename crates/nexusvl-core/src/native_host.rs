@@ -25,7 +25,7 @@ pub const HOST_NAME: &str = "app.nexusvl.bridge";
 /// ID, manifest.json `key`. ID , --extension-id. 
 pub const CHROME_EXTENSION_ID: &str = "docjnhebpmdchlahmhkjladmehlcfkcp";
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Registration
 
 #[derive(Debug, Clone)]
 pub struct Install {
@@ -33,7 +33,7 @@ pub struct Install {
     pub exe: PathBuf,
  /// , (Windows: )
     pub data: PathBuf,
- /// , 
+    /// The user's home directory, where the browsers' configs live
     pub home: PathBuf,
     pub ext_id: Option<String>,
  /// true: ; false: ( Chrome)
@@ -112,7 +112,7 @@ pub struct Browser {
     /// chrome / chrome-beta / edge / brave / vivaldi / opera / arc / aside / chrome-flatpak …
     pub id: &'static str,
     pub name: &'static str,
- /// 
+    /// The browser's default user-data directory
     pub root: PathBuf,
  /// (macOS, Linux). ; Opera Chrome ,. Windows ()
     pub dirs: Vec<PathBuf>,
@@ -160,7 +160,7 @@ fn flatpak_installed(home: &Path, id: &str) -> Vec<PathBuf> {
     vec![home.join(".local/share/flatpak/app").join(id).join("current/active/metadata"), PathBuf::from("/var/lib/flatpak/app").join(id).join("current/active/metadata")]
 }
 
-///. 
+/// Where each browser reads the host manifest from.
 ///
 /// macOS(Chromium macOS : + NativeMessagingHosts): 
 /// - Arc `Arc/User Data`(1Password, passvalet , 2026-11-23 )
@@ -337,7 +337,7 @@ pub fn wrapper_script(exe: &Path, env_home: Option<&Path>) -> String {
     }
 }
 
-/// : `'` `'\''`
+/// The contents of single quotes: `'` becomes `'\''`
 fn sh_quote_inner(s: &str) -> String {
     s.replace('\'', "'\\''")
 }
@@ -371,9 +371,9 @@ pub struct BrowserStatus {
     pub id: &'static str,
     pub name: &'static str,
     pub installed: bool,
- /// 
+    /// Every location that should be written has been
     pub registered: bool,
- /// 
+    /// The main location's manifest
     pub manifest: PathBuf,
  /// (Opera Chrome )
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -400,7 +400,7 @@ pub struct Status {
     #[serde(rename = "wrapperOk")]
     pub wrapper_ok: bool,
     pub browsers: Vec<BrowserStatus>,
- /// 
+    /// Everything that should be registered has been
     pub ok: bool,
 }
 
@@ -573,14 +573,14 @@ mod reg {
         k.set_value("", &manifest.display().to_string())
     }
 
- /// : 
+    /// For tests: delete the whole test prefix
     #[cfg(test)]
     pub fn drop_prefix(prefix: &str) {
         let _ = RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(prefix);
     }
 }
 
-/// :.. 
+/// Called by the desktop app at startup: re-register when it's unregistered or points at another program. Returns whether a file was written.
 pub fn ensure(o: &Install) -> Result<bool> {
     if status(o).ok {
         return Ok(false);
@@ -601,7 +601,7 @@ pub fn is_browser_origin(arg: &str) -> bool {
     arg.starts_with("chrome-extension://")
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Recognizing the browser
 
 /// `browsers()` , id(chrome / arc / edge-beta......). 
 /// macOS:.app , (`Google Chrome.app/.../Google Chrome Helper.app/...` Chrome, 
@@ -633,7 +633,7 @@ fn mark_matches(mark: &str, segs: &[&str]) -> bool {
     m.len() <= segs.len() && m.iter().rev().zip(segs.iter().rev()).all(|(p, s)| glob_seg(p, s))
 }
 
-/// : `*`
+/// The wildcard in a segment: only `*` is recognized
 fn glob_seg(pat: &str, s: &str) -> bool {
     match pat.split_once('*') {
         None => pat == s,
@@ -729,7 +729,7 @@ fn proc_info(pid: u32) -> Option<(PathBuf, u32)> {
 fn proc_info(pid: u32) -> Option<(PathBuf, u32)> {
     let path = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
- // , : ) 
+    // The program name is in the parentheses and may contain spaces and parentheses: count back from the last )
     let parent = stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()?;
     Some((path, parent))
 }
@@ -741,14 +741,14 @@ fn proc_info(pid: u32) -> Option<(PathBuf, u32)> {
     Some((crate::tools::win::image_path(pid)?, parent))
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Frames
 
 /// (, web.rs)
 pub const MAX_MSG: usize = 8 * 1024 * 1024;
 /// , (Chrome 64 MiB); 
 const MAX_SCAN: usize = 64 * 1024 * 1024;
 
-/// 
+/// One frame read from the extension
 #[derive(Debug)]
 pub enum Frame {
     Msg(Value),
@@ -840,14 +840,14 @@ pub fn write_msg(w: &mut impl Write, v: &Value) -> Result<()> {
     Ok(())
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Duplicate check
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CheckReq {
  /// (M3U8 )
     pub urls: Vec<String>,
- /// : 
+    /// The page address for whole-page downloads: a video whose source page is this also counts as downloaded
     pub page_url: Option<String>,
 }
 
@@ -882,7 +882,7 @@ pub fn job_lite(j: &Value) -> Value {
         "fail": j["fail"], "choose": j["choose"], "entries": j["entries"], "live": j["live"], "rec": rec})
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Running
 
 /// ( app_path). 
 async fn ensure_app(paths: &Paths) -> Option<Client> {
@@ -905,7 +905,7 @@ async fn ensure_app(paths: &Paths) -> Option<Client> {
     None
 }
 
-/// , : (, ),. 
+/// Open the desktop app in the background, detached from the host: when the browser closes the host (the extension is closed, the browser is closed) the desktop app doesn't end with it, nor hold the pipe between the browser and the host.
 /// macOS `open -g -a`; Windows exe(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, Job Job); 
 /// Linux , (setsid),. 
 /// `log`( `launch.log`, ): , 
@@ -990,7 +990,7 @@ pub async fn run(paths: Paths, sidecar_dir: Option<PathBuf>) -> Result<()> {
         let mut stdin = std::io::stdin().lock();
         read_frames(&mut stdin, |f| match f {
             Frame::Msg(v) => tx.send(v).is_ok(),
- // : , 
+            // An unreadable one: reply with an error and carry on reading the next
             Frame::Bad { id, code, error } => {
  tracing::warn!("({code}, {id}): {error}");
                 bad_tx.send(json!({"id": id, "ok": false, "error": error, "code": code})).is_ok()
@@ -1004,9 +1004,9 @@ pub async fn run(paths: Paths, sidecar_dir: Option<PathBuf>) -> Result<()> {
         }
         Ok(())
     });
- // , (): 
+    // Unfinished staging files for saved pages / cloned whole sites (the extension was closed midway): ones over a day old are deleted
     crate::web::clean_incoming(&paths);
- // : ()
+    // Which browser started the host: recognized once at startup (one host process corresponds to one browser)
     let host = std::sync::Arc::new(Host { paths, sidecar_dir, browser: detect_browser(), stale: Default::default(), busy: Default::default() });
     while let Some(msg) = rx.recv().await {
         let (host, out_tx) = (host.clone(), out_tx.clone());
@@ -1074,7 +1074,7 @@ struct Host {
     browser: Option<&'static str>,
  /// NexusVL : 
     stale: std::sync::atomic::AtomicBool,
- /// 
+    /// The number of messages being processed
     busy: std::sync::atomic::AtomicUsize,
 }
 
@@ -1115,7 +1115,7 @@ impl Host {
             }
             "sniffed" => {
                 let item: crate::sniff::Sniffed = serde_json::from_value(m["item"].clone())?;
- // , 
+                // Sniffing is informational only; don't bother when the desktop app isn't running
                 match self.app().await {
                     Some(c) => c.sniffed(&item).await,
                     None => Ok(json!({"app": false})),
@@ -1150,7 +1150,7 @@ impl Host {
                 let t: FocusTarget = serde_json::from_value(m["target"].clone()).unwrap_or_default();
                 c.focus(&t).await
             }
- // : , 
+            // The extension polls download progress: reply only with the few jobs it cares about, and keep only the fields the card uses
             "jobs" => {
                 let c = self.app().await.ok_or_else(not_running)?;
                 let ids: Vec<u64> = serde_json::from_value(m["ids"].clone()).unwrap_or_default();
@@ -1161,13 +1161,13 @@ impl Host {
                     .unwrap_or_default();
                 Ok(Value::Array(list.iter().map(job_lite).collect()))
             }
- // / / 
+            // Stop / pause / resume a download
             "job" => {
                 let c = self.app().await.ok_or_else(not_running)?;
                 let action: JobAction = serde_json::from_value(m["action"].clone()).context(crate::tr!("Unknown action"))?;
                 c.job_action(m["job"].as_u64().unwrap_or(0), action).await
             }
- // ; 
+            // Before downloading, check whether it was already downloaded; read the library directly when the desktop app isn't running
             "check" => {
                 let r: CheckReq = serde_json::from_value(m["req"].clone()).unwrap_or_default();
                 match self.app().await {
@@ -1176,7 +1176,7 @@ impl Host {
                     None => Ok(json!({"found": false})),
                 }
             }
- // , , , ;. 
+            // Title, duration, thumbnail and each quality's size; read in the host itself when the desktop app isn't running.
  // cookies User-Agent(`cookies`, `user_agent`), 
             "probe" => {
                 let url = m["url"].as_str().ok_or_else(|| anyhow!(crate::tr!("The link is missing")))?;
@@ -1209,7 +1209,7 @@ impl Host {
                 c.task_copy(m["task"].as_u64().unwrap_or(0)).await
             }
  // , : , (web.rs). text , b64. 
- // , 
+            // The extension waits for the previous chunk to be written before sending the next, so a file's chunks are never out of order
             "web-put" => {
                 let data = match m["text"].as_str() {
                     Some(t) => t.as_bytes().to_vec(),
@@ -1240,7 +1240,7 @@ impl Host {
                 crate::web::cancel(paths, m["session"].as_str().unwrap_or_default())?;
                 Ok(json!({}))
             }
- // : , , 
+            // Open a cloned whole site: the desktop app starts the replay service, replies with the local address, and the extension opens it in the browser
             "web-open" => {
                 let c = self.app().await.ok_or_else(not_running)?;
                 c.web_open(m["asset"].as_i64().unwrap_or(0)).await
@@ -1282,7 +1282,7 @@ mod tests {
         }
     }
 
- /// 1 : (" 12:34", ""), 
+    /// Wrap-up fix item 1: a live-recording job carries the recording state (the extension card shows “Recorded 12:34” and offers “Stop and save”), without the local path
     #[test]
     fn job_lite_carries_recording() {
  let j = json!({"id": 7, "title": "", "state": "run", "phase": "dl", "got": 3.2, "size": 0.0, "live": true,
@@ -1290,7 +1290,7 @@ mod tests {
         let v = job_lite(&j);
         assert_eq!((v["live"].as_bool(), v["rec"]["since"].as_i64(), v["rec"]["max"].as_u64()), (Some(true), Some(1000), Some(600)));
         assert!(v["rec"].get("raw").is_none() && v["rec"].get("out").is_none() && v.get("log").is_none(), "{v}");
- // , 
+        // Saving, recorded
         let v = job_lite(&json!({"id": 7, "state": "run", "phase": "merge", "rec": {"since": 1000, "until": 9000, "stopping": true}}));
         assert_eq!(v["rec"]["stopping"].as_bool(), Some(true));
  // : rec null
@@ -1327,7 +1327,7 @@ mod tests {
  // ( id): , null
         buf.extend(raw(br#"{"id":5,"meta":{"id":6},"#));
         write_msg(&mut buf, &json!({"id": 7, "type": "jobs"})).unwrap();
- // : 
+        // The pipe broke before the last frame was fully read: stop
         buf.extend(100u32.to_ne_bytes());
         buf.extend(b"{\"id\":8");
         let mut got = vec![];
@@ -1372,9 +1372,9 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(std::fs::metadata(o.wrapper()).unwrap().permissions().mode() & 0o111, 0o111);
         }
- // 
+        // Already registered, so don't write again
         assert!(!ensure(&o).unwrap());
- // : 
+        // Another program created a directory for a browser that isn't installed: doesn't count as installed
         let edge = browsers(&o.home).into_iter().find(|b| b.id == "edge").unwrap();
         std::fs::create_dir_all(edge.root.join("NativeMessagingHosts")).unwrap();
         assert!(!edge.installed(&o.app_dirs));
@@ -1463,7 +1463,7 @@ mod tests {
         let s = st.browsers.iter().find(|x| x.id == "chrome-flatpak").unwrap();
         assert!(s.registered && s.host_access == Some(false));
         assert_eq!(s.fix.as_deref(), Some("flatpak override --user --talk-name=org.freedesktop.Flatpak com.google.Chrome"));
- // 
+        // The user granted permission
         let ov = o.home.join(".local/share/flatpak/overrides");
         std::fs::create_dir_all(&ov).unwrap();
         std::fs::write(ov.join("com.google.Chrome"), "[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n").unwrap();
@@ -1500,7 +1500,7 @@ mod tests {
         assert_eq!(id("/opt/google/chrome/chrome"), Some("chrome"));
         assert_eq!(id("/opt/microsoft/msedge/msedge"), Some("edge"));
         assert_eq!(id("/snap/chromium/3013/usr/lib/chromium-browser/chrome"), Some("chromium-snap"));
- // 
+        // Unrecognizable ones
         assert_eq!(id(r"C:\Windows\System32\cmd.exe"), None);
         assert_eq!(id(r"C:\Program Files\NexusVL\nexusvl-desktop.exe"), None);
         assert_eq!(id("/usr/bin/bash"), None);
@@ -1538,12 +1538,12 @@ mod tests {
             Some("chrome-for-testing")
         );
         assert_eq!(id("/private/var/folders/ab/T/AppTranslocation/1234/d/Arc.app/Contents/MacOS/Arc"), Some("arc"));
- // : 
+        // Helper programs inside a browser: recognize by the outer bundle
         assert_eq!(
             id("/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/131/Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper"),
             Some("chrome")
         );
- // : 
+        // The bundle was renamed: go by the program name
  assert_eq!(id("/Applications/Chrome.app/Contents/MacOS/Google Chrome"), Some("chrome"));
  // : Safari, shell, NexusVL 
         assert_eq!(id("/Applications/Safari.app/Contents/MacOS/Safari"), None);
@@ -1577,14 +1577,14 @@ mod tests {
  // shell
         assert_eq!(detect_from(600, look, &t), Some("arc"));
         assert_eq!(detect_from(601, look, &t), Some("arc"));
- // : , 
+        // An unrecognizable program: stop, don't keep guessing up the tree
         assert_eq!(detect_from(700, look, &t), None);
         assert_eq!(detect_from(710, look, &t), None);
  // shell : , 
         assert_eq!(detect_from(800, look, &t), None);
- // ""
+        // A host started by the desktop app's “Test connection”
         assert_eq!(detect_from(950, look, &t), None);
- // , 
+        // Reached the top, the process is already gone
         assert_eq!(detect_from(1, look, &t), None);
         assert_eq!(detect_from(4242, look, &t), None);
     }
@@ -1602,7 +1602,7 @@ mod tests {
         assert!(proc_info(0x7fff_fff0).is_none());
     }
 
- /// : , 
+    /// The greeting the host passes to the desktop app: the recognized browser wins; when it can't be recognized, the extension's own report
  /// : (, base64 ), 
     #[tokio::test]
     async fn web_page_goes_through_host_into_library() {
@@ -1615,22 +1615,22 @@ mod tests {
  host.handle("web-put", &json!({"session": session, "path": "page.html", "text": "<!DOCTYPE html><p>", "append": false})).await.unwrap();
  host.handle("web-put", &json!({"session": session, "path": "page.html", "text": "</p>", "append": true})).await.unwrap();
         host.handle("web-put", &json!({"session": session, "path": "thumb.jpg", "b64": "/9j/4AAQ", "append": false})).await.unwrap();
- // , 
+        // Bad paths and bad session ids are all rejected
         assert!(host.handle("web-put", &json!({"session": session, "path": "../x.html", "text": "x"})).await.is_err());
         assert!(host.handle("web-put", &json!({"session": "../../x", "path": "a.html", "text": "x"})).await.is_err());
  let r = host.handle("web-import", &json!({"session": session, "kind": "page", "meta": {"title": "", "url": "https://example.com/a", "desc": "", "name": ""}})).await.unwrap();
         let a = core.lib.get(r["id"].as_i64().unwrap()).unwrap().unwrap();
- assert_eq!((a.kind.as_str(), a.title.as_str(), a.src.as_str()), ("page", "", "example.com"));
+ assert_eq!((a.kind.as_str(), a.title.as_str(), a.src.as_str()), ("page", "nexusvl", "example.com"));
  assert_eq!(std::fs::read_to_string(&a.path).unwrap(), "<!DOCTYPE html><p></p>");
         assert_eq!(std::fs::read(a.thumb.unwrap()).unwrap(), [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
         assert!(a.path.starts_with(&paths.documents));
- // 
+        // Check web pages and whole sites together
         assert_eq!(core.lib.query(&crate::library::Query { kind: Some("web".into()), ..Default::default() }).unwrap().1, 1);
- // (): , 
+        // The same session handed over again (the extension didn't get the last reply): return the same id, don't store another copy
  let again = host.handle("web-import", &json!({"session": session, "kind": "page", "meta": {"title": ""}})).await.unwrap();
         assert_eq!(again["id"], r["id"]);
         assert_eq!(core.lib.query(&crate::library::Query { kind: Some("web".into()), ..Default::default() }).unwrap().1, 1);
- // , 
+        // Chunks arriving after a cancel aren't written, so the staging folder isn't recreated
         let s2 = "6b1c2f0e-1111-2222-3333-444455556666";
         host.handle("web-put", &json!({"session": s2, "path": "page.html", "text": "a", "append": false})).await.unwrap();
         host.handle("web-cancel", &json!({"session": s2})).await.unwrap();
@@ -1657,7 +1657,7 @@ mod tests {
         let host = Host { browser: None, ..host };
         host.handle("hello", &hello).await.unwrap();
         assert_eq!(core.extension_status().browser.as_deref(), Some("chrome"));
- // : , 
+        // The desktop app testing the host itself: doesn't count as the extension visiting, and doesn't change the recorded browser
         let host = Host { browser: Some("edge"), ..host };
         host.handle("hello", &json!({"type": "hello", "test": true})).await.unwrap();
         assert_eq!(core.extension_status().browser.as_deref(), Some("chrome"));
@@ -1685,7 +1685,7 @@ mod tests {
             .add(&crate::library::NewAsset { kind: "video".into(), title: "V".into(), source_url: "https://a.com/720.m3u8".into(), page_url: "https://a.com/watch/1".into(), path: file, ..Default::default() })
             .unwrap();
         let r = check(&lib, &paths, &CheckReq { urls: vec!["https://a.com/1080.m3u8".into(), "https://a.com/720.m3u8".into()], page_url: None }).unwrap();
- let movies = if cfg!(target_os = "macos") { " › NexusVL" } else { " › NexusVL" };
+ let movies = if cfg!(target_os = "macos") { "Videos › NexusVL" } else { "Videos › NexusVL" };
         assert_eq!((r["found"].as_bool(), r["assetId"].as_i64(), r["where"].as_str()), (Some(true), Some(id), Some(movies)));
         let r = check(&lib, &paths, &CheckReq { urls: vec!["https://a.com/other.mp4".into()], page_url: Some("https://a.com/watch/1".into()) }).unwrap();
         assert_eq!(r["assetId"].as_i64(), Some(id));
@@ -1693,7 +1693,7 @@ mod tests {
         assert_eq!(r["found"], false);
     }
 
- /// , : ("")
+    /// Saved web pages' and cloned whole sites' source is the page address: the extension's duplicate check doesn't count them (it used to say “already downloaded” for a video on this page)
     #[test]
     fn check_skips_saved_pages_and_sites() {
         let dir = tempfile::tempdir().unwrap();
@@ -1709,12 +1709,12 @@ mod tests {
         for (kind, path) in [("page", html), ("site", site)] {
             lib.add(&crate::library::NewAsset { kind: kind.into(), title: kind.into(), source_url: page.into(), page_url: page.into(), path, ..Default::default() }).unwrap();
         }
- // , 
+        // Neither the video link nor the page address is found
         for req in [CheckReq { urls: vec![page.into()], page_url: None }, CheckReq { urls: vec!["https://b.com/v.mp4".into()], page_url: Some(page.into()) }] {
             assert_eq!(check(&lib, &paths, &req).unwrap()["found"], false);
         }
         assert!(lib.find_by_url(page, true).unwrap().is_none());
- // (, )
+        // A video downloaded from the same page still counts (even if the page or whole site is newer than it)
         let file = paths.movies.join("v.mp4");
         std::fs::write(&file, b"x").unwrap();
         let vid = lib.add(&crate::library::NewAsset { kind: "video".into(), title: "V".into(), source_url: page.into(), page_url: page.into(), path: file, ..Default::default() }).unwrap();
@@ -1742,16 +1742,16 @@ mod find_by_url_tests {
         let id = l
             .add(&NewAsset { kind: "video".into(), title: "V".into(), source_url: "https://a.com/v.m3u8".into(), page_url: "https://a.com/watch/1".into(), path: v.clone(), ..Default::default() })
             .unwrap();
- // , 
+        // Converted output carries the same source, but the original download takes priority
         l.add(&NewAsset { kind: "audio".into(), title: "V mp3".into(), source_url: "https://a.com/v.m3u8".into(), path: f("v.mp3"), parent_id: Some(id), ..Default::default() }).unwrap();
- // 
+        // Images on the same page don't count as this video
         l.add(&NewAsset { kind: "image".into(), title: "img".into(), source_url: "https://a.com/i.jpg".into(), page_url: "https://a.com/watch/2".into(), path: f("i.jpg"), ..Default::default() }).unwrap();
         assert_eq!(l.find_by_url("https://a.com/v.m3u8#t=3", false).unwrap().map(|a| a.id), Some(id));
         assert_eq!(l.find_by_url("https://a.com/watch/1", false).unwrap().map(|a| a.id), None);
         assert_eq!(l.find_by_url("https://a.com/watch/1", true).unwrap().map(|a| a.id), Some(id));
         assert!(l.find_by_url("https://a.com/watch/2", true).unwrap().is_none());
         assert!(l.find_by_url("", true).unwrap().is_none());
- // 
+        // A deleted file counts as not downloaded
         std::fs::remove_file(&v).unwrap();
         let left = l.find_by_url("https://a.com/v.m3u8", false).unwrap().unwrap();
         assert_eq!(left.kind, "audio");

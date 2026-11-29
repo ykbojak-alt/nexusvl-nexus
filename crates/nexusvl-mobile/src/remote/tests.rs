@@ -1,6 +1,6 @@
 //! : ( 127.0.0.1, Bonjour), `RemoteHub`. 
-//! : 6 , , (, , ), , 
-//! ,. 
+//! Covers: QR and 6-digit pairing, the token going only through the secure-storage callback, the offline queue (saved to disk, sent automatically on reconnect, moved to the phone), state after revocation,
+//! the merged view, the computer's library and saving to the phone.
 
 use super::*;
 use crate::{InitOptions, Platform};
@@ -36,7 +36,7 @@ impl SecureStore for MemStore {
     }
 }
 
-/// 
+/// Record the callbacks as lines of text
 #[derive(Default)]
 struct Log(Mutex<Vec<String>>);
 
@@ -212,7 +212,7 @@ fn pairing_keeps_token_in_secure_store() {
     assert_eq!(dev.id, info.fingerprint);
  assert_eq!((dev.name.as_str(), dev.status), ("", DeviceStatus::Idle));
     assert!(p.log.has("devices"));
- // : 
+    // Scanning the same QR code again: it's void once used
     let e = block(p.hub.pair_qr(uri.clone())).unwrap_err();
     assert_eq!(convert::code_of(&e), code::PAIR_CLOSED);
     assert!(p.hub.parse_pair_link(uri).unwrap().known);
@@ -222,10 +222,10 @@ fn pairing_keeps_token_in_secure_store() {
     assert_eq!(token.len(), 43);
     let file = std::fs::read_to_string(p.core.data_dir().join("remote/computers.json")).unwrap();
     assert!(file.contains(&dev.id) && !file.contains(&token), "{file}");
- // 
+    // The computer recorded this phone's name
     assert_eq!(d.remote.status().devices[0].name, PHONE);
 
- // 
+    // Connected
     p.hub.set_active(true);
     online(&p, &dev.id);
     assert!(p.log.has("device Online"));
@@ -233,7 +233,7 @@ fn pairing_keeps_token_in_secure_store() {
     assert_eq!(devs.len(), 2);
     assert_eq!((devs[0].id.as_str(), devs[0].local, devs[0].name.as_str()), (LOCAL_DEVICE, true, PHONE));
 
- // 6 : , 
+    // 6-digit pairing the same one: still one, the token is renewed
     let code6 = d.remote.pairing(false).unwrap().code;
     let e = block(p.hub.pair_code("127.0.0.1".into(), d.port(), if code6 == "000000" { "111111".into() } else { "000000".into() })).unwrap_err();
     assert_eq!(convert::code_of(&e), code::PAIR_MISMATCH);
@@ -243,11 +243,11 @@ fn pairing_keeps_token_in_secure_store() {
     assert_ne!(p.secure.read(store::token_key(&dev.id)).unwrap(), token);
     online(&p, &dev.id);
 
- // 
+    // Renaming changes only the phone side
  let r = p.hub.rename(dev.id.clone(), " Mac ".into()).unwrap();
  assert_eq!((r.name.as_str(), r.computer_name.as_str()), (" Mac", ""));
 
- // : ; ()
+    // Reopen: the token is read from secure storage; when secure storage is empty (keychain cleared) it needs pairing again
     p.hub.set_active(false);
     let again = RemoteHub::new(p.core.clone(), opts(p._dir.path()), p.secure.clone()).unwrap();
     assert_eq!(again.device(dev.id.clone()).unwrap().status, DeviceStatus::Idle);
@@ -257,14 +257,14 @@ fn pairing_keeps_token_in_secure_store() {
     let e = block(empty.send(dev.id.clone(), SendOptions { url: "https://example.com/a.mp4".into(), ..Default::default() })).unwrap_err();
     assert_eq!(convert::code_of(&e), code::NEEDS_PAIRING);
 
- // : , 
+    // Secure storage can't be written: pairing counts as failed, no token-less computer is left
     let p2 = phone_with(Platform::Android);
     p2.secure.fail.store(true, Ordering::SeqCst);
     let e = block(p2.hub.pair_qr(d.qr())).unwrap_err();
     assert_eq!(convert::code_of(&e), code::NEEDS_PAIRING);
     assert_eq!(p2.hub.devices().len(), 1);
 
- // : 
+    // Removed: the token is deleted too
     p.hub.remove(dev.id.clone()).unwrap();
     assert!(p.secure.read(store::token_key(&dev.id)).is_none());
     assert_eq!(p.hub.devices().len(), 1);
@@ -279,7 +279,7 @@ fn offline_queue_resends_after_reconnect() {
     p.hub.set_active(true);
     online(&p, &dev.id);
 
- // "": 
+    // The computer turns off “let phones connect to this computer”: the phone sees it offline
     d.enable(false);
  wait("", 20, || p.hub.status_of(&dev.id) == Some(DeviceStatus::Offline));
 
@@ -287,22 +287,22 @@ fn offline_queue_resends_after_reconnect() {
  let r = block(p.hub.send(dev.id.clone(), SendOptions { url: url.clone(), title: Some("".into()),..Default::default() })).unwrap();
  let SendResult::Queued { task } = r else { panic!("") };
  assert_eq!((task.url.as_str(), task.title.as_deref(), task.can_run_here), (url.as_str(), Some(""), true));
- // , 
+    // Sites the store version can't download on the phone can still queue, but can't be moved to the phone
     let yt = block(p.hub.send(dev.id.clone(), SendOptions { url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ".into(), ..Default::default() })).unwrap();
     let SendResult::Queued { task: yt } = yt else { panic!() };
     assert!(!yt.can_run_here);
- // 
+    // Bad links don't enter the queue
     let e = block(p.hub.send(dev.id.clone(), SendOptions { url: "ftp://x".into(), ..Default::default() })).unwrap_err();
     assert_eq!(convert::code_of(&e), code::BAD_REQUEST);
     assert_eq!(p.hub.pending().len(), 2);
     assert_eq!(p.hub.device(dev.id.clone()).unwrap().waiting, 2);
     assert!(p.log.has("pending"));
- // : 
+    // Stored in the data directory: still there on reopen
     let again = RemoteHub::new(p.core.clone(), opts(p._dir.path()), p.secure.clone()).unwrap();
     assert_eq!(again.pending().len(), 2);
     drop(again);
 
- // : 
+    // Merged view: the computer's group has the jobs waiting for it
     let g = p.hub.merged_jobs(None, None);
     assert_eq!(g.len(), 2);
     assert_eq!((g[0].device.id.as_str(), g[0].pending.len()), (dev.id.as_str(), 2));
@@ -318,14 +318,14 @@ fn offline_queue_resends_after_reconnect() {
     online(&p, &dev.id);
  wait("", 20, || p.hub.pending().is_empty());
  wait(" on_pending_sent", 5, || p.log.has(&format!("sent {url}")));
- // 
+    // Jobs on the computer remember this phone added them
  wait("", 10, || d.core.jobs().iter().any(|j| j.url == url && j.from.as_deref() == Some(PHONE)));
  wait("", 10, || p.hub.remote_jobs(dev.id.clone()).iter().any(|j| j.url == url));
     let g = p.hub.merged_jobs(Some(dev.id.clone()), None);
     assert_eq!(g.len(), 1);
  assert!(g[0].jobs.windows(2).all(|w| w[0].job.id > w[1].job.id), "");
     assert!(g[0].jobs.iter().any(|j| j.job.url == url && j.from.as_deref() == Some(PHONE)));
- // : , 
+    // Finished: it's in the computer's library, and the saved-to-phone bytes match
  wait("", 30, || p.log.has("finished"));
     let secs = block(p.hub.merged_library(LibraryQuery::default(), None));
     assert_eq!(secs.len(), 2);
@@ -341,12 +341,12 @@ fn offline_queue_resends_after_reconnect() {
  wait("", 20, || p.hub.saves().iter().any(|x| x.id == s.id && x.state == SaveState::Done));
     assert_eq!(std::fs::read(&dest).unwrap(), data);
     assert!(!dest.with_extension("mp4.etag").exists());
- // , , 
+    // When finished it's automatically in this phone's library, with the title and source from the computer's library
     let saved = p.hub.saves().into_iter().find(|x| x.id == s.id).unwrap();
  let local = p.core.asset(saved.local_asset_id.expect("")).unwrap().unwrap();
     assert_eq!((local.title.as_str(), local.url.as_str(), local.site.as_str(), local.bytes), (a.title.as_str(), a.url.as_str(), a.site.as_str(), data.len() as u64));
     assert_eq!(local.path, dest.display().to_string());
- // , , : , 
+    // Pause and resume repeatedly right mid-save: resume position is right, bytes match
     let dest2 = p._dir.path().join("saved/again.mp4");
     let s2 = p.hub.save_to_phone(dev.id.clone(), a.id, dest2.display().to_string()).unwrap();
     for _ in 0..5 {
@@ -356,19 +356,19 @@ fn offline_queue_resends_after_reconnect() {
     }
  wait("", 20, || p.hub.saves().iter().any(|x| x.id == s2.id && x.state == SaveState::Done));
     assert_eq!(std::fs::read(&dest2).unwrap(), data);
- // : 
+    // Cancel: the half-downloaded file is deleted
     let dest3 = p._dir.path().join("saved/cancel.mp4");
     let s3 = p.hub.save_to_phone(dev.id.clone(), a.id, dest3.display().to_string()).unwrap();
     let c = p.hub.cancel_save(s3.id).unwrap();
     assert!(matches!(c.state, SaveState::Cancelled | SaveState::Done));
     if c.state == SaveState::Cancelled {
- // , 
+        // An in-flight write lands on the deleted file; it doesn't reappear on the path
         std::thread::sleep(Duration::from_millis(200));
         assert!(!dest3.exists());
     }
     assert!(p.hub.saves().iter().all(|x| x.id != s3.id));
 
- // , , (, )
+    // Offline again, queue one more, this time moved to download on the phone (a direct link, fine for the store version too)
     d.enable(false);
  wait("", 20, || p.hub.status_of(&dev.id) == Some(DeviceStatus::Offline));
     let url2 = format!("http://127.0.0.1:{fport}/phone.mp4");
@@ -398,7 +398,7 @@ fn revoked_computer_is_locked_out() {
     assert!(p.secure.read(store::token_key(&dev.id)).is_none());
     let file = std::fs::read_to_string(p.core.data_dir().join("remote/computers.json")).unwrap();
     assert!(file.contains("\"revoked\": true"), "{file}");
- // , : , 
+    // Send a job and query the library again: rejected right away, doesn't enter the queue
     let e = block(p.hub.send(dev.id.clone(), SendOptions { url: "https://example.com/a.mp4".into(), ..Default::default() })).unwrap_err();
     assert_eq!((convert::code_of(&e), e.detail().action.as_str()), (code::UNAUTHORIZED, "pair"));
     assert!(p.hub.pending().is_empty());
@@ -413,7 +413,7 @@ fn revoked_computer_is_locked_out() {
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(again.device(dev.id.clone()).unwrap().status, DeviceStatus::Revoked);
 
- // , (): 401 
+    // Already revoked on the computer but the phone hasn't noticed (revoked while offline): record it when the first endpoint call gets a 401
     let d2 = Desk::new();
     let p2 = phone_with(Platform::IosStore);
     let dev2 = pair(&p2, &d2);
@@ -430,24 +430,24 @@ fn rejected_pending_task_is_not_resent() {
     let d = Desk::new();
     let p = phone_with(Platform::IosStore);
     let dev = pair(&p, &d);
- // 4096 : , 
+    // The computer only accepts links up to 4096 characters: on the phone it looks like a link but the computer rejects
     let long = format!("https://example.com/{}.mp4", "a".repeat(5000));
  // App ( set_active): , 
  let SendResult::Queued { task } = block(p.hub.send(dev.id.clone(), SendOptions { url: long,..Default::default() })).unwrap() else { panic!("") };
     assert_eq!(p.hub.status_of(&dev.id), Some(DeviceStatus::Idle));
- // : , ; , , 
+    // To the foreground: connect and send; when the computer rejects, record the error, keep it in the queue and stop auto-sending
     p.hub.set_active(true);
     online(&p, &dev.id);
  wait("", 20, || p.hub.pending().iter().any(|t| t.id == task.id && t.error.is_some()));
     let t = p.hub.pending().into_iter().find(|t| t.id == task.id).unwrap();
     assert_eq!(t.error.as_ref().unwrap().code, code::BAD_REQUEST);
- // 
+    // Reconnecting once won't send it again
     p.hub.set_active(false);
     p.hub.set_active(true);
     online(&p, &dev.id);
     std::thread::sleep(Duration::from_millis(500));
     assert!(d.core.jobs().is_empty());
- // : ; 
+    // Retry: still rejected; delete it
     p.hub.retry_pending(t.id).unwrap();
  wait("", 20, || p.hub.pending().iter().any(|x| x.id == t.id && x.error.is_some()));
     p.hub.remove_pending(t.id).unwrap();
@@ -478,7 +478,7 @@ fn save_resumes_after_reopen() {
     let (asset, data) = desk_asset(&p, &d, &dev.id, 24 * 1024 * 1024);
 
  // App : RemoteHub(), saves.json "". 
- // , : , 8 
+    // This machine is fast and may not pause in the middle: try another file name, at most 8 times
     let size = |f: &Path| std::fs::metadata(f).map(|m| m.len()).unwrap_or(0);
     let mut hit = None;
     let mut hub = p.hub.clone();
@@ -563,19 +563,19 @@ fn finished_saves_expire_after_seven_days() {
     assert_eq!(ids, vec![2, 3, 5]);
     let s2 = hub.saves().into_iter().find(|s| s.id == 2).unwrap();
     assert_eq!((s2.state, s2.done_at.is_some()), (SaveState::Done, true));
- // ; 
+    // Cleared from the file too; new ids continue from there
     let (left, next) = st.saves();
     assert_eq!(left.iter().map(|r| r.id).collect::<Vec<_>>(), vec![2, 3, 5]);
     assert_eq!(next, 6);
- // , "", 
+    // Paused and failed ones don't count as “recovered” and don't auto-download when back to the foreground
     let log = Arc::new(Log::default());
     hub.set_listener(log.clone());
     hub.set_active(true);
     assert!(!log.has("restored"));
- // : 
+    // Forget one: it's gone from the file too
     hub.forget_save(5);
     assert_eq!(st.saves().0.iter().map(|r| r.id).collect::<Vec<_>>(), vec![2, 3]);
- // : 
+    // Remove this computer: all its records are cleared
     hub.remove(dev.id.clone()).unwrap();
     assert!(hub.saves().is_empty() && st.saves().0.is_empty());
 }

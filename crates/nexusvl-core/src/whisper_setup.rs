@@ -14,7 +14,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 /// faster-whisper ( 56 MB), pip ,. 
 const PIP_EST: f64 = 60e6;
 
-/// ,. 
+/// Rough size of each model, used before the script reports the real total.
 fn model_est(model: &str) -> f64 {
     match model {
         "tiny" => 78e6,
@@ -28,15 +28,15 @@ fn model_est(model: &str) -> f64 {
 fn mb(b: f64) -> String {
     let m = b / 1e6;
     if m >= 1000.0 {
- // (, , )
+        // The decimal point follows the interface language (German, French and Spanish use a comma)
         format!("{} GB", crate::i18n::decimal(m / 1000.0, 1))
     } else {
         format!("{m:.0} MB")
     }
 }
 
-/// →. 10 (, ); 
-/// 3. 
+/// Download speed → seconds remaining. The speed is the average over the last 10 seconds (steadier than weighting every update, and won't jump around when reports come at irregular intervals);
+/// nothing is given until there are 3 seconds of samples.
 struct Eta {
     samples: std::collections::VecDeque<(std::time::Instant, f64)>,
 }
@@ -235,7 +235,7 @@ impl Core {
                 let left = eta.push(got, PIP_EST.max(got * 1.02));
                 on((got / total).min(0.99), tr!("Downloading components (1/2) · {done} / about {total}", done = mb(got), total = mb(PIP_EST.max(got))), left);
             } else if !l.trim().is_empty() {
- // (, )
+                // Lines that aren't progress go into the log (so you can tell where it got stuck or failed)
  tracing::info!("pip: {}", l.trim());
             }
             if l.starts_with("Installing collected packages") {
@@ -265,7 +265,7 @@ impl Core {
         let pip_bytes = finished + cur.1;
         self.patch_settings(&serde_json::json!({"pythonPath": py.display().to_string(), "whisperModel": model}))?;
 
- // ---- 3. ----(, )
+        // ---- 3. Models ---- (there's no download during the ten-odd seconds the component installs, so start measuring speed anew)
         let mut eta = Eta::new();
         self.download_whisper_model(model, |done, model_total| {
             let all = pip_bytes + model_total;
@@ -298,7 +298,7 @@ impl Core {
         self.whisper_models().iter().any(|m| m == model)
     }
 
- /// (, ).. 
+    /// Download only the model (for when the component is installed and a different model is chosen). Progress is the same as installing.
     pub async fn fetch_whisper_model(&self, model: &str, on: impl Fn(f64, String, Option<u64>)) -> Result<()> {
         let mut eta = Eta::new();
         self.download_whisper_model(model, |done, total| {

@@ -25,15 +25,15 @@ use tokio::sync::mpsc;
 pub mod code {
  /// ( Wi-Fi, NexusVL, "")
     pub const UNREACHABLE: &str = "UNREACHABLE";
- /// (, )
+    /// The connected machine's certificate doesn't match (it isn't the paired computer, or the computer regenerated its certificate)
     pub const CERT_MISMATCH: &str = "CERT_MISMATCH";
- /// 6 : (6 , )
+    /// 6-digit pairing: the computer's confirmation code doesn't match (the 6 digits are wrong, or someone impersonating the computer is in between)
     pub const PAIR_MISMATCH: &str = "PAIR_MISMATCH";
  /// NexusVL 
     pub const BAD_LINK: &str = "BAD_LINK";
 }
 
-/// , 
+/// An error returned by the server, or a few cases the client itself recognizes
 #[derive(Debug, Clone)]
 pub struct RemoteError {
  /// HTTP ; 0
@@ -42,7 +42,7 @@ pub struct RemoteError {
     pub message: String,
  /// (: need_login, network......), `code` FAILED 
     pub fail: Option<Value>,
- /// 
+    /// How many more tries the wrong pairing code allows
     pub left: Option<u32>,
 }
 
@@ -58,7 +58,7 @@ fn local_err(code: &str, msg: &str) -> anyhow::Error {
     anyhow::Error::new(RemoteError { status: 0, code: code.into(), message: msg.into(), fail: None, left: None })
 }
 
-/// ()
+/// The code in the error chain (the server's or the client's)
 pub fn error_code(e: &anyhow::Error) -> Option<&str> {
     e.chain().find_map(|c| c.downcast_ref::<RemoteError>()).map(|r| r.code.as_str())
 }
@@ -67,10 +67,10 @@ pub fn remote_error(e: &anyhow::Error) -> Option<&RemoteError> {
     e.chain().find_map(|c| c.downcast_ref::<RemoteError>())
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Certificate pinning
 
 /// : (`want` None , , 6 ). 
-/// : 
+/// The handshake signature is checked as usual: the other side really holds this certificate's private key
 #[derive(Debug)]
 struct Pin {
     want: Option<String>,
@@ -128,7 +128,7 @@ pub(crate) fn tls(want: Option<&str>) -> Tls {
 pub(crate) fn http_client(t: &Tls, total: Option<Duration>) -> Result<reqwest::Client> {
     let mut b = reqwest::Client::builder()
         .use_preconfigured_tls((*t.config).clone())
- // , 
+        // A LAN address, so don't go through the proxy set on the phone
         .no_proxy()
         .connect_timeout(Duration::from_secs(4))
         .read_timeout(Duration::from_secs(30))
@@ -155,7 +155,7 @@ async fn json_of(r: reqwest::Response) -> Result<Value> {
     }))
 }
 
-/// : , 
+/// When sending a request fails: report a certificate mismatch as such, and everything else as can't connect
 fn send_err(t: &Tls, e: reqwest::Error) -> anyhow::Error {
     if t.mismatch.load(Ordering::SeqCst) {
         return local_err(code::CERT_MISMATCH, "the computer's certificate does not match the paired one");
@@ -166,25 +166,25 @@ fn send_err(t: &Tls, e: reqwest::Error) -> anyhow::Error {
     anyhow::Error::new(e)
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Pairing
 
 /// : , / Keystore(, )
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credentials {
- /// 
+    /// The computer name
     pub name: String,
- /// : (, )
+    /// Certificate fingerprint: this computer's identity (the address changes, the fingerprint doesn't)
     pub fp: String,
- /// , ()
+    /// Addresses, in priority order (the last connected one first)
     pub hosts: Vec<String>,
     pub port: u16,
- /// (256 )
+    /// Device token (256-bit)
     pub token: String,
- /// 
+    /// The id the computer assigned to this phone
     pub device: String,
 }
 
-/// : ,. 
+/// QR pairing: connect by the fingerprint in the QR code and exchange the one-time code for a token. Addresses are tried one by one
 pub async fn pair_qr(link: &PairLink, phone: &PhoneHello) -> Result<Credentials> {
     let t = tls(Some(&link.fp));
     let http = http_client(&t, Some(Duration::from_secs(15)))?;
@@ -209,8 +209,8 @@ pub async fn pair_qr(link: &PairLink, phone: &PhoneHello) -> Result<Credentials>
 }
 
 /// 6 (Bonjour , 6 ). 
-/// , ; , 6 ,. 
-/// , (, )
+/// The first step accepts any certificate and records the fingerprint it sees; the computer's confirmation code binds its own fingerprint, so a match proves the other side knows the 6 digits and it's this certificate.
+/// The second step reconnects pinned to this fingerprint and gets the token (a man-in-the-middle can't swap the certificate or get the token)
 pub async fn pair_code(host: &str, port: u16, digits: &str, phone: &PhoneHello) -> Result<Credentials> {
     use spake2::{Ed25519Group, Identity, Password, Spake2};
     let digits: String = digits.chars().filter(|c| c.is_ascii_digit()).collect();
@@ -228,7 +228,7 @@ pub async fn pair_code(host: &str, port: u16, digits: &str, phone: &PhoneHello) 
         return Err(local_err(code::PAIR_MISMATCH, "the code is wrong, or this is not the computer it claims to be"));
     }
     let mine = proto::spake_confirm(&key, b"phone", &fp, &msg_phone, &msg_desktop);
- // : 
+    // Second step: pin to the fingerprint just confirmed
     let t2 = tls(Some(&fp));
     let http2 = http_client(&t2, Some(Duration::from_secs(15)))?;
     let fin = SpakeFinish { session: started.session, confirm: proto::b64(&mine), phone: phone.clone() };
@@ -237,25 +237,25 @@ pub async fn pair_code(host: &str, port: u16, digits: &str, phone: &PhoneHello) 
     Ok(Credentials { name: p.name, fp, hosts: vec![host.to_string()], port, token: p.token, device: p.device })
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Once paired
 
-/// 
+/// Connected to a paired computer
 pub struct Client {
     creds: Mutex<Credentials>,
- /// 
+    /// The address in use now
     host: Mutex<String>,
     tls: Tls,
     http: reqwest::Client,
- /// : ()
+    /// For downloading files: no overall time limit (only a read timeout)
     dl: reqwest::Client,
 }
 
-/// 
+/// Real-time events
 #[derive(Debug, Clone, PartialEq)]
 pub enum RemoteEvent {
- /// ()
+    /// Connected (also sent on every reconnect)
     Connected,
- /// : ,. 
+    /// A job snapshot: on connect, and when pushes were missed. On receiving it, replace the computer's whole job list with it
     Jobs(Vec<Value>),
     Job(Value),
     JobRemoved(u64),
@@ -268,7 +268,7 @@ pub enum RemoteEvent {
 }
 
 impl Client {
- /// ()
+    /// Create the client (without connecting)
     pub fn new(creds: Credentials) -> Result<Client> {
         let t = tls(Some(&creds.fp));
         let http = http_client(&t, Some(Duration::from_secs(60)))?;
@@ -295,7 +295,7 @@ impl Client {
             let r = self.http.get(format!("{}/v1/me", proto::base_url(&h, port))).timeout(Duration::from_secs(4)).bearer_auth(self.token()).send().await;
             match r {
                 Ok(r) => {
- // 401(): 
+                    // Server replies like 401 (revoked) are passed through directly: the address is right
                     let v = json_of(r).await;
                     *self.host.lock().unwrap() = h.clone();
                     let mut c = self.creds.lock().unwrap();
@@ -326,7 +326,7 @@ impl Client {
         }
     }
 
- /// ()
+    /// The current pairing info (addresses ordered by most recently connected)
     pub fn credentials(&self) -> Credentials {
         self.creds.lock().unwrap().clone()
     }
@@ -359,7 +359,7 @@ impl Client {
         Ok(self.get("/v1/jobs").await?.as_array().cloned().unwrap_or_default())
     }
 
- /// , 
+    /// Add a job, returning the new job
     pub async fn add(&self, a: &AddJob) -> Result<Value> {
         self.post("/v1/jobs", &serde_json::to_value(a)?).await
     }
@@ -379,7 +379,7 @@ impl Client {
         Ok(self.post(&format!("/v1/jobs/{id}/entries"), &json!({"ids": ids})).await?.as_array().cloned().unwrap_or_default())
     }
 
- /// (, , , ), 
+    /// Read video info (title, duration, thumbnail, each quality's size) on the computer
     pub async fn probe(&self, url: &str) -> Result<Value> {
         self.post("/v1/probe", &json!({"url": url})).await
     }
@@ -416,7 +416,7 @@ impl Client {
         Ok(r.bytes().await?.to_vec())
     }
 
- /// (), 
+    /// Fetch a segment of an item's file (inclusive), returning the data and the file's total size
     pub async fn file_range(&self, id: i64, start: u64, end: u64) -> Result<(Vec<u8>, u64)> {
         let r = self
             .dl
@@ -452,7 +452,7 @@ impl Client {
         let mut r = req.send().await.map_err(|e| send_err(&self.tls, e))?;
         let st = r.status().as_u16();
         if st == 416 && have > 0 {
- // 
+            // Already finished
             let _ = tokio::fs::remove_file(&tag_file).await;
             return Ok(have);
         }
@@ -463,8 +463,8 @@ impl Client {
             tokio::fs::write(&tag_file, t).await?;
         }
  // , : , tokio (), 
- // ; ,. 
- // : , 
+        // Appending writes this one after the new data; writing by position puts the same content at the same offset, so land order doesn't matter.
+        // When downloading from scratch, delete the old file before creating a new one: an old write that hasn't landed yet lands on the deleted file and doesn't touch the new one
         let (mut f, mut got, total) = if st == 206 {
             use tokio::io::AsyncSeekExt;
             let mut f = tokio::fs::OpenOptions::new().write(true).open(dest).await?;
@@ -541,12 +541,12 @@ impl Client {
                     }
                 }
                 Err(e) => {
- // (401): 
+                    // Rejected during upgrade (401): revoked
                     if error_code(&e) == Some(proto::code::UNAUTHORIZED) {
                         let _ = tx.send(RemoteEvent::Revoked).await;
                         return;
                     }
- // : 
+                    // Can't connect to the current address: try the other addresses
                     let _ = self.reconnect().await;
                     format!("{e:#}")
                 }
@@ -593,7 +593,7 @@ fn total_of(h: &reqwest::header::HeaderMap) -> Option<u64> {
     h.get("content-range")?.to_str().ok()?.rsplit('/').next()?.parse().ok()
 }
 
-/// → 
+/// One thing pushed by the server → an event
 pub fn parse_event(s: &str) -> Option<RemoteEvent> {
     let v: Value = serde_json::from_str(s).ok()?;
     Some(match v["type"].as_str()? {
@@ -606,7 +606,7 @@ pub fn parse_event(s: &str) -> Option<RemoteEvent> {
     })
 }
 
-///. , 
+/// A real-time event subscription. Dropping it disconnects and stops reconnecting
 pub struct Subscription {
     rx: mpsc::Receiver<RemoteEvent>,
     task: tokio::task::JoinHandle<()>,

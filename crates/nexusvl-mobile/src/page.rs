@@ -46,7 +46,7 @@ pub fn extract(html: &str, base: &Url) -> Found {
     static OG_VIDEO2: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]*(?:property|name)\s*=\s*["']og:video(?::secure_url|:url)?["']"#).unwrap());
     static OG_TITLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)<meta[^>]+(?:property|name)\s*=\s*["']og:title["'][^>]*content\s*=\s*["']([^"']+)["']"#).unwrap());
     static TITLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<title[^>]*>(.*?)</title>").unwrap());
- // ()
+    // Ones inside attributes (may be relative addresses)
     static ATTR: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r#"(?i)\b(?:src|href|content|data-src|data-video|data-url)\s*=\s*["']([^"'<>\s]+?\.(?:{EXTS})(?:[?#][^"'<>\s]*)?)["']"#)).unwrap());
  // , JSON 
     static ABS: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r#"(?i)(?:https?:)?//[^\s"'<>()\\]+?\.(?:{EXTS})(?:\?[^\s"'<>\\]*)?"#)).unwrap());
@@ -76,7 +76,7 @@ pub fn extract(html: &str, base: &Url) -> Found {
     Found { title, media }
 }
 
-/// ,. (), 
+/// Read a web page and find media addresses. When the page address itself returns media (a direct link with no extension), the media is itself
 pub async fn scan(http: &nexusvl_core::net::HttpClient, url: &str) -> anyhow::Result<Found> {
     let base = Url::parse(url)?;
     let mut resp = http

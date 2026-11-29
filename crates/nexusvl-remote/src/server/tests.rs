@@ -45,11 +45,11 @@ async fn qr_pairing_is_one_time_and_revoke_locks_out() {
     let creds = pair_qr(&link, &phone()).await.unwrap();
  assert_eq!(creds.name, "");
  assert_eq!(creds.token.len(), 43, "256 ");
- // : 
+    // Scanning the same QR code again: voided
     let e = pair_qr(&link, &phone()).await.unwrap_err();
     assert_eq!(error_code(&e), Some(code::PAIR_CLOSED));
 
- // , 0600
+    // The computer stores only the hash, the file is 0600
     let dir = t.core.paths.data.join("remote");
     let state = std::fs::read_to_string(dir.join("state.json")).unwrap();
     assert!(!state.contains(&creds.token) && state.contains(&proto::token_hash(&creds.token)));
@@ -68,7 +68,7 @@ async fn qr_pairing_is_one_time_and_revoke_locks_out() {
     assert_eq!(st.devices.len(), 1);
     assert_eq!((st.devices[0].name.as_str(), st.devices[0].platform.as_str()), ("iPhone", "ios"));
 
- // : 
+    // Revoked: rejected at once
     t.remote.revoke(&creds.device).unwrap();
     let e = c.me().await.unwrap_err();
     assert_eq!(error_code(&e), Some(code::UNAUTHORIZED));
@@ -77,7 +77,7 @@ async fn qr_pairing_is_one_time_and_revoke_locks_out() {
     assert!(t.remote.status().devices.is_empty());
     assert_eq!(nexusvl_core::errors::code_in(&t.remote.revoke(&creds.device).unwrap_err()), Some(code::NOT_FOUND));
 
- // (): , 
+    // A different fingerprint (not this computer): can't connect, reports a certificate mismatch
     let mut fake = creds.clone();
     fake.fp = proto::fingerprint(b"another computer");
     let e = Client::connect(fake).await.err().unwrap();
@@ -89,7 +89,7 @@ async fn pairing_codes_expire() {
     let t = setup().await;
     let view = t.remote.pairing(false).unwrap();
     let link = PairLink::parse(&view.uri).unwrap();
- // 5 
+    // Valid for 5 minutes
     let ttl = view.expires_at - now_ms();
     assert!(ttl > proto::PAIR_TTL_MS - 5_000 && ttl <= proto::PAIR_TTL_MS);
     t.remote.0.pairing.lock().unwrap().as_mut().unwrap().expires = now_ms() - 1;
@@ -97,11 +97,11 @@ async fn pairing_codes_expire() {
     assert_eq!(error_code(&e), Some(code::PAIR_EXPIRED));
     let e = pair_code("127.0.0.1", link.port, &view.code, &phone()).await.unwrap_err();
     assert_eq!(error_code(&e), Some(code::PAIR_EXPIRED));
- // : 
+    // Asking again after expiry: a new round is rotated in automatically
     let v2 = t.remote.pairing(false).unwrap();
     assert_ne!(v2.uri, view.uri);
     assert!(v2.expires_at > now_ms());
- // "": , 
+    // Turning off “let phones connect”: all pairing codes are voided, and no new one can be had
     t.remote.set_enabled(false).await.unwrap();
     assert_eq!(nexusvl_core::errors::code_in(&t.remote.pairing(false).unwrap_err()), Some(code::PAIR_CLOSED));
     let e = pair_qr(&PairLink::parse(&v2.uri).unwrap(), &phone()).await.unwrap_err();
@@ -119,19 +119,19 @@ async fn six_digits_void_after_five_wrong() {
  assert_eq!(error_code(&e), Some(client::code::PAIR_MISMATCH), " {k} ");
         assert_eq!(t.remote.pairing(false).unwrap().left, 5 - k);
     }
- // 6 : 
+    // The 6th time: even correct isn't allowed
     let e = pair_code("127.0.0.1", port, &view.code, &phone()).await.unwrap_err();
     assert_eq!(error_code(&e), Some(code::PAIR_VOID));
     let v = t.remote.pairing(false).unwrap();
  assert!(v.void && v.left == 0 && v.code == view.code, "()");
- // , 6 : , 
+    // Rotate a new round, the correct 6 digits: pairs, and the fingerprint obtained is this computer's
     let v = t.remote.pairing(true).unwrap();
     assert!(!v.void);
     let creds = pair_code("127.0.0.1", port, &v.code, &PhoneHello { name: "Pixel 9".into(), platform: "android".into() }).await.unwrap();
     assert_eq!(creds.fp, t.remote.fingerprint().unwrap());
     let c = Client::connect(creds).await.unwrap();
     assert_eq!(c.me().await.unwrap()["name"], "Pixel 9");
- // , 
+    // Used once, the whole round is voided
     let e = pair_code("127.0.0.1", port, &v.code, &phone()).await.unwrap_err();
     assert_eq!(error_code(&e), Some(code::PAIR_CLOSED));
 }
@@ -204,7 +204,7 @@ async fn only_whitelisted_requests() {
  // JobAction 
     let r = http.post(format!("{base}/v1/jobs/1/action")).bearer_auth(&tok).json(&json!({"action": "delete_files"})).send().await.unwrap();
     assert_eq!(r.status().as_u16(), 400);
- // , , : 401
+    // No token, a wrong token, a right token used elsewhere: 401
     for (p, auth) in [("/v1/jobs", None), ("/v1/jobs", Some("x".repeat(43))), ("/v1/library", Some(String::new())), ("/v1/events", None), ("/v1/library/1/file", None)] {
         let mut rq = http.get(format!("{base}{p}"));
         if let Some(a) = auth {
@@ -213,7 +213,7 @@ async fn only_whitelisted_requests() {
         let r = rq.send().await.unwrap();
         assert_eq!(r.status().as_u16(), 401, "{p}");
     }
- // 
+    // These are the only ones that don't use a token
     let r = http.get(format!("{base}/v1/info")).send().await.unwrap();
     assert_eq!(r.status().as_u16(), 200);
     assert!(r.json::<Value>().await.unwrap().get("fp").is_none());
@@ -223,7 +223,7 @@ async fn only_whitelisted_requests() {
 async fn range_download() {
     let t = setup().await;
     let (_, c) = paired(&t).await;
- // 
+    // Put a file with known content into the library
  let src = t.core.paths.movies.join(" 1.mp4");
     std::fs::create_dir_all(src.parent().unwrap()).unwrap();
     let data: Vec<u8> = (0..300_000u32).map(|i| (i * 7 % 251) as u8).collect();
@@ -242,16 +242,16 @@ async fn range_download() {
     assert_eq!(error_code(&c.thumb(id).await.unwrap_err()), Some(code::NOT_FOUND));
     assert_eq!(error_code(&c.asset(id + 99).await.unwrap_err()), Some(code::NOT_FOUND));
 
- // 
+    // One segment
     let (b, total) = c.file_range(id, 10, 19).await.unwrap();
     assert_eq!((b.as_slice(), total), (&data[10..20], data.len() as u64));
     let (b, _) = c.file_range(id, 299_990, 400_000).await.unwrap();
     assert_eq!(b.as_slice(), &data[299_990..]);
- // : 416
+    // Out of range: 416
     let e = c.file_range(id, 300_000, 300_010).await.unwrap_err();
     assert_eq!(error_code(&e), Some(code::RANGE));
 
- // , 
+    // The whole download, then resume from halfway
     let out = t._dir.path().join("phone.mp4");
     let n = c.download_to(id, &out, |_, _| {}).await.unwrap();
     assert_eq!((n, std::fs::read(&out).unwrap()), (data.len() as u64, data.clone()));
@@ -279,7 +279,7 @@ async fn range_download() {
     assert_eq!(std::fs::read(&out).unwrap(), data);
 }
 
-/// ( 10 )
+/// Wait for the next event that satisfies the condition (at most 10 seconds)
 async fn next_where(s: &mut client::Subscription, f: impl Fn(&RemoteEvent) -> bool) -> RemoteEvent {
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
@@ -312,15 +312,15 @@ async fn events_are_pushed() {
     let RemoteEvent::Job(v) = ev else { unreachable!() };
     assert_eq!(v["from"], "iPhone");
     assert!(v.get("path").is_none());
- // , 
+    // Job list, cancel
     assert!(c.jobs().await.unwrap().iter().any(|x| x["id"] == id));
     c.action(id, "cancel").await.unwrap();
     assert_eq!(next_where(&mut sub, |e| matches!(e, RemoteEvent::JobRemoved(_))).await, RemoteEvent::JobRemoved(id));
     assert_eq!(error_code(&c.action(id, "pause").await.unwrap_err()), Some(code::NOT_FOUND));
- // 
+    // The library changed
     t.core.emit_library();
     assert_eq!(next_where(&mut sub, |e| matches!(e, RemoteEvent::Library)).await, RemoteEvent::Library);
- // : , 
+    // Revoked: that push connection disconnects at once and the client stops reconnecting
     t.remote.revoke(&creds.device).unwrap();
     assert_eq!(next_where(&mut sub, |e| !matches!(e, RemoteEvent::Job(_) | RemoteEvent::JobRemoved(_))).await, RemoteEvent::Revoked);
     assert!(tokio::time::timeout(Duration::from_secs(3), sub.recv()).await.unwrap().is_none());

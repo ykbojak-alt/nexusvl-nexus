@@ -25,7 +25,7 @@ fn load(p: &str) -> Result<Credentials> {
  Ok(serde_json::from_slice(&std::fs::read(p).with_context(|| format!(" {p}"))?)?)
 }
 
-/// 
+/// Wait for one event that satisfies the condition
 async fn wait_for(sub: &mut Subscription, secs: u64, what: &str, mut f: impl FnMut(&RemoteEvent) -> bool) -> Result<RemoteEvent> {
     let r = tokio::time::timeout(Duration::from_secs(secs), async {
         while let Some(e) = sub.recv().await {
@@ -64,7 +64,7 @@ async fn run(creds: Credentials, url: &str, want: &str, out: &str) -> Result<Val
  step(format!(": {} ", v.len()));
     }
 
- // 1. 
+    // 1. Add a job
     let j = c.add(&AddJob { url: url.into(), ..Default::default() }).await?;
  let id = j["id"].as_u64().ok_or_else(|| anyhow!(": {j}"))?;
  step(format!(" {id}: from={}, "{}"", j["from"], j["title"]));
@@ -72,7 +72,7 @@ async fn run(creds: Credentials, url: &str, want: &str, out: &str) -> Result<Val
  bail!(": {}", j["from"]);
     }
 
- // 2. 
+    // 2. Receive progress
     let mut events = 0u32;
  let e = wait_for(&mut sub, 60, "", |e| {
         events += matches!(e, RemoteEvent::Job(_)) as u32;
@@ -82,7 +82,7 @@ async fn run(creds: Credentials, url: &str, want: &str, out: &str) -> Result<Val
     let j = job_of(&e, id).unwrap();
  step(format!(": {:.1} / {:.1} MB, {:.1} MB/s", j["got"].as_f64().unwrap_or(0.0), j["size"].as_f64().unwrap_or(0.0), j["speed"].as_f64().unwrap_or(0.0)));
 
- // 3. 
+    // 3. Pause
     c.action(id, "pause").await?;
  let e = wait_for(&mut sub, 15, "", |e| job_of(e, id).is_some_and(|j| j["state"] == "pause")).await?;
     let paused_at = job_of(&e, id).unwrap()["got"].as_f64().unwrap_or(0.0);
@@ -94,7 +94,7 @@ async fn run(creds: Credentials, url: &str, want: &str, out: &str) -> Result<Val
  bail!(": {}", still["state"]);
     }
 
- // 4. , 
+    // 4. Resume, finish
     c.action(id, "resume").await?;
  wait_for(&mut sub, 15, "", |e| job_of(e, id).is_some_and(|j| j["state"] == "run" || j["state"] == "queue")).await?;
  step("");
@@ -114,7 +114,7 @@ async fn run(creds: Credentials, url: &str, want: &str, out: &str) -> Result<Val
  step(format!("( {:.1}s): "{title}"→ {asset_id}; {events} ", t.elapsed().as_secs_f64()));
  wait_for(&mut sub, 10, "", |e| matches!(e, RemoteEvent::Library)).await.ok();
 
- // 5. 
+    // 5. Library
     let lib = c.library(&LibQuery { limit: Some(20), ..Default::default() }).await?;
  let item = lib["items"].as_array().and_then(|v| v.iter().find(|a| a["id"] == asset_id)).cloned().ok_or_else(|| anyhow!(" {asset_id}: {lib}"))?;
  step(format!(": {} , "{}"{} - {} - ={}, ={}", lib["total"], item["title"], item["fmt"], item["size"], item["hasThumb"], item.get("path").is_none()));

@@ -307,9 +307,9 @@ impl Core {
                 }
             }
             (Kind::Page, false) => {
- let f = req.format.clone().filter(|f| f != "").unwrap_or_else(|| "MP4".into());
+                let f = req.format.clone().filter(|f| f != "Keep original format").unwrap_or_else(|| "MP4".into());
                 match req.quality.as_deref() {
- Some(q) if q != "" => format!("{f} - {q}"),
+                    Some(q) if q != "Highest available" => format!("{f} · {q}"),
                     _ => f,
                 }
             }
@@ -419,7 +419,7 @@ impl Core {
         match a {
             JobAction::Toggle => return self.act(id, if st == JobState::Pause { JobAction::Resume } else { JobAction::Pause }),
             JobAction::Pause if st.is_active() => {
- // : ("""")
+                // A live recording is stopped and saved, not paused (see “stop and save”)
                 if self.job(id).is_some_and(|j| j.recording() || j.rec.as_ref().is_some_and(|r| r.stopping)) {
                     return Err(anyhow!(tr!("A live recording can't be paused. Click “Stop and save” to put what's been recorded in your Library, or click “Cancel”")));
                 }
@@ -2016,7 +2016,7 @@ mod tests {
  let mut j = Job { id: 1, title: "2026".into(), src: String::new(), url: "https://www.mgtv.com/b/899395/24812225.html".into(), plat: None, eng: Engine::YtDlp, fmt: String::new(), dur: String::new(), thumb: None, audio: false, size: 0.0, got: 0.0, speed: 0.0, state: JobState::Run, phase: Phase::Dl, pri: 0, boost: false, err: None, fail: None, choose: false, entries: vec![], playlist: None, retry_at: None, auto_retries: 0, probe_args: vec![], needs_login: false, live: false, rec: None, when: None, untitled: false, probe_at: None, from: None, done_at: None, log: vec![], segs: vec![], tries: vec![], vars: vec![], v_idx: 0, pick_until: None, merge: 0.0, path: None, asset_id: None, tmp: None, req: AddRequest::default(), meta: Some(crate::engine::MediaInfo { duration: Some(4849.0),..Default::default() }) };
         let got = Probe { kind: "video".into(), width: Some(1280), height: Some(720), duration: Some(300.0), ..Default::default() };
         let f = preview_after(&j, &got).unwrap();
- assert_eq!((f.code, f.message.as_str()), (crate::errors::ErrorCode::NeedLogin, ", 5 , TV "));
+ assert_eq!((f.code, f.message.as_str()), (crate::errors::ErrorCode::NeedLogin, "This is members-only content. Without signing in, you only get a preview clip of 5 minutes. For the full version, sign in to a Mango TV account with a membership"));
  // ; , 
         assert!(preview_after(&j, &Probe { duration: Some(4700.0), ..got.clone() }).is_none());
         j.meta.as_mut().unwrap().live_status = Some("was_live".into());
@@ -2099,50 +2099,51 @@ mod tests {
         paths.ensure().unwrap();
         std::fs::write(paths.settings(), br#"{"autoUpdate": false, "ytdlpPath": "/nonexistent/nexusvl-test/yt-dlp", "aria2Path": "/nonexistent/nexusvl-test/aria2c"}"#).unwrap();
         let saved = serde_json::json!([
- {"req": {"url": "https://example.invalid/a.mp4"}, "title": "", "job": {"state": "run", "phase": "dl", "log": []}},
- {"req": {"url": "https://example.invalid/b"}, "title": "", "job": {"state": "pause", "phase": "probe", "log": []}},
- {"req": {"url": "https://example.invalid/c.mp4"}, "title": "", "job": {"state": "pause", "phase": "dl", "log": []}}
+ {"req": {"url": "https://example.invalid/a.mp4"}, "title": "Downloading", "job": {"state": "run", "phase": "dl", "log": []}},
+ {"req": {"url": "https://example.invalid/b"}, "title": "Queued", "job": {"state": "pause", "phase": "probe", "log": []}},
+ {"req": {"url": "https://example.invalid/c.mp4"}, "title": "Paused by the user", "job": {"state": "pause", "phase": "dl", "log": []}}
         ]);
         std::fs::write(paths.data.join("queue.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
- // : , 
+        // The scheduler only runs once this test yields: everything below is a synchronous call, so no job ever starts
         let core = Core::open(Options { paths: paths.clone(), sidecar_dir: None, restore: true }).await.unwrap();
         let by = |c: &Core, t: &str| c.jobs().into_iter().find(|j| j.title == t).unwrap();
- core.act(by(&core, "").id, JobAction::Resume).unwrap();
- core.act(by(&core, "").id, JobAction::Resume).unwrap();
- assert_eq!(core.hold_for_update(), 2, ", ; ");
- for t in ["", "", ""] {
+        core.act(by(&core, "Downloading").id, JobAction::Resume).unwrap();
+        core.act(by(&core, "Queued").id, JobAction::Resume).unwrap();
+        assert_eq!(core.hold_for_update(), 2, "the downloading and queued jobs stop; the user-paused one doesn't count");
+        for t in ["Downloading", "Queued", "Paused by the user"] {
             assert_eq!(by(&core, t).state, JobState::Pause);
         }
         let q: Vec<serde_json::Value> = serde_json::from_slice(&std::fs::read(paths.data.join("queue.json")).unwrap()).unwrap();
         let held: Vec<&str> = q.iter().filter(|x| x["held"] == true).filter_map(|x| x["title"].as_str()).collect();
         assert_eq!(held.len(), 2);
- assert!(held.contains(&"") && held.contains(&""));
+        assert!(held.contains(&"Downloading") && held.contains(&"Queued"));
 
- // : , 
+        // The new version opens: one more finished job in front, so all the ids shift
         let dir2 = tempfile::tempdir().unwrap();
         let p2 = Paths::portable(dir2.path());
         p2.ensure().unwrap();
         std::fs::copy(paths.settings(), p2.settings()).unwrap();
- let mut q2 = vec![serde_json::json!({"req": {"url": "https://example.invalid/done.mp4"}, "title": "", "job": {"state": "done", "phase": "done", "log": []}})];
+        let mut q2 = vec![serde_json::json!({"req": {"url": "https://example.invalid/done.mp4"}, "title": "Finished", "job": {"state": "done", "phase": "done", "log": []}})];
         q2.extend(q);
         std::fs::write(p2.data.join("queue.json"), serde_json::to_vec(&q2).unwrap()).unwrap();
         let core2 = Core::open(Options { paths: p2.clone(), sidecar_dir: None, restore: true }).await.unwrap();
- assert_ne!(by(&core2, "").id, by(&core, "").id, "");
- // : ", "("", "", )
+        assert_ne!(by(&core2, "Downloading").id, by(&core, "Downloading").id, "the id changed");
+        // The last log line: a held job still says "paused until the new version opens" (restore doesn't
+        // write the "tap resume" line, since resuming is what happens next, and the two would contradict each other)
         let last = |c: &Core, t: &str| by(c, t).log.last().map(|l| l.1.clone()).unwrap_or_default();
         let restore_line = tr!("NexusVL reopened and restored this download. Click “Resume” to continue");
         let hold_line = tr!("Paused to relaunch NexusVL for the update. It continues once the new version opens");
- assert_eq!(last(&core2, ""), hold_line);
- assert_eq!(last(&core2, ""), restore_line, "");
+        assert_eq!(last(&core2, "Downloading"), hold_line);
+        assert_eq!(last(&core2, "Paused by the user"), restore_line, "a job without a held marker is written the usual way");
         let resumed = core2.release_held(true);
         assert_eq!(resumed.len(), 2);
- assert_eq!(last(&core2, ""), tr!("Resumed§task record"));
- assert_eq!(by(&core2, "").state, JobState::Queue);
- assert_eq!(by(&core2, "").state, JobState::Queue);
- assert_eq!(by(&core2, "").state, JobState::Pause, "");
- assert!(core2.release_held(true).is_empty(), "");
+        assert_eq!(last(&core2, "Downloading"), tr!("Resumed§task record"));
+        assert_eq!(by(&core2, "Downloading").state, JobState::Queue);
+        assert_eq!(by(&core2, "Queued").state, JobState::Queue);
+        assert_eq!(by(&core2, "Paused by the user").state, JobState::Pause, "a job the user paused stays paused");
+        assert!(core2.release_held(true).is_empty(), "the marker is used only once");
         let q3: Vec<serde_json::Value> = serde_json::from_slice(&std::fs::read(p2.data.join("queue.json")).unwrap()).unwrap();
- assert!(q3.iter().all(|x| x.get("held").is_none()), " queue.json ");
+        assert!(q3.iter().all(|x| x.get("held").is_none()), "after continuing there is no marker left in queue.json");
 
  // (): , 
         let dir3 = tempfile::tempdir().unwrap();
@@ -2152,8 +2153,8 @@ mod tests {
         std::fs::write(p3.data.join("queue.json"), serde_json::to_vec(&q2).unwrap()).unwrap();
         let core3 = Core::open(Options { paths: p3.clone(), sidecar_dir: None, restore: true }).await.unwrap();
         assert!(core3.release_held(false).is_empty());
- assert_eq!(by(&core3, "").state, JobState::Pause);
- assert_eq!(last(&core3, ""), restore_line, """");
+        assert_eq!(by(&core3, "Downloading").state, JobState::Pause);
+        assert_eq!(last(&core3, "Downloading"), restore_line, "a job paused the usual way gets its “tap resume to continue” hint back");
     }
 
     #[tokio::test]
@@ -2315,10 +2316,10 @@ mod tests {
         paths.ensure().unwrap();
         let core = Core::open(Options { paths, sidecar_dir: None, restore: false }).await.unwrap();
         core.patch_settings(&serde_json::json!({"ytdlpPath": fake.display().to_string(), "ffmpegPath": "/nonexistent/nexusvl-test/ffmpeg", "proxyMode": "none", "ytdlpUseAria2": false})).unwrap();
- // : 
+        // Not a live-recording job: can't stop and save
         let plain = core.add(AddRequest { url: "https://example.invalid/plain.mp4".into(), ..Default::default() }).unwrap();
         core.act(plain.id, JobAction::Pause).unwrap();
- assert!(core.act(plain.id, JobAction::Stop).is_err(), """");
+        assert!(core.act(plain.id, JobAction::Stop).is_err(), "a job that isn't a live recording can't “stop and save”");
         let j = core.add(AddRequest { url: "https://example.com/live/1".into(), record_live: true, output_dir: Some(out.clone()), ..Default::default() }).unwrap();
  assert!(until(15, || core.job(j.id).is_some_and(|x| x.recording() && x.got > 0.0)).await, ": {:?}", core.job(j.id).map(|x| x.log));
         let rec = core.job(j.id).unwrap();
@@ -2326,7 +2327,7 @@ mod tests {
  assert!(core.act(j.id, JobAction::Pause).is_err(), "");
  assert!(core.act(j.id, JobAction::Toggle).is_err(), "()");
         core.pause_all();
- assert!(core.job(j.id).unwrap().recording(), """");
+ assert!(core.job(j.id).unwrap().recording(), "“pause all” doesn't touch a live recording");
         core.act(j.id, JobAction::Stop).unwrap();
  // "", (, )
         let s = core.job(j.id).unwrap();

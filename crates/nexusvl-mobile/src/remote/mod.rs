@@ -11,7 +11,7 @@
 //! - : `devices`, `merged_jobs`, `merged_library`, id( `"phone"`, ). 
 //!
 //! `MobileCore` tokio Runtime (UniFFI async Swift / Kotlin , tokio ). 
-//! ,. 
+//! Callbacks and network calls aren't made while holding a lock.
 
 mod convert;
 mod store;
@@ -40,9 +40,9 @@ use tokio::task::JoinHandle;
 
 /// (PLAN 5.3: App 15 )
 const RETRY_MAX: Duration = Duration::from_secs(15);
-/// 
+/// The most often save-to-phone progress is reported
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
-/// ""("")
+/// How long a finished save-to-phone record is kept (for the interface to show “saved to phone”)
 const SAVE_KEEP_MS: i64 = 7 * 24 * 3600 * 1000;
 
 fn now_ms() -> i64 {
@@ -64,7 +64,7 @@ pub struct RemoteOptions {
     pub cache_dir: String,
 }
 
-/// 
+/// How a paired computer looks in memory
 struct Conn {
     info: Computer,
     status: DeviceStatus,
@@ -72,7 +72,7 @@ struct Conn {
     task: Option<JoinHandle<()>>,
  /// ( JSON), id
     jobs: BTreeMap<u64, Value>,
- /// 
+    /// Sending the queue's jobs to this computer
     flushing: bool,
 }
 
@@ -272,7 +272,7 @@ impl RemoteHub {
         (&mut t.0).await.map_err(|e| anyhow::anyhow!("remote task: {e}"))?
     }
 
- /// ()
+    /// Pairing info (the token is read from secure storage)
     fn credentials(&self, fp: &str) -> Result<Credentials, MobileError> {
         let info = {
             let st = self.state.lock().unwrap();
@@ -311,7 +311,7 @@ impl RemoteHub {
         Client::new(creds).map(Arc::new).map_err(|e| convert::remote(&e))
     }
 
- /// : , 
+    /// A network error: on revocation, record it and delete the token
     fn failed(&self, fp: &str, e: &anyhow::Error) -> MobileError {
         let m = convert::remote(e);
         if convert::code_of(&m) == code::UNAUTHORIZED {
@@ -320,7 +320,7 @@ impl RemoteHub {
         m
     }
 
- /// 
+    /// Call an endpoint on the computer
     async fn call<T, Fut>(&self, fp: &str, f: impl FnOnce(Arc<Client>) -> Fut) -> Result<T, MobileError>
     where
         T: Send + 'static,
@@ -346,7 +346,7 @@ impl RemoteHub {
         }
     }
 
- /// : , , , 
+    /// Revoked on the computer: delete the token, disconnect, clear the cache of jobs on the computer, and wait for the user to pair again or remove it
     fn mark_revoked(&self, fp: &str) {
         let changed = {
             let mut st = self.state.lock().unwrap();
@@ -367,7 +367,7 @@ impl RemoteHub {
         }
     }
 
- /// (: , )
+    /// Start connecting to a computer (stop and restart if already connecting: look once right away, without waiting for the reconnect interval)
     fn start(&self, fp: &str) {
         let creds = {
             let st = self.state.lock().unwrap();
@@ -419,7 +419,7 @@ impl RemoteHub {
         self.emit_device(fp);
     }
 
- ///. ()
+    /// One event from the subscription. Ignored if it isn't from the current client (already replaced)
     fn handle(&self, fp: &str, client: &Arc<Client>, ev: RemoteEvent) {
         let current = {
             let st = self.state.lock().unwrap();
@@ -506,7 +506,7 @@ impl RemoteHub {
         }
     }
 
- /// (, ). 
+    /// Send the queue's jobs for this computer in order (on connect, on retry). Only one in progress per computer at a time
     fn flush(&self, fp: &str) {
         {
             let mut st = self.state.lock().unwrap();
@@ -551,7 +551,7 @@ impl RemoteHub {
                     }
                     Err(e) => {
                         let m = convert::remote(&e);
- // (, , ): , 
+                        // Dropped again (can't connect, wrong certificate, or not an error from the computer): keep it, send it on the next connect
                         let lost = matches!(convert::code_of(&m), code::UNREACHABLE | code::CERT_MISMATCH) || rc::remote_error(&e).is_none();
                         match convert::code_of(&m) {
                             _ if lost => break,
@@ -559,7 +559,7 @@ impl RemoteHub {
                                 hub.mark_revoked(&fp);
                                 break;
                             }
- // (, ): , 
+                            // The computer received it but didn't accept it (bad link, outside the allow-list): record the error and stop auto-sending
                             _ => {
                                 {
                                     let mut st = hub.state.lock().unwrap();
@@ -617,7 +617,7 @@ impl RemoteHub {
         self.device_now(&fp).ok_or_else(no_device)
     }
 
- /// : (). , , , ""
+    /// Save to phone: start (or continue) downloading. Set the state, start the task and record the handle under the same lock, so even a task that finishes instantly can't be flipped back to “downloading”
     fn run_save(&self, id: u64) -> Result<(), MobileError> {
         let (fp, asset, path) = {
             let st = self.state.lock().unwrap();
@@ -657,7 +657,7 @@ impl RemoteHub {
             let Some(hub) = weak.upgrade() else { return };
             match r {
                 Ok(n) => {
- // (). : 
+                    // Add to this phone's library (carrying the info from the computer's library). An import failure doesn't count as a save failure: the file is already on the phone
                     let local = hub.import_saved(&client, &fp, asset, &path).await;
                     hub.save_update(id, |p| {
                         p.got_bytes = n;
@@ -692,7 +692,7 @@ impl RemoteHub {
     }
 
  /// : (, ,......), , id. 
- /// (), 
+    /// Import anyway when the computer's info can't be fetched (dropped midway); the title uses the file name
     async fn import_saved(&self, client: &Arc<Client>, fp: &str, asset: i64, path: &Path) -> Option<i64> {
         let meta = client.asset(asset).await.ok();
         let mut thumb = self.cached_thumb(fp, asset);
@@ -719,7 +719,7 @@ impl RemoteHub {
         }
     }
 
- /// : , 7 
+    /// Write the save-to-phone records to disk: cancelled ones aren't saved, finished ones over 7 days old are cleaned
     fn persist_saves(&self, st: &State) {
         let cutoff = now_ms() - SAVE_KEEP_MS;
         let recs: Vec<SaveRec> = st
@@ -758,7 +758,7 @@ impl RemoteHub {
         }
     }
 
- /// : , ""
+    /// This computer connected: continue the recovered-on-reopen and not-yet-started “save to phone” ones
     fn resume_restored(&self, fp: &str) {
         let ids: Vec<u64> = {
             let st = self.state.lock().unwrap();
@@ -780,7 +780,7 @@ impl RemoteHub {
         }
     }
 
- /// (, )
+    /// Change one save-to-phone's progress and notify (paused or cancelled ones aren't flipped back by progress)
     fn save_update(&self, id: u64, f: impl FnOnce(&mut SaveProgress)) {
         let p = {
             let mut st = self.state.lock().unwrap();
@@ -837,7 +837,7 @@ impl RemoteHub {
             st.comps.push(Conn { info, status, client: None, task: None, jobs: BTreeMap::new(), flushing: false });
         }
         (st.pending, st.next_pending) = store.pending();
- // : , 7 ; , ""
+        // Save-to-phone records: ones the computer deleted and finished ones over 7 days old are discarded; unfinished ones compute progress from the file's actual size, and “downloading” ones wait for that computer to connect and continue
         let (recs, next_save) = store.saves();
         let cutoff = now_ms() - SAVE_KEEP_MS;
         for r in recs {
@@ -876,12 +876,12 @@ impl RemoteHub {
             listener: Mutex::new(None),
             active: AtomicBool::new(false),
         });
- // , 
+        // Expired and computer-deleted records are removed from the file too
         hub.persist_saves(&hub.state.lock().unwrap());
         Ok(hub)
     }
 
- /// ()
+    /// Set the callback (setting it again replaces the previous one)
     pub fn set_listener(&self, listener: Arc<dyn RemoteListener>) {
         *self.listener.lock().unwrap() = Some(listener);
     }
@@ -925,7 +925,7 @@ impl RemoteHub {
         }
     }
 
- // ------------------------------------------------------------------ 
+    // ------------------------------------------------------------------ Pairing
 
  /// NexusVL ;. 
     pub fn parse_pair_link(&self, text: String) -> Option<PairLinkInfo> {
@@ -946,7 +946,7 @@ impl RemoteHub {
     pub async fn pair_code(&self, host: String, port: u16, digits: String) -> Result<MobileDevice, MobileError> {
         let phone = self.phone.clone();
         let creds = self.on_rt(async move { rc::pair_code(&host, port, &digits, &phone).await }).await.map_err(|e| convert::remote(&e))?;
- // : 
+        // Other addresses known at discovery time: record them together
         let more: Vec<String> = {
             let st = self.state.lock().unwrap();
             st.nearby.iter().filter(|n| n.fingerprint.as_deref() == Some(creds.fp.as_str()) || n.hosts.iter().any(|h| creds.hosts.contains(h))).flat_map(|n| n.hosts.clone()).collect()
@@ -960,7 +960,7 @@ impl RemoteHub {
         self.add_paired(creds)
     }
 
- // ------------------------------------------------------------------ 
+    // ------------------------------------------------------------------ Discovery
 
  /// App NWBrowser / NSD `_nexusvl._tcp` (). 
  /// TXT `fp` : , , id; `nearby()`, nil
@@ -1021,14 +1021,14 @@ impl RemoteHub {
         }
     }
 
- /// , 
+    /// Computers found nearby that aren't paired yet
     pub fn nearby(&self) -> Vec<NearbyComputer> {
         self.state.lock().unwrap().nearby.clone()
     }
 
- // ------------------------------------------------------------------ 
+    // ------------------------------------------------------------------ Devices
 
- /// : , ()
+    /// The device menu: this phone first, then paired computers (in pairing order)
     pub fn devices(&self) -> Vec<MobileDevice> {
         let mut v = vec![self.local_device()];
         let st = self.state.lock().unwrap();
@@ -1043,7 +1043,7 @@ impl RemoteHub {
         self.device_now(&id)
     }
 
- /// ( = ). 
+    /// Rename a computer on the phone (empty = use the computer's own reported name). Doesn't change the computer side
     pub fn rename(&self, id: String, name: String) -> Result<MobileDevice, MobileError> {
         {
             let mut st = self.state.lock().unwrap();
@@ -1056,8 +1056,8 @@ impl RemoteHub {
         self.device_now(&id).ok_or_else(no_device)
     }
 
- /// : , , , (). 
- /// "", 
+    /// Remove a computer: disconnect, delete the token, drop the jobs waiting for it, stop saving from it to the phone (the half-downloaded file stays).
+    /// The computer's “paired phones” still has this phone; revoke it on the computer
     pub fn remove(&self, id: String) -> Result<(), MobileError> {
         let had_pending = {
             let mut st = self.state.lock().unwrap();
@@ -1086,7 +1086,7 @@ impl RemoteHub {
         Ok(())
     }
 
- // ------------------------------------------------------------------ 
+    // ------------------------------------------------------------------ Jobs on the computer
 
  /// (, id ). ; 
     pub fn remote_jobs(&self, device: String) -> Vec<MobileJob> {
@@ -1094,7 +1094,7 @@ impl RemoteHub {
         st.find(&device).map(|c| c.jobs.values().filter_map(convert::job).collect()).unwrap_or_default()
     }
 
- /// ()
+    /// Request the job list from the computer again (pull to refresh)
     pub async fn refresh_remote_jobs(&self, device: String) -> Result<Vec<MobileJob>, MobileError> {
         let list = self.call(&device, |c| async move { c.jobs().await }).await?;
         {
@@ -1106,13 +1106,13 @@ impl RemoteHub {
         Ok(list.iter().filter_map(convert::job).collect())
     }
 
- /// 
+    /// One job's download log on the computer
     pub fn remote_job_log(&self, device: String, id: u64) -> Vec<MobileLogLine> {
         let st = self.state.lock().unwrap();
         st.find(&device).and_then(|c| c.jobs.get(&id)).map(convert::job_log).unwrap_or_default()
     }
 
- ///. ; ()"", 
+    /// Send a job to the computer. If it's online, send directly; if not (or it can't connect when sending), put it in “waiting for the computer to come online” and send automatically once connected
     pub async fn send(&self, device: String, options: SendOptions) -> Result<SendResult, MobileError> {
         let url = options.url.trim().to_string();
         if !valid_url(&url) {
@@ -1170,7 +1170,7 @@ impl RemoteHub {
  tracing::info!(", : {}", task.url);
         self.emit(|l| l.on_pending());
         self.emit_device(&device);
- // , : 
+        // In the foreground but this computer looks offline: look once more right away
         let idle = self.state.lock().unwrap().find(&device).is_some_and(|c| c.status != DeviceStatus::Online);
         if idle && self.active.load(Ordering::SeqCst) {
             self.start(&device);
@@ -1215,7 +1215,7 @@ impl RemoteHub {
         }
     }
 
- // ------------------------------------------------------------------ 
+    // ------------------------------------------------------------------ The computer's library
 
  /// (). `path` ; `thumb` 
     pub async fn remote_library(&self, device: String, query: LibraryQuery) -> Result<LibraryPage, MobileError> {
@@ -1259,7 +1259,7 @@ impl RemoteHub {
         }
     }
 
- // ------------------------------------------------------------------ 
+    // ------------------------------------------------------------------ Save to phone
 
  /// `path`(App , App / ""). 
  /// `path` (); `<path>.etag` ,. 
@@ -1310,7 +1310,7 @@ impl RemoteHub {
         Ok(p)
     }
 
- /// (, , )
+    /// Continue downloading (paused ones, failed ones, ones recovered on reopen still waiting for the computer)
     pub fn resume_save(&self, id: u64) -> Result<SaveProgress, MobileError> {
         {
             let st = self.state.lock().unwrap();
@@ -1326,7 +1326,7 @@ impl RemoteHub {
         Ok(p)
     }
 
- /// : , ()
+    /// Cancel: stop and delete the half-downloaded file (finished ones aren't deleted)
     pub fn cancel_save(&self, id: u64) -> Result<SaveProgress, MobileError> {
         let p = {
             let mut st = self.state.lock().unwrap();
@@ -1347,12 +1347,12 @@ impl RemoteHub {
         Ok(p)
     }
 
- /// (): , , 7 
+    /// All save-to-phone records (in start order): ones downloading this run, ones recovered on reopen, ones finished within 7 days
     pub fn saves(&self) -> Vec<SaveProgress> {
         self.state.lock().unwrap().saves.values().map(|s| s.p.clone()).collect()
     }
 
- /// , ()
+    /// Remove finished and failed ones from the records (without deleting files)
     pub fn forget_save(&self, id: u64) {
         let mut st = self.state.lock().unwrap();
         if st.saves.get(&id).is_some_and(|s| s.p.state != SaveState::Running) {
@@ -1361,9 +1361,9 @@ impl RemoteHub {
         }
     }
 
- // ------------------------------------------------------------------ 
+    // ------------------------------------------------------------------ Waiting for the computer to come online
 
- /// ""()
+    /// The “waiting for the computer to come online” queue (in the order added)
     pub fn pending(&self) -> Vec<PendingTask> {
         let list = self.state.lock().unwrap().pending.clone();
         list.iter().map(|p| self.pending_task(p)).collect()
@@ -1382,7 +1382,7 @@ impl RemoteHub {
         Ok(())
     }
 
- /// (; )
+    /// Send one the computer rejected again (clear the error; if the computer is online, send right away)
     pub fn retry_pending(&self, id: u64) -> Result<(), MobileError> {
         let device = {
             let mut st = self.state.lock().unwrap();
@@ -1414,7 +1414,7 @@ impl RemoteHub {
                 }
                 Err(e) => {
                     let d = e.detail();
- // : , 
+                    // Ones the store version can't download on the phone: keep waiting for the computer as before, not an error
                     if !matches!(d.code.as_str(), "unsupported_here" | "probe_first") {
                         errs.push((p.id, d.code.clone(), d.message.clone()));
                     }
@@ -1442,9 +1442,9 @@ impl RemoteHub {
         MoveResult { moved, kept }
     }
 
- // ------------------------------------------------------------------ ("")
+    // ------------------------------------------------------------------ Merged view (“All devices”)
 
- /// : ( + ),. 
+    /// The download page's grouping: one group per computer (the jobs on it plus the jobs waiting for it), then this phone last.
  /// `device` ; `search` , , (). , 
     pub fn merged_jobs(&self, device: Option<String>, search: Option<String>) -> Vec<JobGroup> {
         let want = |id: &str| device.as_deref().is_none_or(|d| d == id);
@@ -1531,7 +1531,7 @@ impl RemoteHub {
 }
 
 impl RemoteHub {
- /// : 
+    /// For tests: this computer's current state
     #[cfg(test)]
     fn status_of(&self, fp: &str) -> Option<DeviceStatus> {
         self.state.lock().unwrap().find(fp).map(|c| c.status)

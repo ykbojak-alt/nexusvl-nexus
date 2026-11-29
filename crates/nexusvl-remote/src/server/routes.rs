@@ -26,7 +26,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 type St = State<Remote>;
 
-/// ()
+/// A phone whose token is already verified (put in the request by the middleware)
 #[derive(Clone)]
 struct Phone {
     id: String,
@@ -58,7 +58,7 @@ pub fn router(r: Remote) -> Router {
         .with_state(r)
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Responses
 
 fn reply(status: StatusCode, code: &str, msg: String) -> Response {
     (status, Json(json!({"error": msg, "code": code}))).into_response()
@@ -92,7 +92,7 @@ fn fail(e: anyhow::Error) -> Response {
     reply(st, &c, msg)
 }
 
-/// →. , 
+/// Request body → struct. Extra fields and wrong types are all rejected
 fn parse<T: DeserializeOwned>(b: &Bytes) -> Result<T, Response> {
     serde_json::from_slice(b).map_err(|e| {
  tracing::debug!(": {e}");
@@ -104,7 +104,7 @@ fn path_id(p: Result<Path<u64>, axum::extract::rejection::PathRejection>) -> Res
     p.map(|x| x.0).map_err(|_| not_found())
 }
 
-/// : , , 
+/// How a job looks to the phone: strips the computer's file paths, the live recording's intermediate directories, and the local cover file paths
 pub(crate) fn job_json(j: &Job) -> Value {
     let mut v = serde_json::to_value(j).unwrap_or_default();
     if let Some(o) = v.as_object_mut() {
@@ -132,7 +132,7 @@ fn asset_json(a: &nexusvl_core::library::Asset) -> Value {
     v
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Sign-in
 
 async fn auth(State(r): St, mut req: Request, next: Next) -> Response {
     let token = req.headers().get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).map(str::trim).map(str::to_string);
@@ -154,9 +154,9 @@ async fn me(State(r): St, Extension(p): Extension<Phone>) -> Json<Value> {
     Json(json!({"device": p.id, "name": p.name, "computer": r.0.opts.name, "version": env!("CARGO_PKG_VERSION")}))
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Pairing
 
-/// (, )
+/// The currently valid round of pairing codes (errors when absent or expired)
 fn live_pairing(s: &Shared) -> Result<(), Response> {
     let p = s.pairing.lock().unwrap();
     match p.as_ref() {
@@ -166,7 +166,7 @@ fn live_pairing(s: &Shared) -> Result<(), Response> {
     }
 }
 
-/// : 
+/// QR pairing: issue the token once the one-time code matches
 async fn pair(State(r): St, body: Bytes) -> Response {
     let req: PairReq = match parse(&body) {
         Ok(x) => x,
@@ -181,7 +181,7 @@ async fn pair(State(r): St, body: Bytes) -> Response {
         let x = p.as_mut().unwrap();
         if !proto::same(&x.qr, req.code.trim()) {
             x.qr_wrong += 1;
- // 128 ; 20 , , 
+            // A 128-bit code can't be guessed; someone tried 20 times at random, so the whole round is voided and a new one is generated on the computer
             if x.qr_wrong >= 20 {
                 *p = None;
                 drop(p);
@@ -242,7 +242,7 @@ async fn pair_start(State(r): St, body: Bytes) -> Response {
     Json(SpakeStarted { session, msg: proto::b64(&msg_desktop), confirm: proto::b64(&confirm), name: s.opts.name.clone() }).into_response()
 }
 
-/// 6 : ( 6 , )
+/// 6-digit pairing step two: issue the token once the phone's confirmation code matches (the phone knows the 6 digits and saw this certificate)
 async fn pair_finish(State(r): St, body: Bytes) -> Response {
     let req: SpakeFinish = match parse(&body) {
         Ok(x) => x,
@@ -286,7 +286,7 @@ async fn pair_finish(State(r): St, body: Bytes) -> Response {
     }
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Jobs
 
 async fn jobs(State(r): St) -> Json<Value> {
     Json(Value::Array(r.0.core.jobs().iter().map(job_json).collect()))
@@ -398,7 +398,7 @@ struct ProbeBody {
     url: String,
 }
 
-/// (, , , ). 
+/// Read video info (title, duration, thumbnail, each quality's size). Sends no sign-in state at all
 async fn probe(State(r): St, body: Bytes) -> Response {
     let b: ProbeBody = match parse(&body) {
         Ok(x) => x,
@@ -416,7 +416,7 @@ async fn probe(State(r): St, body: Bytes) -> Response {
     }
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Library
 
 async fn library(State(r): St, q: Result<Query<LibQuery>, axum::extract::rejection::QueryRejection>) -> Response {
     let Ok(Query(q)) = q else { return bad(tr!("The request isn’t in the right format")) };
@@ -428,7 +428,7 @@ async fn library(State(r): St, q: Result<Query<LibQuery>, axum::extract::rejecti
         days: q.days,
         since: None,
         tags: q.tag.into_iter().collect(),
- // (), 
+        // Filter by category isn't in the protocol yet (the phone doesn't have it), so add it when the phone does categories
         cat: None,
         category: None,
         limit: Some(q.limit.unwrap_or(60).clamp(1, 200)),
@@ -574,7 +574,7 @@ async fn send_file(p: &std::path::Path, h: &HeaderMap, attach: bool) -> Response
     res.status(status).header(header::CONTENT_LENGTH, n).body(body).unwrap_or_else(|_| not_found())
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Real-time events
 
 /// : (`job`, `job_removed`, `finished`)(`library`), , AI , 
 pub(crate) fn event_json(e: &Event) -> Option<Value> {
@@ -600,7 +600,7 @@ fn close(code: u16, why: &str) -> Message {
 }
 
 /// : (`{"type":"jobs","jobs":[...]}`, ),. 
-///. , 4001 / 4002 
+/// A snapshot is also sent when pushes are too slow and fall behind. 4001 / 4002 close it when this phone is revoked or the service is shut down
 async fn ws_loop(mut ws: WebSocket, s: Arc<Shared>, p: Phone) {
     let Some(cancel) = s.cancel_token() else { return };
     let mut rx = s.core.subscribe();

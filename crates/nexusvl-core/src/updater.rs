@@ -1,13 +1,13 @@
 //! (yt-dlp)( 2.2). 
 //!
-//! : 
+//! Flow:
 //! 1. GitHub release( NexusVL )
 //! 2. `SHA2-256SUMS`, `SHA2-256SUMS.sig`, yt-dlp 
 //! 3. (macOS `yt-dlp_macos.zip`, Windows `yt-dlp_win.zip`, Linux `yt-dlp_linux.zip`), SHA256 
 //! 4. `<>/engines/yt-dlp/<>/`(macOS ditto, Windows, Linux zip ), 
 //! macOS , 
 //! 5. : `--version` , ; 
-//! 6.. " / ", 
+//! 6. Keep the previous version. When the new version in use repeatedly gives “component / unknown” errors, run a health check, and roll back once it's confirmed to be the new version's problem
 //!
 //! (`engines/yt-dlp/state.json`),. 
 //! yt-dlp (). 
@@ -57,10 +57,10 @@ pub const KEY_FINGERPRINT: &str = "ac0cbbe6848d6a873464af4e57cf65933b5a7581";
 /// : YouTube (19 ), , 
 pub const SELFTEST_URL: &str = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
 const DAY_MS: i64 = 24 * 3600 * 1000;
-/// "", ("")
+/// After the new version in use gives this many “unknown” errors in a row, run a health check (a single “component” error triggers one)
 const UNKNOWN_FAULTS_BEFORE_CHECK: u32 = 3;
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ State
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -69,21 +69,21 @@ pub struct State {
     pub active: Option<String>,
  /// , ; None 
     pub previous: Option<String>,
- /// ()
+    /// The time of the last check (milliseconds)
     pub last_check: Option<i64>,
- /// 
+    /// The latest version found last time
     pub latest: Option<String>,
- /// (, )
+    /// The last check's result (one sentence for people, written in the interface language at check time)
     pub last_result: Option<String>,
- /// 
+    /// Why the last check failed
     pub last_error: Option<String>,
- /// ()
+    /// How many errors in a row the new version in use has given (reset on one success)
     pub faults: u32,
- /// , ("")
+    /// Versions that failed the self-check or were rolled back aren't auto-installed again (a manual “Check for updates” still retries)
     pub bad: Vec<String>,
- /// ""(): , 
+    /// The time of the last “unknown”-error health check (milliseconds): this kind of check happens at most once an hour, so batch downloads don't trigger it repeatedly
     pub last_health: Option<i64>,
- /// (, ), 30 
+    /// The recent update records (time, what happened), at most 30
     pub log: Vec<(i64, String)>,
 }
 
@@ -133,14 +133,14 @@ fn update_state<R>(data: &Path, f: impl FnOnce(&mut State) -> R) -> R {
     r
 }
 
-/// , 
+/// Which file for this platform, and what it's called once installed
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Flavor {
  /// release (SHA2-256SUMS )
     pub asset: &'static str,
  /// `<>/` ( zipapp)
     pub exe: &'static str,
- /// (, )
+    /// What's downloaded is an archive (must be extracted and code-signature checked)
     pub zipped: bool,
 }
 
@@ -191,9 +191,9 @@ pub fn active_engine_as(data: &Path, f: Flavor) -> Option<(String, PathBuf)> {
     p.is_file().then_some((v, p))
 }
 
-// ------------------------------------------------------------------ , , 
+// ------------------------------------------------------------------ Version, manifest, signature
 
-/// "2026.10.26" / "2026.10.26.1" → [2026, 10, 26, 1]; 0. 
+/// "2026.10.26" / "2026.10.26.1" → [2026, 10, 26, 1]; unrecognized parts count as 0.
 pub fn parse_version(s: &str) -> Vec<u64> {
     s.trim().trim_start_matches('v').split('.').map(|p| p.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0)).collect()
 }
@@ -207,7 +207,7 @@ pub fn newer(a: &str, b: &str) -> bool {
     x > y
 }
 
-/// ()
+/// A version number may only contain digits and dots (it's used to build directory names and download addresses)
 pub fn valid_version(v: &str) -> bool {
     !v.is_empty() && v.len() <= 32 && v.chars().all(|c| c.is_ascii_digit() || c == '.') && v.chars().next().is_some_and(|c| c.is_ascii_digit())
 }
@@ -248,7 +248,7 @@ pub fn verify_sums(sums: &[u8], sig: &[u8]) -> Result<()> {
     bail!(tr!("The SHA2-256SUMS signature didn't verify (it wasn't signed by yt-dlp, or the file was changed)"))
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Network
 
 /// GitHub. API "". 
 pub async fn latest_tag(http: &reqwest::Client) -> Result<String> {
@@ -304,7 +304,7 @@ async fn download_to(http: &reqwest::Client, url: &str, dst: &Path) -> Result<St
     Ok(hex::encode(h.finalize()))
 }
 
-// ------------------------------------------------------------------ , , 
+// ------------------------------------------------------------------ Extraction, signature, self-check
 
 async fn sh(prog: &str, args: &[&str], timeout: u64) -> Result<String> {
     let mut c = tokio::process::Command::new(prog);
@@ -327,7 +327,7 @@ async fn unzip(zip: &Path, dst: &Path) -> Result<PathBuf> {
         let (z, d) = (zip.to_path_buf(), dst.to_path_buf());
         tokio::task::spawn_blocking(move || extract_zip(&z, &d)).await.map_err(|e| anyhow!("{e}"))??;
     }
- // ; 
+    // In the official archive the program is at the top level; if an extra directory is nested around it, that's recognized too
     if exe_in(dst).is_file() {
         return Ok(dst.to_path_buf());
     }
@@ -341,7 +341,7 @@ async fn unzip(zip: &Path, dst: &Path) -> Result<PathBuf> {
 }
 
 /// zip : `dst` (`enclosed_name` `../` ); unix , 
-/// (); 
+/// Symlinks are created as is (only ones pointing inside the archive are allowed); add execute permission to the main program if it lacks it
 pub fn extract_zip(zip: &Path, dst: &Path) -> Result<()> {
     let f = std::fs::File::open(zip)?;
     let mut a = ::zip::ZipArchive::new(std::io::BufReader::new(f)).map_err(|e| anyhow!(tr!("Couldn't open the archive: {error}", error = e)))?;
@@ -443,7 +443,7 @@ async fn ensure_signed(dir: &Path) -> Result<String> {
     }
     let mut files = vec![];
     macho_files(dir, &mut files);
- // , 
+    // Sign the libraries first, the main program last
     files.sort_by_key(|p| p.file_name().map(|n| n == EXE).unwrap_or(false));
     for f in &files {
         let f = f.display().to_string();
@@ -482,7 +482,7 @@ pub async fn exe_version(tools: &Toolbox, exe: &Path) -> Result<String> {
     Ok(v)
 }
 
-///. ,. 
+/// Read the self-check video's info. Returns the number of formats on success, the classified reason on failure.
 /// YouTube , : , ,. 
 pub async fn probe_selftest(tools: &Toolbox, exe: &Path) -> std::result::Result<usize, crate::errors::Failure> {
     let alt = vec!["--extractor-args".to_string(), format!("youtube:player_client={}", crate::engine::ytdlp::YT_ALT_CLIENTS)];
@@ -510,7 +510,7 @@ pub async fn probe_selftest(tools: &Toolbox, exe: &Path) -> std::result::Result<
     Err(last.unwrap_or_else(|| crate::errors::Failure::new(ErrorCode::Unknown, tr!("The self-test returned no result"), "")))
 }
 
-/// : ,. 
+/// Offline self-check: read a small local audio file to confirm the program itself parses fine.
 async fn offline_selftest(tools: &Toolbox, exe: &Path, work: &Path) -> Result<()> {
     let wav = work.join("selftest.wav");
     tokio::fs::write(&wav, tiny_wav()).await?;
@@ -529,9 +529,9 @@ async fn offline_selftest(tools: &Toolbox, exe: &Path, work: &Path) -> Result<()
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
- /// 
+    /// The new version works
     Pass(String),
- /// ()
+    /// The new version has a problem (the reason)
     Fail(String),
 }
 
@@ -558,7 +558,7 @@ pub async fn selftest(tools: &Toolbox, new_exe: &Path, expect: &str, current_exe
     }
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Checking for updates
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -566,14 +566,14 @@ pub struct Report {
  /// updated / latest / skipped (, , )/
  /// rejected / failed 
     pub result: &'static str,
- /// 
+    /// One sentence for people
     pub message: String,
- /// 
+    /// The version in use before the check
     pub current: Option<String>,
     pub latest: Option<String>,
  /// (None = )
     pub active: Option<String>,
- /// 
+    /// What each step did
     pub steps: Vec<String>,
 }
 
@@ -589,18 +589,18 @@ fn platform_ok() -> bool {
     cfg!(target_os = "macos") || cfg!(windows) || (cfg!(target_os = "linux") && cfg!(any(target_arch = "x86_64", target_arch = "aarch64")))
 }
 
-///. 
+/// Who is checking for updates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum How {
- /// : 
+    /// Check automatically once a day: skip versions that failed the self-check before
     Daily,
  /// "" `nexusvl update`: 
     Manual,
- /// ("")
+    /// Reinstall even the same version (“Repair” and tests)
     Reinstall,
 }
 
-///. 
+/// Check for and install a new version.
 pub async fn check(tools: &Toolbox, http: &reqwest::Client, data: &Path, how: How) -> Report {
     if CHECKING.swap(true, Ordering::SeqCst) {
         return Report { result: "skipped", message: tr!("Already checking for updates, one moment"), current: None, latest: None, active: load(data).active, steps: vec![] };
@@ -632,7 +632,7 @@ async fn check_inner(tools: &Toolbox, http: &reqwest::Client, data: &Path, how: 
     let Some(fl) = flavor(tools) else {
         return rep("skipped", tr!("Automatic download engine updates aren't supported on this system yet"), None, None, steps);
     };
- // : , / 
+    // The version in use now: the auto-updated one, or the installer-bundled / system one
     let current_exe = tools.path(crate::tools::Tool::YtDlp).ok();
     let current = match (&state.active, active_engine_as(data, fl)) {
         (Some(v), Some(_)) => Some(v.clone()),
@@ -722,7 +722,7 @@ async fn install(tools: &Toolbox, http: &reqwest::Client, data: &Path, fl: Flavo
     let verdict = selftest(tools, &exe_as(&dir, fl), ver, current_exe, &dl).await;
     if let Verdict::Pass(_) = verdict {
         let target = root.join(ver);
- // "", 
+        // When “reinstalling” the same version, move the one in use aside first
         if target.exists() {
             let old = root.join(format!(".{ver}.old"));
             let _ = tokio::fs::remove_dir_all(&old).await;
@@ -748,11 +748,11 @@ fn prune(data: &Path) {
     }
 }
 
-// ------------------------------------------------------------------ → → 
+// ------------------------------------------------------------------ Error in use → health check → rollback
 
-/// (). "", "" 3 ()
+/// The result of reading the info (recorded only while using an auto-updated version). A “component” error once, or an “unknown” error 3 times in a row (at most once an hour)
 /// ; , true,. 
-/// : ,. 
+/// Not done in the background: the command-line process exits after reading, and background tasks would be dropped.
 pub async fn note_result(tools: &Toolbox, outcome: std::result::Result<(), ErrorCode>) -> bool {
     let Some(data) = tools.data_dir.clone() else { return false };
     if tools.ytdlp_source() != "managed" {
@@ -783,7 +783,7 @@ pub async fn note_result(tools: &Toolbox, outcome: std::result::Result<(), Error
     check_now && health_check(tools, &data).await
 }
 
-/// : , →. 
+/// Health-check the auto-updated version in use: it can't read the self-check video while the version to use after a rollback can → roll back.
 /// `--version`.. 
 pub async fn health_check(tools: &Toolbox, data: &Path) -> bool {
     if HEALTH.swap(true, Ordering::SeqCst) {
@@ -806,7 +806,7 @@ async fn health_inner(tools: &Toolbox, data: &Path) -> bool {
         return false;
     }
     let why = managed_ok.err().unwrap_or_default();
- // 
+    // Compare against the version to use after a rollback
     let s = load(data);
     let fallback = s.previous.as_ref().map(|p| exe_as(&engine_dir(data).join(p), fl)).filter(|p| p.is_file()).or_else(|| tools.base_ytdlp());
     let fallback_ok = match &fallback {
@@ -845,9 +845,9 @@ pub fn rollback(data: &Path, why: &str) {
     });
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Check once a day
 
-/// : 30 (),. 
+/// Called while the desktop app stays running: check 30 seconds after startup (only if a full day has passed since the last check), then once an hour.
 pub fn spawn_daily(core: crate::Core) {
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(30)).await;
@@ -864,7 +864,7 @@ pub fn spawn_daily(core: crate::Core) {
     });
 }
 
-/// , "": , ,. 
+/// Settings page, command line “engine status”: the version in use, where it came from, the auto-update state.
 pub async fn status(tools: &Toolbox, data: &Path, auto_update: bool) -> Value {
     let s = load(data);
     let path = tools.path(crate::tools::Tool::YtDlp).ok();
@@ -918,7 +918,7 @@ mod tests {
         assert_eq!(sum_of(&s, "yt-dlp_macos.zip").as_deref(), Some("20d98fa608998eff87d1d35a6e9fb65e4b874639a6cc89addc19da3becde3ef1"));
         assert_eq!(sum_of(&s, "yt-dlp_win.zip").as_deref(), Some("fd51b212cf8380c7a52ee08c0d6be7f3c59b2f2c832eaf7b45acfae6eab57419"));
         assert_eq!(sum_of(&s, "yt-dlp_linux.zip").as_deref(), Some("f34053415136e55073dd64ba5326d161ecc23ce0e98c081d8752867b37809450"));
- // 
+        // The archive to download for this platform is in the manifest
         assert!(sum_of(&s, ASSET).is_some(), "{ASSET}");
         assert_eq!(sum_of(&s, "yt-dlp").as_deref(), Some("e51e69e89489f199530f13d32a4342da3ddb2cf34842f364603a066db05afbf3"));
         assert!(sum_of(&s, "nope.zip").is_none());
@@ -926,14 +926,14 @@ mod tests {
 
     #[test]
     fn signature() {
- // : 2026.10.26 
+        // Measured: the manifest and signature officially published for 2026.10.26
         verify_sums(SUMS, SIG).unwrap();
  // ( zip )
         let mut bad = SUMS.to_vec();
         let i = bad.iter().position(|b| *b == b'2').unwrap();
         bad[i] = b'3';
         assert!(verify_sums(&bad, SIG).is_err());
- // 
+        // A broken signature isn't accepted either
         let mut sig = SIG.to_vec();
         let n = sig.len();
         sig[n - 10] ^= 0xff;
@@ -954,7 +954,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path();
         assert!(active_engine(data).is_none());
- // 
+        // Pretend two versions were installed
         for v in ["2026.08.19", "2026.10.26"] {
             let d = engine_dir(data).join(v);
             std::fs::create_dir_all(&d).unwrap();
@@ -972,7 +972,7 @@ mod tests {
         assert_eq!(s.bad, vec!["2026.10.26".to_string()]);
         assert!(!engine_dir(data).join("2026.10.26").exists());
  assert!(s.log.last().unwrap().1.contains(" 2026.08.19"));
- // : , 
+        // Roll back once more: no previous version left, back to the installer-bundled one
  rollback(data, "");
         assert!(load(data).active.is_none() && active_engine(data).is_none());
     }
@@ -985,7 +985,7 @@ mod tests {
         let exe = fake(dir.path(), "new-ytdlp", "echo 'Traceback (most recent call last):' >&2\nexit 1", "[Console]::Error.WriteLine('Traceback (most recent call last):')\nexit 1");
         let tb = Toolbox::default();
         assert!(matches!(selftest(&tb, &exe, "2026.10.26", None, dir.path()).await, Verdict::Fail(_)));
- // 
+        // The version number doesn't match
         let exe = fake(dir.path(), "old-ytdlp", "echo 2026.01.01", "Write-Output 2026.01.01");
         match selftest(&tb, &exe, "2026.10.26", None, dir.path()).await {
  Verdict::Fail(why) => assert!(why.contains(""), "{why}"),
@@ -1075,7 +1075,7 @@ mod tests {
             assert_eq!(std::fs::read_link(out.join("_internal/libpython.so")).unwrap(), Path::new("base_library.zip"));
             assert_eq!(std::fs::read(out.join("_internal/libpython.so")).unwrap(), b"py");
         }
- // 
+        // A path escaping upward
         let bad = dir.path().join("bad.zip");
         {
             let mut z = ::zip::ZipWriter::new(std::fs::File::create(&bad).unwrap());

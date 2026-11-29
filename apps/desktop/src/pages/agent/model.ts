@@ -46,10 +46,10 @@ export type AgentInfo = {
   skill?: string;
 };
 
-/** mcp_config_plan（core mcp.rs ConfigPlan） */
+/** mcp_config_plan (core mcp.rs ConfigPlan) */
 export type ConfigPlan = { path: string; exists: boolean; snippet: string; previous: unknown; unchanged: boolean; others: string[] };
 
-/** mcp_config_write（core mcp.rs ConfigWritten） */
+/** mcp_config_write (core mcp.rs ConfigWritten) */
 export type ConfigWritten = { path: string; backup: string | null; unchanged: boolean };
 
 
@@ -324,59 +324,19 @@ export function callTime(at: number): string {
 
 export const joinSentences = (xs: string[]) => xs.join(" ");
 
-const LEGACY_STEPS = [
-  "\u4e0b\u8f7d\u6700\u9ad8\u753b\u8d28",
-  "\u4e0b\u8f7d 1080p",
-  "\u53ea\u4e0b\u8f7d\u58f0\u97f3\uff08MP3\uff09",
-  "\u53bb\u9664\u6c34\u5370",
-  "\u8f6c\u4e3a MP4",
-  "\u8f6c\u4e3a ProRes 422",
-  "\u8f6c\u4e3a WebM",
-  "\u4e0b\u8f7d\u7f51\u7ad9\u5b57\u5e55",
-  "\u8bed\u97f3\u8f6c\u6587\u5b57",
-  "\u53ea\u7559\u524d 30 \u79d2",
-  "\u53bb\u6389\u58f0\u97f3",
-  "\u79fb\u52a8\u5230\u6307\u5b9a\u6587\u4ef6\u5939",
-  "\u5bfc\u51fa\u6587\u5b57\u7a3f",
-  "\u4fdd\u5b58\u5230\u300c\u6587\u7a3f\u300d\u6587\u4ef6\u5939",
-  "\u79fb\u52a8\u5230 Final Cut \u7d20\u6750\u6587\u4ef6\u5939",
-];
 const ENGLISH_STEPS: Key[] = [
   N_("Download best quality"), N_("Download 1080p"), N_("Download audio only (MP3)"), N_("Remove watermark"),
   N_("Convert to MP4§legacy-e7413a28"), N_("Convert to ProRes 422"), N_("Convert to WebM"), N_("Download site subtitles"),
   N_("Speech to text"), N_("Keep the first 30 seconds"), N_("Remove audio"), N_("Move to a chosen folder"),
   N_("Export transcript"), N_("Save to the Documents folder"), N_("Move to the Final Cut Media folder"),
 ];
-const LEGACY_TO_ENGLISH = Object.fromEntries(LEGACY_STEPS.map((step, index) => [step, ENGLISH_STEPS[index]]));
-const WHOLE_STEPS = new Set<string>([...LEGACY_STEPS, ...ENGLISH_STEPS]);
-const DOCS_FOLDER = "\u300c\u6587\u7a3f\u300d\u6587\u4ef6\u5939";
-const FINAL_CUT_FOLDER = "Final Cut \u7d20\u6750\u6587\u4ef6\u5939";
-const CHOSEN_FOLDER = "\u6307\u5b9a\u6587\u4ef6\u5939";
-const DIR_LABELS: Record<string, Key> = {
-  [DOCS_FOLDER]: N_("the Documents folder"),
-  [FINAL_CUT_FOLDER]: N_("the Final Cut Media folder"),
-  [CHOSEN_FOLDER]: N_("a chosen folder"),
-};
+const WHOLE_STEPS = new Set<string>(ENGLISH_STEPS);
 
-export const STEP_OPTS = LEGACY_STEPS.slice(0, 12);
+export const STEP_OPTS: string[] = ENGLISH_STEPS.slice(0, 12);
 
+/** Preset steps are stored as canonical English source strings; trim only. */
 export function normalizePresetStep(step: string): string {
-  const value = step.trim();
-  const exact = LEGACY_TO_ENGLISH[value];
-  if (exact) return exact;
-  const downloadPrefix = "\u4e0b\u8f7d ";
-  if (value.startsWith(downloadPrefix)) return `Download ${value.slice(downloadPrefix.length)}`;
-  for (const prefix of ["\u8f6c\u4e3a ", "\u8f6c\u6210 "]) {
-    if (value.startsWith(prefix)) return `Convert to ${value.slice(prefix.length)}`;
-  }
-  const keep = value.match(/^\u53ea\u7559\u524d\s*(\d+(?:\.\d+)?)\s*(\u79d2|\u5206\u949f?)$/);
-  if (keep) return `Keep the first ${keep[1]} ${keep[2] === "\u79d2" ? "seconds" : "minutes"}`;
-  const move = value.match(/^(\u79fb\u52a8\u5230|\u4fdd\u5b58\u5230)\s*(.+)$/);
-  if (move) {
-    const dir = DIR_LABELS[move[2]] ? t(DIR_LABELS[move[2]]) : move[2];
-    return `${move[1] === "\u79fb\u52a8\u5230" ? "Move to" : "Save to"} ${dir}`;
-  }
-  return value;
+  return step.trim();
 }
 
 export function stepLabel(step: string): string {

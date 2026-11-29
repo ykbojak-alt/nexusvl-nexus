@@ -1,5 +1,5 @@
 //! nexusvl-mobile API (, Runner: iOS ). 
-//!. 
+//! The parts needing network only connect to a small temporary server started locally.
 
 use super::*;
 use std::io::{Read, Write};
@@ -74,7 +74,7 @@ fn init_settings_and_info() {
     let i = m.info();
     assert_eq!((i.platform.as_str(), i.runner.as_str()), ("ios-store", "in-process"));
     let s = m.settings();
- // : , , 
+    // First open: no proxy, no auto-update; the default quality and format are protocol values
  assert_eq!((s.proxy_mode.as_str(), s.auto_update, s.default_quality.as_str(), s.default_format.as_str()), ("none", false, "", "MP4"));
  // iOS ; 
     let s2 = m.set_settings(MobileSettings { concurrency: 99, auto_update: true, proxy_mode: "bogus".into(), default_quality: "720p".into(), ..s.clone() }).unwrap();
@@ -125,7 +125,7 @@ fn ios_store_rules() {
     let d2 = tempfile::tempdir().unwrap();
     let full = open(d2.path(), Platform::IosFull, "");
     let j = full.add(AddOptions { url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ".into(), ..Default::default() }).unwrap();
- // , 
+    // The default quality and format are only set for web links
     assert!(j.format.starts_with("MP4"), "{}", j.format);
     let t0 = Instant::now();
     loop {
@@ -176,7 +176,7 @@ fn probe_cancel() {
     assert_eq!(code(&e), "cancelled");
 }
 
-/// , , , 
+/// A failed job carries an error code, the event goes to the callback, and actions and the log both work
 #[test]
 fn job_failure_events_and_actions() {
     struct L(std::sync::mpsc::Sender<String>);
@@ -256,13 +256,13 @@ fn library_query_delete() {
     assert!(!Path::new(&a.path).exists() && !Path::new(&thumb).exists());
     assert!(m.asset(a.id).unwrap().is_none());
     assert_eq!(m.library(LibraryQuery::default()).unwrap().total, 2);
- // , 
+    // Removed only from the library, the file stays
     let b = &m.library(LibraryQuery { kind: Some("audio".into()), ..Default::default() }).unwrap().items[0];
     m.delete_asset(b.id, false).unwrap();
     assert!(Path::new(&b.path).exists());
 }
 
-/// : (, , )
+/// Changing languages: wording generated afterwards uses the new language (this test changes the global language on its own and only asserts the error code and language code, not other tests' text)
 #[test]
 fn language() {
     let _g = lang_lock();

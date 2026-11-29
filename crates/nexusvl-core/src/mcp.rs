@@ -1,9 +1,9 @@
 //! MCP Server(stdio , JSON-RPC 2.0, ). 
 //!
 //! `nexusvl mcp --stdio`. , (, , ); 
-//! ,. 
+//! When the desktop app isn't running, it executes in this process directly, sharing the same library.
 //!
-//! , : 
+//! Besides the protocol itself, this process does two things:
 //! - settings.json: AI , `notifications/tools/list_changed`, 
 //! tools/list 
 //! - (, , ) `<>/mcp_clients/<pid>.json`, 
@@ -99,7 +99,7 @@ pub fn error_content(e: &anyhow::Error) -> Value {
     json!({"content": [{"type": "text", "text": serde_json::to_string_pretty(&v).unwrap_or_default()}], "structuredContent": v, "isError": true})
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Sessions
 
 /// stdio. 
 pub struct Session {
@@ -228,7 +228,7 @@ pub struct ServeOpts {
     pub data: Option<PathBuf>,
  /// settings.json
     pub poll: Duration,
- /// 
+    /// How often to refresh the connection-status file
     pub heartbeat: Duration,
 }
 
@@ -302,7 +302,7 @@ where
                 continue;
             }
         };
- // (2025-03-26 )
+        // A batch request (allowed since 2025-03-26)
         let msgs = if let Value::Array(a) = msg { a } else { vec![msg] };
         for m in msgs {
             let (b, s, tx) = (backend.clone(), session.clone(), tx.clone());
@@ -331,7 +331,7 @@ where
     Ok(())
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Connection status
 
 /// ; CONNECTED_WITHIN ( ended). 
 pub const HEARTBEAT: Duration = Duration::from_secs(20);
@@ -346,12 +346,12 @@ pub struct ClientRecord {
     pub version: String,
     pub protocol: String,
     pub started: i64,
- /// 
+    /// The last heartbeat
     pub seen: i64,
     pub last_call: Option<i64>,
     pub last_tool: Option<String>,
     pub calls: u64,
- /// 
+    /// The client disconnected normally
     pub ended: bool,
 }
 
@@ -360,7 +360,7 @@ pub struct ClientRecord {
 pub struct ClientStatus {
     pub name: String,
     pub version: String,
- /// (), 
+    /// The last sign of life (heartbeat or call), a millisecond timestamp
     pub last_seen: i64,
     pub last_call: Option<i64>,
     pub last_tool: Option<String>,
@@ -381,8 +381,8 @@ fn write_record(dir: &Path, r: &ClientRecord) -> Result<()> {
     Ok(())
 }
 
-/// : (),. 
-/// 30. 
+/// Read out every client's status: for the same client (same name) keep only the latest entry, connected ones first.
+/// Records disconnected for over 30 days are cleaned up along the way.
 pub fn client_status(data: &Path, now: i64) -> Vec<ClientStatus> {
     let dir = clients_dir(data);
     let mut all: Vec<ClientStatus> = vec![];
@@ -416,7 +416,7 @@ pub fn client_status(data: &Path, now: i64) -> Vec<ClientStatus> {
     out
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Writing client config
 
 /// MCP. `home` (). 
 /// - Claude Desktop: macOS `~/Library/Application Support/Claude/`; Windows `%APPDATA%\Claude\`, 
@@ -463,7 +463,7 @@ pub struct ConfigPlan {
     pub snippet: String,
  /// nexusvl ()
     pub previous: Option<Value>,
- /// , 
+    /// Already identical, no need to write
     pub unchanged: bool,
  /// MCP , 
     pub others: Vec<String>,
@@ -512,7 +512,7 @@ pub fn plan_config(path: &Path, entry: &Value) -> Result<ConfigPlan> {
 #[serde(rename_all = "camelCase")]
 pub struct ConfigWritten {
     pub path: PathBuf,
- /// ; 
+    /// A backup of the original file; empty when this file didn't exist before
     pub backup: Option<PathBuf>,
     pub unchanged: bool,
 }
@@ -594,7 +594,7 @@ mod tests {
         assert!(handle(&b, &s, json!({"jsonrpc":"2.0","method":"notifications/initialized"})).await.is_none());
         let r = handle(&b, &s, json!({"jsonrpc":"2.0","id":5,"method":"nope"})).await.unwrap();
         assert_eq!(r["error"]["code"], -32601);
- // 
+        // The connection-status file
         let st = client_status(dir.path(), crate::util::now_ms());
         assert_eq!(st.len(), 1);
         assert_eq!(st[0].name, "Claude Desktop");
@@ -609,11 +609,11 @@ mod tests {
     fn list_filtering() {
         let all = Settings::default();
         assert_eq!(visible_tools(&all).len(), agent::TOOLS.len());
- // : 
+        // The master switch is off: not a single tool is offered
         let off = Settings { mcp_on: false, ..Default::default() };
         assert!(visible_tools(&off).is_empty());
         assert_eq!(tools_list(&off)["tools"].as_array().unwrap().len(), 0);
- // : , , 
+        // Turned off individually: the interface name, the internal name and the old interface name all count
         for o in ["nexusvl.library.query", "library_query", "nexusvl.library.add.tag", "nexusvl.share.video"] {
             let s = Settings { tools_off: vec![o.into()], ..Default::default() };
             let v = visible_tools(&s);
@@ -628,14 +628,14 @@ mod tests {
     fn list_changed_tracking() {
         let s = Session::new(None);
         let on = Settings::default();
- // 
+        // No notification until the client has fetched the list once
         assert!(!s.tools_changed(&Settings { mcp_on: false, ..Default::default() }));
         *s.listed.lock().unwrap() = Some(visible_tools(&on));
         assert!(!s.tools_changed(&on));
- // 
+        // Settings changes unrelated to tools send nothing
         assert!(!s.tools_changed(&Settings { concurrency: 9, ..Default::default() }));
         assert!(s.tools_changed(&Settings { tools_off: vec!["nexusvl.trim".into()], ..Default::default() }));
- // , 
+        // Already notified: the same state isn't sent again
         assert!(!s.tools_changed(&Settings { tools_off: vec!["nexusvl.trim".into()], ..Default::default() }));
         assert!(s.tools_changed(&Settings { mcp_on: false, ..Default::default() }));
         assert!(s.tools_changed(&on));
@@ -687,7 +687,7 @@ mod tests {
         assert!(st[0].connected);
         cw.shutdown().await.unwrap();
         tokio::time::timeout(Duration::from_secs(5), task).await.unwrap().unwrap().unwrap();
- // 
+        // After the client disconnects it's recorded as not connected
         let st = client_status(dir.path(), crate::util::now_ms());
         assert!(!st[0].connected);
     }
@@ -700,9 +700,9 @@ mod tests {
         let rec = |pid, name: &str, seen, last_call, ended| ClientRecord { pid, name: name.into(), seen, last_call, ended, ..Default::default() };
         write_record(&d, &rec(1, "Claude Desktop", now - 5_000, Some(now - 120_000), false)).unwrap();
         write_record(&d, &rec(2, "Claude Desktop", now - 900_000, Some(now - 60_000), true)).unwrap();
- // , 
+        // Killed forcibly, or no heartbeat for a long time
         write_record(&d, &rec(3, "Cursor", now - 600_000, None, false)).unwrap();
- // , 
+        // Disconnected over a month ago: gets cleaned up
         write_record(&d, &rec(4, "Old", now - 40 * 86_400_000, None, true)).unwrap();
         let st = client_status(dir.path(), now);
         assert_eq!(st.len(), 2);
@@ -718,7 +718,7 @@ mod tests {
     fn config_merge() {
         let home = tempfile::tempdir().unwrap();
         let entry = server_entry("/Applications/NexusVL.app/Contents/MacOS/nexusvl");
- // : 
+        // No file: create a new one
         let p = client_config_path("cursor", home.path()).unwrap();
         assert!(p.ends_with(".cursor/mcp.json"));
         let plan = plan_config(&p, &entry).unwrap();
@@ -727,10 +727,10 @@ mod tests {
         assert!(w.backup.is_none());
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
         assert_eq!(v["mcpServers"]["nexusvl"], entry);
- // : , 
+        // Write again: identical, so the file isn't touched and no backup is made
         assert!(write_config(&p, &entry).unwrap().unchanged);
 
- // : , 
+        // Other servers and settings already exist: kept, original file backed up
         let p = client_config_path("claude", home.path()).unwrap();
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         let orig = r#"{"globalShortcut":"Cmd+Space","mcpServers":{"fs":{"command":"npx","args":["x"]},"nexusvl":{"command":"old"}}}"#;
@@ -748,9 +748,9 @@ mod tests {
         assert_eq!(v["globalShortcut"], "Cmd+Space");
         assert_eq!(v["mcpServers"]["fs"]["command"], "npx");
         assert_eq!(v["mcpServers"]["nexusvl"], entry);
- // 
+        // The original key order is preserved
         assert!(text.find("globalShortcut").unwrap() < text.find("mcpServers").unwrap());
- // 
+        // A second backup doesn't overwrite the first
         let entry2 = server_entry("nexusvl");
         let w2 = write_config(&p, &entry2).unwrap();
         assert_ne!(w2.backup.unwrap(), bak);
@@ -762,7 +762,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "{oops");
         std::fs::write(&p, r#"{"mcpServers": []}"#).unwrap();
         assert!(write_config(&p, &entry).is_err());
- // 
+        // An empty file is treated as an empty config
         std::fs::write(&p, "").unwrap();
         write_config(&p, &entry).unwrap();
         assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&p).unwrap()).unwrap()["mcpServers"]["nexusvl"], entry);

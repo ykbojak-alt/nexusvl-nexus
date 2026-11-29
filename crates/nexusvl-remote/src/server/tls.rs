@@ -1,7 +1,7 @@
 //! TLS. 
 //!
 //! ""(rcgen, ECDSA P-256), DER `<>/remote/cert.der`, `key.der`(0600). 
-//! : ,. 
+//! Use this one certificate forever afterwards: phones pin to its fingerprint; swapping the certificate makes every phone pair again.
 //! TLS (10 ), ; axum. 
 
 use super::store::{private_dir, write_private};
@@ -22,7 +22,7 @@ fn cert_files(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
     (dir.join("cert.der"), dir.join("key.der"))
 }
 
-/// , 
+/// Read the certificate and private key, generating them if absent
 fn load_or_make(dir: &Path) -> Result<(Vec<u8>, Vec<u8>)> {
     let (c, k) = cert_files(dir);
     if let (Ok(cert), Ok(key)) = (std::fs::read(&c), std::fs::read(&k)) {
@@ -34,14 +34,14 @@ fn load_or_make(dir: &Path) -> Result<(Vec<u8>, Vec<u8>)> {
  let ck = rcgen::generate_simple_self_signed(vec!["nexusvl.local".to_string()]).context("")?;
     let cert = ck.cert.der().to_vec();
     let key = ck.signing_key.serialize_der();
- // : , ()
+    // Write the private key then the certificate: the bad state of a certificate without a private key never appears (both must be present above to be used)
     write_private(&k, &key)?;
     write_private(&c, &cert)?;
  tracing::info!(": {}", proto::fingerprint(&cert));
     Ok((cert, key))
 }
 
-/// ()
+/// Certificate fingerprint (generate the certificate first if there's none)
 pub fn fingerprint_of(dir: &Path) -> Result<String> {
     Ok(proto::fingerprint(&load_or_make(dir)?.0))
 }
@@ -77,7 +77,7 @@ impl Listener {
                     r = tcp.accept() => match r {
                         Ok(x) => x,
                         Err(e) => {
- // : 
+                            // Temporary errors like a used-up file handle: pause a bit and retry
  tracing::debug!(": {e}");
                             tokio::time::sleep(Duration::from_millis(100)).await;
                             continue;

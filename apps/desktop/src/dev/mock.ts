@@ -473,7 +473,7 @@ function recJobs(t: number): Job[] {
       pri: 0,
       log: [
         [t - 760_000, "Getting video info", ""],
-        [t - 755_000, limit ? "Live recording started, up to 10 minutes. It stops and saves automatically when full (or click "Stop and Save" anytime)" : "Recording the live stream until you click “Stop and save”", ""],
+        [t - 755_000, limit ? "Live recording started, up to 10 minutes. It stops and saves automatically when full (or click “Stop and Save” anytime)" : "Recording the live stream until you click “Stop and save”", ""],
         ...(saving ? ([[t - 2000, "Recording stopped. Saving what was recorded", ""]] as Job["log"]) : []),
       ],
     }),
@@ -793,7 +793,7 @@ export function createMock() {
         ? `${req.format || "MP3"} · Audio only`
         : req.quality
           ? `${req.format || "MP4"} · ${req.quality}`
-          : `${req.format === "\u4FDD\u6301\u539F\u683C\u5F0F" ? "Original format" : req.format || "MP4"} · Highest quality`;
+          : `${req.format === "Keep original format" ? "Original format" : req.format || "MP4"} · Highest quality`;
       const j = job({
         id,
         title: bare(req.url),
@@ -987,8 +987,8 @@ export function createMock() {
       const steps = [
         [6, "Downloading components", 140],
         [28, "Downloading components", 96],
-        [52, "Downloading "Balanced" model", 60],
-        [78, "Downloading "Balanced" model", 24],
+        [52, "Downloading \"Balanced\" model", 60],
+        [78, "Downloading \"Balanced\" model", 24],
         [96, "Checking", 4],
         [100, "Installed", 0],
       ] as const;

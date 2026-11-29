@@ -81,7 +81,7 @@ export function Subtitle({ a }: { a: Asset }) {
   const curLang = mode === "platform" ? (lang.platform ?? defaultTrack(tracks)) : (lang.whisper ?? "");
 
   const curTrack = tracks.find((tk) => tk.code === curLang) ?? tracks[0];
-  const trackLabel = curTrack ? curTrack.name.replace(/\uFF08\u81EA\u52A8\u751F\u6210\uFF09$/, "") : "";
+  const trackLabel = curTrack ? curTrack.name.replace(/ \(auto-generated\)$/, "") : "";
   const llm = !!(settings?.llmBaseUrl?.trim() && settings?.llmModel?.trim());
 
   const sameLang = !!curLang && parseLang(curLang) === uiLang();

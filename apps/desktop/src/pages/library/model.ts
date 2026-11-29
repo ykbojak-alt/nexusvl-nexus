@@ -40,7 +40,7 @@ export type Asset = {
   res: string;
 
   dur: string;
-  /** 「420 MB」 */
+  /** "420 MB" */
   size: string;
 
   when: string;
@@ -315,7 +315,7 @@ export const whisperLangs = (): [string, string][] => [
 
 
 
-export const trackName = (tk: Track) => (tk.auto ? t("{name} (auto-generated)", { name: tk.name.replace(/\uFF08\u81EA\u52A8\u751F\u6210\uFF09$/, "") }) : tk.name);
+export const trackName = (tk: Track) => (tk.auto ? t("{name} (auto-generated)", { name: tk.name.replace(/ \(auto-generated\)$/, "") }) : tk.name);
 
 
 

@@ -26,7 +26,7 @@ use store::{Device, Store};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
-/// (, , / , )
+/// Notify the desktop app's interface to refresh when something changes (paired, revoked, phone connected/disconnected, switch toggled)
 pub type OnChange = Arc<dyn Fn() + Send + Sync>;
 
 pub struct Opts {
@@ -39,17 +39,17 @@ pub struct Opts {
     pub bonjour: bool,
 }
 
-/// " › "
+/// The state shown under “Settings › Phone”
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     pub enabled: bool,
     pub running: bool,
     pub port: Option<u16>,
- /// 
+    /// The LAN addresses written in the QR code
     pub hosts: Vec<String>,
     pub name: String,
- /// (,......)
+    /// The error when opening (port taken, certificate can't be written…)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub devices: Vec<DeviceView>,
@@ -64,41 +64,41 @@ pub struct DeviceView {
     pub paired_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_seen: Option<i64>,
- /// ()
+    /// Connected now (receiving real-time events)
     pub online: bool,
 }
 
-/// 
+/// The pairing code shown now
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PairingView {
  /// `nexusvl://pair?...`
     pub uri: String,
- /// 6 
+    /// 6 digits
     pub code: String,
- /// 
+    /// Millisecond timestamp
     pub expires_at: i64,
- /// 6 5 , (, , )
+    /// The 6 digits were wrong 5 times and are voided (the QR code still works; it isn't rotated automatically before expiry, lest guessing continue)
     pub void: bool,
- /// 6 
+    /// How many more tries the 6 digits allow
     pub left: u32,
 }
 
-/// : 6 ,. 
+/// One round of pairing codes: the QR one-time code and the 6 digits are generated together and expire together. Once either pairing succeeds, the whole round is voided
 struct Pairing {
     gen: u64,
     qr: String,
     digits: String,
     expires: i64,
- /// (128 , , )
+    /// How many times the QR code was wrong (a 128-bit random number can't be guessed; too many wrong ones void it too, blocking brute force)
     qr_wrong: u32,
  /// 6 ( SPAKE2 : )
     tries: u32,
- /// 6 , : 
+    /// The 6 digits used up, last try also wrong: voided
     void: bool,
 }
 
-/// 6 (, )
+/// 6-digit pairing halfway (the computer has replied with the message and confirmation code, waiting for the phone's confirmation code)
 struct Session {
     gen: u64,
     key: Vec<u8>,
@@ -123,18 +123,18 @@ pub(crate) struct Shared {
     pairing: Mutex<Option<Pairing>>,
     sessions: Mutex<HashMap<String, Session>>,
     run: Mutex<Option<Running>>,
- /// , 
+    /// Incremented on every revoke; connected real-time events check by it whether they're still valid
     revoked: watch::Sender<u64>,
- /// 
+    /// How many real-time events each phone has connected
     online: Mutex<HashMap<String, usize>>,
- /// ""()
+    /// When each phone last wrote “last connected” to the file (not written on every request)
     seen_saved: Mutex<HashMap<String, i64>>,
- /// 
+    /// The error when opening
     error: Mutex<Option<String>>,
     next_gen: std::sync::atomic::AtomicU64,
 }
 
-///. 
+/// The computer side's remote-control service. Cloning gives the same one
 #[derive(Clone)]
 pub struct Remote(pub(crate) Arc<Shared>);
 
@@ -164,7 +164,7 @@ impl Remote {
         }))
     }
 
- /// :. (" › "), 
+    /// At desktop app startup: if it was on last time, turn it on again. Errors are only recorded (shown under “Settings › Phone”) and don't block startup
     pub async fn start_if_enabled(&self) {
         if !self.0.store.lock().unwrap().enabled {
             return;
@@ -175,7 +175,7 @@ impl Remote {
         }
     }
 
- /// ""
+    /// The “let phones connect to this computer” switch
     pub async fn set_enabled(&self, on: bool) -> Result<Status> {
         if on {
             self.listen().await?;
@@ -241,7 +241,7 @@ impl Remote {
         Ok(PairingView { uri: link.to_uri(), code: x.digits.clone(), expires_at: x.expires, void: x.void, left: proto::PAIR_MAX_TRIES.saturating_sub(x.tries) })
     }
 
- /// : , 
+    /// Revoke a phone: its token is invalid at once, and connected real-time events disconnect at once
     pub fn revoke(&self, id: &str) -> Result<()> {
         let s = &self.0;
         {
@@ -258,7 +258,7 @@ impl Remote {
         Ok(())
     }
 
- /// (, ). , 
+    /// Stop listening (switch turned off, desktop app exiting). Connected real-time events disconnect at once, the pairing codes are voided
     pub fn stop(&self) {
         let s = &self.0;
         if let Some(r) = s.run.lock().unwrap().take() {
@@ -271,7 +271,7 @@ impl Remote {
         s.sessions.lock().unwrap().clear();
     }
 
- /// ()
+    /// Certificate fingerprint (generates the certificate on first call)
     pub fn fingerprint(&self) -> Result<String> {
         tls::fingerprint_of(&self.0.dir)
     }
@@ -284,7 +284,7 @@ impl Remote {
         let (config, fp) = tls::load_or_create(&s.dir).context(tr!("The security certificate isn’t ready"))?;
         let ip = s.opts.bind.unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
         let saved = s.store.lock().unwrap().port;
- // (), , 
+        // Use last time's port first (the phone remembers it), then the default port, and a random one when both are taken
         let mut tcp = None;
         for port in [saved.unwrap_or(proto::DEFAULT_PORT), proto::DEFAULT_PORT, 0] {
             if let Ok(l) = tokio::net::TcpListener::bind(SocketAddr::new(ip, port)).await {
@@ -316,7 +316,7 @@ impl Remote {
             match bonjour::Advert::register(&s.opts.name, port, &fp) {
                 Ok(m) => Some(m),
                 Err(e) => {
- // , 
+                    // Failure to broadcast only means the phone can't auto-discover; QR scanning still connects
  tracing::warn!("Bonjour : {e:#}");
                     None
                 }
@@ -337,7 +337,7 @@ impl Shared {
         }
     }
 
- /// → ; ""()
+    /// Token → phone; record “last connected” along the way (write the file at most once a minute per phone)
     fn device_by_token(&self, token: &str) -> Option<Device> {
         let h = proto::token_hash(token);
         let now = now_ms();
@@ -380,7 +380,7 @@ impl Shared {
         self.run.lock().unwrap().as_ref().map(|r| r.cancel.clone())
     }
 
- /// : , , 
+    /// Pairing succeeded: record this phone, issue the token, void the whole round of pairing codes
     fn add_device(&self, phone: &PhoneHello) -> Result<proto::Paired> {
         let token = proto::random_b64(32);
         let platform = match phone.platform.trim().to_ascii_lowercase().as_str() {
@@ -406,7 +406,7 @@ impl Shared {
     }
 }
 
-/// : , 40 
+/// The name the phone reports: strip control characters and surrounding whitespace, at most 40 characters
 fn clean_name(s: &str) -> Option<String> {
     let t: String = s.chars().filter(|c| !c.is_control()).take(40).collect();
     let t = t.trim().to_string();

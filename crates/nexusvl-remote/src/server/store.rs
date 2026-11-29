@@ -7,9 +7,9 @@ use std::path::Path;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Store {
- /// ""
+    /// “Let phones connect to this computer”
     pub enabled: bool,
- /// (, )
+    /// The port listened on last time (the phone remembers it and uses it next time)
     pub port: Option<u16>,
     pub devices: Vec<Device>,
 }
@@ -33,7 +33,7 @@ impl Store {
         std::fs::read(dir.join("state.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
 
- /// ()
+    /// Write a temporary file first, then rename (quitting halfway leaves no corrupt file)
     pub fn save(&self, dir: &Path) -> Result<()> {
         private_dir(dir)?;
         let tmp = dir.join("state.json.tmp");
@@ -43,7 +43,7 @@ impl Store {
     }
 }
 
-/// , 0700
+/// Create a directory with permissions 0700
 pub fn private_dir(dir: &Path) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     #[cfg(unix)]
@@ -54,7 +54,7 @@ pub fn private_dir(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// , 0600()
+/// Write a file that's 0600 from the moment it's created (not write it then change permissions)
 pub fn write_private(p: &Path, b: &[u8]) -> Result<()> {
     use std::io::Write;
     let mut o = std::fs::OpenOptions::new();

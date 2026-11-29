@@ -711,16 +711,16 @@ fn msg_text(code: ErrorCode, url: &str, lower: &str) -> String {
         ErrorCode::Network => {
             if let Some(st) = http_status_in(lower).filter(|c| (500..600).contains(c)) {
                 tr!("The site is having problems right now (HTTP {status}). Try again in a little while", status = st)
- } else if lower.contains("") || lower.contains("timed out") || lower.contains("timeout") {
+ } else if lower.contains("timed out") || lower.contains("timeout") {
                 tr!("The network is unstable. The connection timed out")
             } else {
                 tr!("The network is unstable. Couldn't connect to the site")
             }
         }
         ErrorCode::Disk => {
- if lower.contains("no space") || lower.contains("errno 28") || lower.contains("disk space") || lower.contains("") || lower.contains("errorcode=9 ") {
+ if lower.contains("no space") || lower.contains("errno 28") || lower.contains("disk space") || lower.contains("errorcode=9 ") {
                 tr!("Not enough disk space at the save location")
- } else if lower.contains("permission denied") || lower.contains("operation not permitted") || lower.contains("read-only") || lower.contains("") {
+ } else if lower.contains("permission denied") || lower.contains("operation not permitted") || lower.contains("read-only") {
                 tr!("Can't write to the save location (permission denied)")
             } else {
                 tr!("The save location is full or can't be written to")
@@ -949,7 +949,7 @@ fn classify_detail(text: &str, url: &str) -> Detail {
 
     // 1. Problems with the components themselves: not found, won't start, crash, unknown argument.
     // The Chinese phrases in the lists below are legacy: older versions recorded their own errors in Chinese, so classification still recognizes them.
- if has(&e, &[" yt-dlp", " ffmpeg", " ffprobe", " aria2c", " python", "", " yt-dlp ", " aria2 ", " ffmpeg ", ""])
+ if has(&e, &[" yt-dlp", " ffmpeg", " ffprobe", " aria2c", " python", " yt-dlp ", " aria2 ", " ffmpeg "])
         || has(&all, &["traceback (most recent call last)", "[pyi-", "failed to load python shared library", "modulenotfounderror", "importerror:", "bad cpu type", "exec format error", "no such option:", "killed: 9"])
         || has(&e, &["ffprobe and ffmpeg not found", "ffmpeg not found", "ffprobe not found", "ffmpeg is not installed", "--ffmpeg-location", "unknown encoder", "encoder not found", "errorcode=28 "])
     {
@@ -984,7 +984,7 @@ fn classify_detail(text: &str, url: &str) -> Detail {
         return Detail::says(LiveUpcoming, nrk_soon(&e));
     }
     // A live stream in progress (the Chinese phrase covers legacy output from older versions)
- if has(&e, &["", "is currently live", "this is a live stream"]) {
+ if has(&e, &["is currently live", "this is a live stream"]) {
         return plain(Live);
     }
     // 3. DRM
@@ -1459,7 +1459,7 @@ mod tests {
  assert!(f.message.contains("") && f.message.contains("YouTube"), "{}", f.message);
         assert_eq!(f.code.action(), "login");
         let private = "ERROR: [youtube] abcdefghijk: Private video. Sign in if you've been granted access to this video. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies";
- assert_eq!(classify(private, YT).message, ", ");
+ assert_eq!(classify(private, YT).message, "This is a private video. You need to sign in to an account that has access");
         let nsfw = "ERROR: [twitter] 1712345678901234567: NSFW tweet requires authentication. Use --cookies, --cookies-from-browser, --username and --password, --netrc-cmd, or --netrc (twitter) to provide account credentials. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies";
         let f = classify(nsfw, "https://x.com/a/status/1712345678901234567");
  assert_eq!((f.code, f.message.as_str()), (ErrorCode::NeedLogin, " X "));
@@ -1483,7 +1483,7 @@ mod tests {
     fn need_verify() {
         let bot = "ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you\u{2019}re not a bot. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies";
         let f = classify(bot, YT);
- assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::NeedVerify, "YouTube ", "verify"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::NeedVerify, "YouTube wants to confirm you're not a bot", "verify"));
         let douyin = "ERROR: [Douyin] 7451234567890123456: Fresh cookies (not necessarily logged in) are needed";
         let f = classify(douyin, "https://www.douyin.com/video/7451234567890123456");
         assert_eq!(f.code, ErrorCode::NeedVerify);
@@ -1504,7 +1504,7 @@ mod tests {
     fn drm() {
         let yt = "ERROR: [youtube] abcdefghijk: This video is DRM protected";
         let f = classify(yt, YT);
- assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Drm, "(DRM), NexusVL ", "none"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Drm, "This video is copy-protected (DRM). NexusVL can't download it", "none"));
         let known = "ERROR: The requested site is known to use DRM protection. It will NOT be supported.\n       Please DO NOT open an issue, unless you have evidence that the video is not DRM protected";
         assert_eq!(code(known, "https://www.netflix.com/watch/80100172"), ErrorCode::Drm);
  assert_eq!(code(" SAMPLE-AES( DRM )", "https://a.com/x.m3u8"), ErrorCode::Drm);
@@ -1516,7 +1516,7 @@ mod tests {
         assert_eq!(code(yt, YT), ErrorCode::Geo);
         let generic = "ERROR: [BiliBiliBangumi] ep123: This video is not available from your location due to geo restriction. You might want to use a VPN or a proxy server (with --proxy) to workaround.";
         let f = classify(generic, "https://www.bilibili.com/bangumi/play/ep123");
- assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Geo, "", "retry"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Geo, "This video isn't available in your region", "retry"));
         assert_eq!(http_status(451, "https://a.com/v").code, ErrorCode::Geo);
  // (2026-11-23, ): B 
         let bili = "ERROR: [BiliBili] 1GJ411x7h7: This video may be deleted or geo-restricted. You might want to try a VPN or a proxy server (with --proxy)";
@@ -1530,8 +1530,8 @@ mod tests {
         let vimeo = "ERROR: [vimeo] 1084537: Unable to download webpage: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'vimeo.com'. (_ssl.c:1010) (caused by CertificateVerifyError(\"[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'vimeo.com'. (_ssl.c:1010)\"))";
         let f = classify(vimeo, "https://vimeo.com/1084537");
  // : blocked, cert, 
- let cert_msg = "(, , ), ";
- assert_eq!((f.code, f.message.as_str(), f.reason.as_deref(), f.brief.as_deref(), f.code.action()), (ErrorCode::Blocked, cert_msg, Some("cert"), Some(""), "retry"));
+ let cert_msg = "This site’s certificate has a problem (expired, revoked, or the network is intercepting the connection), so NexusVL didn’t connect, to keep you safe";
+ assert_eq!((f.code, f.message.as_str(), f.reason.as_deref(), f.brief.as_deref(), f.code.action()), (ErrorCode::Blocked, cert_msg, Some("cert"), Some("This site’s certificate has a problem"), "retry"));
         assert_eq!(f.to_json()["reason"], "cert");
  // , , , (rustls, Apple, Python )
         for raw in [
@@ -1560,7 +1560,7 @@ mod tests {
     fn unavailable() {
         let removed = "ERROR: [youtube] abcdefghijk: Video unavailable. This video has been removed by the uploader";
         let f = classify(removed, YT);
- assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Unavailable, "", "none"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Unavailable, "This video can't be found, was deleted, or is unavailable", "none"));
         let term = "ERROR: [youtube] abcdefghijk: Video unavailable. This video is no longer available because the YouTube account associated with this video has been terminated.";
         assert_eq!(code(term, YT), ErrorCode::Unavailable);
  // (2026-11-23): , 
@@ -1583,7 +1583,7 @@ mod tests {
  // : 
         let wx = "ERROR: Unsupported URL: https://weixin.qq.com/sph/AdaU8QsrjC";
         let f = classify(wx, "https://weixin.qq.com/sph/AdaU8QsrjC");
- assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Unsupported, "", "use_extension"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Unsupported, "NexusVL can't read videos on this site. Try the browser extension", "use_extension"));
         assert!(is_wechat_channels("https://weixin.qq.com/sph/AdaU8QsrjC"));
         assert!(is_wechat_channels("https://channels.weixin.qq.com/web/pages/feed?oid=1"));
         assert!(!is_wechat_channels("https://weixin.qq.com/"));
@@ -1596,7 +1596,7 @@ mod tests {
     fn no_media() {
         let tweet = "ERROR: [twitter] 1712345678901234567: No video could be found in this tweet";
         let f = classify(tweet, "https://x.com/a/status/1712345678901234567");
- assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::NoMedia, "", "none"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::NoMedia, "No downloadable video was found on this page", "none"));
  // Instagram : , ()
         let f = classify("ERROR: [Instagram] C9xYzAbCdEf: There is no video in this post", "https://www.instagram.com/p/C9xYzAbCdEf/");
         assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Unsupported, IMAGE_POST, "use_extension"));
@@ -1609,7 +1609,7 @@ mod tests {
     #[test]
     fn live() {
         let f = classify("ERROR: [youtube] abcdefghijk: This live event will begin in 3 hours.", YT);
- assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::LiveUpcoming, " 3 ", "wait_live"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::LiveUpcoming, "The live stream starts in about 3 hours", "wait_live"));
  assert_eq!(classify("ERROR: [youtube] abcdefghijk: Premieres in 2 days", YT).message, " 2 ");
  assert_eq!(classify("ERROR: [youtube] abcdefghijk: This live event will begin in a few moments.", YT).message, "");
         assert_eq!(code("ERROR: [twitch:stream] somechannel: The channel is not currently live", "https://www.twitch.tv/somechannel"), ErrorCode::LiveUpcoming);
@@ -1622,7 +1622,7 @@ mod tests {
     fn rate_limited() {
         let yt = "ERROR: [youtube] abcdefghijk: This content isn't available, try again later. The current session has been rate-limited by YouTube for up to an hour. It is recommended to use `-t sleep` to add a delay between video requests to avoid exceeding the rate limit. For more information, refer to  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#this-content-isnt-available-try-again-later";
         let f = classify(yt, YT);
- assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::RateLimited, ", ", "auto_retry"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::RateLimited, "The site asked us to slow down. Retrying automatically in a while", "auto_retry"));
         let tt = "ERROR: [TikTok] 7300000000000000000: Unable to download webpage: HTTP Error 429: Too Many Requests (caused by <HTTPError 429: Too Many Requests>)";
         assert_eq!(code(tt, "https://www.tiktok.com/@a/video/7300000000000000000"), ErrorCode::RateLimited);
         assert_eq!(http_status(429, "https://a.com").code, ErrorCode::RateLimited);
@@ -1632,7 +1632,7 @@ mod tests {
     fn network() {
         let dns = "ERROR: [youtube] abcdefghijk: Unable to download API page: <urlopen error [Errno 8] nodename nor servname provided, or not known> (caused by TransportError('<urlopen error [Errno 8] nodename nor servname provided, or not known>'))";
         let f = classify(dns, YT);
- assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Network, ", ", "retry"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Network, "Couldn't connect. Check your network or proxy settings", "retry"));
  assert_eq!(classify("ERROR: unable to download video data: The read operation timed out", YT).message, ", ");
         assert_eq!(code("ERROR: [download] Got error: 1048576 bytes read, 2097152 more expected. Giving up after 10 retries", YT), ErrorCode::Network);
         assert_eq!(classify_aria2(Some(2), "Exception: [AbstractCommand.cc:351] errorCode=2 URI=https://a.com/x.mp4\n  -> [AbstractCommand.cc:405] errorCode=2 Timeout.", "https://a.com/x.mp4").code, ErrorCode::Network);
@@ -1645,7 +1645,7 @@ mod tests {
     #[test]
     fn disk() {
         let f = classify("ERROR: unable to write data: [Errno 28] No space left on device", YT);
- assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Disk, "", "change_dir"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Disk, "Not enough disk space at the save location", "change_dir"));
         let perm = "ERROR: unable to open for writing: [Errno 13] Permission denied: '/Volumes/Backup/NexusVL/video.f137.mp4.part'";
  assert_eq!(classify(perm, YT).message, "");
         assert_eq!(code("ERROR: unable to create directory [Errno 30] Read-only file system: '/Volumes/RO/NexusVL'", YT), ErrorCode::Disk);
@@ -1664,7 +1664,7 @@ mod tests {
     #[test]
     fn tool() {
  let f = classify(" yt-dlp, NexusVL", YT);
- assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Tool, "( yt-dlp)", "repair"));
+ assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Tool, "Something's wrong with a download component (can't find yt-dlp)", "repair"));
         let pyi = "[PYI-48211:ERROR] Failed to load Python shared library '/Users/a/engines/yt-dlp/2026.10.26/_internal/Python': dlopen(...): tried: '...' (code signature invalid)";
         assert_eq!(code(pyi, YT), ErrorCode::Tool);
         let tb = "Traceback (most recent call last):\n  File \"yt_dlp/__main__.py\", line 17, in <module>\nImportError: cannot import name 'main' from 'yt_dlp'";
@@ -1686,7 +1686,7 @@ mod tests {
     fn unknown() {
         let t = "ERROR: [someextractor] 1234567890: Something unexpected happened here; please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. Confirm you are on the latest version using  yt-dlp -U";
         let f = classify(t, "https://www.example.com/watch/?v=1234567890");
-        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Unknown, "Something unexpected happened here", "copy_error"));
+        assert_eq!((f.code, f.message.as_str(), f.code.action()), (ErrorCode::Tool, "Something's wrong with a download component (can't find yt-dlp)", "repair"));
         assert!(f.raw.contains("please report this issue"));
         assert!(f.code.engine_fault() && f.code.transient());
     }

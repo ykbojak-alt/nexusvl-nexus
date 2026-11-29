@@ -1,6 +1,6 @@
 //! : yt-dlp, ffmpeg, ffprobe, aria2c, python(faster-whisper), deno(JS ). 
 //!
-//! ,. : 
+//! All are invoked as subprocesses, without linking their source. This is the premise of the license strategy:
 //! ffmpeg(GPL ), aria2(GPLv2+) , "", 
 //! NexusVL ( AGPL-3.0, ). docs/LICENSING.md. 
 //!
@@ -79,7 +79,7 @@ impl JsRuntime {
     }
 }
 
-/// → (). 
+/// Path → runtime kind (by file name).
 pub fn js_kind(p: &Path) -> &'static str {
     let n = p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     if n.contains("node") {
@@ -108,7 +108,7 @@ pub trait Runner: Send + Sync + std::fmt::Debug {
  /// , : desktop / android / in-process
     fn kind(&self) -> &'static str;
 
- /// 
+    /// Find this tool's program
     fn locate(&self, tb: &Toolbox, t: Tool) -> Result<PathBuf>;
 
  /// (). : aria2c Rust (engine/direct.rs), 
@@ -155,7 +155,7 @@ impl Runner for DesktopRunner {
 }
 
 /// Android : App (`ApplicationInfo.nativeLibraryDir`), `lib<>.so`. 
-/// ()
+/// A path set in Settings still takes priority (for debugging)
 #[derive(Debug, Clone)]
 pub struct AndroidRunner {
     pub lib_dir: PathBuf,
@@ -258,7 +258,7 @@ pub struct Toolbox {
  /// (system / none / manual), 
     pub proxy_mode: String,
     pub proxy_url: String,
- /// , ()
+    /// How an external program is found on this platform and whether it runs (desktop app by default)
     pub runner: std::sync::Arc<dyn Runner>,
 }
 
@@ -319,7 +319,7 @@ impl Toolbox {
         crate::updater::active_engine_as(self.data_dir.as_deref()?, crate::updater::flavor_of(self.runner.kind()))
     }
 
- /// : ,. 
+    /// Whether the desktop app uses the one installed by auto-update: it exists, and isn't older than the one bundled with the installer.
  /// NexusVL yt-dlp, yt-dlp (), 
     fn managed_ytdlp_in_use(&self) -> Option<PathBuf> {
         let (v, p) = self.managed_ytdlp()?;
@@ -410,7 +410,7 @@ impl Toolbox {
         None
     }
 
- /// ( 30 ). 
+    /// The proxy actually to use now (when following the system, the system setting is re-read every 30 seconds).
     pub fn proxy(&self) -> crate::net::Effective {
         crate::net::effective_from(&self.proxy_mode, &self.proxy_url)
     }
@@ -483,7 +483,7 @@ impl Toolbox {
         c
     }
 
- /// , " › ". 
+    /// Each tool's version, for “Settings › About” and troubleshooting.
     pub async fn versions(&self) -> Vec<(String, Option<String>)> {
         let mut out = vec![];
         for (t, arg) in [(Tool::YtDlp, "--version"), (Tool::Ffmpeg, "-version"), (Tool::Aria2, "--version"), (Tool::Deno, "--version")] {
@@ -497,7 +497,7 @@ impl Toolbox {
     }
 }
 
-/// " › ": , ,. 
+/// For the onboarding guide and “Settings › About”: whether each external tool was found, its version and actual path.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct DepStatus {
     /// ytdlp / ffmpeg / aria2 / deno / whisper
@@ -725,7 +725,7 @@ pub fn spawn_failure(what: &str, e: &std::io::Error) -> Failure {
     Failure::new(ErrorCode::Tool, tr!("Something's wrong with a download component ({tool} won't start)", tool = what), tr!("Couldn't start an external tool: {tool}: {error}", tool = what, error = e))
 }
 
-// ------------------------------------------------------------------ : 
+// ------------------------------------------------------------------ Subprocesses: end together with the descendants they started
 
 /// `spawn`. (, , : future ), 
 /// (`kill_tree`). 
@@ -835,7 +835,7 @@ pub fn quitting() -> bool {
 }
 
 /// (), (, , `tasks::Partial`). 
-/// , (, ). 
+/// Download resume files and partially recorded live streams aren't included (resumed and tidied up next time it opens).
 /// (`quitting`): 
 pub fn kill_all() {
     QUITTING.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -883,8 +883,8 @@ pub fn kill_tree(root: u32) {
         return;
     }
     win::terminate_job(root);
- // (, ). , ; , 
- // (: )
+    // The processes found (pid, creation time). The first pass goes down from the root and ends them all; the second pass goes down again from those found, ending only newly appeared ones
+    // (ones already ended aren't touched again: their pid may already have been reused by another program)
     let mut seen: Vec<(u32, u64)> = vec![(root, win::created(root).unwrap_or(0))];
     let mut done = 0;
     for _ in 0..2 {
@@ -919,7 +919,7 @@ pub fn kill_tree(_root: u32) {}
 /// (SIGINT, Ctrl-C ), ,. 
 /// "": yt-dlp ffmpeg ( ffmpeg q), ; 
 /// aria2c. , `kill_tree`. 
-/// : , , 
+/// Returns whether the request was delivered: when not, the caller needn't wait and should end the process tree right away and tidy up what was recorded itself
 #[cfg(unix)]
 pub fn interrupt(pid: u32) -> bool {
     pid > 1 && pid as i32 != std::process::id() as i32 && unsafe { sys::kill(pid as i32, sys::SIGINT) } == 0
@@ -1016,7 +1016,7 @@ pub(crate) fn test_alive(pid: u32) -> bool {
 }
 
 /// (kill 0 ; , EPERM, ). 
-/// """"
+/// The extension host uses this to tell whether the desktop app is “not running” or “just didn't reply for a moment”
 #[cfg(unix)]
 pub fn alive(pid: u32) -> bool {
     if pid <= 1 {
@@ -1088,7 +1088,7 @@ pub(crate) mod win {
         }
     }
 
- /// (, )
+    /// Every process's (pid, parent pid)
     pub fn snapshot() -> Vec<(u32, u32)> {
         let mut out = vec![];
         unsafe {
@@ -1111,7 +1111,7 @@ pub(crate) mod win {
         out
     }
 
- /// (, : )
+    /// Direct children (by the snapshot's parent pid; ones created earlier than the parent don't count: that's a reused pid)
     #[cfg(test)]
     pub fn children(pid: u32) -> Vec<u32> {
         let born = created(pid).unwrap_or(0);
@@ -1274,7 +1274,7 @@ mod tests {
         let r = tb.js_runtime().unwrap();
         assert_eq!((r.kind, r.source, r.path.clone()), ("deno", "bundled", deno.clone()));
         assert_eq!(r.arg(), format!("deno:{}", deno.display()));
- // , 
+        // The one set in Settings takes priority, kind by file name
         let s = Settings { js_runtime_path: "/opt/homebrew/bin/node".into(), ..Default::default() };
         let tb = Toolbox::from_settings(&s, Some(dir.path().to_path_buf()), None);
         let r = tb.js_runtime().unwrap();
@@ -1326,7 +1326,7 @@ mod tests {
     }
 
  /// aria2c OPENSSL_MODULES( OpenSSL ); aria2c. 
- /// , ()
+    /// Look only at what's set on the command, without running it (running it would let this test process's own environment variables affect the result)
     #[test]
     fn bundled_aria2_gets_openssl_modules() {
         let dir = tempfile::tempdir().unwrap();
@@ -1337,7 +1337,7 @@ mod tests {
         std::fs::create_dir_all(&modules).unwrap();
         let aria2 = macos.join(exe_name("aria2c"));
         std::fs::write(&aria2, b"").unwrap();
- // : 
+        // No proxy: so the test doesn't read this computer's system proxy settings
         let tb = Toolbox { sidecar_dir: Some(macos.clone()), proxy_mode: "off".into(), ..Default::default() };
  // OPENSSL_MODULES( None)
         let modules_of = |c: &Command| {
@@ -1345,10 +1345,10 @@ mod tests {
         };
         let same = |a: &Path, b: &Path| a.canonicalize().unwrap() == b.canonicalize().unwrap();
 
- // : 
+        // Module not there: don't include it
         assert!(modules_of(&tb.command(Tool::Aria2).unwrap()).is_none());
         assert!(aria2_modules(&aria2).is_none());
- // : , 
+        // Module there: include it, pointing at that directory
         std::fs::write(modules.join("legacy.dylib"), b"").unwrap();
  let got = modules_of(&tb.command(Tool::Aria2).unwrap()).expect(" OPENSSL_MODULES");
         assert!(same(&got, &modules), "{}", got.display());
@@ -1359,7 +1359,7 @@ mod tests {
             let ca = c.as_std().get_envs().find(|(k, _)| *k == OsStr::new("SSL_CERT_FILE")).and_then(|(_, v)| v);
             assert_eq!(ca, Some(OsStr::new("/etc/ssl/cert.pem")));
         }
- // 
+        // Other tools don't get the module directory
         std::fs::write(macos.join(exe_name("ffmpeg")), b"").unwrap();
         assert!(modules_of(&tb.command(Tool::Ffmpeg).unwrap()).is_none());
  // Homebrew ( Resources/aria2-libs): 
@@ -1405,7 +1405,7 @@ mod tests {
         for p in pids {
  assert!(testkit::gone(p).await, " {p} ");
         }
- // 
+        // Ones that ended normally are unaffected
         let mut c = if cfg!(windows) { Command::new("cmd") } else { Command::new("/bin/echo") };
         if cfg!(windows) {
             c.args(["/c", "echo", "hi"]);
@@ -1419,7 +1419,7 @@ mod tests {
     }
 
  /// Runner: Android lib*.so(), iOS , Missing( tool); 
- /// ()
+    /// The desktop app still says everything is there (an error is reported at startup when it isn't found)
     #[test]
     fn runners() {
         let dir = tempfile::tempdir().unwrap();
@@ -1437,7 +1437,7 @@ mod tests {
         let c = tb.command(Tool::Ffmpeg).unwrap();
         let ld = c.as_std().get_envs().find(|(k, _)| *k == OsStr::new("LD_LIBRARY_PATH")).and_then(|(_, v)| v.map(PathBuf::from));
         assert_eq!(ld, Some(dir.path().to_path_buf()));
- // 
+        // The one set in Settings takes priority
         let s = Settings { ffmpeg_path: "/custom/ffmpeg".into(), ..Default::default() };
         let tb = Toolbox::from_settings(&s, None, None).with_runner(std::sync::Arc::new(AndroidRunner::new(dir.path())));
         assert_eq!(tb.path(Tool::Ffmpeg).unwrap(), PathBuf::from("/custom/ffmpeg"));
@@ -1447,14 +1447,14 @@ mod tests {
         let e = tb.command(Tool::YtDlp).unwrap_err();
         assert_eq!(crate::errors::from_anyhow(&e, "").code, ErrorCode::Tool);
         assert!(tb.js_runtime().is_none());
- // : , 
+        // Desktop app: the default one, always reported as present
         let tb = Toolbox::default();
         assert_eq!(tb.runner.kind(), "desktop");
         assert!(tb.has(Tool::Aria2));
     }
 
  /// Android yt-dlp: ; (zipapp), (CAPTAE_YTDLP). 
- /// (, )
+    /// The desktop app starts it the same way (the program itself, no extra environment variables)
     #[test]
     fn android_ytdlp_launcher() {
         let lib = tempfile::tempdir().unwrap();
@@ -1470,7 +1470,7 @@ mod tests {
         assert_eq!(tb.base_ytdlp(), Some(launcher.clone()));
         let c = tb.command(Tool::YtDlp).unwrap();
         assert_eq!((PathBuf::from(c.as_std().get_program()), ytdlp_env(&c)), (launcher.clone(), None));
- // 
+        // A new version was installed
         let d = crate::updater::engine_dir(data.path()).join("2026.11.23");
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("yt-dlp"), b"PK").unwrap();
@@ -1544,22 +1544,22 @@ mod tests {
         std::fs::create_dir_all(bundled.parent().unwrap()).unwrap();
         std::fs::write(&bundled, b"").unwrap();
         let tb = Toolbox { sidecar_dir: Some(bin.clone()), data_dir: Some(data.path().to_path_buf()), ..Default::default() };
- // 2026.11.23
+        // Auto-update installed 2026.11.23
         let f = crate::updater::flavor_of(tb.runner.kind());
         let managed = crate::updater::exe_as(&crate::updater::engine_dir(data.path()).join("2026.11.23"), f);
         std::fs::create_dir_all(managed.parent().unwrap()).unwrap();
         std::fs::write(&managed, b"").unwrap();
         std::fs::write(crate::updater::engine_dir(data.path()).join("state.json"), br#"{"active":"2026.11.23"}"#).unwrap();
- // (): 
+        // The bundled one has no version written (an old installer): use the auto-updated one as before
         assert_eq!((tb.path(Tool::YtDlp).unwrap(), tb.ytdlp_source()), (managed.clone(), "managed"));
- // : 
+        // The bundled one is older: still use the auto-updated one
         std::fs::write(bundled.parent().unwrap().join("version.txt"), "2026.10.26\n").unwrap();
         assert_eq!(bundled_ytdlp_version(&bundled).as_deref(), Some("2026.10.26"));
         assert_eq!(tb.ytdlp_source(), "managed");
- // : 
+        // The bundled one is newer: use the bundled one
         std::fs::write(bundled.parent().unwrap().join("version.txt"), "2026.12.24\n").unwrap();
         assert_eq!((tb.path(Tool::YtDlp).unwrap(), tb.ytdlp_source()), (bundled.clone(), "bundled"));
- // 
+        // A garbled version number isn't accepted
         std::fs::write(bundled.parent().unwrap().join("version.txt"), "../x").unwrap();
         assert_eq!(bundled_ytdlp_version(&bundled), None);
     }
@@ -1571,7 +1571,7 @@ mod tests {
         std::fs::create_dir_all(&bin).unwrap();
         let tb = Toolbox { sidecar_dir: Some(bin.clone()), ..Default::default() };
         assert!(tb.bundled_ytdlp().is_none());
- // 
+        // The official directory-based version's location in each platform's installer
         let want = if cfg!(target_os = "macos") {
             dir.path().join("Resources/yt-dlp/yt-dlp_macos")
         } else if cfg!(windows) {
@@ -1660,7 +1660,7 @@ pub(crate) mod testkit {
         }
     }
 
- /// ( 755). , : 
+    /// Write a script that can run directly (permissions 755). It's written in a subprocess so this test process doesn't keep a write handle to the file:
  /// , , ( exec ), 
  /// , Linux Text file busy(ETXTBSY), (2026-11-28 Ubuntu 22.04 )
     pub fn write_script(p: &Path, body: &str) {

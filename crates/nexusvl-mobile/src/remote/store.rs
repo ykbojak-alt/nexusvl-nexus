@@ -2,32 +2,32 @@
 //! - `computers.json`: (, , , , , , ). ****: `SecureStore` / Keystore. 
 //! - `pending.json`: "". 
 //! - `saves.json`: ""( App ; 7 , ""). 
-//! ,. 
+//! Everything is written whole to a temporary file and then renamed, so it won't corrupt if it's killed halfway.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// ()
+/// A paired computer (without the token)
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Computer {
  /// : id
     pub fp: String,
- /// 
+    /// The name the computer reported itself
     pub name: String,
- /// 
+    /// The name the user changed on the phone
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nickname: Option<String>,
     pub hosts: Vec<String>,
     pub port: u16,
- /// (, )
+    /// The id the computer assigned to this phone (for revoking; visible on the computer side)
     pub device: String,
     pub paired_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_seen: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_used: Option<i64>,
- /// (), 
+    /// Revoked on the computer (the token is already deleted), waiting for the user to pair again or remove it
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub revoked: bool,
 }
@@ -45,7 +45,7 @@ pub struct Pending {
     pub audio_only: bool,
     pub preset: Option<String>,
     pub created_at: i64,
- /// ()
+    /// The computer's error code and wording when it rejected (no longer auto-sent)
     pub error_code: Option<String>,
     pub error_message: Option<String>,
 }
@@ -123,7 +123,7 @@ impl Store {
         write_atomic(&self.dir.join("computers.json"), &serde_json::to_vec_pretty(&f)?)
     }
 
- /// 
+    /// The queue and the next id
     pub fn pending(&self) -> (Vec<Pending>, u64) {
         let f = read_json::<PendingFile>(&self.dir.join("pending.json"));
         let next = f.next_id.max(f.tasks.iter().map(|t| t.id + 1).max().unwrap_or(1)).max(1);
@@ -137,7 +137,7 @@ impl Store {
 }
 
 impl Store {
- /// 
+    /// The save-to-phone records and the next id
     pub fn saves(&self) -> (Vec<SaveRec>, u64) {
         let f = read_json::<SavesFile>(&self.dir.join("saves.json"));
         let next = f.next_id.max(f.saves.iter().map(|t| t.id + 1).max().unwrap_or(1)).max(1);
@@ -150,7 +150,7 @@ impl Store {
     }
 }
 
-/// 
+/// The key of the token in secure storage
 pub fn token_key(fp: &str) -> String {
     format!("nexusvl.remote.token.{fp}")
 }

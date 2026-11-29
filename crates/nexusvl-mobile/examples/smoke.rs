@@ -3,7 +3,7 @@
 //! 2. M3U8(TS , ): "", , , MP4( ffmpeg, Rust )
 //! 3. M3U8(fMP4 , ): MP4
 //! 4. ; (YouTube , )
-//! 5. (, , )
+//! 5. Library query (kind, search, paging)
 //!
 //! : `smoke <> --base <> [--platform ios-store|android] [--direct <>] [--pause-at 0.3]`
 //! - `nexusvl-smoke`(, , , )
@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 const DEFAULT_DIRECT: &str = "https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4";
 
-/// : 
+/// Print events: a line whenever the state or phase changes
 struct Printer {
     t0: Instant,
     last: Mutex<std::collections::HashMap<u64, (MobileJobState, String)>>,
@@ -66,7 +66,7 @@ fn arg(args: &mut Vec<String>, name: &str) -> Option<String> {
     v
 }
 
-/// (), 
+/// Wait for the job to finish (done or failed); a timeout counts as failure
 fn wait_end(m: &MobileCore, id: u64, secs: u64) -> MobileJob {
     let t0 = Instant::now();
     loop {
@@ -124,7 +124,7 @@ fn main() {
  println!(" {} / {}, {}, {}, {}, {}", info.platform, std::env::consts::ARCH, info.language, info.tls, info.runner, root.join("data").display());
     m.set_listener(Arc::new(Printer { t0, last: Mutex::new(Default::default()) }));
 
- // ---------------------------------------------------------------- 1. + 
+    // ---------------------------------------------------------------- 1. Direct link + pause/resume
  println!("== 1. : {direct}");
  let j = m.add(AddOptions { url: direct.clone(), ..Default::default() }).unwrap_or_else(|e| fail(&format!(": {e}")));
     let mut paused = false;
@@ -207,7 +207,7 @@ fn main() {
  check(is_mp4(&p), "fMP4 MP4");
     println!("OUTPUT hls-fmp4 {p}");
 
- // ---------------------------------------------------------------- 4. : , 
+    // ---------------------------------------------------------------- 4. Read info: cancel, store-version rules
  println!("== 4. ");
     let slow = format!("{base}/slow/index.m3u8");
     let token = CancelToken::new();
@@ -235,7 +235,7 @@ fn main() {
  check(e.detail().code == "unsupported_here", "YouTube ");
     }
 
- // ---------------------------------------------------------------- 5. 
+    // ---------------------------------------------------------------- 5. Library
  println!("== 5. ");
     let all = m.library(LibraryQuery::default()).unwrap();
     for a in &all.items {

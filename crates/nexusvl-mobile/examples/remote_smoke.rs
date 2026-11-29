@@ -43,7 +43,7 @@ impl SecureStore for FileKeychain {
     }
 }
 
-/// , 
+/// Record callbacks and poll from the main thread
 struct Events {
     t0: Instant,
     jobs: Mutex<HashMap<u64, MobileJob>>,
@@ -226,7 +226,7 @@ fn main() {
                 std::thread::sleep(Duration::from_millis(1));
             }
             hub.pause_save(s.id).unwrap();
- // 
+            // Measure only after the in-flight write has landed
             std::thread::sleep(Duration::from_millis(300));
             let p1 = size(&dest);
             std::thread::sleep(Duration::from_millis(800));

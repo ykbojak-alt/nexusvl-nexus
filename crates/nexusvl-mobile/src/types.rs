@@ -50,20 +50,20 @@ pub struct MobileFailure {
  /// 15 (need_login, network, tool......), : 
  /// `unsupported_here`(: ), `probe_first`(: , ), `cancelled`()
     pub code: String,
- /// ()
+    /// One sentence for people (already in the current language)
     pub message: String,
  /// : login / verify / retry / use_extension / wait_live / record_live / auto_retry / change_dir / repair / copy_error / none, 
  /// `use_computer`(), `probe`()
     pub action: String,
- /// (, )
+    /// The last few lines of the original text (viewable, copyable)
     pub raw: String,
  /// (), " X"; 
     pub site: Option<String>,
  /// : image_post(), radio()
     pub reason: Option<String>,
- /// ()
+    /// The short wording with the trailing hint removed (only wordings that have a hint do)
     pub brief: Option<String>,
- /// 
+    /// The start time when a live stream hasn't started yet
     pub starts_at: Option<i64>,
 }
 
@@ -122,15 +122,15 @@ impl From<anyhow::Error> for MobileError {
     }
 }
 
-/// (), 
+/// Which site the link is from (the translated name); absent when unrecognizable
 pub fn site_of(url: &str) -> Option<String> {
     nexusvl_core::detect::known_site(url).or_else(|| errors::site_name(url)).map(i18n::dynamic)
 }
 
-/// 
+/// Job state
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum MobileJobState {
- /// 
+    /// Waiting for a free slot
     Queued,
     Running,
     Paused,
@@ -141,26 +141,26 @@ pub enum MobileJobState {
 /// , `JobAction` 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum MobileAction {
- /// , 
+    /// Resume if paused, otherwise pause
     Toggle,
     Pause,
     Resume,
- /// ()
+    /// Start right away (skip the queue)
     Now,
- /// , 
+    /// Move up or down in the queue
     Up,
     Down,
- /// 
+    /// Cancel and delete the half-downloaded file
     Cancel,
- /// ()
+    /// Remove from the list (already finished or failed)
     Remove,
- /// 
+    /// Retry a failed job
     Retry,
  /// M3U8: 
     SegmentRetry,
  /// M3U8: ()
     PickGo,
- /// : 
+    /// Recording a live stream: stop and save
     Stop,
 }
 
@@ -195,21 +195,21 @@ pub struct AddOptions {
     pub audio_only: bool,
  /// (`probe` `resolved_url` ): , Referer
     pub page_url: Option<String>,
- /// , 
+    /// The web page title, used as the title of the job and the item
     pub page_title: Option<String>,
 }
 
-/// ("")
+/// One entry in a playlist (listed when the job stops at “waiting for you to choose”)
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct MobileEntry {
- /// 
+    /// Passed back when choosing an entry
     pub id: String,
     pub title: String,
- /// 
+    /// Seconds
     pub duration: Option<f64>,
     pub thumb: Option<String>,
     pub url: String,
- /// ( 1 )
+    /// Which one (starting from 1)
     pub index: u32,
 }
 
@@ -222,7 +222,7 @@ impl From<&nexusvl_core::Entry> for MobileEntry {
 /// YouTube `watch?v=...&list=...`, B P: 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct MobilePlaylist {
- /// ("")
+    /// The whole list's address (used to create a new job when “download the whole list instead” is chosen)
     pub url: String,
     pub count: Option<u32>,
     pub index: Option<u32>,
@@ -242,11 +242,11 @@ pub struct MobileVariant {
     /// 1080p
     pub label: String,
     pub mbps: f64,
- /// ()
+    /// The estimated size (bytes)
     pub bytes: u64,
 }
 
-/// 
+/// One job record
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct MobileLogLine {
     pub at: i64,
@@ -260,9 +260,9 @@ pub struct MobileLogLine {
 pub struct MobileJob {
     pub id: u64,
     pub title: String,
- /// (), ""
+    /// The title is still the pre-read placeholder (the real title isn't fetched yet); the interface shows “Reading”
     pub untitled: bool,
- /// + , 
+    /// Host + path, for display
     pub src: String,
     pub url: String,
  /// youtube / bilibili / x / tiktok......()
@@ -271,17 +271,17 @@ pub struct MobileJob {
     pub engine: String,
  /// "MP4 - 1080p"
     pub format: String,
- /// "12:34"
+    /// Duration “12:34”
     pub duration: String,
     pub thumb: Option<String>,
     pub audio_only: bool,
     pub state: MobileJobState,
  /// probe()/ pick()/ dl()/ merge()/ post()/ done
     pub phase: String,
- /// ; 0
+    /// Total size; 0 while unknown
     pub total_bytes: u64,
     pub got_bytes: u64,
- /// / 
+    /// Bytes / second
     pub speed: u64,
  /// 0–100(phase merge )
     pub merge_percent: f64,
@@ -292,22 +292,22 @@ pub struct MobileJob {
  /// M3U8 (phase pick , `set_variant`)
     pub variants: Vec<MobileVariant>,
     pub variant_index: u32,
- /// 
+    /// When to fall back to the highest quality automatically if not chosen
     pub pick_until: Option<i64>,
  /// M3U8 : 0 , 1 , 2 , 3 , 4 
     pub segments: Vec<u8>,
- /// 
+    /// Live stream
     pub live: bool,
- /// ("", )
+    /// Recording (only then “Stop and save” is effective; can't be paused)
     pub recording: bool,
     pub record_since: Option<i64>,
     pub record_max_secs: Option<u64>,
- /// 
+    /// When this info read started
     pub probe_at: Option<i64>,
     pub done_at: Option<i64>,
- /// 
+    /// When to retry automatically after rate limiting
     pub retry_at: Option<i64>,
- /// ()
+    /// Where the file is (while downloading, the half-written file)
     pub path: Option<String>,
     pub asset_id: Option<i64>,
     pub failure: Option<MobileFailure>,
@@ -370,42 +370,42 @@ impl From<&Job> for MobileJob {
     }
 }
 
-/// ()
+/// One quality from reading info (a quick look before downloading)
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct MobileQuality {
     /// 1080p
     pub label: String,
     pub height: Option<u32>,
- /// 
+    /// The estimated byte count
     pub bytes: Option<u64>,
 }
 
-/// 
+/// The result of reading info
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct MobileProbe {
     /// page / hls / file
     pub kind: String,
     pub title: Option<String>,
- /// 
+    /// Seconds
     pub duration: Option<f64>,
     pub thumbnail: Option<String>,
     pub site: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
- /// 
+    /// Highest to lowest
     pub qualities: Vec<MobileQuality>,
- /// ""
+    /// Roughly how big “audio only” is
     pub audio_bytes: Option<u64>,
- /// 
+    /// The direct-link file's size
     pub size: Option<u64>,
- /// : 
+    /// Playlist: the user must choose an entry
     pub choose: bool,
     pub entries: Vec<MobileEntry>,
     pub playlist: Option<MobilePlaylist>,
     pub is_live: bool,
  /// : (). `add` , `page_url` 
     pub resolved_url: Option<String>,
- /// ()
+    /// All media addresses found in the page (in the order they appear)
     pub media_urls: Vec<String>,
 }
 
@@ -432,7 +432,7 @@ impl From<nexusvl_core::probe::ProbeInfo> for MobileProbe {
     }
 }
 
-/// 
+/// One item in the library
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct MobileAsset {
     pub id: i64,
@@ -440,11 +440,11 @@ pub struct MobileAsset {
     pub kind: String,
     pub title: String,
     pub description: String,
- /// 
+    /// The download link
     pub url: String,
- /// 
+    /// The source web page
     pub page_url: String,
- /// ()
+    /// The source (the translated site name)
     pub site: String,
     pub uploader: String,
     pub path: String,
@@ -452,18 +452,18 @@ pub struct MobileAsset {
     pub format: String,
     pub width: Option<u32>,
     pub height: Option<u32>,
- /// 
+    /// Seconds
     pub duration: Option<f64>,
     pub bytes: u64,
  /// ( ffmpeg )
     pub thumb: Option<String>,
     pub tags: Vec<String>,
     pub created_at: i64,
- /// , 
+    /// Which item this was converted or clipped from
     pub parent_id: Option<i64>,
- /// 
+    /// A live recording
     pub live: bool,
- /// 
+    /// Whether the file is still there
     pub exists: bool,
 }
 
@@ -494,30 +494,30 @@ impl From<&nexusvl_core::library::Asset> for MobileAsset {
     }
 }
 
-/// 
+/// Library query
 #[derive(Debug, Clone, Default, uniffi::Record)]
 pub struct LibraryQuery {
  /// video / audio / image; nil = 
     pub kind: Option<String>,
- /// , , , 
+    /// Search title, description, tags, source
     pub search: Option<String>,
- /// (0 = 200, 1000)
+    /// Items per page (0 = default 200, at most 1000)
     pub limit: u32,
     pub offset: u32,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct LibraryPage {
- /// 
+    /// Newest to oldest by download time
     pub items: Vec<MobileAsset>,
- /// ()
+    /// How many match in total (for paging)
     pub total: u64,
 }
 
-/// 
+/// The settings that matter on a phone
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct MobileSettings {
- /// (1–10)
+    /// How many to download at once (1–10)
     pub concurrency: u32,
  /// M3U8 
     pub pick_seconds: u32,
@@ -531,16 +531,16 @@ pub struct MobileSettings {
     pub default_quality: String,
  /// : MP4 / WEBM /""
     pub default_format: String,
- /// : = 
+    /// Interface language: empty = follow the system
     pub language: String,
 }
 
-/// : , , , , 
+/// For troubleshooting: version, platform, language in use, certificate checking, external programs
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct MobileInfo {
     pub version: String,
     pub platform: String,
- /// ()
+    /// The language code actually in use (the computed one when following the system)
     pub language: String,
  /// platform()/ webpki()
     pub tls: String,

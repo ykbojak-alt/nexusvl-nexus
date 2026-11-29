@@ -10,33 +10,33 @@ use crate::{MobileCore, MobileError};
 use nexusvl_core::updater::{self, How};
 use serde_json::Value;
 
-/// 
+/// The result of checking for updates
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EngineUpdate {
  /// updated / latest / skipped (, , )/
  /// rejected ()/ failed ()
     pub result: String,
- /// ()
+    /// One sentence for people (current language)
     pub message: String,
- /// 
+    /// The version in use before the check
     pub current: Option<String>,
  /// GitHub 
     pub latest: Option<String>,
  /// (None = App )
     pub active: Option<String>,
- /// (, ,......)
+    /// What each step did (signature check, verification, self-check…)
     pub steps: Vec<String>,
 }
 
-/// 
+/// One line of the update record
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EngineLogLine {
- /// 
+    /// Millisecond timestamp
     pub at: i64,
     pub text: String,
 }
 
-/// (" › ")
+/// The download engine's current state (“Settings › About”)
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EngineStatus {
  /// yt-dlp ( `--version`; None)
@@ -45,23 +45,23 @@ pub struct EngineStatus {
     pub source: String,
  /// App 
     pub bundled: Option<String>,
- /// , 
+    /// The version installed and in use by in-app update
     pub active: Option<String>,
- /// ()
+    /// The previous version (rolled back to when the new one has problems)
     pub previous: Option<String>,
- /// 
+    /// The latest version found last time
     pub latest: Option<String>,
- /// ()
+    /// The time of the last check (milliseconds)
     pub last_check: Option<i64>,
     pub last_result: Option<String>,
     pub last_error: Option<String>,
- /// ()
+    /// Versions that failed the self-check or were rolled back (the daily check no longer installs them)
     pub bad: Vec<String>,
- /// ""
+    /// “Auto-update” in Settings
     pub auto_update: bool,
- /// 
+    /// Checking now
     pub checking: bool,
- /// (, 10 )
+    /// The recent update records (newest first, at most 10)
     pub log: Vec<EngineLogLine>,
 }
 
@@ -83,7 +83,7 @@ impl MobileCore {
         task.await.map_err(|e| MobileError::from(anyhow::anyhow!("engine update task: {e}")))
     }
 
- /// : , , 
+    /// The download engine's current state: version, where it came from, the auto-update records
     pub async fn engine_status(&self) -> EngineStatus {
         let core = self.core.clone();
         let auto = self.settings().auto_update;
@@ -122,7 +122,7 @@ mod tests {
             data_dir: dir.join("data").display().to_string(),
             downloads_dir: dir.join("dl").display().to_string(),
             platform,
- // = 
+            // Empty = follow the system
             language: String::new(),
             native_lib_dir: lib.map(|p| p.display().to_string()),
         })

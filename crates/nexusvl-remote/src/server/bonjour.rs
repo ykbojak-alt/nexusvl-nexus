@@ -93,7 +93,7 @@ mod mac {
         fn DNSServiceRefDeallocate(sd_ref: DNSServiceRef);
     }
 
- ///. , , 
+    /// The handle from registering. Used only when registering and withdrawing, not read/written in between, so it can be handed across threads
     pub struct Ref(DNSServiceRef);
     unsafe impl Send for Ref {}
     unsafe impl Sync for Ref {}
@@ -112,7 +112,7 @@ mod mac {
         let regtype = CString::new("_nexusvl._tcp").unwrap();
         let mut sd: DNSServiceRef = ptr::null_mut();
  // : (, ), DNSServiceProcessResult. 
- // 
+        // The port must be in network byte order
         let err = unsafe { DNSServiceRegister(&mut sd, 0, 0, name.as_ptr(), regtype.as_ptr(), ptr::null(), ptr::null(), port.to_be(), txt.len() as u16, txt.as_ptr() as *const c_void, None, ptr::null_mut()) };
         if err != 0 || sd.is_null() {
  return Err(anyhow!("DNSServiceRegister : {err}"));

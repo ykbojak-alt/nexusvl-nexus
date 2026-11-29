@@ -101,9 +101,9 @@ impl Backend for Auto {
     }
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Arguments
 
-/// ( 2). 
+/// Wrong usage (exit code 2).
 #[derive(Debug)]
 struct Usage(String);
 impl std::fmt::Display for Usage {
@@ -138,7 +138,7 @@ fn headers(args: &[String]) -> Result<BTreeMap<String, String>> {
     Ok(h)
 }
 
-/// ;. 
+/// The link after the first argument; not looking like a link counts as wrong usage.
 fn url_arg(args: &[String], help: &str) -> Result<String> {
     let u = args.get(1).filter(|a| !a.starts_with("--")).ok_or_else(|| usage(help))?;
     if nexusvl_core::detect::detect(u).is_none() {
@@ -192,7 +192,7 @@ fn on_off(on: bool) -> String {
     }
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Commands
 
 fn help_probe() -> String {
     tr!("Usage: nexusvl probe <url> [--json] [--header 'Name: value']")
@@ -492,7 +492,7 @@ async fn run(args: &[String]) -> Result<i32> {
         "install-native-host" => {
             let o = nexusvl_core::native_host::Install {
                 ext_id: arg_val(args, "--extension-id"),
- // : , 
+                // The command line registers manually: write every browser, so browsers installed later work right away
                 all: true,
                 ..nexusvl_core::native_host::Install::new(std::env::current_exe()?, paths()?.data)
             };
@@ -509,7 +509,7 @@ async fn run(args: &[String]) -> Result<i32> {
             let b = Auto { paths: paths()?, local: Default::default() };
             let r = b.call(nexusvl_core::agent::CLI_CLIENT.into(), "library_query".into(), json!({"q": args.get(1), "limit": 50})).await?;
             for it in r["items"].as_array().cloned().unwrap_or_default() {
- // ("", ), 
+                // The source is the name stored in the library (“Local”, a site name), translated when displayed
                 let src = nexusvl_core::i18n::dynamic(it["source"].as_str().unwrap_or(""));
                 println!("{:>5}  {:<6} {:<10} {}", it["asset_id"], it["type"].as_str().unwrap_or(""), src, it["title"].as_str().unwrap_or(""));
             }
@@ -709,7 +709,7 @@ async fn main() {
  // MCP native-host stdout , stderr
     tracing_subscriber::fmt().with_writer(std::io::stderr).with_env_filter(tracing_subscriber::EnvFilter::from_env("CAPTAE_LOG")).init();
     on_signals();
- // : ( = ), , , ; 
+    // Interface language: from Settings (empty = follow the system); hints, errors and help all use it; follows the system when the data directory can't be read
     nexusvl_core::i18n::apply(&paths().map(|p| nexusvl_core::Settings::load(&p.settings()).language).unwrap_or_default());
     let code = match run(&args).await {
         Ok(c) => c,

@@ -91,8 +91,9 @@ for line in sys.stdin:
             event_limit: 10,
         };
         let cfg = crate::engine::wan::WanConfig::default();
+        let toolbox = crate::tools::Toolbox::from_settings(&crate::config::Settings::default(), None, None);
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let err = rt.block_on(crate::engine::wan::wan_generate(&settings, &cfg)).unwrap_err();
+        let err = rt.block_on(crate::engine::wan::wan_generate(&settings, &cfg, &toolbox)).unwrap_err();
         let msg = format!("{err:#}");
         // Expect E_NO_WANGP (FORGE will implement); accept stub/no-spawn as red signal until then.
         assert!(
@@ -119,8 +120,9 @@ for line in sys.stdin:
             event_limit: 10,
         };
         let cfg = crate::engine::wan::WanConfig::default();
+        let toolbox = crate::tools::Toolbox::from_settings(&crate::config::Settings::default(), None, None);
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let res = rt.block_on(crate::engine::wan::wan_generate(&settings, &cfg)).unwrap();
+        let res = rt.block_on(crate::engine::wan::wan_generate(&settings, &cfg, &toolbox)).unwrap();
         let out = res.output.expect("green: output expected");
         let bytes = fs::read(&out.path).expect("downloaded file");
         assert_eq!(bytes.len(), 1024 * 1024, "download must be 1MB");
@@ -148,8 +150,9 @@ for line in sys.stdin:
             event_limit: 10,
         };
         let cfg = crate::engine::wan::WanConfig::default();
+        let toolbox = crate::tools::Toolbox::from_settings(&crate::config::Settings::default(), None, None);
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let err = rt.block_on(crate::engine::wan::wan_generate(&settings, &cfg)).unwrap_err();
+        let err = rt.block_on(crate::engine::wan::wan_generate(&settings, &cfg, &toolbox)).unwrap_err();
         let msg = format!("{err:#}");
         assert!(msg.to_lowercase().contains("error") || msg.contains("E_"), "mutation: generate error must propagate, got: {msg}");
         let _ = fs::remove_dir_all(&dir);

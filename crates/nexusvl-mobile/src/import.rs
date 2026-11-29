@@ -14,21 +14,21 @@ pub struct ImportInfo {
  /// video / audio / image; 
     pub kind: Option<String>,
     pub description: String,
- /// 
+    /// The original download link
     pub source_url: String,
- /// 
+    /// The source web page
     pub page_url: String,
- /// (, ; )
+    /// The source site name (stored as the original text, translated when displayed; the computer's library gives the original text)
     pub site: String,
     pub uploader: String,
  /// MP4 / MP3......; 
     pub format: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
- /// 
+    /// Seconds
     pub duration: Option<f64>,
     pub tags: Vec<String>,
- /// (): , 
+    /// A cover image file (like a cached cover from the computer's library): copied into the library's own thumbnail directory, so deleting the original doesn't matter
     pub thumb_path: Option<String>,
     pub live: bool,
 }
@@ -44,7 +44,7 @@ impl MobileCore {
         if !meta.is_file() {
             return Err(err(tr!("That's not a file, so it can't be imported")));
         }
- // : (, )
+        // The same file is already in the library: return it directly (saving to the phone interrupted and reopened, then importing again after resuming won't add a second entry)
         if let Some(a) = self.core.lib.by_path(path)? {
             return Ok(MobileAsset::from(&a));
         }
@@ -89,7 +89,7 @@ impl MobileCore {
 
 #[uniffi::export]
 impl MobileCore {
- /// (, ),.. 
+    /// Add a file on the phone to this phone's library (without copying or moving the file), returning the item. Importing the same file again returns the original entry.
  /// `CoreListener.on_library`
     pub fn import_file(&self, path: String, info: ImportInfo) -> Result<MobileAsset, MobileError> {
         self.import_path(Path::new(&path), info)
@@ -138,20 +138,20 @@ mod tests {
  assert_eq!((a.kind.as_str(), a.title.as_str(), a.bytes, a.width, a.duration), ("video", "Sintel ", 1234, Some(854), Some(52.2)));
  assert_eq!((a.url.as_str(), a.uploader.as_str(), a.tags.clone()), (info.source_url.as_str(), "Blender", vec!["".to_string()]));
         assert_eq!(a.path, f.display().to_string());
- // , 
+        // The cover was copied into the library's own directory, so it's still there if the original is deleted
         let t = PathBuf::from(a.thumb.clone().unwrap());
         std::fs::remove_file(&cover).unwrap();
         assert!(t.is_file() && t.starts_with(d.path().join("data")));
- // : 
+        // Importing the same file again: still this one
         let again = core.import_file(f.display().to_string(), ImportInfo::default()).unwrap();
         assert_eq!(again.id, a.id);
         assert_eq!(core.library(LibraryQuery::default()).unwrap().total, 1);
- // : , 
+        // Nothing given: the title uses the file name and the kind comes from the extension
  let mp3 = d.path().join("saved/.mp3");
         std::fs::write(&mp3, b"x").unwrap();
         let b = core.import_file(mp3.display().to_string(), ImportInfo::default()).unwrap();
  assert_eq!((b.kind.as_str(), b.title.as_str(), b.format.as_str()), ("audio", "", "MP3"));
- // 
+        // The file isn't there
         let e = core.import_file(d.path().join("nope.mp4").display().to_string(), ImportInfo::default()).unwrap_err();
         assert_eq!(e.detail().code, "import");
     }

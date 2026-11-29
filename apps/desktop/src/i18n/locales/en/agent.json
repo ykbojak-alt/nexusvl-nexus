@@ -245,5 +245,15 @@
   "a chosen folder": "a chosen folder",
   "Download {quality}": "Download {quality}",
   "Convert to {format}": "Convert to {format}",
+  "Keep the first {n} minutes": {
+    "one": "Keep the first {n} minute",
+    "other": "Keep the first {n} minutes"
+  },
+  "Keep the first {n} seconds": {
+    "one": "Keep the first {n} second",
+    "other": "Keep the first {n} seconds"
+  },
+  "Move to {dir}": "Move to {dir}",
+  "Save to {dir}": "Save to {dir}",
   "Command line": "Command line"
 }

@@ -11,11 +11,11 @@ use sha2::{Digest, Sha256};
 pub const VERSION: u32 = 1;
 /// Bonjour 
 pub const SERVICE_TYPE: &str = "_nexusvl._tcp.local.";
-/// : , ; ()
+/// The default port: fixed, so the phone can find it at the same address next time; only switch to a random port when it's taken (the switch is recorded)
 pub const DEFAULT_PORT: u16 = 47863;
-/// (, 6 )
+/// How long a pairing code (the QR one-time code, the 6 digits) stays valid
 pub const PAIR_TTL_MS: i64 = 5 * 60 * 1000;
-/// 6 
+/// How many times the 6 digits may be tried at most
 pub const PAIR_MAX_TRIES: u32 = 5;
 /// WebSocket : ()
 pub const CLOSE_REVOKED: u16 = 4001;
@@ -64,7 +64,7 @@ pub fn random_b64(n: usize) -> String {
     B64.encode(b)
 }
 
-/// , ()
+/// Whether two strings are equal, in time independent of content (for comparing pairing codes)
 pub fn same(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
     if a.len() != b.len() {
@@ -81,7 +81,7 @@ pub fn unb64(s: &str) -> Option<Vec<u8>> {
     B64.decode(s.trim()).ok()
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ QR code
 
 /// : `nexusvl://pair?h=<,>&p=<>&fp=<>&c=<>&n=<>`
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,9 +91,9 @@ pub struct PairLink {
     pub port: u16,
  /// ([`fingerprint`])
     pub fp: String,
- /// 
+    /// One-time pairing code
     pub code: String,
- /// (, )
+    /// Computer name (for display only, so the user knows which computer they're connecting to before pairing)
     pub name: String,
 }
 
@@ -152,7 +152,7 @@ pub const SPAKE_ID_PHONE: &[u8] = b"nexusvl phone";
 pub const SPAKE_ID_DESKTOP: &[u8] = b"nexusvl desktop";
 
 /// : HMAC-SHA256(, ‖ ‖ ‖ ). 
-/// : (), , ; 
+/// The certificate fingerprint is bound in: when someone impersonating the computer is in between (certificate swapped), the phone sees a different fingerprint than the computer computes, so the confirmation code doesn't match;
 /// 6 ,. `role` `b"desktop"` `b"phone"`
 pub fn spake_confirm(key: &[u8], role: &[u8], fp: &str, msg_phone: &[u8], msg_desktop: &[u8]) -> Vec<u8> {
  let mut m = <Hmac<Sha256> as Mac>::new_from_slice(key).expect("HMAC ");
@@ -163,7 +163,7 @@ pub fn spake_confirm(key: &[u8], role: &[u8], fp: &str, msg_phone: &[u8], msg_de
     m.finalize().into_bytes().to_vec()
 }
 
-/// ()
+/// Verify the confirmation code (in time independent of content)
 pub fn spake_check(key: &[u8], role: &[u8], fp: &str, msg_phone: &[u8], msg_desktop: &[u8], got: &[u8]) -> bool {
  let mut m = <Hmac<Sha256> as Mac>::new_from_slice(key).expect("HMAC ");
     for part in [b"nexusvl-pair-v1" as &[u8], role, fp.as_bytes(), msg_phone, msg_desktop] {
@@ -173,9 +173,9 @@ pub fn spake_check(key: &[u8], role: &[u8], fp: &str, msg_phone: &[u8], msg_desk
     m.verify_slice(got).is_ok()
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Requests
 
-/// 
+/// What the phone reports about itself in a pairing request
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PhoneHello {
@@ -218,13 +218,13 @@ pub struct SpakeFinish {
     pub phone: PhoneHello,
 }
 
-/// : (, )
+/// Pairing succeeded: the device token (given only this once; the computer stores only a hash)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Paired {
     pub token: String,
- /// , 
+    /// The id the computer assigned to this phone, for revoking
     pub device: String,
- /// 
+    /// The computer name
     pub name: String,
 }
 
@@ -241,7 +241,7 @@ pub struct AddJob {
     pub format: Option<String>,
     #[serde(default)]
     pub audio_only: bool,
- /// 
+    /// The preset name on the computer
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<String>,
 }
@@ -261,7 +261,7 @@ pub struct LibQuery {
     pub format: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub days: Option<i64>,
- /// 
+    /// A tag
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -281,7 +281,7 @@ mod tests {
         assert!(u.starts_with("nexusvl://pair?h="));
         assert_eq!(PairLink::parse(&u), Some(l));
         assert_eq!(PairLink::parse("https://pair?h=1&p=2"), None);
- // 32 
+        // A fingerprint that isn't 32 bytes isn't accepted
         assert_eq!(PairLink::parse("nexusvl://pair?h=1.2.3.4&p=1&fp=abc&c=x"), None);
         assert_eq!(base_url("fe80::1", 5), "https://[fe80::1]:5");
         assert_eq!(base_url("10.0.0.2", 5), "https://10.0.0.2:5");
@@ -297,9 +297,9 @@ mod tests {
         assert_eq!(ka, kb);
         let c = spake_confirm(&kb, b"desktop", "fp", &ma, &mb);
         assert!(spake_check(&ka, b"desktop", "fp", &ma, &mb, &c));
- // ()
+        // Different fingerprint (a man-in-the-middle swapped the certificate) doesn't match
         assert!(!spake_check(&ka, b"desktop", "other", &ma, &mb, &c));
- // 6 : , 
+        // Wrong 6 digits: different key, doesn't match
         let (a2, ma2) = Spake2::<Ed25519Group>::start_a(&Password::new(b"000000"), &id.0, &id.1);
         let (b2, mb2) = Spake2::<Ed25519Group>::start_b(&Password::new(b"123456"), &id.0, &id.1);
         let (ka2, kb2) = (a2.finish(&mb2).unwrap(), b2.finish(&ma2).unwrap());

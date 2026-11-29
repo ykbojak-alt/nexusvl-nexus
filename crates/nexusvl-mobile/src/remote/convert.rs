@@ -108,7 +108,7 @@ pub fn job(v: &Value) -> Option<MobileJob> {
     })
 }
 
-/// 
+/// Which phone added the job
 pub fn job_from(v: &Value) -> Option<String> {
     os(v, "from")
 }
@@ -199,36 +199,36 @@ pub fn probe(v: &Value) -> MobileProbe {
     }
 }
 
-// ------------------------------------------------------------------ 
+// ------------------------------------------------------------------ Errors
 
 /// (, `unsupported_here` ). crates/nexusvl-mobile/REMOTE.md
 pub mod code {
  /// ( Wi-Fi, NexusVL, "")
     pub const UNREACHABLE: &str = "unreachable";
- /// (): 
+    /// The connected one isn't the paired computer (or the computer regenerated its certificate): pair again
     pub const CERT_MISMATCH: &str = "cert_mismatch";
- /// 6 : (, )
+    /// 6-digit pairing: the confirmation code doesn't match (typed wrong, or someone impersonating the computer)
     pub const PAIR_MISMATCH: &str = "pair_mismatch";
  /// NexusVL 
     pub const BAD_LINK: &str = "bad_link";
- /// (): , 
+    /// Revoked (or a wrong token): the token is already deleted, pair again
     pub const UNAUTHORIZED: &str = "unauthorized";
- /// ()
+    /// The computer doesn't allow the phone to do this (outside the allow-list)
     pub const NOT_ALLOWED: &str = "not_allowed";
     pub const BAD_REQUEST: &str = "bad_request";
     pub const NOT_FOUND: &str = "not_found";
     pub const PAIR_EXPIRED: &str = "pair_expired";
- /// 
+    /// The QR code's pairing code is wrong
     pub const PAIR_WRONG: &str = "pair_wrong";
     pub const PAIR_VOID: &str = "pair_void";
     pub const PAIR_CLOSED: &str = "pair_closed";
- /// 
+    /// The file on the computer changed during resume
     pub const RANGE: &str = "range";
  /// (id , )
     pub const NO_DEVICE: &str = "no_device";
- /// / 
+    /// The secure storage doesn't have this computer's token / can't write it
     pub const NEEDS_PAIRING: &str = "needs_pairing";
- /// ""/ 
+    /// No such “save to phone” / no such entry in the queue
     pub const NO_TASK: &str = "no_task";
  /// (, `raw` )
     pub const FAILED: &str = "remote_failed";
@@ -264,7 +264,7 @@ pub fn remote(e: &anyhow::Error) -> MobileError {
     m
 }
 
-/// (), 
+/// The error code (lowercase phone-side code), for branching on
 pub fn code_of(e: &MobileError) -> &str {
     &e.detail().code
 }
@@ -284,7 +284,7 @@ fn from_remote(r: &RemoteError) -> MobileError {
         proto::code::PAIR_VOID => coded(code::PAIR_VOID, tr!("Too many wrong tries, so this pairing code no longer works. Get a new one on the computer")),
         proto::code::PAIR_CLOSED => coded(code::PAIR_CLOSED, tr!("The computer isn’t showing a pairing code. On the computer, open NexusVL › Settings › Phones and turn on “Let phones connect to this computer”")),
         proto::code::RANGE => coded(code::RANGE, tr!("The file changed on the computer. Save it again from the start")),
- // ()(), 
+        // The wording generated on the computer (like an incomplete link) is already a sentence for people (in the computer's language), so use it as is
         proto::code::BAD_REQUEST => coded(code::BAD_REQUEST, server_msg().unwrap_or_else(|| tr!("The computer didn’t accept this request"))),
         _ => coded(code::FAILED, server_msg().unwrap_or_else(|| tr!("Something went wrong talking to the computer"))),
     }
@@ -314,7 +314,7 @@ mod tests {
         assert_eq!(job_from(&v).as_deref(), Some("iPhone"));
  assert_eq!(job_log(&v)[0].text, " iPhone: https://example.com/a.mp4");
  assert!(job(&json!({"id": 1, "state": ""})).is_none());
- // : , , 
+        // Live recording: running, downloading, hasn't stopped
         let rec = json!({"id": 2, "state": "run", "phase": "dl", "rec": {"since": 5, "max": 600}});
         let j = job(&rec).unwrap();
         assert!(j.recording);

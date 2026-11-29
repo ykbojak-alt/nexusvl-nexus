@@ -73,7 +73,7 @@ export const recBusy = (j: Job) => j.state === "run" && !!j.rec && (j.phase === 
 
 
 
-export const untitled = (j: Job) => !!j.untitled || !j.title || j.title === j.src || j.title === j.url || j.title.endsWith("\u6B63\u5728\u8BFB\u53D6\u6807\u9898\u2026");
+export const untitled = (j: Job) => !!j.untitled || !j.title || j.title === j.src || j.title === j.url || j.title.endsWith("Loading title\u2026");
 
 export const isHls = (j: Job) => j.eng === "M3U8";
 
@@ -280,7 +280,7 @@ export const FMT: Record<FmtChoice, { label: string; req: FmtReq }> = {
   mp3: { label: N_("Audio only · MP3"), req: { quality: null, format: "MP3", audio_only: true } },
   webm: { label: N_("WebM · Best quality"), req: { quality: null, format: "WebM", audio_only: false } },
   mkv: { label: N_("MKV · Best quality"), req: { quality: null, format: "MKV", audio_only: false } },
-  keep: { label: N_("Keep original format"), req: { quality: null, format: "\u4fdd\u6301\u539f\u683c\u5f0f", audio_only: false } },
+  keep: { label: N_("Keep original format"), req: { quality: null, format: "Keep original format", audio_only: false } },
   aac: { label: N_("Audio only · AAC"), req: { quality: null, format: "AAC", audio_only: true } },
   flac: { label: N_("Audio only · FLAC"), req: { quality: null, format: "FLAC", audio_only: true } },
 };

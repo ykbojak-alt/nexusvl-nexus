@@ -8,8 +8,8 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// The Skill description written for AI assistants; it is the same file as skills/nexusvl/SKILL.md in the repo.
-const SKILL_MD: &str = include_str!("../../../../skills/nexusvl/SKILL.md");
+/// The Skill description written for AI assistants; it is the same file as skills/captae/SKILL.md in the repo.
+const SKILL_MD: &str = include_str!("../../../../skills/captae/SKILL.md");
 
 fn home(app: &AppHandle) -> R<PathBuf> {
     app.path().home_dir().map_err(|_| tr!("Couldn't find the home folder"))
@@ -88,20 +88,16 @@ pub async fn export_skill(app: AppHandle) -> R<Option<String>> {
     Ok(Some(f.display().to_string()))
 }
 
-/// Preset dry-run: take one asset from the library (the most recent download if none is given) and actually run the post-download steps once.
-/// Returns the task id immediately; each step's start and result are pushed to the page via the `preset_step` event, and overall progress goes through the normal task events.
 /// Connectivity test for WanGP: launches wgp.py (from Settings.wangp_root / the WAN2 root) over
-/// MCP stdio, performs initialize, and returns the elapsed time and the tool list.
-/// The command is not yet wired to a real wgp.py in engine/wan.rs (a stub),
-/// so the launch and handshake are done right here in this command.
+/// MCP stdio, performs initialize and tools/list, and returns the elapsed time and the tool list.
 #[tauri::command]
 pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model: String) -> R<Value> {
-    use std::io::Write;
-    use tokio::io::{AsyncBufReadExt, BufReader};
+    let _ = (&app, &st);
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::process::Command;
 
-    let python = std::env::var("WAN_PYTHON").unwrap_or_else(|| "python3".into());
-    let wgp = std::env::var("WAN_WGP").unwrap_or_else(|| "wgp.py".into());
+    let python: String = std::env::var("WAN_PYTHON").unwrap_or_else(|_| "python3".to_string());
+    let wgp: String = std::env::var("WAN_WGP").unwrap_or_else(|_| "wgp.py".to_string());
 
     let mut child = Command::new(&python)
         .arg(&wgp)
@@ -113,40 +109,45 @@ pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model:
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true)
         .spawn()
         .map_err(|x| tr!("Failed to start wgp.py: {err}", err = x))?;
 
-    let stdin = child.stdin.take().ok_or_else(|| tr!("wgp.py has no stdin"))?;
+    let mut stdin = child.stdin.take().ok_or_else(|| tr!("wgp.py has no stdin"))?;
     let stdout = child.stdout.take().ok_or_else(|| tr!("wgp.py has no stdout"))?;
     let mut reader = BufReader::new(stdout).lines();
 
-    // JSON-RPC initialize
-    let init = r#{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexusvl-test","version":"0.3.0"}}}"#;
-    writeln!(stdin, "{init}").map_err(|x| tr!("Failed to send initialize: {err}", err = x))?;
-
     let start = std::time::Instant::now();
-    // Read the first response: the initialize result
+
+    // JSON-RPC initialize
+    let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexusvl-test","version":"0.3.0"}}}"#;
+    let mut line = String::from(init);
+    line.push('\n');
+    stdin.write_all(line.as_bytes()).await.map_err(|x| tr!("Failed to send initialize: {err}", err = x))?;
+    stdin.flush().await.map_err(|x| tr!("Failed to send initialize: {err}", err = x))?;
+
     let init_resp = reader
         .next_line()
+        .await
         .map_err(|x| tr!("Failed to read initialize: {err}", err = x))?
         .ok_or_else(|| tr!("wgp.py closed stdout, no reply to initialize"))?;
 
     // Then tools/list
-    let list = r#{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#;
-    writeln!(stdin, "{list}").map_err(|x| tr!("Failed to send tools/list: {err}", err = x))?;
+    let list = r#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#;
+    let mut line = String::from(list);
+    line.push('\n');
+    stdin.write_all(line.as_bytes()).await.map_err(|x| tr!("Failed to send tools/list: {err}", err = x))?;
+    stdin.flush().await.map_err(|x| tr!("Failed to send tools/list: {err}", err = x))?;
     let list_resp = reader
         .next_line()
+        .await
         .map_err(|x| tr!("Failed to read tools/list: {err}", err = x))?
         .ok_or_else(|| tr!("wgp.py closed stdout, no reply to tools/list"))?;
 
     let _ = child.start_kill();
 
     let ms = start.elapsed().as_millis() as u64;
-    // Count the tools from the tools/list result
-    let tools_count = list_resp
-        .split('"')
-        .filter(|w| w.starts_with("wangp_"))
-        .count();
+    let tools_count = list_resp.split('"').filter(|w| w.starts_with("wangp_")).count();
 
     Ok(json!({
         "ok": true,
