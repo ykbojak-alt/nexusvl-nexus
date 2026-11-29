@@ -247,6 +247,13 @@ pub const TOOLS: &[ToolDef] = &[
         schema: || json!({"type": "object", "properties": {}}),
     },
     ToolDef {
+        name: "share_video",
+        label: crate::tr_key!("把视频整理成文字稿和关键帧"),
+        description: "Turn a video into material an AI can read directly: the full transcript (with timestamps), several key frame images and metadata. Use it to understand what a video is about without processing the video yourself.",
+        read_only: false,
+        schema: || json!({"type": "object", "properties": merge(target_props(), json!({"url": {"type": "string"}, "max_frames": {"type": "integer", "minimum": 1, "maximum": 20, "description": "How many key frames to capture. Leave it out to let NexusVL choose by length (6 to 12, about one every 20 seconds)."}, "language": {"type": "string"}}))}),
+    },
+    ToolDef {
         name: "agent_generate_video",
         label: crate::tr_key!("生成本地视频（WanGP）"),
         description: "Generate a local video with WanGP (WAN-bridge): submit a generation job with model_type and prompt, then poll its progress until completion. Returns the job id, progress events, and the generated file path once done.",
@@ -257,7 +264,7 @@ pub const TOOLS: &[ToolDef] = &[
             "wait": {"type": "boolean", "default": true, "description": "Wait for the job to finish before returning"},
             "timeout_s": {"type": "number", "minimum": 1, "maximum": 7200, "description": "Maximum seconds to wait when wait=true"},
             "event_limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20, "description": "Number of progress events to retrieve during polling"}
-        }, "required": ["prompt"]})}),
+        }, "required": ["prompt"]}),
     },
 ];
 
@@ -811,6 +818,18 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
             };
             let b = crate::share::share(core, o, |_, _| {}).await?;
             Ok(json!({"markdown": b.markdown, "frames": b.frames, "bundle_dir": b.dir, "asset_id": b.asset_id, "transcript_source": b.transcript_source}))
+        }
+        "agent_generate_video" => {
+            let settings = crate::engine::wan::WanGenerateSettings {
+                model_type: s(a, "model_type").unwrap_or_else(|| "t2v_nexus_1.3B".into()),
+                prompt: s(a, "prompt").ok_or_else(|| anyhow!(tr!("需要 {name}", name = "prompt")))?,
+                wait: a.get("wait").and_then(Value::as_bool).unwrap_or(true),
+                timeout_s: a.get("timeout_s").and_then(Value::as_u64),
+                event_limit: a.get("event_limit").and_then(Value::as_u64).map(|x| x as u32).unwrap_or(20),
+            };
+            let config = crate::engine::wan::wan_config_from_settings(&core.settings());
+            crate::engine::wan::wan_generate(&settings, &config).map_err(|e| anyhow!("wan_generate: {e}"))?;
+            unreachable!("wan_generate stub always errors before returning Ok")
         }
         _ => bail!(tr!("没有这个工具：{name}", name = name)),
     }

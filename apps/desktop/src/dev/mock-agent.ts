@@ -36,6 +36,7 @@ export const AGENT_TOOLS = [
   { name: "nexusvl.preset.run", label: "使用你的预设" },
   { name: "nexusvl.preset.list", label: "查看有哪些预设" },
   { name: "nexusvl.share.video", label: "把视频整理成文字稿和关键帧" },
+  { name: "nexusvl.agent.generate.video", label: "生成本地视频（WanGP）" },
 ];
 
 /** 三个预设：抖音素材带「移动到指定文件夹」（已经选好文件夹），小红书竖屏里有一步 NexusVL 看不懂 */

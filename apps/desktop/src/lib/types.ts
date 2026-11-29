@@ -99,6 +99,7 @@ export type Settings = {
   threads: number;
   clipboard: boolean;
   mcpOn: boolean;
+  wangpOn?: boolean;
   adv: boolean;
   toolsOff: string[];
   pickSeconds: number;
@@ -133,6 +134,10 @@ export type Settings = {
   cookiesFromBrowser?: string;
   /** 界面语言：空 = 跟随系统；zh-CN / en / zh-TW / ja / ko / es / fr / de（i18n/index.ts 的 LANGS） */
   language?: string;
+  /** W26 WAN-мост (WanGP)：WAN2 仓库根目录（wgp.py 所在），空 = F:\WAN2 */
+  wangpRoot?: string;
+  /** W26 WAN-мост (WanGP)：默认模型，空 = t2v_nexus_1.3B */
+  wangpModel?: string;
 };
 
 /** 浏览器插件发现的资源 */

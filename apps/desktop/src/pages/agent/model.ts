@@ -158,6 +158,7 @@ const TOOL_ICON: Record<string, HugeIcon> = {
   preset_run: SparklesIcon,
   preset_list: PlayListIcon,
   share_video: AiBrain01Icon,
+  agent_generate_video: AiBrain01Icon,
 };
 export const toolIcon = (n: string): HugeIcon => TOOL_ICON[normTool(n)] ?? SparklesIcon;
 
@@ -173,6 +174,7 @@ export const TOOL_LABELS = [
   N_("使用你的预设"),
   N_("查看有哪些预设"),
   N_("把视频整理成文字稿和关键帧"),
+  N_("生成本地视频（WanGP）"),
 ];
 /** 工具在界面上的名字：有译文用译文，后端新加了还没进词表的原样显示 */
 export const toolLabel = (label: string) => tAny(label);

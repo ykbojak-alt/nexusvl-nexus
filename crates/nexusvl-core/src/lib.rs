@@ -48,6 +48,9 @@ pub mod web;
 pub mod webpage;
 pub mod whisper_setup;
 
+#[cfg(test)]
+mod wan_probe;
+
 pub use config::{Paths, Settings};
 pub use model::*;
 pub use queue::{Core, Options};

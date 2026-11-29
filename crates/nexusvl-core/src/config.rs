@@ -191,6 +191,8 @@ pub struct Settings {
     pub wangp_root: String,
     /// WAN-мост (WanGP): модель генерации по умолчанию. По умолчанию t2v_nexus_1.3B
     pub wangp_model: String,
+    /// WAN-мост (WanGP): разрешена ли локальная генерация видео через WanGP
+    pub wangp_on: bool,
 }
 
 impl Default for Settings {
@@ -227,6 +229,7 @@ impl Default for Settings {
             language: String::new(),
             wangp_root: r"F:\WAN2".into(),
             wangp_model: "t2v_nexus_1.3B".into(),
+            wangp_on: true,
         }
     }
 }

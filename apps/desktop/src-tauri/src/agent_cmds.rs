@@ -90,6 +90,75 @@ pub async fn export_skill(app: AppHandle) -> R<Option<String>> {
 
 /// 预设试运行：拿素材库里的一个素材（没指定就用最近下载的）真的跑一遍下载之后的步骤。
 /// 立即返回任务编号；每一步的开始和结果通过 `preset_step` 事件推给页面，整体进度走普通的 task 事件。
+/// Тест связи с WanGP: запускает wgp.py (по Settings.wangp_root / WAN2 корню) с
+/// MCP stdio, делает initialize, возвращает время и список инструментов.
+/// Команда еще не подключена к реальному wgp.py в engine/wan.rs (stub),
+/// поэтому здесь запуск и handshake делаются прямо в этой команде.
+#[tauri::command]
+pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model: String) -> R<Value> {
+    use std::io::Write;
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    use tokio::process::Command;
+
+    let python = std::env::var("WAN_PYTHON").unwrap_or_else(|| "python3".into());
+    let wgp = std::env::var("WAN_WGP").unwrap_or_else(|| "wgp.py".into());
+
+    let mut child = Command::new(&python)
+        .arg(&wgp)
+        .arg("--mcp")
+        .arg("--mcp-api-version")
+        .arg("1")
+        .arg("--mcp-transport")
+        .arg("stdio")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|x| tr!("не удалось запустить wgp.py: {err}", err = x))?;
+
+    let stdin = child.stdin.take().ok_or_else(|| tr!("нет stdin у wgp.py"))?;
+    let stdout = child.stdout.take().ok_or_else(|| tr!("нет stdout у wgp.py"))?;
+    let mut reader = BufReader::new(stdout).lines();
+
+    // JSON-RPC initialize
+    let init = r#{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexusvl-test","version":"0.3.0"}}}"#;
+    writeln!(stdin, "{init}").map_err(|x| tr!("не удалось отправить initialize: {err}", err = x))?;
+
+    let start = std::time::Instant::now();
+    // Читаем первый ответ — initialize result
+    let init_resp = reader
+        .next_line()
+        .map_err(|x| tr!("ошибка чтения initialize: {err}", err = x))?
+        .ok_or_else(|| tr!("wgp.py закрыл stdout без ответа на initialize"))?;
+
+    // Затем tools/list
+    let list = r#{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#;
+    writeln!(stdin, "{list}").map_err(|x| tr!("не удалось отправить tools/list: {err}", err = x))?;
+    let list_resp = reader
+        .next_line()
+        .map_err(|x| tr!("ошибка чтения tools/list: {err}", err = x))?
+        .ok_or_else(|| tr!("wgp.py закрыл stdout без ответа на tools/list"))?;
+
+    let _ = child.start_kill();
+
+    let ms = start.elapsed().as_millis() as u64;
+    // Считаем инструменты из tools/list результата
+    let tools_count = list_resp
+        .split('"')
+        .filter(|w| w.starts_with("wangp_"))
+        .count();
+
+    Ok(json!({
+        "ok": true,
+        "ms": ms,
+        "tools": tools_count,
+        "initialize": init_resp,
+        "tools_list": list_resp,
+        "root": root,
+        "model": model,
+    }))
+}
+
 #[tauri::command]
 pub async fn preset_trial(app: AppHandle, st: State<'_, App>, preset: Preset, asset_id: Option<i64>) -> R<Value> {
     let core = st.core.clone();

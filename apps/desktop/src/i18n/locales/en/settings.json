@@ -149,6 +149,11 @@
   "这个地址不加密（http），密钥和发过去的内容在网络上别人看得到": "This address isn't encrypted (http): others on the network can see your key and what's sent",
   "密钥": "Key",
   "已设置 {hint}，填新的会换掉": "Set ({hint}). Enter a new one to replace it",
+  "本地视频生成 (WanGP)": "Local video generation (WanGP)",
+  "WAN2 根目录": "WAN2 folder",
+  "测试连接": "Test connection",
+  "连上了 · {s} 秒 · {n} 个工具": "Connected · {s} s · {n} tools",
+  "在这台电脑上用 WanGP 生成视频，不用云服务": "Generates videos on this computer with WanGP, no cloud service needed",
   "关于 NexusVL": "About NexusVL",
   "正在下载 {version}": "Downloading {version}",
   "正在安装 {version}…": "Installing {version}…",
@@ -161,5 +166,9 @@
   "下载新版本": "Downloading the new version",
   "自动更新 NexusVL": "Update NexusVL automatically",
   "有新版本时在后台下载好，点「重新打开」装上（要输入密码）。只连接 GitHub 查版本，不发送任何个人信息": "Downloads new versions in the background. Click “Relaunch” to install (you'll be asked for your password). Only contacts GitHub to check the version and sends no personal information",
-  "有新版本时在后台下载好，下次打开 NexusVL 就是新版。只连接 GitHub 查版本，不发送任何个人信息": "Downloads new versions in the background, so the next time you open NexusVL it's up to date. Only contacts GitHub to check the version and sends no personal information"
+  "有新版本时在后台下载好，下次打开 NexusVL 就是新版。只连接 GitHub 查版本，不发送任何个人信息": "Downloads new versions in the background, so the next time you open NexusVL it's up to date. Only contacts GitHub to check the version and sends no personal information",
+  "Разрешить WanGP локальную генерацию видео": "Allow WanGP local video generation",
+  "AI может генерировать видео локально через WanGP (WAN-мост, agent_generate_video), не через облако. Требуется согласие с WanGP Community License 2.0 — см. THIRD_PARTY_NOTICES.md": "AI can generate video locally through WanGP (WAN bridge, agent_generate_video), no cloud service. Requires consent to WanGP Community License 2.0 — see THIRD_PARTY_NOTICES.md",
+  "Модель": "Model",
+  "在这台电脑上用 WanGP 生成 видео,不用云服务": "Generates videos on this computer with WanGP, no cloud service needed"
 }

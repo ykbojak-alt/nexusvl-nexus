@@ -183,6 +183,7 @@
   "使用你的预设": "Use your presets",
   "查看有哪些预设": "List your presets",
   "把视频整理成文字稿和关键帧": "Turn videos into transcripts and key frames",
+  "生成本地视频（WanGP）": "Generate a video locally (WanGP)",
   "网站字幕§文字稿的来源": "site subtitles",
   "本地识别§文字稿的来源": "on-device speech recognition",
   "素材 #{id}": "Item #{id}",

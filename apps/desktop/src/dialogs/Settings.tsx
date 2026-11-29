@@ -149,6 +149,11 @@ function Body({ s, open }: { s: Settings; open: boolean }) {
         </div>
       </div>
 
+      <h3 className="cp-set-h">{t("本地视频生成 (WanGP)")}</h3>
+      <div className="cp-group">
+        <WanGP s={s} open={open} />
+      </div>
+
       <Phones open={open} />
 
       <AboutNexusVL s={s} />
@@ -827,7 +832,7 @@ function LazyField({
   type,
   check,
 }: {
-  k: "llmBaseUrl" | "llmModel" | "proxyUrl";
+  k: "llmBaseUrl" | "llmModel" | "proxyUrl" | "wangpRoot" | "wangpModel";
   value: string;
   label: string;
   placeholder?: string;
@@ -856,5 +861,73 @@ function LazyField({
       onBlur={save}
       onKeyDown={(e) => e.key === "Enter" && save()}
     />
+  );
+}
+
+/* ---------------- 本地视频生成 (WanGP)：W26，WAN-мост (core engine/wan.rs) ---------------- */
+
+/** 测试结果：「测试连接」走 tauri 命令 wangp_test，它按设置里的根目录启动 wgp.py 的 MCP 并做 initialize。
+ *  命令还没接上（老版本、演示构建）时 invoke 会 reject，按普通错误显示。 */
+type WanTest = { st: "idle" | "run" } | { st: "ok"; ms: number; tools: number } | { st: "err"; msg: string };
+
+const WAN_DEFAULT_ROOT = "F:\\WAN2";
+const WAN_DEFAULT_MODEL = "t2v_nexus_1.3B";
+
+function WanGP({ s, open }: { s: Settings; open: boolean }) {
+  const [test, setTest] = useState<WanTest>({ st: "idle" });
+  const root = s.wangpRoot?.trim() || WAN_DEFAULT_ROOT;
+  const model = s.wangpModel?.trim() || WAN_DEFAULT_MODEL;
+  // 换了根目录、模型：上次测的结果 не было
+  useEffect(() => setTest({ st: "idle" }), [s.wangpRoot, s.wangpModel]);
+  useEffect(() => {
+    if (open) setTest({ st: "idle" });
+  }, [open]);
+
+  const runTest = () => {
+    setTest({ st: "run" });
+    // wangp_test (agent_cmds.rs) 返回 { ok, ms, tools: number, ... }：tools 已经是「找到了几个 wangp_ 工具」
+    invoke<{ ok?: boolean; ms: number; tools: number }>("wangp_test", { root, model })
+      .then((r) => setTest({ st: "ok", ms: r.ms, tools: Number(r.tools) || 0 }))
+      .catch((e) => setTest({ st: "err", msg: errText(e) }));
+  };
+
+  return (
+    <>
+      <div className="cp-set-sw">
+        <Switch
+          placement="end"
+          label={t("Разрешить WanGP локальную генерацию видео")}
+          description={t("AI может генерировать видео локально через WanGP (WAN-мост, agent_generate_video), не через облако. Требуется согласие с WanGP Community License 2.0 — см. THIRD_PARTY_NOTICES.md")}
+          checked={s.wangpOn ?? false}
+          onChange={(e) => setSettings({ wangpOn: e.target.checked })}
+        />
+      </div>
+      <div className="cp-set-fields">
+        <LazyField
+          k="wangpRoot"
+          value={s.wangpRoot ?? ""}
+          label={t("WAN2 根目录")}
+          placeholder={WAN_DEFAULT_ROOT}
+        />
+        <LazyField
+          k="wangpModel"
+          value={s.wangpModel ?? ""}
+          label={t("模型")}
+          placeholder={WAN_DEFAULT_MODEL}
+        />
+        <div className="cp-set-test">
+          <Button variant="secondary" size="sm" className="cp-pill" disabled={test.st === "run"} onClick={runTest}>
+            {test.st === "run" ? t("正在测试") : t("测试连接")}
+          </Button>
+          <span className="cp-set-test-r" data-tone={test.st === "err" ? "err" : undefined} aria-live="polite">
+            {test.st === "ok"
+              ? t("连上了 · {s} 秒 · {n} 个工具", { s: (test.ms / 1000).toFixed(1), n: test.tools })
+              : test.st === "err"
+                ? test.msg
+                : t("在这台电脑上用 WanGP 生成视频，不用云服务")}
+          </span>
+        </div>
+      </div>
+    </>
   );
 }
