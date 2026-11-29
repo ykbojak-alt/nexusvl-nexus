@@ -186,7 +186,10 @@ impl WanMcp {
             if line.is_empty() {
                 continue;
             }
-            let v: Value = serde_json::from_str(line).map_err(|e| anyhow!("WanGP: non-JSON line from server ({e}): {line}"))?;
+            // WanGP prints a startup banner and progress lines to stdout; only JSON-RPC messages matter.
+            let Some(v) = serde_json::from_str::<Value>(line).ok().filter(Value::is_object) else {
+                continue;
+            };
             match v.get("id").and_then(Value::as_u64) {
                 Some(x) if x == id => {
                     if let Some(err) = v.get("error") {
@@ -275,12 +278,12 @@ pub async fn wan_generate(settings: &WanGenerateSettings, config: &WanConfig, bo
         .call_tool(
             "wangp_generate",
             json!({
-                "settings": {
+                // WanGP's wangp_generate takes the settings dict as "source"
+                "source": {
                     "model_type": settings.model_type,
                     "prompt": settings.prompt,
-                    "wait": settings.wait,
                 },
-                "wait": true,
+                "wait": settings.wait,
                 "timeout_s": settings.timeout_s,
                 "event_limit": settings.event_limit,
             }),
@@ -299,7 +302,7 @@ pub async fn wan_generate(settings: &WanGenerateSettings, config: &WanConfig, bo
     let mut output: Option<WanOutput> = media_output(&payload, config);
     if output.is_none() && !job_id.is_empty() {
         if let Ok(job) = m
-            .call_tool("wangp_session", json!({ "action": "get_job", "arguments": { "job_id": job_id } }))
+            .call_tool("wangp_get_job", json!({ "job_id": job_id }))
             .await
             .and_then(|r| parse_content_json(&r))
         {
