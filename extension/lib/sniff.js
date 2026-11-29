@@ -16,8 +16,8 @@ const SEGMENT_HOSTS = [/googlevideo\.com$/, /bilivideo\.(com|cn)$/, /akamaized\.
 export const PAGE_SITES = [
   { re: /^https?:\/\/(www\.|m\.)?youtube\.com\/(watch|shorts\/)|^https?:\/\/youtu\.be\//, site: 'YouTube' },
   // B 站从海外访问会跳到带语言前缀的地址：bilibili.com/zh-Hans/video/…（2026-11-24 实测）
-  { re: /^https?:\/\/(www\.|m\.)?bilibili\.com\/([a-z]{2}(-[A-Za-z]{2,4})?\/)?(video|bangumi)\/|^https?:\/\/b23\.tv\//, site: '哔哩哔哩' },
-  { re: /^https?:\/\/(www\.)?douyin\.com\/(video|note)\/|^https?:\/\/v\.douyin\.com\//, site: '抖音' },
+  { re: /^https?:\/\/(www\.|m\.)?bilibili\.com\/([a-z]{2}(-[A-Za-z]{2,4})?\/)?(video|bangumi)\/|^https?:\/\/b23\.tv\//, site: 'Bilibili' },
+  { re: /^https?:\/\/(www\.)?douyin\.com\/(video|note)\/|^https?:\/\/v\.douyin\.com\//, site: 'Douyin' },
   // 作者可以空着（插件在推荐流里只知道视频编号：tiktok.com/@/video/<编号>，yt-dlp 认）
   { re: /^https?:\/\/(www\.)?tiktok\.com\/@[^/]*\/video\//, site: 'TikTok' },
   { re: /^https?:\/\/(www\.)?(x|twitter)\.com\/[^/]+\/status\//, site: 'X' },
@@ -25,7 +25,7 @@ export const PAGE_SITES = [
   { re: /^https?:\/\/(www\.)?vimeo\.com\/\d+/, site: 'Vimeo' },
   { re: /^https?:\/\/(www\.|web\.|m\.)?facebook\.com\/(reel\/\d|watch\/?\?v=\d|[^/]+\/videos\/\d)/, site: 'Facebook' },
   /* 大陆以外 xiaohongshu.com 会跳到 rednote.com；桌面端 detect.rs 的 canonical 会把链接换回 xiaohongshu.com 再交给 yt-dlp */
-  { re: /^https?:\/\/(www\.)?(xiaohongshu|rednote)\.com\/(explore|discovery\/item)\//, site: '小红书' },
+  { re: /^https?:\/\/(www\.)?(xiaohongshu|rednote)\.com\/(explore|discovery\/item)\//, site: 'RedNote' },
 ];
 
 export function pageSite(url) {

@@ -277,7 +277,7 @@
   /* 图片帖（小红书图文、抖音和 TikTok 图集、Instagram 多图……）：桌面端只下视频和声音，图片在插件里下 */
   const IMAGE_POST = { t: N_('This is an image post'), tone: 'warn', ico: 'info', hint: N_('Click the NexusVL icon in the toolbar and choose the images you want from “Downloadable on this page”.') };
   // reason 是后端给的细分（errors.rs）；看文字那条照顾旧版 NexusVL
-  const isImagePost = f => !!f && f.code === 'unsupported' && (f.reason === 'image_post' || /图片帖/.test(f.message || ''));
+  const isImagePost = f => !!f && f.code === 'unsupported' && (f.reason === 'image_post' || /image post/i.test(f.message || ''));
   /** 失败的标题、下一步（按现在的语言）和图标 */
   const failOf = f => {
     const k = isImagePost(f) ? IMAGE_POST : FAIL[f && f.code] || FAIL.unknown;
@@ -286,7 +286,7 @@
   /* 桌面端的说法后半句「可以用浏览器插件在网页里下」是说给在 NexusVL 里粘贴链接的人听的；已经在插件里了，去掉这半句，下一步看提示 */
   function msgOf(f, fallback) {
     if (isImagePost(f)) return tr('The download engine only gets video and audio. The extension downloads images from the web page.');
-    const m = ((f && (f.brief || f.message)) || fallback || '').replace(/[，,。]\s*(可以)?用浏览器插件在网页里下(载|图片)?[。.]?$/, '');
+    const m = ((f && (f.brief || f.message)) || fallback || '').replace(/[，,。]\s*(可以)?用浏览器插件在网页里下(载|图片)?[。.]?$/, '').replace(/[.,]\s*(You can )?(use|with) the browser extension[^.]*\.?$/i, '');
     return m || fallback || tr('Download failed');
   }
   /* 要登录、要验证：插件下载时会带上浏览器里这个网站的登录状态，所以下一步是在网页上登录（或验证）后从这里再下载一次。
@@ -574,7 +574,7 @@
       } catch (e) {
         b.disabled = false;
         // 刚好直播自己结束了（已经在保存）：下一轮轮询会显示真实的样子
-        if (e.code === 'NOT_RECORDING' || /只有正在录制/.test(e.message || '')) return;
+        if (e.code === 'NOT_RECORDING' || /only a live stream that's being recorded|只有正在录制/i.test(e.message || '')) return;
         return problem(e);
       }
       this.confirming = false;
@@ -651,7 +651,7 @@
       }
       if (!this.last) this.last = { t: now, got: j.got || 0 };
       this.j = j;
-      if (this.info.guess && j.title && !j.untitled && !/正在读取/.test(j.title) && this.row.nm.textContent !== j.title) {
+      if (this.info.guess && j.title && !j.untitled && !/^(?:Reading|正在读取)/i.test(j.title) && this.row.nm.textContent !== j.title) {
         this.row.nm.textContent = j.title;
         this.row.nm.title = j.title;
       }
@@ -1054,7 +1054,7 @@
 
   function aiDone(el, b, task, info) {
     const md = b.markdown || '';
-    const title = b.title || (md.match(/- 标题：(.*)/) || [])[1] || info.name;
+    const title = b.title || (md.match(/- (?:Title|标题)：(.*)/) || [])[1] || info.name;
     const lines = [...md.matchAll(/^\[(\d+:\d{2}(?::\d{2})?)\]\s+(.+)$/gm)].map(m => [m[1], m[2]]);
     const more = Math.max(0, lines.length - 3);
     const frames = (b.frames || []).length, thumbs = b.thumbs || [];
