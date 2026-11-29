@@ -744,150 +744,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "captae-cli"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "captae-core",
- "serde",
- "serde_json",
- "tauri-winres",
- "tokio",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "captae-core"
-version = "0.3.0"
-dependencies = [
- "aes",
- "anyhow",
- "axum",
- "base64 0.22.1",
- "cbc",
- "clipboard-rs",
- "directories",
- "futures-util",
- "hex",
- "once_cell",
- "pgp",
- "rand 0.9.5",
- "regex",
- "reqwest 0.12.28",
- "rusqlite",
- "rustls",
- "rustls-platform-verifier",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "sys-locale",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "tokio-util",
- "tracing",
- "url",
- "windows-sys 0.61.2",
- "winreg",
- "zip 4.6.1",
-]
-
-[[package]]
-name = "captae-desktop"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "axum",
- "block2",
- "captae-core",
- "captae-remote",
- "clipboard-rs",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "objc2-web-kit",
- "rand 0.9.5",
- "reqwest 0.12.28",
- "reqwest 0.13.5",
- "serde",
- "serde_json",
- "soup3",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "tempfile",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-subscriber",
- "trash",
- "webkit2gtk",
- "webview2-com",
- "windows-core 0.62.2",
- "windows-sys 0.61.2",
- "winreg",
- "x11rb",
-]
-
-[[package]]
-name = "captae-mobile"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "captae-core",
- "captae-remote",
- "jni 0.22.4",
- "regex",
- "reqwest 0.12.28",
- "rustls-platform-verifier",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "uniffi",
- "url",
-]
-
-[[package]]
-name = "captae-remote"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "axum",
- "base64 0.22.1",
- "captae-core",
- "futures-util",
- "hex",
- "hmac",
- "if-addrs",
- "mdns-sd",
- "rand 0.9.5",
- "rcgen",
- "reqwest 0.12.28",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "spake2",
- "tempfile",
- "tokio",
- "tokio-rustls",
- "tokio-tungstenite",
- "tokio-util",
- "tracing",
- "url",
-]
-
-[[package]]
 name = "cargo-platform"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3618,6 +3474,150 @@ name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+
+[[package]]
+name = "nexusvl-cli"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "nexusvl-core",
+ "serde",
+ "serde_json",
+ "tauri-winres",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "nexusvl-core"
+version = "0.3.0"
+dependencies = [
+ "aes",
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "cbc",
+ "clipboard-rs",
+ "directories",
+ "futures-util",
+ "hex",
+ "once_cell",
+ "pgp",
+ "rand 0.9.5",
+ "regex",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "rustls",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sys-locale",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+ "windows-sys 0.61.2",
+ "winreg",
+ "zip 4.6.1",
+]
+
+[[package]]
+name = "nexusvl-desktop"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "block2",
+ "clipboard-rs",
+ "nexusvl-core",
+ "nexusvl-remote",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-web-kit",
+ "rand 0.9.5",
+ "reqwest 0.12.28",
+ "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "soup3",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "trash",
+ "webkit2gtk",
+ "webview2-com",
+ "windows-core 0.62.2",
+ "windows-sys 0.61.2",
+ "winreg",
+ "x11rb",
+]
+
+[[package]]
+name = "nexusvl-mobile"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "jni 0.22.4",
+ "nexusvl-core",
+ "nexusvl-remote",
+ "regex",
+ "reqwest 0.12.28",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uniffi",
+ "url",
+]
+
+[[package]]
+name = "nexusvl-remote"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "hex",
+ "hmac",
+ "if-addrs",
+ "mdns-sd",
+ "nexusvl-core",
+ "rand 0.9.5",
+ "rcgen",
+ "reqwest 0.12.28",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "spake2",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tracing",
+ "url",
+]
 
 [[package]]
 name = "nix"
