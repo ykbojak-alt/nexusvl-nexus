@@ -18,21 +18,21 @@ export type Detected = {
   unsupported?: boolean;
 };
 
-/** [域名, 显示名, 站点代号]。显示名是存下来的原文（中文站点名在 i18n/sites.ts 里标了），显示时 tAny */
+/** [domain, display name, site id]. Display names are English source strings. */
 const SITES: [string, string, string][] = [
   ["youtube.com", "YouTube", "youtube"],
   ["youtu.be", "YouTube", "youtube"],
-  ["bilibili.com", "哔哩哔哩", "bilibili"],
-  ["b23.tv", "哔哩哔哩", "bilibili"],
-  ["douyin.com", "抖音", "douyin"],
+  ["bilibili.com", "Bilibili", "bilibili"],
+  ["b23.tv", "Bilibili", "bilibili"],
+  ["douyin.com", "Douyin", "douyin"],
   ["tiktok.com", "TikTok", "tiktok"],
   ["x.com", "X", "x"],
   ["twitter.com", "X", "x"],
   ["instagram.com", "Instagram", "instagram"],
   ["vimeo.com", "Vimeo", "vimeo"],
-  ["xiaohongshu.com", "小红书", "xiaohongshu"],
-  ["rednote.com", "小红书", "xiaohongshu"],
-  ["weibo.com", "微博", "weibo"],
+  ["xiaohongshu.com", "RedNote", "xiaohongshu"],
+  ["rednote.com", "RedNote", "xiaohongshu"],
+  ["weibo.com", "Weibo", "weibo"],
 ];
 
 const NAMES: Record<string, string> = Object.fromEntries(SITES.map(([, n, k]) => [k, n]));
@@ -76,30 +76,30 @@ export function detect(input: string): Detected | null {
 
 /** 后端 errors.rs 的 site_name 认得、上面那张表里没有的网站（只给 siteLabel 用：不改输入框的识别和网站图标） */
 const MORE: [string, string][] = [
-  ["iesdouyin.com", "抖音"],
+  ["iesdouyin.com", "Douyin"],
   ["fb.watch", "Facebook"],
   ["facebook.com", "Facebook"],
   ["twitch.tv", "Twitch"],
-  ["weibo.cn", "微博"],
-  ["xhslink.com", "小红书"],
-  ["rednote.com", "小红书"],
-  ["kuaishou.com", "快手"],
+  ["weibo.cn", "Weibo"],
+  ["xhslink.com", "RedNote"],
+  ["rednote.com", "RedNote"],
+  ["kuaishou.com", "Kuaishou"],
   ["reddit.com", "Reddit"],
   ["soundcloud.com", "SoundCloud"],
   ["dailymotion.com", "Dailymotion"],
   ["threads.net", "Threads"],
   ["threads.com", "Threads"],
-  ["weixin.qq.com", "微信"],
-  ["v.qq.com", "腾讯视频"],
-  ["iqiyi.com", "爱奇艺"],
-  ["youku.com", "优酷"],
+  ["weixin.qq.com", "WeChat"],
+  ["v.qq.com", "Tencent Video"],
+  ["iqiyi.com", "iQIYI"],
+  ["youku.com", "Youku"],
   ["nicovideo.jp", "niconico"],
-  ["ixigua.com", "西瓜视频"],
-  ["zhihu.com", "知乎"],
+  ["ixigua.com", "Xigua Video"],
+  ["zhihu.com", "Zhihu"],
   ["acfun.cn", "AcFun"],
-  ["mgtv.com", "芒果TV"],
-  ["music.163.com", "网易云音乐"],
-  ["ximalaya.com", "喜马拉雅"],
+  ["mgtv.com", "Mango TV"],
+  ["music.163.com", "NetEase Cloud Music"],
+  ["ximalaya.com", "Ximalaya"],
   ["patreon.com", "Patreon"],
   ["flickr.com", "Flickr"],
   ["pixiv.net", "pixiv"],

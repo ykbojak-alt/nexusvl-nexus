@@ -1,7 +1,7 @@
 // 素材库的纯逻辑：后端素材的结构、筛选条件怎么变成查询、每张卡片和详情里显示什么、
 // 转换 / 字幕 / 剪辑的选项和默认值。界面组件只管画，判断都在这里，方便和旧界面（ui/js/page-library.js）逐条对照。
 import { home } from "@/lib/format";
-import { decimal, lang, LANGS, N_, t, tAny, type Key } from "@/i18n";
+import { decimal, lang, LANGS, N_, sourceName, t, tAny, type Key } from "@/i18n";
 import { isMac } from "@/lib/os";
 
 /* ---------------- 后端的结构（crates/nexusvl-core/src/library.rs 的 Asset，字段名照 serde 原样） ---------------- */
@@ -156,26 +156,23 @@ export const sitePages = (a: Asset) => Math.max(1, Number(a.fmt) || 1);
 export const isMedia = (a: Asset) => a.type === "video" || a.type === "audio";
 
 /** 站点名 → SiteIcon 认得的代号；不认识的用来源网址找图标 */
-const SITE_KEYS: Record<string, string> = { YouTube: "youtube", 哔哩哔哩: "bilibili", 抖音: "douyin", TikTok: "tiktok", X: "x", Instagram: "instagram" };
-export const siteKey = (a: Asset) => SITE_KEYS[a.src] ?? (a.page || a.url || null);
-export const siteKeyOf = (site: string) => SITE_KEYS[site] ?? site;
+const SITE_KEYS: Record<string, string> = { YouTube: "youtube", Bilibili: "bilibili", Douyin: "douyin", TikTok: "tiktok", X: "x", Instagram: "instagram" };
+export const siteKey = (a: Asset) => SITE_KEYS[sourceName(a.src)] ?? (a.page || a.url || null);
+export const siteKeyOf = (site: string) => SITE_KEYS[sourceName(site)] ?? site;
 
 /** 来源链接：有来源页面用页面，否则用下载链接；本地导入的没有 */
 export const sourceUrl = (a: Asset) => (/^https?:\/\//i.test(a.page) ? a.page : /^https?:\/\//i.test(a.url) ? a.url : "");
 
 /** 来源站点的名字（显示用）：空的算「本地」。存的是中文原文（「本地」「哔哩哔哩」），显示时翻译 */
-export const siteName = (a: Asset) => tAny(a.src || "本地");
+export const siteName = (a: Asset) => tAny(a.src || "Local");
 
 /** 卡片第二行：图片写尺寸，其余写格式 */
 export const metaFmt = (a: Asset) =>
   isSite(a) ? t("Website · {n} pages", { n: sitePages(a) }) : isImage(a) && a.res && a.res !== "—" ? a.res : a.fmt || kindName(a);
 
 // 日期、时间：简体中文照原来的写法拼（「11月21日」「2026年11月21日 19:46」，一字不差），其他语言用 Intl，一律 24 小时制（docs/I18N.md 2.5）
-const zh = () => lang() === "zh-CN";
-
 /** 时:分：19:51 */
 function hm(d: Date): string {
-  if (zh()) return d.toTimeString().slice(0, 5);
   return new Intl.DateTimeFormat(lang(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
 }
 
@@ -189,17 +186,14 @@ export function dayLabel(ms: number, fallback = ""): string {
   if (d >= today) return t("Today {time}", { time: hm(d) });
   if (d.getTime() >= today.getTime() - 864e5) return t("Yesterday {time}", { time: hm(d) });
   const thisYear = d.getFullYear() === today.getFullYear();
-  if (!zh()) return new Intl.DateTimeFormat(lang(), thisYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" }).format(d);
-  if (thisYear) return `${d.getMonth() + 1}月${d.getDate()}日`;
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+  return new Intl.DateTimeFormat(lang(), thisYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" }).format(d);
 }
 
 /** 详情里的完整时间：2026年11月21日 19:46（英文 Nov 21, 2026, 19:46） */
 export function fullTime(ms: number): string {
   if (!ms) return "";
   const d = new Date(ms);
-  if (!zh()) return new Intl.DateTimeFormat(lang(), { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${hm(d)}`;
+  return new Intl.DateTimeFormat(lang(), { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
 }
 
 /** 文件放在哪：~/Movies/NexusVL/a.mp4 → 影片 › NexusVL（和下载页「会保存为」同一个说法）。
@@ -325,7 +319,7 @@ export const trackName = (tk: Track) => (tk.auto ? t("{name} (auto-generated)", 
 
 /** 字幕翻译成哪种语言：界面语言。简体中文照旧传「中文」（文件名后缀「.中文.srt」和原来一样），
  *  其他语言传它自己的名字（English、日本語……），翻译接口按这个名字翻，文件名后缀也是它 */
-export const translateTarget = () => (lang() === "zh-CN" ? "中文" : (LANGS.find((l) => l.code === lang())?.name ?? "English"));
+export const translateTarget = () => LANGS.find((l) => l.code === lang())?.name ?? "English";
 
 /** 字幕任务的步骤（显示用；进度按百分比落在第几步）。trackLabel：网站字幕那一条的名字（不带「（自动生成）」），用语音转文字时不用 */
 export function subSteps(mode: SubMode, trackLabel: string, fmt: string, translate: boolean, burn: boolean): string[] {

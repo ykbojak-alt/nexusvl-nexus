@@ -57,7 +57,7 @@ let state: AppState = {
   mcpCommand: null,
   mcpClients: null,
   tasks: {},
-  lang: "zh-CN",
+  lang: "en",
   appUpdate: null,
 };
 

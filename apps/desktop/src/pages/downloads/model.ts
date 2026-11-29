@@ -259,8 +259,7 @@ export function failInfo(j: Job): { title: string; hint?: string; action: FailAc
 
 /** 直播开始的时刻：中文照原来的「11/24 20:00」，其他语言「Nov 24, 20:00」；一律 24 小时制 */
 function startsAt(ms: number): string {
-  const zh = lang() === "zh-CN";
-  return new Date(ms).toLocaleString(lang(), { month: zh ? "numeric" : "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return new Date(ms).toLocaleString(lang(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 /** 复制给用户（或者贴给我们）的错误信息：一句话 + 原文 + 链接 */
@@ -281,7 +280,7 @@ export const FMT: Record<FmtChoice, { label: string; req: FmtReq }> = {
   mp3: { label: N_("Audio only · MP3"), req: { quality: null, format: "MP3", audio_only: true } },
   webm: { label: N_("WebM · Best quality"), req: { quality: null, format: "WebM", audio_only: false } },
   mkv: { label: N_("MKV · Best quality"), req: { quality: null, format: "MKV", audio_only: false } },
-  keep: { label: N_("Keep original format"), req: { quality: null, format: "保持原格式", audio_only: false } },
+  keep: { label: N_("Keep original format"), req: { quality: null, format: "\u4fdd\u6301\u539f\u683c\u5f0f", audio_only: false } },
   aac: { label: N_("Audio only · AAC"), req: { quality: null, format: "AAC", audio_only: true } },
   flac: { label: N_("Audio only · FLAC"), req: { quality: null, format: "FLAC", audio_only: true } },
 };

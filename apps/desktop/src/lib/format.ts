@@ -3,12 +3,6 @@
 // 日期、时间：简体中文照原来的写法拼（「9月3日 10:02」「11 月 22 日」，和 Intl 的中文写法不一样），其他语言用 Intl，一律 24 小时制。
 import { decimal, lang, t } from "@/i18n";
 
-/** 中文里夹名字时，名字是英文、数字开头 / 结尾的那一边加空格：「登录 YouTube」「登录哔哩哔哩」「在 X 验证」「交给 127.0.0.1，」 */
-export function cjk(a: string, name: string, b = ""): string {
-  const ascii = (c?: string) => !!c && /[A-Za-z0-9]/.test(c);
-  return `${a}${a && ascii(name[0]) ? " " : ""}${name}${b && ascii(name[name.length - 1]) ? " " : ""}${b}`;
-}
-
 /** 12 MB / 1.40 GB；10 MB 以下保留一位小数。单位各语言一样，小数点跟语言（decimal） */
 export function mb(n: number): string {
   if (!isFinite(n) || n <= 0) return "0 MB";
@@ -41,11 +35,8 @@ export function clock(s?: number | null): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
 }
 
-const zh = () => lang() === "zh-CN";
-
 /** 时:分，24 小时制：09:47 */
 function hm(d: Date): string {
-  if (zh()) return d.toTimeString().slice(0, 5);
   return new Intl.DateTimeFormat(lang(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
 }
 
@@ -60,9 +51,7 @@ export function dayLabel(ms?: number | null): string {
   if (d >= today) return t("today");
   if (d.getTime() >= today.getTime() - 864e5) return t("yesterday");
   const thisYear = d.getFullYear() === today.getFullYear();
-  if (!zh()) return new Intl.DateTimeFormat(lang(), thisYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" }).format(d);
-  const y = thisYear ? "" : `${d.getFullYear()} 年 `;
-  return `${y}${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+  return new Intl.DateTimeFormat(lang(), thisYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" }).format(d);
 }
 
 /** 完成时间：刚刚 / 3 分钟前 / 今天 09:47 / 昨天 22:15 / 9月3日 10:02。
@@ -78,8 +67,7 @@ export function whenLabel(ms?: number | null, fallback = ""): string {
   today.setHours(0, 0, 0, 0);
   if (d >= today) return t("today at {time}", { time: hm(d) });
   if (d.getTime() >= today.getTime() - 864e5) return t("yesterday at {time}", { time: hm(d) });
-  if (!zh()) return new Intl.DateTimeFormat(lang(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
-  return `${d.getMonth() + 1}月${d.getDate()}日 ${hm(d)}`;
+  return new Intl.DateTimeFormat(lang(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
 }
 
 /** 已经等了多久：2.4s / 1m 05s */
