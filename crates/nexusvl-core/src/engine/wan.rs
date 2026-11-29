@@ -1,9 +1,9 @@
-/// W26/W27: WAN-мост (WanGP) — связь NexusVL с WanGP-сервером через Python subprocess + MCP stdio.
-/// Запуск: <python> <wgp.py> --mcp --mcp-transport stdio
-/// Протокол: JSON-RPC 2.0 поверх stdio (newline-delimited). Сессия:
-///   initialize → tools/list → tools/call wangp_generate (wait=true) → wangp_session(action=get_job)
-/// → wangp_io (download-карточка) или путь из результата. WanGP Community License 2.0: интеграция
-/// бесплатная, credit «Made with WanGP» нужен только при продаже выходов (см. THIRD_PARTY_NOTICES.md).
+/// W26/W27: WAN bridge (WanGP) — connection from NexusVL to WanGP server via Python subprocess + MCP stdio.
+/// Launch: <python> <wgp.py> --mcp --mcp-transport stdio
+/// Protocol: JSON-RPC 2.0 over stdio (newline-delimited). Session:
+///   initialize -> tools/list -> tools/call wangp_generate (wait=true) -> wangp_session(action=get_job)
+/// -> wangp_io (download card) or path from result. WanGP Community License 2.0: integration
+/// is free, credit "Made with WanGP" required only when selling outputs (see THIRD_PARTY_NOTICES.md).
 
 use crate::config::Settings;
 use crate::tools::Toolbox;
@@ -15,7 +15,7 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 
-/// Параметры submit-джоба.
+/// Submit-job parameters.
 #[derive(Debug, Clone, Serialize)]
 pub struct WanGenerateSettings {
     pub model_type: String,
@@ -25,19 +25,19 @@ pub struct WanGenerateSettings {
     pub event_limit: u32,
 }
 
-/// Ответ от wangp_generate.
+/// Response from wangp_generate.
 #[derive(Debug, Clone)]
 pub struct WanGenerateResponse {
     pub job_id: String,
     pub queued: bool,
 }
 
-/// Конфигурация WAN-моста.
+/// WAN bridge configuration.
 #[derive(Debug, Clone)]
 pub struct WanConfig {
-    /// Корень WAN2-репозитория: F:\WAN2
+    /// WAN2 repository root: F:\WAN2
     pub root: PathBuf,
-    /// Модель по умолчанию: t2v_nexus_1.3B
+    /// Default model: t2v_nexus_1.3B
     pub model: String,
 }
 
@@ -49,18 +49,18 @@ impl WanConfig {
         }
     }
 
-    /// Python-интерпретатор и wgp.py из корня. Слой-переопределения для тестов: WAN_PYTHON / WAN_WGP.
+    /// Python interpreter and wgp.py from root. Override layer for tests: WAN_PYTHON / WAN_WGP.
     fn paths(&self) -> (String, String) {
         let python = std::env::var("WAN_PYTHON")
             .or_else(|_| std::env::var("WAN_WGP_PYTHON"))
             .unwrap_or_else(|_| "python3".into());
-        // wgp.py лежит в корне; WAN_WGP — полный путь (тесты используют мок-скрипт)
+        // wgp.py is at root; WAN_WGP — full path (tests use mock script)
         let wgp = std::env::var("WAN_WGP").unwrap_or_else(|_| self.root.join("wgp.py").to_string_lossy().into_owned());
         (python, wgp)
     }
 }
 
-/// Ответ от poll: фаза, шаг, total.
+/// Poll response: phase, step, total.
 #[derive(Debug, Clone)]
 pub struct WanProgress {
     pub phase: String,
@@ -68,14 +68,14 @@ pub struct WanProgress {
     pub total: i64,
 }
 
-/// Результат выполнения джоба (файл/путь).
+/// Job result (file/path).
 #[derive(Debug, Clone)]
 pub struct WanOutput {
     pub file_id: String,
     pub path: PathBuf,
 }
 
-/// Ответ от job (ProgressUpdate).
+/// Job response (ProgressUpdate).
 #[derive(Debug, Clone)]
 pub struct WanJobResult {
     pub job_id: String,
@@ -83,7 +83,7 @@ pub struct WanJobResult {
     pub output: Option<WanOutput>,
 }
 
-/// Одна сессия MCP-stdio: запускает wgp.py, делает initialize, дальше — tools/call.
+/// One MCP-stdio session: launches wgp.py, does initialize, then tools/call.
 struct WanMcp {
     stdin: tokio::process::ChildStdin,
     lines: BufReader<tokio::process::ChildStdout>,
@@ -92,11 +92,11 @@ struct WanMcp {
 }
 
 impl WanMcp {
-    /// Запустить wgp.py и пройти handshake (initialize → notifications/initialized).
+    /// Launch wgp.py and perform handshake (initialize -> notifications/initialized).
     async fn connect(config: &WanConfig, box_tools: &Toolbox) -> Result<Self> {
         let (python, wgp) = config.paths();
-        // wgp.py — чужой скрипт (не наш инструмент), запускать напрямую; интерпретатор
-        // берём из Toolbox, если он его знает, иначе по умолчанию.
+        // wgp.py is a foreign script (not our tool), launch directly; interpreter
+        // taken from Toolbox if known, otherwise default.
         let python = box_tools
             .path(crate::tools::Tool::Python)
             .map(|p| p.to_string_lossy().into_owned())
@@ -117,8 +117,8 @@ impl WanMcp {
                 tag: "WAN_FAILED".into(),
                 failure: crate::errors::Failure::new(
                     crate::errors::ErrorCode::Tool,
-                    crate::tr!("WanGP 无法启动 (wgp.py / Python)"),
-                    format!("WanGP: wgp.py 不能启动: {e} (根目录 {wgp}, 解释器 {python})"),
+                    crate::tr!("WanGP failed to start (wgp.py / Python)"),
+                    format!("WanGP: wgp.py could not start: {e} (root {wgp}, interpreter {python})"),
                 ),
             }
         })?;
@@ -146,60 +146,60 @@ impl WanMcp {
             )
             .await?;
         if init.get("serverInfo").is_none() {
-            return Err(anyhow!("WanGP: initialize не вернул serverInfo"));
+            return Err(anyhow!("WanGP: initialize did not return serverInfo"));
         }
-        // notifications/initialized (без id)
+        // notifications/initialized (no id)
         m.notify("notifications/initialized", json!({})).await?;
         Ok(m)
     }
 
-    /// Отправить request (с id) и дождаться ответа с тем же id.
+    /// Send request (with id) and wait for response with same id.
     async fn request(&mut self, method: &str, params: Value) -> Result<Value> {
         let id = self.next_id;
         self.next_id += 1;
         let msg = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
         self.send(msg).await?;
         loop {
-            let line = self.lines.next_line().await.map_err(|e| anyhow!("WanGP: не удалось прочитать stdout: {e}"))?;
+            let line = self.lines.next_line().await.map_err(|e| anyhow!("WanGP: failed to read stdout: {e}"))?;
             let line = match line {
                 Some(l) => l,
-                None => return Err(anyhow!("WanGP: сервер закрыл stdout без ответа на {method}")),
+                None => return Err(anyhow!("WanGP: server closed stdout without response to {method}")),
             };
             let line = line.trim();
             if line.is_empty() {
                 continue;
             }
-            let v: Value = serde_json::from_str(line).map_err(|e| anyhow!("WanGP: не-JSON строка от сервера ({e}): {line}"))?;
+            let v: Value = serde_json::from_str(line).map_err(|e| anyhow!("WanGP: non-JSON line from server ({e}): {line}"))?;
             match v.get("id").and_then(Value::as_u64) {
                 Some(x) if x == id => {
                     if let Some(err) = v.get("error") {
                         return Err(anyhow!(
                             "WanGP {method}: {}",
-                            err.get("message").and_then(Value::as_str).unwrap_or("ошибка без текста")
+                            err.get("message").and_then(Value::as_str).unwrap_or("error without text")
                         ));
                     }
                     return Ok(v.get("result").cloned().unwrap_or(Value::Null));
                 }
-                _ => continue, // чужие id / notifications — пропустить
+                _ => continue, // foreign ids / notifications — skip
             }
         }
     }
 
-    /// Отправить notification (без id, без ответа).
+    /// Send notification (no id, no response).
     async fn notify(&mut self, method: &str, params: Value) -> Result<()> {
         let msg = json!({ "jsonrpc": "2.0", "method": method, "params": params });
         self.send(msg).await
     }
 
     async fn send(&mut self, msg: Value) -> Result<()> {
-        let mut s = serde_json::to_string(&msg).map_err(|e| anyhow!("WanGP: сериализация: {e}"))?;
+        let mut s = serde_json::to_string(&msg).map_err(|e| anyhow!("WanGP: serialization: {e}"))?;
         s.push('\n');
-        self.stdin.write_all(s.as_bytes()).await.map_err(|e| anyhow!("WanGP: запись в stdin: {e}"))?;
+        self.stdin.write_all(s.as_bytes()).await.map_err(|e| anyhow!("WanGP: write to stdin: {e}"))?;
         self.stdin.flush().await.map_err(|e| anyhow!("WanGP: flush stdin: {e}"))?;
         Ok(())
     }
 
-    /// tools/call на конкретный инструмент.
+    /// tools/call for a specific tool.
     async fn call_tool(&mut self, name: &str, args: Value) -> Result<Value> {
         let r = self
             .request(
@@ -207,9 +207,9 @@ impl WanMcp {
                 json!({ "name": name, "arguments": args }),
             )
             .await?;
-        // MCP tools/call → { content: [ { type:"text", text:"<json>" } ], isError?: bool }
+        // MCP tools/call -> { content: [ { type:"text", text:"<json>" } ], isError?: bool }
         if r.get("isError").and_then(Value::as_bool).unwrap_or(false) {
-            return Err(anyhow!("WanGP {name}: {}", r.get("content").and_then(|c| first_text(c)).unwrap_or_else(|| "ошибка без текста".into())));
+            return Err(anyhow!("WanGP {name}: {}", r.get("content").and_then(|c| first_text(c)).unwrap_or_else(|| "error without text".into())));
         }
         Ok(r)
     }
@@ -225,17 +225,17 @@ fn first_text(content: &Value) -> String {
         .to_string()
 }
 
-/// Текст внутри content[0].text — у WanGP это JSON, распарсим.
+/// Text inside content[0].text — at WanGP it's JSON, parse it.
 fn parse_content_json(content: &Value) -> Result<Value> {
     let txt = first_text(content);
     if txt.is_empty() {
         Ok(Value::Null)
     } else {
-        serde_json::from_str(&txt).map_err(|e| anyhow!("WanGP: content не JSON ({e}): {txt}"))
+        serde_json::from_str(&txt).map_err(|e| anyhow!("WanGP: content not JSON ({e}): {txt}"))
     }
 }
 
-/// tools/list: сколько инструментов и их имена.
+/// tools/list: how many tools and their names.
 pub async fn wan_tools(config: &WanConfig, box_tools: &Toolbox) -> Result<Vec<String>> {
     let mut m = WanMcp::connect(config, box_tools).await?;
     let r = m.request("tools/list", json!({})).await?;
@@ -246,14 +246,14 @@ pub async fn wan_tools(config: &WanConfig, box_tools: &Toolbox) -> Result<Vec<St
     }).unwrap_or_default())
 }
 
-/// Запустить генерацию: wangp_generate (wait=true) и вернуть результат (job_id + путь к выходу).
+/// Run generation: wangp_generate (wait=true) and return result (job_id + output path).
 ///
-/// Сессия MCP живёт на время всего вызова (один запуск wgp.py, один handshake), чтобы не держать
-/// процесс и не трогать пользовательский WanGP UI. При падении — ошибка, процесс кончит (kill_on_drop).
+/// MCP session lives for the whole call (one wgp.py launch, one handshake), to avoid keeping
+/// the process and not touching user's WanGP UI. On failure — error, process exits (kill_on_drop).
 pub async fn wan_generate(settings: &WanGenerateSettings, config: &WanConfig, box_tools: &Toolbox) -> Result<WanJobResult> {
     let mut m = WanMcp::connect(config, box_tools).await?;
 
-    // timeout_s ограничивает ожидание, не отменяет джоб (как в описании wangp_generate у WanGP).
+    // timeout_s limits waiting, does not cancel the job (as per WanGP's wangp_generate description).
     let gen = m
         .call_tool(
             "wangp_generate",
@@ -278,7 +278,7 @@ pub async fn wan_generate(settings: &WanGenerateSettings, config: &WanConfig, bo
         .unwrap_or("")
         .to_string();
 
-    // Если wait=true и djob завершил — ищем выход: media/путь из результата, иначе get_job.
+    // If wait=true and job finished — look for output: media/path from result, otherwise get_job.
     let mut output: Option<WanOutput> = media_output(&payload, config);
     if output.is_none() && !job_id.is_empty() {
         if let Ok(job) = m
@@ -297,9 +297,9 @@ pub async fn wan_generate(settings: &WanGenerateSettings, config: &WanConfig, bo
     })
 }
 
-/// Извлечь выход (media id / путь) из результата генерации.
+/// Extract output (media id / path) from generation result.
 fn media_output(v: &Value, config: &WanConfig) -> Option<WanOutput> {
-    // Варианты форм: { "media_id": ..., "path": ... } / { "outputs": [ ... ] } / media-array.
+    // Variant forms: { "media_id": ..., "path": ... } / { "outputs": [ ... ] } / media-array.
     if let Some(mid) = v.get("media_id").and_then(Value::as_str) {
         if let Some(p) = v.get("path").and_then(Value::as_str) {
             return Some(WanOutput { file_id: mid.into(), path: p.into() });
@@ -315,7 +315,7 @@ fn media_output(v: &Value, config: &WanConfig) -> Option<WanOutput> {
     None
 }
 
-/// Конфиг WAN-моста по умолчанию из Settings.
+/// WAN bridge config from Settings.
 pub fn wan_config_from_settings(s: &Settings) -> WanConfig {
     WanConfig {
         root: Path::new(&s.wangp_root).to_path_buf(),

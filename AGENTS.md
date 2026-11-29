@@ -1,31 +1,26 @@
-# NexusVL · 给 AI 助手的项目说明
+# NexusVL - AI assistant project notes
 
-先看 `HANDOFF.md`（交接文档）和 `docs/DESIGN.md`（设计和架构）。改界面前看 `docs/design/README.md`（视觉规范），加或改动效前看 `docs/MOTION.md`（动效规范），
-加或改给人看的文字前看 `docs/I18N.md`（多语言的写法：代码里写中文原文，用 `t()` / `tr!` / `tr()` 包起来）。
+Read `HANDOFF.md` (handoff) and `docs/DESIGN.md` (design/architecture) first. Before UI changes, read `docs/design/README.md` (visual spec). Before adding/changing motion, read `docs/MOTION.md`. Before adding/changing user-facing text, read `docs/I18N.md` (i18n model: English source strings in code, wrapped with `t()` / `tr!` / `tr()`).
 
-## 测试和运行的规矩
+## Testing and runtime rules
 
-- 开发版桌面端要换标识编译（`TAURI_CONFIG='{"identifier":"app.nexusvl.dev"}' cargo build -p nexusvl-desktop`），并且一定设 `CAPTAE_HOME=<测试目录>` 再运行，
-  不然会被交给正在用的 NexusVL、读写正式的数据、改浏览器里插件宿主的登记。原因和调试开关见 `docs/DESIGN.md` 第 11 节。
-- 测试数据目录的 `data/settings.json` 写 `"autoUpdate": false`；测「发给 AI」时设 `CAPTAE_TEST_NO_CLIPBOARD=1`，不要动系统剪贴板。
-- 改了界面跑 `npx tsc --noEmit -p .` 和演示构建；改了插件工具栏面板要 `npm run build:popup`（产物 `extension/popup/` 提交进仓库）。
-- 改了插件的站点模块（`extension/lib/sites/`）或字幕语言代码（`extension/lib/subs.js`）跑 `node --test scripts/test-extension.mjs`；插件的 js 都过一遍 `node --check`。
-- 改了给人看的文字跑 `python3 scripts/i18n.py check`（英文词表必须齐）；发版前跑 `python3 scripts/i18n.py check --strict`（8 种语言都要齐）。
-- README 有中文 `README.md` 和英文 `README.en.md` 两份，改一份就同步改另一份（界面上的名字照 `docs/I18N.md` 第 8 节的术语表）。
-- Windows / Linux（`docs/DESIGN.md` 第 14 节）：改了 Rust 要过 `cargo check --target x86_64-pc-windows-gnu -p nexusvl-core -p nexusvl-cli -p nexusvl-desktop --tests`（只查编译）和 Docker 里 Ubuntu 22.04 的 `cargo test`；
-  真窗口、安装包、插件宿主这些只在真系统上看得出的，在 Devin 的 Windows / Linux 虚拟机上测，不在这台 Mac 上起测试版。打包：`scripts/build-release-windows.ps1`（Windows 上）、`scripts/build-release-linux.sh`（Ubuntu 22.04 上）。
-- 应用内更新（`docs/DESIGN.md` 第 15 节）：签名私钥 `keys/updater.key`（密码在维护者的钥匙串里），只在维护者的 Mac 上签，不要放进 CI。
-  实测更新时把更新地址换成本机测试服务（`work/updater/tools/build-test.sh` 的做法），测试版照样一定设 `CAPTAE_HOME`；不要让测试版用正式的更新地址。
-- 依赖变了跑 `python3 scripts/gen-licenses.py` 更新 `licenses/`；打包用 `scripts/build-release.sh`（编译时去掉本机路径，最后自动运行 `scripts/check-bundle.sh`）。
+- Build dev desktop with a separate identifier (`TAURI_CONFIG='{"identifier":"app.nexusvl.dev"}' cargo build -p nexusvl-desktop`) and always set `CAPTAE_HOME=<test-dir>` before running. Otherwise it may attach to the running NexusVL instance, read/write production data, or change browser extension host registration. See `docs/DESIGN.md` section 11.
+- In test data dir `data/settings.json`, set `"autoUpdate": false`; when testing "Send to AI", set `CAPTAE_TEST_NO_CLIPBOARD=1` to avoid touching system clipboard.
+- After UI changes run `npx tsc --noEmit -p .` and demo build; after extension toolbar panel changes run `npm run build:popup` (commit `extension/popup/` artifact).
+- After changes to extension site modules (`extension/lib/sites/`) or subtitle language codes (`extension/lib/subs.js`) run `node --test scripts/test-extension.mjs`; run `node --check` on extension JS files.
+- After user-facing text changes run `python3 scripts/i18n.py check` (English keys must be complete); before release run `python3 scripts/i18n.py check --strict` (all languages complete).
+- README has `README.md` and `README.en.md`; keep them in sync when changing one (UI names follow `docs/I18N.md` terminology).
+- Windows/Linux (`docs/DESIGN.md` section 14): after Rust changes run `cargo check --target x86_64-pc-windows-gnu -p nexusvl-core -p nexusvl-cli -p nexusvl-desktop --tests` and Ubuntu 22.04 Docker `cargo test`; real window/installer/extension host checks must be done on real Windows/Linux VMs, not on macOS dev machine. Packaging: `scripts/build-release-windows.ps1` (Windows), `scripts/build-release-linux.sh` (Ubuntu 22.04).
+- In-app updates (`docs/DESIGN.md` section 15): signing private key `keys/updater.key` (password in maintainer keychain) is used only on maintainer Mac, never in CI. For update testing, point update URL to local test service; test builds must still set `CAPTAE_HOME`; never let test builds use production update URL.
+- After dependency changes run `python3 scripts/gen-licenses.py` to update `licenses/`; package with `scripts/build-release.sh` (strips local paths at build time, runs `scripts/check-bundle.sh` at end).
 
-## UI 库
+## UI libraries
 
-<!-- 选型由用户决定；加库或换库先问用户。规则见 ~/.agents/skills/ui-libraries -->
-NexusVL 开源（AGPL-3.0-or-later，许可证路线图见 `docs/LICENSING.md`），只用各库免费开源的部分。付费部分（affectUI Pro、HeroUI Pro、React Bits Pro、BoardUI Pro）只参考，代码不进仓库。
-- affectUI 免费组件（MIT）：主力。按钮、菜单、弹窗、表单、分段控件、提示等
-- HeroUI 开源版（`@heroui/react`，MIT）：affectUI 免费项里没有的基础件，用到时再加
-- Sonner（MIT）：toast
-- React Bits、BoardUI：只用开源免费的部分，用之前核对许可证
-- 2026-11-23 用户选定（「都可以用，只要是开源的」）
-- 手机端（`apps/ios`、`apps/android`，2026-11-24 用户选定原生 SwiftUI + Compose）：上面的 React 库用不上。iOS 只用系统控件和系统 Liquid Glass（`.glassEffect`、`.buttonStyle(.glass)`），
-  不拼假玻璃；Android 用 backdrop（`io.github.kyant0:backdrop`，Apache-2.0）上自己写的玻璃组件，不用 Material 3 组件。计划在 `work/mobile/PLAN.md`
+<!-- Library choice is decided by user; ask before adding/changing libraries. -->
+NexusVL is open source (AGPL-3.0-or-later, roadmap see `docs/LICENSING.md`) and uses only free open-source parts of libraries. Paid parts (affectUI Pro, HeroUI Pro, React Bits Pro, BoardUI Pro) are reference-only, not committed.
+- affectUI free components (MIT): primary. Buttons, menus, dialogs, forms, segmented controls, tooltips, etc.
+- HeroUI open-source (`@heroui/react`, MIT): add only when needed for basics missing in affectUI free set
+- Sonner (MIT): toast
+- React Bits, BoardUI: only open-source free parts, verify license before use
+- 2026-11-23: user approved open-source libraries as needed
+- Mobile (`apps/ios`, `apps/android`, native SwiftUI + Compose selected 2026-11-24): React libraries above do not apply. iOS uses system controls and system Liquid Glass only.

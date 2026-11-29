@@ -1,107 +1,98 @@
-# NexusVL 界面规范（第二版：轻玻璃）
+# NexusVL UI Spec (v2: Light Glass)
 
-现在的桌面端界面、插件的网页部件和工具栏面板都照这份做。2026-11-23 定稿，取代第一版设计稿的交接文件（第一版和它的交接文件已删，git 历史里有）。
-颜色、圆角、阴影都是 `apps/desktop/src/theme.css` 开头 `:root` 里的变量，改值改那里；动效的规矩和数值另见 `docs/MOTION.md`。
+The current desktop UI, extension web components, and toolbar panel follow this spec. Finalized 2026-11-23; replaces the v1 design handoff (v1 files removed, available in git history).
+Colors, radii, and shadows are defined as CSS variables in `apps/desktop/src/theme.css` `:root`; change values there. Motion rules/values are in `docs/MOTION.md`.
 
-![下载页](../../screenshots/downloads.png)
+![Downloads](../../screenshots/downloads.png)
 
-## 1. 规矩
+## 1. Rules
 
-1. **中性近白，不加米黄**。地面和面板是中性的灰白（侧栏 `#ebebeb`、主区 `#f7f7f7`、卡片白）。「温暖」是感觉（友好、柔和），不是颜色。
-2. **轻玻璃只给浮在内容上面的东西**：顶栏（列表从它下面滚过）、底部输入框、复制链接的提示、菜单、下拉、右键菜单、小弹层、提示条、多选工具条、插件在网页上的按钮、菜单和进度卡片。
-   内容本身（列表、卡片、正文、详情）不透明。
-3. **只有一个强调色**：蓝 `#007aff`，只用在进度条、焦点环、选中的单选点、未读圆点、链接。主按钮是近黑胶囊，不是蓝的。
-4. **状态色只上在小图标和小字上**：不用彩色大底块，标题旁边不挂状态标签。状态行是浅灰凹面 + 上了色的小图标 + 右边一个下一步按钮。
-5. **只用无衬线字**：Geist + 苹方。不用衬线字（用多了就是 AI 生成页面的样子）。
-6. **图片用真的**：上手引导和空状态用真实的产品画面或开放电影剧照，不用渐变色块、渐变大头图和装饰图标。
-7. **保留原来的 logo**（见第 6 节）。
+1. **Neutral near-white, no warm beige.** Surfaces/panels are neutral gray-white (sidebar `#ebebeb`, main area `#f7f7f7`, card white). "Warmth" is a feeling (friendly, soft), not a color tint.
+2. **Light glass only for elements floating above content**: top bar (list scrolls under it), bottom input bar, clipboard link hint, menus, dropdowns, context menus, popovers, toasts, multi-select toolbar, extension web buttons/menus/progress cards. Content itself (lists, cards, body, details) is opaque.
+3. **Only one accent color**: blue `#007aff`, used only for progress bars, focus rings, selected radio dots, unread dots, links. Primary button is near-black capsule, not blue.
+4. **Status colors only on small icons/text**: no large colored background blocks, no status badges next to titles. Status row is light gray well + colored small icon + right-side next action button.
+5. **Sans-serif only**: Geist + PingFang/system sans. No serif fonts.
+6. **Use real images**: onboarding and empty states use real product screenshots or open movie stills, no gradient blocks/decorative icons.
+7. **Keep the original logo** (see section 6).
 
-参考了几款应用的录屏实测（Perplexity Computer Mac 版的版式和质感；ChatGPT、Gemini iOS 版浮在内容上的玻璃控件），数值都量过；和动效课程冲突时以课程为准。
+References were measured from real app recordings (Perplexity Computer Mac layout/texture, ChatGPT/Gemini iOS floating glass controls). When in conflict with motion course rules, motion rules win.
 
-## 2. 颜色
+## 2. Colors
 
-| 变量 | 值 | 用在 |
+| Variable | Value | Use |
 |---|---|---|
-| `--side` | `#ebebeb` | 侧栏（不透明，不做透明窗口） |
-| `--main` | `#f7f7f7` | 主区面板（12px 圆角，内嵌在窗口里） |
-| `--card` | `#ffffff` | 卡片、浮卡、输入框 |
-| `--well` | `#f3f3f3` | 卡片里的凹面（状态行、分段控件的底） |
-| `--hover` / `--select` | `rgba(0,0,0,.045)` / `rgba(0,0,0,.065)` | 悬停、选中的底 |
-| `--line` / `--line-2` | `rgba(0,0,0,.07)` / `rgba(0,0,0,.12)` | 分隔线、描边 |
-| `--ink` | `#171717` | 正文、标题 |
-| `--ink-2` | `#525252` | 次要文字 |
-| `--ink-3` | `#8b8b8b` | 元信息 |
-| `--ink-4` | `#b4b4b4` | 占位、不可用 |
-| `--accent` | `#007aff`（文字用 `--accent-ink` `#0066d6`，浅底 `rgba(0,122,255,.1)`） | 唯一的强调色 |
-| `--ok` | `#1f8f50` | 成功（小图标） |
-| `--warn` | `#c2660a` | 要登录、要验证（小图标） |
-| `--err` | `#d6382a` | 失败（小图标） |
-| `--scrim` | `rgba(140,140,140,.5)` | 弹窗遮罩：中灰洗白（把 `#f7f7f7` 压到约 `#c1c1c1`），不是压黑 |
-| `--glass-dark` | `rgba(26,26,28,.8)` | 深色提示条（白字，内嵌按钮 `rgba(255,255,255,.14)`） |
+| `--side` | `#ebebeb` | Sidebar (opaque, no transparent window) |
+| `--main` | `#f7f7f7` | Main panel (12px radius, inset in window) |
+| `--card` | `#ffffff` | Cards, floating cards, inputs |
+| `--well` | `#f3f3f3` | Inset surface (status row, segmented control base) |
+| `--hover` / `--select` | `rgba(0,0,0,.045)` / `rgba(0,0,0,.065)` | Hover/selected background |
+| `--line` / `--line-2` | `rgba(0,0,0,.07)` / `rgba(0,0,0,.12)` | Dividers, borders |
+| `--ink` | `#171717` | Body/title text |
+| `--ink-2` | `#525252` | Secondary text |
+| `--ink-3` | `#8b8b8b` | Meta text |
+| `--ink-4` | `#b4b4b4` | Placeholder/disabled |
+| `--accent` | `#007aff` (text `--accent-ink` `#0066d6`, light bg `rgba(0,122,255,.1)`) | Only accent color |
+| `--ok` | `#1f8f50` | Success (small icon) |
+| `--warn` | `#c2660a` | Needs sign-in/verification (small icon) |
+| `--err` | `#d6382a` | Failure (small icon) |
+| `--scrim` | `rgba(140,140,140,.5)` | Dialog overlay: mid-gray wash (compresses `#f7f7f7` to ~`#c1c1c1`), not darkening |
+| `--glass-dark` | `rgba(26,26,28,.8)` | Dark toast (white text, embedded button `rgba(255,255,255,.14)`) |
 
-## 3. 轻玻璃
+## 3. Light glass
 
-- 底：`--glass` `rgba(255,255,255,.68)`（主区上用 `--glass-main` `rgba(247,247,247,.74)`，要更实一点用 `--glass-strong` `rgba(255,255,255,.82)`）。
-- 背后模糊：`backdrop-filter: blur(24px) saturate(1.8)`（`--glass-blur`）。
-- 亮边：内侧 0.5px 白边（`--glass-edge`）。
-- 投影：大而淡，`0 0 0 .5px rgba(0,0,0,.08), 0 2px 6px rgba(0,0,0,.04), 0 12px 32px -10px rgba(0,0,0,.16)`（`--glass-shadow`）。
-- 系统打开「减少透明度」时，玻璃换成不透明的底色（白 / `#f7f7f7` / `#1c1c1e`）。
-- 不给 `backdrop-filter` 做动画（Safari 内核里很快就卡）。macOS 上是 WKWebView，玻璃的样子要在真窗口里看，无界面浏览器的截图不一定画得出模糊。
+- Base: `--glass` `rgba(255,255,255,.68)` (on main area `--glass-main` `rgba(247,247,247,.74)`, stronger `--glass-strong` `rgba(255,255,255,.82)`).
+- Backdrop blur: `backdrop-filter: blur(24px) saturate(1.8)` (`--glass-blur`).
+- Bright edge: inner 0.5px white edge (`--glass-edge`).
+- Shadow: large and soft, `0 0 0 .5px rgba(0,0,0,.08), 0 2px 6px rgba(0,0,0,.04), 0 12px 32px -10px rgba(0,0,0,.16)` (`--glass-shadow`).
+- When system "Reduce Transparency" is enabled, glass becomes opaque background (white / `#f7f7f7` / `#1c1c1e`).
+- Do not animate `backdrop-filter` (performance in Safari/WebKit). On macOS this is WKWebView; glass appearance must be checked in real window, headless screenshots may not render blur.
 
-## 4. 形状和投影
+## 4. Shapes and shadows
 
-| 什么 | 圆角 |
+| What | Radius |
 |---|---|
-| 卡片 | 14px（`--r-lg`） |
-| 浮卡（右侧详情）、菜单 | 16px（`--r-xl`） |
-| 输入框、弹窗 | 20px（`--r-2xl`） |
-| 小控件 | 8px、10px（`--r-sm`、`--r-md`） |
-| 弹窗和引导里的主要按钮 | 胶囊 |
+| Card | 14px (`--r-lg`) |
+| Floating card (right details), menu | 16px (`--r-xl`) |
+| Input, dialog | 20px (`--r-2xl`) |
+| Small controls | 8px, 10px (`--r-sm`, `--r-md`) |
+| Primary buttons in dialogs/onboarding | Capsule |
 
-| 投影 | 值 | 用在 |
+| Shadow | Value | Use |
 |---|---|---|
-| `--sh-card` | `0 0 0 .5px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04)` | 列表里的卡片 |
-| `--sh-float` | `0 0 0 .5px rgba(0,0,0,.07), 0 4px 12px -2px rgba(0,0,0,.05), 0 18px 44px -16px rgba(0,0,0,.16)` | 浮卡 |
-| `--sh-dialog` | `0 0 0 .5px rgba(0,0,0,.08), 0 24px 70px -16px rgba(0,0,0,.3), 0 8px 20px -8px rgba(0,0,0,.1)` | 弹窗 |
+| `--sh-card` | `0 0 0 .5px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04)` | List cards |
+| `--sh-float` | `0 0 0 .5px rgba(0,0,0,.07), 0 4px 12px -2px rgba(0,0,0,.05), 0 18px 44px -16px rgba(0,0,0,.16)` | Floating cards |
+| `--sh-dialog` | `0 0 0 .5px rgba(0,0,0,.08), 0 24px 70px -16px rgba(0,0,0,.3), 0 8px 20px -8px rgba(0,0,0,.1)` | Dialogs |
 
-## 5. 字
+## 5. Typography
 
-- 字体：`Geist, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif`；等宽 `"Geist Mono"`。Geist 的字体文件随程序和插件一起打包（OFL 1.1）。
-- 字号：正文 13.5px；元信息 12–12.5px；页面标题 15px、600；上手引导标题 24px、600。
-- 进度、速度、剩余时间、时长这类会变的数字用等宽数字（`font-variant-numeric: tabular-nums`），不做滚动或弹跳。
-- 中文名前后不加空格（「登录哔哩哔哩」），英文名加（「登录 YouTube」），统一用 `apps/desktop/src/lib/format.ts` 的 `cjk()`。
+- Font: `Geist, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif`; mono `"Geist Mono"`. Geist font files are bundled with app and extension (OFL 1.1).
+- Sizes: body 13.5px; meta 12-12.5px; page title 15px/600; onboarding title 24px/600.
+- Progress/speed/remaining time/duration use tabular numbers (`font-variant-numeric: tabular-nums`), no rolling/bouncing.
+- CJK spacing helper `cjk()` in `apps/desktop/src/lib/format.ts` is legacy; with English source strings, normal spacing rules apply.
 
 ## 6. Logo
 
-黑色圆角方块（上 `#2e2e30` 到下 `#0e0e0f` 的竖向渐变，这是 logo 自己的质感，不算「渐变大头图」）里一个白色取景框和中间的圆点，旁边是粗体无衬线字标「NexusVL」。
-应用图标（`apps/desktop/src-tauri/icons/`）、插件图标（`extension/icons/`）、界面里的 logo（`apps/desktop/src/parts/index.tsx` 的 `NexusVLLogo`）是同一个图形。
-不要换成线条图标，不要配衬线字。
+Black rounded square (vertical gradient `#2e2e30` to `#0e0e0f`, logo texture, not "gradient hero") with a white viewfinder and center dot, next to bold sans wordmark "NexusVL".
+App icon (`apps/desktop/src-tauri/icons/`), extension icon (`extension/icons/`), and UI logo (`apps/desktop/src/parts/index.tsx` `NexusVLLogo`) use the same mark.
+Do not replace with line icon, do not pair with serif.
 
-## 7. 版式
+## 7. Layout
 
-- **窗口骨架**：左边不透明的灰侧栏（logo、搜索、导航「下载 / 素材库 / AI 助手 / 浏览器插件」、进行中、浏览器里发现的（最近 3 条视频和声音，右边「全部 N 个」）、预设、上手清单、AI 助手状态（只写「已连接 / 已连接 N 个 / 未连接 / 已关闭」，不写名字）），
-  右边是内嵌的大圆角主区面板。红绿灯和主区顶栏在一条线上。窗口最小 640×560；主区不到 900px 宽时右侧详情改成点开的浮卡，更窄时侧栏变成浮层。
-- **下载页**：空的时候居中 logo + 「粘贴链接，开始下载」+ 输入框 + 几个可以直接试的链接（`screenshots/empty.png`）。
-  有任务时输入框浮在列表底部（玻璃），列表从它下面滚过；复制了链接的提示贴在输入框上方。顶栏是页面标题 + 进行中 / 已完成 / 失败 + 两个圆形按钮（全部暂停、更多）。
-  右侧详情是一张浮卡，分节（进行到哪一步、清晰度、会保存为、下载记录）可以折叠。
-- **素材库**：网格卡片（封面、标题、来源、格式、时间），类型分段、搜索、筛选；右边是详情（预览、操作、信息、标签、处理：转换 / 字幕 / 剪辑）（`screenshots/library.jpg`）。
-- **设置**：系统设置式的分组，白卡里一行一项（`screenshots/settings.png`）。
-- **上手引导**：卡片式弹窗，上半是开放电影剧照 + NexusVL 真实界面的片段，下半是标题、导语、三条要点和一行操作（`screenshots/onboarding.jpg`）。
-- **AI 助手页、浏览器插件页**：同一套顶栏、白卡分组、右列（`screenshots/agent.png`、`screenshots/extension.png`）。
-- **登录窗口**：单独的系统窗口，上面一条 NexusVL 自己的白色工具条（锁 + 网站那块当前的主机名 + 一句话 + 取消 / 完成），中间是网站自己的登录页，底下一行说明。
-  工具条不做成玻璃：网站是另一块原生 webview，工具条盖不到网页上。
-- **浏览器插件**：网页上的按钮组、清晰度菜单、进度卡片是浅色玻璃（纯 CSS，放在 Shadow DOM 里，不影响网页）；清晰度菜单只列分辨率、格式、大小和「推荐」。
-  工具栏面板列出这一页找到的视频、声音和图片，每一条的下载进度、「下载过了」，下面是三个开关（`screenshots/popup.png`）。
+- **Window shell**: left opaque gray sidebar (logo, search, nav "Downloads / Library / AI assistant / Browser extension", in-progress, found in browser (recent 3 videos/sounds, right side "All N"), presets, getting started checklist, AI assistant status (only "Connected / N connected / Not connected / Off", no names)), right inset large-radius main panel. Traffic lights and main top bar align. Window min 640x560; below 900px main width right details become floating card; narrower makes sidebar overlay.
+- **Downloads page**: empty state centered logo + "Paste a link to start downloading" + input + a few tryable links (`screenshots/empty.png`). When tasks exist, input floats at bottom (glass), list scrolls under it; clipboard link hint sits above input. Top bar: page title + In progress / Completed / Failed + two circular buttons (Pause all, More). Right details is a floating card with collapsible sections (progress, quality, save as, download history).
+- **Library**: grid cards (thumbnail, title, source, format, time), type segment, search, filter; right details (preview, actions, info, tags, tools: Convert / Subtitles / Trim) (`screenshots/library.jpg`).
+- **Settings**: system-settings-like groups, white cards with row items (`screenshots/settings.png`).
+- **Onboarding**: card dialog, top half open movie still + real NexusVL UI fragments, bottom title/lead/three points/one action row (`screenshots/onboarding.jpg`).
+- **AI assistant page, Browser extension page**: same top bar, white card groups, right column (`screenshots/agent.png`, `screenshots/extension.png`).
+- **Sign-in window**: separate system window, top NexusVL white toolbar (lock + current host + one sentence + Cancel/Done), middle is website login page, bottom note row. Toolbar is not glass: website is another native webview.
+- **Browser extension**: web button group/quality menu/progress card are light glass (pure CSS, in Shadow DOM, no effect on page); quality menu lists resolution, format, size and "Recommended". Toolbar panel lists videos/sounds/images found on page, per-item progress, "Downloaded", and three toggles below (`screenshots/popup.png`).
 
-## 8. 组件从哪来
+## 8. Component sources
 
-- affectUI 免费组件（MIT）：按钮、图标按钮、分段控件、下拉菜单、右键菜单、提示、小弹层、弹窗、开关、选择框、复选框、文本框、转圈、扫光文字等。
-  源码原样放在 `apps/desktop/src/components/ui/`（`AFFECTUI-SOURCES.json` 记着来源），只改内容和 props；颜色、曲线通过它的 CSS 变量（`--aui-*`，在 theme.css 里桥接到上面的变量）统一，
-  它自带动效和这份规范、`docs/MOTION.md` 不一致的地方在 theme.css 里从外面覆盖。affectUI Pro 等付费库只参考，代码不进仓库。
-- Sonner（MIT）：提示条。Hugeicons Free（MIT）：图标。
-- 自己写的（`apps/desktop/src/parts/index.tsx` 等）：logo、窗口骨架和侧栏、输入框外壳、进度条、倒计时圆环、步骤时间线、状态互换、引导卡片外壳、插件注入网页的部件。
+- affectUI free components (MIT): buttons, icon buttons, segmented controls, dropdown menus, context menus, tooltips, popovers, dialogs, switches, selects, checkboxes, text fields, spinners, shimmer text, etc. Source copied into `apps/desktop/src/components/ui/` (`AFFECTUI-SOURCES.json` records origin), only content/props changed; colors/curves unified through `--aui-*` variables bridged in theme.css. Where built-in motion conflicts with this spec/`docs/MOTION.md`, override in theme.css from outside. affectUI Pro/paid libs are reference only.
+- Sonner (MIT): toasts. Hugeicons Free (MIT): icons.
+- Custom (`apps/desktop/src/parts/index.tsx`, etc.): logo, window shell/sidebar, input shell, progress bar, countdown ring, step timeline, state swap, onboarding card shell, extension injected web widgets.
 
-## 9. 不做
+## 9. Do not do
 
-天空或任何彩色背板、渐变大头图中间放一个玻璃方块、米黄底色 + 深青强调色、大标题衬线字、彩色大底块的状态卡、标题旁的状态标签、多个实心主按钮并列、每个标题配一个装饰图标、
-常驻界面里无限循环的动画、给 `backdrop-filter` 做动画。
+Sky or any colored backdrop, gradient hero with glass square in middle, warm beige background + dark teal accent, large serif titles, large colored status cards, status badges next to titles, multiple solid primary buttons side by side, decorative icon for every title, infinite loop animations in persistent UI, animating `backdrop-filter`.
