@@ -152,7 +152,8 @@ pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model:
     let _ = child.start_kill();
 
     let ms = start.elapsed().as_millis() as u64;
-    let tools_count = list_resp.split('"').filter(|w| w.starts_with("wangp_")).count();
+    // Each tool appears as "name":"wangp_..."; count those entries
+    let tools_count = list_resp.matches("\"name\":\"wangp_").count();
 
     Ok(json!({
         "ok": true,
