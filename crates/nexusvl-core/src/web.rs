@@ -276,7 +276,7 @@ impl Core {
 
     /// 复刻的整站的文件夹
     fn site_dir(&self, id: i64) -> Result<PathBuf> {
-        let a = self.lib.get(id)?.ok_or_else(|| anyhow!(crate::tr!("素材库里没有这一条")))?;
+        let a = self.lib.get(id)?.ok_or_else(|| anyhow!(crate::tr!("This item isn't in the Library")))?;
         if a.kind != "site" {
             bail!("not a site");
         }
@@ -345,7 +345,7 @@ impl Core {
 
     /// 起一个复刻的整站的回放服务（site.rs）：地址、访问令牌、第一页的路径
     pub async fn serve_site(&self, id: i64) -> Result<crate::site::Opened> {
-        let a = self.lib.get(id)?.ok_or_else(|| anyhow!(crate::tr!("素材库里没有这一条")))?;
+        let a = self.lib.get(id)?.ok_or_else(|| anyhow!(crate::tr!("This item isn't in the Library")))?;
         if a.kind != "site" {
             bail!("not a site");
         }

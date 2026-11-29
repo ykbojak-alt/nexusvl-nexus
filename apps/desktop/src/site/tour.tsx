@@ -1,7 +1,7 @@
-// 功能卡片：九个功能各一张卡片，上半是剧照上浮着的界面片段，下半是标题和说明，画面直接摆成演示完的样子。
-// 宽屏用的是 stack.tsx（一串真实窗口，鼠标在里面点一遍）；这一列卡片给窄屏、矮屏和开了「减少动态效果」的时候用（TourList）。
-// （2026-11-24 到 25 这里是一个钉住一屏、箭头带着卡片走的「导览」，换成 stack.tsx 以后删掉了，git 历史里没有，备份在维护者本机 work/site/stack/tour.tsx.before。）
-// 画面里的按钮、状态用 App 自己的词表（t），和产品界面一字不差；其余文案在 copy.ts。
+
+
+
+
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { AiBrain01Icon, AiTranscribeAudioIcon, Alert02Icon, ArrowDown01Icon, CheckmarkCircle02Icon, ClipboardCheckIcon, LockIcon, Search01Icon, StopCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -17,12 +17,12 @@ import sintel3 from "@/dev/img/sintel-3.jpg";
 import tos1 from "@/dev/img/tos-01.jpg";
 import tos5 from "@/dev/img/tos-05.jpg";
 
-/* ---------------- 每一站的画面 ----------------
- * on = 演示开始了；live = 正在看这一张；instant = 直接摆出演示完的样子（TourList 一直是 instant）。 */
+
+
 
 type ArtProps = { on: boolean; live: boolean; instant: boolean };
 
-/** 一步步出来的东西（打字、字幕一行行出来）：on 了以后按 gap 的间隔从 0 数到 total；instant 时直接是 total */
+
 function useCount(on: boolean, instant: boolean, total: number, gap: (k: number) => number, delay = 260) {
   const [n, setN] = useState(instant ? total : 0);
   useEffect(() => {
@@ -40,13 +40,13 @@ function useCount(on: boolean, instant: boolean, total: number, gap: (k: number)
     };
     id = window.setTimeout(step, delay);
     return () => window.clearTimeout(id);
-    // gap 每次渲染都是新函数，不放进依赖
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, instant, total]);
   return n;
 }
 
-/** on 以后过 ms 毫秒才变 true（先看到按下去，再看到结果） */
+
 function useAfter(on: boolean, instant: boolean, ms: number) {
   const [v, setV] = useState(instant);
   useEffect(() => {
@@ -64,7 +64,7 @@ const QUALITIES = [
   { value: "720p", size: "158 MB" },
 ];
 
-/** 挑清晰度：箭头点 1080p，开始下载 */
+
 function PickArt({ on, instant }: ArtProps) {
   const [q, setQ] = useState(instant ? "1080p" : "2160p");
   const started = useAfter(on, instant, 380);
@@ -95,7 +95,7 @@ function PickArt({ on, instant }: ArtProps) {
   );
 }
 
-/** 要登录的也能下：箭头点「完成」，下面出来设置里「已登录的网站」那一行（真实界面的说法） */
+
 function LoginArt({ on }: ArtProps) {
   return (
     <>
@@ -125,7 +125,7 @@ function LoginArt({ on }: ArtProps) {
   );
 }
 
-/** 说清楚为什么：箭头点第一行的「登录哔哩哔哩」，那一行变成接着下载 */
+
 function ReasonsArt({ on, instant }: ArtProps) {
   const fixed = useAfter(on, instant, 200);
   return (
@@ -157,15 +157,15 @@ const THUMBS: { src: string; at?: string }[] = [
   { src: sintel3, at: "50% 40%" },
   { src: tos1 },
   { src: edEmo },
-  { src: sintel1, at: "40% 40%" }, // 正中间这张是搜到的那条
+  { src: sintel1, at: "40% 40%" },
   { src: tos5, at: "30% 40%" },
   { src: edPlatform },
   { src: bbb, at: "20% 50%" },
   { src: sintel3, at: "80% 50%" },
 ];
-/** 素材库：箭头点搜索框，打进「dragon」，搜到字幕里的那一句 */
+
 function LibraryArt({ on, instant }: ArtProps) {
-  // 打字的速度照 Copilot 片子结尾实测：约每秒 20 个字，每个字 1 到 2 帧，不均匀
+
   const n = useCount(on, instant, WORD.length, () => 33 + Math.random() * 34, 300);
   const hit = n >= WORD.length;
   return (
@@ -188,7 +188,7 @@ function LibraryArt({ on, instant }: ArtProps) {
   );
 }
 
-/** Sintel 的对白（Blender 基金会的开放电影，CC BY 3.0，出处写在页脚） */
+
 const SUBS: [string, string][] = [
   ["01:47", "This blade has a dark past."],
   ["01:51", "It has shed much innocent blood."],
@@ -201,7 +201,7 @@ const SUBS: [string, string][] = [
 ];
 const SUB_GAPS = [520, 700, 560, 820, 460, 760, 600, 680];
 
-/** 转文字：箭头点「转文字」，字幕在本机一行行识别出来；贴着底部，新的一行加在最下面、整列往上顶（行与行之间不做缓动，新行只淡入） */
+
 function SpeechArt({ on, instant }: ArtProps) {
   const n = useCount(on, instant, SUBS.length, (k) => SUB_GAPS[k % SUB_GAPS.length]!, 380);
   const done = n >= SUBS.length;
@@ -241,7 +241,7 @@ function SpeechArt({ on, instant }: ArtProps) {
   );
 }
 
-/** 录直播：认出是直播，箭头点「从现在开始录」，开始计时（红点静止，不闪） */
+
 function LiveArt({ on, live, instant }: ArtProps) {
   const rec = useAfter(on, instant, 160);
   const [s, setS] = useState(instant ? 24 * 60 + 16 : 0);
@@ -276,7 +276,7 @@ function LiveArt({ on, live, instant }: ArtProps) {
   );
 }
 
-/** 浏览器插件：箭头点清晰度菜单里的 1080p，菜单收起，右下角的进度卡片上来 */
+
 function ExtensionArt({ on, instant }: ArtProps) {
   const started = useAfter(on, instant, 440);
   const p = started ? 0.62 : 0;
@@ -333,7 +333,7 @@ function ExtensionArt({ on, instant }: ArtProps) {
 }
 
 
-/** AI 助手：箭头点 Claude Desktop 那一行的「一键写入」，连上以后调用记录一条条出来（只淡入，不位移，间隔手挑；配方 k） */
+
 function AiArt({ on, instant }: ArtProps) {
   const linked = useAfter(on, instant, 160);
   return (
@@ -367,7 +367,7 @@ function AiArt({ on, instant }: ArtProps) {
   );
 }
 
-/** 发给 AI：三张关键画面和文字稿，箭头点「发给 AI」，出来「已经整理好，复制到剪贴板」（桌面端上手引导里的原话） */
+
 function SendArt({ on, instant }: ArtProps) {
   const done = useAfter(on, instant, 220);
   return (
@@ -397,7 +397,7 @@ function SendArt({ on, instant }: ArtProps) {
   );
 }
 
-/* ---------------- 每一站文字栏下面多出来的东西 ---------------- */
+
 
 function Points({ items }: { items: string[] }) {
   return (
@@ -430,11 +430,11 @@ function AiExtra() {
   return <Points items={copy.ai.points} />;
 }
 
-/* ---------------- 站 ---------------- */
+
 
 type Scene = { id: string; anchor?: string; kicker: string; title: string; body: string; Art: (p: ArtProps) => ReactNode; Extra?: () => ReactNode };
 
-/** 每一站；渲染时才读文案，所以写成函数（模块加载时还没定语言） */
+
 const scenes = (): Scene[] => [
   { id: "pick", kicker: copy.pick.kicker, title: copy.pick.title, body: copy.pick.body, Art: PickArt },
   { id: "login", kicker: copy.login.kicker, title: copy.login.title, body: copy.login.body, Art: LoginArt },
@@ -447,9 +447,9 @@ const scenes = (): Scene[] => [
   { id: "send", kicker: copy.send.kicker, title: copy.send.title, body: copy.send.body, Art: SendArt },
 ];
 
-/* ---------------- 窄屏、减少动态效果：排成普通卡片 ---------------- */
 
-/** 也给 stack.tsx 用：窄屏、减少动态效果时的那一列卡片 */
+
+
 export function TourList() {
   return (
     <section className="site-section tour-list" id="features" aria-label={copy.nav.features}>

@@ -1,8 +1,8 @@
-// 用 AI 复刻成可改的工程（插件里的一个标签页，docs/DESIGN.md 第 8 节「用 AI 复刻」）。
-// 选一个复刻过的网站、哪一页、magpie 里的哪个模型，点「开始」：模型照录下的截图和网页大纲写一个静态工程，
-// NexusVL 写进复刻文件夹的 project/，在录制窗口那样的小窗口里截图，和原网页对照，差得多就把差别发回去再改，最多 3 轮，留下差得最少的那一轮。
-// 版式：上面一块选择（affectUI Select、Button），中间一行状态（ThinkingLoader）和步骤（StepTimeline，和下载页同一个），下面两张截图并排、一起滚动。
-// 动效只有组件自带的（ThinkingLoader 的转圈和换字、StepTimeline 的画勾），这一页不加别的。
+
+
+
+
+
 import { AiBrain01Icon, ArrowRight01Icon, Folder01Icon, RefreshIcon, SquareArrowUpRight02Icon, StopIcon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -35,15 +35,15 @@ type Problem = "magpie" | "app" | "nosites" | null;
 type Phase = "idle" | "read" | "write" | "shot" | "done" | "stopped" | "err";
 
 const MAX_ROUNDS = 3;
-/** 差得比这少就不再改 */
+
 const GOOD_ENOUGH = 0.03;
 const MODEL_KEY = "nexusvl:aiModel";
 
 const pct = (x: number) => `${decimal(x * 100, 1)}%`;
 const kTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
-/** 回放服务（site.rs）：地址和这次的访问令牌。读清单、截图、大纲时令牌放在 x-nexusvl-token 头里；
- *  在浏览器里打开（工程预览、截工程的图）用入口地址 /__nexusvl/enter，先换成 cookie 再跳过去 */
+
+
 type Replay = { base: string; token: string };
 const replayGet = (r: Replay, path: string, signal?: AbortSignal) => fetch(`${r.base}${path}`, { headers: { "x-nexusvl-token": r.token }, signal });
 const replayJson = async <T,>(r: Replay, path: string, signal?: AbortSignal): Promise<T> => {
@@ -53,14 +53,14 @@ const replayJson = async <T,>(r: Replay, path: string, signal?: AbortSignal): Pr
 };
 const enterUrl = (r: Replay, to: string) => `${r.base}/__nexusvl/enter?${new URLSearchParams({ t: r.token, to })}`;
 
-/** 网址 → 同一张图的 blob: 地址：从回放服务（127.0.0.1）读的图画到 canvas 上会被当成跨域、读不出像素，先取成 blob */
+
 async function blobUrl(r: Replay, path: string, signal?: AbortSignal): Promise<string> {
   const x = await replayGet(r, path, signal);
   if (!x.ok) throw new Error(`HTTP ${x.status}`);
   return URL.createObjectURL(await x.blob());
 }
 
-/** 系统里废纸篓的叫法（插件页拿不到桌面端的 lib/os，照 navigator.platform 认，和 lib/os.ts 的 TRASH 同一套说法） */
+
 const TRASH = /Mac/.test(navigator.platform) ? N_("Trash§legacy-a9ca8151") : /Win/.test(navigator.platform) ? N_("Recycle Bin") : N_("Trash§legacy-dbd65e77");
 
 export function AiClone() {
@@ -85,7 +85,7 @@ export function AiClone() {
   const [err, setErr] = useState("");
   const ac = useRef<AbortController | null>(null);
 
-  /* ---------- 开始前：magpie、NexusVL、复刻过的网站 ---------- */
+
   const check = useCallback(async () => {
     setChecking(true);
     setProblem(null);
@@ -110,7 +110,7 @@ export function AiClone() {
     check();
   }, [check]);
 
-  // 选了网站：起回放服务，读清单和第一页的截图
+
   useEffect(() => {
     if (site == null) return;
     let live = true;
@@ -153,10 +153,10 @@ export function AiClone() {
     localStorage.setItem(MODEL_KEY, id);
   };
 
-  /* ---------- 复刻 ---------- */
+
   const running = phase === "read" || phase === "write" || phase === "shot";
 
-  /** 写进 project/。fresh：这次复刻的第一轮，已有的工程整个移进废纸篓；之后几轮（和最后留下最好的那一轮）直接覆盖这次写的 */
+
   const write = async (files: ProjectFile[], o: Outline, fresh: boolean) => {
     const r = await send<{ copied: number }>({ t: "site-project", id: site, fresh, clear: !fresh, files: [...files, ...usedSvgs(files, o)], copies: usedAssets(files, o) });
     setSites((list) => list.map((x) => (x.id === site ? { ...x, project: true } : x)));
@@ -209,7 +209,7 @@ export function AiClone() {
     }
   };
 
-  /** 留下差得最少的那一轮：不是最后一轮的话把它重新写回 project/ */
+
   const finish = async (done: Round[], o: Outline | null) => {
     if (!done.length) return;
     const b = done.reduce((x, y) => (y.diff < x.diff ? y : x));
@@ -222,13 +222,13 @@ export function AiClone() {
 
   const stop = () => ac.current?.abort();
 
-  /* ---------- 画面 ---------- */
+
   const shown = rounds.find((r) => r.n === best) ?? rounds[rounds.length - 1];
   const tokens = rounds.reduce((s, r) => s + r.tokens, 0);
 
   const steps: Step[] = useMemo(() => {
     if (phase === "idle") return [];
-    // 没做完的那一步：出错了画成错，停下的画成没开始
+
     const missing = (r?: Round): Step["s"] => (r ? "done" : phase === "err" ? "err" : "todo");
     const list: Step[] = [{ label: t("Read the recorded page"), s: phase === "read" ? "now" : phase === "err" && !rounds.length && round === 0 ? "err" : "done" }];
     const finished = phase === "done" || phase === "stopped" || phase === "err";
@@ -259,7 +259,7 @@ export function AiClone() {
           ? t("Round {n}: comparing a screenshot with the original…", { n: round })
           : "";
 
-  // 两张截图一起滚（按比例）
+
   const left = useRef<HTMLDivElement>(null);
   const right = useRef<HTMLDivElement>(null);
   const syncing = useRef(false);
@@ -297,7 +297,7 @@ export function AiClone() {
     );
 
   const siteInfo = sites.find((s) => s.id === site);
-  // 已经有 AI 复刻的工程（以前做的、这一页刚做的）：再开始一次，旧的整个移进废纸篓
+
   const hasProject = !!siteInfo?.project || rounds.length > 0;
   return (
     <div className="ai">

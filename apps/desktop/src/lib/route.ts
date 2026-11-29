@@ -1,5 +1,5 @@
-// 页面切换：单页应用，用网址的 # 记当前页面，比如 #/library?asset=5、#/downloads?paste。
-// 后端（浏览器插件、命令行要求打开某个页面）通过 window.nexusvlGo("/library?asset=5") 跳过来。
+
+
 import { useSyncExternalStore } from "react";
 
 export type Page = "downloads" | "library" | "agent" | "extension";
@@ -32,7 +32,7 @@ export function useRoute(): Route {
   );
 }
 
-/** 换页面。params 里值为 true 的写成没有值的参数（?paste） */
+
 export function go(page: Page, params?: Record<string, string | number | boolean>) {
   const q = params
     ? Object.entries(params)
@@ -42,13 +42,13 @@ export function go(page: Page, params?: Record<string, string | number | boolean
     : "";
   const next = `#/${page}${q ? "?" + q : ""}`;
   if (location.hash === next) {
-    // 同一个地址再跳一次（比如插件连着要求「粘贴」两次）也要让页面知道
+
     current = parse();
     subs.forEach((f) => f());
   } else location.hash = next;
 }
 
-/** 页面用完一次性参数（paste、asset、t）后清掉，免得刷新时又执行一次 */
+
 export function clearParams() {
   history.replaceState(null, "", `#/${current.page}`);
   current = { page: current.page, params: new URLSearchParams() };

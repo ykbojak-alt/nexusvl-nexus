@@ -1,9 +1,9 @@
-// 「预设」：把常做的几步存下来（set_presets），AI 助手也能按名字用。
-// 每张卡片：步骤（NexusVL 看不懂的那一步提前说清楚，preset_check）、「移动到指定文件夹」选文件夹（pick_folder）、
-// 「AI 助手也能用」开关、试运行（选一个素材，preset_trial，每一步的结果从 preset_step 事件来）。
-// 动效：卡片加进来和删掉照下载列表（c1、c3）；试运行时一步做完描线画勾（配方 e3，进来时已经完成的直接显示）；
-// 进行中的那一步是 opacity 脉冲（配方 m4）；试运行的结果那一行出现用 Collapse，状态变化用 Swap（配方 g3）。
-// 试运行中可以「取消」（task_cancel）：取消以后那一行用 Collapse 收起，步骤回到平时的图标。
+
+
+
+
+
+
 import {
   Alert02Icon,
   CheckmarkCircle02Icon,
@@ -164,11 +164,11 @@ function chooseDir(p: Preset, info: AgentInfo | null) {
   });
 }
 
-/* ---------------- 步骤 ---------------- */
+
 
 type StepView = "idle" | "now" | "done" | "err" | "skip";
 
-/** 用 .cp-steps / .cp-step 的样子（和下载详情的步骤时间线一样）；平时每一步是它的图标，试运行时换成状态 */
+
 function PresetSteps({
   p,
   results,
@@ -182,7 +182,7 @@ function PresetSteps({
   info: AgentInfo | null;
   onPickDir: () => void;
 }) {
-  // 这次打开页面以后才做完的那一步画一次勾；进来时已经做完的直接显示（配方 e3）
+
   const prev = useRef<Record<number, StepView> | null>(null);
   const fresh = useRef<Record<number, number>>({});
   const views = p.steps.map((_, j): StepView => {
@@ -193,7 +193,7 @@ function PresetSteps({
   const last = useRef(0);
   if (prev.current) {
     const just = views.map((v, j) => v === "done" && prev.current![j] !== "done");
-    // 一下子做完好几步，或者离上一步做完不到 300ms：直接显示终态，不排队画勾（配方 e3「快任务跳过」）
+
     const quick = just.filter(Boolean).length > 1 || now - last.current < 300;
     just.forEach((on, j) => {
       if (!on) return;
@@ -275,7 +275,7 @@ function StepGlyph({ v, step, fresh }: { v: StepView; step: string; fresh: boole
   );
 }
 
-/** 试运行的结果那一行：进行中、完成（生成了几个文件，能去素材库看）、没走完 */
+
 function TrialNote({ name, trial }: { name: string; trial: Trial }) {
   return (
     <Swap k={trial.st} className="cp-trialnote">
@@ -318,10 +318,10 @@ function TrialNote({ name, trial }: { name: string; trial: Trial }) {
   );
 }
 
-/* ---------------- 新建 / 编辑 ---------------- */
 
-// 存下来的是步骤的中文原文（不翻译），显示用 stepLabel
-const NEW_STEPS = ["下载最高画质", "转为 MP4"];
+
+
+const NEW_STEPS = ["Download best quality", "Convert to MP4"];
 
 function Editor({ editing, info, onClose }: { editing: number | "new" | null; info: AgentInfo | null; onClose: () => void }) {
   const presets = useApp((s) => s.presets);
@@ -331,7 +331,7 @@ function Editor({ editing, info, onClose }: { editing: number | "new" | null; in
   const [dir, setDir] = useState<string | null>(null);
   const known = useKnownSteps(steps);
 
-  // 打开时按要编辑的预设（或新建的默认两步）填好；关上时不清，退场动画里还是原来的内容
+
   const [shownFor, setShownFor] = useState<number | "new" | null>(null);
   if (open && editing !== shownFor) {
     setShownFor(editing);
@@ -407,7 +407,7 @@ function Editor({ editing, info, onClose }: { editing: number | "new" | null; in
               return (
                 <li key={i}>
                   <span className="n num">{i + 1}</span>
-                  {/* 值是存下来的原文，显示的是界面语言 */}
+                  {                       }
                   <Select
                     size="sm"
                     aria-label={t("Step {n}", { n: i + 1 })}
@@ -451,11 +451,11 @@ function Editor({ editing, info, onClose }: { editing: number | "new" | null; in
   );
 }
 
-/* ---------------- 试运行：选素材 ---------------- */
+
 
 function TrialDialog({ trial, onClose, known }: { trial: { p: Preset; items: AssetLite[] } | null; onClose: () => void; known: (s: string) => boolean | undefined }) {
   const [pick, setPick] = useState<string>("");
-  // 退场时还显示原来的内容
+
   const last = useRef(trial);
   if (trial) last.current = trial;
   const shown = last.current;

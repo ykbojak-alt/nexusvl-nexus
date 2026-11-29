@@ -1,16 +1,16 @@
-// 演示后端：素材库的命令。返回结构照真实后端写（apps/desktop/src-tauri/src/main.rs、library_cmds.rs，
-// 素材字段见 crates/nexusvl-core/src/library.rs 的 Asset），界面拿到的东西和在 NexusVL 里一样。
+
+
 //
-// 演示数据：一共 130 条（和侧栏的数一致），最新的十几条是手写的：视频、音频、图片、存下的网页、复刻的整站都有，
-// YouTube 和哔哩哔哩的带网站字幕，X 和 blender.org 的没有；「Big Buck Bunny · 预告片」「Sintel_poster」两条的文件已经不在了。
-// 再往前的是按模板生成的，用来试翻页（一页 60 条）。下载页里已完成的四个任务就是这里的 128、127、126、125。
+
+
+
 //
-// 网址参数（和 mock.ts 的一起用）：
-//   &whisper   语音转文字已经装好（默认没装，字幕面板会引导安装）
-//   &fail      转换、字幕、剪辑、拼接都会失败（看出错的样子）
-//   &ltask     打开时已经有一个转换在跑（124 号 Sintel，停在 37%，截图用）
-//   ?mock=empty 素材库是空的
-// 想一打开就选中某一条，用真实的跳转地址：#/library?asset=124
+
+
+
+
+
+
 import type { Asset, SubInfo, Track } from "@/pages/library/model";
 import type { MockCtx, MockHandler } from "./mock";
 import { catFilter, decorate } from "./mock-categories";
@@ -28,7 +28,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Img = MockCtx["img"];
 type Seed = Partial<Asset> & Pick<Asset, "id" | "type" | "title" | "src" | "fmt" | "path"> & { ago: number; transcript?: string; hasAudio?: boolean };
 
-/* ---------------- 和后端一样的派生字段 ---------------- */
+
 
 function humanSize(b: number): string {
   if (b >= 1e9) return (b / 1e9).toFixed(2) + " GB";
@@ -44,16 +44,16 @@ function clock(s?: number | null): string {
     x = String(r % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`;
 }
-/** util.rs 的 when：今天 10:12 / 昨天 22:15 / 3 天前 */
+
 function when(ms: number): string {
   const d = new Date(ms);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const days = Math.max(0, Math.ceil((today.getTime() - new Date(d).setHours(0, 0, 0, 0)) / DAY));
   const hm = d.toTimeString().slice(0, 5);
-  if (days <= 0) return Date.now() - ms < MIN ? "刚刚" : `今天 ${hm}`;
-  if (days === 1) return `昨天 ${hm}`;
-  return `${days} 天前`;
+  if (days <= 0) return Date.now() - ms < MIN ? "just now" : `today ${hm}`;
+  if (days === 1) return `yesterday ${hm}`;
+  return `${days} days ago`;
 }
 
 const transcripts = new Map<number, string>();
@@ -99,14 +99,14 @@ const MUS = "/Users/demo/Music/NexusVL/";
 const PIC = "/Users/demo/Pictures/NexusVL/";
 const DOC = "/Users/demo/Documents/NexusVL/";
 
-/** 手写的那十几条（最新的在前）。128–125 和下载页里已完成的四个任务一一对应 */
+
 function handmade(img: Img): Seed[] {
   return [
     {
       id: 128,
       type: "video",
       title: "Big Buck Bunny · 60fps 4K",
-      desc: "一只大兔子和三只捣蛋的啮齿动物。Blender 基金会 2008 年的开放电影。",
+      desc: "A big rabbit and three mischievous rodents. A 2008 open movie by the Blender Foundation.",
       page: "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
       url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
       src: "YouTube",
@@ -118,14 +118,14 @@ function handmade(img: Img): Seed[] {
       durS: 634,
       bytes: 640e6,
       thumb: img.bbb,
-      tags: ["短片", "动画"],
+      tags: ["Short Film", "Animation"],
       ago: 2 * MIN,
-      transcript: "兔子 松鼠 蝴蝶 森林 早上好",
+      transcript: "rabbit squirrel butterfly forest good morning",
     },
     {
       id: 127,
       type: "video",
-      title: "Sintel · 预告片",
+      title: "Sintel · Trailer",
       url: "https://download.blender.org/durian/trailer/sintel_trailer-1080p.mp4",
       src: "blender.org",
       path: MOV + "sintel_trailer-1080p.mp4",
@@ -135,13 +135,13 @@ function handmade(img: Img): Seed[] {
       durS: 52,
       bytes: 48e6,
       thumb: img.sintel3,
-      tags: ["预告"],
+      tags: ["Trailer"],
       ago: 41 * MIN,
     },
     {
       id: 126,
       type: "video",
-      title: "Tears of Steel · 4K 片段",
+      title: "Clip of Tears of Steel · 4K",
       url: "https://mango.blender.org/tos/4k/master.m3u8",
       page: "https://mango.blender.org/",
       src: "blender.org",
@@ -152,13 +152,13 @@ function handmade(img: Img): Seed[] {
       durS: 192,
       bytes: 412e6,
       thumb: img.tos5,
-      tags: ["科幻"],
+      tags: ["Sci-Fi"],
       ago: 3 * HOUR,
     },
     {
       id: 125,
       type: "audio",
-      title: "Elephants Dream · 原声",
+      title: "Elephants Dream · Soundtrack",
       page: "https://www.youtube.com/watch?v=TLkA0RELQ1g",
       url: "https://www.youtube.com/watch?v=TLkA0RELQ1g",
       src: "YouTube",
@@ -166,70 +166,70 @@ function handmade(img: Img): Seed[] {
       fmt: "MP3",
       durS: 654,
       bytes: 11e6,
-      tags: ["配乐"],
+      tags: ["Score"],
       ago: 26 * HOUR,
     },
     {
       id: 124,
       type: "video",
-      title: "Sintel · 完整版短片",
-      desc: "少女 Sintel 在寒冷的高地上寻找她的小龙。Blender 基金会 2010 年的开放电影。",
+      title: "Sintel · Full Short Film",
+      desc: "A young girl named Sintel searches for her baby dragon in the freezing highlands. A 2010 open movie by the Blender Foundation.",
       page: "https://www.bilibili.com/video/BV1qJ411m7Sg",
       url: "https://www.bilibili.com/video/BV1qJ411m7Sg",
-      src: "哔哩哔哩",
-      uploader: "Blender 基金会",
-      path: MOV + "Sintel 完整版短片.mp4",
+      src: "Bilibili",
+      uploader: "Blender Foundation",
+      path: MOV + "Sintel Full Short Film.mp4",
       fmt: "MP4",
       width: 1920,
       height: 818,
       durS: 888,
       bytes: 312e6,
       thumb: img.sintel1,
-      tags: ["短片"],
+      tags: ["Short Film"],
       ago: 27 * HOUR,
-      transcript: "小龙 雪山 卫兵 你见过一只龙吗",
+      transcript: "baby dragon snowy mountain guard have you seen a dragon",
     },
     {
       id: 123,
       type: "audio",
-      title: "Sintel · 原声",
+      title: "Sintel · Soundtrack",
       page: "https://www.bilibili.com/video/BV1qJ411m7Sg",
       url: "https://www.bilibili.com/video/BV1qJ411m7Sg",
-      src: "哔哩哔哩",
-      path: MUS + "Sintel 原声.mp3",
+      src: "Bilibili",
+      path: MUS + "Sintel Soundtrack.mp3",
       fmt: "MP3",
       durS: 888,
       bytes: 34e6,
-      tags: ["配乐"],
+      tags: ["Score"],
       ago: 27 * HOUR + 4 * MIN,
     },
     {
       id: 122,
       type: "video",
-      title: "Tears of Steel · 完整版",
-      desc: "一群科学家和战士在阿姆斯特丹试图挽回过去。Blender 基金会 2012 年的开放电影。",
+      title: "Tears of Steel · Full Film",
+      desc: "A group of scientists and warriors in Amsterdam try to reclaim the past. A 2012 open movie by the Blender Foundation.",
       url: "https://mango.blender.org/tos/master.m3u8",
       page: "https://mango.blender.org/",
       src: "blender.org",
-      path: MOV + "Tears of Steel 完整版.mp4",
+      path: MOV + "Tears of Steel Full Film.mp4",
       fmt: "MP4",
       width: 1920,
       height: 800,
       durS: 734,
       bytes: 420e6,
       thumb: img.tos1,
-      tags: ["科幻"],
+      tags: ["Sci-Fi"],
       ago: 28 * HOUR,
     },
     {
       id: 121,
       type: "video",
-      title: "Elephants Dream · 片段 1",
+      title: "Elephants Dream · Clip 1",
       page: "https://x.com/BlenderFoundation/status/1856200118852337664",
       url: "https://video.twimg.com/ext_tw_video/1856200118852337664/pu/vid/1280x720/ed1.mp4",
       src: "X",
       uploader: "Blender",
-      path: MOV + "Elephants Dream 片段 1.mp4",
+      path: MOV + "Elephants Dream Clip 1.mp4",
       fmt: "MP4",
       width: 1280,
       height: 720,
@@ -241,12 +241,12 @@ function handmade(img: Img): Seed[] {
     {
       id: 120,
       type: "video",
-      title: "Elephants Dream · 片段 2",
+      title: "Elephants Dream · Clip 2",
       page: "https://x.com/BlenderFoundation/status/1856200118852337664",
       url: "https://video.twimg.com/ext_tw_video/1856200118852337664/pu/vid/1280x720/ed2.mp4",
       src: "X",
       uploader: "Blender",
-      path: MOV + "Elephants Dream 片段 2.mp4",
+      path: MOV + "Elephants Dream Clip 2.mp4",
       fmt: "MP4",
       width: 1280,
       height: 720,
@@ -255,7 +255,7 @@ function handmade(img: Img): Seed[] {
       thumb: img.edPlat,
       ago: 2 * DAY + 2 * HOUR + MIN,
     },
-    // 插件存下的网页（extension/lib/snapshot.js）：缩略图是存的那一刻的画面
+
     {
       id: 129,
       type: "page",
@@ -270,7 +270,7 @@ function handmade(img: Img): Seed[] {
       thumb: img.webSintel,
       ago: 2 * DAY + 3 * HOUR,
     },
-    // 插件复刻的整站（extension/lib/clone.js）：一个文件夹，fmt 是录了几页
+
     {
       id: 130,
       type: "site",
@@ -312,17 +312,17 @@ function handmade(img: Img): Seed[] {
       height: 540,
       bytes: 204e3,
       thumb: img.edPlat,
-      tags: ["参考"],
+      tags: ["Reference"],
       ago: 3 * DAY,
     },
     {
       id: 117,
       type: "video",
-      title: "Big Buck Bunny · 预告片",
+      title: "Big Buck Bunny · Trailer",
       page: "https://www.youtube.com/watch?v=YE7VzlLtp-4",
       url: "https://www.youtube.com/watch?v=YE7VzlLtp-4",
       src: "YouTube",
-      path: "/Users/demo/Desktop/Big Buck Bunny 预告片.mp4",
+      path: "/Users/demo/Desktop/Big Buck Bunny Trailer.mp4",
       fmt: "MP4",
       width: 1280,
       height: 720,
@@ -351,62 +351,62 @@ function handmade(img: Img): Seed[] {
     {
       id: 115,
       type: "video",
-      title: "Big Buck Bunny 60fps 4K 片段",
+      title: "Clip of Big Buck Bunny 60fps 4K",
       page: "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
       url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
       src: "YouTube",
-      path: MOV + "Big Buck Bunny 60fps 4K 片段.mp4",
+      path: MOV + "Big Buck Bunny 60fps 4K Clip.mp4",
       fmt: "MP4",
       width: 3840,
       height: 2160,
       durS: 12,
       bytes: 18e6,
       thumb: img.bbb,
-      tags: ["短片", "动画"],
+      tags: ["Short Film", "Animation"],
       parent_id: 128,
       ago: 5 * DAY,
     },
     {
       id: 114,
       type: "video",
-      title: "Tears of Steel 完整版",
+      title: "Tears of Steel Full Film",
       url: "https://mango.blender.org/tos/master.m3u8",
       page: "https://mango.blender.org/",
       src: "blender.org",
-      path: MOV + "Tears of Steel 完整版.mov",
+      path: MOV + "Tears of Steel Full Film.mov",
       fmt: "MOV",
       width: 1920,
       height: 800,
       durS: 734,
       bytes: 9.6e9,
       thumb: img.tos1,
-      tags: ["科幻"],
+      tags: ["Sci-Fi"],
       parent_id: 122,
       ago: 5 * DAY + 2 * HOUR,
     },
     {
       id: 113,
       type: "audio",
-      title: "开放电影是怎么做出来的 · 播客",
-      desc: "Blender Studio 的导演和美术聊开放电影的制作流程。",
+      title: "How Open Movies Are Made · Podcast",
+      desc: "Directors and artists at Blender Studio discuss how open movies are made.",
       page: "https://www.youtube.com/watch?v=WhWc3b3KhnY",
       url: "https://www.youtube.com/watch?v=WhWc3b3KhnY",
       src: "YouTube",
-      path: MUS + "开放电影是怎么做出来的.m4a",
+      path: MUS + "How Open Movies Are Made.m4a",
       fmt: "M4A",
       durS: 2712,
       bytes: 41e6,
-      tags: ["播客"],
+      tags: ["Podcast"],
       ago: 6 * DAY,
-      transcript: "开放电影 渲染 分镜 预算 社区",
+      transcript: "open movie rendering storyboard budget community",
     },
     {
       id: 112,
       type: "subtitle",
-      title: "Sintel 完整版短片.zh",
+      title: "Sintel Full Short Film.zh",
       page: "https://www.bilibili.com/video/BV1qJ411m7Sg",
-      src: "哔哩哔哩",
-      path: MOV + "Sintel 完整版短片.zh.srt",
+      src: "Bilibili",
+      path: MOV + "Sintel Full Short Film.zh.srt",
       fmt: "SRT",
       bytes: 18e3,
       parent_id: 124,
@@ -415,9 +415,9 @@ function handmade(img: Img): Seed[] {
     {
       id: 111,
       type: "video",
-      title: "城市夜景延时",
-      src: "本地",
-      path: "/Users/demo/Movies/延时/城市夜景延时.mov",
+      title: "City Night Timelapse",
+      src: "Local",
+      path: "/Users/demo/Movies/Timelapse/City Night Timelapse.mov",
       fmt: "MOV",
       width: 3840,
       height: 2160,
@@ -430,23 +430,23 @@ function handmade(img: Img): Seed[] {
   ];
 }
 
-/** 再往前的：按模板生成，试翻页用 */
+
 function generated(img: Img, from: number): Seed[] {
   const T: { t: string; type: Asset["type"]; src: string; fmt: string; thumb?: keyof Img; dur?: number; w?: number; h?: number; page?: string; tags?: string[] }[] = [
-    { t: "Big Buck Bunny · 镜头", type: "video", src: "YouTube", fmt: "MP4", thumb: "bbb", dur: 18, w: 1920, h: 1080, page: "https://www.youtube.com/watch?v=aqz-KE-bpKQ", tags: ["动画"] },
-    { t: "Sintel · 镜头", type: "video", src: "哔哩哔哩", fmt: "MP4", thumb: "sintel1", dur: 24, w: 1920, h: 818, page: "https://www.bilibili.com/video/BV1qJ411m7Sg" },
-    { t: "Tears of Steel · 镜头", type: "video", src: "blender.org", fmt: "MP4", thumb: "tos1", dur: 31, w: 1920, h: 800 },
-    { t: "Elephants Dream · 镜头", type: "video", src: "X", fmt: "MP4", thumb: "edEmo", dur: 15, w: 1280, h: 720, page: "https://x.com/BlenderFoundation/status/1856200118852337664" },
-    { t: "环境声 · 第", type: "audio", src: "archive.org", fmt: "MP3", dur: 182, page: "https://archive.org/details/ambient" },
-    { t: "剧照 ", type: "image", src: "blender.org", fmt: "JPG", thumb: "tos5", w: 960, h: 400 },
-    { t: "Sintel · 预告片镜头", type: "video", src: "YouTube", fmt: "WEBM", thumb: "sintel3", dur: 9, w: 1280, h: 545, page: "https://www.youtube.com/watch?v=eRsGyueVLvQ", tags: ["预告"] },
-    { t: "Elephants Dream · 场景", type: "image", src: "blender.org", fmt: "PNG", thumb: "edPlat", w: 960, h: 540 },
+    { t: "Big Buck Bunny · Shot", type: "video", src: "YouTube", fmt: "MP4", thumb: "bbb", dur: 18, w: 1920, h: 1080, page: "https://www.youtube.com/watch?v=aqz-KE-bpKQ", tags: ["Animation"] },
+    { t: "Sintel · Shot", type: "video", src: "Bilibili", fmt: "MP4", thumb: "sintel1", dur: 24, w: 1920, h: 818, page: "https://www.bilibili.com/video/BV1qJ411m7Sg" },
+    { t: "Tears of Steel · Shot", type: "video", src: "blender.org", fmt: "MP4", thumb: "tos1", dur: 31, w: 1920, h: 800 },
+    { t: "Elephants Dream · Shot", type: "video", src: "X", fmt: "MP4", thumb: "edEmo", dur: 15, w: 1280, h: 720, page: "https://x.com/BlenderFoundation/status/1856200118852337664" },
+    { t: "Ambient sound · track", type: "audio", src: "archive.org", fmt: "MP3", dur: 182, page: "https://archive.org/details/ambient" },
+    { t: "Still ", type: "image", src: "blender.org", fmt: "JPG", thumb: "tos5", w: 960, h: 400 },
+    { t: "Sintel · Trailer Shot", type: "video", src: "YouTube", fmt: "WEBM", thumb: "sintel3", dur: 9, w: 1280, h: 545, page: "https://www.youtube.com/watch?v=eRsGyueVLvQ", tags: ["Trailer"] },
+    { t: "Elephants Dream · Scene", type: "image", src: "blender.org", fmt: "PNG", thumb: "edPlat", w: 960, h: 540 },
   ];
   const out: Seed[] = [];
   for (let id = from, k = 0; id >= 1; id--, k++) {
     const x = T[k % T.length];
     const n = Math.floor(k / T.length) + 1;
-    const title = x.type === "image" ? `${x.t}${String(n).padStart(2, "0")}` : x.type === "audio" ? `${x.t} ${n} 段` : `${x.t} ${n}`;
+    const title = x.type === "image" ? `${x.t}${String(n).padStart(2, "0")}` : x.type === "audio" ? `${x.t} ${n}` : `${x.t} ${n}`;
     const dir = x.type === "audio" ? MUS : x.type === "image" ? PIC : MOV;
     out.push({
       id,
@@ -469,15 +469,15 @@ function generated(img: Img, from: number): Seed[] {
   return out;
 }
 
-/* ---------------- 演示库 ---------------- */
+
 
 let db: Map<number, Asset> | null = null;
 const gone = new Set<number>();
-const SITE_NAME: Record<string, string> = { youtube: "YouTube", bilibili: "哔哩哔哩", x: "X", tiktok: "TikTok", douyin: "抖音", instagram: "Instagram" };
+const SITE_NAME: Record<string, string> = { youtube: "YouTube", bilibili: "Bilibili", x: "X", tiktok: "TikTok", douyin: "Douyin", instagram: "Instagram" };
 
 const copy0 = (a: Asset): Asset => ({ ...a, tags: [...a.tags] });
 
-/** 素材库（mock-categories.ts 也用） */
+
 export function libOf(ctx: MockCtx): Map<number, Asset> {
   return lib(ctx);
 }
@@ -491,7 +491,7 @@ function lib(ctx: MockCtx): Map<number, Asset> {
       for (const s of [...hand, ...generated(ctx.img, low - 1)]) db.set(s.id, make(s));
     }
   }
-  // 下载页里刚下完的任务（演示后端给它们分了新的 assetId）也放进来
+
   for (const j of ctx.state.jobs.values()) {
     if (j.state !== "done" || j.assetId == null || db.has(j.assetId) || gone.has(j.assetId)) continue;
     const isAudio = j.audio;
@@ -537,34 +537,34 @@ function counted(L: string[]): [string, number][] {
   return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
-/** 给界面的一份：带上分类和 AI 标签（mock-categories.ts 记着） */
+
 const copy = (a: Asset): Asset => decorate({ ...a, tags: [...a.tags] });
 
 function need(ctx: MockCtx, id: number): Asset {
   const a = lib(ctx).get(Number(id));
-  if (!a) throw new Error("素材不存在");
+  if (!a) throw new Error("Item not found");
   return a;
 }
 function needFile(ctx: MockCtx, id: number): Asset {
   const a = need(ctx, id);
-  if (!a.exists) throw new Error(`文件已经不在了：${a.path}`);
+  if (!a.exists) throw new Error(`File no longer exists: ${a.path}`);
   return a;
 }
 
-/* ---------------- 后台任务（进度走 task 事件） ---------------- */
+
 
 let taskSeq = 500;
 
-/** 还在跑、能取消的演示任务（素材库的处理、AI 助手页的试运行）→ 点了取消没有 */
+
 const live = new Map<number, boolean>();
-/** 演示任务开始 / 结束（mock-agent 的试运行也用） */
+
 export const liveStart = (id: number) => void live.set(id, false);
 export const liveEnd = (id: number) => void live.delete(id);
-/** 这个任务被取消了吗（取消了就从表里拿掉） */
+
 export const liveCancelled = (id: number) => live.get(id) === true && live.delete(id);
 
-/** 跑一个后台任务：每 ~250ms 发一次进度，跑完返回；带 &fail 时跑到一半失败。&still 时一下子跑完。
- *  被取消（task_cancel）时下一步就停下：发 st = cancel，命令返回 CANCELLED（和 core tasks.rs 一样） */
+
+
 async function runTask(ctx: MockCtx, kind: string, title: string, assetId: number | undefined, ms: number, fail?: string): Promise<void> {
   const id = ++taskSeq;
   const send = (pct: number, st: "run" | "ok" | "err" | "cancel", err?: string) => {
@@ -585,7 +585,7 @@ async function runTask(ctx: MockCtx, kind: string, title: string, assetId: numbe
     const pct = Math.min(100, Math.round((i / steps) * 1000) / 10);
     last = pct;
     if (FAIL && pct >= 55) {
-      const e = fail ?? "ffmpeg 出错：Conversion failed!";
+      const e = fail ?? "ffmpeg error: Conversion failed!";
       liveEnd(id);
       send(pct, "err", e);
       throw new Error(e);
@@ -595,7 +595,7 @@ async function runTask(ctx: MockCtx, kind: string, title: string, assetId: numbe
   }
 }
 
-/** 转换、剪辑、拼接出来的新文件：继承原素材的来源和标签，入库 */
+
 function addChild(ctx: MockCtx, parent: Asset, patch: Partial<Asset> & Pick<Asset, "path" | "fmt" | "type">): number {
   const id = ++ctx.state.libraryCount;
   const stem = patch.path.split("/").pop()!.replace(/\.[^.]+$/, "");
@@ -616,7 +616,7 @@ function addChild(ctx: MockCtx, parent: Asset, patch: Partial<Asset> & Pick<Asse
 
 const EXT: Record<string, string> = { "prores 422": "mov", mov: "mov", mp4: "mp4", webm: "webm", mp3: "mp3", aac: "m4a", flac: "flac", wav: "wav", png: "png", webp: "webp", avif: "avif", jpg: "jpg" };
 
-/** 一条声音的波形：按 id 算出来的「像真的」的峰值（0..1） */
+
 function peaks(id: number, n: number, speech: boolean): number[] {
   let s = id * 9301 + 49297;
   const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
@@ -632,34 +632,34 @@ function peaks(id: number, n: number, speech: boolean): number[] {
 
 const YT_TRACKS: Track[] = [
   { code: "en", name: "English", auto: false },
-  { code: "zh-Hans", name: "中文（简体）", auto: false },
-  { code: "en-orig", name: "English（自动生成）", auto: true },
+  { code: "zh-Hans", name: "Chinese (Simplified)", auto: false },
+  { code: "en-orig", name: "English (auto-generated)", auto: true },
 ];
-const BILI_TRACKS: Track[] = [{ code: "ai-zh", name: "中文（自动生成）", auto: true }];
+const BILI_TRACKS: Track[] = [{ code: "ai-zh", name: "Chinese (auto-generated)", auto: true }];
 
 const CUES: [string, string][] = [
-  ["0:00", "（风声）"],
-  ["0:07", "你好？有人在吗？"],
-  ["0:12", "我在找一只小龙，你见过它吗？"],
-  ["0:19", "它大概这么大，翅膀是红色的。"],
-  ["0:26", "往山上走吧，那里还有人。"],
-  ["0:33", "谢谢你。"],
+  ["0:00", "(Wind blowing)"],
+  ["0:07", "Hello? Is anyone there?"],
+  ["0:12", "I'm looking for a baby dragon. Have you seen it?"],
+  ["0:19", "It's about this big, with red wings."],
+  ["0:26", "Head up the mountain, there are still people there."],
+  ["0:33", "Thank you."],
 ];
 
-/** &ltask：打开时就有一个转换在跑，停在 37%（截图用） */
+
 let demoTask = false;
 function startDemoTask(ctx: MockCtx) {
   if (demoTask || !qs.has("ltask")) return;
   demoTask = true;
-  const t = { id: 499, kind: "convert", title: "Sintel · 完整版短片 → ProRes 422", assetId: 124, pct: 37, st: "run" as const };
+  const t = { id: 499, kind: "convert", title: "Sintel · Full Short Film → ProRes 422", assetId: 124, pct: 37, st: "run" as const };
   ctx.state.tasks.set(t.id, t);
   ctx.emit({ type: "task", task: t });
 }
 
-/* ---------------- 命令 ---------------- */
+
 
 export const libraryHandlers: Record<string, MockHandler> = {
-  // 取消后台任务（task_cmds.rs task_cancel）：跑着的下一步停下；停住的演示任务（&ltask、&still 时的试运行）直接算取消。已经结束的回 false
+
   task_cancel: ({ id }, ctx) => {
     if (live.has(id)) {
       live.set(id, true);
@@ -676,7 +676,7 @@ export const libraryHandlers: Record<string, MockHandler> = {
     startDemoTask(ctx);
     const all = [...lib(ctx).values()];
     let L = all;
-    // web：插件存的网页和复刻的整站一起（和 library.rs 一样）
+
     if (q.kind) L = L.filter((a) => (q.kind === "web" ? a.type === "page" || a.type === "site" : a.type === q.kind));
     if (q.site) L = L.filter((a) => a.src.toLowerCase() === String(q.site).toLowerCase());
     if (q.format) L = L.filter((a) => a.fmt.toUpperCase() === String(q.format).toUpperCase());
@@ -722,31 +722,31 @@ export const libraryHandlers: Record<string, MockHandler> = {
   },
   library_share: async ({ id }, ctx) => {
     const a = needFile(ctx, id);
-    await runTask(ctx, "share", `把「${a.title}」发给 AI`, a.id, 2400, "没能整理好文字稿");
+    await runTask(ctx, "share", `Send “${a.title}” to AI`, a.id, 2400, "Couldn't prepare the transcript");
     return { copied: true, dir: `/Users/demo/Library/Caches/NexusVL/share/${a.id}`, frames: 12, transcript: transcripts.has(a.id) ? "subtitles" : "whisper" };
   },
   library_frames: async ({ id, n = 10 }, ctx) => {
     const a = needFile(ctx, id);
-    if (!a.durS) throw new Error("不知道这个视频有多长");
+    if (!a.durS) throw new Error("Couldn't tell how long this video is");
     await sleep(ctx.still ? 0 : 450);
-    // 演示：没有真的抽帧，用几张剧照轮着当画面
+
     const pool = [a.thumb, ctx.img.tos1, ctx.img.sintel1, ctx.img.edEmo, ctx.img.bbb, ctx.img.tos5, ctx.img.edPlat, ctx.img.sintel3].filter(Boolean) as string[];
     return Array.from({ length: Math.max(1, Math.min(30, Number(n))) }, (_, k) => pool[(k * 3 + a.id) % pool.length]);
   },
   library_waveform: async ({ id, n = 48 }, ctx) => {
     const a = needFile(ctx, id);
     await sleep(ctx.still ? 0 : 260);
-    return peaks(a.id, Math.max(8, Math.min(400, Number(n))), /播客|podcast/i.test(a.title));
+    return peaks(a.id, Math.max(8, Math.min(400, Number(n))), /Podcast|podcast/i.test(a.title));
   },
   subtitle_tracks: async ({ id }, ctx): Promise<SubInfo> => {
     const a = need(ctx, id);
     await sleep(ctx.still ? 0 : 650);
-    const tracks = a.src === "YouTube" ? YT_TRACKS : a.src === "哔哩哔哩" ? BILI_TRACKS : [];
+    const tracks = a.src === "YouTube" ? YT_TRACKS : a.src === "Bilibili" ? BILI_TRACKS : [];
     return { tracks, err: null, hasAudio: a.exists && (a.type === "video" || a.type === "audio") && !silent.has(a.id), whisper: WHISPER, canBurn: true };
   },
   pick_audio_file: async () => {
     await sleep(300);
-    return "/Users/demo/Music/背景音乐 · 夏天.m4a";
+    return "/Users/demo/Music/Background Music · Summer.m4a";
   },
   task_convert: async ({ id, format, height }, ctx) => {
     const a = needFile(ctx, id);
@@ -754,7 +754,7 @@ export const libraryHandlers: Record<string, MockHandler> = {
     const ext = EXT[f.toLowerCase()] ?? f.toLowerCase();
     const stem = a.path.replace(/\.[^./]+$/, "");
     const same = a.path.toLowerCase().endsWith("." + ext);
-    const path = `${stem}${same ? " (转换)" : ""}.${ext}`;
+    const path = `${stem}${same ? " (Converted)" : ""}.${ext}`;
     await runTask(ctx, "convert", `${a.title} → ${f}`, a.id, f.startsWith("ProRes") ? 4200 : 2600);
     const audio = ["mp3", "m4a", "flac", "wav"].includes(ext);
     const h = height && a.height && a.height > height ? Number(height) : a.height;
@@ -774,11 +774,11 @@ export const libraryHandlers: Record<string, MockHandler> = {
     const a = needFile(ctx, id);
     const fmt = String(opts.format ?? "srt").toLowerCase();
     const lang = opts.language || (opts.source === "whisper" ? "zh" : "en");
-    await runTask(ctx, "subtitle", `${a.title} 的字幕`, a.id, burn ? 5200 : opts.source === "whisper" ? 4200 : 1800, "没能下载字幕：HTTP Error 429");
+    await runTask(ctx, "subtitle", `Subtitles for ${a.title}`, a.id, burn ? 5200 : opts.source === "whisper" ? 4200 : 1800, "Couldn't download subtitles: HTTP Error 429");
     const path = a.path.replace(/\.[^./]+$/, "") + `.${lang}.${fmt}`;
     const r: Record<string, unknown> = { path, source: opts.source === "whisper" ? "whisper" : "platform", language: lang, cues: 182, preview: CUES };
     if (burn) {
-      const bpath = a.path.replace(/\.[^./]+$/, "") + " (字幕).mp4";
+      const bpath = a.path.replace(/\.[^./]+$/, "") + " (Subtitles).mp4";
       r.burned = bpath;
       r.burnedId = addChild(ctx, a, { path: bpath, fmt: "MP4", type: "video" });
     }
@@ -787,24 +787,24 @@ export const libraryHandlers: Record<string, MockHandler> = {
   task_trim: async ({ id, opts = {} }, ctx) => {
     const a = needFile(ctx, id);
     const len = Math.max(0.1, Number(opts.end) - Number(opts.start));
-    await runTask(ctx, "trim", `${a.title} 片段`, a.id, opts.precise ? 3200 : 1600);
+    await runTask(ctx, "trim", `${a.title} clip`, a.id, opts.precise ? 3200 : 1600);
     const ext = a.path.split(".").pop() ?? "mp4";
-    const path = a.path.replace(/\.[^./]+$/, "") + ` 片段.${ext}`;
+    const path = a.path.replace(/\.[^./]+$/, "") + ` clip.${ext}`;
     const nid = addChild(ctx, a, { path, fmt: a.fmt, type: a.type, durS: len, bytes: (a.bytes * len) / Math.max(1, a.durS ?? len) });
     return { path, assetId: nid };
   },
   task_concat: async ({ ids }, ctx) => {
     const L = (ids as number[]).map((i) => needFile(ctx, i));
-    if (L.length < 2) throw new Error("至少选两段视频");
+    if (L.length < 2) throw new Error("Select at least two videos");
     const bad = L.find((a) => a.type !== "video");
-    if (bad) throw new Error(`「${bad.title}」不是视频，只能拼接视频`);
-    await runTask(ctx, "concat", `拼接 ${L.length} 段视频`, L[0].id, 3600);
-    const path = L[0].path.replace(/\.[^./]+$/, "") + " (拼接).mp4";
+    if (bad) throw new Error(`“${bad.title}” is not a video. Only videos can be combined.`);
+    await runTask(ctx, "concat", `Combine ${L.length} video clips`, L[0].id, 3600);
+    const path = L[0].path.replace(/\.[^./]+$/, "") + " (Merged).mp4";
     const nid = addChild(ctx, L[0], {
       path,
       fmt: "MP4",
       type: "video",
-      title: `${L[0].title} 等 ${L.length} 段`,
+      title: `${L[0].title} + ${L.length - 1} more`,
       durS: L.reduce((s, a) => s + (a.durS ?? 0), 0),
       bytes: L.reduce((s, a) => s + a.bytes, 0),
     });

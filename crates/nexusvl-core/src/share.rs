@@ -81,33 +81,33 @@ pub fn markdown(m: &Meta, transcript: Option<&str>, frame_times: &[f64]) -> Stri
     let mut s = String::new();
     // 站点名按界面语言显示（存的是原文：哔哩哔哩）；没有站点名时说「网页」。
     // 「来自 {site} 的视频」两边的空格是原来就有的，站点名是中文时也空着，中文显示和原来一字不差
-    let site = if m.site.is_empty() { tr!("网页§context.md 开头「这是一个来自…的视频」里没有站点名时") } else { crate::i18n::dynamic(m.site) };
+    let site = if m.site.is_empty() { tr!("a web page§context.md opening “This is a video from…” when there is no site name") } else { crate::i18n::dynamic(m.site) };
     let n = frame_times.len();
     // 有没有时长、作者：四种整句，不拼片段（docs/I18N.md 2.3）
     let intro = match (m.dur, m.uploader.is_empty()) {
-        (None, true) => tr!("这是一个来自 {site} 的视频。下面是它的文字稿和 {n} 张关键帧，你不需要打开视频就能理解内容。", site = site, n = n),
-        (Some(d), true) => tr!("这是一个来自 {site} 的视频，时长 {dur}。下面是它的文字稿和 {n} 张关键帧，你不需要打开视频就能理解内容。", site = site, dur = clock(d), n = n),
-        (None, false) => tr!("这是一个来自 {site} 的视频，作者是 {uploader}。下面是它的文字稿和 {n} 张关键帧，你不需要打开视频就能理解内容。", site = site, uploader = m.uploader, n = n),
-        (Some(d), false) => tr!("这是一个来自 {site} 的视频，时长 {dur}，作者是 {uploader}。下面是它的文字稿和 {n} 张关键帧，你不需要打开视频就能理解内容。", site = site, dur = clock(d), uploader = m.uploader, n = n),
+        (None, true) => tr!("This is a video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video.", site = site, n = n),
+        (Some(d), true) => tr!("This is a {dur} video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video.", site = site, dur = clock(d), n = n),
+        (None, false) => tr!("This is a video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video.", site = site, uploader = m.uploader, n = n),
+        (Some(d), false) => tr!("This is a {dur} video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video.", site = site, dur = clock(d), uploader = m.uploader, n = n),
     };
     s.push_str(&intro);
     s.push_str("\n\n");
-    s.push_str(&format!("- {}\n- {}\n", tr!("标题：{title}", title = m.title), tr!("链接：{url}", url = m.url)));
+    s.push_str(&format!("- {}\n- {}\n", tr!("Title: {title}", title = m.title), tr!("Link: {url}", url = m.url)));
     if !m.desc.trim().is_empty() {
         let d: String = m.desc.trim().chars().take(600).collect();
-        s.push_str(&format!("- {}\n", tr!("简介：{text}", text = d.replace('\n', " "))));
+        s.push_str(&format!("- {}\n", tr!("Description: {text}", text = d.replace('\n', " "))));
     }
-    s.push_str(&format!("\n## {}\n\n", tr!("文字稿§context.md 里的小标题")));
+    s.push_str(&format!("\n## {}\n\n", tr!("Transcript§context.md subheading")));
     match transcript {
         Some(t) if !t.trim().is_empty() => s.push_str(t),
         _ => {
-            s.push_str(&tr!("（这个视频没有可识别的语音）"));
+            s.push_str(&tr!("(This video has no recognizable speech)"));
             s.push('\n');
         }
     }
     if !frame_times.is_empty() {
         let ts: Vec<String> = frame_times.iter().map(|t| clock(*t).max("0:00".into())).collect();
-        s.push_str(&format!("\n## {}\n\n{}\n", tr!("关键帧§context.md 里的小标题"), tr!("附带的图片按时间顺序排列，分别来自 {times}。", times = crate::i18n::join(&ts))));
+        s.push_str(&format!("\n## {}\n\n{}\n", tr!("Key frames§context.md subheading"), tr!("The attached images are in time order, taken at {times}.", times = crate::i18n::join(&ts))));
     }
     s
 }
@@ -130,7 +130,7 @@ impl Drop for JobGuard {
 pub async fn share(core: &Core, o: ShareOpts, on: impl Fn(f64, &str)) -> Result<Bundle> {
     use crate::tr;
     // 1. 拿到素材（每一步的说法给人看：插件卡片、界面上的进度）
-    on(0.02, &tr!("正在下载视频"));
+    on(0.02, &tr!("Downloading the video"));
     let asset_id = match (o.asset_id, &o.url) {
         (Some(id), _) => id,
         (None, Some(url)) => {
@@ -157,27 +157,26 @@ pub async fn share(core: &Core, o: ShareOpts, on: impl Fn(f64, &str)) -> Result<
                     let done = core.wait(job.id).await?;
                     // 读回来是列表（多视频的帖子，没说要哪一个）：任务停在「选条目」。不留着它：guard 还没松开，返回时取消、从列表里去掉
                     if done.choose {
-                        return Err(anyhow!(tr!(
-                            "这条帖子里有 {n} 个视频，不知道要发给 AI 的是哪一个。在网页上那个视频自己的「发给 AI」再点一次，或者先在 NexusVL 里选好下载，再从素材库发给 AI",
+                        return Err(anyhow!(tr!("This post has {n} videos, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library",
                             n = done.entries.len()
                         )));
                     }
                     guard.armed = false;
-                    done.asset_id.ok_or_else(|| anyhow!(done.err.unwrap_or_else(|| tr!("视频没有下载成功"))))?
+                    done.asset_id.ok_or_else(|| anyhow!(done.err.unwrap_or_else(|| tr!("The video didn't download"))))?
                 }
             }
         }
-        _ => return Err(anyhow!(tr!("需要一个链接或素材"))),
+        _ => return Err(anyhow!(tr!("Needs a link or a library item"))),
     };
-    let a = core.lib.get(asset_id)?.ok_or_else(|| anyhow!(tr!("素材不存在")))?;
+    let a = core.lib.get(asset_id)?.ok_or_else(|| anyhow!(tr!("Item not found")))?;
 
     // 2. 文字稿
-    on(0.45, &tr!("正在整理文字稿"));
+    on(0.45, &tr!("Preparing the transcript"));
     let src_url = if a.page.is_empty() { a.url.clone() } else { a.page.clone() };
     let work = core.paths.work.join(format!("share-subs-{asset_id}"));
     let (cues, source) = match subtitle::platform(core, &src_url, o.language.as_deref(), &work).await {
         Ok((c, _)) => (c, Some("platform".to_string())),
-        Err(_) => match subtitle::whisper(core, &a.path, o.language.as_deref(), &core.settings().whisper_model, |p| on(0.45 + p * 0.3, &tr!("正在把语音转成文字"))).await {
+        Err(_) => match subtitle::whisper(core, &a.path, o.language.as_deref(), &core.settings().whisper_model, |p| on(0.45 + p * 0.3, &tr!("Transcribing the speech"))).await {
             Ok((c, _)) => (c, Some("faster-whisper".to_string())),
             Err(e) => {
                 tracing::warn!("share: no transcript: {e}");
@@ -190,7 +189,7 @@ pub async fn share(core: &Core, o: ShareOpts, on: impl Fn(f64, &str)) -> Result<
     }
 
     // 3. 关键帧
-    on(0.8, &tr!("正在提取关键帧"));
+    on(0.8, &tr!("Extracting key frames"));
     // 截短以后结尾可能是空格或点（Windows 会悄悄去掉，目录名就对不上了），截完再理一次
     let slug = crate::util::safe_name(&crate::util::safe_name(&a.title).chars().take(40).collect::<String>());
     let dir = core.paths.shares.join(format!("{}-{slug}", crate::util::now_ms()));
@@ -217,7 +216,7 @@ pub async fn share(core: &Core, o: ShareOpts, on: impl Fn(f64, &str)) -> Result<
 
     // 5. 剪贴板
     let copied = if o.copy { copy_bundle(&md, &frame_paths).is_ok() } else { false };
-    on(1.0, &tr!("完成§「发给 AI」整理完了，进度上的说法"));
+    on(1.0, &tr!("Done§progress wording when “Send to AI” has finished preparing"));
     Ok(Bundle { dir, markdown: md, frames: frame_paths, asset_id, transcript_source: source, copied })
 }
 
@@ -238,12 +237,12 @@ pub fn copy_bundle(md: &str, frames: &[PathBuf]) -> Result<()> {
 
 #[cfg(not(feature = "clipboard"))]
 pub fn copy_bundle(_: &str, _: &[PathBuf]) -> Result<()> {
-    Err(anyhow!(crate::tr!("这个版本没有剪贴板支持")))
+    Err(anyhow!(crate::tr!("This version doesn't support the clipboard")))
 }
 
 /// 插件卡片上的「再复制一次」：按任务结果（`Bundle` 序列化后的样子）把文字和关键帧重新放进剪贴板。
 pub fn recopy(result: &serde_json::Value) -> Result<()> {
-    let md = result.get("markdown").and_then(|v| v.as_str()).ok_or_else(|| anyhow!(crate::tr!("这次整理的内容已经找不到了")))?;
+    let md = result.get("markdown").and_then(|v| v.as_str()).ok_or_else(|| anyhow!(crate::tr!("The prepared material can't be found anymore")))?;
     let frames: Vec<PathBuf> = result.get("frames").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|p| p.as_str()).map(PathBuf::from).filter(|p| p.exists()).collect()).unwrap_or_default();
     copy_bundle(md, &frames)
 }

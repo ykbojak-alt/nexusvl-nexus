@@ -1,7 +1,7 @@
-// 浏览器插件菜单「字幕」那一节交给 NexusVL 的字幕任务（core 的 subs 后台任务，按网址只下一条字幕）在下载列表里的一行。
-// 和任务行同一套样子：网站图标、视频标题、「字幕 · SRT」，下面一块按状态：正在下（不知道进度的进度条）→ 好了（已完成 · 文件名 · 在访达中显示）/ 没下成（原因）。
-// 进场、退场、其余行让位和任务行一样（配方 c1，ROW_SPRING / ROW_EXIT）。不能选中（没有详情），上下键跳过它。
-// 任务只在这次打开 NexusVL 期间记着（core 的 tasks 最近 50 个），重开以后就没了；文件和素材库里的文字照样在。
+
+
+
+
 import { AlertCircleIcon, Cancel01Icon, Copy01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 import { motion, useReducedMotion } from "motion/react";
 import { memo } from "react";
@@ -19,7 +19,7 @@ import { ROW_EXIT, ROW_SPRING } from "./JobRow";
 
 type SubsResult = { path?: string; file?: string; lang?: string; cues?: number; assetId?: number | null };
 
-/** 从列表里去掉（只是这边不显示了，文件不动） */
+
 const dismiss = (id: number) =>
   setState((s) => {
     const rest = { ...s.tasks };
@@ -69,8 +69,8 @@ export const SubsRow = memo(function SubsRow({ task: x, layoutOn }: { task: Task
         {x.st === "run" ? (
           <div className="cp-block">
             <div className="cp-line">
-              {/* 任务自己说现在在做什么（core 的 subtitle::from_url：正在下载 / 正在翻译 / 正在保存，已经按界面语言写好）；
-                  原来按进度猜（翻译时下好原文是 30），不翻译的任务快结束时也闪「正在翻译字幕…」 */}
+              {
+                                                              }
               <ShimmerText className="cp-wait">{x.note || t("Downloading subtitles…")}</ShimmerText>
             </div>
             <div className="cp-gap">

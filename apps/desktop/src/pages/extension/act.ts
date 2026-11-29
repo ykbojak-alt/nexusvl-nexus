@@ -1,5 +1,5 @@
-// 浏览器插件页的数据和操作：连接状态（这页开着时 5 秒看一次，和旧界面一样；插件每分钟打一次招呼）、
-// 测试连接、重新登记宿主、插件文件夹、打开扩展程序页、选浏览器（设置 browser）。
+
+
 import { useCallback, useEffect, useState } from "react";
 import { N_, t } from "@/i18n";
 import { copyText, errText, invoke, platform, reveal } from "@/lib/bridge";
@@ -7,7 +7,7 @@ import { notify } from "@/lib/notify";
 import { setSettings } from "@/lib/store";
 import type { BrowserInfo, ExtStatus, ExtTest, HostStatus } from "./model";
 
-/** 复制了扩展程序页的地址、插件文件夹已经在文件管理器里显示出来时的那句话（文件管理器的叫法按系统，见 lib/os.ts） */
+
 const SHOWN_IN =
   platform === "mac"
     ? N_("Paste it into the {name} address bar to open it. The extension folder is shown in Finder")
@@ -15,10 +15,10 @@ const SHOWN_IN =
       ? N_("Paste it into the {name} address bar to open it. The extension folder is shown in File Explorer")
       : N_("Paste it into the {name} address bar to open it. The extension folder is shown in your file manager");
 
-/** 上一次看到的状态：再回到这一页时先用它，不闪一下「正在看看」 */
+
 let last: ExtStatus | null = null;
 
-/** 连接状态；第二个返回值是马上再看一次（测试、修复之后），第三个是直接换成测试结果里的 */
+
 export function useExtStatus(): [ExtStatus | null, () => void, (s: ExtStatus) => void] {
   const [st, setRaw] = useState<ExtStatus | null>(last);
   const setSt = useCallback((s: ExtStatus) => {
@@ -38,7 +38,7 @@ export function useExtStatus(): [ExtStatus | null, () => void, (s: ExtStatus) =>
   return [st, load, setSt];
 }
 
-/** 插件文件夹（安装包里的 Resources/extension）；找不到是空字符串，还没问到是 null */
+
 export function useExtPath(): string | null {
   const [p, setP] = useState<string | null>(null);
   useEffect(() => {
@@ -49,12 +49,12 @@ export function useExtPath(): string | null {
   return p;
 }
 
-/** 测试连接：失败也返回一份结果，界面照样把三步画出来 */
+
 export function runTest(): Promise<ExtTest> {
   return invoke<ExtTest>("extension_test").catch((e) => ({ host: { ok: false }, reply: null, error: errText(e) }));
 }
 
-/** 重新登记宿主（给装了的浏览器重写清单） */
+
 export function register(): Promise<HostStatus | null> {
   return invoke<HostStatus>("extension_register")
     .then((h) => {
@@ -67,14 +67,14 @@ export function register(): Promise<HostStatus | null> {
     });
 }
 
-/** 打开扩展程序页：后端认识的浏览器直接打开（顺便在文件管理器里显示插件文件夹）；不认识的复制地址、显示文件夹 */
+
 export function openExtPage(b: BrowserInfo, path: string) {
   const fallback = (why?: string) =>
     copyText(b.page)
       .then(() => {
         if (path) reveal(path).catch(() => undefined);
         const how = path ? t(SHOWN_IN, { name: b.name }) : t("Paste it into the {name} address bar to open it", { name: b.name });
-        // 打不开的原因（后端的说法）在前，接下来怎么做在后
+
         notify(t("Copied {page}", { page: b.page }), why ? t("{reason}. {next}", { reason: why, next: how }) : how);
       })
       .catch(() => notify(t("Type this in the {name} address bar", { name: b.name }), b.page));

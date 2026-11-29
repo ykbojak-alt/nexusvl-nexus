@@ -1,9 +1,9 @@
-// 「AI 最近做了什么」：全局状态 calls（启动快照 + agent_call 事件实时追加、更新）。
-// 一行一次调用：谁、用了什么、参数（失败的换成一句话）、时间、结果；点开看结果说明，失败的看下一步和原文。
-// 动效（配方 k2）：新来的一条插在最上面，opacity + 上方 8px，弹簧 0.4s 不回弹，其余行同时让位（popLayout + layout）；
-// 一秒内来了三条以上就不播（高频不动画）；换筛选、第一次画出来都不播（功能性数据不重播）。
-// 状态从「进行中」变成用时或「失败」：图标互换 100ms（配方 c7）。展开收起用 Collapse，箭头转 200ms。
-// 要登录、要验证的下载失败：展开后第一个按钮是「登录 X」「去验证」（和下载页任务行一样），打开登录窗口。
+
+
+
+
+
+
 import { AlertCircleIcon, ArrowDown01Icon, Copy01Icon, Folder01Icon, ListViewIcon } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
@@ -39,11 +39,11 @@ export function Calls({ info }: { info: AgentInfo | null }) {
   const all = filter === "err" ? errs : calls;
   const list = all.slice(0, limit);
 
-  // 工具的名字：后端给的是中文原文，按界面语言显示
+
   const labels = useMemo(() => new Map(tools.map((tool) => [normTool(tool.name), toolLabel(tool.label)])), [tools]);
   const label = useCallback((name: string) => labels.get(normTool(name)) ?? name, [labels]);
 
-  // 一秒内来了三条以上：直接出现，不播进场（AI 连着调用好几个工具时，一排排往下推会很吵）
+
   const seen = useRef(new Map<number, number>());
   const now = Date.now();
   for (const c of list) if (!seen.current.has(c.id)) seen.current.set(c.id, now);
@@ -83,7 +83,7 @@ export function Calls({ info }: { info: AgentInfo | null }) {
       </div>
       {list.length ? (
         <ul className="cp-pane cp-calls" aria-label={t("AI call history")}>
-          {/* 换筛选时整个重来、不播进场（配方 c1）；同一筛选里新来的才有进场和让位 */}
+          {                                          }
           <AnimatePresence key={filter} mode="popLayout" initial={false}>
             {list.map((c) => (
               <CallRow key={c.id} c={c} label={label(c.tool)} info={info} open={open.has(c.id)} onToggle={toggle} instant={burst > 3} layoutOn={list.length <= 40} />
@@ -112,7 +112,7 @@ type RowProps = { c: CallRecord; label: string; info: AgentInfo | null; open: bo
 
 const CallRow = memo(function CallRow({ c, label, info, open, onToggle, instant, layoutOn }: RowProps) {
   const reduce = useReducedMotion();
-  // 进行中：300ms 以内就做完的不显示，超过了「进行中」三个字扫光（配方 m），不放转圈
+
   const slow = useDelayed(c.st === "run", 300);
   const err = c.st === "err";
   const sub = err ? errLine(c) : argText(c.args, info);
@@ -173,7 +173,7 @@ const CallRow = memo(function CallRow({ c, label, info, open, onToggle, instant,
 function CallBody({ c, info }: { c: CallRecord; info: AgentInfo | null }) {
   const [raw, setRaw] = useState(false);
   if (c.st === "err") {
-    // 那句话已经在行里了，展开后只补：下一步、AI 给的参数、原文
+
     const hint = errHint(c);
     const text = errRaw(c);
     const args = argText(c.args, info);

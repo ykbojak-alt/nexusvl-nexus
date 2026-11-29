@@ -65,7 +65,7 @@ impl From<String> for InstallError {
 impl InstallError {
     fn text(&self) -> String {
         match self {
-            InstallError::Cancelled => tr!("取消了输入密码"),
+            InstallError::Cancelled => tr!("Password entry was canceled"),
             InstallError::Failed(e) => e.clone(),
         }
     }
@@ -559,7 +559,7 @@ fn unavailable(app: &AppHandle) -> Status {
 
 /// 用户点「下载并更新」：查一次、下载（不看自动更新的开关和失败次数）
 pub async fn download(app: &AppHandle) -> Result<Status, String> {
-    let Some(u) = app.try_state::<AppUpdate>() else { return Err(tr!("这个版本的 NexusVL 不能自动更新")) };
+    let Some(u) = app.try_state::<AppUpdate>() else { return Err(tr!("This copy of NexusVL can't update itself")) };
     if let Some(b) = u.inner.lock().unwrap().blocked {
         return Err(blocked_text(b));
     }
@@ -665,10 +665,10 @@ async fn download_update(app: &AppHandle, up: Update) -> Status {
 /// 装下好的更新包。`restart`：装好以后重新打开（点了「重新打开」）；false：正常退出时装，装完不打开。
 /// Windows 上插件运行安装程序后直接结束进程（之前由 on_before_exit 收拾），这个函数不会返回
 fn install(app: &AppHandle, restart: bool) -> Result<String, InstallError> {
-    let u = app.try_state::<AppUpdate>().ok_or_else(|| tr!("这个版本的 NexusVL 不能自动更新"))?;
-    let (r, path) = u.ready_path().ok_or_else(|| tr!("还没有下载好的新版本"))?;
+    let u = app.try_state::<AppUpdate>().ok_or_else(|| tr!("This copy of NexusVL can't update itself"))?;
+    let (r, path) = u.ready_path().ok_or_else(|| tr!("No update has been downloaded yet"))?;
     let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
-    let up = updater(app, &u.data)?.restore_update(r.raw.clone()).map_err(|e| e.to_string())?.ok_or_else(|| tr!("下载好的版本已经不比现在的新"))?;
+    let up = updater(app, &u.data)?.restore_update(r.raw.clone()).map_err(|e| e.to_string())?.ok_or_else(|| tr!("The downloaded version isn't newer than this one"))?;
     #[cfg(windows)]
     let up = up.restart_after_install(restart);
     #[cfg(not(windows))]
@@ -697,9 +697,9 @@ fn install(app: &AppHandle, restart: bool) -> Result<String, InstallError> {
 
 /// 点「重新打开」：装上下好的新版，再重新打开 NexusVL
 pub async fn restart(app: &AppHandle) -> Result<(), String> {
-    let u = app.try_state::<AppUpdate>().ok_or_else(|| tr!("这个版本的 NexusVL 不能自动更新"))?;
+    let u = app.try_state::<AppUpdate>().ok_or_else(|| tr!("This copy of NexusVL can't update itself"))?;
     if u.busy.swap(true, Ordering::SeqCst) {
-        return Err(tr!("正在检查或下载更新，稍等一下"));
+        return Err(tr!("Checking for or downloading an update. Try again in a moment"));
     }
     let version = u.ready_path().map(|(r, _)| r.version);
     // 装之前先把正在下载、排队的任务停下来记成「暂停」、在 queue.json 里做上记号，新版打开后接着下（核心库的 hold_for_update，init 里接着下）。
@@ -821,7 +821,7 @@ mod deb {
         let password = match ask_password() {
             Ask::Password(p) => p,
             Ask::Cancelled => return Err(InstallError::Cancelled),
-            Ask::Unavailable => return Err(InstallError::Failed(why.unwrap_or_else(|| tr!("没能弹出输入密码的窗口")))),
+            Ask::Unavailable => return Err(InstallError::Failed(why.unwrap_or_else(|| tr!("Couldn't open a password prompt")))),
         };
         let mut child = Command::new("sudo")
             .args(["-S", "-p", "", "dpkg", "-i"])
@@ -851,7 +851,7 @@ mod deb {
 
     /// zenity，没有就 kdialog。点了取消（退出码 1）算取消；没装、弹不出来（没有图形界面等）换下一个
     fn ask_password() -> Ask {
-        let text = tr!("输入密码来安装 NexusVL 的更新");
+        let text = tr!("Enter your password to install the NexusVL update");
         let tries: [(&str, Vec<String>); 2] = [
             ("zenity", vec!["--password".into(), format!("--title={text}")]),
             ("kdialog", vec!["--title".into(), "NexusVL".into(), "--password".into(), text.clone()]),
@@ -1017,12 +1017,12 @@ fn shutting_down() -> bool {
 /// 装不了的原因说给人听
 pub fn blocked_text(b: &str) -> String {
     match b {
-        "dmg" => tr!("在磁盘映像里打开的 NexusVL 不能自动更新，先把它拖进「应用程序」文件夹"),
-        "translocated" => tr!("先把 NexusVL 拖进「应用程序」文件夹再打开，才能自动更新"),
-        "readonly" => tr!("NexusVL 所在的文件夹不能写入，不能自动更新"),
-        "no_pkexec" => tr!("系统里没有输入密码用的 pkexec，不能自动更新"),
-        "test" => tr!("测试数据目录下不自动更新"),
-        _ => tr!("这个版本的 NexusVL 不能自动更新"),
+        "dmg" => tr!("NexusVL can't update itself while it runs from the disk image. Drag it to the “Applications” folder first"),
+        "translocated" => tr!("Drag NexusVL to the “Applications” folder and open it from there to get automatic updates"),
+        "readonly" => tr!("NexusVL can't update itself because its folder isn't writable"),
+        "no_pkexec" => tr!("NexusVL can't update itself because pkexec, which asks for your password, isn't installed"),
+        "test" => tr!("No automatic updates with a test data folder"),
+        _ => tr!("This copy of NexusVL can't update itself"),
     }
 }
 

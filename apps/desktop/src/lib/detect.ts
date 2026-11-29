@@ -1,20 +1,20 @@
-// 输入框里的链接识别：粘贴后马上告诉用户这是什么、会怎么下。只用来显示，真正的判断在后端（detect.rs）。
+
 import { t, tAny } from "@/i18n";
 import { host } from "./format";
 
 export type LinkKind = "page" | "hls" | "file";
 export type Detected = {
-  /** 补全了 https:// 的网址，加任务时用它 */
+
   url: string;
   host: string;
   kind: LinkKind;
-  /** 「YouTube 视频」「MP4 文件」（按当前语言，detect 时生成） */
+
   label: string;
-  /** 一句说明：会怎么下 */
+
   note: string;
-  /** 站点代号，给 SiteIcon 用 */
+
   site?: string;
-  /** 这一次还不支持（视频号），不让提交 */
+
   unsupported?: boolean;
 };
 
@@ -41,7 +41,7 @@ function siteOf(h: string) {
   return SITES.find(([d]) => h === d || h.endsWith("." + d));
 }
 
-/** 用户常常复制不带 https:// 的地址（youtube.com/watch?v=…），这里补上。不像网址时返回 null */
+
 export function normalizeUrl(input: string): string | null {
   const s = input.trim();
   if (!s || /\s/.test(s)) return null;
@@ -56,7 +56,7 @@ export function normalizeUrl(input: string): string | null {
   }
 }
 
-/** 视频号：用户决定这次先提示暂不支持 */
+
 const isChannels = (u: URL) => u.hostname === "channels.weixin.qq.com" || (u.hostname.endsWith("weixin.qq.com") && u.pathname.startsWith("/sph"));
 
 export function detect(input: string): Detected | null {
@@ -74,7 +74,7 @@ export function detect(input: string): Detected | null {
   return { url, host: h, kind: "page", label: t("Web page§legacy-005074b6"), note: t("Finds the videos on the page") };
 }
 
-/** 后端 errors.rs 的 site_name 认得、上面那张表里没有的网站（只给 siteLabel 用：不改输入框的识别和网站图标） */
+
 const MORE: [string, string][] = [
   ["iesdouyin.com", "Douyin"],
   ["fb.watch", "Facebook"],
@@ -108,10 +108,10 @@ const MORE: [string, string][] = [
   ["lemon8-app.com", "Lemon8"],
 ];
 
-/** 任务来自哪个网站：「YouTube」「哔哩哔哩」「芒果TV」，不认识的显示域名。
- *  返回的是存下来的原文（判断「是不是 YouTube」用它），显示时 tAny(…)。
- *  named：后端在失败信息里给的名字（Failure.site，和那句说法用的是同一个），有就用它。
- *  先按域名认、再按站点代号：后端给抖音的代号是 tiktok（和 TikTok 共用图标），先看代号会在读取时显示成「TikTok」 */
+
+
+
+
 export function siteLabel(plat: string | null | undefined, url: string, named?: string | null): string {
   if (named) return named;
   const h = host(url);

@@ -40,9 +40,9 @@ fn err(msg: String) -> MobileError {
 impl MobileCore {
     /// `import_file` 的实际做法（RemoteHub 在后台线程上直接调）
     pub(crate) fn import_path(&self, path: &Path, info: ImportInfo) -> Result<MobileAsset, MobileError> {
-        let meta = std::fs::metadata(path).map_err(|_| err(tr!("要导入的文件不在了")))?;
+        let meta = std::fs::metadata(path).map_err(|_| err(tr!("The file to import is no longer there")))?;
         if !meta.is_file() {
-            return Err(err(tr!("要导入的不是文件")));
+            return Err(err(tr!("That's not a file, so it can't be imported")));
         }
         // 同一个文件已经在素材库里：直接给它（存到手机中途重开、续完以后再导入一次也不会多一条）
         if let Some(a) = self.core.lib.by_path(path)? {
@@ -82,7 +82,7 @@ impl MobileCore {
         };
         let id = self.core.lib.add(&a)?;
         self.core.emit_library();
-        let asset = self.core.lib.get(id)?.ok_or_else(|| err(tr!("要导入的文件不在了")))?;
+        let asset = self.core.lib.get(id)?.ok_or_else(|| err(tr!("The file to import is no longer there")))?;
         Ok(MobileAsset::from(&asset))
     }
 }

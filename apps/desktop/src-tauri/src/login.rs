@@ -201,8 +201,8 @@ fn tell_main(app: &AppHandle, state: &str, s: &Session, retried: usize, how: Opt
 fn title_of(s: &Session) -> String {
     let name = nexusvl_core::i18n::dynamic(&login::key_name(&s.key));
     match s.kind {
-        Kind::Login => tr!("登录{site}", site = name),
-        Kind::Verify => tr!("在{site}验证", site = name),
+        Kind::Login => tr!("Sign in to {site}", site = name),
+        Kind::Verify => tr!("Verify on {site}", site = name),
     }
 }
 
@@ -226,7 +226,7 @@ pub fn separate_store() -> bool {
 /// 只有自己能读（Linux 上 WebKitGTK 把 cookie 明文存在这里面的 `cookies` 文件里）
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) fn store_dir(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
-    let a = app.try_state::<App>().ok_or_else(|| anyhow::anyhow!(tr!("NexusVL 还没启动好，请稍后再试")))?;
+    let a = app.try_state::<App>().ok_or_else(|| anyhow::anyhow!(tr!("NexusVL is still starting. Try again in a moment")))?;
     let d = a.core.paths.data.join("login-store");
     std::fs::create_dir_all(&d)?;
     #[cfg(unix)]
@@ -280,7 +280,7 @@ async fn store_webview(app: &AppHandle, avoid_site: bool) -> anyhow::Result<taur
     });
     drop(w);
     spawn_store_closer(app.clone());
-    app.get_webview(STORE).ok_or_else(|| anyhow::anyhow!(tr!("读登录存储用的窗口没建好")))
+    app.get_webview(STORE).ok_or_else(|| anyhow::anyhow!(tr!("Couldn't open the window used to read sign-in data")))
 }
 
 /// 藏起来的那块闲了 `STORE_IDLE` 秒就关掉（每建一次起一个）
@@ -344,7 +344,7 @@ async fn on_store<T: Send + 'static>(app: &AppHandle, timeout: String, f: impl F
             Ok(Err(_)) => break,
         }
     }
-    anyhow::bail!(tr!("登录存储没有回应"))
+    anyhow::bail!(tr!("Sign-in data didn't respond"))
 }
 
 #[cfg(target_os = "macos")]
@@ -456,12 +456,12 @@ pub async fn all_cookies(app: &AppHandle) -> anyhow::Result<Vec<Cookie>> {
                 let _ = tx.send(v);
             })
         })?;
-        Ok(tokio::time::timeout(Duration::from_secs(10), rx).await.map_err(|_| anyhow::anyhow!(tr!("读登录存储超时")))??)
+        Ok(tokio::time::timeout(Duration::from_secs(10), rx).await.map_err(|_| anyhow::anyhow!(tr!("Timed out reading sign-in data")))??)
     }
     #[cfg(windows)]
-    return on_store(app, tr!("读登录存储超时"), |pv, done| win::all(&pv.controller(), done)).await;
+    return on_store(app, tr!("Timed out reading sign-in data"), |pv, done| win::all(&pv.controller(), done)).await;
     #[cfg(target_os = "linux")]
-    return on_store(app, tr!("读登录存储超时"), |pv, done| gtk::all(&pv.inner(), done)).await;
+    return on_store(app, tr!("Timed out reading sign-in data"), |pv, done| gtk::all(&pv.inner(), done)).await;
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
         let _ = app;
@@ -484,17 +484,17 @@ async fn delete_cookies(app: &AppHandle, domains: Vec<String>) -> anyhow::Result
                 },
             )
         })?;
-        Ok(tokio::time::timeout(Duration::from_secs(10), rx).await.map_err(|_| anyhow::anyhow!(tr!("清除登录状态超时")))??)
+        Ok(tokio::time::timeout(Duration::from_secs(10), rx).await.map_err(|_| anyhow::anyhow!(tr!("Timed out clearing sign-in data")))??)
     }
     // 拿存储给的原对象去删（域名带不带点都准，`.youtube.com` 也删得掉）
     #[cfg(windows)]
-    return on_store(app, tr!("清除登录状态超时"), move |pv, done| win::delete(&pv.controller(), move |c| domains.iter().any(|d| c.related_to(d)), done)).await;
+    return on_store(app, tr!("Timed out clearing sign-in data"), move |pv, done| win::delete(&pv.controller(), move |c| domains.iter().any(|d| c.related_to(d)), done)).await;
     #[cfg(target_os = "linux")]
-    return on_store(app, tr!("清除登录状态超时"), move |pv, done| gtk::delete(&pv.inner(), move |c| domains.iter().any(|d| c.related_to(d)), done)).await;
+    return on_store(app, tr!("Timed out clearing sign-in data"), move |pv, done| gtk::delete(&pv.inner(), move |c| domains.iter().any(|d| c.related_to(d)), done)).await;
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
         let _ = (app, domains);
-        anyhow::bail!(tr!("这个系统还不支持在 NexusVL 里登录"))
+        anyhow::bail!(tr!("Signing in within NexusVL isn't supported on this system yet"))
     }
 }
 
@@ -710,7 +710,7 @@ fn target_url(key: &str, kind: Kind, page: Option<&str>) -> R<String> {
         (_, None, Some(p)) => p.to_string(),
         (_, None, None) => match key.strip_prefix("host:") {
             Some(h) if !h.is_empty() && !h.contains(['/', ' ', '@']) => format!("https://{h}/"),
-            _ => return Err(tr!("不知道要打开哪个网址")),
+            _ => return Err(tr!("Couldn't tell which page to open")),
         },
     };
     tauri::Url::parse(&url).map_err(e)?;
@@ -905,7 +905,7 @@ fn show(app: &AppHandle, s: &Session, target: &str) -> R<()> {
     #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
     if !attach_blocker(&wv) {
         destroy_window(app);
-        return Err(tr!("登录窗口没准备好（网页拦截规则没加上），请再试一次"));
+        return Err(tr!("The sign-in window isn't ready (couldn't add the page blocking rules). Try again"));
     }
     // 按标题栏的实际高度排好再显示（要在主线程读 NSWindow；和下面的 show 按顺序在主线程上执行）
     let a = app.clone();
@@ -1009,8 +1009,8 @@ pub async fn login_open(app: AppHandle, st: State<'_, App>, url: Option<String>,
     let page = job.as_ref().map(|j| j.req.page_url.clone().filter(|p| p.starts_with("http")).unwrap_or_else(|| j.url.clone())).or(url);
     let key = match site.filter(|s| !s.is_empty()) {
         Some(s) if login::site_by_id(&s).is_some() || s.starts_with("host:") => s,
-        Some(s) => return Err(tr!("不认识的网站：{site}", site = s)),
-        None => page.as_deref().and_then(login::site_key).ok_or_else(|| tr!("不知道要登录哪个网站"))?,
+        Some(s) => return Err(tr!("Unknown site: {site}", site = s)),
+        None => page.as_deref().and_then(login::site_key).ok_or_else(|| tr!("Couldn't tell which site to sign in to"))?,
     };
     // YouTube 的「确认不是机器人」实际要登录才能过（yt-dlp 的说明），打开登录页
     if key == "youtube" {
@@ -1044,7 +1044,7 @@ pub async fn login_open(app: AppHandle, st: State<'_, App>, url: Option<String>,
     }
     if let Err(err) = show(&app, &s, &target) {
         st_login.cur.lock().unwrap().take();
-        return Err(tr!("登录窗口打不开：{err}", err = err));
+        return Err(tr!("Couldn't open the sign-in window: {err}", err = err));
     }
     tell_main(&app, "open", &s, 0, None);
     if login::site_by_id(&key).is_some() {
@@ -1102,8 +1102,8 @@ pub async fn login_sites(app: AppHandle, st: State<'_, App>) -> R<Vec<Value>> {
         // 登录以后有什么用：核心库 SITES 里的原文（tr_key! 标过），按现在的语言显示。name 是存着的原文，界面自己翻译（tAny）
         let gain = nexusvl_core::i18n::dynamic(s.gain);
         let note = match (state, &rec) {
-            ("out", Some(r)) if r.how == How::Login => tr!("登录已经失效，重新登录一次"),
-            ("verified", _) => tr!("验证过"),
+            ("out", Some(r)) if r.how == How::Login => tr!("Sign-in expired. Sign in again"),
+            ("verified", _) => tr!("Verified"),
             _ => gain.clone(),
         };
         rows.push(json!({"site": s.id, "name": s.name, "state": state, "gain": gain, "at": rec.and_then(|r| r.at), "note": note}));
@@ -1114,7 +1114,7 @@ pub async fn login_sites(app: AppHandle, st: State<'_, App>) -> R<Vec<Value>> {
             continue;
         }
         let state = if r.how == How::Login { "in" } else { "verified" };
-        rows.push(json!({"site": r.site, "name": login::key_name(&r.site), "state": state, "gain": "", "at": r.at, "note": if state == "in" { tr!("登录过") } else { tr!("验证过") }}));
+        rows.push(json!({"site": r.site, "name": login::key_name(&r.site), "state": state, "gain": "", "at": r.at, "note": if state == "in" { tr!("Signed in") } else { tr!("Verified") }}));
     }
     Ok(rows)
 }
@@ -1124,7 +1124,7 @@ pub async fn login_sites(app: AppHandle, st: State<'_, App>) -> R<Vec<Value>> {
 pub async fn login_logout(app: AppHandle, st: State<'_, App>, site: String) -> R<Value> {
     let mut domains = login::key_domains(&site);
     if domains.is_empty() {
-        return Err(tr!("不认识的网站：{site}", site = site));
+        return Err(tr!("Unknown site: {site}", site = site));
     }
     if let Some(s) = login::site_by_id(&site) {
         domains.extend(s.logout_also.iter().map(|d| d.to_string()));
@@ -1291,9 +1291,9 @@ pub fn debug_hooks(app: AppHandle, data: std::path::PathBuf) {
                     expires: c["expires"].as_i64(),
                 };
                 #[cfg(windows)]
-                let r = on_store(&app, tr!("读登录存储超时"), move |pv, done| done(win::add(&pv.controller(), &ck))).await;
+                let r = on_store(&app, tr!("Timed out reading sign-in data"), move |pv, done| done(win::add(&pv.controller(), &ck))).await;
                 #[cfg(target_os = "linux")]
-                let r = on_store(&app, tr!("读登录存储超时"), move |pv, done| gtk::add(&pv.inner(), &ck, done)).await;
+                let r = on_store(&app, tr!("Timed out reading sign-in data"), move |pv, done| gtk::add(&pv.inner(), &ck, done)).await;
                 tracing::info!(target: "login-test", "setCookie: {:?}", r.map_err(|e| e.to_string()));
             }
             if let Some(u) = v["pageRead"].as_str() {

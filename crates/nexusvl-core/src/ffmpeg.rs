@@ -37,7 +37,7 @@ fn parse_rate(s: &str) -> Option<f64> {
 pub async fn probe(tools: &Toolbox, p: &Path) -> Result<Probe> {
     let mut c = tools.command(Tool::Ffprobe)?;
     c.args(["-v", "error", "-print_format", "json", "-show_format", "-show_streams"]).arg(p);
-    let out = run_ok(c).await.context(tr!("读取文件信息失败"))?;
+    let out = run_ok(c).await.context(tr!("Couldn't read the file info"))?;
     let v: Value = serde_json::from_slice(&out)?;
     Ok(parse_probe(&v, p))
 }
@@ -108,7 +108,7 @@ pub fn target(format: &str) -> Result<(&'static str, Vec<&'static str>)> {
         "webp" => ("webp", vec!["-frames:v", "1", "-c:v", "libwebp", "-quality", "90"]),
         "avif" => ("avif", vec!["-frames:v", "1", "-c:v", "libaom-av1", "-still-picture", "1", "-crf", "30"]),
         "gif" => ("gif", vec!["-vf", "fps=12,scale=480:-1:flags=lanczos"]),
-        _ => bail!(tr!("不支持的目标格式：{format}", format = format)),
+        _ => bail!(tr!("Unsupported target format: {format}", format = format)),
     })
 }
 
@@ -141,7 +141,7 @@ impl Job<'_> {
         c.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
         // 启动不了：带上错误码 tool。errors::from_anyhow 先看错误码，不再靠「启动 ffmpeg 失败」这几个字归类（说法跟着界面语言）。
         // 说法照旧，原文 raw 和 tools::spawn_failure 的写法一样
-        let child = crate::tools::spawn(&mut c).map_err(|e| crate::errors::Failure::new(crate::errors::ErrorCode::Tool, tr!("启动 ffmpeg 失败"), tr!("启动外部工具失败：{tool}: {error}", tool = "ffmpeg", error = e)))?;
+        let child = crate::tools::spawn(&mut c).map_err(|e| crate::errors::Failure::new(crate::errors::ErrorCode::Tool, tr!("Couldn't start ffmpeg"), tr!("Couldn't start an external tool: {tool}: {error}", tool = "ffmpeg", error = e)))?;
         // 从这里起 out 是这次写的：出错、或者任务被取消（整个 future 被丢掉）时删掉，不留半成品（tasks::Partial）。
         // child 在它后面重新绑定一次：丢掉时先结束 ffmpeg（连同它可能起的子进程，tools::Proc），再删文件
         let partial = crate::tasks::Partial::new(out);
@@ -176,13 +176,13 @@ impl Job<'_> {
 fn humanize(e: &str) -> String {
     let l = e.to_ascii_lowercase();
     if l.contains("no space left") {
-        tr!("磁盘空间不够了")
+        tr!("Not enough disk space")
     } else if l.contains("permission denied") || l.contains("read-only") {
-        tr!("要保存到的位置没有写入权限")
+        tr!("No permission to write to the save location")
     } else if l.contains("unknown encoder") {
-        tr!("当前的 ffmpeg 不包含这个编码器")
+        tr!("This ffmpeg doesn't include this encoder")
     } else {
-        e.lines().last().map(str::to_string).unwrap_or_else(|| tr!("处理失败"))
+        e.lines().last().map(str::to_string).unwrap_or_else(|| tr!("Processing failed"))
     }
 }
 
@@ -267,7 +267,7 @@ pub fn target_with(format: &str, q: Quality) -> Result<(&'static str, Vec<String
 pub fn convert_out_path(src: &Path, format: &str, out_dir: Option<&Path>) -> Result<PathBuf> {
     let (ext, _) = target(format)?;
     let same_ext = src.extension().map(|e| e.to_string_lossy().eq_ignore_ascii_case(ext)).unwrap_or(false);
-    let suffix = if same_ext { format!(" {}", tr!("(转换)§转换出来的文件名后缀：「Sintel (转换).mp4」")) } else { String::new() };
+    let suffix = if same_ext { format!(" {}", tr!("(converted)§converted file name suffix: “Sintel (converted).mp4”")) } else { String::new() };
     Ok(out_path(src, out_dir, &suffix, ext))
 }
 
@@ -323,7 +323,7 @@ fn trim_label(t: f64) -> String {
 
 pub async fn trim(tools: &Toolbox, src: &Path, o: &TrimOpts, out_dir: Option<&Path>, extra: Vec<String>, on: impl FnMut(f64)) -> Result<PathBuf> {
     if o.end <= o.start {
-        bail!(tr!("结束时间要晚于开始时间"));
+        bail!(tr!("The end time must be after the start time"));
     }
     let info = probe(tools, src).await?;
     let has_video = info.width.is_some() && info.kind != "audio";
@@ -331,7 +331,7 @@ pub async fn trim(tools: &Toolbox, src: &Path, o: &TrimOpts, out_dir: Option<&Pa
     let replace = o.replace_audio.as_ref().filter(|_| has_video);
     if let Some(a) = replace {
         if !a.exists() {
-            bail!(tr!("找不到要换上的声音文件：{path}", path = a.display()));
+            bail!(tr!("Couldn't find the replacement audio file: {path}", path = a.display()));
         }
     }
     let reencode_v = has_video && (o.precise || o.scale_height.is_some() || o.bitrate_kbps.is_some());
@@ -400,13 +400,13 @@ fn concat_compatible(infos: &[Probe]) -> bool {
 /// 没有声音的片段补一段静音，保证声画对齐。
 pub async fn concat(tools: &Toolbox, inputs: &[PathBuf], out_dir: Option<&Path>, on: impl FnMut(f64)) -> Result<PathBuf> {
     if inputs.len() < 2 {
-        bail!(tr!("至少需要两段视频"));
+        bail!(tr!("At least two videos are needed"));
     }
     let mut infos = vec![];
     for f in inputs {
         let i = probe(tools, f).await?;
         if i.kind != "video" || i.width.is_none() {
-            bail!(tr!("「{name}」不是视频，只能拼接视频", name = f.file_name().unwrap_or_default().to_string_lossy()));
+            bail!(tr!("“{name}” isn't a video. Only videos can be combined.", name = f.file_name().unwrap_or_default().to_string_lossy()));
         }
         infos.push(i);
     }
@@ -414,7 +414,7 @@ pub async fn concat(tools: &Toolbox, inputs: &[PathBuf], out_dir: Option<&Path>,
     let total: f64 = infos.iter().filter_map(|i| i.duration).sum();
     let job = Job { tools, duration: Some(total), extra: vec![] };
     // 输出文件名的后缀跟着界面语言（英文「 (combined)」）
-    let suffix = format!(" {}", tr!("(拼接)§拼接出来的文件名后缀：「Sintel (拼接).mp4」"));
+    let suffix = format!(" {}", tr!("(combined)§joined file name suffix: “Sintel (joined).mp4”"));
     if concat_compatible(&infos) {
         let ext = first.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_else(|| "mp4".into());
         let out = out_path(first, out_dir, &suffix, &ext);
@@ -481,16 +481,16 @@ pub async fn has_filter(tools: &Toolbox, name: &str) -> bool {
 pub async fn burn_subtitles(tools: &Toolbox, video: &Path, subs: &Path, on: impl FnMut(f64)) -> Result<PathBuf> {
     let sext = subs.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     if !matches!(sext.as_str(), "srt" | "vtt" | "ass" | "ssa") {
-        bail!(tr!("TXT 字幕没有时间轴，没法嵌进画面，换成 SRT 或 VTT"));
+        bail!(tr!("TXT subtitles have no timings, so they can't be burned in. Use SRT or VTT instead."));
     }
     if !has_filter(tools, "subtitles").await {
-        bail!(tr!("当前的 ffmpeg 不支持把字幕嵌进画面（缺少 libass），换一个完整版的 ffmpeg 后再试"));
+        bail!(tr!("This ffmpeg can't burn in subtitles (libass is missing). Try again with a full build of ffmpeg."));
     }
     let info = probe(tools, video).await?;
-    let out = out_path(video, None, &format!(" {}", tr!("(字幕)§烧录了字幕的视频的文件名后缀：「Sintel (字幕).mp4」")), "mp4");
+    let out = out_path(video, None, &format!(" {}", tr!("(subtitled)§file name suffix of a video with burned-in subtitles: “Sintel (subtitles).mp4”")), "mp4");
     // subtitles 滤镜的参数要转义，文件名里有引号、冒号时很容易出错：先复制到一个名字干净的临时文件
     let tmp = std::env::temp_dir().join(format!("nexusvl-burn-{}.{sext}", crate::util::now_ms()));
-    tokio::fs::copy(subs, &tmp).await.context(tr!("读取字幕文件失败"))?;
+    tokio::fs::copy(subs, &tmp).await.context(tr!("Couldn't read the subtitle file"))?;
     let esc = tmp.display().to_string().replace('\\', "/").replace(':', "\\:").replace('\'', "\\'");
     let mid: Vec<String> = ["-vf", &format!("subtitles='{esc}'"), "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"].iter().map(|s| s.to_string()).collect();
     let r = Job { tools, duration: info.duration, extra: vec![] }.run(&["-i".into(), video.display().to_string()], &mid, &out, on).await;
@@ -518,7 +518,7 @@ pub async fn strip_frames(tools: &Toolbox, src: &Path, duration: f64, dir: &Path
     });
     let v: Vec<PathBuf> = futures_util::future::join_all(jobs).await.into_iter().flatten().collect();
     if v.is_empty() {
-        bail!(tr!("没能从视频里取出画面"));
+        bail!(tr!("Couldn't get frames from the video"));
     }
     Ok(v)
 }
@@ -528,7 +528,7 @@ pub async fn peaks(tools: &Toolbox, src: &Path, n: usize) -> Result<Vec<f32>> {
     let n = n.clamp(8, 1000);
     let mut c = tools.command(Tool::Ffmpeg)?;
     c.args(["-hide_banner", "-nostdin", "-loglevel", "error", "-i"]).arg(src).args(["-vn", "-ac", "1", "-ar", "4000", "-f", "s16le", "-"]);
-    let raw = run_ok(c).await.context(tr!("读取声音失败"))?;
+    let raw = run_ok(c).await.context(tr!("Couldn't read the audio"))?;
     Ok(bucket_peaks(&raw, n))
 }
 
@@ -716,14 +716,14 @@ pub async fn tidy_recording(tools: &Toolbox, raw: &Path, audio: Option<&Path>, d
     if !tools.has(Tool::Ffmpeg) {
         return crate::engine::remux::tidy_recording(raw, audio, dir, stem).await;
     }
-    let p = probe(tools, raw).await.context(tr!("录到的部分读不了"))?;
+    let p = probe(tools, raw).await.context(tr!("Couldn't read the recorded part"))?;
     let video = p.vcodec.is_some() && p.width.unwrap_or(0) > 0;
     let acodec = match audio {
         Some(a) => probe(tools, a).await.ok().and_then(|x| x.acodec),
         None => p.acodec.clone(),
     };
     if !video && acodec.is_none() {
-        bail!(tr!("录到的部分里没有画面也没有声音"));
+        bail!(tr!("The recorded part has no video or audio"));
     }
     let aac = acodec.as_deref() == Some("aac");
     let ext = if video {
@@ -737,7 +737,7 @@ pub async fn tidy_recording(tools: &Toolbox, raw: &Path, audio: Option<&Path>, d
     };
     tokio::fs::create_dir_all(dir).await?;
     let stem = crate::util::safe_name(stem);
-    let stem = if stem.trim().is_empty() { tr!("录制§录直播得到的文件没有标题时的文件名") } else { stem };
+    let stem = if stem.trim().is_empty() { tr!("Recording§file name for a live recording when there is no title") } else { stem };
     // 先按内容试一次（AAC 进 MP4 要转一下声音的封装），不行去掉转换再试，再不行装进 Matroska（什么编码都装得下）
     let mut tries: Vec<(&str, bool)> = vec![(ext, aac && matches!(ext, "mp4" | "m4a"))];
     if aac && matches!(ext, "mp4" | "m4a") {
@@ -776,7 +776,7 @@ pub async fn tidy_recording(tools: &Toolbox, raw: &Path, audio: Option<&Path>, d
         }
         last = r.stderr.lines().rev().take(3).collect::<Vec<_>>().join(" / ");
     }
-    bail!(tr!("录到的部分整理不成能播放的文件：{error}", error = last))
+    bail!(tr!("Couldn't turn the recorded part into a playable file: {error}", error = last))
 }
 
 pub async fn to_wav16k(tools: &Toolbox, src: &Path, out: &Path) -> Result<()> {

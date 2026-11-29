@@ -20,7 +20,7 @@ pub fn category_save(app: State<App>, id: Option<i64>, name: String, desc: Optio
     let id = match id {
         Some(id) => {
             let (cats, _) = lib.categories().map_err(e)?;
-            let cur = cats.iter().find(|c| c.id == id).ok_or_else(|| tr!("这个分类已经不在了"))?;
+            let cur = cats.iter().find(|c| c.id == id).ok_or_else(|| tr!("This category no longer exists"))?;
             let renamed = cur.name != name.trim();
             lib.update_category(id, renamed.then_some(name.as_str()), desc.as_deref(), renamed.then_some("user")).map_err(e)?;
             id
@@ -72,7 +72,7 @@ pub fn categorize_estimate(app: State<App>) -> R<categorize::Estimate> {
 pub async fn categorize_propose(st: State<'_, App>) -> R<Value> {
     let core = st.core.clone();
     let c2 = core.clone();
-    core.run_task("categorize", tr!("用 AI 整理素材库"), None, |rep| async move { Ok(serde_json::to_value(categorize::propose(&c2, &rep).await?)?) })
+    core.run_task("categorize", tr!("Organize library with AI"), None, |rep| async move { Ok(serde_json::to_value(categorize::propose(&c2, &rep).await?)?) })
         .await
         .map_err(e)
 }
@@ -95,7 +95,7 @@ pub async fn categorize_rest(st: State<'_, App>) -> R<Value> {
     let core = st.core.clone();
     let c2 = core.clone();
     let r = core
-        .run_task("categorize", tr!("给未分类的素材归类"), None, |rep| async move {
+        .run_task("categorize", tr!("Filing uncategorized items"), None, |rep| async move {
             let (filed, none) = categorize::file_items(&c2, &nexusvl_core::library::Pick::Uncategorized, Some(&rep)).await?;
             Ok(json!({"filed": filed, "none": none}))
         })
@@ -117,7 +117,7 @@ pub fn ai_tags_clear(app: State<App>) -> R<u64> {
 #[tauri::command]
 pub async fn llm_test(st: State<'_, App>) -> R<Value> {
     let core = st.core.clone();
-    let llm = nexusvl_core::llm::Llm::from_settings(&core.settings()).ok_or_else(|| tr!("先填上地址和模型名"))?;
+    let llm = nexusvl_core::llm::Llm::from_settings(&core.settings()).ok_or_else(|| tr!("Add the address and model name first"))?;
     let r = nexusvl_core::llm::test(&core.http(), &llm).await.map_err(e)?;
     core.patch_settings(&json!({"llmVision": if r.vision { "yes" } else { "no" }})).map_err(e)?;
     Ok(json!(r))

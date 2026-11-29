@@ -1,19 +1,28 @@
-//! 界面文字的多语言（i18n）。规矩写在 `docs/I18N.md`，这里只说用法。
+//! UI text localization (i18n). The rules live in `docs/I18N.md`; this file covers usage.
 //!
-//! 写法和 gettext 一样：代码里直接写中文原文，中文（简体）就是原文，不需要词表。
-//! - `tr!("没有这个任务")`、`tr!("这个视频要登录{site}才能看", site = name)`：占位符写成 `{名字}`，和 `format!` 一样。
-//! - 带数量的句子把数量叫 `n`：`tr!("这里有 {n} 个视频", n = count)`。英文、德文、西班牙文、法文的词表里这条写成
-//!   `{"one": "…", "other": "…"}`，按 `n` 选。
-//! - 同一句中文在不同地方要译成不同的话时，在原文后面加「§说明」：`tr!("下载§按钮")`，中文显示时去掉「§」和后面的部分。
-//! - 中文、日文里，占位符紧挨着汉字或假名、填进去的值又以字母或数字开头 / 结尾时，自动空一格：
-//!   `"登录{site}"` 填 YouTube 是「登录 YouTube」，填哔哩哔哩是「登录哔哩哔哩」。所以中文原文里占位符两边不要自己加空格。
-//! - 不在代码里写死的原文（站点名、存进数据里的来源名……）用 [`dynamic`] 查；这些原文要在某处用 `tr_key!("哔哩哔哩")` 标出来，
-//!   `scripts/i18n.py check` 才知道它们要进词表。
-//! - 不翻译的：只给开发者看的日志（tracing）、测试里的断言；给 AI 看的固定说明（MCP 的工具说明、`next_step`）只用英文，不走这里。
+//! Written like gettext: the English source text is written directly in code, and translations
+//! are looked up by that source text.
+//! - `tr!("Task not found")`, `tr!("Sign in to {site} to watch this video", site = name)`: placeholders are `{name}`,
+//!   just like `format!`.
+//! - Counted sentences name the count `n`: `tr!("There are {n} videos here", n = count)`. In dictionaries this entry
+//!   is written as `{"one": "…", "other": "…"}` and picked by `n`.
+//! - When the same English source must read differently in different places, add "§note" after the source:
+//!   `tr!("Download§sidebar page name")`. English display strips "§" and everything after it.
+//! - In CJK languages (Japanese) a placeholder touching a CJK character, with the inserted value starting or ending
+//!   with a letter or digit, gets an automatic space. So don't add your own spaces around placeholders in CJK sources.
+//! - Sources not written in code (site names, stored source names…) are looked up with [`dynamic`]; mark them with
+//!   `tr_key!("…")` somewhere so `scripts/i18n.py check` knows to include them in the dictionaries.
+//! - Not translated: logs only developers see (tracing), test assertions; fixed instructions for AI (MCP tool
+//!   descriptions, `next_step`) are English only and don't go through here.
 //!
-//! 译文在 `locales/<语言>/<分册>.json`，编译时整个放进程序。查不到时：繁体中文退回原文，其他语言退回英文、再退回原文。
-//! 当前语言整个进程共用：创建 `Core` 时、改设置时、命令行启动时按设置里的 `language` 定（空 = 跟随系统，
-//! 系统的首选语言都不支持时用英文；环境变量 `CAPTAE_LANG` 优先，测试用）。从没设过时是中文（单元测试的断言按中文写）。
+//! Translations live in `locales/<language>/<part>.json` and are compiled into the program.
+//! English is the source language: its catalog holds only entries whose display text differs from the
+//! source (e.g. plural forms and placeholders) — everything else falls back to the source itself.
+//! When a translation is missing, lookups fall back to English, then to the source.
+//! The current language is process-wide: set when `Core` is created, when settings change, or on CLI startup from
+//! the `language` setting (empty = follow system; if none of the system's preferred languages is supported, use
+//! English; the `CAPTAE_LANG` env var wins, for tests). If never set, it is English (unit-test assertions are
+//! written in English).
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -21,61 +30,59 @@ use std::fmt::Display;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
 
-/// 支持的语言。数值是 [`ALL`] 里的下标
+/// Supported languages. The value is the index into [`ALL`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Lang {
-    ZhCn = 0,
-    En = 1,
-    ZhTw = 2,
-    Ja = 3,
-    Ko = 4,
-    Es = 5,
-    Fr = 6,
-    De = 7,
+    En = 0,
+    Ru = 1,
+    De = 2,
+    Es = 3,
+    Fr = 4,
+    Ja = 5,
+    Ko = 6,
 }
 
-pub const ALL: [Lang; 8] = [Lang::ZhCn, Lang::En, Lang::ZhTw, Lang::Ja, Lang::Ko, Lang::Es, Lang::Fr, Lang::De];
+pub const ALL: [Lang; 7] = [Lang::En, Lang::Ru, Lang::De, Lang::Es, Lang::Fr, Lang::Ja, Lang::Ko];
 
 impl Lang {
-    /// 设置里存的、传给界面的代码
+    /// The code stored in settings and passed to the UI.
     pub fn code(self) -> &'static str {
         match self {
-            Lang::ZhCn => "zh-CN",
             Lang::En => "en",
-            Lang::ZhTw => "zh-TW",
-            Lang::Ja => "ja",
-            Lang::Ko => "ko",
+            Lang::Ru => "ru",
+            Lang::De => "de",
             Lang::Es => "es",
             Lang::Fr => "fr",
-            Lang::De => "de",
+            Lang::Ja => "ja",
+            Lang::Ko => "ko",
         }
     }
 
-    /// 「zh-Hans-CN」「zh_TW」「en-US」「ja」「de_DE.UTF-8」→ 支持的语言；不支持的 None。
-    /// 中文：带 Hant、TW、HK、MO 的算繁体，其余算简体
+    /// "en-US", "ru_RU", "de_DE.UTF-8", "ja" -> supported language; unsupported -> None.
+    /// Chinese locales are no longer part of the product model and return None.
     pub fn parse(s: &str) -> Option<Lang> {
         let s = s.trim().replace('_', "-").to_ascii_lowercase();
         let s = s.split(['.', '@']).next().unwrap_or("");
         let mut parts = s.split('-');
         match parts.next()? {
-            "zh" => Some(if parts.any(|p| matches!(p, "hant" | "tw" | "hk" | "mo")) { Lang::ZhTw } else { Lang::ZhCn }),
             "en" => Some(Lang::En),
-            "ja" => Some(Lang::Ja),
-            "ko" => Some(Lang::Ko),
+            "ru" => Some(Lang::Ru),
+            "de" => Some(Lang::De),
             "es" => Some(Lang::Es),
             "fr" => Some(Lang::Fr),
-            "de" => Some(Lang::De),
+            "ja" => Some(Lang::Ja),
+            "ko" => Some(Lang::Ko),
             _ => None,
         }
     }
 
-    /// 中文、日文：占位符和汉字、假名之间按需要自动加空格
+    /// CJK: a placeholder touching a CJK character needs an automatic space.
     fn cjk_spacing(self) -> bool {
-        matches!(self, Lang::ZhCn | Lang::ZhTw | Lang::Ja)
+        matches!(self, Lang::Ja)
     }
 
-    /// 复数的类别（CLDR 的整数规则，够这几种语言用）
+    /// Plural category (CLDR integer rules, enough for these languages).
     fn plural(self, n: f64) -> &'static str {
         match self {
             Lang::En | Lang::De | Lang::Es => {
@@ -85,7 +92,18 @@ impl Lang {
                     "other"
                 }
             }
-            // 法文：0 和 1 都是单数
+            // Russian: 1, 21, 31… are "one"; 2-4, 22-24… are "few"; the rest "many"
+            Lang::Ru => {
+                let i = n.trunc() as i64;
+                if n.fract() == 0.0 && i % 10 == 1 && i % 100 != 11 {
+                    "one"
+                } else if n.fract() == 0.0 && (2..=4).contains(&(i % 10)) && !(12..=14).contains(&(i % 100)) {
+                    "few"
+                } else {
+                    "many"
+                }
+            }
+            // French: 0 and 1 are singular
             Lang::Fr => {
                 if (0.0..2.0).contains(&n) {
                     "one"
@@ -98,9 +116,9 @@ impl Lang {
     }
 }
 
-// ------------------------------------------------------------------ 当前语言
+// ------------------------------------------------------------------ current language
 
-static CURRENT: AtomicU8 = AtomicU8::new(Lang::ZhCn as u8);
+static CURRENT: AtomicU8 = AtomicU8::new(Lang::En as u8);
 
 thread_local! {
     static OVERRIDE: Cell<Option<Lang>> = const { Cell::new(None) };
@@ -114,7 +132,7 @@ pub fn current() -> Lang {
     OVERRIDE.with(|o| o.get()).unwrap_or_else(|| ALL[CURRENT.load(Ordering::Relaxed) as usize])
 }
 
-/// 只在这个线程里临时换一种语言（测试用，不影响别的线程）
+/// Temporarily switch language on this thread only (for tests; doesn't affect other threads).
 pub fn with_lang<R>(l: Lang, f: impl FnOnce() -> R) -> R {
     let prev = OVERRIDE.with(|o| o.replace(Some(l)));
     let r = f();
@@ -126,33 +144,35 @@ fn env_override() -> Option<Lang> {
     std::env::var("CAPTAE_LANG").ok().and_then(|s| Lang::parse(&s))
 }
 
-/// 系统的首选语言里第一个支持的；都不支持时英文。`CAPTAE_LANG` 优先
+/// First supported system-preferred language; English if none. `CAPTAE_LANG` wins.
 pub fn system() -> Lang {
     if let Some(l) = env_override() {
         return l;
     }
-    // 核心库自己的单元测试：不管这台电脑是什么语言都按中文（断言是按中文写的）
+    // The core library's own unit tests: regardless of platform, use English (assertions are English).
     if cfg!(test) {
-        return Lang::ZhCn;
+        return Lang::En;
     }
     sys_locale::get_locales().find_map(|s| Lang::parse(&s)).unwrap_or(Lang::En)
 }
 
-/// 设置里的 `language`（空 = 跟随系统）→ 用哪种语言。`CAPTAE_LANG` 优先
+/// The `language` setting (empty = follow system) -> which language to use. `CAPTAE_LANG` wins.
 pub fn resolve(setting: &str) -> Lang {
     env_override().or_else(|| Lang::parse(setting)).unwrap_or_else(system)
 }
 
-/// 按设置定下这个进程用的语言
+/// Set this process's language from the setting.
 pub fn apply(setting: &str) -> Lang {
     let l = resolve(setting);
     set(l);
     l
 }
 
-// ------------------------------------------------------------------ 词表
+// ------------------------------------------------------------------ dictionaries
 
-/// 词表的分册：几个人同时加译文时各改各的。download：下载流程、错误码、下载引擎；core：核心库其余部分；app：桌面端外壳、命令行
+/// Dictionary parts: several people add translations at once, each touching their own part.
+/// download: the download pipeline, error codes, download engines; core: the rest of the core library;
+/// app: the desktop shell, CLI.
 pub const PARTS: [&str; 3] = ["download", "core", "app"];
 
 macro_rules! parts {
@@ -167,18 +187,17 @@ macro_rules! parts {
 
 fn sources(l: Lang) -> &'static [&'static str] {
     match l {
-        Lang::ZhCn => &[],
         Lang::En => parts!("en"),
-        Lang::ZhTw => parts!("zh-TW"),
-        Lang::Ja => parts!("ja"),
-        Lang::Ko => parts!("ko"),
+        Lang::Ru => parts!("ru"),
+        Lang::De => parts!("de"),
         Lang::Es => parts!("es"),
         Lang::Fr => parts!("fr"),
-        Lang::De => parts!("de"),
+        Lang::Ja => parts!("ja"),
+        Lang::Ko => parts!("ko"),
     }
 }
 
-/// 一条译文：一句话，或者按数量分的几种说法（one / other …）
+/// One translation: a single sentence, or several forms by count (one / few / many / other …).
 #[derive(Debug)]
 enum Entry {
     Text(String),
@@ -202,7 +221,7 @@ impl Entry {
     }
 }
 
-static CATALOGS: [OnceLock<HashMap<String, Entry>>; 8] = [const { OnceLock::new() }; 8];
+static CATALOGS: [OnceLock<HashMap<String, Entry>>; 7] = [const { OnceLock::new() }; 7];
 
 fn catalog(l: Lang) -> &'static HashMap<String, Entry> {
     CATALOGS[l as usize].get_or_init(|| {
@@ -216,39 +235,38 @@ fn catalog(l: Lang) -> &'static HashMap<String, Entry> {
                         }
                     }
                 }
-                Err(e) => tracing::error!("{} 的词表读不了：{e}", l.code()),
+                Err(e) => tracing::error!("could not read the {} catalog: {e}", l.code()),
             }
         }
         m
     })
 }
 
-/// 原文去掉「§说明」
+/// Source text without the "§note".
 fn source(key: &str) -> &str {
     key.split('§').next().unwrap_or(key)
 }
 
-/// 取译文模板（还没填占位符）和它是哪种语言写的（决定要不要在汉字和字母之间加空格）
+/// Return the translation template (placeholders not yet filled) and the language it is written in
+/// (which decides whether to add spaces between CJK characters and letters).
 fn lookup(l: Lang, key: &str, n: Option<f64>) -> (String, Lang) {
-    if l != Lang::ZhCn {
+    if l != Lang::En {
         if let Some(e) = catalog(l).get(key) {
             return (e.form(l, n).to_string(), l);
         }
-        if l != Lang::ZhTw {
-            if let Some(e) = catalog(Lang::En).get(key) {
-                return (e.form(Lang::En, n).to_string(), Lang::En);
-            }
+        if let Some(e) = catalog(Lang::En).get(key) {
+            return (e.form(Lang::En, n).to_string(), Lang::En);
         }
     }
-    (source(key).to_string(), Lang::ZhCn)
+    (source(key).to_string(), Lang::En)
 }
 
-/// `tr!("原文")`
+/// `tr!("source")`
 pub fn text(key: &str) -> String {
     lookup(current(), key, None).0
 }
 
-/// `tr!("原文 {x}", x = …)`
+/// `tr!("source {x}", x = …)`
 pub fn fill(key: &str, args: &[(&str, &dyn Display)]) -> String {
     let vals: Vec<(&str, String)> = args.iter().map(|(k, v)| (*k, v.to_string())).collect();
     let n = vals.iter().find(|(k, _)| *k == "n").and_then(|(_, v)| v.trim().parse::<f64>().ok());
@@ -256,27 +274,30 @@ pub fn fill(key: &str, args: &[(&str, &dyn Display)]) -> String {
     render(&tpl, &vals, l.cjk_spacing())
 }
 
-/// 不是写在代码里的原文（站点名、存进数据里的来源名、预设的步骤……）：有译文用译文，没有原样返回
+/// Sources not written in code (site names, stored source names, preset steps…): use the translation if any,
+/// otherwise return as is.
 pub fn dynamic(s: &str) -> String {
     text(s)
 }
 
-/// 列表里的分隔：中文、日文「、」，其他语言「, 」。`join(&["1080p", "720p"])` → 「1080p、720p」
+/// List separator: ", " for English/languages that use a comma, "、" for Japanese.
+/// `join(&["1080p", "720p"])` -> "1080p, 720p".
 pub fn join<S: AsRef<str>>(items: &[S]) -> String {
-    let sep = crate::tr!("、§列表里的分隔");
+    let sep = crate::tr!(", §list separator");
     items.iter().map(|s| s.as_ref()).collect::<Vec<_>>().join(&sep)
 }
 
-/// 带小数的数：德文、西班牙文、法文用逗号当小数点（「1,4 GB」）。`digits` 是保留几位小数
+/// A decimal number: German, Spanish, French, and Russian use a comma as the decimal point ("1,4 GB").
+/// `digits` is how many decimal places to keep.
 pub fn decimal(x: f64, digits: usize) -> String {
     let s = format!("{x:.digits$}");
     match current() {
-        Lang::De | Lang::Es | Lang::Fr => s.replace('.', ","),
+        Lang::De | Lang::Es | Lang::Fr | Lang::Ru => s.replace('.', ","),
         _ => s,
     }
 }
 
-/// 填占位符。`cjk`：汉字、假名紧挨着字母或数字时中间空一格
+/// Fill placeholders. `cjk`: add a space between a CJK character and an adjacent letter or digit.
 fn render(tpl: &str, vals: &[(&str, String)], cjk: bool) -> String {
     let mut out = String::with_capacity(tpl.len() + 16);
     let mut rest = tpl;
@@ -314,8 +335,8 @@ fn needs_space(a: Option<char>, b: Option<char>) -> bool {
     }
 }
 
-/// 界面文字：`tr!("原文")`、`tr!("登录{site}", site = name)`、`tr!("这里有 {n} 个视频", n = count)`。返回 `String`。
-/// 原文必须是字符串字面量（`scripts/i18n.py` 从源码里找它们），不要用 `r"…"`。见模块说明
+/// UI text: `tr!("source")`, `tr!("Sign in to {site}", site = name)`, `tr!("There are {n} videos", n = count)`. Returns `String`.
+/// The source must be a string literal (`scripts/i18n.py` finds them in the source); don't use `r"…"`. See the module docs.
 #[macro_export]
 macro_rules! tr {
     ($key:literal $(,)?) => {
@@ -326,7 +347,8 @@ macro_rules! tr {
     };
 }
 
-/// 只标出「这句原文要进词表」，原样返回字面量（gettext 的 N_）。用在常量表里，用的时候再 [`dynamic`]
+/// Only marks "this source text goes into the dictionary", returns the literal unchanged (gettext's N_).
+/// Used in constant tables; looked up with [`dynamic`] at use time.
 #[macro_export]
 macro_rules! tr_key {
     ($key:literal) => {
@@ -340,14 +362,14 @@ mod tests {
 
     #[test]
     fn parse_codes() {
-        assert_eq!(Lang::parse("zh-Hans-CN"), Some(Lang::ZhCn));
-        assert_eq!(Lang::parse("zh_CN"), Some(Lang::ZhCn));
-        assert_eq!(Lang::parse("zh"), Some(Lang::ZhCn));
-        assert_eq!(Lang::parse("zh-Hant-TW"), Some(Lang::ZhTw));
-        assert_eq!(Lang::parse("zh-HK"), Some(Lang::ZhTw));
         assert_eq!(Lang::parse("en-US"), Some(Lang::En));
+        assert_eq!(Lang::parse("en_US"), Some(Lang::En));
+        assert_eq!(Lang::parse("ru-RU"), Some(Lang::Ru));
         assert_eq!(Lang::parse("de_DE.UTF-8"), Some(Lang::De));
         assert_eq!(Lang::parse("ja-JP"), Some(Lang::Ja));
+        // Chinese locales are no longer supported
+        assert_eq!(Lang::parse("zh-CN"), None);
+        assert_eq!(Lang::parse("zh-Hant-TW"), None);
         assert_eq!(Lang::parse("pt-BR"), None);
         assert_eq!(Lang::parse(""), None);
         for l in ALL {
@@ -357,21 +379,18 @@ mod tests {
     }
 
     #[test]
-    fn cjk_spacing_and_context() {
-        with_lang(Lang::ZhCn, || {
-            assert_eq!(tr!("登录{site}", site = "YouTube"), "登录 YouTube");
-            assert_eq!(tr!("登录{site}", site = "哔哩哔哩"), "登录哔哩哔哩");
-            assert_eq!(fill("在{site}验证", &[("site", &"X")]), "在 X 验证");
-            assert_eq!(fill("共{n}个", &[("n", &3)]), "共 3 个");
-            assert_eq!(fill("共 {n} 个", &[("n", &3)]), "共 3 个");
-            assert_eq!(fill("「{title}」已经下载过了", &[("title", &"Sintel")]), "「Sintel」已经下载过了");
-            assert_eq!(fill("没填的 {x} 留着", &[]), "没填的 {x} 留着");
-            assert_eq!(text("下载§按钮"), "下载");
+    fn placeholders_and_decimal() {
+        with_lang(Lang::En, || {
+            assert_eq!(render("Sign in to {site}", &[("site", "YouTube".into())], false), "Sign in to YouTube");
+            assert_eq!(fill("There are {n} items", &[("n", &3)]), "There are 3 items");
+            assert_eq!(fill("Unfilled {x} stays", &[]), "Unfilled {x} stays");
+            assert_eq!(text("Download§sidebar page name"), "Download");
+            assert_eq!(decimal(1.25, 1), "1.2");
         });
-        // 英文模板原样填，不加空格
-        assert_eq!(render("Sign in to {site}", &[("site", "YouTube".into())], false), "Sign in to YouTube");
-        with_lang(Lang::ZhCn, || assert_eq!((join(&["1080p", "720p"]), decimal(1.25, 1)), ("1080p、720p".to_string(), "1.2".to_string())));
+        // Japanese template: a CJK character touching a placeholder gets an automatic space
+        assert_eq!(render("登录{site}", &[("site", "YouTube".into())], true), "登录 YouTube");
         with_lang(Lang::De, || assert_eq!(decimal(1.5, 1), "1,5"));
+        with_lang(Lang::Ru, || assert_eq!(decimal(1.5, 1), "1,5"));
     }
 
     #[test]
@@ -382,14 +401,20 @@ mod tests {
         assert_eq!(e.form(Lang::Fr, Some(0.0)), "{n} video");
         assert_eq!(e.form(Lang::Ja, Some(1.0)), "{n} videos");
         assert_eq!(e.form(Lang::En, None), "{n} videos");
+        // Russian plural categories
+        assert_eq!(Lang::Ru.plural(1.0), "one");
+        assert_eq!(Lang::Ru.plural(2.0), "few");
+        assert_eq!(Lang::Ru.plural(5.0), "many");
+        assert_eq!(Lang::Ru.plural(21.0), "one");
+        assert_eq!(Lang::Ru.plural(11.0), "many");
     }
 
-    /// 每种语言的词表都是合法 JSON，而且只有英文以外的语言才可能缺条目（缺不缺由 scripts/i18n.py check 管）
+    /// Every language's catalog is valid JSON (whether entries are complete is up to `scripts/i18n.py check`).
     #[test]
     fn catalogs_parse() {
         for l in ALL {
             for (i, src) in sources(l).iter().enumerate() {
-                assert!(serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(src).is_ok(), "{} 的 {} 不是合法的 JSON 对象", l.code(), PARTS[i]);
+                assert!(serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(src).is_ok(), "{}'s {} is not a valid JSON object", l.code(), PARTS[i]);
             }
         }
     }

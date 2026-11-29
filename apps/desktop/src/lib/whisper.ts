@@ -1,4 +1,4 @@
-// 语音转文字（faster-whisper）：装没装、用哪个模型、安装进度。设置和上手引导共用这一份状态。
+
 import { useMemo } from "react";
 import { decimal, N_, t, type Key } from "@/i18n";
 import { errText, invoke } from "./bridge";
@@ -8,10 +8,10 @@ import type { TaskStatus } from "./types";
 
 type WhisperModel = { value: string; label: string; full: string; model: string };
 
-/** 「约 200 MB」「约 1.6 GB」 */
+
 const approx = (mbs: number) => t("~{size}", { size: mbs >= 1000 ? decimal(mbs / 1000, 1) + " GB" : mbs + " MB" });
 
-/** label、full、model 是给人看的：读的时候才按当前语言生成（getter），换语言跟着变，用的地方照旧直接读 x.label */
+
 function entry(value: string, label: Key, fullMb: number, modelMb: number): WhisperModel {
   return {
     value,
@@ -27,7 +27,7 @@ function entry(value: string, label: Key, fullMb: number, modelMb: number): Whis
   };
 }
 
-/** 第一次安装要下组件（约 60 MB）加模型；组件装好以后换模型只下模型 */
+
 export const WHISPER_MODELS: WhisperModel[] = [
   entry("base", N_("Faster§legacy-fea66205"), 200, 145),
   entry("small", N_("Balanced"), 550, 480),
@@ -43,7 +43,7 @@ export function useWhisper(): { state: WhisperState; model: string; task?: TaskS
   const busy = useApp((s) => s.setupBusy);
   const model = useApp((s) => s.settings?.whisperModel || "small");
   const tasks = useApp((s) => s.tasks);
-  // 最新的一条安装任务（task 事件里 kind = setup）
+
   const task = useMemo(
     () =>
       Object.values(tasks)
@@ -56,7 +56,7 @@ export function useWhisper(): { state: WhisperState; model: string; task?: TaskS
   return { state, model, task: state === "installing" ? task : undefined };
 }
 
-/** 安装（或只下载模型）。进度走 task 事件，装完重新查一次外部工具 */
+
 export async function installWhisper() {
   const st = getState();
   if (st.setupBusy) return;

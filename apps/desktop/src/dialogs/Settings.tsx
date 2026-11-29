@@ -1,7 +1,7 @@
-// 设置弹窗（第二版）：旧界面的设置项全部保留，新增「已登录的网站」「网络」「下载引擎」（来自这次的登录和可靠性工作）。
-// 分组用浅灰圆角块装设置行（macOS 系统设置的写法），不用彩色标签。
-// 弹窗用 affectUI 的 Dialog，进退场用它自带的（退场曲线在 theme.css 里换成了 ease-out）。
-// 「已登录的网站」「检查更新」「代理现状」的命令由第一、第二阶段提供：后端还没有这些命令时，对应的那一块不显示。
+
+
+
+
 import { Add01Icon, Logout01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -24,8 +24,8 @@ import { Phones } from "@/dialogs/SettingsPhones";
 import { openSiteLogin, takeSettingsAt } from "@/shell/actions";
 import "./settings-login.css";
 
-/** 换了界面语言以后整个窗口重新挂一次（main.tsx），设置弹窗也是新挂的：焦点放回语言这一栏，不跳到「完成」。
- *  语言那一栏挂好时把它的下拉框放进 langFocus，弹窗打开时按 initialFocus 把焦点给它，用完清掉 */
+
+
 let refocusLanguage = false;
 const langFocus: { current: HTMLElement | null } = { current: null };
 
@@ -170,8 +170,8 @@ function Body({ s, open }: { s: Settings; open: boolean }) {
   );
 }
 
-/** 界面语言。行标题在英文以外的语言里后面带「· Language」：万一切到看不懂的语言，还找得回来。
- *  下拉框的值「system」= 设置里存空（跟随系统） */
+
+
 function Language({ s }: { s: Settings }) {
   const wrap = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -202,7 +202,7 @@ function Language({ s }: { s: Settings }) {
           value={s.language || "system"}
           onChange={(v) => {
             const language = v === "system" ? "" : v;
-            // 真的换了语言才会重新挂载
+
             refocusLanguage = effectiveLang({ ...s, language }) !== lang();
             setSettings({ language });
           }}
@@ -225,7 +225,7 @@ function Row({ title, sub, children }: { title: ReactNode; sub?: ReactNode; chil
   );
 }
 
-/* ---------------- 保存位置 ---------------- */
+
 
 function SaveDir({ s }: { s: Settings }) {
   const choose = () =>
@@ -248,9 +248,9 @@ function SaveDir({ s }: { s: Settings }) {
   );
 }
 
-/* ---------------- 已登录的网站（第二阶段，后端见 src-tauri/src/login.rs） ---------------- */
 
-/** yt-dlp --cookies-from-browser 读得了的浏览器（Arc 读不了：它的钥匙串项 yt-dlp 解不开）。Safari 只有 macOS 有 */
+
+
 const BROWSERS = [
   { value: "chrome", label: "Chrome" },
   { value: "safari", label: "Safari" },
@@ -262,10 +262,10 @@ const BROWSERS = [
   { value: "chromium", label: "Chromium" },
 ].filter((b) => platform === "mac" || b.value !== "safari");
 
-/** Windows 上的 Chrome、Edge（127 起）给登录信息加了只有它自己能解开的加密（app-bound），yt-dlp 读不了 */
+
 const SEALED = (b: string) => platform === "win" && (b === "chrome" || b === "edge");
 
-/** 读这个浏览器的时候用户要做什么 */
+
 function browserHint(b: string): string {
   if (b === "safari") return t("First turn on NexusVL in “System Settings › Privacy & Security › Full Disk Access”");
   if (b === "firefox") return t("Reads directly, no permission needed");
@@ -275,7 +275,7 @@ function browserHint(b: string): string {
   return t("The first read shows a Keychain prompt: click “Always Allow”");
 }
 
-/** 开关下面那句说明：各系统读浏览器登录状态时要注意的不一样 */
+
 const COOKIES_NOTE =
   platform === "mac"
     ? N_("For sites you haven't signed in to in NexusVL, download with your browser's sign-in. Chrome shows a Keychain prompt; Safari needs “Full Disk Access” in System Settings. For YouTube, it's still only used when needed")
@@ -283,7 +283,7 @@ const COOKIES_NOTE =
       ? N_("For sites you haven't signed in to in NexusVL, download with your browser's sign-in. On Windows, Chrome and Edge can't be read (they encrypt sign-ins so only they can decrypt them), so Firefox is recommended. For YouTube, it's still only used when needed")
       : N_("For sites you haven't signed in to in NexusVL, download with your browser's sign-in. Chrome and similar browsers are decrypted with your system keyring (GNOME Keyring / KWallet). For YouTube, it's still only used when needed");
 
-/** 每一行的第二行字：什么时候登录的、登录以后有什么用（gain、note 是后端按当时的语言写好的） */
+
 function siteNote(x: LoginSite): string {
   const day = dayLabel(x.at);
   if (x.state === "in") return [day && t("Signed in {day}", { day }), x.gain].filter(Boolean).join(" · ");
@@ -305,10 +305,10 @@ function LoginSites({ s, open }: { s: Settings; open: boolean }) {
     if (open) load();
     else setOther(false);
   }, [open]);
-  // 在登录窗口里登录好了、清除了、关了：刷新这一组
+
   useEffect(() => onEvent("login", (ev) => void (open && ev.state !== "open" && load())), [open]);
   if (!sites) return null;
-  // 网站名存的是中文原文（哔哩哔哩），显示时翻译；YouTube 这类没有译文的原样显示
+
   const logout = (x: LoginSite) =>
     invoke("login_logout", { site: x.site })
       .then(() => {
@@ -327,7 +327,7 @@ function LoginSites({ s, open }: { s: Settings; open: boolean }) {
     });
   };
   const browser = s.cookiesFromBrowser ?? "";
-  // 打开开关时先用上手引导里选的浏览器（Arc 读不了，换成 Chrome）；Windows 上 Chrome、Edge 读不了，先用 Firefox
+
   const picked = BROWSERS.some((b) => b.value === s.browser) ? s.browser : "chrome";
   const firstBrowser = SEALED(picked) ? "firefox" : picked;
   return (
@@ -401,7 +401,7 @@ function LoginSites({ s, open }: { s: Settings; open: boolean }) {
   );
 }
 
-/* ---------------- 网络 ---------------- */
+
 
 const PROXY_RE = /^(https?|socks5h?):\/\/[^\s/]+:\d+\/?$/i;
 
@@ -459,11 +459,11 @@ function Proxy({ s, open }: { s: Settings; open: boolean }) {
   );
 }
 
-/* ---------------- 关于 NexusVL：版本和 NexusVL 自己的更新（lib/appUpdate.ts，后端 src-tauri/src/app_update.rs） ---------------- */
+
 
 function AboutNexusVL({ s }: { s: Settings }) {
   const st = useApp((x) => x.appUpdate);
-  // 后端没有这个命令（演示数据没开、老版本）时整组不显示
+
   if (!st) return null;
   const v = st.latest ?? "";
   const failed = st.error && st.state !== "checking" && st.state !== "downloading" && st.state !== "installing";
@@ -491,7 +491,7 @@ function AboutNexusVL({ s }: { s: Settings }) {
     sub = failed && st.error?.step !== "check" ? t("Version {version} is available · The last update failed: {error}", { version: v, error: st.error!.message }) : t("Version {version} is available", { version: v });
     action = pill(failed ? t("Try again") : t("Download and update"), () => void downloadUpdate());
   } else if (st.blocked) {
-    // 装不了的版本：只说现在是什么版本、为什么不能自动更新，检查和下载交给 Release 页
+
     sub = blockedText(st.blocked);
     action = pill(t("Open download page"), () => openRelease(null));
   } else {
@@ -533,7 +533,7 @@ function AboutNexusVL({ s }: { s: Settings }) {
               checked={s.appAutoUpdate ?? true}
               onChange={(e) => {
                 const on = e.target.checked;
-                // 打开时已经知道有新版：设置存好以后马上开始下载（后端按 settings.json 里的开关决定下不下）
+
                 void setSettings({ appAutoUpdate: on }).then(() => {
                   if (on && st.state === "available" && !st.blocked) void checkUpdate();
                 });
@@ -546,11 +546,11 @@ function AboutNexusVL({ s }: { s: Settings }) {
   );
 }
 
-/* ---------------- 下载引擎 ---------------- */
+
 
 const DEP_NAME: Record<string, string> = { ffmpeg: "ffmpeg", aria2: "aria2", deno: "deno", python: "Python" };
 
-/** 「deno 2.9.8 (stable, release, aarch64-apple-darwin)」「ffmpeg version 8.0.1 Copyright…」只留版本号 */
+
 function shortVersion(v?: string | null): string {
   const m = (v ?? "").match(/\d+(\.\d+)+/);
   return m ? m[0] : (v ?? "");
@@ -558,7 +558,7 @@ function shortVersion(v?: string | null): string {
 
 function Engines({ s, open }: { s: Settings; open: boolean }) {
   const deps = useApp((st) => st.deps);
-  // undefined：还没查；null：后端还没有这个命令（第一阶段做完以前）
+
   const [eng, setEng] = useState<EngineStatus | null | undefined>(undefined);
   const [checking, setChecking] = useState(false);
   const loadEng = () =>
@@ -601,7 +601,7 @@ function Engines({ s, open }: { s: Settings; open: boolean }) {
         loadDeps();
       });
   };
-  // JS 运行时：yt-dlp 读 YouTube 要用（安装包自带 deno；设置里指定的、系统里的 node / bun 也行）
+
   const js = deps?.find((d) => d.key === "deno");
   const jsKind = eng?.jsRuntime?.kind ?? "deno";
   const others = (deps ?? []).filter((d) => d.key !== "ytdlp" && d.key !== "whisper" && d.key !== "deno");
@@ -642,7 +642,7 @@ function Engines({ s, open }: { s: Settings; open: boolean }) {
   );
 }
 
-/* ---------------- 字幕：语音转文字、翻译 ---------------- */
+
 
 function Whisper() {
   const { state, model, task } = useWhisper();
@@ -689,9 +689,9 @@ function Whisper() {
   );
 }
 
-/* ---------------- AI 模型（字幕翻译、素材库整理共用；core llm.rs） ---------------- */
 
-/** 常见的模型服务：选了填好地址（和确定的模型名）。都是 OpenAI 兼容接口。model 为空的要用户自己填，placeholder 给个样子 */
+
+
 const LLM_PRESETS: { id: string; name: string; url: string; model: string; placeholder: string; local?: boolean }[] = [
   { id: "deepseek", name: "DeepSeek", url: "https://api.deepseek.com", model: "deepseek-flash", placeholder: "deepseek-flash" },
   { id: "openai", name: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-5-mini", placeholder: "gpt-5-mini" },
@@ -701,7 +701,7 @@ const LLM_PRESETS: { id: string; name: string; url: string; model: string; place
   { id: "lmstudio", name: "LM Studio", url: "http://localhost:1234/v1", model: "", placeholder: "google/gemma-4-e4b", local: true },
 ];
 const presetOf = (url: string) => LLM_PRESETS.find((p) => url.trim().replace(/\/+$/, "") === p.url) ?? null;
-/** 不加密的 http、又不是这台电脑：密钥和发过去的内容在网络上是明文。照样能用（局域网里的 Ollama 常这样），给一句提示 */
+
 const plainRemote = (url: string) => {
   try {
     const u = new URL(url.trim());
@@ -720,13 +720,13 @@ function AiModel({ s, open }: { s: Settings; open: boolean }) {
   const preset = presetOf(s.llmBaseUrl);
   const set = !!(s.llmBaseUrl && s.llmModel);
   const plain = plainRemote(s.llmBaseUrl);
-  // 从「用 AI 整理」跳过来：滚到这一组、把填写的地方打开
+
   useEffect(() => {
     if (!open || takeSettingsAt() !== "ai") return;
     setFields(true);
     requestAnimationFrame(() => document.getElementById("set-ai")?.scrollIntoView({ block: "start" }));
   }, [open]);
-  // 换了地址、模型、密钥：上次测的结果不算了
+
   useEffect(() => setTest({ st: "idle" }), [s.llmBaseUrl, s.llmModel, s.llmKeyHint]);
 
   const vision = s.llmVision === "yes" ? t("Reads images") : s.llmVision === "no" ? t("Can't read images") : "";
@@ -790,7 +790,7 @@ function AiModel({ s, open }: { s: Settings; open: boolean }) {
   );
 }
 
-/** 密钥：后端不把它发给界面，这里只显示「已设置 …3f9a」。填了新的离开输入框（或回车）才保存；「清除」删掉 */
+
 function KeyField({ hint, local }: { hint: string; local: boolean }) {
   const [v, setV] = useState("");
   const save = () => {
@@ -823,7 +823,7 @@ function KeyField({ hint, local }: { hint: string; local: boolean }) {
   );
 }
 
-/** 输入框：打字时只改本地，离开输入框（或回车）才保存，免得每个字都写一次设置 */
+
 function LazyField({
   k,
   value,
@@ -864,10 +864,10 @@ function LazyField({
   );
 }
 
-/* ---------------- 本地视频生成 (WanGP)：W26，WAN-мост (core engine/wan.rs) ---------------- */
 
-/** 测试结果：「测试连接」走 tauri 命令 wangp_test，它按设置里的根目录启动 wgp.py 的 MCP 并做 initialize。
- *  命令还没接上（老版本、演示构建）时 invoke 会 reject，按普通错误显示。 */
+
+
+
 type WanTest = { st: "idle" | "run" } | { st: "ok"; ms: number; tools: number } | { st: "err"; msg: string };
 
 const WAN_DEFAULT_ROOT = "F:\\WAN2";
@@ -877,7 +877,7 @@ function WanGP({ s, open }: { s: Settings; open: boolean }) {
   const [test, setTest] = useState<WanTest>({ st: "idle" });
   const root = s.wangpRoot?.trim() || WAN_DEFAULT_ROOT;
   const model = s.wangpModel?.trim() || WAN_DEFAULT_MODEL;
-  // 换了根目录、模型：上次测的结果 не было
+
   useEffect(() => setTest({ st: "idle" }), [s.wangpRoot, s.wangpModel]);
   useEffect(() => {
     if (open) setTest({ st: "idle" });
@@ -885,7 +885,7 @@ function WanGP({ s, open }: { s: Settings; open: boolean }) {
 
   const runTest = () => {
     setTest({ st: "run" });
-    // wangp_test (agent_cmds.rs) 返回 { ok, ms, tools: number, ... }：tools 已经是「找到了几个 wangp_ 工具」
+
     invoke<{ ok?: boolean; ms: number; tools: number }>("wangp_test", { root, model })
       .then((r) => setTest({ st: "ok", ms: r.ms, tools: Number(r.tools) || 0 }))
       .catch((e) => setTest({ st: "err", msg: errText(e) }));

@@ -1,6 +1,6 @@
-// 演示数据：NexusVL 自己的更新（结构照 src-tauri/src/app_update.rs 的 Status）。
-// 网址带 &upd=<状态> 看各种样子：idle（默认，已是最新）/ available（有新版、自动更新关着）/ downloading / ready / failed（上次没装成）/
-// dmg（在磁盘映像里打开的）/ deb（Linux 的 deb 版，要输密码）/ updated（刚更新完的第一次打开）
+
+
+
 import type { AppUpdateStatus } from "@/lib/types";
 import type { MockHandler } from "./mock";
 
@@ -32,7 +32,7 @@ function initial(auto: boolean): AppUpdateStatus {
     case "deb":
       return { ...base, state: "ready", latest: NEXT };
     case "failed":
-      return { ...base, state: "ready", latest: NEXT, error: { step: "install", message: "没有权限写入「应用程序」文件夹", at: Date.now() - 5 * MIN } };
+      return { ...base, state: "ready", latest: NEXT, error: { step: "install", message: "You don't have permission to write to the Applications folder", at: Date.now() - 5 * MIN } };
     case "dmg":
       return { ...base, state: "available", latest: NEXT, blocked: "dmg" };
     default:
@@ -50,7 +50,7 @@ export const updateHandlers: Record<string, MockHandler> = (() => {
     emit({ type: "app_update", status: st });
     return st;
   };
-  // 下载：每 250 毫秒推一次进度，2 秒下完
+
   const download = async (emit: (ev: { type: "app_update"; status: AppUpdateStatus }) => void, still: boolean) => {
     set({ state: "downloading", latest: NEXT, progress: 0 }, emit);
     for (let i = 1; i <= 8 && !still; i++) {
@@ -77,7 +77,7 @@ export const updateHandlers: Record<string, MockHandler> = (() => {
     },
     app_update_restart: async () => {
       await sleep(800);
-      throw new Error("演示版不能重新打开");
+      throw new Error("The demo build can't be relaunched");
     },
   };
 })();

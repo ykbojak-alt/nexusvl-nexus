@@ -113,7 +113,7 @@ pub async fn probe(http: &reqwest::Client, url: &str, note: &(dyn Fn(String) + S
         }
         last = seen.last.or(last);
         if n < ATTEMPTS {
-            note(tr!("抖音网页这次没给出视频信息，重新打开再试一次"));
+            note(tr!("The Douyin page didn't give the video info this time. Opening it again"));
         }
     }
     let raw = format!("douyin page: no aweme detail after {ATTEMPTS} tries (last: {}): {page}", last.as_deref().map(|s| s.chars().take(120).collect::<String>()).unwrap_or_else(|| "no response".into()));

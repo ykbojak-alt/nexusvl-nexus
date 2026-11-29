@@ -16,7 +16,7 @@ use std::path::PathBuf;
 /// 打开 `url`。找不到这家浏览器、起不来时返回给人看的错误（界面退回「复制地址 + 显示插件文件夹」）
 pub fn open(id: &str, browser: Option<&Browser>, url: &str) -> Result<(), String> {
     let name = browser.map(|b| b.name).unwrap_or(id);
-    let not_found = || tr!("没有找到 {name}，请先安装它，或者换一个浏览器", name = name);
+    let not_found = || tr!("Couldn't find {name}. Install it first, or choose another browser", name = name);
     #[cfg(target_os = "macos")]
     {
         let b = browser.ok_or_else(not_found)?;

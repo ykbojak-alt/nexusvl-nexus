@@ -1,9 +1,9 @@
-// 上手引导的四页。版式都一样：标题、导语、三条要点、一行操作、注脚（照设计稿 6-onboarding-*.png，三条要点的文字也照设计稿）。
-// 「一行操作」接住旧向导（第二轮原生 HTML 界面的 onboarding.js，已删除，git 历史里有）每一步能做的事，结果都看真实状态：
-//   1 存进 Mac：复制链接时提醒（设置 clipboard）；外部工具缺了才在注脚换成提醒（deps_status）
-//   2 浏览器：选浏览器（设置 browser）+ 安装插件（extension_install_help，等 extension_status 连上）
-//   3 语音转文字：下载语音识别（lib/whisper.ts，进度和设置弹窗共用一份）
-//   4 AI 助手：复制给 Claude 的设置、连接状态（mcp_status）；「你说了算」那条右边是总开关（设置 mcpOn）
+
+
+
+
+
+
 import {
   AiBrain01Icon,
   AiTranscribeAudioIcon,
@@ -43,12 +43,12 @@ import { seenBrowser } from "@/pages/extension/model";
 import { ART, type Art } from "./scenes";
 import { installExtension, useOb } from "./state";
 
-/** title 是原文（模块顶层的表，用 N_ 标出），显示时 t(title) */
+
 export type PageDef = { key: string; title: Key; art: Art; Body: (p: { id: string; title: string }) => ReactNode };
 
 type Item = { icon: HugeIcon; name: string; d: string; end?: ReactNode };
 
-/** 一页的版式 */
+
 function Layout({ id, title, lead, items, action, note }: { id: string; title: string; lead: string; items: Item[]; action: ReactNode; note: ReactNode }) {
   return (
     <>
@@ -74,9 +74,9 @@ function Layout({ id, title, lead, items, action, note }: { id: string; title: s
   );
 }
 
-/** 「一行操作」：浅灰凹面里的一行（参考录屏里「下载本地模型」那一行）。
- *  状态变了（没装 → 等它连上 → 已连上）说明和右边的按钮一起换：新的从上方 8px 带 4px 模糊进来，旧的往下淡出，弹簧 0.4s 不回弹（parts 的 Swap，配方 g3）。
- *  同一个状态里的数值（安装进度）原地更新，不重播动画 */
+
+
+
 function Action({ icon, title, state, sub, tone, end }: { icon: HugeIcon; title: string; state: string; sub: ReactNode; tone?: "ok" | "warn"; end?: ReactNode }) {
   return (
     <div className="cp-ob-do">
@@ -88,7 +88,7 @@ function Action({ icon, title, state, sub, tone, end }: { icon: HugeIcon; title:
         <Swap k={state}>
           <div className="sub" data-tone={tone}>
             {tone && <Icon icon={tone === "ok" ? CheckmarkCircle02Icon : AlertCircleIcon} size={14} />}
-            {/* 说明最多两行（后端给的出错原因可能很长，完整的放在悬停提示里），这一行的高度就不会变，卡片也不会跟着变高 */}
+            {                                                          }
             {typeof sub === "string" ? (
               <span className="line" title={sub}>
                 {sub}
@@ -106,7 +106,7 @@ function Action({ icon, title, state, sub, tone, end }: { icon: HugeIcon; title:
   );
 }
 
-/** 只有一个开关的「一行操作」：整行文字是开关的标签，点文字也能切换（和设置里的开关行一样） */
+
 function SwitchAction({ icon, title, sub, id, checked, onChange }: { icon: HugeIcon; title: string; sub: string; id: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
     <div className="cp-ob-do">
@@ -124,11 +124,11 @@ function SwitchAction({ icon, title, sub, id, checked, onChange }: { icon: HugeI
   );
 }
 
-/* ---------------- 1 把网上的视频存进 Mac ---------------- */
+
 
 const TOOL_NAME: Record<string, Key> = { ytdlp: N_("Site downloads (yt-dlp)"), ffmpeg: N_("Format conversion (ffmpeg)"), aria2: N_("Faster downloads (aria2)") };
 
-/** 下载要用的外部工具里缺了哪几个（还没查到时当作都在，不闪警告） */
+
 function missingTools(deps: DepStatus[] | null): string[] {
   if (!deps) return [];
   return Object.keys(TOOL_NAME).filter((k) => !deps.find((d) => d.key === k)?.ok);
@@ -172,9 +172,9 @@ function SaveBody({ id, title }: { id: string; title: string }) {
   );
 }
 
-/* ---------------- 2 在浏览器里一键下载 ---------------- */
 
-/** extension_install_help 认识的浏览器（main.rs）；别的值它会当成 Chrome */
+
+
 const BROWSERS = [
   { value: "chrome", label: "Chrome" },
   { value: "edge", label: "Edge" },
@@ -192,7 +192,7 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
   const state = ext?.connected ? "on" : err ? "err" : wait ? "wait" : "off";
   const sub =
     state === "on"
-      ? // 连上来的浏览器：宿主看父进程认出来的（16 家都认得，Arc、Aside 不会再说成 Chrome），名字和「浏览器插件」页同一张表
+      ?
         [ext?.browser ? t("Connected to {browser}", { browser: seenBrowser(ext.browser) }) : t("Connected§legacy-55e00037"), ext?.version ? t("Extension {version}", { version: ext.version }) : ""].filter(Boolean).join(" · ")
       : state === "err"
         ? err
@@ -218,7 +218,7 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
           sub={sub}
           end={
             state === "on" ? null : state === "wait" ? (
-              // 等它连上的时候浏览器已经选定了，下拉收起来，把地方让给安装步骤
+
               <Button size="sm" variant="secondary" className="cp-pill" loading>
                 {t("Waiting…")}
               </Button>
@@ -245,13 +245,13 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
   );
 }
 
-/* ---------------- 3 把视频里说的话转成文字 ---------------- */
+
 
 function WhisperBody({ id, title }: { id: string; title: string }) {
   const { state, model, task } = useWhisper();
   const tasks = useApp((s) => s.tasks);
   const m = modelInfo(model);
-  // 最近一次安装（task 事件 kind = setup）没成功：说明里写原因，按钮换成「重试」
+
   const last = useMemo(
     () =>
       Object.values(tasks)
@@ -270,7 +270,7 @@ function WhisperBody({ id, title }: { id: string; title: string }) {
     ) : state === "ready" ? (
       t("Ready · “{name}” model, runs on this computer", { name: m.label })
     ) : state === "installing" ? (
-      // 两行：说明和剩余时间一行，进度条一行（和设置里的安装进度同一份数据）
+
       <>
         <span className="num">
           {task?.note || t("Preparing…")} · {etaText(task?.eta) || `${pct}%`}
@@ -313,9 +313,9 @@ function WhisperBody({ id, title }: { id: string; title: string }) {
   );
 }
 
-/* ---------------- 4 让 AI 助手也能用 ---------------- */
 
-/** 给 Claude 的设置：和旧界面、AI 助手页同一段（命令由桌面端算好：装在 PATH 上是 nexusvl，否则是安装包里的完整路径） */
+
+
 function claudeConfig(cmd: unknown): string {
   const command = typeof cmd === "string" && cmd ? cmd : "nexusvl";
   return JSON.stringify({ mcpServers: { nexusvl: { command, args: ["mcp", "--stdio"] } } }, null, 2);
@@ -331,7 +331,7 @@ function AgentBody({ id, title }: { id: string; title: string }) {
     const timer = window.setTimeout(() => setCopied(false), 2000);
     return () => window.clearTimeout(timer);
   }, [copied]);
-  // 一键连接：和「AI 助手」页同一个确认弹窗（先给看会改哪个文件、改成什么，确认了才写）；写好以后要重启 Claude 才连得上
+
   const [written, setWritten] = useState(false);
   const writer = useConfigWriter(null, () => setWritten(true));
   const live = (clients ?? []).filter((c) => c.connected);
@@ -340,7 +340,7 @@ function AgentBody({ id, title }: { id: string; title: string }) {
     state === "off"
       ? t("Turned off. AI assistants can't use NexusVL right now")
       : state === "on"
-        ? // 客户端没报名字时后端存的是「AI 助手」，显示时翻译
+        ?
           t("Connected: {names}§legacy-32aa8ef9", { names: joinList(live.map((c) => tAny(c.name))) })
         : written
           ? t("Done. Restart Claude to use it. Connect Cursor and others on the “AI assistant” page")

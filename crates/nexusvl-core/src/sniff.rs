@@ -32,12 +32,12 @@ impl Sniffed {
         let ext = d.ext.clone().unwrap_or_default();
         // m 是给人看的类型说法（侧栏「浏览器里发现的」），生成时按当时的界面语言写
         let (m, i) = match kind {
-            crate::detect::Kind::Hls => (crate::tr!("在线视频"), "list"),
+            crate::detect::Kind::Hls => (crate::tr!("Streaming video"), "list"),
             _ => match crate::detect::media_kind_of_ext(&ext) {
-                "image" => (crate::tr!("图片§浏览器里发现的一条的类型"), "image"),
-                "audio" => (crate::tr!("{format} 音频", format = ext.to_uppercase()), "music"),
-                _ if ext.is_empty() => (crate::tr!("媒体 视频§浏览器里发现的视频，链接里没有扩展名、说不出格式时"), "film"),
-                _ => (crate::tr!("{format} 视频", format = ext.to_uppercase()), "film"),
+                "image" => (crate::tr!("Image§kind of one item found in the browser"), "image"),
+                "audio" => (crate::tr!("{format} audio", format = ext.to_uppercase()), "music"),
+                _ if ext.is_empty() => (crate::tr!("Video§video found in the browser whose URL has no extension, so the format is unknown"), "film"),
+                _ => (crate::tr!("{format} video", format = ext.to_uppercase()), "film"),
             },
         };
         Some(Sniffed { t: name, m, host: d.host, url: url.to_string(), i: i.into(), content_type: content_type.map(str::to_string), at: crate::util::now_ms(), ..Default::default() })

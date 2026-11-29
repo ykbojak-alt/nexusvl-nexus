@@ -376,9 +376,9 @@ fn resp(status: StatusCode, ct: &str, body: impl Into<Body>) -> Response {
 /// 浏览器第一次打开（还没有 Service Worker 管着）时的引导页：注册 Service Worker，注册好刷新一次
 fn bootstrap(site: &Site) -> Response {
     let snap = site.m.pages.iter().find(|p| !p.snapshot.is_empty()).map(|p| p.snapshot.clone()).unwrap_or_default();
-    let link = if snap.is_empty() { String::new() } else { format!(r#" <a href="/__nexusvl/{}">{}</a>"#, esc(&snap), esc(&crate::tr!("看定格版"))) };
-    let no_sw = format!("{}{}", esc(&crate::tr!("这个浏览器打不开复刻的网站（它不支持 Service Worker，比如 Safari 的私密浏览）。")), link);
-    let failed = format!("{}{}", esc(&crate::tr!("复刻的网站没能打开。")), link);
+    let link = if snap.is_empty() { String::new() } else { format!(r#" <a href="/__nexusvl/{}">{}</a>"#, esc(&snap), esc(&crate::tr!("View the snapshot"))) };
+    let no_sw = format!("{}{}", esc(&crate::tr!("This browser can't open cloned sites (it doesn't support Service Workers, as in Safari's private browsing).")), link);
+    let failed = format!("{}{}", esc(&crate::tr!("The cloned site couldn't be opened.")), link);
     let html = format!(
         r#"<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{title}</title>
 <style>html{{color-scheme:light dark}}body{{margin:0;height:100vh;display:grid;place-items:center;font:15px/1.6 -apple-system,system-ui,sans-serif;color:#666}}p{{max-width:32em;padding:0 24px;text-align:center}}</style></head>
@@ -388,7 +388,7 @@ if (!('serviceWorker' in navigator)) m.innerHTML = {no_sw};
 else navigator.serviceWorker.register('/__nexusvl_sw.js', {{ scope: '/' }}).then(() => navigator.serviceWorker.ready).then(() => location.reload()).catch(() => {{ m.innerHTML = {failed}; }});
 </script></body></html>"#,
         title = esc(&site.m.title),
-        wait = esc(&crate::tr!("正在打开复刻的网站…")),
+        wait = esc(&crate::tr!("Opening the cloned site…")),
         no_sw = serde_json::to_string(&no_sw).unwrap(),
         failed = serde_json::to_string(&failed).unwrap(),
     );
@@ -401,10 +401,10 @@ fn missing_page(site: &Site, url: &str) -> Response {
         r#"<!DOCTYPE html><html><head><meta charset="utf-8"><title>{t}</title>
 <style>html{{color-scheme:light dark}}body{{margin:0;height:100vh;display:grid;place-items:center;font:15px/1.6 -apple-system,system-ui,sans-serif;color:#666}}div{{max-width:34em;padding:0 24px;text-align:center}}b{{color:CanvasText;font-size:17px}}</style></head>
 <body><div><b>{t}</b><p>{why}</p><p><a href="/">{home}</a> · <a href="{url}" target="_blank" rel="noopener">{orig}</a></p></div></body></html>"#,
-        t = esc(&crate::tr!("这一页没有录下来")),
-        why = esc(&crate::tr!("复刻这个网站时没有打开过这一页，所以这里没有。")),
-        home = esc(&crate::tr!("回到第一页")),
-        orig = esc(&crate::tr!("打开原网页")),
+        t = esc(&crate::tr!("This page wasn't recorded")),
+        why = esc(&crate::tr!("This page wasn't opened when the site was cloned, so it isn't here.")),
+        home = esc(&crate::tr!("Back to the first page")),
+        orig = esc(&crate::tr!("Open the original page")),
         url = esc(url),
     );
     let _ = site;
@@ -472,8 +472,8 @@ fn locked(headers: &HeaderMap) -> Response {
         r#"<!DOCTYPE html><html><head><meta charset="utf-8"><title>{t}</title>
 <style>html{{color-scheme:light dark}}body{{margin:0;height:100vh;display:grid;place-items:center;font:15px/1.6 -apple-system,system-ui,sans-serif;color:#666}}div{{max-width:34em;padding:0 24px;text-align:center}}b{{color:CanvasText;font-size:17px}}</style></head>
 <body><div><b>{t}</b><p>{why}</p></div></body></html>"#,
-        t = esc(&crate::tr!("要从 NexusVL 打开")),
-        why = esc(&crate::tr!("复刻的网站只给从 NexusVL 打开的浏览器看。在 NexusVL 的素材库里找到它，点「在浏览器中打开」。")),
+        t = esc(&crate::tr!("Open it from NexusVL")),
+        why = esc(&crate::tr!("A cloned site only shows in a browser opened from NexusVL. Find it in the NexusVL Library and click “Open in browser”.")),
     );
     resp(StatusCode::FORBIDDEN, "text/html; charset=utf-8", html)
 }
@@ -652,7 +652,7 @@ pub async fn serve(dir: &Path) -> Result<Opened> {
     let key = dir.canonicalize().with_context(|| format!("open {}", dir.display()))?;
     let m = Manifest::load(&key)?;
     if m.entries.is_empty() {
-        bail!("{}", crate::tr!("这个复刻里没有录到东西"));
+        bail!("{}", crate::tr!("Nothing was recorded in this clone"));
     }
     let start = Url::parse(&m.start).map(|u| format!("{}{}", u.path(), u.query().map(|q| format!("?{q}")).unwrap_or_default())).unwrap_or_else(|_| "/".into());
     if let Some((base, token)) = sites().lock().unwrap().get(&key).cloned() {

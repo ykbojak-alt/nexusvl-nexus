@@ -1,5 +1,5 @@
-// 「允许 AI 助手使用 NexusVL」和连上来的 AI 助手；「连接你的 AI 助手」：Claude Desktop、Cursor 的配置（可以一键写入）、
-// Claude Code 的命令、其他 AI 助手用的 Skill。一键写入先给用户看会改哪个文件、合并什么（mcp_config_plan），确认了再写（mcp_config_write）。
+
+
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
@@ -13,7 +13,7 @@ import { exportSkill, mcpCommandOf, setMcpOn } from "./act";
 import { useConfigWriter } from "./ConfigWrite";
 import { claudeCodeLine, clientName, clientNote, configJson, normTool, shortPath, shq, targetName, toolLabel, type AgentInfo, type Client, type Target } from "./model";
 
-/* ---------------- 允许使用 + 连上来的 AI 助手 ---------------- */
+
 
 export function Access({ on, clients }: { on: boolean; clients: Client[] | null }) {
   const tools = useApp((s) => s.tools);
@@ -53,7 +53,7 @@ export function Access({ on, clients }: { on: boolean; clients: Client[] | null 
   );
 }
 
-/* ---------------- 连接你的 AI 助手 ---------------- */
+
 
 const HINT: Record<"claude" | "cursor", Key> = {
   claude: N_("Merge it in from “Settings › Developer › Edit Config” in Claude Desktop, or click “Add automatically”. Restart Claude Desktop afterwards."),
@@ -67,7 +67,7 @@ export function Connect({ info }: { info: AgentInfo | null }) {
     const v = getPref<string>("agentTarget", "claude");
     return (TARGETS as string[]).includes(v) ? (v as Target) : "claude";
   });
-  // 一键写入（先给用户看会改什么，确认了再写）：和上手引导共用
+
   const writer = useConfigWriter(info);
   const cmd = mcpCommandOf(info);
   const name = targetName(target);
@@ -113,7 +113,7 @@ export function Connect({ info }: { info: AgentInfo | null }) {
   } else {
     body = (
       <>
-        {/* SKILL.md 的内容后端给（只有英文一种），不翻 */}
+        {                                }
         <CodeBlock language="markdown" filename="nexusvl/SKILL.md" code={info?.skill || t("Loading Skill…")} wrap maxHeight={260} copyable={false} />
         <div className="cp-connect-foot">
           <p>{tx("For AI assistants that support Skills: export it and put it in their skills folder. They also need to connect over MCP, with the command {cmd}.", { cmd: <code className="mono">{shq(cmd)} mcp --stdio</code> })}</p>
@@ -138,7 +138,7 @@ export function Connect({ info }: { info: AgentInfo | null }) {
       </div>
       <div className="cp-pane cp-connect">
         <SegmentedControl aria-label={t("AI assistant")} size="sm" value={target} onChange={(v) => pick(v as Target)} options={TARGETS.map((x) => ({ value: x, label: targetName(x) }))} />
-        {/* 换客户端：高频的切换，内容直接换，不做动画（配方 1.10） */}
+        {                                           }
         <div className="cp-connect-body">{body}</div>
       </div>
 

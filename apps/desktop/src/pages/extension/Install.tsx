@@ -1,6 +1,6 @@
-// 「安装插件」：插件还没上架商店，要「加载已解压的扩展程序」。四步，第一步打开所选浏览器的扩展程序页（extension_install_help），
-// 第三步给出插件文件夹（extension_path），能复制、能在访达里显示。选的浏览器存在设置 browser 里。
-// 插件已经连上时，步骤收起来（Collapse），需要时再展开。
+
+
+
 import { ArrowDown01Icon, Copy01Icon, Folder01Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import { browserOf, browserOptions, type ExtStatus } from "./model";
 export function Install({ st, path }: { st: ExtStatus | null; path: string | null }) {
   const b = browserOf(useApp((s) => s.settings?.browser) || "chrome");
   const connected = !!st?.connected;
-  // 用户自己点过就听用户的；没点过：连上了就收起，没连上就展开
+
   const [open, setOpen] = useState<boolean | null>(null);
   const shown = open ?? !connected;
 

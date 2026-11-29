@@ -1,0 +1,68 @@
+{
+  ", §列表里的分隔": ", ",
+  "{n} days ago": {
+    "one": "{n} day ago",
+    "other": "{n} days ago"
+  },
+  "Image§浏览器里发现的一条的类型": "Image",
+  "Video§浏览器里发现的视频，链接里没有扩展名、说不出格式时": "Video",
+  "a web page§context.md 开头「这是一个来自…的视频」里没有站点名时": "a web page",
+  "This is a video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
+    "one": "This is a video from {site}. Below are its transcript and {n} key frame, so you can understand it without opening the video.",
+    "other": "This is a video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video."
+  },
+  "This is a {dur} video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
+    "one": "This is a {dur} video from {site}. Below are its transcript and {n} key frame, so you can understand it without opening the video.",
+    "other": "This is a {dur} video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video."
+  },
+  "This is a video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
+    "one": "This is a video from {site} by {uploader}. Below are its transcript and {n} key frame, so you can understand it without opening the video.",
+    "other": "This is a video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video."
+  },
+  "This is a {dur} video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
+    "one": "This is a {dur} video from {site} by {uploader}. Below are its transcript and {n} key frame, so you can understand it without opening the video.",
+    "other": "This is a {dur} video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video."
+  },
+  "Transcript§context.md 里的小标题": "Transcript",
+  "Key frames§context.md 里的小标题": "Key frames",
+  "Done§「发给 AI」整理完了，进度上的说法": "Done",
+  "(converted)§转换出来的文件名后缀：「Sintel (转换).mp4」": "(converted)",
+  "(combined)§拼接出来的文件名后缀：「Sintel (拼接).mp4」": "(combined)",
+  "(subtitled)§烧录了字幕的视频的文件名后缀：「Sintel (字幕).mp4」": "(subtitled)",
+  "Recording§录直播得到的文件没有标题时的文件名": "Recording",
+  "No valid code signature, so a local signature was added to {n} program files": {
+    "one": "No valid code signature, so a local signature was added to {n} program file",
+    "other": "No valid code signature, so a local signature was added to {n} program files"
+  },
+  "Read the self-test video ({n} formats)": {
+    "one": "Read the self-test video ({n} format)",
+    "other": "Read the self-test video ({n} formats)"
+  },
+  "not found§检查更新时，找不到现在用的下载引擎": "not found",
+  "Keep the first {n} minutes": {
+    "one": "Keep the first {n} minute",
+    "other": "Keep the first {n} minutes"
+  },
+  "Keep the first {n} seconds": {
+    "one": "Keep the first {n} second",
+    "other": "Keep the first {n} seconds"
+  },
+  "{name} ({preset})§预设最后一步的输出文件名：原文件名（预设名）": "{name} ({preset})",
+  "There are {n} videos here. Call download again with the same url and list the entries to download in items (the id or number n from entries), or use [\"all\"] to download all of them.": {
+    "one": "There's {n} video here. Call download again with the same url and list the entries to download in items (the id or number n from entries), or use [\"all\"] to download all of them.",
+    "other": "There are {n} videos here. Call download again with the same url and list the entries to download in items (the id or number n from entries), or use [\"all\"] to download all of them."
+  },
+  "Combine {n} videos": {
+    "one": "Combine {n} video",
+    "other": "Combine {n} videos"
+  },
+  "Found {n} items": {
+    "one": "Found {n} item",
+    "other": "Found {n} items"
+  },
+  "Done§调用记录一行的结果": "Done",
+  "This post has {n} videos, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library": {
+    "one": "This post has {n} video, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library",
+    "other": "This post has {n} videos, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library"
+  }
+}

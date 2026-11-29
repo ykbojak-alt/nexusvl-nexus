@@ -36,7 +36,7 @@ impl Paths {
     ///
     /// 保存位置：系统的「视频」「音乐」「图片」文件夹下的 NexusVL（Linux 没设 XDG 用户目录时退回 ~/Videos 这些）
     pub fn default_for_user() -> Result<Self> {
-        let none = || anyhow::anyhow!(crate::tr!("找不到用户目录"));
+        let none = || anyhow::anyhow!(crate::tr!("Couldn't find the home folder"));
         let data = if cfg!(windows) {
             directories::ProjectDirs::from_path(PathBuf::from("NexusVL")).ok_or_else(none)?.data_local_dir().to_path_buf()
         } else {
@@ -112,9 +112,9 @@ impl Paths {
     /// 跟着界面语言，文件夹名照系统在那种语言里的叫法（macOS 英文 Movies › NexusVL，docs/I18N.md 8.2）；
     /// Windows、Linux 的视频文件夹叫「视频」（英文 Videos），音乐、图片和 macOS 一样
     pub fn human_dir(&self, p: &Path) -> String {
-        let movies = if cfg!(target_os = "macos") { crate::tr!("影片 › NexusVL") } else { crate::tr!("视频 › NexusVL") };
-        let docs = if cfg!(target_os = "macos") { crate::tr!("文稿 › NexusVL") } else { crate::tr!("文档 › NexusVL") };
-        let pairs = [(&self.movies, movies), (&self.music, crate::tr!("音乐 › NexusVL")), (&self.pictures, crate::tr!("图片 › NexusVL")), (&self.documents, docs)];
+        let movies = if cfg!(target_os = "macos") { crate::tr!("Movies › NexusVL") } else { crate::tr!("Videos › NexusVL") };
+        let docs = if cfg!(target_os = "macos") { crate::tr!("Documents › NexusVL") } else { crate::tr!("Documents › NexusVL") };
+        let pairs = [(&self.movies, movies), (&self.music, crate::tr!("Music › NexusVL")), (&self.pictures, crate::tr!("Pictures › NexusVL")), (&self.documents, docs)];
         for (d, label) in pairs {
             if p.starts_with(d) {
                 return label;

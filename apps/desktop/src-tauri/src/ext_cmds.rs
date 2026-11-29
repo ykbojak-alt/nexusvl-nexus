@@ -146,7 +146,7 @@ pub fn extension_status(app: State<App>) -> Value {
 /// 重新注册宿主（「浏览器插件」页的「修复」）。
 #[tauri::command]
 pub fn extension_register(app: State<App>) -> Result<Value, String> {
-    let o = install_opts(&app.core.paths.data).ok_or_else(|| tr!("没有找到 nexusvl 命令行程序"))?;
+    let o = install_opts(&app.core.paths.data).ok_or_else(|| tr!("Couldn't find the nexusvl command-line tool"))?;
     native_host::install(&o).map_err(|e| e.to_string())?;
     Ok(host_status(&app.core.paths.data))
 }
@@ -163,7 +163,7 @@ pub async fn extension_test(app: State<'_, App>) -> Result<Value, String> {
         Some(w) if w.is_file() => w,
         _ => {
             v["reply"] = Value::Null;
-            v["error"] = json!(tr!("宿主还没有注册"));
+            v["error"] = json!(tr!("The connector isn't registered yet"));
             v["extension"] = json!(app.core.extension_status());
             return Ok(v);
         }
@@ -186,12 +186,12 @@ async fn talk(wrapper: &Path) -> Result<Value, String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut c = tokio::process::Command::new(wrapper);
     c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true);
-    let mut child = c.spawn().map_err(|e| tr!("宿主启动不了：{err}", err = e))?;
+    let mut child = c.spawn().map_err(|e| tr!("Couldn't start the connector: {err}", err = e))?;
     let mut buf = vec![];
     native_host::write_msg(&mut buf, &json!({"id": 1, "type": "hello", "test": true})).map_err(|e| e.to_string())?;
-    let mut stdin = child.stdin.take().ok_or_else(|| tr!("宿主没有输入"))?;
+    let mut stdin = child.stdin.take().ok_or_else(|| tr!("Couldn't write to the connector"))?;
     stdin.write_all(&buf).await.map_err(|e| e.to_string())?;
-    let mut out = child.stdout.take().ok_or_else(|| tr!("宿主没有输出"))?;
+    let mut out = child.stdout.take().ok_or_else(|| tr!("Couldn't read from the connector"))?;
     let read = async {
         let mut len = [0u8; 4];
         out.read_exact(&mut len).await?;
@@ -199,13 +199,13 @@ async fn talk(wrapper: &Path) -> Result<Value, String> {
         out.read_exact(&mut b).await?;
         Ok::<_, std::io::Error>(b)
     };
-    let b = tokio::time::timeout(std::time::Duration::from_secs(8), read).await.map_err(|_| tr!("宿主没有回应"))?.map_err(|e| tr!("宿主提前退出了：{err}", err = e))?;
+    let b = tokio::time::timeout(std::time::Duration::from_secs(8), read).await.map_err(|_| tr!("The connector didn't respond"))?.map_err(|e| tr!("The connector quit early: {err}", err = e))?;
     drop(stdin);
     let _ = child.kill().await;
     let v: Value = serde_json::from_slice(&b).map_err(|e| e.to_string())?;
     if v["ok"] != true {
         // 宿主回的报错是它按同一份设置的语言写的，原样给界面；没写原因时用这一句
-        return Err(v["error"].as_str().map(str::to_string).unwrap_or_else(|| tr!("宿主回了错误")));
+        return Err(v["error"].as_str().map(str::to_string).unwrap_or_else(|| tr!("The connector returned an error")));
     }
     Ok(v["data"].clone())
 }

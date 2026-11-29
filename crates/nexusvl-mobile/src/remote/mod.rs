@@ -172,19 +172,19 @@ fn valid_url(url: &str) -> bool {
 }
 
 fn no_device() -> MobileError {
-    convert::coded(code::NO_DEVICE, tr!("没有这台电脑，可能已经删掉了"))
+    convert::coded(code::NO_DEVICE, tr!("This computer isn’t here anymore. It may have been removed"))
 }
 
 fn needs_pairing() -> MobileError {
-    convert::coded(code::NEEDS_PAIRING, tr!("这台电脑要重新配对"))
+    convert::coded(code::NEEDS_PAIRING, tr!("Pair with this computer again"))
 }
 
 fn revoked() -> MobileError {
-    convert::coded(code::UNAUTHORIZED, tr!("这台手机在电脑上被撤销了，要重新配对"))
+    convert::coded(code::UNAUTHORIZED, tr!("This phone was removed on the computer. Pair again"))
 }
 
 fn no_task() -> MobileError {
-    convert::coded(code::NO_TASK, tr!("没有这一条了"))
+    convert::coded(code::NO_TASK, tr!("This item is no longer here"))
 }
 
 fn matches(search: &Option<String>, fields: &[&str]) -> bool {
@@ -587,7 +587,7 @@ impl RemoteHub {
     /// 配对成功：令牌进安全存储，其余存 computers.json，开始连
     fn add_paired(&self, creds: Credentials) -> Result<MobileDevice, MobileError> {
         if !self.secure.write(token_key(&creds.fp), creds.token.clone()) {
-            return Err(convert::coded(code::NEEDS_PAIRING, tr!("配对成功了，但是存不进手机的安全存储，再配对一次试试")));
+            return Err(convert::coded(code::NEEDS_PAIRING, tr!("Paired, but the phone’s secure storage couldn’t save it. Try pairing again")));
         }
         let fp = creds.fp.clone();
         let fresh = {
@@ -936,7 +936,7 @@ impl RemoteHub {
 
     /// 扫码配对：按二维码里的指纹钉死证书，用一次性码换令牌。成功后这台电脑进设备列表，`set_active(true)` 着就马上连
     pub async fn pair_qr(&self, text: String) -> Result<MobileDevice, MobileError> {
-        let link = PairLink::parse(&text).ok_or_else(|| convert::coded(code::BAD_LINK, tr!("这不是 NexusVL 的配对二维码")))?;
+        let link = PairLink::parse(&text).ok_or_else(|| convert::coded(code::BAD_LINK, tr!("This isn’t a NexusVL pairing QR code")))?;
         let phone = self.phone.clone();
         let creds = self.on_rt(async move { rc::pair_qr(&link, &phone).await }).await.map_err(|e| convert::remote(&e))?;
         self.add_paired(creds)
@@ -1116,7 +1116,7 @@ impl RemoteHub {
     pub async fn send(&self, device: String, options: SendOptions) -> Result<SendResult, MobileError> {
         let url = options.url.trim().to_string();
         if !valid_url(&url) {
-            return Err(convert::coded(code::BAD_REQUEST, tr!("链接好像不完整，检查一下是不是少复制了开头的 https://")));
+            return Err(convert::coded(code::BAD_REQUEST, tr!("The link looks incomplete. Check that you copied the https:// at the start")));
         }
         let online = {
             let mut st = self.state.lock().unwrap();
@@ -1135,7 +1135,7 @@ impl RemoteHub {
             let add = AddJob { url: url.clone(), quality: options.quality.clone(), format: options.format.clone(), audio_only: options.audio_only, preset: options.preset.clone() };
             match self.on_rt(async move { client.add(&add).await }).await {
                 Ok(v) => {
-                    let job = convert::job(&v).ok_or_else(|| convert::coded(code::FAILED, tr!("和电脑通信出错了")))?;
+                    let job = convert::job(&v).ok_or_else(|| convert::coded(code::FAILED, tr!("Something went wrong talking to the computer")))?;
                     return Ok(SendResult::Sent { job });
                 }
                 Err(e) => {
@@ -1266,7 +1266,7 @@ impl RemoteHub {
     /// 记录存在 `<数据目录>/remote/saves.json`：App 被结束了，重开后自动接着下（`on_saves_restored`），下完的留 7 天
     pub fn save_to_phone(&self, device: String, asset_id: i64, path: String) -> Result<SaveProgress, MobileError> {
         if path.trim().is_empty() {
-            return Err(convert::coded(code::BAD_REQUEST, tr!("没有给保存的位置")));
+            return Err(convert::coded(code::BAD_REQUEST, tr!("No place to save to was given")));
         }
         if let Some(d) = Path::new(&path).parent() {
             std::fs::create_dir_all(d).map_err(|e| crate::types::to_mobile(&e.into(), ""))?;

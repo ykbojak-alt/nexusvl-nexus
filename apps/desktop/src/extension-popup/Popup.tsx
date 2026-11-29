@@ -1,13 +1,13 @@
-// 浏览器插件的工具栏面板（界面规范见 docs/design/README.md）：
-// 顶上 logo + 连接状态 + 设置；这个网页的卡片；类型分段；能下载的一条条（清晰度、下载、进度环点一下停止、下载过了）；
-// 全部下载；三个开关；底部「打开 NexusVL」。没开、没装、连不上 NexusVL 时，中间换成说明和按钮。
-// 这个网页的卡片右边「存下」：存成网页（lib/snapshot.js）、存成 Markdown，交给网页部件做、面板关掉；用不到 NexusVL，没开、没装时也有。
+
+
+
+
 //
-// 动效（配方 l4）：面板是浏览器自己画的窗口，打开不加动画；行里的状态直接换，不做布局动画；
-// 只有按钮按下（affectUI 自带）、悬停底色（150ms ease）、读到缩略图（150ms 淡入，已经在缓存里的直接显示）。
-// 「带上这个网站的登录状态」：按网站记（主域名），默认开；关掉的网站下载、读取信息时不读 cookies（后台 background.js 的「登录状态」一节）。
-// 录直播的那一行：不放进度环，写「正在录制 · 已录 12:34」（按秒走，等宽数字，不做动画），底下一行「取消录制」「停止并保存」；
-// 取消会删掉录到的，先在这一行里问一句（照桌面端的说法），再点一次「取消录制」才生效。
+
+
+
+
+
 import {
   AiBrain01Icon,
   AlertCircleIcon,
@@ -67,8 +67,8 @@ import "./popup.css";
 type Filter = "all" | Item["kind"];
 const HOST_DOWN = /HOST_MISSING|HOST_BROKEN|APP_NOT_RUNNING|HOST_GONE|TIMEOUT/;
 
-/** 电脑是什么系统：去哪里打开 NexusVL、怎么装，说法不一样（macOS「应用程序」，Windows 开始菜单、安装程序，Linux 应用列表、deb / AppImage）。
- *  面板不走桌面端的 lib/bridge（那里带着 Tauri 的接口），这里自己看；演示构建可以用 `&os=win` / `&os=linux` 换 */
+
+
 const OS = (() => {
   const forced = inExtension ? null : new URLSearchParams(location.search).get("os");
   if (forced === "mac" || forced === "win" || forced === "linux") return forced;
@@ -76,7 +76,7 @@ const OS = (() => {
 })();
 const WAKE_FAILED = OS === "mac" ? N_("Couldn't open NexusVL. Open it from “Applications”, then click again.") : OS === "win" ? N_("Couldn't open NexusVL. Open it from the Start menu, then click again.") : N_("Couldn't open NexusVL. Open it from your app list, then click again.");
 const OPEN_APP = OS === "mac" ? N_("Open NexusVL (in “Applications”).") : OS === "win" ? N_("Open NexusVL (in the Start menu).") : N_("Open NexusVL (in your app list).");
-/** 下载安装包的地方（GitHub 上最新的 Release） */
+
 const RELEASES_URL = "https://github.com/ykbojak-alt/nexusvl-nexus/releases/latest";
 const INSTALL_APP = OS === "mac" ? N_("Open the NexusVL installer and drag NexusVL to “Applications”.") : OS === "win" ? N_("Run the NexusVL installer.") : N_("Install NexusVL (the .deb package or the AppImage).");
 
@@ -92,7 +92,7 @@ export function Popup() {
   const [waking, setWaking] = useState<"" | "busy" | "fail">("");
   const [hello, setHello] = useState(false);
 
-  /** 读一次后台的状态：连接、这个页面的条目、进行中的下载、开关 */
+
   const load = useCallback(async () => {
     const s = await send<State>({ t: "state" });
     setSt(s);
@@ -108,7 +108,7 @@ export function Popup() {
   const conn: Conn | null = st?.conn ?? null;
   const items = useMemo(() => st?.items ?? [], [st]);
 
-  // 补信息：整页的问下载引擎（各清晰度多大，几秒），每一条查一下素材库里有没有，图片读一下尺寸
+
   const asked = useRef(new Set<string>());
   useEffect(() => {
     if (conn !== "ok") return;
@@ -125,14 +125,14 @@ export function Popup() {
     }
   }, [conn, items]);
 
-  // 进度：有下载在进行就每 800ms 问一次；在 NexusVL 里取消了的任务不再回来，那一行回到可以下载
+
   const ids = useMemo(() => Object.values(dl).map((d) => d.job).filter((x): x is number => typeof x === "number" && x > 0), [dl]);
   const idKey = ids.join(",");
   useEffect(() => {
     if (conn !== "ok" || !ids.length) return;
     let alive = true;
     const tick = async () => {
-      // 这一次问的是哪几个任务：回复回来以前，「全部下载」可能又开始了新的一条（dl 里多了它，ids 里还没有）
+
       const asked = ids;
       try {
         const list = await send<JobLite[]>({ t: "jobs", ids: asked });
@@ -144,8 +144,8 @@ export function Popup() {
         });
         const live = new Set(list.map((j) => j.id));
         setDl((d) => {
-          // 只把这一次问到、回复里却没有的当成「在 NexusVL 里取消了」；没问到的新任务等下一轮
-          // （原来按最新的 dl 判断，刚开始的那一条会被误删、悄悄回到「可以下载」：第三轮插件回归 t4 的偶发问题）
+
+
           const gone = Object.entries(d).filter(([, v]) => v.job > 0 && asked.includes(v.job) && !live.has(v.job));
           if (!gone.length) return d;
           const n = { ...d };
@@ -153,7 +153,7 @@ export function Popup() {
           return n;
         });
       } catch {
-        /* NexusVL 刚关掉：下一次 state 会说清楚 */
+
       }
     };
     tick();
@@ -162,12 +162,12 @@ export function Popup() {
       alive = false;
       clearInterval(timer);
     };
-    // ids 用 idKey 比较，避免每次渲染都重新开计时器
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conn, idKey]);
 
-  /** 和 NexusVL 断开了（中途关掉、卸载）：重新读一次状态，界面换成对应的说明。
-   *  NexusVL 还开着、只是这一次没交出去（等太久没回话、连接程序中途断了）：这一行写清楚，不悄悄回到「可以下载」 */
+
+
   const failed = useCallback(
     (it: Item | null, e: unknown) => {
       const err = e as PopupError;
@@ -217,7 +217,7 @@ export function Popup() {
     [choiceOf, failed],
   );
 
-  /** 点进度环：停止这个下载，那一行回到可以下载的样子 */
+
   const stop = useCallback(
     async (it: Item) => {
       const d = dl[it.id];
@@ -235,7 +235,7 @@ export function Popup() {
     [dl, failed],
   );
 
-  /** 录直播「停止并保存」：录到的部分整理好放进素材库；点了马上显示「正在保存」，不等下一轮 */
+
   const save = useCallback(
     async (it: Item) => {
       const d = dl[it.id];
@@ -247,9 +247,9 @@ export function Popup() {
           return j?.rec ? { ...m, [d.job]: { ...j, phase: "merge", rec: { ...j.rec, stopping: true, until: Date.now() } } } : m;
         });
       } catch (e) {
-        // 刚好直播自己结束了（已经在保存）：下一轮会显示真实的样子
+
         const pe = e as PopupError;
-        if (pe.code !== "NOT_RECORDING" && !/只有正在录制/.test(pe.message || "")) failed(it, e);
+        if (pe.code !== "NOT_RECORDING") failed(it, e);
       }
     },
     [dl, failed],
@@ -269,7 +269,7 @@ export function Popup() {
     send({ t: "qual", itemId: it.id, ch: o.ch }).catch(() => undefined);
   }, []);
 
-  /** 发给 AI：进度在网页角落的卡片里显示，面板可以关掉；网页里没有 NexusVL（浏览器自己的页面）就直接交给 NexusVL */
+
   const toAI = useCallback((it: Item) => {
     tellPage({ t: "share-item", itemId: it.id, name: it.name, img: it.img, dur: it.dur })
       .catch(() => send({ t: "share", itemId: it.id }))
@@ -284,13 +284,13 @@ export function Popup() {
     [setSt],
   );
 
-  /** 「带上这个网站的登录状态」：只记这个网站 */
+
   const setLogin = useCallback((on: boolean) => {
     setSt((s) => (s && s.login ? { ...s, login: { ...s.login, on } } : s));
     send({ t: "login", on }).catch(() => undefined);
   }, []);
 
-  /** 失败了再试一次：先把 NexusVL 里那条失败的去掉（不留两条），再下载（会带上现在的登录状态） */
+
   const retry = useCallback(
     async (it: Item) => {
       const d = dl[it.id];
@@ -300,7 +300,7 @@ export function Popup() {
     [dl, download],
   );
 
-  /** 打开 NexusVL：宿主会去启动它；之后每 0.8 秒看一次，最多 10 秒 */
+
   const wake = useCallback(async () => {
     setWaking("busy");
     await send({ t: "open", target: {} }).catch(() => undefined);
@@ -334,7 +334,7 @@ export function Popup() {
   const shown = items.filter((i) => filter === "all" || i.kind === filter);
   const idle = items.filter((i) => views[i.id]?.k === "idle");
   const running = items.filter((i) => views[i.id]?.k === "run").length;
-  // 正在录直播、正在保存录到的部分：按钮不说「都在 NexusVL 里了」
+
   const recs = items.filter((i) => views[i.id]?.k === "rec" || views[i.id]?.k === "saving").length;
 
   return (
@@ -446,14 +446,14 @@ export function Popup() {
   );
 }
 
-/** 这个网页：标题、网站名，右边「存下」菜单（交给网页部件做，面板关掉，进度在网页右下角的卡片里）。
- *  复刻整站要 NexusVL 开着（录下的文件交给它、打开时由它回放），没开时那一项不能点 */
+
+
 function PageCard({ title, sub, canClone }: { title: string; sub: string; canClone: boolean }) {
   const run = (cmd: "ctx-page" | "ctx-md" | "ctx-clone") => {
     tellPage({ t: cmd }).catch(() => undefined);
     closePopup();
   };
-  // 这台电脑上有 magpie（本机的模型网关）：多一项「用 AI 复刻成可改的工程」，打开插件里的 ai.html
+
   const [ai, setAi] = useState(false);
   useEffect(() => {
     send({ t: "magpie" }).then(() => setAi(true), () => undefined);
@@ -503,13 +503,13 @@ function PageCard({ title, sub, canClone }: { title: string; sub: string; canClo
   );
 }
 
-/** 打开这个浏览器的扩展程序页面、定位到 NexusVL 插件（Edge、Brave 等也认 chrome:// 的写法） */
+
 function openExtensionsPage() {
   if (typeof chrome === "undefined" || !chrome.runtime?.id) return;
   chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` }).catch(() => undefined);
 }
 
-/** 面板外框：顶上 logo + 状态 + 设置，底下「打开 NexusVL」 */
+
 function Shell({ conn, onGear, onOpen, loading, children }: { conn: Conn | null; onGear: () => void; onOpen?: () => void; loading?: boolean; children?: ReactNode }) {
   const label = conn === "ok" ? t("Connected§legacy-55e00037") : conn === "off" ? t("Not open") : conn === "nohost" ? t("Not installed§legacy-c8d3cdc2") : conn === "broken" ? t("Can't connect") : "";
   return (
@@ -541,7 +541,7 @@ function Shell({ conn, onGear, onOpen, loading, children }: { conn: Conn | null;
   );
 }
 
-/** 没开、没装、连不上：说清楚是哪一种，给能做的那一步 */
+
 function Offline({ conn, reason, waking, onWake, onRetry }: { conn: Conn; reason?: string; waking: "" | "busy" | "fail"; onWake: () => void; onRetry: () => void }) {
   if (conn === "off")
     return (
@@ -608,7 +608,7 @@ type RowProps = {
   it: Item;
   view: RowView;
   err?: string;
-  /** 这个网站的「带上登录状态」关着：要登录的失败提示去打开它 */
+
   loginOff?: boolean;
   qual: Record<string, Choice>;
   qpref?: string;
@@ -621,8 +621,8 @@ type RowProps = {
   onOpen: (target: Record<string, unknown>) => void;
 };
 
-/** 一行：缩略图、名字、小字（类型 · 时长 · 清晰度 · 大小，或者状态），右边一个按钮 */
-/** 失败的一句话；要登录、要验证而这个网站的开关关着时，告诉用户去打开它（msg 是 NexusVL 按当时的语言写好的说法） */
+
+
 function failLine(f: Fail | null | undefined, fallback: string, loginOff?: boolean) {
   const msg = f?.message || fallback;
   return loginOff && (f?.code === "need_login" || f?.code === "need_verify") ? t("{msg} (“Use my sign-in for this site” below is off)", { msg }) : msg;
@@ -633,7 +633,7 @@ function Row({ it, view, err, loginOff, qual, qpref, onDownload, onRetry, onStop
   const k = chosen(it, opts, qual, qpref);
   const cur = k >= 0 ? opts[k] : null;
   const bits = metaBits(it);
-  // 「取消录制」点了一次：这一行先问一句，再点一次才取消（录完了、开始保存了就不再问）
+
   const [asking, setAsking] = useState(false);
   const isRec = view.k === "rec";
   useEffect(() => {
@@ -777,7 +777,7 @@ function Row({ it, view, err, loginOff, qual, qpref, onDownload, onRetry, onStop
 
 const GLYPH: Record<Item["kind"], HugeIcon> = { video: Video01Icon, audio: MusicNote01Icon, image: Image01Icon };
 
-/** 缩略图：已经在缓存里的直接显示；要等的读到后 150ms 淡入（面板里取下限，配方 l4） */
+
 function Thumb({ it }: { it: Item }) {
   const src = it.kind === "image" ? it.url : it.img || it.probe?.thumbnail || "";
   const ref = useRef<HTMLImageElement>(null);
@@ -799,7 +799,7 @@ function Thumb({ it }: { it: Item }) {
           data-ok={ok || undefined}
           onLoad={(e) => {
             setOk((v) => v || "fade");
-            // 图片：读到了顺便记下尺寸，面板和网页上都显示
+
             const im = e.currentTarget;
             if (it.kind === "image" && !it.dims && im.naturalWidth) send({ t: "dims", itemId: it.id, dims: [im.naturalWidth, im.naturalHeight] }).catch(() => undefined);
           }}
@@ -810,7 +810,7 @@ function Thumb({ it }: { it: Item }) {
   );
 }
 
-/** 进度环（16px）：p 0–1；busy 时是一个呼吸的点 */
+
 function Ring({ p, busy }: { p: number; busy: boolean }) {
   return (
     <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden className="xp-ringsvg">
@@ -820,7 +820,7 @@ function Ring({ p, busy }: { p: number; busy: boolean }) {
       ) : (
         <circle cx="8" cy="8" r="6" fill="none" stroke="var(--accent)" strokeWidth="2" pathLength={100} strokeDasharray={`${Math.max(0, Math.min(1, p)) * 100} 100`} strokeLinecap="round" transform="rotate(-90 8 8)" />
       )}
-      {/* 悬停时环里出现一个小方块：点一下就是停止 */}
+      {                          }
       <rect className="sq" x="5.6" y="5.6" width="4.8" height="4.8" rx="1" fill="var(--ink)" />
     </svg>
   );

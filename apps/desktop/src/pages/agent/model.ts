@@ -1,5 +1,5 @@
-// AI 助手页的纯逻辑：后端返回的结构、路径缩短、连接状态的说法、调用记录的说明文字、预设步骤。
-// 界面组件只管画，判断都在这里，方便和旧界面（ui/js/page-agent.js）逐条对照。
+
+
 import {
   AiBrain01Icon,
   ArrowDataTransferHorizontalIcon,
@@ -15,29 +15,29 @@ import {
   Tag01Icon,
   VolumeOffIcon,
 } from "@hugeicons/core-free-icons";
-import { decimal, joinList, lang, N_, t, tAny, type Key } from "@/i18n";
+import { decimal, joinList, lang, N_, sourceName, t, tAny, type Key } from "@/i18n";
 import { siteLabel } from "@/lib/detect";
 import { isMac } from "@/lib/os";
 import { dur, whenLabel } from "@/lib/format";
 import type { CallRecord } from "@/lib/types";
 import type { HugeIcon } from "@/parts";
 
-/* ---------------- 后端返回的结构（serde 的 rename_all 已经对过） ---------------- */
 
-/** mcp_status 里的一个 AI 助手（core mcp.rs ClientStatus，camelCase） */
+
+
 export type Client = {
   name: string;
   version?: string;
-  /** 最近一次有动静（心跳或调用），毫秒 */
+
   lastSeen?: number;
   lastCall?: number | null;
-  /** 最近一次调用的工具，界面上的名字（nexusvl.download） */
+
   lastTool?: string | null;
   calls?: number;
   connected: boolean;
 };
 
-/** agent_info：用户目录、三个保存位置、两个客户端的配置文件、MCP 命令、Skill 全文 */
+
 export type AgentInfo = {
   home?: string;
   dirs?: Partial<Record<"movies" | "music" | "pictures" | "shares", string>>;
@@ -52,18 +52,18 @@ export type ConfigPlan = { path: string; exists: boolean; snippet: string; previ
 /** mcp_config_write（core mcp.rs ConfigWritten） */
 export type ConfigWritten = { path: string; backup: string | null; unchanged: boolean };
 
-/** 试运行时一步的结果（presets.rs StepResult），从 preset_step 事件来 */
+
 export type StepResult = { index: number; step: string; status: "run" | "ok" | "skip" | "err"; detail: string; output?: string };
 
-/** library_query 里的一个素材（试运行选文件只用到这几个字段） */
+
 export type AssetLite = { id: number; title: string; type: string; fmt?: string; dur?: string; when?: string; exists: boolean };
 
-/** 调用失败时后端存的结果（agent.rs error_json）：第一阶段以后下载类的失败另带 code / raw / action / next */
+
 export type CallError = { error?: string; message?: string; code?: string; raw?: string; action?: string; next?: string; startsAt?: number };
 
-/* ---------------- 路径 ---------------- */
 
-/** 三个保存位置所在的文件夹，名字照系统的叫法（docs/I18N.md 8.3）：macOS「影片」，Windows、Linux「视频」 */
+
+
 const SAVE_DIRS: ["movies" | "music" | "pictures", Key][] = isMac
   ? [
       ["movies", N_("Movies§legacy-24a8980b")],
@@ -75,10 +75,10 @@ const SAVE_DIRS: ["movies" | "music" | "pictures", Key][] = isMac
       ["music", N_("Music§legacy-de807210")],
       ["pictures", N_("Pictures§legacy-b1e83a0a")],
     ];
-/** 路径分隔符：Windows 是反斜杠 */
+
 const SEP = /[/\\]/;
 
-/** NexusVL 的三个保存位置说成「影片 › NexusVL › …」，用户目录下的写成 ~/…，其他原样 */
+
 export function shortPath(p: unknown, info: AgentInfo | null): string {
   const s = String(p ?? "");
   if (!s) return "";
@@ -96,14 +96,17 @@ export function shortPath(p: unknown, info: AgentInfo | null): string {
 
 const looksPath = (v: unknown, info: AgentInfo | null) => typeof v === "string" && (/^(\/|~[/\\]|[A-Za-z]:\\)/.test(v) || (!!info?.home && v.startsWith(info.home)));
 
-/* ---------------- 连接状态 ---------------- */
-// 「3 分钟前用过」「今天 09:47 用过」：时间（lib/format 的 whenLabel）放进整句模板，数字结尾时的空格由自动空格补上
 
-/** AI 助手的名字：客户端没报名字时后端存的是原文「AI 助手」（mcp.rs），按界面语言显示；别的名字原样 */
-/** 调用记录里的来源：两个是 NexusVL 自己起的名字（存的是中文原文），按界面语言显示；别的是 AI 助手报的名字，原样 */
-export const clientName = (n: string) => (n === "AI 助手" ? t("AI assistant") : n === "命令行" ? t("Command line") : n);
 
-/** 顶栏那一句：开没开、谁连着、最近谁用过 */
+
+
+
+export const clientName = (n: string) => {
+  const name = sourceName(n);
+  return name === "AI assistant" ? t("AI assistant") : name === "Command line" ? t("Command line") : name;
+};
+
+
 export function mcpLine(on: boolean, clients: Client[] | null): { text: string; live: boolean } {
   if (!on) return { text: t("Off. AI assistants can't use NexusVL right now"), live: false };
   if (!clients) return { text: t("On · This computer only"), live: true };
@@ -114,7 +117,7 @@ export function mcpLine(on: boolean, clients: Client[] | null): { text: string; 
   return { text: t("On · No AI assistant has connected yet"), live: false };
 }
 
-/** 一个 AI 助手那一行的第二句：版本、最近一次用了什么、一共调用了几次 */
+
 export function clientNote(c: Client, label: (tool: string) => string): string {
   const parts: string[] = [];
   if (c.version) parts.push(t("Version {version}", { version: c.version }));
@@ -124,27 +127,27 @@ export function clientNote(c: Client, label: (tool: string) => string): string {
   return parts.join(" · ");
 }
 
-/* ---------------- 连接你的 AI 助手 ---------------- */
+
 
 export type Target = "claude" | "cursor" | "code" | "skill";
 export const TARGET_NAME: Record<Target, string> = { claude: "Claude Desktop", cursor: "Cursor", code: "Claude Code", skill: N_("Other AI assistants") };
-/** 显示用的名字：产品名原样，「其他 AI 助手」按界面语言 */
+
 export const targetName = (x: Target): string => tAny(TARGET_NAME[x]);
 
-/** 只装了几个短字符串的数组写成一行（"args": ["mcp", "--stdio"]），配置短一截、好读；内容不变 */
+
 export const tidyJson = (s: string) => s.replace(/\[\n\s+((?:"[^"\n]*",\n\s+)*"[^"\n]*")\n\s+\]/g, (_m, inner: string) => "[" + inner.split(/,\n\s+/).join(", ") + "]");
 
-/** 配置文件里要有的那一段（和 core mcp.rs server_entry 一样） */
+
 export const configJson = (cmd: string) => tidyJson(JSON.stringify({ mcpServers: { nexusvl: { command: cmd, args: ["mcp", "--stdio"] } } }, null, 2));
 
-/** 命令行里的一个参数：有空格或特殊字符就加单引号 */
+
 export const shq = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
 
 export const claudeCodeLine = (cmd: string) => `claude mcp add nexusvl -- ${shq(cmd)} mcp --stdio`;
 
-/* ---------------- 工具 ---------------- */
+/* ---------------- Tools ---------------- */
 
-/** nexusvl.library.add_tag / library_add_tag / 旧版的 nexusvl.library.add.tag 都归到 library_add_tag */
+/** Normalize the legacy dotted alias to library_add_tag. */
 export const normTool = (n: string) => String(n).replace(/^nexusvl[._]/, "").replace(/\./g, "_");
 
 const TOOL_ICON: Record<string, HugeIcon> = {
@@ -162,7 +165,7 @@ const TOOL_ICON: Record<string, HugeIcon> = {
 };
 export const toolIcon = (n: string): HugeIcon => TOOL_ICON[normTool(n)] ?? SparklesIcon;
 
-/** 启动快照 tools 里的 label 是后端写的中文原文（core agent.rs 的 label，后端不翻），这里标出来进词表（一字不差地抄） */
+/** Keep tool labels in the UI catalog; the backend sends the English source labels. */
 export const TOOL_LABELS = [
   N_("Download videos, music or images"),
   N_("Convert file formats"),
@@ -176,15 +179,15 @@ export const TOOL_LABELS = [
   N_("Turn videos into transcripts and key frames"),
   N_("Generate a video locally (WanGP)"),
 ];
-/** 工具在界面上的名字：有译文用译文，后端新加了还没进词表的原样显示 */
+/** Translate known labels and show unknown labels as received. */
 export const toolLabel = (label: string) => tAny(label);
 
-/* ---------------- 调用记录 ---------------- */
+/* ---------------- Call history ---------------- */
 
-/** 文字稿的来源（share.rs 的 transcript_source）：嵌在「文字稿来自…」里，和别处单独用的「网站字幕」分开 */
+/** Transcript source labels used in call results. */
 const SRC: Record<string, Key> = { platform: N_("site subtitles"), "faster-whisper": N_("on-device speech recognition") };
 
-/** 参数里给人看的部分：素材 #12 · 1080p · 影片 › NexusVL › …；布尔值、对象和空值不显示 */
+/** Render user-facing arguments; omit booleans, objects, and empty values. */
 export function argText(args: unknown, info: AgentInfo | null): string {
   if (!args || typeof args !== "object") return "";
   return Object.entries(args as Record<string, unknown>)
@@ -199,7 +202,7 @@ export function argText(args: unknown, info: AgentInfo | null): string {
 
 export const callError = (c: CallRecord): CallError => (c.st === "err" && c.res && typeof c.res === "object" ? (c.res as CallError) : {});
 
-/** 失败的调用：一句话（后端的 message）。旧记录只有 error 代码时给个兜底 */
+/** Show the backend message, with a fallback for older records that only have an error code. */
 export function errLine(c: CallRecord): string {
   const e = callError(c);
   if (e.message) return e.message;
@@ -207,7 +210,7 @@ export function errLine(c: CallRecord): string {
   return t("Couldn't do that");
 }
 
-/** 失败的调用补一句：给用户的下一步。后端的 next 是写给 AI 看的，这里只给几种常见的人话 */
+/** Suggest a user-facing next step for common failures. */
 export function errHint(c: CallRecord): string {
   const e = callError(c);
   switch (e.error) {
@@ -241,8 +244,7 @@ export function errHint(c: CallRecord): string {
   return "";
 }
 
-/** 要登录、要验证的失败：按钮的说法和要打开的网址，和下载页任务行一样（「登录哔哩哔哩」「登录 YouTube」「去验证」，
- *  中文名前后不加空格）。网址取 AI 给的参数里的 url（下载、预设、发给 AI 才有），没有网址的不给按钮 */
+/** Return the sign-in or verification action and its URL when one is available. */
 export function loginAct(c: CallRecord): { kind: "login" | "verify"; label: string; url: string } | null {
   const e = callError(c);
   const kind = e.code === "need_login" || e.action === "login" ? "login" : e.code === "need_verify" || e.action === "verify" ? "verify" : null;
@@ -250,20 +252,20 @@ export function loginAct(c: CallRecord): { kind: "login" | "verify"; label: stri
   const url = c.args && typeof c.args === "object" ? (c.args as { url?: unknown }).url : null;
   if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return null;
   const site = siteLabel(null, url);
-  // 站点名可能是存下来的中文原文（「哔哩哔哩」），按界面语言显示；中文名前后的空格由模板的自动空格决定
+  // Stored site names are normalized for display; templates handle spacing.
   if (kind === "login") return { kind, label: t("Sign in to {site}", { site: tAny(site) }), url };
-  // YouTube 的「确认不是机器人」要登录账号才能过，登录窗口打开的是登录页（src-tauri/src/login.rs）
+  // YouTube bot checks require signing in; open the sign-in page.
   if (site === "YouTube") return { kind: "login", label: t("Sign in to {site}", { site }), url };
   return { kind, label: t("Verify"), url };
 }
 
-/** 失败的原文：复制给我们看的就是它 */
+/** Return the raw failure text for copying. */
 export function errRaw(c: CallRecord): string {
   const e = callError(c);
   return e.raw?.trim() || "";
 }
 
-/** 成功或者还在进行中的调用：结果说成一两句话（多行用 \n） */
+/** Summarize successful or in-progress results in one or two lines. */
 export function resText(c: CallRecord, info: AgentInfo | null): string {
   if (c.st === "run") return t("Still in progress…");
   const r = (c.res ?? null) as Record<string, unknown> | null;
@@ -295,7 +297,7 @@ export function resText(c: CallRecord, info: AgentInfo | null): string {
   return t("Completed");
 }
 
-/** 成功的调用产出的素材和文件（展开后的「在素材库里看」「在访达中显示」） */
+/** Get the asset and file produced by a successful call. */
 export function callOutputs(c: CallRecord): { asset: number | null; file: string | null } {
   if (c.st !== "ok" || !c.res || typeof c.res !== "object") return { asset: null, file: null };
   const r = c.res as Record<string, unknown>;
@@ -304,7 +306,7 @@ export function callOutputs(c: CallRecord): { asset: number | null; file: string
   return { asset: typeof a === "number" ? a : null, file: typeof f === "string" ? f : null };
 }
 
-/** 调用用了多久：820 ms / 1.2 s / 48 s；一分钟以上用 lib/format 的 dur（3 分 12 秒） */
+/** Format elapsed call time. */
 export function msText(ms?: number | null): string {
   if (ms == null) return "";
   if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
@@ -312,81 +314,98 @@ export function msText(ms?: number | null): string {
   return dur(ms / 1000);
 }
 
-/** 调用的时间：今天的写 14:03:21，别的天写 11月22日 22:15。中文照原来的写法，其他语言用 Intl（24 小时制） */
+/** Show today as a time and other dates with the active locale. */
 export function callTime(at: number): string {
   const d = new Date(at);
   const hms = d.toTimeString().slice(0, 8);
   if (d.toDateString() === new Date().toDateString()) return hms;
-  if (lang() === "zh-CN") return `${d.getMonth() + 1}月${d.getDate()}日 ${hms.slice(0, 5)}`;
   return new Intl.DateTimeFormat(lang(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
 }
 
-/** 几句话连成一段：中文、日文句号后面不空格，其他语言空一格 */
-export const joinSentences = (xs: string[]) => xs.join(lang() === "zh-CN" || lang() === "zh-TW" || lang() === "ja" ? "" : " ");
+export const joinSentences = (xs: string[]) => xs.join(" ");
 
-/* ---------------- 预设 ---------------- */
-// 预设的步骤存的是中文原文（core presets.rs 按中文解析，旧版存下来的也要能读），存的值不能变；
-// 界面上显示用 stepLabel 换成界面语言。下面的 stepIcon、pickDir、isDownload、isMove 照旧按原文判断。
-
-/** 步骤编辑器里的选项（和 core presets.rs STEP_OPTIONS 一致）。值是存下来的原文，显示用 stepLabel */
-export const STEP_OPTS: string[] = [
-  N_("Download best quality"),
-  N_("Download 1080p"),
-  N_("Download audio only (MP3)"),
-  N_("Remove watermark"),
-  N_("Convert to MP4§legacy-e7413a28"),
-  N_("Convert to ProRes 422"),
-  N_("Convert to WebM"),
-  N_("Download site subtitles"),
-  N_("Speech to text"),
-  N_("Keep the first 30 seconds"),
-  N_("Remove audio"),
-  N_("Move to a chosen folder"),
+const LEGACY_STEPS = [
+  "\u4e0b\u8f7d\u6700\u9ad8\u753b\u8d28",
+  "\u4e0b\u8f7d 1080p",
+  "\u53ea\u4e0b\u8f7d\u58f0\u97f3\uff08MP3\uff09",
+  "\u53bb\u9664\u6c34\u5370",
+  "\u8f6c\u4e3a MP4",
+  "\u8f6c\u4e3a ProRes 422",
+  "\u8f6c\u4e3a WebM",
+  "\u4e0b\u8f7d\u7f51\u7ad9\u5b57\u5e55",
+  "\u8bed\u97f3\u8f6c\u6587\u5b57",
+  "\u53ea\u7559\u524d 30 \u79d2",
+  "\u53bb\u6389\u58f0\u97f3",
+  "\u79fb\u52a8\u5230\u6307\u5b9a\u6587\u4ef6\u5939",
+  "\u5bfc\u51fa\u6587\u5b57\u7a3f",
+  "\u4fdd\u5b58\u5230\u300c\u6587\u7a3f\u300d\u6587\u4ef6\u5939",
+  "\u79fb\u52a8\u5230 Final Cut \u7d20\u6750\u6587\u4ef6\u5939",
 ];
-
-/** 默认预设里另外几步（core presets.rs defaults）：也是完整的步骤，按原文查 */
-const MORE_STEPS: string[] = [N_("Export transcript"), N_("Save to the Documents folder"), N_("Move to the Final Cut Media folder")];
-const WHOLE_STEPS = new Set([...STEP_OPTS, ...MORE_STEPS]);
-
-/** 「移动到…」「保存到…」后面认得的文件夹；别的（用户自己写的文件夹名）原样 */
-const STEP_DIRS: Record<string, Key> = {
-  "「文稿」文件夹": N_("the Documents folder"),
-  "Final Cut 素材文件夹": N_("the Final Cut Media folder"),
-  指定文件夹: N_("a chosen folder"),
+const ENGLISH_STEPS: Key[] = [
+  N_("Download best quality"), N_("Download 1080p"), N_("Download audio only (MP3)"), N_("Remove watermark"),
+  N_("Convert to MP4§legacy-e7413a28"), N_("Convert to ProRes 422"), N_("Convert to WebM"), N_("Download site subtitles"),
+  N_("Speech to text"), N_("Keep the first 30 seconds"), N_("Remove audio"), N_("Move to a chosen folder"),
+  N_("Export transcript"), N_("Save to the Documents folder"), N_("Move to the Final Cut Media folder"),
+];
+const LEGACY_TO_ENGLISH = Object.fromEntries(LEGACY_STEPS.map((step, index) => [step, ENGLISH_STEPS[index]]));
+const WHOLE_STEPS = new Set<string>([...LEGACY_STEPS, ...ENGLISH_STEPS]);
+const DOCS_FOLDER = "\u300c\u6587\u7a3f\u300d\u6587\u4ef6\u5939";
+const FINAL_CUT_FOLDER = "Final Cut \u7d20\u6750\u6587\u4ef6\u5939";
+const CHOSEN_FOLDER = "\u6307\u5b9a\u6587\u4ef6\u5939";
+const DIR_LABELS: Record<string, Key> = {
+  [DOCS_FOLDER]: N_("the Documents folder"),
+  [FINAL_CUT_FOLDER]: N_("the Final Cut Media folder"),
+  [CHOSEN_FOLDER]: N_("a chosen folder"),
 };
 
-/** 一步在界面上怎么说。完整的步骤按原文查；带参数的（下载 720p、转为 MOV、只留前 2 分钟、移动到 Projects）按样子套模板，
- *  样子照 presets.rs 的 Step::parse；认不出的原样显示。中文就是存的原文，原样返回 */
-export function stepLabel(s: string): string {
-  if (lang() === "zh-CN") return s;
-  const x = s.trim();
-  if (WHOLE_STEPS.has(x)) return tAny(x);
-  let m: RegExpMatchArray | null;
-  if ((m = x.match(/^下载 (.+)$/))) return t("Download {quality}", { quality: m[1].trim() });
-  if ((m = x.match(/^(?:转为|转成) (.+)$/))) return t("Convert to {format}", { format: m[1].trim() });
-  if ((m = x.match(/^只留前\s*(\d+(?:\.\d+)?)\s*(秒|分钟?)$/))) {
-    const n = Number(m[1]);
-    return m[2] === "秒" ? t("Keep the first {n} seconds", { n }) : t("Keep the first {n} minutes", { n });
+export const STEP_OPTS = LEGACY_STEPS.slice(0, 12);
+
+export function normalizePresetStep(step: string): string {
+  const value = step.trim();
+  const exact = LEGACY_TO_ENGLISH[value];
+  if (exact) return exact;
+  const downloadPrefix = "\u4e0b\u8f7d ";
+  if (value.startsWith(downloadPrefix)) return `Download ${value.slice(downloadPrefix.length)}`;
+  for (const prefix of ["\u8f6c\u4e3a ", "\u8f6c\u6210 "]) {
+    if (value.startsWith(prefix)) return `Convert to ${value.slice(prefix.length)}`;
   }
-  if ((m = x.match(/^(移动到|保存到)\s*(.+)$/))) {
-    const dir = STEP_DIRS[m[2]] ? t(STEP_DIRS[m[2]]) : m[2];
-    return m[1] === "移动到" ? t("Move to {dir}", { dir }) : t("Save to {dir}", { dir });
+  const keep = value.match(/^\u53ea\u7559\u524d\s*(\d+(?:\.\d+)?)\s*(\u79d2|\u5206\u949f?)$/);
+  if (keep) return `Keep the first ${keep[1]} ${keep[2] === "\u79d2" ? "seconds" : "minutes"}`;
+  const move = value.match(/^(\u79fb\u52a8\u5230|\u4fdd\u5b58\u5230)\s*(.+)$/);
+  if (move) {
+    const dir = DIR_LABELS[move[2]] ? t(DIR_LABELS[move[2]]) : move[2];
+    return `${move[1] === "\u79fb\u52a8\u5230" ? "Move to" : "Save to"} ${dir}`;
   }
-  return s;
+  return value;
 }
 
-export function stepIcon(s: string): HugeIcon {
-  if (/下载/.test(s) && !/字幕/.test(s)) return Download04Icon;
-  if (/水印/.test(s)) return EraserIcon;
-  if (/裁剪|只留/.test(s)) return ScissorIcon;
-  if (/转为|转成|导出/.test(s)) return ArrowDataTransferHorizontalIcon;
-  if (/识别|字幕|文字/.test(s)) return SubtitleIcon;
-  if (/静音|声音/.test(s)) return VolumeOffIcon;
-  if (/移动|保存/.test(s)) return Folder01Icon;
+export function stepLabel(step: string): string {
+  const value = normalizePresetStep(step);
+  if (WHOLE_STEPS.has(step.trim()) || WHOLE_STEPS.has(value)) return tAny(value);
+  let match: RegExpMatchArray | null;
+  if ((match = value.match(/^Download (.+)$/))) return t("Download {quality}", { quality: match[1].trim() });
+  if ((match = value.match(/^Convert to (.+)$/))) return t("Convert to {format}", { format: match[1].trim() });
+  if ((match = value.match(/^Keep the first\s*(\d+(?:\.\d+)?)\s*(seconds|minutes)$/))) {
+    return t(match[2] === "seconds" ? "Keep the first {n} seconds" : "Keep the first {n} minutes", { n: Number(match[1]) });
+  }
+  if ((match = value.match(/^(Move to|Save to)\s*(.+)$/))) {
+    return t(match[1] === "Move to" ? "Move to {dir}" : "Save to {dir}", { dir: match[2] });
+  }
+  return value;
+}
+
+export function stepIcon(step: string): HugeIcon {
+  const value = normalizePresetStep(step);
+  if (/^Download/.test(value) && !/subtitles/i.test(value)) return Download04Icon;
+  if (/watermark/i.test(value)) return EraserIcon;
+  if (/clip|first \d+/i.test(value)) return ScissorIcon;
+  if (/convert|export/i.test(value)) return ArrowDataTransferHorizontalIcon;
+  if (/transcrib|subtitle|transcript/i.test(value)) return SubtitleIcon;
+  if (/audio/i.test(value)) return VolumeOffIcon;
+  if (/move|save/i.test(value)) return Folder01Icon;
   return SparklesIcon;
 }
 
-/** 「移动到指定文件夹」：要用户自己选文件夹（存在预设的 dir 里） */
-export const pickDir = (s: string) => s.trim() === "移动到指定文件夹";
-export const isDownload = (s: string) => /^(下载|只下载声音|仅下载音频)/.test(s.trim());
-export const isMove = (s: string) => /^(移动到|保存到)/.test(s.trim());
+export const pickDir = (step: string) => normalizePresetStep(step) === "Move to a chosen folder";
+export const isDownload = (step: string) => /^(Download|Keep the first)/.test(normalizePresetStep(step));
+export const isMove = (step: string) => /^(Move to|Save to)/.test(normalizePresetStep(step));

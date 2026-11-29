@@ -513,7 +513,7 @@ pub fn install(o: &Install) -> Result<Vec<PathBuf>> {
         keys.sort();
         keys.dedup();
         for k in keys {
-            reg::write(o, k, &f).with_context(|| crate::tr!("写不进注册表 {path}", path = format!(r"HKCU\{k}\{HOST_NAME}")))?;
+            reg::write(o, k, &f).with_context(|| crate::tr!("Couldn't write to the registry at {path}", path = format!(r"HKCU\{k}\{HOST_NAME}")))?;
         }
     }
     #[cfg(not(windows))]
@@ -527,7 +527,7 @@ pub fn install(o: &Install) -> Result<Vec<PathBuf>> {
             if written.contains(&f) {
                 continue;
             }
-            std::fs::create_dir_all(dir).with_context(|| crate::tr!("写不进 {path}", path = dir.display()))?;
+            std::fs::create_dir_all(dir).with_context(|| crate::tr!("Couldn't write to {path}", path = dir.display()))?;
             std::fs::write(&f, &m)?;
             written.push(f);
         }
@@ -1131,7 +1131,7 @@ impl Host {
                 Ok(json!({}))
             }
             "download" => {
-                let req: AddRequest = serde_json::from_value(m["req"].clone()).context(crate::tr!("请求格式不对"))?;
+                let req: AddRequest = serde_json::from_value(m["req"].clone()).context(crate::tr!("The request isn't in the right format"))?;
                 let c = ensure_app(paths).await.ok_or_else(not_running)?;
                 c.add(&AddRequest { origin: Some("extension".into()), ..req }).await
             }
@@ -1164,7 +1164,7 @@ impl Host {
             // 停止 / 暂停 / 继续一个下载
             "job" => {
                 let c = self.app().await.ok_or_else(not_running)?;
-                let action: JobAction = serde_json::from_value(m["action"].clone()).context(crate::tr!("不认识的操作"))?;
+                let action: JobAction = serde_json::from_value(m["action"].clone()).context(crate::tr!("Unknown action"))?;
                 c.job_action(m["job"].as_u64().unwrap_or(0), action).await
             }
             // 下载前查一下是不是已经下过；桌面端没开就直接读素材库
@@ -1179,7 +1179,7 @@ impl Host {
             // 标题、时长、封面、各清晰度大小；桌面端没开就在宿主里自己读。
             // 插件可以带上浏览器里这个网站的 cookies 和 User-Agent（`cookies`、`user_agent`），只用这一次
             "probe" => {
-                let url = m["url"].as_str().ok_or_else(|| anyhow!(crate::tr!("缺少链接")))?;
+                let url = m["url"].as_str().ok_or_else(|| anyhow!(crate::tr!("The link is missing")))?;
                 let headers: std::collections::BTreeMap<String, String> = serde_json::from_value(m["headers"].clone()).unwrap_or_default();
                 let cookies: Vec<crate::login::Cookie> = serde_json::from_value(m["cookies"].clone()).unwrap_or_default();
                 let ua = m["user_agent"].as_str().map(str::to_string);

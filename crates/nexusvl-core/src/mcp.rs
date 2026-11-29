@@ -475,8 +475,8 @@ fn parse_config(text: &str) -> Result<serde_json::Map<String, Value>> {
     }
     match serde_json::from_str::<Value>(text) {
         Ok(Value::Object(m)) => Ok(m),
-        Ok(_) => bail!(tr!("这个配置文件的内容不是 JSON 对象，NexusVL 没有改动它")),
-        Err(e) => bail!(tr!("这个配置文件不是有效的 JSON（{error}），NexusVL 没有改动它。请先手动修好，或者用「复制」自己粘贴", error = e)),
+        Ok(_) => bail!(tr!("This config file doesn't contain a JSON object. NexusVL didn't change it.")),
+        Err(e) => bail!(tr!("This config file isn't valid JSON ({error}). NexusVL didn't change it. Fix it by hand first, or use “Copy” and paste it yourself.", error = e)),
     }
 }
 
@@ -484,7 +484,7 @@ fn parse_config(text: &str) -> Result<serde_json::Map<String, Value>> {
 pub fn merge_config(existing: &str, entry: &Value) -> Result<String> {
     let mut m = parse_config(existing)?;
     let servers = m.entry("mcpServers").or_insert_with(|| json!({}));
-    let Some(obj) = servers.as_object_mut() else { bail!(tr!("配置文件里的 mcpServers 不是对象，NexusVL 没有改动它")) };
+    let Some(obj) = servers.as_object_mut() else { bail!(tr!("mcpServers in the config file isn't an object. NexusVL didn't change it.")) };
     obj.insert("nexusvl".into(), entry.clone());
     let mut s = serde_json::to_string_pretty(&Value::Object(m))?;
     s.push('\n');
@@ -525,7 +525,7 @@ pub fn write_config(path: &Path, entry: &Value) -> Result<ConfigWritten> {
     }
     let old = if plan.exists { std::fs::read_to_string(path)? } else { String::new() };
     let new = merge_config(&old, entry)?;
-    let dir = path.parent().ok_or_else(|| anyhow!(tr!("配置文件路径不对")))?;
+    let dir = path.parent().ok_or_else(|| anyhow!(tr!("Invalid config file path")))?;
     std::fs::create_dir_all(dir)?;
     let backup = if plan.exists {
         let name = path.file_name().unwrap_or_default().to_string_lossy();

@@ -1,7 +1,7 @@
-// 右侧详情浮卡（照 m4 右上角「来源 / 用量」那张卡）：封面、标题、来源、操作，下面分节：
-// 进行到哪一步、清晰度（M3U8）、分段下载（M3U8）、会保存为、下载记录。
-// 动效：换选中的任务是高频操作，只做 120ms 透明度交叉淡化，不位移不缩放（配方 e2）；
-// 步骤一步步完成时描线画勾，打开时已经完成的直接显示终态（配方 e3）；分节展开收起用 Collapse。
+
+
+
+
 import { ArrowDown01Icon, ArrowUp01Icon, Cancel01Icon, Copy01Icon, Delete02Icon, Folder01Icon, PauseIcon, PlayIcon, RepeatIcon, StopIcon } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { useRef, useState, type ReactNode } from "react";
@@ -22,18 +22,18 @@ import { errorText, etaOf, failInfo, formatPair, isHls, logText, progress, recBu
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 
-/** 换选中的任务：鼠标点的 120ms 透明度交叉淡化；键盘上下键换的直接换（custom = 这次是不是键盘） */
+
 const CARD = {
   in: (instant: boolean) => ({ opacity: 1, transition: { duration: instant ? 0 : 0.12, ease: EASE } }),
   out: (instant: boolean) => ({ opacity: 0, transition: { duration: instant ? 0 : 0.12, ease: EASE } }),
 };
 
-/** instant：这次是键盘上下键换的任务，直接换，不淡入淡出 */
+
 export function Detail({ job: j, view, onAskCancel, onClose, instant }: { job: Job; view: View; onAskCancel: (j: Job) => void; onClose?: () => void; instant?: boolean }) {
   const settings = useApp((s) => s.settings);
   const fresh = useFreshSteps(j, settings);
   return (
-    // 退场的那张卡拿到的是它上一次渲染时的值；「这次是不是键盘换的」要经 custom 同时交给 AnimatePresence 和卡片（配方 1.4 第 7 条）
+
     <AnimatePresence mode="popLayout" initial={false} custom={!!instant}>
       <motion.div key={j.id} className="cp-dcard" custom={!!instant} variants={CARD} initial="out" animate="in" exit="out">
         <Live>
@@ -85,13 +85,13 @@ export function Detail({ job: j, view, onAskCancel, onClose, instant }: { job: J
   );
 }
 
-/** 正在退场的那张卡（换了任务、旧的还在淡出）不能再被点到：两张叠在一起时点「取消」可能点在旧的上面 */
+
 function Live({ children }: { children: ReactNode }) {
   const present = useIsPresent();
   return <div inert={!present || undefined}>{children}</div>;
 }
 
-/** YouTube 的 watch?v=…&list=…、B 站带 ?p= 的分 P：默认只下这一个，这里给一个「整个列表都下」的入口（加进来以后会让你选条目） */
+
 function PlaylistNote({ url, count, index }: { url: string; count?: number; index?: number }) {
   const all = () =>
     addJob({ url, origin: "ui" })
@@ -112,7 +112,7 @@ function PlaylistNote({ url, count, index }: { url: string; count?: number; inde
   );
 }
 
-/* ---------------- 操作 ---------------- */
+
 
 function Actions({ j, view, onAskCancel }: { j: Job; view: View; onAskCancel: (j: Job) => void }) {
   if (j.state === "done")
@@ -149,14 +149,14 @@ function Actions({ j, view, onAskCancel }: { j: Job; view: View; onAskCancel: (j
       </div>
     );
   }
-  // 录直播：「正在录制 · 已录 12:34」和行里一样；主按钮「停止并保存」，旁边「取消」（不要了，录到的删掉）。不能暂停、不排先后
+
   if (view === "rec")
     return (
       <>
         <div className="cp-note cp-rec cp-drec">
           <span className="cp-rec-dot" aria-hidden />
           <div className="grow">
-            {/* 时间是一个元素，不会自动加空格，原文里自己留一格 */}
+            {                              }
             {tx("Recording · {time} so far", { time: <Elapsed from={j.rec?.since ?? Date.now()} asClock /> })}
             <small className="num">
               {[mb(j.got), recLimit(j)].filter(Boolean).join(" · ")}
@@ -175,7 +175,7 @@ function Actions({ j, view, onAskCancel }: { j: Job; view: View; onAskCancel: (j
         </div>
       </>
     );
-  // 正在保存录到的部分：只能取消
+
   if (recBusy(j))
     return (
       <div className="cp-dactions">
@@ -226,9 +226,9 @@ function Actions({ j, view, onAskCancel }: { j: Job; view: View; onAskCancel: (j
   );
 }
 
-/* ---------------- 分节 ---------------- */
 
-/** 一节：标题可以点开收起，收起状态记在界面偏好里（下载记录默认收起） */
+
+
 function Section({
   id,
   title,
@@ -272,7 +272,7 @@ function Section({
   );
 }
 
-/** 详情里一步步往前走时，刚完成的那几步画一次勾；换了任务、或者一下子跳到完成，都直接显示终态 */
+
 function useFreshSteps(j: Job, s: Settings | null): [number, number] | null {
   const cur = stepIndex(j, s);
   const ref = useRef<{ id: number; cur: number; range: [number, number] | null; until: number }>({ id: j.id, cur, range: null, until: 0 });
@@ -284,7 +284,7 @@ function useFreshSteps(j: Job, s: Settings | null): [number, number] | null {
   return now.range && Date.now() < now.until ? now.range : null;
 }
 
-/* ---------------- 清晰度（M3U8） ---------------- */
+
 
 function Variants({ j, view }: { j: Job; view: View }) {
   const vars = j.vars ?? [];
@@ -316,9 +316,9 @@ function Variants({ j, view }: { j: Job; view: View }) {
   );
 }
 
-/* ---------------- 分段下载（M3U8） ---------------- */
 
-/** 分段太多时几段并成一格，最多画 480 格：有没下载成功的算失败，有重下的算重下，全部下完才算完成 */
+
+
 function cells(segs: SegState[]): SegState[] {
   const per = Math.ceil(segs.length / 480);
   if (per <= 1) return segs;
@@ -383,18 +383,18 @@ function Segments({ j }: { j: Job }) {
   );
 }
 
-/* ---------------- 会保存为 ---------------- */
+
 
 function SaveAs({ j, view, settings }: { j: Job; view: View; settings: Settings | null }) {
   const { from, to } = formatPair(j);
-  // 还没下完时大小是估的：「约 312 MB」
+
   const size = j.size > 0 ? ` · ${j.state === "done" ? mb(j.size) : t("~{size}", { size: mb(j.size) })}` : "";
   return (
     <>
       <div className="cp-saveas">
         <FileIcon fmt={to} size="lg" />
         <div>
-          {/* j.fmt 是后端写的（「MP4 · 1080p」），原样显示 */}
+          {                                     }
           <strong>{untitled(j) && view === "probe" ? t("{fmt} · Decided after loading", { fmt: to }) : j.fmt}</strong>
           <span>
             {saveDirOf(j, settings)}
@@ -414,7 +414,7 @@ function SaveAs({ j, view, settings }: { j: Job; view: View; settings: Settings 
   );
 }
 
-/* ---------------- 下载记录 ---------------- */
+
 
 function Log({ j }: { j: Job }) {
   const lines = j.log.slice().reverse();

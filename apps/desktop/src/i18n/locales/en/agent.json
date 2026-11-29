@@ -183,7 +183,6 @@
   "Use your presets": "Use your presets",
   "List your presets": "List your presets",
   "Turn videos into transcripts and key frames": "Turn videos into transcripts and key frames",
-  "Generate a video locally (WanGP)": "Generate a video locally (WanGP)",
   "site subtitles": "site subtitles",
   "on-device speech recognition": "on-device speech recognition",
   "Item #{id}": "Item #{id}",
@@ -246,15 +245,5 @@
   "a chosen folder": "a chosen folder",
   "Download {quality}": "Download {quality}",
   "Convert to {format}": "Convert to {format}",
-  "Keep the first {n} seconds": {
-    "one": "Keep the first {n} second",
-    "other": "Keep the first {n} seconds"
-  },
-  "Keep the first {n} minutes": {
-    "one": "Keep the first {n} minute",
-    "other": "Keep the first {n} minutes"
-  },
-  "Move to {dir}": "Move to {dir}",
-  "Save to {dir}": "Save to {dir}",
   "Command line": "Command line"
 }

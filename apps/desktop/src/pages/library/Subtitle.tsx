@@ -1,7 +1,7 @@
-// 处理 · 字幕：先看网站上有没有自带的字幕（subtitle_tracks），有就直接下载；没有就用语音转文字（本地识别，不上传）。
-// 语音识别还没装时，在这里就能装（lib/whisper.ts，和设置、上手引导共用同一份状态和进度）。
-// 选项：语言、导出格式（SRT / VTT / TXT）、翻译成界面语言（要先在设置里填翻译服务）、把字幕嵌进画面（另存一份新视频）。
-// 后端命令 task_subtitle，进度走 task 事件（kind = subtitle），画成步骤时间线；做完显示前几句。
+
+
+
+
 import { Settings02Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ import { useSubInfo } from "./data";
 import { isVideo, SUB_FORMATS, subSteps, trackName, whisperLangs, type Asset, type SubMode, type SubResult, type Track, translateTarget } from "./model";
 import { OpBlock, StopButton } from "./Steps";
 
-/** 网站字幕默认选哪条：中文的人工字幕 > 其他人工字幕 > 第一条 */
+
 function defaultTrack(L: Track[]): string {
   return (L.find((tk) => !tk.auto && /^zh/i.test(tk.code)) ?? L.find((tk) => !tk.auto) ?? L[0])?.code ?? "";
 }
@@ -40,11 +40,11 @@ export function Subtitle({ a }: { a: Asset }) {
   const [translate, setTranslate] = useState(false);
   const [burn, setBurn] = useState(false);
 
-  // 语音识别装没装要看外部工具的状态；还没查过就查一次
+
   useEffect(() => {
     if (!getState().deps) loadDeps();
   }, []);
-  // 等网站字幕：300ms 以内就有结果的不显示，超过了文字扫光（配方 m）
+
   const slow = useDelayed(!info || info === "loading" || info === "err", 300);
 
   if (!info || info === "loading" || info === "err")
@@ -56,7 +56,7 @@ export function Subtitle({ a }: { a: Asset }) {
 
   const tracks = info.tracks ?? [];
   const hasPlat = tracks.length > 0;
-  // 后端的检查结果缓存一分钟；刚装好的那一分钟里按「装好了」处理
+
   const whisperOk = info.hasAudio && (info.whisper || w.state === "ready");
   if (!hasPlat && !info.hasAudio)
     return (
@@ -70,7 +70,7 @@ export function Subtitle({ a }: { a: Asset }) {
 
   let mode: SubMode = modeChoice ?? (hasPlat ? "platform" : "whisper");
   if (mode === "platform" && !hasPlat) mode = "whisper";
-  // 没有网站字幕、改用语音转文字时的说明：为什么没有 + 可以在本机识别，各写一整句
+
   const whisperHint = info.err
     ? t("Couldn't get the site's subtitles. The speech can be transcribed on this computer, nothing is uploaded")
     : a.page || a.url
@@ -79,12 +79,12 @@ export function Subtitle({ a }: { a: Asset }) {
 
   const langs: [string, string][] = mode === "platform" ? tracks.map((tk) => [tk.code, trackName(tk)]) : whisperLangs();
   const curLang = mode === "platform" ? (lang.platform ?? defaultTrack(tracks)) : (lang.whisper ?? "");
-  // 步骤里写网站字幕那一条的名字（不带「（自动生成）」；旧版缓存的名字带着，去掉）
+
   const curTrack = tracks.find((tk) => tk.code === curLang) ?? tracks[0];
-  const trackLabel = curTrack ? curTrack.name.replace(/（自动生成）$/, "") : "";
+  const trackLabel = curTrack ? curTrack.name.replace(/\uFF08\u81EA\u52A8\u751F\u6210\uFF09$/, "") : "";
   const llm = !!(settings?.llmBaseUrl?.trim() && settings?.llmModel?.trim());
-  // 字幕已经是界面语言（翻译的目标）就不用翻了。简体中文界面照旧：中文字幕（简体、繁体）都算
-  const sameLang = !!curLang && (uiLang() === "zh-CN" ? /^zh/i.test(curLang) : parseLang(curLang) === uiLang());
+
+  const sameLang = !!curLang && parseLang(curLang) === uiLang();
   const canTranslate = llm && !sameLang;
   const doTranslate = translate && canTranslate;
   const doBurn = burn && isVideo(a) && info.canBurn;
@@ -196,7 +196,7 @@ export function Subtitle({ a }: { a: Asset }) {
   );
 }
 
-/** 字幕的前几句（task_subtitle 的 preview：[时间, 文字]） */
+
 function Preview({ r }: { r: SubResult }) {
   const L = r.preview ?? [];
   return (
@@ -219,7 +219,7 @@ function Preview({ r }: { r: SubResult }) {
   );
 }
 
-/** 语音识别还没装 / 模型没下载 / 正在装：在这里就能装（和设置里同一个按钮、同一份进度） */
+
 function WhisperSetup() {
   const { state, model, task } = useWhisper();
   const m = modelInfo(model);
@@ -236,7 +236,7 @@ function WhisperSetup() {
         </div>
       </div>
     );
-  // m.label、m.model、m.full 是 lib/whisper.ts 按当前语言给的（「均衡」「约 480 MB」）
+
   return (
     <div className="lib-setup">
       <b>{state === "need_model" ? t("The “{model}” recognition model is still needed", { model: m.label }) : t("Install speech to text first")}</b>

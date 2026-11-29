@@ -1,11 +1,11 @@
-// 功能这一段：页面里从上往下排着一串 NexusVL 的真实窗口（App 的演示版，嵌在 iframe 里），每个窗口旁边是这个功能的标题和说明，左右交替。
-// 往下滚，一个鼠标跟着往下走（带阻尼的弹簧，慢半拍），在窗口之间左右荡；走到哪个窗口，就在里面真的点一遍这个功能，窗口下面一行小字说它在做什么。
-// 点完（或者访客点了一下窗口）就交给访客：盖一层「自己操作试试」，点了才能操作，鼠标移开盖回去（滚轮不会被里面吞掉）。
-// - 维护者 2026-11-25 的示意图：窗口竖着排，字左右交替，一条 S 形的线带着往下。示意图只是意思，窗口数按功能来，鼠标不用贴着线走。
-// - 鼠标：和首屏以前的演示、功能导览同一个箭头（bits.tsx）；按下 67ms 压到 .89 再弹回（Copilot 宣传片逐帧量的，work/site/ref/ANALYSIS.md）。
-// - 演示版带 &tour（src/dev/mock.ts）：下载快、YouTube 链接让人挑清晰度、能收到「刚复制了链接」、语音识别当作已装好。
-// - 窗口快滚到才加载（每个是一份演示版）；只找结构（类名、第几个），不找文字，换语言照样点得到。
-// - 窄屏、矮屏、系统开了「减少动态效果」：换成功能导览的卡片列表（tour.tsx 的 TourList）。
+
+
+
+
+
+
+
+
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
@@ -15,13 +15,13 @@ import { copy } from "./copy";
 import { lang } from "./i18n";
 import { TourList } from "./tour";
 
-/* ---------------- 每个窗口：开哪一页、点哪些东西 ---------------- */
+
 
 type Step =
-  | { q: string; i?: number; has?: string; after?: number; ms?: number } // 移过去、按下、点
-  | { type: string; q: string } // 移过去点一下，再一个字一个字打进去
+  | { q: string; i?: number; has?: string; after?: number; ms?: number }
+  | { type: string; q: string }
   | { pause: number }
-  | { clipboard: string }; // 告诉演示版「刚复制了这个链接」（它照真后端那样弹出提示）
+  | { clipboard: string };
 
 type Scene = { id: string; anchor?: string; full: boolean; page: string; steps: Step[]; text: () => { kicker: string; title: string; body: string }; points?: () => string[] };
 
@@ -97,11 +97,11 @@ const SCENES: Scene[] = [
   },
 ];
 
-/* ---------------- 数值 ---------------- */
 
-const APP_W = 1200; // 演示版按这个大小排，再整体缩到窗口里
+
+const APP_W = 1200;
 const APP_H = 750;
-// 鼠标跟随的弹簧：过阻尼（阻尼比约 1.2），慢半拍、不回弹，有分量
+
 const SPRING = { stiffness: 70, damping: 20, mass: 1 };
 const PRESS = { stiffness: 900, damping: 30 };
 const STOP = Symbol("stop");
@@ -111,7 +111,7 @@ type Pt = { x: number; y: number };
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/* ---------------- 一个窗口 ---------------- */
+
 
 function Row({
   i,
@@ -186,10 +186,10 @@ function Row({
   );
 }
 
-/* ---------------- 一串窗口 + 一个鼠标 ---------------- */
+
 
 function Wide() {
-  // 演示版和官网在同一个网址下、本地存储共用：先记成「上手引导看过了」，不然每个窗口一打开都弹引导、挡住界面（键名见 src/lib/prefs.ts）
+
   useState(() => {
     try {
       localStorage.setItem("nexusvl3:migrated", "1");
@@ -206,7 +206,7 @@ function Wide() {
   const modesRef = useRef(modes);
   modesRef.current = modes;
 
-  // 鼠标：目标点（这一段里的坐标）每帧算，弹簧带着跟过去
+
   const tx = useMotionValue(0);
   const ty = useMotionValue(0);
   const x = useSpring(tx, SPRING);
@@ -216,9 +216,9 @@ function Wide() {
   const shown = useMotionValue(0);
   const opacity = useSpring(shown, { stiffness: 120, damping: 24 });
   const visibility = useTransform(opacity, (o) => (o > 0.01 ? "visible" : "hidden"));
-  const aim = useRef<(() => Pt | null) | null>(null); // 正在演示时：要点的那个东西在哪
+  const aim = useRef<(() => Pt | null) | null>(null);
 
-  /** 一个元素（可能在某个窗口的演示版里）在这一段里的坐标 */
+
   const pointOf = (el: Element, frame?: HTMLIFrameElement | null, fx = 0.55, fy = 0.62): Pt | null => {
     const s = sec.current;
     if (!s || !el.isConnected) return null;
@@ -230,7 +230,7 @@ function Wide() {
     return { x: F.left - S.left + (r.left + r.width * fx) * k, y: F.top - S.top + (r.top + r.height * fy) * k };
   };
 
-  // 现在轮到哪个窗口：中线离视口中间最近的那个
+
   const activeOf = () => {
     const vc = window.innerHeight / 2;
     let best = -1;
@@ -247,7 +247,7 @@ function Wide() {
     return { i: best, d };
   };
 
-  // 每帧：算目标点；快到哪个窗口就先把它加载上；中线到了视口中间附近就开始演示
+
   useEffect(() => {
     let raf = 0;
     let on = false;
@@ -263,8 +263,8 @@ function Wide() {
       if (s) {
         const S = s.getBoundingClientRect();
         const H = window.innerHeight;
-        // 加载：下方 1.6 屏、上方 0.8 屏以内的窗口；离开 2.4 屏以外的卸掉（每个窗口是一整份演示版，九个同时跑太重）。
-        // 访客正在里面操作的不卸。卸掉以后状态不变：没轮到的回来照样演示，演示过的回来是新的一份、直接交给访客（只播一次）
+
+
         rows.current.forEach((r, i) => {
           if (!r) return;
           const R = r.getBoundingClientRect();
@@ -279,7 +279,7 @@ function Wide() {
           tx.set(target.x);
           ty.set(target.y);
         } else {
-          // 在窗口之间：跟着滚动往下，x 在相邻两个窗口靠字那一侧的边之间荡（S 形）
+
           const vc = H * 0.52;
           const edge = (k: number): Pt | null => {
             const r = rows.current[k]?.querySelector(".stack-win");
@@ -298,11 +298,11 @@ function Wide() {
             ty.set(vc - S.top);
           }
         }
-        // 段落进到视口中间才露出鼠标，滚过最后一个窗口就收起来
+
         const first = rows.current[0]?.getBoundingClientRect();
         const last = rows.current[rows.current.length - 1]?.getBoundingClientRect();
         shown.set(first && last && first.top < H * 0.62 && last.bottom > H * 0.3 ? 1 : 0);
-        // 开始演示
+
         if (i >= 0 && d < H * 0.22 && modesRef.current[i] === "wait" && frames.current[i]) play(i);
       }
       raf = requestAnimationFrame(tick);
@@ -315,7 +315,7 @@ function Wide() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 演示一个窗口：一步步移过去、按下、点；当前窗口换了或者访客接手就停
+
   const running = useRef<number | null>(null);
   const play = (i: number) => {
     if (running.current !== null) return;
@@ -348,7 +348,7 @@ function Wide() {
     };
     const reach = async (el: HTMLElement) => {
       aim.current = () => pointOf(el, frame);
-      // 等弹簧追上（离目标 4px 以内），最多 2.4 秒
+
       for (let t = 0; t < 2400; t += 50) {
         const p = aim.current?.();
         if (p && Math.hypot(x.get() - p.x, y.get() - p.y) < 4) break;
@@ -372,12 +372,12 @@ function Wide() {
       for (let n = 1; n <= text.length; n++) {
         set?.call(el, text.slice(0, n));
         el.dispatchEvent(new Event("input", { bubbles: true }));
-        // 打字速度：约每秒 20 个字，不均匀（Copilot 片子结尾实测）
+
         await wait(35 + Math.random() * 35);
       }
     };
     const run = async () => {
-      // 等演示版画好（第一页的第一个东西出现）
+
       await until(".cp-main, .cp-empty", 0, 15000);
       await wait(400);
       for (const st of SCENES[i]!.steps) {

@@ -1,5 +1,5 @@
-// 一条素材的操作菜单：网格上的右键菜单和详情里的「更多」用同一份（affectUI 的 ContextMenu 和 DropdownMenu 的条目同形）。
-// 右键是藏起来的手势，这里的每一项在详情里都有看得见的入口（按钮、更多菜单、处理分节）。
+
+
 import {
   AiBrain01Icon,
   CheckmarkSquare02Icon,
@@ -23,16 +23,16 @@ import { isImage, isMedia, isWeb, sourceUrl, type Asset } from "./model";
 export type Tool = "convert" | "subtitle" | "trim";
 
 export type MenuHandlers = {
-  /** 选中这一条并打开详情里的某个处理 */
+
   tool?: (a: Asset, t: Tool) => void;
-  /** 多选：选上 / 取消 */
+
   pick?: (a: Asset) => void;
   picked?: boolean;
   askTrash: (a: Asset) => void;
   askRemove: (a: Asset) => void;
 };
 
-// 菜单是打开时才生成的（右键那一刻、详情渲染时），文字直接按当前语言给
+
 export function assetMenu(a: Asset, h: MenuHandlers): DropdownMenuItem[] {
   const url = sourceUrl(a);
   const src: DropdownMenuItem[] = url
@@ -43,7 +43,7 @@ export function assetMenu(a: Asset, h: MenuHandlers): DropdownMenuItem[] {
     : [];
   const pick: DropdownMenuItem[] = h.pick ? [{ label: h.picked ? t("Deselect") : t("Select"), icon: h.picked ? Cancel01Icon : CheckmarkSquare02Icon, divider: true, onSelect: () => h.pick!(a) }] : [];
 
-  // 文件已经不在了：能做的只有重新下载、看来源、从库里去掉这条记录
+
   if (!a.exists)
     return [
       ...(url ? [{ label: t("Download again"), icon: Download04Icon, onSelect: () => redownload(a) }, ...src] : []),

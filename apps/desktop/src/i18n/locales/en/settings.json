@@ -151,7 +151,6 @@
   "Set ({hint}). Enter a new one to replace it": "Set ({hint}). Enter a new one to replace it",
   "Local video generation (WanGP)": "Local video generation (WanGP)",
   "WAN2 folder": "WAN2 folder",
-  "Test connection": "Test connection",
   "Connected · {s} s · {n} tools": "Connected · {s} s · {n} tools",
   "Generates videos on this computer with WanGP, no cloud service needed": "Generates videos on this computer with WanGP, no cloud service needed",
   "About NexusVL": "About NexusVL",
@@ -168,6 +167,5 @@
   "Downloads new versions in the background. Click “Relaunch” to install (you'll be asked for your password). Only contacts GitHub to check the version and sends no personal information": "Downloads new versions in the background. Click “Relaunch” to install (you'll be asked for your password). Only contacts GitHub to check the version and sends no personal information",
   "Downloads new versions in the background, so the next time you open NexusVL it's up to date. Only contacts GitHub to check the version and sends no personal information": "Downloads new versions in the background, so the next time you open NexusVL it's up to date. Only contacts GitHub to check the version and sends no personal information",
   "Allow WanGP local video generation": "Allow WanGP local video generation",
-  "AI can generate video locally through WanGP (WAN bridge, agent_generate_video), no cloud service. Requires consent to WanGP Community License 2.0 — see THIRD_PARTY_NOTICES.md": "AI can generate video locally through WanGP (WAN bridge, agent_generate_video), no cloud service. Requires consent to WanGP Community License 2.0 — see THIRD_PARTY_NOTICES.md",
-  "Generate a video locally (WanGP)": "Generate a video locally (WanGP)"
+  "AI can generate video locally through WanGP (WAN bridge, agent_generate_video), no cloud service. Requires consent to WanGP Community License 2.0 — see THIRD_PARTY_NOTICES.md": "AI can generate video locally through WanGP (WAN bridge, agent_generate_video), no cloud service. Requires consent to WanGP Community License 2.0 — see THIRD_PARTY_NOTICES.md"
 }

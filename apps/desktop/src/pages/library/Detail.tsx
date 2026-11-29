@@ -1,7 +1,7 @@
-// 右侧详情浮卡（和下载页同一张卡：照 m4 右上角「来源 / 用量」）：预览（能在这里直接播）、标题、简介、操作，
-// 下面分节：信息（来源、格式、分辨率、时长、大小、时间、位置、标签）、处理（转换 / 字幕 / 剪辑）。
-// 动效：换素材是高频操作，鼠标点只做 120ms 透明度交叉淡化，键盘上下键直接换、不动画（配方 e2）；分节展开收起用 Collapse。
-// 拼接按第一段记：第一段的「处理」最上面是拼接的进度和「取消」（Steps.tsx ConcatOp）。
+
+
+
+
 import {
   AiBrain01Icon,
   ArrowDown01Icon,
@@ -48,22 +48,22 @@ const EASE = [0.23, 1, 0.32, 1] as const;
 
 export type DetailProps = {
   a: Asset;
-  /** 换素材是键盘触发的：直接换，不淡入淡出 */
+
   instant: boolean;
   tool: Tool;
   onTool: (t: Tool) => void;
   onAskTrash: (a: Asset) => void;
   onAskRemove: (a: Asset) => void;
-  /** 点「原素材」：选中那一条 */
+
   onOpenAsset: (id: number) => void;
-  /** 每变一次，「处理」那一节就打开一次（右键菜单里点了「字幕…」之类） */
+
   openTools?: number;
-  /** 窄窗口的浮卡有关闭按钮 */
+
   onClose?: () => void;
 };
 
-/** 换素材的交叉淡化：鼠标点 120ms，键盘直接换。退场的那张拿不到新 props，
- *  所以「这次是不是键盘」要经 custom 同时传给 AnimatePresence 和卡片（配方 1.4 第 7 条，课 03/05） */
+
+
 const SWAP = {
   hide: { opacity: 0 },
   show: (instant: boolean) => ({ opacity: 1, transition: { duration: instant ? 0 : 0.12, ease: EASE } }),
@@ -92,7 +92,7 @@ export function Detail(p: DetailProps) {
             </svg>
             <div className="grow">
               {t("File is missing")}
-              {/* 路径以「~」开头不会自动空格，原文里的空格要留着 */}
+              {                              }
               <small>{t("It was at {path}. It may have been moved or deleted.", { path: home(a.path) })}</small>
             </div>
           </div>
@@ -121,7 +121,7 @@ export function Detail(p: DetailProps) {
                 ]}
               />
             )}
-            {/* 换处理是点分段控件，一下子换，不做动画（高频、功能性，配方 j1「筛选不动」同理） */}
+            {                                                      }
             {!isMedia(a) || p.tool === "convert" ? <Convert a={a} /> : p.tool === "subtitle" ? <Subtitle a={a} /> : <Trim a={a} />}
           </Section>
         )}
@@ -130,14 +130,14 @@ export function Detail(p: DetailProps) {
   );
 }
 
-/* ---------------- 预览：能在这里直接播（本地文件用 fileSrc 转成 asset: 地址） ---------------- */
 
-/** 点了播放以后多久还没有画面就算放不了。实测（NexusVL 窗口，2026-11-24）：本地 MP4、MP3 一秒内就开始；
- *  VP9 的 WebM 只读到尺寸就停住（readyState 1），不报错、play() 也不返回，靠这个退回「用默认程序打开」 */
+
+
+
 const STALL_MS = 4000;
 
-/** 播放用的地址。Linux 上 WebKitGTK 放不了 asset 协议的视频，要先问 NexusVL 要一个本机小服务的地址（media_server.rs）；
- *  别的系统直接用 fileSrc。要不到（文件不在放行范围里）时是空的，靠下面的「放不了」兜住 */
+
+
 function useMediaSrc(path: string, want: boolean): string {
   const direct = platform !== "linux" || !native;
   const [src, setSrc] = useState("");
@@ -175,7 +175,7 @@ function Preview({ a }: { a: Asset }) {
   return (
     <div className="cp-preview lib-preview" data-kind={a.type} data-gone={!a.exists || undefined} data-playing={(play && !bad) || undefined}>
       {play && isVideo(a) && !bad ? (
-        // 系统自带的播放控件：键盘、全屏、画中画都有；放不了（MKV 这类 WebKit 不认的报错，WebM 停住不动）就退回「用默认程序打开」
+
         <video ref={keep} src={src || undefined} controls autoPlay playsInline onError={() => setBad(true)} />
       ) : (
         <Cover a={a} bars={44} />
@@ -199,7 +199,7 @@ function Preview({ a }: { a: Asset }) {
   );
 }
 
-/* ---------------- 操作 ---------------- */
+
 
 function Actions({ a, onAskTrash, onAskRemove, onTool }: DetailProps) {
   const url = sourceUrl(a);
@@ -244,7 +244,7 @@ function Actions({ a, onAskTrash, onAskRemove, onTool }: DetailProps) {
   );
 }
 
-/** 复刻的整站：第一页的定格版存成了才给「打开定格版」；有 AI 写的工程（插件里「用 AI 复刻成可改的工程」写的）才给预览、在访达中显示 */
+
 function SiteButtons({ a }: { a: Asset }) {
   const [snap, setSnap] = useState<string | null>(null);
   const [dir, setDir] = useState<string | null>(null);
@@ -275,7 +275,7 @@ function SiteButtons({ a }: { a: Asset }) {
   );
 }
 
-/** 发给 AI：整理文字稿和关键帧放进剪贴板；整理的时候图标换成转圈（图标互换 100ms，配方 c7），提示里写进度 */
+
 function ShareButton({ a }: { a: Asset }) {
   const op = useOp(a.id, "share");
   const busy = op?.st === "run";
@@ -295,7 +295,7 @@ function ShareButton({ a }: { a: Asset }) {
   );
 }
 
-/* ---------------- 分节（和下载页的详情同一个写法，收起状态记在界面偏好里） ---------------- */
+
 
 function Section({ id, title, openSignal, children }: { id: string; title: string; openSignal?: number; children: ReactNode }) {
   const [open, setOpen] = useState(() => getPref(`lsec:${id}`, true));
@@ -322,7 +322,7 @@ function Section({ id, title, openSignal, children }: { id: string; title: strin
   );
 }
 
-/* ---------------- 信息 ---------------- */
+
 
 function Info({ a, onOpenAsset }: { a: Asset; onOpenAsset: (id: number) => void }) {
   const url = sourceUrl(a);
@@ -392,7 +392,7 @@ function Info({ a, onOpenAsset }: { a: Asset; onOpenAsset: (id: number) => void 
   );
 }
 
-/** 详情里的「分类」：选了就是用户亲手放的（之后自动整理不再动它）。先在本地换上，后端回来再跟着素材库刷新 */
+
 function CategorySelect({ a }: { a: Asset }) {
   const cats = useApp((s) => s.categories);
   const [v, setV] = useState(a.category_id != null ? String(a.category_id) : "");
@@ -412,7 +412,7 @@ function CategorySelect({ a }: { a: Asset }) {
   );
 }
 
-/** 转换、剪辑出来的新文件：找到原来那一条（列表里没有时问一次后端） */
+
 function useParent(id: number | null): Asset | null {
   const [p, setP] = useState<Asset | null>(() => (id != null ? (knownAsset(id) ?? null) : null));
   useEffect(() => {
@@ -428,16 +428,16 @@ function useParent(id: number | null): Asset | null {
   return p;
 }
 
-/* ---------------- 标签 ---------------- */
 
-/** 标签：每个是一个小胶囊，右边的 × 去掉；「+ 标签」点开变成输入框，回车加上，Esc 不加了 */
+
+
 function Tags({ a }: { a: Asset }) {
   const [tags, setTags] = useState(a.tags);
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const plus = useRef<HTMLButtonElement>(null);
-  /** 回车或 Esc 已经收起了：随后的 blur 不再算一次 */
+
   const closed = useRef(false);
   const sig = a.tags.join("\n");
   useEffect(() => setTags(a.tags), [a.id, sig]); // eslint-disable-line react-hooks/exhaustive-deps

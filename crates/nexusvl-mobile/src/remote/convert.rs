@@ -250,7 +250,7 @@ pub fn coded(code: &str, message: String) -> MobileError {
 /// nexusvl-remote 客户端的错误 → `MobileError`。下载失败带 `fail` 时用和桌面端同一套错误码
 pub fn remote(e: &anyhow::Error) -> MobileError {
     let Some(r) = client::remote_error(e) else {
-        let mut m = coded(code::FAILED, tr!("和电脑通信出错了"));
+        let mut m = coded(code::FAILED, tr!("Something went wrong talking to the computer"));
         let MobileError::Failed { detail } = &mut m;
         detail.raw = format!("{e:#}");
         return m;
@@ -272,21 +272,21 @@ pub fn code_of(e: &MobileError) -> &str {
 fn from_remote(r: &RemoteError) -> MobileError {
     let server_msg = || (!r.message.is_empty() && r.status != 0).then(|| r.message.clone());
     match r.code.as_str() {
-        client::code::UNREACHABLE => coded(code::UNREACHABLE, tr!("连不上电脑：手机和电脑要在同一个 Wi-Fi，电脑上的 NexusVL 要开着")),
-        client::code::CERT_MISMATCH => coded(code::CERT_MISMATCH, tr!("连上的不是配对过的那台电脑，或者电脑重新生成过证书，要重新配对")),
-        client::code::PAIR_MISMATCH => coded(code::PAIR_MISMATCH, tr!("配对码不对，再看一眼电脑上的 6 位数")),
-        client::code::BAD_LINK => coded(code::BAD_LINK, tr!("这不是 NexusVL 的配对二维码")),
-        proto::code::UNAUTHORIZED => coded(code::UNAUTHORIZED, tr!("这台手机在电脑上被撤销了，要重新配对")),
-        proto::code::NOT_ALLOWED => coded(code::NOT_ALLOWED, tr!("电脑不允许手机做这件事")),
-        proto::code::NOT_FOUND => coded(code::NOT_FOUND, tr!("电脑上没有这个任务或素材了")),
-        proto::code::PAIR_EXPIRED => coded(code::PAIR_EXPIRED, tr!("配对码过期了，在电脑上换一个新的")),
-        proto::code::PAIR_WRONG => coded(code::PAIR_WRONG, tr!("配对码不对，还能试 {n} 次", n = r.left.unwrap_or(0))),
-        proto::code::PAIR_VOID => coded(code::PAIR_VOID, tr!("配对码错了太多次，已经作废，在电脑上换一个新的")),
-        proto::code::PAIR_CLOSED => coded(code::PAIR_CLOSED, tr!("电脑上现在没有在显示配对码：在电脑上打开 NexusVL › 设置 › 手机，打开「让手机连接这台电脑」")),
-        proto::code::RANGE => coded(code::RANGE, tr!("电脑上的文件变了，要从头再存一次")),
+        client::code::UNREACHABLE => coded(code::UNREACHABLE, tr!("Can’t reach the computer. Your phone and computer need to be on the same Wi-Fi, with NexusVL open on the computer")),
+        client::code::CERT_MISMATCH => coded(code::CERT_MISMATCH, tr!("This isn’t the computer you paired with, or its certificate was regenerated. Pair again")),
+        client::code::PAIR_MISMATCH => coded(code::PAIR_MISMATCH, tr!("That code is wrong. Check the 6 digits on the computer")),
+        client::code::BAD_LINK => coded(code::BAD_LINK, tr!("This isn’t a NexusVL pairing QR code")),
+        proto::code::UNAUTHORIZED => coded(code::UNAUTHORIZED, tr!("This phone was removed on the computer. Pair again")),
+        proto::code::NOT_ALLOWED => coded(code::NOT_ALLOWED, tr!("The computer doesn’t let phones do this")),
+        proto::code::NOT_FOUND => coded(code::NOT_FOUND, tr!("That download or item is no longer on the computer")),
+        proto::code::PAIR_EXPIRED => coded(code::PAIR_EXPIRED, tr!("The pairing code has expired. Get a new one on the computer")),
+        proto::code::PAIR_WRONG => coded(code::PAIR_WRONG, tr!("Wrong pairing code. {n} tries left", n = r.left.unwrap_or(0))),
+        proto::code::PAIR_VOID => coded(code::PAIR_VOID, tr!("Too many wrong tries, so this pairing code no longer works. Get a new one on the computer")),
+        proto::code::PAIR_CLOSED => coded(code::PAIR_CLOSED, tr!("The computer isn’t showing a pairing code. On the computer, open NexusVL › Settings › Phones and turn on “Let phones connect to this computer”")),
+        proto::code::RANGE => coded(code::RANGE, tr!("The file changed on the computer. Save it again from the start")),
         // 电脑上生成的说法（链接不完整这类）已经是给人看的句子（电脑的语言），照用
-        proto::code::BAD_REQUEST => coded(code::BAD_REQUEST, server_msg().unwrap_or_else(|| tr!("电脑没有接受这个请求"))),
-        _ => coded(code::FAILED, server_msg().unwrap_or_else(|| tr!("和电脑通信出错了"))),
+        proto::code::BAD_REQUEST => coded(code::BAD_REQUEST, server_msg().unwrap_or_else(|| tr!("The computer didn’t accept this request"))),
+        _ => coded(code::FAILED, server_msg().unwrap_or_else(|| tr!("Something went wrong talking to the computer"))),
     }
 }
 

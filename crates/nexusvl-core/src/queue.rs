@@ -277,14 +277,14 @@ impl Core {
     pub fn add(&self, mut req: AddRequest) -> Result<Job> {
         // 跳转包装（YouTube /redirect?q=…）、B 站语言前缀、Dropbox 分享页、Commons 文件页：先理顺（detect::canonical）
         req.url = detect::canonical(&req.url);
-        let d = detect::detect(&req.url).ok_or_else(|| anyhow!(tr!("链接好像不完整，检查一下是不是少复制了开头的 https://")))?;
+        let d = detect::detect(&req.url).ok_or_else(|| anyhow!(tr!("The link looks incomplete. Check that you copied the https:// at the start")))?;
         // 插件放在请求头里的 Cookie 搬进 cookies（请求头会原样拼进 yt-dlp / aria2 的命令行参数）；写不进文件的丢掉
         let moved = login::take_cookie_header(&mut req.headers, &req.url);
         req.cookies.extend(moved);
         req.cookies.retain(login::Cookie::writable);
         // 预设里的下载参数
         let preset = match &req.preset {
-            Some(n) => Some(self.preset(n).ok_or_else(|| anyhow!(tr!("没有叫「{name}」的预设", name = n)))?),
+            Some(n) => Some(self.preset(n).ok_or_else(|| anyhow!(tr!("There's no preset named “{name}”", name = n)))?),
             None => None,
         };
         if let Some(p) = &preset {
@@ -316,7 +316,7 @@ impl Core {
         };
         let fmt = match &req.preset {
             // 界面按「 · 」拆这一串，分隔符留在外面
-            Some(p) => format!("{fmt} · {}", tr!("预设「{name}」", name = p)),
+            Some(p) => format!("{fmt} · {}", tr!("Preset “{name}”", name = p)),
             None => fmt,
         };
         let from_sniff = req.from_sniff;
@@ -331,7 +331,7 @@ impl Core {
             untitled,
             from: remote,
             title: match d.kind {
-                Kind::Page => req.page_title.clone().unwrap_or_else(|| tr!("{host} · 正在读取标题…", host = d.host)),
+                Kind::Page => req.page_title.clone().unwrap_or_else(|| tr!("{host} · Loading title…", host = d.host)),
                 // M3U8 的文件名通常是 index / master 这种，没有意义，有网页标题就用网页标题
                 _ => req.page_title.clone().filter(|_| d.kind == Kind::Hls).unwrap_or(name),
             },
@@ -380,14 +380,14 @@ impl Core {
         // 队列状态由调度器决定，这里先放进排队
         job.state = JobState::Queue;
         job.log(match origin.as_str() {
-            "extension" => tr!("来自浏览器插件：{url}", url = job.url),
-            "clipboard" => tr!("来自剪贴板：{url}", url = job.url),
-            o if o.starts_with("agent:") => tr!("来自 AI 助手（{client}）：{url}", client = &o[6..], url = job.url),
-            o if o.starts_with("remote:") => tr!("来自{name}：{url}", name = &o[7..], url = job.url),
-            _ => tr!("添加链接：{url}", url = job.url),
+            "extension" => tr!("From the browser extension: {url}", url = job.url),
+            "clipboard" => tr!("From the clipboard: {url}", url = job.url),
+            o if o.starts_with("agent:") => tr!("From an AI assistant ({client}): {url}", client = &o[6..], url = job.url),
+            o if o.starts_with("remote:") => tr!("From {name}: {url}", name = &o[7..], url = job.url),
+            _ => tr!("Added link: {url}", url = job.url),
         });
         if !job.req.cookies.is_empty() {
-            job.log(tr!("浏览器插件带来了这个网站的登录状态（只给这次下载用，不保存）"));
+            job.log(tr!("The browser extension provided your sign-in for this site (used only for this download, not saved)"));
         }
         self.jobs.lock().unwrap().insert(id, job.clone());
         self.emit(Event::Job { job: Box::new(job.clone()) });
@@ -399,7 +399,7 @@ impl Core {
     /// 等任务结束（完成或失败），给 agent 的同步调用用。
     pub async fn wait(&self, id: JobId) -> Result<Job> {
         let rx = {
-            let j = self.job(id).ok_or_else(|| anyhow!(tr!("没有这个任务")))?;
+            let j = self.job(id).ok_or_else(|| anyhow!(tr!("Download not found")))?;
             // 播放列表停下来等选条目时也返回（调用方据此让用户选）
             if !j.state.is_active() || j.choose {
                 return Ok(j);
@@ -408,27 +408,27 @@ impl Core {
             self.done.lock().unwrap().entry(id).or_default().push(tx);
             rx
         };
-        rx.await.map_err(|_| anyhow!(tr!("任务被取消了")))
+        rx.await.map_err(|_| anyhow!(tr!("The download was canceled")))
     }
 
     // ------------------------------------------------------------------ 操作
 
     pub fn act(&self, id: JobId, a: JobAction) -> Result<()> {
         let h = self.handle(id);
-        let st = self.job(id).ok_or_else(|| anyhow!(tr!("没有这个任务")))?.state;
+        let st = self.job(id).ok_or_else(|| anyhow!(tr!("Download not found")))?.state;
         match a {
             JobAction::Toggle => return self.act(id, if st == JobState::Pause { JobAction::Resume } else { JobAction::Pause }),
             JobAction::Pause if st.is_active() => {
                 // 录直播暂停没有意义：继续以后中间会缺一段（只给「停止并保存」和「取消」）
                 if self.job(id).is_some_and(|j| j.recording() || j.rec.as_ref().is_some_and(|r| r.stopping)) {
-                    return Err(anyhow!(tr!("录直播不能暂停：点「停止并保存」把录到的部分放进素材库，或者「取消」")));
+                    return Err(anyhow!(tr!("A live recording can't be paused. Click “Stop and save” to put what's been recorded in your Library, or click “Cancel”")));
                 }
-                self.pause_now(id, tr!("已暂停§任务记录"));
+                self.pause_now(id, tr!("Paused§task record"));
             }
             JobAction::Resume if st == JobState::Pause => {
                 h.update(|j| {
                     j.state = JobState::Queue;
-                    j.log(tr!("继续§任务记录"));
+                    j.log(tr!("Resumed§task record"));
                 });
             }
             JobAction::Now => {
@@ -437,7 +437,7 @@ impl Core {
                     if j.state == JobState::Pause {
                         j.state = JobState::Queue;
                     }
-                    j.log(tr!("马上开始§任务记录"));
+                    j.log(tr!("Starting now§task record"));
                 });
             }
             JobAction::Up | JobAction::Down => {
@@ -490,7 +490,7 @@ impl Core {
                     if j.phase != Phase::Pick {
                         j.phase = if j.meta.is_some() { Phase::Dl } else { Phase::Probe };
                     }
-                    j.log(tr!("重试§任务记录"));
+                    j.log(tr!("Retrying§task record"));
                 });
             }
             JobAction::Segretry => {
@@ -509,7 +509,7 @@ impl Core {
                         j.boost = true;
                         j.phase = Phase::Dl;
                     }
-                    j.log(tr!("再试一次§任务记录"));
+                    j.log(tr!("Trying again§task record"));
                 });
             }
             JobAction::Pickgo => {
@@ -528,14 +528,14 @@ impl Core {
     /// 录直播「停止并保存」：界面马上换成「正在保存录到的部分」（不等引擎反应过来），引擎收到以后让录制的进程收尾，
     /// 录到的部分照常整理、入库。`limit`：录满了设定的秒数、自动停下的（AI 助手、命令行 `--max-minutes`），任务记录里写明
     fn stop_recording(&self, id: JobId, limit: Option<u64>) -> Result<()> {
-        let j = self.job(id).ok_or_else(|| anyhow!(tr!("没有这个任务")))?;
+        let j = self.job(id).ok_or_else(|| anyhow!(tr!("Download not found")))?;
         // 已经在保存了（点了两次，或者刚好录满时又点了停止）
         if j.rec.as_ref().is_some_and(|r| r.stopping) {
             return Ok(());
         }
         if !j.recording() {
             // 插件按代码认出「刚好直播自己结束了」，不当成失败（content.js、Popup.tsx）
-            return Err(crate::errors::coded("NOT_RECORDING", tr!("只有正在录制的直播才能「停止并保存」")));
+            return Err(crate::errors::coded("NOT_RECORDING", tr!("Only a live stream that's being recorded can use “Stop and save”")));
         }
         self.handle(id).update(|j| {
             j.phase = Phase::Merge;
@@ -547,8 +547,8 @@ impl Core {
                 r.full = limit.is_some();
             }
             match limit {
-                Some(s) => j.log(tr!("录满设定的 {limit}，自动停止，正在保存录到的部分", limit = limit_label(s))),
-                None => j.log(tr!("停止录制，正在保存录到的部分")),
+                Some(s) => j.log(tr!("Recorded the full {limit}, so recording stopped automatically. Saving what was recorded", limit = limit_label(s))),
+                None => j.log(tr!("Recording stopped. Saving what was recorded")),
             }
         });
         if let Some(r) = self.running.lock().unwrap().get(&id) {
@@ -611,7 +611,7 @@ impl Core {
             .map(|j| j.id)
             .collect();
         for &id in &ids {
-            self.pause_now(id, tr!("重新打开 NexusVL 装更新：先停下，新版打开后接着下"));
+            self.pause_now(id, tr!("Paused to relaunch NexusVL for the update. It continues once the new version opens"));
         }
         self.held.lock().unwrap().extend(ids.iter().copied());
         self.persist_queue();
@@ -628,7 +628,7 @@ impl Core {
             if resume && paused && self.act(id, JobAction::Resume).is_ok() {
                 out.push(id);
             } else if paused && self.restored.lock().unwrap().contains(&id) {
-                self.handle(id).update(|j| j.log(tr!("NexusVL 重新打开，任务已恢复，点继续接着下")));
+                self.handle(id).update(|j| j.log(tr!("NexusVL reopened and restored this download. Click “Resume” to continue")));
             }
         }
         self.restored.lock().unwrap().clear();
@@ -701,7 +701,7 @@ impl Core {
                 if j.phase != Phase::Pick {
                     j.phase = if j.meta.is_some() { Phase::Dl } else { Phase::Probe };
                 }
-                j.log(tr!("自动重试（第 {n} 次）", n = j.auto_retries));
+                j.log(tr!("Retrying automatically (attempt {n})", n = j.auto_retries));
             });
         }
         let conc = self.settings.read().unwrap().concurrency.max(1) as usize;
@@ -762,7 +762,7 @@ impl Core {
             j.err = None;
             j.fail = None;
             j.retry_at = None;
-            j.log(tr!("开始§任务记录"));
+            j.log(tr!("Started§task record"));
         });
         let core = self.clone();
         tokio::spawn(async move {
@@ -829,14 +829,14 @@ impl Core {
     /// 播放列表 / 多视频帖子选好了条目：每个条目单独成一个下载任务，原来那个等选择的任务去掉。
     /// `ids` 是条目的 id（`entries[].id`）；传 `["all"]` 表示全部。返回新建的任务。
     pub fn choose(&self, id: JobId, ids: &[String]) -> Result<Vec<Job>> {
-        let parent = self.job(id).ok_or_else(|| anyhow!(tr!("没有这个任务")))?;
+        let parent = self.job(id).ok_or_else(|| anyhow!(tr!("Download not found")))?;
         if !parent.choose || parent.entries.is_empty() {
-            return Err(anyhow!(tr!("这个任务不是等选条目的播放列表")));
+            return Err(anyhow!(tr!("This download isn't a playlist waiting for you to choose items")));
         }
         let all = ids.iter().any(|x| x == "all");
         let picked: Vec<&Entry> = parent.entries.iter().filter(|e| all || ids.iter().any(|x| x == &e.id || x == &e.n.to_string())).collect();
         if picked.is_empty() {
-            return Err(anyhow!(tr!("没有选中任何条目")));
+            return Err(anyhow!(tr!("No items selected")));
         }
         let mut out = vec![];
         for e in picked {
@@ -875,7 +875,7 @@ impl Core {
         if let Some(t) = detect::unwrap_remote(&ctx.http, &h.snapshot().url).await {
             if let Some(d2) = detect::detect(&t) {
                 h.update(|j| {
-                    j.log(tr!("这是跳转链接，目标是 {target}", target = t));
+                    j.log(tr!("This is a redirect link. It goes to {target}", target = t));
                     j.url = t.clone();
                     j.req.url = t.clone();
                     j.src = detect::short_src(&t);
@@ -891,7 +891,7 @@ impl Core {
         let req = job.req.clone();
         let preset = req.preset.as_deref().and_then(|n| self.preset(n));
         let no_watermark = preset.as_ref().map(|p| p.steps.iter().any(|s| matches!(Step::parse(s), Step::NoWatermark))).unwrap_or(false);
-        let d = detect::detect(&job.url).ok_or_else(|| anyhow!(tr!("链接无效")))?;
+        let d = detect::detect(&job.url).ok_or_else(|| anyhow!(tr!("Invalid link")))?;
         let mut eng = job.eng;
         let mut kind_hint = if req.audio_only { "audio" } else { "video" };
 
@@ -902,7 +902,7 @@ impl Core {
         if job.meta.is_none() || (eng == Engine::Hls && job.phase == Phase::Pick) || (eng == Engine::Hls && job.vars.is_empty() && job.segs.is_empty()) {
             h.update(|j| {
                 j.phase = Phase::Probe;
-                j.log(tr!("正在读取视频信息"));
+                j.log(tr!("Getting video info"));
                 j.probe_at = Some(crate::util::now_ms());
             });
             // 直链先 HEAD：打开是网页（Dropbox 分享页、Commons 文件页）改走下载引擎（FIXES 第 9 项）；电台流按直播（第 13 项）
@@ -913,7 +913,7 @@ impl Core {
                     eng = Engine::YtDlp;
                     h.update(|j| {
                         j.eng = Engine::YtDlp;
-                        j.log(tr!("这个地址打开是网页，不是文件，改用下载引擎读取"));
+                        j.log(tr!("This address opens a web page, not a file. Reading it with the download engine instead"));
                     });
                 } else {
                     let m3u8 = head.content_type.as_deref().is_some_and(|c| c.contains("mpegurl"));
@@ -938,7 +938,7 @@ impl Core {
                             let a = self.auth_for(&h.snapshot(), true).await;
                             if !a.is_empty() {
                                 let msg = f.message.clone();
-                                h.update(|j| j.warn(tr!("{reason}，带上登录状态再读一次", reason = msg)));
+                                h.update(|j| j.warn(tr!("{reason}. Trying again with your sign-in", reason = msg)));
                                 self.note_auth(&h, &a, &job);
                                 ctx.auth = a;
                                 let pr = ytdlp::ProbeReq { url: &job.url, headers: &req.headers, item: req.playlist_item, record_live: req.record_live, note: &note, auth: Some(&ctx.auth), extra: vec![] };
@@ -950,7 +950,7 @@ impl Core {
                     // yt-dlp 会让整个读取失败。说清楚原因，这次不带浏览器的登录状态再读一次（公开的视频照样能下）
                     if let (Err(f), Some(b)) = (&res, ctx.auth.browser.clone()) {
                         if let Some(hint) = login::browser_failure_hint(&format!("{}\n{}", f.raw, f.message), &b) {
-                            h.update(|j| j.warn(tr!("{reason}。这次先不带它的登录状态再读一次", reason = hint)));
+                            h.update(|j| j.warn(tr!("{reason}. Trying again this time without that browser's sign-in", reason = hint)));
                             ctx.auth = login::Auth::default();
                             let pr = ytdlp::ProbeReq { url: &job.url, headers: &req.headers, item: req.playlist_item, record_live: req.record_live, note: &note, auth: None, extra: vec![] };
                             res = ytdlp::probe_url(&ctx.tools, &ctx.http, &pr).await;
@@ -968,9 +968,9 @@ impl Core {
                                 j.choose = true;
                                 j.thumb = entries.iter().find_map(|e| e.thumb.clone());
                                 j.entries = entries;
-                                j.title = title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| tr!("{host} 的 {n} 个视频", host = d.host, n = n));
+                                j.title = title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| tr!("{n} videos from {host}", host = d.host, n = n));
                                 j.untitled = false;
-                                j.log(tr!("这里有 {n} 个视频，选好要下载的再开始", n = n));
+                                j.log(tr!("There are {n} videos here. Choose the ones to download, then start", n = n));
                             });
                             return Ok(());
                         }
@@ -993,17 +993,17 @@ impl Core {
                                     j.size = mb(sz as f64);
                                 }
                                 if image {
-                                    j.fmt = tr!("{ext} 图片", ext = info.ext.clone().unwrap_or_default().to_uppercase());
-                                    j.log(tr!("这是一张图片，照原样保存"));
+                                    j.fmt = tr!("{ext} image", ext = info.ext.clone().unwrap_or_default().to_uppercase());
+                                    j.log(tr!("This is an image. Saving it as is"));
                                 }
                                 if let Some(p) = &playlist {
                                     if ytdlp::bilibili_set_of(&j.url).is_some() {
                                         j.log(match (p.index, p.count) {
-                                            (Some(i), Some(n)) => tr!("这是分 P 视频里的第 {index} P（共 {n} P），只下载这一 P（全部分 P：{url}）", index = i, n = n, url = p.url),
-                                            _ => tr!("这是分 P 视频里的一 P，只下载这一 P（全部分 P：{url}）", url = p.url),
+                                            (Some(i), Some(n)) => tr!("This is part {index} of {n} of a multi-part video. Downloading only this part (all parts: {url})", index = i, n = n, url = p.url),
+                                            _ => tr!("This is one part of a multi-part video. Downloading only this part (all parts: {url})", url = p.url),
                                         });
                                     } else {
-                                        j.log(tr!("这是播放列表里的一个视频，只下载这一个（整个列表：{url}）", url = p.url));
+                                        j.log(tr!("This video is part of a playlist. Downloading only this one (whole playlist: {url})", url = p.url));
                                     }
                                 }
                                 j.playlist = playlist;
@@ -1058,7 +1058,7 @@ impl Core {
                         j.vars = p.variants.clone();
                         j.size = j.vars[j.v_idx.min(j.vars.len() - 1)].mb;
                         let list: Vec<&str> = j.vars.iter().map(|v| v.p.as_str()).collect();
-                        j.log(tr!("有 {n} 种清晰度可选：{list}", n = j.vars.len(), list = crate::i18n::join(&list)));
+                        j.log(tr!("{n} qualities available: {list}", n = j.vars.len(), list = crate::i18n::join(&list)));
                     }
                 });
                 // 已经指定了清晰度（插件里选好的「1080p」，或 AI 助手传的 quality）：直接用，不再等人选
@@ -1074,7 +1074,7 @@ impl Core {
                     h.update(|j| {
                         j.v_idx = k;
                         j.size = v.mb;
-                        j.log(tr!("按指定的清晰度用 {quality}", quality = v.p));
+                        j.log(tr!("Using {quality} as requested", quality = v.p));
                     });
                     hls_pick = Some((v.uri.clone(), v.audio.clone()));
                 } else if p.variants.len() > 1 {
@@ -1086,7 +1086,7 @@ impl Core {
                     let v = h.snapshot().vars[h.snapshot().v_idx].clone();
                     h.update(|j| {
                         j.pick_until = None;
-                        j.log(if picked { tr!("选择了 {quality}", quality = v.p) } else { tr!("没有选择，自动用 {quality}", quality = v.p) });
+                        j.log(if picked { tr!("Chose {quality}", quality = v.p) } else { tr!("Nothing chosen. Using {quality} automatically", quality = v.p) });
                     });
                     hls_pick = Some((v.uri.clone(), v.audio.clone()));
                 } else if let Some(v) = p.variants.first() {
@@ -1122,11 +1122,11 @@ impl Core {
                 j.size = 0.0;
                 j.got = 0.0;
                 match max {
-                    Some(s) => j.log(tr!("开始录直播，最多录 {limit}，录满自动停止并保存（也可以提前点「停止并保存」）", limit = limit_label(s))),
-                    None => j.log(tr!("开始录直播，录到你点「停止并保存」为止")),
+                    Some(s) => j.log(tr!("Recording the live stream for up to {limit}, then stopping and saving automatically (you can also click “Stop and save” sooner)", limit = limit_label(s))),
+                    None => j.log(tr!("Recording the live stream until you click “Stop and save”")),
                 }
             } else {
-                j.log(tr!("开始下载§任务记录"));
+                j.log(tr!("Downloading§task record"));
             }
         });
         // 开始下载时存一次 queue.json：下载中退出，重新打开时照旧暂停、等用户点继续（还记着「读取信息」的话会自己重新开始）；
@@ -1140,7 +1140,7 @@ impl Core {
                 });
                 // 抖音：信息太旧（排队、暂停久了）时 yt-dlp 自己重新解析会失败，从看不见的网页重新读一次（douyin.rs）
                 if ij.is_none() && crate::douyin::handles(&job.url) {
-                    h.update(|j| j.log(tr!("正在读取视频信息")));
+                    h.update(|j| j.log(tr!("Getting video info")));
                     let nh = h.clone();
                     let note = move |s: String| {
                         nh.update(|j| j.warn(s));
@@ -1158,7 +1158,7 @@ impl Core {
                 match ytdlp::download(&ctx, &job.url, ij, &out_dir, no_watermark).await {
                     // YouTube 下载时偶发 403：读取阶段有「换一组客户端」，下载阶段也来一次，还不行才说要验证（FIXES 第 17 项）
                     Err(e) if ytdlp::is_youtube(&job.url) && !h.snapshot().probe_args.iter().any(|a| a.contains("player_client")) && crate::errors::failure_in(&e).is_some_and(|f| f.code == crate::errors::ErrorCode::NeedVerify && f.raw.contains("403")) => {
-                        h.update(|j| j.warn(tr!("YouTube 拒绝了下载（403），换一组客户端（{clients}）重新读取，再下一次", clients = ytdlp::YT_ALT_CLIENTS)));
+                        h.update(|j| j.warn(tr!("YouTube refused the download (403). Getting the info again with other clients ({clients}) and downloading once more", clients = ytdlp::YT_ALT_CLIENTS)));
                         let nh = h.clone();
                         let note = move |s: String| {
                             nh.update(|j| j.warn(s));
@@ -1180,12 +1180,12 @@ impl Core {
                 }
             }
             Engine::Aria2 => {
-                let name = aria_name.ok_or_else(|| anyhow!(tr!("没有拿到文件名")))?;
+                let name = aria_name.ok_or_else(|| anyhow!(tr!("Couldn't get the file name")))?;
                 h.update(|j| j.path = Some(out_dir.join(&name)));
                 aria2::download(&ctx, &job.url, &out_dir, &name).await?
             }
             Engine::Hls => {
-                let (media, audio) = hls_pick.ok_or_else(|| anyhow!(tr!("没有可用的清晰度")))?;
+                let (media, audio) = hls_pick.ok_or_else(|| anyhow!(tr!("No quality is available")))?;
                 let snap = h.snapshot();
                 let base = snap.req.page_title.clone().or(snap.meta.as_ref().and_then(|m| m.title.clone())).unwrap_or_else(|| snap.title.trim_end_matches(".m3u8").to_string());
                 let target = crate::util::unique_path(out_dir.join(format!("{}.mp4", crate::util::safe_name(&base))));
@@ -1210,7 +1210,7 @@ impl Core {
                     j.phase = Phase::Post;
                     j.merge = 0.0;
                     j.speed = 0.0;
-                    j.log(tr!("正在转成 {format}", format = f));
+                    j.log(tr!("Converting to {format}", format = f));
                 });
                 let h2 = h.clone();
                 let newp = crate::ffmpeg::convert(&ctx.tools, &path, &f, None, vec![], move |p| {
@@ -1229,7 +1229,7 @@ impl Core {
         if let Some(p) = preset {
             h.update(|j| {
                 j.phase = Phase::Post;
-                j.log(tr!("正在执行预设「{name}」", name = p.name));
+                j.log(tr!("Running preset “{name}”", name = p.name));
             });
             let res = crate::presets::run_post(self, &p, asset_id, Some(h.clone())).await?;
             if let Some(last) = res.last() {
@@ -1252,7 +1252,7 @@ impl Core {
             Err(e) if crate::errors::from_anyhow(&e, &snap.url).code == crate::errors::ErrorCode::Tool => None,
             Err(e) => {
                 let _ = tokio::fs::remove_file(&path).await;
-                return Err(not_media(&tr!("ffprobe 读不了 {path}：{error}", path = path.display(), error = format!("{e:#}"))).into());
+                return Err(not_media(&tr!("ffprobe can't read {path}: {error}", path = path.display(), error = format!("{e:#}"))).into());
             }
         };
         if let Some(p) = &media {
@@ -1296,7 +1296,7 @@ impl Core {
             j.boost = false;
             j.speed = 0.0;
             j.got = j.size.max(j.got);
-            j.when = Some(tr!("刚刚"));
+            j.when = Some(tr!("Just now"));
             j.done_at = Some(now_ms());
             match j.rec.as_mut() {
                 Some(r) => {
@@ -1314,31 +1314,31 @@ impl Core {
                     // 没读到时长时原来写「一段」：各自是一整句，不拼片段
                     j.log(match (interrupted, secs) {
                         _ if phone => match (interrupted, secs) {
-                            (true, Some(s)) => tr!("录制被中断（NexusVL 退出时还在录），录到的 {dur} 已经整理好，存进了素材库", dur = long_dur(s)),
-                            (true, None) => tr!("录制被中断（NexusVL 退出时还在录），录到的 一段 已经整理好，存进了素材库"),
-                            (false, Some(s)) => tr!("录了 {dur}，已存进素材库", dur = long_dur(s)),
-                            (false, None) => tr!("录了 一段，已存进素材库"),
+                            (true, Some(s)) => tr!("Recording was interrupted (NexusVL quit while recording). The {dur} recorded so far was saved to your library", dur = long_dur(s)),
+                            (true, None) => tr!("Recording was interrupted (NexusVL quit while recording). What was recorded so far was saved to your library"),
+                            (false, Some(s)) => tr!("Recorded {dur}, saved to your library", dur = long_dur(s)),
+                            (false, None) => tr!("Recording saved to your library"),
                         },
-                        (true, Some(s)) => tr!("录制被中断（NexusVL 退出时还在录），录到的 {dur} 已经整理好，保存到 {dir}", dur = long_dur(s), dir = dir),
-                        (true, None) => tr!("录制被中断（NexusVL 退出时还在录），录到的 一段 已经整理好，保存到 {dir}", dir = dir),
-                        (false, Some(s)) => tr!("录了 {dur}，已保存到 {dir}", dur = long_dur(s), dir = dir),
-                        (false, None) => tr!("录了 一段，已保存到 {dir}", dir = dir),
+                        (true, Some(s)) => tr!("Recording was interrupted (NexusVL quit while recording). The {dur} recorded has been processed and saved to {dir}", dur = long_dur(s), dir = dir),
+                        (true, None) => tr!("Recording was interrupted (NexusVL quit while recording). What was recorded has been processed and saved to {dir}", dir = dir),
+                        (false, Some(s)) => tr!("Recorded {dur}, saved to {dir}", dur = long_dur(s), dir = dir),
+                        (false, None) => tr!("Recording saved to {dir}", dir = dir),
                     });
                 }
-                None if phone => j.log(tr!("完成，已存进素材库")),
-                None => j.log(tr!("完成，已保存到 {dir}", dir = dir)),
+                None if phone => j.log(tr!("Done, saved to your library")),
+                None => j.log(tr!("Done, saved to {dir}", dir = dir)),
             }
         });
         let title = h.snapshot().title;
         if interrupted {
             self.emit(Event::Notice {
                 key: format!("rec_interrupted_{}", h.id),
-                title: tr!("上次退出时还在录的直播已经保存好了"),
+                title: tr!("The live stream that was recording when NexusVL quit has been saved"),
                 text: match secs {
-                    Some(s) if phone => tr!("「{title}」录到的 {dur} 整理好了，在素材库里", title = title, dur = long_dur(s)),
-                    None if phone => tr!("「{title}」录到的 一段 整理好了，在素材库里", title = title),
-                    Some(s) => tr!("「{title}」录到的 {dur} 整理好了，放在 {dir}，素材库里也有", title = title, dur = long_dur(s), dir = dir),
-                    None => tr!("「{title}」录到的 一段 整理好了，放在 {dir}，素材库里也有", title = title, dir = dir),
+                    Some(s) if phone => tr!("The {dur} recorded from “{title}” is ready in your library", title = title, dur = long_dur(s)),
+                    None if phone => tr!("The recording from “{title}” is ready in your library", title = title),
+                    Some(s) => tr!("The {dur} recorded from “{title}” has been processed. It's in {dir} and in your Library", title = title, dur = long_dur(s), dir = dir),
+                    None => tr!("What was recorded from “{title}” has been processed. It's in {dir} and in your Library", title = title, dir = dir),
                 },
             });
         }
@@ -1351,15 +1351,15 @@ impl Core {
     async fn recover_recording(&self, h: &JobHandle, ctx: &Ctx) -> Result<()> {
         let job = h.snapshot();
         let rec = job.rec.clone().unwrap_or_default();
-        let raw = rec.raw.clone().filter(|p| p.exists()).ok_or_else(|| anyhow!(tr!("录制被中断了，录到的部分没有找到（可能已经被删掉了）")))?;
+        let raw = rec.raw.clone().filter(|p| p.exists()).ok_or_else(|| anyhow!(tr!("Recording was interrupted, and what was recorded couldn't be found (it may have been removed)")))?;
         let out_dir = rec.out.clone().unwrap_or_else(|| self.paths.dir_for_kind(if job.audio { "audio" } else { "video" }).to_path_buf());
-        let stem = if job.untitled { tr!("直播录像") } else { job.title.trim_end_matches(".m3u8").to_string() };
+        let stem = if job.untitled { tr!("Live recording") } else { job.title.trim_end_matches(".m3u8").to_string() };
         let path = if raw.is_dir() {
             // M3U8 引擎录的（画面一路、可能还有单独一路声音），或者 yt-dlp 的中间目录（里面最大的那个就是录到的）
             let (v, a) = hls::recorded_tracks(&raw);
             let (v, a) = match v {
                 Some(v) => (v, a),
-                None => (crate::engine::largest_file(&raw).ok_or_else(|| anyhow!(tr!("录制被中断了，还没有录到内容")))?, None),
+                None => (crate::engine::largest_file(&raw).ok_or_else(|| anyhow!(tr!("Recording was interrupted before anything was recorded")))?, None),
             };
             let p = crate::ffmpeg::tidy_recording(&ctx.tools, &v, a.as_deref(), &out_dir, &stem).await?;
             let _ = tokio::fs::remove_dir_all(&raw).await;
@@ -1545,7 +1545,7 @@ impl Core {
             }
             // 读浏览器只有 yt-dlp 会：直链、M3U8 用不上
             login::Plan::Browser(b) if job.eng == Engine::YtDlp => {
-                login::Auth { browser: Some(b.into()), from: tr!("{browser} 里的登录状态", browser = login::browser_name(b)), dir, ..Default::default() }
+                login::Auth { browser: Some(b.into()), from: tr!("sign-in from {browser}", browser = login::browser_name(b)), dir, ..Default::default() }
             }
             login::Plan::Browser(_) => login::Auth::default(),
         }
@@ -1557,7 +1557,7 @@ impl Core {
             return;
         }
         let from = auth.from.clone();
-        h.update(|j| j.log(tr!("带上了登录状态：{from}", from = from)));
+        h.update(|j| j.log(tr!("Using {from}", from = from)));
         let youtube = login::is_youtube(&job.url) || job.req.page_url.as_deref().is_some_and(login::is_youtube);
         if !youtube {
             return;
@@ -1573,8 +1573,8 @@ impl Core {
         if first {
             self.emit(Event::Notice {
                 key: "youtube_login".into(),
-                title: tr!("这次带上了你的 YouTube 登录状态"),
-                text: tr!("这个视频要登录才能看。只有遇到年龄限制、会员视频、要确认不是机器人时才带；用账号大量下载，账号可能被 YouTube 限制。"),
+                title: tr!("Used your YouTube sign-in this time"),
+                text: tr!("This video needs sign-in. Your sign-in is only used for age-restricted or members-only videos, or when YouTube asks you to confirm you're not a bot. Downloading a lot with your account may get it restricted by YouTube."),
             });
         }
     }
@@ -1723,7 +1723,7 @@ impl Core {
                         j.thumb = saved["thumb"].as_str().map(str::to_string);
                         j.got = saved["got"].as_f64().unwrap_or(0.0);
                         j.rec = Some(Rec { until: Some(rec.until.unwrap_or(until)), stopping: true, interrupted: true, ..rec });
-                        j.log(tr!("NexusVL 上次退出时还在录这个直播，正在把录到的部分整理好"));
+                        j.log(tr!("NexusVL quit while recording this live stream. Processing what was recorded"));
                     } else if saved["choose"].as_bool() == Some(true) {
                         // 播放列表还在等选条目：原样放回去，不重新读取
                         j.state = JobState::Pause;
@@ -1735,7 +1735,7 @@ impl Core {
                         // 退出时还在读取视频信息：重新排队，自动再读一次，不留在暂停状态。
                         // 暂停着的不算：恢复出来的暂停任务 phase 还是 probe，不看 state 的话再重开一次它就自己开始下了
                         j.state = JobState::Queue;
-                        j.log(tr!("NexusVL 重新打开，接着读取视频信息"));
+                        j.log(tr!("NexusVL reopened. Continuing to get video info"));
                     } else {
                         j.state = JobState::Pause;
                         // 直链下到一半的文件（aria2 直接写在保存位置）：记回来，继续时接着下，取消时才知道删哪个
@@ -1744,7 +1744,7 @@ impl Core {
                         // 已经进了素材库的（退出时正在执行预设里下载之后的步骤）也记回来：取消时靠它知道 path 是素材、不能删（cleanup_partial）
                         j.asset_id = saved["assetId"].as_i64();
                         if !held {
-                            j.log(tr!("NexusVL 重新打开，任务已恢复，点继续接着下"));
+                            j.log(tr!("NexusVL reopened and restored this download. Click “Resume” to continue"));
                         }
                     }
                 });
@@ -1771,11 +1771,11 @@ pub(crate) fn info_json_path(paths: &Paths, url: &str, item: Option<u32>) -> Pat
 pub(crate) fn long_dur(s: f64) -> String {
     let s = s.max(0.0).round() as u64;
     if s >= 3600 {
-        tr!("{h} 小时 {m} 分", h = s / 3600, m = s % 3600 / 60)
+        tr!("{h} hr {m} min", h = s / 3600, m = s % 3600 / 60)
     } else if s >= 60 {
-        tr!("{m} 分 {s} 秒", m = s / 60, s = s % 60)
+        tr!("{m} min {s} sec", m = s / 60, s = s % 60)
     } else {
-        tr!("{n} 秒", n = s)
+        tr!("{n} seconds", n = s)
     }
 }
 
@@ -1786,9 +1786,9 @@ pub(crate) fn limit_label(s: u64) -> String {
     }
     let m = s / 60;
     match (m / 60, m % 60) {
-        (0, m) => tr!("{n} 分钟", n = m),
-        (h, 0) => tr!("{n} 小时", n = h),
-        (h, m) => tr!("{h} 小时 {m} 分", h = h, m = m),
+        (0, m) => tr!("{n} minutes", n = m),
+        (h, 0) => tr!("{n} hours", n = h),
+        (h, m) => tr!("{h} hr {m} min", h = h, m = m),
     }
 }
 
@@ -1815,7 +1815,7 @@ fn remove_tmp(j: &Job) {
 
 /// 下到的不是视频或音频（网页、HTML 当成 .mp4，FIXES 第 8 项）
 fn not_media(raw: &str) -> crate::errors::Failure {
-    crate::errors::Failure::new(crate::errors::ErrorCode::NoMedia, tr!("下载到的文件不是视频或音频（可能是网页），没有保存"), raw)
+    crate::errors::Failure::new(crate::errors::ErrorCode::NoMedia, tr!("The downloaded file isn't video or audio (it may be a web page), so it wasn't saved"), raw)
 }
 
 /// 下到的文件能用：视频、图片要有画面（宽、高都大于 0），声音要有音轨
@@ -1853,10 +1853,10 @@ pub(crate) fn fail_job(j: &mut Job, mut f: crate::errors::Failure) {
     j.boost = false;
     j.speed = 0.0;
     j.err = Some(msg.clone());
-    j.error(tr!("下载没有完成：{reason}", reason = msg));
+    j.error(tr!("Download didn't finish: {reason}", reason = msg));
     if !f.raw.is_empty() && f.raw != msg {
         let raw: String = f.raw.lines().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
-        j.log(tr!("原始报错：{raw}", raw = raw));
+        j.log(tr!("Original error: {raw}", raw = raw));
     }
     j.retry_at = None;
     // 要登录 / 要验证：之后重试时 YouTube 也带登录状态
@@ -1866,7 +1866,7 @@ pub(crate) fn fail_job(j: &mut Job, mut f: crate::errors::Failure) {
     if f.code == crate::errors::ErrorCode::RateLimited && j.auto_retries < 2 {
         let mins = if j.auto_retries == 0 { 15 } else { 45 };
         j.retry_at = Some(now_ms() + mins * 60_000);
-        j.log(tr!("{n} 分钟后自动重试", n = mins));
+        j.log(tr!("Retrying automatically in {n} minutes", n = mins));
     }
     j.fail = Some(f);
 }
@@ -2130,13 +2130,13 @@ mod tests {
         assert_ne!(by(&core2, "下载中").id, by(&core, "下载中").id, "编号换过了");
         // 记录的最后一句：带记号的还是「先停下，新版打开后接着下」（恢复时不写「点继续接着下」，接着就是「继续」，写了前后矛盾）
         let last = |c: &Core, t: &str| by(c, t).log.last().map(|l| l.1.clone()).unwrap_or_default();
-        let restore_line = tr!("NexusVL 重新打开，任务已恢复，点继续接着下");
-        let hold_line = tr!("重新打开 NexusVL 装更新：先停下，新版打开后接着下");
+        let restore_line = tr!("NexusVL reopened and restored this download. Click “Resume” to continue");
+        let hold_line = tr!("Paused to relaunch NexusVL for the update. It continues once the new version opens");
         assert_eq!(last(&core2, "下载中"), hold_line);
         assert_eq!(last(&core2, "用户暂停的"), restore_line, "没记号的照平时写");
         let resumed = core2.release_held(true);
         assert_eq!(resumed.len(), 2);
-        assert_eq!(last(&core2, "下载中"), tr!("继续§任务记录"));
+        assert_eq!(last(&core2, "下载中"), tr!("Resumed§task record"));
         assert_eq!(by(&core2, "下载中").state, JobState::Queue);
         assert_eq!(by(&core2, "排队").state, JobState::Queue);
         assert_eq!(by(&core2, "用户暂停的").state, JobState::Pause, "用户自己暂停的照旧暂停着");

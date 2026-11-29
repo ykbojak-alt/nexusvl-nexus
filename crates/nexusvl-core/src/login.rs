@@ -54,17 +54,17 @@ pub static SITES: &[Site] = &[
         // yt-dlp youtube/_base.py：SAPISID，没有时用 __Secure-3PAPISID
         login_cookies: &["SAPISID", "__Secure-3PAPISID"],
         login_url: YOUTUBE_LOGIN,
-        gain: crate::tr_key!("只在年龄限制、会员视频、要确认不是机器人时才带上"),
+        gain: crate::tr_key!("Used only for age-restricted and members-only videos, or when asked to confirm you're not a bot"),
         featured: true,
         logout_also: &["google.com"],
     },
     Site {
         id: "bilibili",
-        name: crate::tr_key!("哔哩哔哩"),
+        name: crate::tr_key!("Bilibili"),
         domains: &["bilibili.com", "b23.tv"],
         login_cookies: &["SESSDATA"],
         login_url: "https://passport.bilibili.com/login",
-        gain: crate::tr_key!("可以下 1080P 以上和大会员视频"),
+        gain: crate::tr_key!("Download 1080P and above, and Premium videos"),
         featured: true,
         logout_also: &[],
     },
@@ -74,7 +74,7 @@ pub static SITES: &[Site] = &[
         domains: &["x.com", "twitter.com"],
         login_cookies: &["auth_token"],
         login_url: "https://x.com/i/flow/login",
-        gain: crate::tr_key!("受限的帖子要登录才能下"),
+        gain: crate::tr_key!("Sign in to download restricted posts"),
         featured: true,
         logout_also: &[],
     },
@@ -84,18 +84,18 @@ pub static SITES: &[Site] = &[
         domains: &["instagram.com"],
         login_cookies: &["sessionid"],
         login_url: "https://www.instagram.com/accounts/login/",
-        gain: crate::tr_key!("大部分帖子要登录才能下"),
+        gain: crate::tr_key!("Sign in to download most posts"),
         featured: true,
         logout_also: &[],
     },
     Site {
         id: "douyin",
-        name: crate::tr_key!("抖音"),
+        name: crate::tr_key!("Douyin"),
         domains: &["douyin.com", "iesdouyin.com"],
         // yt-dlp tiktok.py：登录看 sid_tt；「要新的 cookies」只要在网页里打开过一次（s_v_web_id），不一定要登录
         login_cookies: &["sid_tt", "sessionid"],
         login_url: "https://www.douyin.com/",
-        gain: crate::tr_key!("提示要新的 cookies 时，在网页里打开一次就行"),
+        gain: crate::tr_key!("If it asks for new cookies, just open the site once"),
         featured: true,
         logout_also: &[],
     },
@@ -105,7 +105,7 @@ pub static SITES: &[Site] = &[
         domains: &["tiktok.com"],
         login_cookies: &["sid_tt", "sessionid"],
         login_url: "https://www.tiktok.com/login",
-        gain: crate::tr_key!("年龄限制、私密视频要登录"),
+        gain: crate::tr_key!("Sign in for age-restricted and private videos"),
         featured: true,
         logout_also: &[],
     },
@@ -115,7 +115,7 @@ pub static SITES: &[Site] = &[
         domains: &["facebook.com", "fb.watch"],
         login_cookies: &["c_user"],
         login_url: "https://www.facebook.com/login/",
-        gain: crate::tr_key!("只对好友可见的视频要登录"),
+        gain: crate::tr_key!("Sign in for videos visible to friends only"),
         featured: false,
         logout_also: &[],
     },
@@ -125,7 +125,7 @@ pub static SITES: &[Site] = &[
         domains: &["twitch.tv"],
         login_cookies: &["auth-token"],
         login_url: "https://www.twitch.tv/login",
-        gain: crate::tr_key!("订阅专享的回放要登录"),
+        gain: crate::tr_key!("Sign in for subscriber-only replays"),
         featured: false,
         logout_also: &[],
     },
@@ -135,7 +135,7 @@ pub static SITES: &[Site] = &[
         domains: &["reddit.com", "redd.it"],
         login_cookies: &["reddit_session"],
         login_url: "https://www.reddit.com/login/",
-        gain: crate::tr_key!("成人内容和私密社区要登录"),
+        gain: crate::tr_key!("Sign in for adult content and private communities"),
         featured: false,
         logout_also: &[],
     },
@@ -145,20 +145,20 @@ pub static SITES: &[Site] = &[
         domains: &["nicovideo.jp"],
         login_cookies: &["user_session"],
         login_url: "https://account.nicovideo.jp/login",
-        gain: crate::tr_key!("高画质和会员视频要登录"),
+        gain: crate::tr_key!("Sign in for high quality and premium videos"),
         featured: false,
         logout_also: &[],
     },
     Site {
         id: "xiaohongshu",
-        name: crate::tr_key!("小红书"),
+        name: crate::tr_key!("RedNote"),
         // 2026-11 起大陆以外打开 xiaohongshu.com 会 302 到 rednote.com，登录后的 web_session 种在 .rednote.com 上，
         // 不列进来就认不出已经登录，下载时也带不上（yt-dlp 请求 xiaohongshu.com 时同样会被跳到 rednote.com）
         domains: &["xiaohongshu.com", "xhslink.com", "rednote.com"],
         login_cookies: &["web_session"],
         // 不直接写 rednote.com：大陆打开不跳，留在 xiaohongshu.com，让网站自己决定
         login_url: "https://www.xiaohongshu.com/explore",
-        gain: crate::tr_key!("部分笔记要登录才能看"),
+        gain: crate::tr_key!("Sign in to view some posts"),
         featured: false,
         logout_also: &[],
     },
@@ -384,7 +384,7 @@ pub struct CookieFile {
 
 impl CookieFile {
     pub fn write(dir: &Path, cookies: &[Cookie]) -> Result<CookieFile> {
-        std::fs::create_dir_all(dir).with_context(|| crate::tr!("建不了 {path}", path = dir.display()))?;
+        std::fs::create_dir_all(dir).with_context(|| crate::tr!("Couldn't create {path}", path = dir.display()))?;
         let name: String = {
             use rand::Rng;
             let mut r = rand::rng();
@@ -547,7 +547,7 @@ pub fn browser_arg(setting: &str) -> Option<&'static str> {
 
 /// 浏览器的名字（Chrome、Safari……不翻译）；不认识的说「浏览器」（跟着界面语言）
 pub fn browser_name(id: &str) -> String {
-    BROWSERS.iter().find(|(b, _)| *b == id).map(|(_, n)| n.to_string()).unwrap_or_else(|| crate::tr!("浏览器"))
+    BROWSERS.iter().find(|(b, _)| *b == id).map(|(_, n)| n.to_string()).unwrap_or_else(|| crate::tr!("the browser"))
 }
 
 /// yt-dlp 读浏览器的登录状态失败了：给人看的一句话（不认识的报错返回 None，照常分类）。
@@ -557,15 +557,15 @@ pub fn browser_failure_hint(text: &str, browser: &str) -> Option<String> {
     let name = browser_name(browser);
     if l.contains("failed to decrypt with dpapi") || l.contains("cannot decrypt v20") || l.contains("app-bound") {
         // Windows：Chrome 127 起的 app-bound 加密
-        Some(crate::tr!("读不了 {browser} 里的登录状态：{browser} 在 Windows 上给登录信息加了只有它自己能解开的加密。请在设置里改读 Firefox，或者在 NexusVL 里登录这个网站", browser = name))
+        Some(crate::tr!("Can't read sign-in from {browser}: on Windows, {browser} encrypts it so that only {browser} itself can read it. Switch to Firefox in Settings, or sign in to this site in NexusVL", browser = name))
     } else if l.contains("could not copy chrome cookie database") {
         // Windows：浏览器开着时把 cookie 数据库锁住了
-        Some(crate::tr!("读不了 {browser} 里的登录状态：{browser} 开着时不让别的程序读。关掉 {browser} 再试，或者在 NexusVL 里登录这个网站", browser = name))
+        Some(crate::tr!("Can't read sign-in from {browser}: other apps can't read it while {browser} is open. Quit {browser} and try again, or sign in to this site in NexusVL", browser = name))
     } else if l.contains("failed to read from keyring") || l.contains("secretstorage not available") || l.contains("kwallet-query") || l.contains("failed to read networkwallet") {
         // Linux：GNOME Keyring / KWallet 里取不到解密用的密钥
-        Some(crate::tr!("读不了 {browser} 里的登录状态：系统的密钥环（GNOME Keyring / KWallet）里取不到解密用的密钥。确认密钥环已经解锁，或者在 NexusVL 里登录这个网站", browser = name))
+        Some(crate::tr!("Can't read sign-in from {browser}: couldn't get its key from the system keyring (GNOME Keyring / KWallet). Make sure the keyring is unlocked, or sign in to this site in NexusVL", browser = name))
     } else if l.contains("could not find") && l.contains("cookies database") {
-        Some(crate::tr!("没找到 {browser} 的登录信息：{browser} 没装，或者装在了 yt-dlp 找不到的地方（Flatpak、Snap 版）", browser = name))
+        Some(crate::tr!("Couldn't find sign-in data for {browser}: it isn't installed, or it's installed where yt-dlp can't find it (Flatpak or Snap)", browser = name))
     } else {
         None
     }
@@ -748,7 +748,7 @@ pub async fn extension_auth(cookies: Vec<Cookie>, user_agent: Option<String>, to
         None => None,
     };
     let cookies = cookies.into_iter().filter(Cookie::writable).collect();
-    Auth { cookies, user_agent, impersonate, browser: None, from: crate::tr!("浏览器插件带来的登录状态"), dir }
+    Auth { cookies, user_agent, impersonate, browser: None, from: crate::tr!("sign-in from the browser extension"), dir }
 }
 
 /// 登录窗口存储里读出来的 cookies → 这次要带的登录状态：和登录窗口同一个 User-Agent（[`login_user_agent`]），模拟同一家浏览器
@@ -760,8 +760,8 @@ pub async fn store_auth(key: &str, how: How, cookies: Vec<Cookie>, tools: &crate
     // 网站名按界面语言显示；「的 YouTube 账号」这类中英文之间的空格由 tr! 自动加（docs/I18N.md 2.2）
     let name = crate::i18n::dynamic(&key_name(key));
     let from = match how {
-        How::Login => crate::tr!("NexusVL 里登录的{site}账号", site = name),
-        How::Verify => crate::tr!("在 NexusVL 里验证过的{site}", site = name),
+        How::Login => crate::tr!("your {site} account signed in through NexusVL", site = name),
+        How::Verify => crate::tr!("your {site} verification in NexusVL", site = name),
     };
     Auth { cookies: cookies.into_iter().filter(Cookie::writable).collect(), user_agent: Some(ua), impersonate, browser: None, from, dir }
 }

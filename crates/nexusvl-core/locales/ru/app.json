@@ -1,0 +1,50 @@
+{
+  "on§命令行输出里设置项的状态": "on",
+  "off§命令行输出里设置项的状态": "off",
+  "There are {n} videos here:": {
+    "one": "There's {n} video here:",
+    "other": "There are {n} videos here:"
+  },
+  "Recording the live stream for up to {n} minutes, then stopping and saving automatically (press Ctrl-C to stop and save sooner)…": {
+    "one": "Recording the live stream for up to {n} minute, then stopping and saving automatically (press Ctrl-C to stop and save sooner)…",
+    "other": "Recording the live stream for up to {n} minutes, then stopping and saving automatically (press Ctrl-C to stop and save sooner)…"
+  },
+  "{n} items": {
+    "one": "{n} item",
+    "other": "{n} items"
+  },
+  "not running§命令行 status 里桌面端的状态": "not running",
+  "running§命令行 status 里桌面端的状态": "running",
+  "not found§命令行 status 里没装的工具": "not found",
+  "direct§命令行 status 里没有用代理": "direct",
+  "Exited before the recording was processed. The raw data is in {path} and will be deleted automatically after {n} days (move it somewhere else to keep it)": {
+    "one": "Exited before the recording was processed. The raw data is in {path} and will be deleted automatically after {n} day (move it somewhere else to keep it)",
+    "other": "Exited before the recording was processed. The raw data is in {path} and will be deleted automatically after {n} days (move it somewhere else to keep it)"
+  },
+  "Audio§选声音文件的窗口里的文件类型": "Audio",
+  "About NexusVL§macOS 菜单栏": "About NexusVL",
+  "Services§macOS 菜单栏": "Services",
+  "Hide NexusVL§macOS 菜单栏": "Hide NexusVL",
+  "Hide Others§macOS 菜单栏": "Hide Others",
+  "Show All§macOS 菜单栏": "Show All",
+  "Quit NexusVL§macOS 菜单栏": "Quit NexusVL",
+  "File§macOS 菜单栏": "File",
+  "Close Window§macOS 菜单栏": "Close Window",
+  "Edit§macOS 菜单栏": "Edit",
+  "Undo§macOS 菜单栏": "Undo",
+  "Redo§macOS 菜单栏": "Redo",
+  "Cut§macOS 菜单栏": "Cut",
+  "Copy§macOS 菜单栏": "Copy",
+  "Paste§macOS 菜单栏": "Paste",
+  "Select All§macOS 菜单栏": "Select All",
+  "View§macOS 菜单栏": "View",
+  "Enter Full Screen§macOS 菜单栏": "Enter Full Screen",
+  "Window§macOS 菜单栏": "Window",
+  "Minimize§macOS 菜单栏": "Minimize",
+  "Zoom§macOS 菜单栏": "Zoom",
+  "Help§macOS 菜单栏": "Help",
+  "Wrong pairing code. {n} tries left": {
+    "one": "Wrong pairing code. {n} try left",
+    "other": "Wrong pairing code. {n} tries left"
+  }
+}

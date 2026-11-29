@@ -342,7 +342,7 @@ async fn run_probe(tools: &Toolbox, url: &str, headers: &BTreeMap<String, String
     if !r.ok {
         return Err(errors::classify(&stderr, url));
     }
-    serde_json::from_slice(&r.stdout).map_err(|e| Failure::new(ErrorCode::Tool, tr!("下载组件返回的信息读不了"), format!("{}\n{stderr}", tr!("yt-dlp 返回的 JSON 无法解析：{error}", error = e))))
+    serde_json::from_slice(&r.stdout).map_err(|e| Failure::new(ErrorCode::Tool, tr!("Couldn't read the information returned by the download component"), format!("{}\n{stderr}", tr!("Couldn't parse the JSON from yt-dlp: {error}", error = e))))
 }
 
 /// yt-dlp `-J` 的结果里，每个格式的 `cookies` 字段是这个格式适用的 cookies（明文，见 YoutubeDL._calc_headers）。
@@ -460,7 +460,7 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
     // 跳转包装先拆开：YouTube 的 /redirect?q=、lnkd.in 的提示页……（FIXES 第 11 项）
     let start = match crate::detect::unwrap_remote(http, r.url).await {
         Some(t) => {
-            (r.note)(tr!("这是跳转链接，目标是 {target}", target = t));
+            (r.note)(tr!("This is a redirect link. It goes to {target}", target = t));
             t
         }
         None => crate::detect::canonical(r.url),
@@ -482,7 +482,7 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
         let outcome = res.as_ref().map(|_| ()).map_err(|f| if errors::is_engine_lag(f) { ErrorCode::Unknown } else { f.code });
         if crate::updater::note_result(tools, outcome).await && !rolled_back {
             rolled_back = true;
-            (r.note)(tr!("下载引擎的新版出了问题，已经退回上一个版本，再试一次"));
+            (r.note)(tr!("The new download engine version has a problem. Switched back to the previous version and trying again"));
             continue;
         }
         let mut f = match res {
@@ -507,7 +507,7 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
                         name_bilibili_parts(http, &url, &mut entries).await;
                     }
                     let title = match &channel {
-                        Some(c) => Some(tr!("{channel} · 频道里最新的视频", channel = c)),
+                        Some(c) => Some(tr!("{channel} · Latest videos", channel = c)),
                         None => title,
                     };
                     return Ok(Probed::List { title, entries, id });
@@ -515,7 +515,7 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
                 // YouTube 频道主页：「条目」是 Videos / Live / Shorts 几个标签页，改读「视频」标签（FIXES 第 14 项）
                 Interp::Tab { url: u, channel: c, label } if !followed => {
                     followed = true;
-                    (r.note)(tr!("这是频道主页，列出「{tab}」标签里最新的视频（{url}）", tab = tab_name(label), url = u));
+                    (r.note)(tr!("This is a channel page. Listing the latest videos in the “{tab}” tab ({url})", tab = tab_name(label), url = u));
                     channel = Some(c);
                     url = u;
                     continue;
@@ -526,7 +526,7 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
                     url = u;
                     continue;
                 }
-                Interp::Follow(u) | Interp::Tab { url: u, .. } => return Err(Failure::new(ErrorCode::NoMedia, tr!("这个网页里没有找到视频或音频"), format!("playlist entry is only a link: {u}"))),
+                Interp::Follow(u) | Interp::Tab { url: u, .. } => return Err(Failure::new(ErrorCode::NoMedia, tr!("There's no video or audio on this page"), format!("playlist entry is only a link: {u}"))),
             },
             Err(f) => f,
         };
@@ -541,7 +541,7 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
             tried_clients = true;
             public = youtube_public(http, &start).await;
             if public == Some(true) {
-                (r.note)(tr!("YouTube 没给出视频（{reason}），视频是公开的，换一组客户端（{clients}）再试一次", reason = short(&f), clients = YT_ALT_CLIENTS));
+                (r.note)(tr!("YouTube didn't return the video ({reason}). It's a public video, so trying again with other clients ({clients})", reason = short(&f), clients = YT_ALT_CLIENTS));
                 extra = alt_clients();
                 continue;
             }
@@ -549,14 +549,14 @@ async fn probe_url_uncached(tools: &Toolbox, http: &reqwest::Client, r: &ProbeRe
         // 网络问题、说不清的，和「下载引擎跟不上网站」（以前算 unknown，照旧再试一次）
         if !tried_again && (f.code.transient() || errors::is_engine_lag(&f)) {
             tried_again = true;
-            (r.note)(tr!("读取失败（{reason}），2 秒后自动重试", reason = short(&f)));
+            (r.note)(tr!("Couldn't get the info ({reason}). Retrying automatically in 2 seconds", reason = short(&f)));
             tokio::time::sleep(Duration::from_secs(2)).await;
             continue;
         }
         // 公开视频换了客户端还是读不到：YouTube 这次不给，过一会儿多半就好了
         if public == Some(true) && youtube_flaky(&f) {
             // 说法换了，原来的细分和短说法不再对得上
-                f = Failure { code: ErrorCode::RateLimited, message: tr!("YouTube 这次没给出视频（视频是公开的），稍后自动重试"), reason: None, brief: None, ..f };
+                f = Failure { code: ErrorCode::RateLimited, message: tr!("YouTube didn't return the video this time (it's public). Retrying automatically in a while"), reason: None, brief: None, ..f };
         }
         return Err(f);
     }
@@ -639,7 +639,7 @@ async fn audius_gated(http: &reqwest::Client, v: &Value) -> Option<Failure> {
     let no_access = d.get("access").and_then(|a| a.get("stream")).and_then(Value::as_bool) == Some(false);
     let gated = d.get("is_stream_gated").and_then(Value::as_bool) == Some(true) && d.get("stream_conditions").is_some_and(|c| !c.is_null());
     let locked = no_access || gated;
-    locked.then(|| Failure::new(ErrorCode::NeedLogin, tr!("这首歌要付费解锁，没买只能在网页上听预览；完整版要登录买过的 Audius 账号"), format!("{api}: is_stream_gated, access.stream=false")))
+    locked.then(|| Failure::new(ErrorCode::NeedLogin, tr!("This song is pay-to-unlock. Without buying it, you can only hear a preview on the web page. For the full version, sign in to the Audius account that bought it"), format!("{api}: is_stream_gated, access.stream=false")))
 }
 
 /// 格式自己带的请求头（yt-dlp 读到的 User-Agent、Referer……），NexusVL 自己去读格式地址时照用
@@ -651,9 +651,9 @@ fn headers_of(v: &Value) -> BTreeMap<String, String> {
 fn human_len(secs: f64) -> String {
     let s = secs.round().max(1.0) as u64;
     match (s / 60, s % 60) {
-        (0, x) => tr!("{n} 秒", n = x),
-        (m, 0) => tr!("{n} 分钟", n = m),
-        (m, x) => tr!("{m} 分 {s} 秒", m = m, s = x),
+        (0, x) => tr!("{n} seconds", n = x),
+        (m, 0) => tr!("{n} minutes", n = m),
+        (m, x) => tr!("{m} min {s} sec", m = m, s = x),
     }
 }
 
@@ -662,14 +662,14 @@ pub fn preview_failure(url: &str, secs: Option<f64>, audio: bool, raw: String) -
     let site = errors::site_name(url);
     // 知不知道片段多长、是试听还是试看、认不认得网站：各是一整句，不拼片段（docs/I18N.md 2.3）
     let message = match (site.map(crate::i18n::dynamic), secs.map(human_len), audio) {
-        (Some(site), Some(len), false) => tr!("这是会员内容，没登录只能下到 {len}的试看片段，完整版要登录开了会员的{site}账号", len = len, site = site),
-        (Some(site), Some(len), true) => tr!("这是会员内容，没登录只能下到 {len}的试听片段，完整版要登录开了会员的{site}账号", len = len, site = site),
-        (Some(site), None, false) => tr!("这是会员内容，没登录只能下到试看片段，完整版要登录开了会员的{site}账号", site = site),
-        (Some(site), None, true) => tr!("这是会员内容，没登录只能下到试听片段，完整版要登录开了会员的{site}账号", site = site),
-        (None, Some(len), false) => tr!("这是会员内容，没登录只能下到 {len}的试看片段，完整版要登录开了会员的账号", len = len),
-        (None, Some(len), true) => tr!("这是会员内容，没登录只能下到 {len}的试听片段，完整版要登录开了会员的账号", len = len),
-        (None, None, false) => tr!("这是会员内容，没登录只能下到试看片段，完整版要登录开了会员的账号"),
-        (None, None, true) => tr!("这是会员内容，没登录只能下到试听片段，完整版要登录开了会员的账号"),
+        (Some(site), Some(len), false) => tr!("This is members-only content. Without signing in, you only get a preview clip of {len}. For the full version, sign in to a {site} account with a membership", len = len, site = site),
+        (Some(site), Some(len), true) => tr!("This is members-only content. Without signing in, you only get an audio preview of {len}. For the full version, sign in to a {site} account with a membership", len = len, site = site),
+        (Some(site), None, false) => tr!("This is members-only content. Without signing in, you only get a preview clip. For the full version, sign in to a {site} account with a membership", site = site),
+        (Some(site), None, true) => tr!("This is members-only content. Without signing in, you only get an audio preview. For the full version, sign in to a {site} account with a membership", site = site),
+        (None, Some(len), false) => tr!("This is members-only content. Without signing in, you only get a preview clip of {len}. For the full version, sign in to an account with a membership", len = len),
+        (None, Some(len), true) => tr!("This is members-only content. Without signing in, you only get an audio preview of {len}. For the full version, sign in to an account with a membership", len = len),
+        (None, None, false) => tr!("This is members-only content. Without signing in, you only get a preview clip. For the full version, sign in to an account with a membership"),
+        (None, None, true) => tr!("This is members-only content. Without signing in, you only get an audio preview. For the full version, sign in to an account with a membership"),
     };
     let mut f = Failure::new(ErrorCode::NeedLogin, message, raw);
     // 「登录芒果TV」按钮和这句话用同一个名字（存中文原文，界面显示时自己翻）
@@ -686,8 +686,8 @@ fn youtube_paid(url: &str, v: &Value) -> Option<Failure> {
         return None;
     }
     let message = match v.get("duration").and_then(Value::as_f64) {
-        Some(d) => tr!("这是付费电影，没购买只能下到 {len}的预告片；完整版受版权保护（DRM），NexusVL 不能下载", len = human_len(d)),
-        None => tr!("这是付费电影，没购买只能下到预告片；完整版受版权保护（DRM），NexusVL 不能下载"),
+        Some(d) => tr!("This is a paid movie. Without buying it, you only get the trailer ({len}). The full movie is copy-protected (DRM), so NexusVL can't download it", len = human_len(d)),
+        None => tr!("This is a paid movie. Without buying it, you only get the trailer. The full movie is copy-protected (DRM), so NexusVL can't download it"),
     };
     Some(Failure::new(ErrorCode::Drm, message, format!("youtube paid content: {want} → trailer {got}")))
 }
@@ -782,11 +782,11 @@ pub fn magic(b: &[u8]) -> Magic {
 /// `Magic::Not` 里的种类（中文原文，测试按它比较）→ 放进说法里的名字
 fn kind_label(what: &str) -> String {
     match what {
-        "PDF 文档" => tr!("PDF 文档"),
-        "压缩包" => tr!("压缩包"),
-        "网页" => tr!("网页§文件的种类，放在句中"),
-        "一段数据（JSON）" => tr!("一段数据（JSON）"),
-        "文本" => tr!("文本§文件的种类，放在句中"),
+        "PDF 文档" => tr!("PDF document"),
+        "压缩包" => tr!("archive"),
+        "网页" => tr!("web page§file kind, used mid-sentence"),
+        "一段数据（JSON）" => tr!("data (JSON)"),
+        "文本" => tr!("text§file kind, used mid-sentence"),
         x => x.to_string(),
     }
 }
@@ -820,7 +820,7 @@ async fn direct_not_media(http: &reqwest::Client, url: &str, v: &Value) -> Optio
     let raw = format!("generic direct link is not media ({kind}, ext={ext}): {target}");
     // 失效的短链接（b23.tv 不跳转，回一段「啥都木有」的 JSON）
     let short = url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_string)).is_some_and(|h| ["b23.tv", "v.douyin.com", "xhslink.com", "t.co", "bit.ly", "fb.watch", "vm.tiktok.com"].contains(&h.as_str()));
-    Some(if short { Failure::new(ErrorCode::Unavailable, tr!("这个短链接已经失效了"), raw) } else { Failure::new(ErrorCode::NoMedia, tr!("这个链接是一个文件（{kind}），不是视频或音频", kind = kind), raw) })
+    Some(if short { Failure::new(ErrorCode::Unavailable, tr!("This short link has expired"), raw) } else { Failure::new(ErrorCode::NoMedia, tr!("This link is a file ({kind}), not video or audio", kind = kind), raw) })
 }
 
 /// 没有 live_status、也没有时长的直播（FIXES 第 10、13 项）：提取器名字带 Live（虎牙）、HLS 分段列表没有结尾（OK.ru、DW 官网直播页）、
@@ -829,7 +829,7 @@ async fn live_guess(http: &reqwest::Client, v: &Value) -> Option<Failure> {
     if v.get("duration").and_then(Value::as_f64).is_some_and(|d| d > 0.0) {
         return None;
     }
-    let live = |why: String| Some(Failure::new(ErrorCode::Live, tr!("这是正在进行的直播"), why));
+    let live = |why: String| Some(Failure::new(ErrorCode::Live, tr!("This is a live stream in progress"), why));
     if v.get("is_live").and_then(Value::as_bool) == Some(true) {
         return live("is_live=true".into());
     }
@@ -889,14 +889,14 @@ pub fn dailymotion_code(code: &str, title: &str, detail: &str, url: &str) -> Opt
 fn dailymotion_said(code: &str, title: &str, detail: &str, url: &str) -> Option<Failure> {
     let says = |c: ErrorCode, m: String| Failure::new(c, m, "");
     Some(match code {
-        "DM003" => says(ErrorCode::LiveUpcoming, tr!("直播还没开始")),
-        "DM007" => says(ErrorCode::Geo, tr!("这个视频在你所在的地区看不了")),
-        "DM010" | "DM020" => says(ErrorCode::NeedLogin, tr!("这是私密视频，要登录有权限的账号才能看")),
-        "DM008" | "DM009" => says(ErrorCode::NeedLogin, tr!("这个视频有年龄限制，要登录{site}才能看", site = "Dailymotion")),
-        "DM001" | "DM002" | "DM005" => says(ErrorCode::Unavailable, tr!("视频已被删除或不存在")),
-        "DM004" => says(ErrorCode::Unavailable, tr!("这个视频因为版权原因下架了")),
+        "DM003" => says(ErrorCode::LiveUpcoming, tr!("The live stream hasn't started yet")),
+        "DM007" => says(ErrorCode::Geo, tr!("This video isn't available in your region")),
+        "DM010" | "DM020" => says(ErrorCode::NeedLogin, tr!("This is a private video. You need to sign in to an account that has access")),
+        "DM008" | "DM009" => says(ErrorCode::NeedLogin, tr!("This video is age-restricted. You need to sign in to {site} to watch it", site = "Dailymotion")),
+        "DM001" | "DM002" | "DM005" => says(ErrorCode::Unavailable, tr!("The video was deleted or doesn't exist")),
+        "DM004" => says(ErrorCode::Unavailable, tr!("This video was taken down for copyright reasons")),
         // 作者只让在 Dailymotion 自己的网站上播（「has limited its access to Dailymotion」）
-        "DM016" => says(ErrorCode::Unsupported, tr!("作者设置了这个视频只能在 Dailymotion 网站上看，可以用浏览器插件在网页里下")).with_brief(tr!("作者设置了这个视频只能在 Dailymotion 网站上看")),
+        "DM016" => says(ErrorCode::Unsupported, tr!("The creator only allows this video to be watched on the Dailymotion website. You can download it on the web page with the browser extension")).with_brief(tr!("The creator only allows this video to be watched on the Dailymotion website")),
         _ => {
             let g = errors::classify(&format!("ERROR: [dailymotion] x: dailymotion said: {title} {detail}"), url);
             if g.code == ErrorCode::Unknown {
@@ -931,14 +931,14 @@ async fn name_bilibili_parts(http: &reqwest::Client, url: &str, entries: &mut [E
 
 /// 没有标题的条目叫什么（「第 3 个」）。`name_bilibili_parts` 拿它认出「这一条没有标题」
 fn default_entry_title(n: u32) -> String {
-    tr!("第 {n} 个", n = n)
+    tr!("Item {n}", n = n)
 }
 
 /// 频道标签页的名字（`Interp::Tab` 里是中文原文，测试按它比较）→ 给人看的
 fn tab_name(label: &str) -> String {
     match label {
-        "视频" => tr!("视频§YouTube 频道的标签页"),
-        "直播" => tr!("直播§YouTube 频道的标签页"),
+        "视频" => tr!("Videos§YouTube channel tab"),
+        "直播" => tr!("Live§YouTube channel tab"),
         x => x.to_string(),
     }
 }
@@ -977,7 +977,7 @@ fn channel_videos_tab(v: &Value, url: &str) -> Option<(String, String, &'static 
         Some(&("channel" | "c" | "user")) if segs.len() >= 2 => segs[..2].join("/"),
         _ => return None,
     };
-    let name = v.get("channel").or_else(|| v.get("uploader")).or_else(|| v.get("title")).and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| tr!("这个频道"));
+    let name = v.get("channel").or_else(|| v.get("uploader")).or_else(|| v.get("title")).and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| tr!("This channel"));
     // 标签页的标题是「频道名 - Videos」，没解析的条目地址以 /videos 结尾
     let has = |suffix: &str, path: &str| {
         entries.iter().any(|e| e.get("title").and_then(Value::as_str).is_some_and(|t| t.ends_with(suffix)) || e.get("url").and_then(Value::as_str).is_some_and(|u| u.trim_end_matches('/').ends_with(path)))
@@ -1012,7 +1012,7 @@ fn interpret(v: Value, url: &str, item: Option<u32>, record_live: bool) -> std::
     let entries: Vec<Value> = v.get("entries").and_then(Value::as_array).map(|a| a.iter().filter(|e| e.is_object()).cloned().collect()).unwrap_or_default();
     if item.is_some() || entries.len() == 1 {
         let Some(e) = entries.into_iter().next() else {
-            return Err(Failure::new(ErrorCode::NoMedia, tr!("这个网页里没有找到视频或音频"), "playlist has no entries"));
+            return Err(Failure::new(ErrorCode::NoMedia, tr!("There's no video or audio on this page"), "playlist has no entries"));
         };
         if is_flat(&e) {
             let u = e.get("url").and_then(Value::as_str).unwrap_or("").to_string();
@@ -1024,7 +1024,7 @@ fn interpret(v: Value, url: &str, item: Option<u32>, record_live: bool) -> std::
         if errors::is_image_post(url) {
             return Err(errors::image_post(format!("playlist has no entries ({url})")));
         }
-        return Err(Failure::new(ErrorCode::NoMedia, tr!("这个列表里没有视频"), "playlist has no entries"));
+        return Err(Failure::new(ErrorCode::NoMedia, tr!("There are no videos in this list"), "playlist has no entries"));
     }
     let title = v.get("title").and_then(Value::as_str).map(str::to_string);
     let id = v.get("id").and_then(Value::as_str).map(str::to_string);
@@ -1059,11 +1059,11 @@ pub fn entries_from(list: &[Value], parent: &str) -> Vec<Entry> {
 fn single(v: Value, url: &str, record_live: bool) -> std::result::Result<Probed, Failure> {
     match v.get("live_status").and_then(Value::as_str) {
         Some("is_live") if !record_live => {
-            return Err(Failure::new(ErrorCode::Live, tr!("这是正在进行的直播"), "live_status=is_live"));
+            return Err(Failure::new(ErrorCode::Live, tr!("This is a live stream in progress"), "live_status=is_live"));
         }
         Some("is_upcoming") => {
             let at = v.get("release_timestamp").and_then(Value::as_i64).map(|t| t * 1000);
-            let mut f = Failure::new(ErrorCode::LiveUpcoming, at.map(errors::live_at_text).unwrap_or_else(|| tr!("直播还没开始")), "live_status=is_upcoming");
+            let mut f = Failure::new(ErrorCode::LiveUpcoming, at.map(errors::live_at_text).unwrap_or_else(|| tr!("The live stream hasn't started yet")), "live_status=is_upcoming");
             f.starts_at = at;
             return Err(f);
         }
@@ -1071,7 +1071,7 @@ fn single(v: Value, url: &str, record_live: bool) -> std::result::Result<Probed,
     }
     let has_formats = v.get("formats").and_then(Value::as_array).is_some_and(|a| !a.is_empty()) || v.get("url").and_then(Value::as_str).is_some();
     if !has_formats {
-        return Err(Failure::new(ErrorCode::NoMedia, tr!("这个网页里没有找到视频或音频"), format!("no formats ({url})")));
+        return Err(Failure::new(ErrorCode::NoMedia, tr!("There's no video or audio on this page"), format!("no formats ({url})")));
     }
     Ok(Probed::Video { info: info_from_json(&v), raw: v, playlist: None, extra: vec![] })
 }
@@ -1119,7 +1119,7 @@ pub async fn download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
         // 只有 MP4 装不下的格式（Theora 这类）：yt-dlp 转封装失败。按原格式下，再由 NexusVL 用 ffmpeg 转成 MP4（FIXES 第 16 项）。
         // 录直播不重下（直播回不去了），录到的部分在 run_download 里已经整理过
         Err(e) if mp4 && !snap.live && errors::failure_in(&e).is_some_and(|f| f.raw.to_ascii_lowercase().contains("conversion failed")) => {
-            ctx.h.update(|j| j.warn(tr!("这个视频的格式装不进 MP4，先按原格式下完，再转成 MP4")));
+            ctx.h.update(|j| j.warn(tr!("This video's format doesn't fit in MP4. Downloading it in its original format first, then converting to MP4")));
             let mut o = run_download(ctx, url, info_json, out_dir, &tmp, no_watermark, shape, false).await?;
             o.format_done = false;
             o
@@ -1214,7 +1214,7 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
                 Ok(l) => l?,
                 Err(_) => {
                     // 没按时收尾：结束整棵进程树，录到的部分下面由 NexusVL 自己整理
-                    ctx.h.update(|j| j.warn(tr!("下载引擎没有按时收尾，直接结束它，录到的部分由 NexusVL 整理")));
+                    ctx.h.update(|j| j.warn(tr!("The download engine didn't finish in time. Stopping it, and NexusVL will process what was recorded")));
                     if let Some(p) = pid {
                         crate::tools::kill_tree(p);
                     }
@@ -1263,7 +1263,7 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
             Line::File(p) => file = Some(p),
             Line::Note(n) => {
                 if no_watermark && n.to_ascii_lowercase().contains("watermark") {
-                    ctx.h.update(|j| j.warn(tr!("这个视频没有无水印的版本，下载的是带水印的")));
+                    ctx.h.update(|j| j.warn(tr!("There's no watermark-free version of this video, so the watermarked one is downloaded")));
                 }
             }
             Line::Other(o) => {
@@ -1271,7 +1271,7 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
                     merging_logged = true;
                     ctx.h.update(|j| {
                         j.speed = 0.0;
-                        j.log(tr!("下载完成，正在生成文件"));
+                        j.log(tr!("Download complete. Creating the file"));
                     });
                 }
             }
@@ -1300,7 +1300,7 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
         if let Some(p) = file.filter(|p| p.exists()) {
             let p = match crate::ffmpeg::container(&ctx.tools, &p).await {
                 Some(c) if c.contains("mpegts") => {
-                    ctx.h.update(|j| j.log(tr!("录到的是 MPEG-TS，整理成 MP4")));
+                    ctx.h.update(|j| j.log(tr!("The recording is MPEG-TS. Converting it to MP4")));
                     super::aria2::tidy_stream(&ctx.tools, &p).await?
                 }
                 _ => p,
@@ -1314,7 +1314,7 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
     if !ok {
         return Err(errors::classify(&stderr, url).into());
     }
-    let path = file.ok_or_else(|| anyhow!(tr!("yt-dlp 没有返回文件路径")))?;
+    let path = file.ok_or_else(|| anyhow!(tr!("yt-dlp didn't return a file path")))?;
     Ok(Output { path, format_done: true })
 }
 
@@ -1326,14 +1326,14 @@ const STOP_WAIT: Duration = Duration::from_secs(120);
 async fn leftover(ctx: &Ctx, tmp: &Path, out_dir: &Path, why: Option<Failure>) -> Result<Output> {
     let raw = super::largest_file(tmp).filter(|p| std::fs::metadata(p).is_ok_and(|m| m.len() > 4096));
     let Some(raw) = raw else {
-        return Err(why.map(anyhow::Error::new).unwrap_or_else(|| anyhow!(tr!("还没有录到内容"))));
+        return Err(why.map(anyhow::Error::new).unwrap_or_else(|| anyhow!(tr!("Nothing has been recorded yet"))));
     };
     if let Some(f) = &why {
         let msg = f.message.clone();
-        ctx.h.update(|j| j.warn(tr!("录制中断了（{reason}），录到的部分照样保存", reason = msg)));
+        ctx.h.update(|j| j.warn(tr!("Recording was interrupted ({reason}). What was recorded is still saved", reason = msg)));
         ctx.note_stopping();
     }
-    ctx.h.update(|j| j.log(tr!("正在把录到的部分整理成能播放的文件")));
+    ctx.h.update(|j| j.log(tr!("Turning what was recorded into a playable file")));
     let snap = ctx.h.snapshot();
     let stem = if snap.untitled { raw.file_name().map(|n| n.to_string_lossy().split('.').next().unwrap_or("").to_string()).unwrap_or_default() } else { snap.title.clone() };
     let path = crate::ffmpeg::tidy_recording(&ctx.tools, &raw, None, out_dir, &stem).await?;
@@ -1349,7 +1349,7 @@ pub fn title_or(info: &MediaInfo, fallback: &str) -> String {
 pub fn fmt_label(req: &AddRequest, info: &MediaInfo) -> String {
     if req.audio_only {
         // 界面按「 · 」拆这一串，分隔符留在外面
-        return format!("{} · {}", req.format.clone().unwrap_or_else(|| "MP3".into()), tr!("高音质"));
+        return format!("{} · {}", req.format.clone().unwrap_or_else(|| "MP3".into()), tr!("High quality"));
     }
     let f = req.format.clone().filter(|f| f != "保持原格式").unwrap_or_else(|| info.ext.clone().unwrap_or_default().to_uppercase());
     match info.height {

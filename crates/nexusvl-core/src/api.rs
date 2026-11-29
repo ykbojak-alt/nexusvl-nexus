@@ -89,7 +89,7 @@ impl IntoResponse for ApiError {
 
 /// 失败的回应 → 错误。带 `fail` 时还原成 `Failure`（有大写代码的还原成 `Tagged`），错误码不会在转发时丢掉。
 fn api_error(v: &Value) -> anyhow::Error {
-    let msg = v["error"].as_str().map(str::to_string).unwrap_or_else(|| crate::tr!("请求失败"));
+    let msg = v["error"].as_str().map(str::to_string).unwrap_or_else(|| crate::tr!("Request failed"));
     match serde_json::from_value::<crate::errors::Failure>(v["fail"].clone()) {
         Ok(failure) => {
             let (tag, _) = crate::agent::split_error(&msg);
@@ -193,8 +193,8 @@ async fn task_cancel(State(s): State<AppState>, h: HeaderMap, AxPath(id): AxPath
 /// 「再复制一次」：文字和关键帧重新放进剪贴板
 async fn task_copy(State(s): State<AppState>, h: HeaderMap, AxPath(id): AxPath<u64>) -> Result<Json<Value>, Response> {
     authed(&s, &h).map_err(IntoResponse::into_response)?;
-    let t = s.core.task(id).ok_or_else(|| ApiError(anyhow!(crate::tr!("这次整理的内容已经找不到了"))).into_response())?;
-    let r = t.result.ok_or_else(|| ApiError(anyhow!(crate::tr!("还没整理好"))).into_response())?;
+    let t = s.core.task(id).ok_or_else(|| ApiError(anyhow!(crate::tr!("The prepared material can't be found anymore"))).into_response())?;
+    let r = t.result.ok_or_else(|| ApiError(anyhow!(crate::tr!("It's not ready yet"))).into_response())?;
     crate::share::recopy(&r).map_err(|e| ApiError(e).into_response())?;
     Ok(Json(json!({"ok": true})))
 }

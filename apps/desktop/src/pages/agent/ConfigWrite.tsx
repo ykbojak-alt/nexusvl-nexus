@@ -1,5 +1,5 @@
-// 一键写入 AI 助手的配置：先 mcp_config_plan 给用户看会改哪个文件、合并什么，确认了再 mcp_config_write。
-// 「AI 助手」页的「连接你的 AI 助手」和上手引导最后一页共用（样式 .cp-plan 在 agent.css，AI 助手页已经加载）。
+
+
 import { useRef, useState, type ReactNode } from "react";
 import { AlertDialog } from "@/components/ui/dialog";
 import { CodeBlock } from "@/components/ui/code-block";
@@ -11,8 +11,8 @@ import { shortPath, targetName, tidyJson, type AgentInfo, type ConfigPlan, type 
 
 export type WriteClient = "claude" | "cursor";
 
-/** start(client) 开始；busy 是「正在看要改什么」超过 300ms（不到 300ms 的不转圈，配方 1.10）；dialog 放进页面里。
- *  onWritten：真的写进去了（或者本来就一模一样）以后调用 */
+
+
 export function useConfigWriter(info: AgentInfo | null, onWritten?: (client: WriteClient) => void): { start: (c: WriteClient) => void; busy: boolean; dialog: ReactNode } {
   const [planning, setPlanning] = useState(false);
   const [plan, setPlan] = useState<{ client: WriteClient; p: ConfigPlan } | null>(null);
@@ -32,7 +32,7 @@ export function useConfigWriter(info: AgentInfo | null, onWritten?: (client: Wri
       .finally(() => setPlanning(false));
   };
 
-  // 确认弹窗退场时还要显示原来的内容，不能跟着变空（退场规则 1.4 第 7 条）
+
   const last = useRef(plan);
   if (plan) last.current = plan;
   const shown = last.current;

@@ -1,11 +1,9 @@
-# 打进界面的 npm 依赖
+# npm dependencies bundled into UI
 
-由 `scripts/gen-licenses.py` 生成（不要手改）：`apps/desktop/package-lock.json` 里不是开发依赖的包，
-也就是 `package.json` 的 `dependencies` 连同它们带进来的。桌面端界面（嵌在 NexusVL 程序里）和插件的工具栏面板
-（`extension/popup/`）都用这些。开发依赖（TypeScript、Vite、vite-plugin-singlefile 等）只在构建时用，不进安装包，不列。
-许可证是「A OR B」的按 MIT 用。
+Generated offline by `scripts/gen-licenses.py` (do not hand-edit): packages in `apps/desktop/package-lock.json` that are not dev dependencies, i.e. `package.json` `dependencies` and their transitive deps. Used by desktop UI (embedded in NexusVL app) and extension toolbar panel (`extension/popup/`).
+Dev dependencies (TypeScript, Vite, vite-plugin-singlefile etc.) are build-time only, not in install packages, not listed. For "A OR B" licenses, NexusVL uses MIT.
 
-| 包 | 版本 | 许可证 | 按 | 来源 | 版权 |
+| Package | Version | License | Used as | Source | Copyright |
 |---|---|---|---|---|---|
 | @hugeicons/core-free-icons | 4.4.0 | MIT | MIT | https://github.com/hugeicons/hugeicons | Copyright (c) 2025 Hugeicons |
 | @hugeicons/react | 1.1.10 | MIT | MIT | https://github.com/hugeicons/hugeicons | Copyright (c) 2025 Hugeicons |
@@ -20,11 +18,11 @@
 | scheduler | 0.28.0 | MIT | MIT | https://github.com/react/react | Copyright (c) Meta Platforms, Inc. and affiliates. |
 | sonner | 2.0.8 | MIT | MIT | https://github.com/emilkowalski/sonner | Copyright (c) 2023 Emil Kowalski |
 | tslib | 2.9.1 | 0BSD | 0BSD | https://github.com/Microsoft/tslib | Copyright (c) Microsoft Corporation. |
-| uqr | 0.1.3 | MIT | MIT | https://github.com/unjs/uqr | Copyright (c) Project Nayuki；Copyright (c) 2023 Anthony Fu <https://github.com/antfu> |
+| uqr | 0.1.3 | MIT | MIT | https://github.com/unjs/uqr | Copyright (c) Project Nayuki; Copyright (c) 2023 Anthony Fu <https://github.com/antfu> |
 
-## MIT 许可原文
+## MIT license text
 
-（版权行见上表）
+(Copyright lines in table above)
 ```
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -45,8 +43,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## 0BSD 许可原文
-
+## 0BSD license text
 
 ```
 Copyright (c) Microsoft Corporation.

@@ -53,7 +53,7 @@ pub struct Sampled {
 }
 
 fn io_fail(e: std::io::Error) -> Failure {
-    errors::from_io(&e).unwrap_or_else(|| Failure::new(ErrorCode::Unknown, tr!("写样片文件失败"), e.to_string()))
+    errors::from_io(&e).unwrap_or_else(|| Failure::new(ErrorCode::Unknown, tr!("Couldn't write the sample file"), e.to_string()))
 }
 
 /// 下一小段。失败时给出分类好的原因。整个过程最多 900 秒（测试脚本等 960 秒；到点时 yt-dlp、ffmpeg 一起结束）
@@ -62,12 +62,12 @@ pub async fn run(tools: &Toolbox, http: &reqwest::Client, o: &Opts) -> Result<Sa
     let o = &Opts { url: detect::canonical(&o.url), mb: o.mb, dir: o.dir.clone(), headers: o.headers.clone() };
     match tokio::time::timeout(Duration::from_secs(900), run_inner(tools, http, o)).await {
         Ok(r) => r,
-        Err(_) => Err(Failure::new(ErrorCode::Network, tr!("样片等了 900 秒还没下完，网络可能不稳定"), format!("sample timed out after 900s: {}", o.url))),
+        Err(_) => Err(Failure::new(ErrorCode::Network, tr!("The sample still wasn't downloaded after 900 seconds. The network may be unstable"), format!("sample timed out after 900s: {}", o.url))),
     }
 }
 
 async fn run_inner(tools: &Toolbox, http: &reqwest::Client, o: &Opts) -> Result<Sampled, Failure> {
-    let d = detect::detect(&o.url).ok_or_else(|| Failure::new(ErrorCode::Unsupported, tr!("链接不完整，检查一下是不是少复制了开头的 https://"), format!("invalid url: {}", o.url)))?;
+    let d = detect::detect(&o.url).ok_or_else(|| Failure::new(ErrorCode::Unsupported, tr!("The link is incomplete. Check that you copied the https:// at the start"), format!("invalid url: {}", o.url)))?;
     let key = crate::util::url_key(&o.url);
     let dir = o.dir.join(format!("{}-{}", crate::util::now_ms(), &key[..8]));
     tokio::fs::create_dir_all(&dir).await.map_err(io_fail)?;
@@ -92,7 +92,7 @@ async fn check(tools: &Toolbox, path: &Path, url: &str) -> Result<crate::ffmpeg:
             if f.code == ErrorCode::Tool {
                 return Err(f);
             }
-            return Err(Failure::new(ErrorCode::Unknown, tr!("样片下载了，但 ffprobe 读不了"), f.raw));
+            return Err(Failure::new(ErrorCode::Unknown, tr!("The sample was downloaded, but ffprobe can't read it"), f.raw));
         }
     };
     let ok = match p.kind.as_str() {
@@ -102,7 +102,7 @@ async fn check(tools: &Toolbox, path: &Path, url: &str) -> Result<crate::ffmpeg:
         _ => false,
     };
     if !ok {
-        return Err(Failure::new(ErrorCode::Unknown, tr!("样片下载了，但里面没有能读的视频或音频"), format!("ffprobe: kind={} format={} duration={:?}", p.kind, p.format, p.duration)));
+        return Err(Failure::new(ErrorCode::Unknown, tr!("The sample was downloaded, but it has no readable video or audio"), format!("ffprobe: kind={} format={} duration={:?}", p.kind, p.format, p.duration)));
     }
     Ok(p)
 }
@@ -144,7 +144,7 @@ async fn page(tools: &Toolbox, http: &reqwest::Client, o: &Opts, dir: &Path, max
     let r = match sample_page(tools, o, dir, max, &raw, &extra, &note).await {
         // YouTube 下载时偶发 403：和真实下载一样，换一组客户端重新读一次、再下一次（FIXES 第 17 项）
         Err(f) if ytdlp::is_youtube(&o.url) && f.code == ErrorCode::NeedVerify && f.raw.contains("403") && !extra.iter().any(|a| a.contains("player_client")) => {
-            note(tr!("YouTube 拒绝了下载（403），换一组客户端（{clients}）重新读取，再下一次", clients = ytdlp::YT_ALT_CLIENTS));
+            note(tr!("YouTube refused the download (403). Getting the info again with other clients ({clients}) and downloading once more", clients = ytdlp::YT_ALT_CLIENTS));
             let (raw, extra, _) = probe_first(tools, http, o, &note, ytdlp::alt_clients()).await?;
             sample_page(tools, o, dir, max, &raw, &extra, &note).await
         }
@@ -164,13 +164,13 @@ async fn probe_first(tools: &Toolbox, http: &reqwest::Client, o: &Opts, note: &(
         ytdlp::Probed::List { entries, .. } => {
             // 播放列表、多视频帖子：只下第一个
             let n = entries.len();
-            let e = entries.into_iter().next().ok_or_else(|| Failure::new(ErrorCode::NoMedia, tr!("这个列表里没有视频"), "playlist has no entries"))?;
-            note(tr!("这里有 {n} 个视频，只下第一个：{title}", n = n, title = e.title));
+            let e = entries.into_iter().next().ok_or_else(|| Failure::new(ErrorCode::NoMedia, tr!("There are no videos in this list"), "playlist has no entries"))?;
+            note(tr!("There are {n} videos here. Downloading only the first: {title}", n = n, title = e.title));
             let url = if e.item.is_some() { o.url.clone() } else { e.url.clone() };
             let pr = ytdlp::ProbeReq { url: &url, headers: &o.headers, item: e.item, record_live: false, note, auth: None, extra };
             match ytdlp::probe_url(tools, http, &pr).await? {
                 ytdlp::Probed::Video { raw, extra, .. } => (raw, extra, Some(n)),
-                ytdlp::Probed::List { .. } => return Err(Failure::new(ErrorCode::NoMedia, tr!("列表里的第一个还是列表，没有能直接下的视频"), "nested playlist")),
+                ytdlp::Probed::List { .. } => return Err(Failure::new(ErrorCode::NoMedia, tr!("The first item in the list is another list. There's no video to download directly"), "nested playlist")),
             }
         }
     })
@@ -222,9 +222,9 @@ async fn sample_page(tools: &Toolbox, o: &Opts, dir: &Path, max: u64, raw: &Valu
     }
     // 2. 整段下（视频很短、没有时长、图片、截取失败）：下到 N MB 就停，检查已经下到的那一段
     if let Some(f) = &why_whole {
-        note(tr!("截取开头失败（{reason}），改成整段下载、够 {size} MB 就停", reason = f.message, size = max / 1_000_000));
+        note(tr!("Couldn't cut the beginning ({reason}). Downloading the whole thing instead and stopping at {size} MB", reason = f.message, size = max / 1_000_000));
     } else if dur.is_none() && !shape.image {
-        note(tr!("没有时长，整段下载、够 {size} MB 就停", size = max / 1_000_000));
+        note(tr!("No duration. Downloading the whole thing and stopping at {size} MB", size = max / 1_000_000));
     }
     let r = capped(tools, &args, &info, &tmp, max, &o.url).await;
     let _ = tokio::fs::remove_file(&info).await;
@@ -253,7 +253,7 @@ async fn ytdlp_file(tools: &Toolbox, args: &[String], info: &Path, url: &str) ->
             ytdlp::Line::File(p) => Some(p),
             _ => None,
         })
-        .ok_or_else(|| Failure::new(ErrorCode::Unknown, tr!("yt-dlp 没有返回文件路径"), format!("{}\n{}", r.stderr, out)))
+        .ok_or_else(|| Failure::new(ErrorCode::Unknown, tr!("yt-dlp didn't return a file path"), format!("{}\n{}", r.stderr, out)))
 }
 
 /// 整段下载，下到 `max` 字节就结束 yt-dlp（连同它的 ffmpeg，tools::Proc），返回 (文件, 是不是整个下完了)。
@@ -294,7 +294,7 @@ async fn capped(tools: &Toolbox, args: &[String], info: &Path, tmp: &Path, max: 
         }
     };
     if tokio::time::timeout(Duration::from_secs(600), read).await.is_err() {
-        return Err(Failure::new(ErrorCode::Network, tr!("样片等了 600 秒还没下够，网络可能不稳定"), format!("capped sample timed out: {url}")));
+        return Err(Failure::new(ErrorCode::Network, tr!("The sample still wasn't big enough after 600 seconds. The network may be unstable"), format!("capped sample timed out: {url}")));
     }
     if enough {
         // 够了：结束 yt-dlp 和它起的 ffmpeg（丢掉 Proc 就是 kill_tree），拿已经下到的那一段
@@ -305,14 +305,14 @@ async fn capped(tools: &Toolbox, args: &[String], info: &Path, tmp: &Path, max: 
             let n = tokio::fs::metadata(&p).await.map(|m| m.len()).unwrap_or(0);
             found.push((p, n));
         }
-        return partial_of(found).map(|p| (p, false)).ok_or_else(|| Failure::new(ErrorCode::Unknown, tr!("样片下了，但没找到下到一半的文件"), format!("no partial file in {}", tmp.display())));
+        return partial_of(found).map(|p| (p, false)).ok_or_else(|| Failure::new(ErrorCode::Unknown, tr!("The sample was downloaded, but the partial file couldn't be found"), format!("no partial file in {}", tmp.display())));
     }
-    let st = child.wait().await.map_err(|e| Failure::new(ErrorCode::Unknown, tr!("等 yt-dlp 结束失败"), e.to_string()))?;
+    let st = child.wait().await.map_err(|e| Failure::new(ErrorCode::Unknown, tr!("Failed while waiting for yt-dlp to finish"), e.to_string()))?;
     let stderr = et.await.unwrap_or_default();
     if !st.success() {
         return Err(errors::classify(&stderr, url));
     }
-    file.map(|p| (p, true)).ok_or_else(|| Failure::new(ErrorCode::Unknown, tr!("yt-dlp 没有返回文件路径"), stderr))
+    file.map(|p| (p, true)).ok_or_else(|| Failure::new(ErrorCode::Unknown, tr!("yt-dlp didn't return a file path"), stderr))
 }
 
 /// 下到一半时拿哪个文件检查：主文件（分片按顺序接在它后面，开头有初始化段）优先，没有才拿最大的分片；
@@ -350,7 +350,7 @@ async fn file(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTre
     }
     if head.is_html() {
         // 地址以 .mp4/.jpg 结尾、打开却是网页：和真实下载一样交给下载引擎（FIXES 第 9 项）
-        notes.lock().unwrap().push(tr!("这个地址打开是网页，不是文件，改用下载引擎读取"));
+        notes.lock().unwrap().push(tr!("This address opens a web page, not a file. Reading it with the download engine instead"));
         let o = Opts { url: url.to_string(), mb: max as f64 / 1e6, dir: dir.to_path_buf(), headers: headers.clone() };
         return page(tools, http, &o, dir, max, notes).await;
     }
@@ -367,7 +367,7 @@ async fn file(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTre
         }
         // 整个文件都下下来了还读不了：就是读不了
         Err(f) if whole => return Err(f),
-        Err(f) => notes.lock().unwrap().push(tr!("开头 {size} MB 读不了（{reason}），改用 ffmpeg 截取", size = got / 1_000_000, reason = f.message)),
+        Err(f) => notes.lock().unwrap().push(tr!("Couldn't read the first {size} MB ({reason}). Cutting it with ffmpeg instead", size = got / 1_000_000, reason = f.message)),
     }
     let out = dir.join(format!("ffmpeg-{}", head.filename));
     ffmpeg_cut(tools, url, headers, max, &out).await?;
@@ -391,7 +391,7 @@ async fn range_get(http: &reqwest::Client, url: &str, headers: &BTreeMap<String,
     let mut f = tokio::fs::File::create(path).await.map_err(io_fail)?;
     let mut got = 0u64;
     let mut s = resp.bytes_stream();
-    while let Some(c) = tokio::time::timeout(Duration::from_secs(30), s.next()).await.map_err(|_| Failure::new(ErrorCode::Network, tr!("网络不稳定，30 秒没有收到数据"), format!("no data for 30s: {url}")))? {
+    while let Some(c) = tokio::time::timeout(Duration::from_secs(30), s.next()).await.map_err(|_| Failure::new(ErrorCode::Network, tr!("The network is unstable. No data received for 30 seconds"), format!("no data for 30s: {url}")))? {
         let c = c.map_err(|e| errors::from_reqwest(&e, url))?;
         let take = ((max - got) as usize).min(c.len());
         f.write_all(&c[..take]).await.map_err(io_fail)?;
@@ -467,9 +467,9 @@ async fn hls_sample(tools: &Toolbox, http: &reqwest::Client, url: &str, headers:
     };
     if let Some(l) = &label {
         notes.lock().unwrap().push(if audio.is_some() {
-            tr!("有 {n} 种清晰度，下的是最高的 {quality}（声音单独一路）", n = p.variants.len(), quality = l)
+            tr!("{n} qualities available. Downloading the highest, {quality} (audio is a separate stream)", n = p.variants.len(), quality = l)
         } else {
-            tr!("有 {n} 种清晰度，下的是最高的 {quality}", n = p.variants.len(), quality = l)
+            tr!("{n} qualities available. Downloading the highest, {quality}", n = p.variants.len(), quality = l)
         });
     }
     let out = dir.join("sample.mp4");

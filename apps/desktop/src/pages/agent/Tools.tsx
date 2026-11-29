@@ -1,6 +1,6 @@
-// 「AI 可以用的功能」：后端的真实工具列表（启动快照 tools），每个可以单独关掉（设置 toolsOff）。
-// 「高级模式」（设置 adv）：打开前要确认一次，勾上「我知道……」才能开；关掉直接关。
-// 开关和勾选框是 affectUI 的，自带的过渡曲线在 theme.css 里统一换成了课程的 ease-out-quint；这里不另加动效。
+
+
+
 import { Edit02Icon, Layers01Icon, Settings02Icon, TerminalIcon } from "@hugeicons/core-free-icons";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,7 @@ export function Tools() {
       <div className="cp-pane cp-tools">
         {tools.map((tool) => (
           <div className="cp-tool" key={tool.name}>
-            {/* 名字是后端给的中文原文（agent.rs 的 label），按界面语言显示 */}
+            {                                           }
             <Switch
               placement="end"
               label={toolLabel(tool.label)}

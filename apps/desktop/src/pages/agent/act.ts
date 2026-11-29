@@ -1,7 +1,7 @@
-// AI 助手页的数据和操作：agent_info（只取一次）、AI 助手的连接状态（这页开着时 10 秒看一次）、
-// 总开关、高级模式、单个工具开关、导出 Skill，预设的保存、步骤检查、选文件夹、试运行。
-// 试运行的进度按任务编号记（preset_step 事件可能比 preset_trial 的返回值先到），页面换来换去也不丢；试运行能取消（task_cancel）。
-// 调用记录里要登录、要验证的失败：打开登录窗口（和下载页一样）。
+
+
+
+
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { t } from "@/i18n";
 import { errText, invoke } from "@/lib/bridge";
@@ -12,7 +12,7 @@ import type { McpClient, Preset, TaskStatus } from "@/lib/types";
 import { openSiteLogin } from "@/shell/actions";
 import { normTool, shortPath, STEP_OPTS, type AgentInfo, type AssetLite, type Client, type StepResult } from "./model";
 
-/** 一个小的外部状态：值 + 订阅，给 useSyncExternalStore 用 */
+
 function cell<T>(v: T) {
   const subs = new Set<() => void>();
   return {
@@ -35,7 +35,7 @@ function cell<T>(v: T) {
 const infoCell = cell<AgentInfo | null>(null);
 let infoLoading = false;
 
-/** 页面要用的静态信息：拿到以前是 null，界面先用 boot 里的 mcpCommand 顶上 */
+
 export function useAgentInfo(): AgentInfo | null {
   const v = useSyncExternalStore(infoCell.sub, infoCell.get);
   useEffect(() => {
@@ -49,18 +49,18 @@ export function useAgentInfo(): AgentInfo | null {
   return v;
 }
 
-/** MCP 命令：agent_info 的为准，没拿到时用启动快照里的 */
+
 export function mcpCommandOf(info: AgentInfo | null): string {
   const boot = getState().mcpCommand;
   return info?.mcpCommand || (typeof boot === "string" && boot ? boot : "nexusvl");
 }
 
-/* ---------------- 连接状态 ---------------- */
+
 
 const connKey = (L: McpClient[] | Client[] | null) => JSON.stringify((L ?? []).map((c) => [c.name, c.connected]));
 
-/** 这页开着时 10 秒看一次 mcp_status（侧栏是 30 秒），AI 调用了工具 400ms 后再看一次，「几分钟前用过」才是新的。
- *  连没连上变了就顺手更新全局状态，侧栏和这页说的一样 */
+
+
 export function useClients(): Client[] | null {
   const [clients, setClients] = useState<Client[] | null>(() => (getState().mcpClients as Client[] | null) ?? null);
   useEffect(() => {
@@ -91,7 +91,7 @@ export function useClients(): Client[] | null {
   return clients;
 }
 
-/* ---------------- 设置里的几个开关 ---------------- */
+
 
 export function setMcpOn(on: boolean) {
   setSettings({ mcpOn: on });
@@ -105,7 +105,7 @@ export function setAdv(on: boolean) {
   else notify(t("Back to normal mode"), t("AI can only use safe defaults"));
 }
 
-/** 单独关掉一个工具：toolsOff 里存界面上的名字（nexusvl.download），旧写法也认 */
+
 export function setToolOn(name: string, on: boolean) {
   const off = (getState().settings?.toolsOff ?? []).filter((x) => normTool(x) !== normTool(name));
   if (!on) off.push(name);
@@ -118,14 +118,14 @@ export function exportSkill(info: AgentInfo | null) {
     .catch((e) => notify(t("Couldn't export"), errText(e)));
 }
 
-/* ---------------- 预设：步骤 NexusVL 看不看得懂 ---------------- */
 
-/** preset_check 的结果缓存：列表里的选项都认识，别的问一次后端 */
+
+
 const known = new Map<string, boolean>(STEP_OPTS.map((s) => [s, true]));
 const asking = new Set<string>();
 const knownCell = cell(0);
 
-/** 返回一个函数：这一步认不认识（还没问到时是 undefined）；顺便把没问过的拿去问 */
+
 export function useKnownSteps(steps: string[]): (s: string) => boolean | undefined {
   useSyncExternalStore(knownCell.sub, knownCell.get);
   const key = steps.join("\n");
@@ -144,13 +144,13 @@ export function useKnownSteps(steps: string[]): (s: string) => boolean | undefin
   return (s: string) => known.get(s.trim());
 }
 
-/* ---------------- 预设：增删改 ---------------- */
+
 
 export function savePresets(list: Preset[]) {
   return setPresets(list);
 }
 
-/** 删掉一个预设，提示条上可以撤销（放回原来的位置） */
+
 export function removePreset(name: string) {
   const list = getState().presets;
   const k = list.findIndex((p) => p.name === name);
@@ -177,15 +177,15 @@ export function pickFolder(title: string): Promise<string | null> {
   });
 }
 
-/* ---------------- 预设：试运行 ---------------- */
 
-/** 一个预设的试运行：task 是后端的任务编号（返回之前是 null）；stopping：点了「取消」、还没停下 */
+
+
 export type Trial = { task: number | null; st: "run" | "ok" | "err"; err?: string; outputs?: number; assetId?: number | null; asset?: string; stopping?: boolean };
 
 const trialCell = cell<Record<string, Trial>>({});
-/** preset_step 事件按任务编号记 */
+
 const stepCell = cell<Record<number, Record<number, StepResult>>>({});
-/** 试运行结束的任务（返回值还没到时先记下） */
+
 const ended = new Map<number, TaskStatus>();
 
 export const useTrials = () => useSyncExternalStore(trialCell.sub, trialCell.get);
@@ -203,7 +203,7 @@ export function dropTrial(name: string) {
   patchTrial(name, null);
 }
 
-/** 预设改了名字：试运行的结果跟着走 */
+
 export function renameTrial(from: string, to: string) {
   const all = { ...trialCell.get() };
   if (!all[from] || from === to) return;
@@ -226,14 +226,14 @@ export function startTrial(p: Preset, asset: AssetLite) {
     });
 }
 
-/** 取消试运行：后端停下正在跑的那一步（没写完的文件删掉），task 事件 st = cancel 回来时收起结果那一行、提示一句 */
+
 export function cancelTrial(name: string) {
   const trial = trialCell.get()[name];
   if (!trial || trial.st !== "run" || trial.task == null || trial.stopping) return;
   patchTrial(name, { stopping: true });
   invoke<boolean>("task_cancel", { id: trial.task })
     .then((ok) => {
-      // 已经结束了：等 task 事件照常显示结果
+
       if (!ok) patchTrial(name, { stopping: false });
     })
     .catch((e) => {
@@ -259,7 +259,7 @@ function finish(name: string, task: TaskStatus) {
       n && r.assetId != null ? { label: t("View in Library§legacy-7dab074e"), run: () => go("library", { asset: r.assetId! }) } : undefined,
     );
   } else {
-    // 存下来的说法也按当时的语言（换语言以后已经显示的不变，和后端生成的文字一样）
+
     patchTrial(name, { st: "err", err: task.err || t("Something went wrong") });
     notify(t("Test run of “{name}” didn't finish", { name }), task.err || t("Something went wrong"));
   }
@@ -278,10 +278,10 @@ onEvent("task", (ev) => {
   else ended.set(task.id, task);
 });
 
-/* ---------------- 调用记录：去登录 ---------------- */
 
-/** AI 的下载要登录 / 要验证：打开登录窗口。登录用第二阶段的 openSiteLogin；验证要打开视频那一页
- * （login_open 的 kind = verify，和下载页「去验证」一样），openSiteLogin 只发 login，这里自己发 */
+
+
+
 export function loginForCall(a: { kind: "login" | "verify"; url: string }) {
   if (a.kind === "login") {
     void openSiteLogin({ url: a.url });
@@ -290,7 +290,7 @@ export function loginForCall(a: { kind: "login" | "verify"; url: string }) {
   invoke("login_open", { url: a.url, kind: "verify" }).catch((e) => notify(t("Couldn't open the sign-in window"), errText(e)));
 }
 
-/** 试运行用的素材：素材库里还在的视频和音频，最近的 40 个 */
+
 export function loadTrialAssets(): Promise<AssetLite[]> {
   return invoke<{ items?: AssetLite[] }>("library_query", { q: { limit: 40 } }).then((r) => (r?.items ?? []).filter((a) => a.exists && a.type !== "image"));
 }

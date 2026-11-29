@@ -1,7 +1,7 @@
-// 处理 · 剪辑：视频显示胶片条（library_frames 均匀取的 10 帧），音频显示真实波形（library_waveform）；
-// 两个把手拖出要的那一段（原生 range，跟手 1:1、方向键也能调，配方 j3），选区外压暗。
-// 视频还能选：精确剪切、去掉声音、换一段声音（素材库里的音乐，或电脑里的文件 pick_audio_file）。
-// 后端命令 task_trim，进度走 task 事件（kind = trim），画成步骤时间线；新片段自动进素材库。
+
+
+
+
 import { ScissorIcon } from "@hugeicons/core-free-icons";
 import { memo, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import { Wave } from "./Grid";
 import { defaultRange, fileName, isVideo, secs, tc, type Asset, type LibPage } from "./model";
 import { OpBlock, StopButton } from "./Steps";
 
-/** 每条素材选过的片段（换素材再回来还在，和旧界面一样） */
+
 const ranges = new Map<number, [number, number]>();
 
 type Ra = { path: string; label: string } | null;
@@ -77,7 +77,7 @@ export function Trim({ a }: { a: Asset }) {
       return;
     }
     const r = video ? ra : null;
-    // 去掉声音和换声音不会同时有（换了声音时「去掉声音」不起作用）
+
     const m = video && mute && !r;
     const steps = [precise && video ? t("Trim precisely") : t("Trim clip"), ...(r ? [t("Replace audio with “{name}”", { name: r.label })] : []), m ? t("Save the new clip (without audio)") : t("Save the new clip"), t("Add to Library")];
     const range = `${tc(s)} – ${tc(e)}`;
@@ -88,7 +88,7 @@ export function Trim({ a }: { a: Asset }) {
     <div className="lib-tool">
       <div className="lib-strip" data-kind={a.type}>
         <div className="lib-strip-in">{video ? <Frames a={a} /> : <Wave a={a} bars={64} className="lib-wave lib-strip-wave" />}</div>
-        {/* 选区外压暗：两块盖板只动 scaleX（composite），选区框用百分比定位 */}
+        {                                              }
         <i className="lib-dim l" style={{ transform: `scaleX(${pct(s) / 100})` }} />
         <i className="lib-dim r" style={{ transform: `scaleX(${(100 - pct(e)) / 100})` }} />
         <i className="lib-sel" style={{ left: `${pct(s)}%`, width: `${Math.max(0.5, pct(len))}%` }} />
@@ -169,7 +169,7 @@ export function Trim({ a }: { a: Asset }) {
   );
 }
 
-/** 胶片条：帧到之前先用封面铺满，帧到了淡入（0.3s，配方 j3）；没取到就一直是封面 */
+
 const Frames = memo(function Frames({ a }: { a: Asset }) {
   const f = useFrames(a, 10);
   const L = Array.isArray(f) ? f : null;
@@ -182,11 +182,11 @@ const Frames = memo(function Frames({ a }: { a: Asset }) {
   );
 });
 
-/** 这次打开以来已经淡入过胶片条的素材：帧有缓存，换个处理再切回「剪辑」、换回这条素材时直接显示 */
+
 const shownStrips = new Set<number>();
 
-/** 帧真的刚取到时才从封面淡入；淡入过的不再每次挂上都重播（功能性的图不重播，课程 remove-animations）。
- *  要不要淡入在挂上的那一刻定下来，之后不变：中途改掉会把正在播的淡入一下子截断 */
+
+
 function Strip({ id, L }: { id: number; L: string[] }) {
   const [fade] = useState(() => !shownStrips.has(id));
   useEffect(() => {
@@ -201,7 +201,7 @@ function Strip({ id, L }: { id: number; L: string[] }) {
   );
 }
 
-/** 「换一段声音」能选的：素材库里还在的音频（最多 200 条），素材库变了重新要 */
+
 function useAudioLib(on: boolean): { path: string; title: string }[] {
   const [L, setL] = useState<{ path: string; title: string }[]>([]);
   useEffect(() => {

@@ -1,32 +1,9 @@
 #!/usr/bin/env python3
-"""多语言词表的检查、导出和导入（规矩见 docs/I18N.md）。
+"""Check, export, import, and tidy localization catalogs (see docs/I18N.md).
 
-三处界面文字，写法都是「代码里写中文原文，按原文查译文」：
-  ui    桌面端界面和插件工具栏面板  apps/desktop/src/**/*.ts(x) 里的 t("…") tx("…") N_("…")
-                                     词表 apps/desktop/src/i18n/locales/<语言>/<分册>.json
-  rust  核心库、命令行、桌面端外壳  **/*.rs 里的 tr!("…") tr_key!("…")
-                                     词表 crates/nexusvl-core/locales/<语言>/<分册>.json
-  ext   插件网页里的部件、后台      extension/**/*.js 里的 tr('…') N_('…')
-                                     词表 extension/lib/i18n/<语言>.json
-中文（简体）是原文，没有词表。其他语言：en zh-TW ja ko es fr de。
-
-用法：
-  python3 scripts/i18n.py check [--strict] [--area ui|rust|ext] [--lang L] [-v]
-      源码里用到的原文，每种语言的词表里有没有；占位符 {名字}、标签 <b>…</b> 对不对得上；复数写法；没用到的旧条目。
-      不带 --strict：只有英文必须齐（其他语言缺的只报数量，运行时退回英文）；带 --strict：所有语言都要齐，发版前用。
-  python3 scripts/i18n.py export L [--area A] [--part P1,P2] [--all] [--out work/i18n/todo/L.jsonl]
-      导出 L 缺的条目（--all：全部，用来复查），每行一个 JSON：
-      {"id", "area", "part", "zh"（原文）, "ctx"（「§」后面的说明）, "en"（英文）, "ph"（占位符）, "where"（第一次用到的位置）}
-      同时写一份 <out>.map.json（编号 → 哪个词表的哪条原文），导入时用。
-  python3 scripts/i18n.py tidy [--area A] [--dry-run]
-      整理词表：英文里同一句放在几个分册的，挪到共用的分册（界面 common、Rust core）；其他语言的条目放到和英文同一个分册；
-      源码里不用了、英文词表里也没有的旧条目删掉。别的会话、子代理加过条目以后跑一次。
-  python3 scripts/i18n.py quotes [--lang L] [-v]
-      句子里用「」引用的界面名字（按钮、页面、设置项），译文要和那个名字自己的译文一样。列出对不上的。
-  python3 scripts/i18n.py import L FILE [--map MAP]
-      FILE 每行 {"id": 12, "t": "译文"}，带数量的写 {"id": 12, "t": {"one": "…", "other": "…"}}。
-      MAP 默认是 FILE 旁边、去掉 .done 的同名 .map.json，或者 work/i18n/todo/L.jsonl.map.json。
-      占位符对不上的不写进去，列出来。写回时按英文词表的顺序排。
+The desktop UI uses English source keys in t(), tx(), and N_(), with en/ru
+catalogs under apps/desktop/src/i18n/locales. Rust and extension catalogs keep
+their existing locale sets and source strings.
 """
 import argparse
 import json
@@ -37,6 +14,8 @@ from collections import OrderedDict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LANGS = ["en", "zh-TW", "ja", "ko", "es", "fr", "de"]
+UI_LANGS = ["en", "ru"]
+LANG_CHOICES = list(dict.fromkeys(LANGS + UI_LANGS))
 PLURAL_KEYS = {"zero", "one", "two", "few", "many", "other"}
 
 AREAS = OrderedDict(
@@ -303,10 +282,10 @@ def popup_problems(used):
 def check(args):
     bad = False
     areas = [args.area] if args.area else list(AREAS)
-    langs = [args.lang] if args.lang else LANGS
     for area in areas:
         used = scan(area)
         parts = parts_of(area)
+        langs = [args.lang] if args.lang else (UI_LANGS if area == "ui" else LANGS)
         print(f"\n== {area}：源码里 {len(used)} 句原文，分册 {', '.join(parts)}")
         en_parts = {p: load_part(area, "en", p) for p in parts}
         for lang in langs:
@@ -486,7 +465,7 @@ def tidy(args):
                 for p in parts:
                     save_part(area, "en", p, en[p])
         en_where = {k: p for p in parts for k in en[p]}
-        for lang in LANGS[1:]:
+        for lang in (UI_LANGS if area == "ui" else LANGS)[1:]:
             cur = {p: load_part(area, lang, p) for p in parts}
             new = {p: OrderedDict() for p in parts}
             moved = dropped = 0
@@ -569,10 +548,10 @@ def main():
     c = sub.add_parser("check")
     c.add_argument("--strict", action="store_true")
     c.add_argument("--area", choices=list(AREAS))
-    c.add_argument("--lang", choices=LANGS)
+    c.add_argument("--lang", choices=LANG_CHOICES)
     c.add_argument("-v", "--verbose", action="store_true")
     e = sub.add_parser("export")
-    e.add_argument("lang_pos", metavar="LANG", choices=LANGS)
+    e.add_argument("lang_pos", metavar="LANG", choices=LANG_CHOICES)
     e.add_argument("--area", choices=list(AREAS))
     e.add_argument("--all", action="store_true")
     e.add_argument("--part", help="只导出这几个分册，逗号分开（插件网页部件的分册叫 ext）")
@@ -582,10 +561,10 @@ def main():
     t.add_argument("--dry-run", action="store_true")
     t.add_argument("-v", "--verbose", action="store_true")
     q = sub.add_parser("quotes")
-    q.add_argument("--lang", choices=LANGS)
+    q.add_argument("--lang", choices=LANG_CHOICES)
     q.add_argument("-v", "--verbose", action="store_true")
     i = sub.add_parser("import")
-    i.add_argument("lang_pos", metavar="LANG", choices=LANGS)
+    i.add_argument("lang_pos", metavar="LANG", choices=LANG_CHOICES)
     i.add_argument("file")
     i.add_argument("--map")
     args = ap.parse_args()

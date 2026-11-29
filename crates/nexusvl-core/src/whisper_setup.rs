@@ -146,11 +146,11 @@ async fn python_version(py: &std::path::Path) -> Option<String> {
 /// 没有 Python 3 时怎么装（按系统说）
 fn no_python_hint() -> String {
     if cfg!(target_os = "macos") {
-        tr!("这台电脑上没有 Python 3。macOS 可以在终端运行 xcode-select --install，或者用 Homebrew 安装 python")
+        tr!("Python 3 isn't installed on this computer. On macOS, run xcode-select --install in Terminal, or install python with Homebrew.")
     } else if cfg!(windows) {
-        tr!("这台电脑上没有 Python 3。可以从 python.org 下载安装（安装时勾选「Add python.exe to PATH」），装好后再试")
+        tr!("Python 3 isn't installed on this computer. Download it from python.org (check “Add python.exe to PATH” during setup), then try again")
     } else {
-        tr!("这台电脑上没有 Python 3。请用系统的软件包管理器安装 python3 和 python3-venv（Ubuntu、Debian：sudo apt install python3 python3-venv）")
+        tr!("Python 3 isn't installed on this computer. Install python3 and python3-venv with your package manager (Ubuntu, Debian: sudo apt install python3 python3-venv)")
     }
 }
 
@@ -177,7 +177,7 @@ impl Core {
 
         // ---- 1. Python 环境 ----
         if !py.exists() {
-            on(0.0, tr!("准备 Python 环境（1/2）"), None);
+            on(0.0, tr!("Preparing the Python environment (1/2)"), None);
             // 找一个系统里的 python3 来建环境（设置里的 python_path 可能已经指向旧的虚拟环境）
             let (base, base_args) = system_python().await.ok_or_else(|| anyhow!(no_python_hint()))?;
             tracing::info!("用 {} {} 建语音识别的 Python 环境", base.display(), base_args.join(" "));
@@ -186,19 +186,19 @@ impl Core {
             c.args(&base_args).arg("-m").arg("venv").arg(self.whisper_venv()).kill_on_drop(true).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
             crate::tools::no_window(&mut c);
             crate::tools::python_utf8(&mut c);
-            let out = crate::tools::spawn(&mut c).context(tr!("启动 Python 失败"))?.output().await.context(tr!("启动 Python 失败"))?;
+            let out = crate::tools::spawn(&mut c).context(tr!("Couldn't start Python"))?.output().await.context(tr!("Couldn't start Python"))?;
             if !out.status.success() {
                 let err = String::from_utf8_lossy(&out.stderr);
                 // Debian、Ubuntu 的 python3 不带 venv（要另装 python3-venv），报的是 ensurepip 不可用
                 if cfg!(target_os = "linux") && (err.contains("ensurepip") || err.contains("python3-venv")) {
-                    bail!(tr!("建 Python 环境失败：系统的 Python 没有 venv 组件，请先安装 python3-venv（Ubuntu、Debian：sudo apt install python3-venv）"));
+                    bail!(tr!("Couldn't set up the Python environment: the system Python has no venv module. Install python3-venv first (Ubuntu, Debian: sudo apt install python3-venv)"));
                 }
-                bail!(tr!("建 Python 环境失败：{error}", error = err.lines().last().unwrap_or("")));
+                bail!(tr!("Couldn't create the Python environment: {error}", error = err.lines().last().unwrap_or("")));
             }
         }
 
         // ---- 2. 组件：pip 的 raw 进度是「Progress 已下 of 本文件大小」，一个文件一个文件报 ----
-        on(0.0, tr!("下载组件（1/2）"), None);
+        on(0.0, tr!("Downloading components (1/2)"), None);
         // raw 进度是 pip 24.1 才有的。Ubuntu 22.04 的 python3-venv 建出来的环境里是 pip 22.0.2，不认 raw，一上来就报错退出
         // （2026-11-24 Devin 的 Ubuntu 上实测）。先把环境里的 pip 升到新版；升不了（离线、镜像没有）就按版本退回不报进度
         let progress = pip_progress_arg(&py).await;
@@ -210,7 +210,7 @@ impl Core {
         c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
         crate::tools::no_window(&mut c);
         crate::tools::python_utf8(&mut c);
-        let mut child = crate::tools::spawn(&mut c).context(tr!("启动 pip 失败"))?;
+        let mut child = crate::tools::spawn(&mut c).context(tr!("Couldn't start pip"))?;
         let err = child.stderr.take().unwrap();
         let err_task = tokio::spawn(async move {
             let mut s = String::new();
@@ -233,13 +233,13 @@ impl Core {
                 total = total.max(got + model_est(model));
                 // 剩余时间只估这一步：pip 镜像和模型服务器速度差很多，拿这一步的速度去猜模型要多久会差出好几倍
                 let left = eta.push(got, PIP_EST.max(got * 1.02));
-                on((got / total).min(0.99), tr!("下载组件（1/2）· {done} / 约 {total}", done = mb(got), total = mb(PIP_EST.max(got))), left);
+                on((got / total).min(0.99), tr!("Downloading components (1/2) · {done} / about {total}", done = mb(got), total = mb(PIP_EST.max(got))), left);
             } else if !l.trim().is_empty() {
                 // 不是进度的行记进日志（卡住、失败时看得出卡在哪一步）
                 tracing::info!("pip：{}", l.trim());
             }
             if l.starts_with("Installing collected packages") {
-                on(((finished + cur.1) / total).min(0.99), tr!("安装组件（1/2）"), None);
+                on(((finished + cur.1) / total).min(0.99), tr!("Installing components (1/2)"), None);
             }
         }
         let st = child.wait().await?;
@@ -250,7 +250,7 @@ impl Core {
                 let ver = python_version(&py).await.unwrap_or_default();
                 // 这个环境的 Python 用不了：删掉，装好合适的 Python 以后再点安装会用它重建（不然一直用这个装不上的环境）
                 let _ = tokio::fs::remove_dir_all(self.whisper_venv()).await;
-                bail!(tr!("没有装好语音识别组件：这台电脑上的 Python {version} 还没有现成的语音识别组件。请装 Python 3.12（python.org），装好后再试", version = ver));
+                bail!(tr!("Couldn't install speech recognition: there are no ready-made speech recognition packages for Python {version} on this computer yet. Install Python 3.12 (python.org), then try again", version = ver));
             }
             // pip 的报错大多以 ERROR 开头；参数不认这类是 optparse 打印的一行，没有 ERROR，退回最后一行非空的
             let last = stderr
@@ -259,8 +259,8 @@ impl Core {
                 .find(|l| l.contains("ERROR"))
                 .or_else(|| stderr.lines().rev().find(|l| !l.trim().is_empty()))
                 .map(|l| l.trim().to_string())
-                .unwrap_or_else(|| tr!("安装失败"));
-            bail!(tr!("没有装好语音识别组件：{error}", error = last));
+                .unwrap_or_else(|| tr!("Installation failed"));
+            bail!(tr!("Couldn't install the speech recognition components: {error}", error = last));
         }
         let pip_bytes = finished + cur.1;
         self.patch_settings(&serde_json::json!({"pythonPath": py.display().to_string(), "whisperModel": model}))?;
@@ -270,10 +270,10 @@ impl Core {
         self.download_whisper_model(model, |done, model_total| {
             let all = pip_bytes + model_total;
             let left = eta.push(done, model_total);
-            on(((pip_bytes + done) / all).min(0.99), tr!("下载模型（2/2）· {done} / {total}", done = mb(done), total = mb(model_total)), left);
+            on(((pip_bytes + done) / all).min(0.99), tr!("Downloading the model (2/2) · {done} / {total}", done = mb(done), total = mb(model_total)), left);
         })
         .await?;
-        on(1.0, tr!("语音转文字可以用了"), Some(0));
+        on(1.0, tr!("Speech to text is ready"), Some(0));
         Ok(py)
     }
 
@@ -303,11 +303,11 @@ impl Core {
         let mut eta = Eta::new();
         self.download_whisper_model(model, |done, total| {
             let left = eta.push(done, total);
-            on((done / total).min(0.99), tr!("下载模型 · {done} / {total}", done = mb(done), total = mb(total)), left);
+            on((done / total).min(0.99), tr!("Downloading the model · {done} / {total}", done = mb(done), total = mb(total)), left);
         })
         .await?;
         self.patch_settings(&serde_json::json!({"whisperModel": model}))?;
-        on(1.0, tr!("识别模型下载好了"), Some(0));
+        on(1.0, tr!("The recognition model is downloaded"), Some(0));
         Ok(())
     }
 
@@ -321,7 +321,7 @@ impl Core {
         let mut c = self.toolbox().command(crate::tools::Tool::Python)?;
         c.arg("-u").arg(&script).args(["--download", "--model", model, "--models-dir"]).arg(self.paths.data.join("models"));
         c.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-        let mut child = crate::tools::spawn(&mut c).context(tr!("启动 Python 失败"))?;
+        let mut child = crate::tools::spawn(&mut c).context(tr!("Couldn't start Python"))?;
         let err = child.stderr.take().unwrap();
         let err_task = tokio::spawn(async move {
             let mut s = String::new();
@@ -357,9 +357,9 @@ impl Core {
         let msg = failed.unwrap_or_else(|| stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string());
         let low = msg.to_ascii_lowercase();
         if ["connection", "max retries", "resolve", "timed out", "timeout", "network"].iter().any(|k| low.contains(k)) {
-            bail!(tr!("下载识别模型时连不上网络（huggingface.co），可以稍后再试，或者第一次识别时会自动再下"));
+            bail!(tr!("Couldn't connect to the network (huggingface.co) while downloading the recognition model. Try again later, or it will download automatically the first time you transcribe."));
         }
-        bail!(tr!("下载识别模型失败：{error}", error = msg));
+        bail!(tr!("Couldn't download the recognition model: {error}", error = msg));
     }
 }
 

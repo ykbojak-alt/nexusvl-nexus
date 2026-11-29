@@ -130,8 +130,8 @@ fn headers(args: &[String]) -> Result<BTreeMap<String, String>> {
     let mut h = BTreeMap::new();
     for (i, a) in args.iter().enumerate() {
         if a == "--header" {
-            let v = args.get(i + 1).ok_or_else(|| usage(tr!("--header 后面要写「名字: 值」")))?;
-            let (k, v) = v.split_once(':').ok_or_else(|| usage(tr!("--header 的格式是「名字: 值」")))?;
+            let v = args.get(i + 1).ok_or_else(|| usage(tr!("--header must be followed by 'Name: value'")))?;
+            let (k, v) = v.split_once(':').ok_or_else(|| usage(tr!("--header takes the form 'Name: value'")))?;
             h.insert(k.trim().to_string(), v.trim().to_string());
         }
     }
@@ -142,7 +142,7 @@ fn headers(args: &[String]) -> Result<BTreeMap<String, String>> {
 fn url_arg(args: &[String], help: &str) -> Result<String> {
     let u = args.get(1).filter(|a| !a.starts_with("--")).ok_or_else(|| usage(help))?;
     if nexusvl_core::detect::detect(u).is_none() {
-        return Err(usage(format!("{}\n{help}", tr!("「{url}」不像一个完整的链接（要以 http:// 或 https:// 开头）", url = u))));
+        return Err(usage(format!("{}\n{help}", tr!("“{url}” doesn't look like a full link (it should start with http:// or https://)", url = u))));
     }
     Ok(u.clone())
 }
@@ -168,11 +168,11 @@ fn fail_json(url: &str, ms: u128, f: &Failure) -> Value {
 }
 
 fn print_fail(f: &Failure) {
-    eprintln!("{}", tr!("失败（{code}）：{message}", code = f.code, message = f.message));
+    eprintln!("{}", tr!("Failed ({code}): {message}", code = f.code, message = f.message));
     if !f.raw.is_empty() && f.raw != f.message {
-        eprintln!("{}", tr!("原始报错：\n{raw}", raw = f.raw));
+        eprintln!("{}", tr!("Original error:\n{raw}", raw = f.raw));
     }
-    eprintln!("{}", tr!("下一步：{next}", next = f.code.cli_hint()));
+    eprintln!("{}", tr!("Next step: {next}", next = f.code.cli_hint()));
 }
 
 fn secs(d: Option<f64>) -> String {
@@ -180,26 +180,26 @@ fn secs(d: Option<f64>) -> String {
 }
 
 fn mb(b: Option<u64>) -> String {
-    b.map(|b| format!("{} MB", nexusvl_core::i18n::decimal(b as f64 / 1e6, 1))).unwrap_or_else(|| tr!("大小未知"))
+    b.map(|b| format!("{} MB", nexusvl_core::i18n::decimal(b as f64 / 1e6, 1))).unwrap_or_else(|| tr!("unknown size"))
 }
 
 /// 设置项开着还是关着（engine、status 的输出）
 fn on_off(on: bool) -> String {
     if on {
-        tr!("开§命令行输出里设置项的状态")
+        tr!("on§setting state in CLI output")
     } else {
-        tr!("关§命令行输出里设置项的状态")
+        tr!("off§setting state in CLI output")
     }
 }
 
 // ------------------------------------------------------------------ 命令
 
 fn help_probe() -> String {
-    tr!("用法：nexusvl probe <链接> [--json] [--header '名字: 值']")
+    tr!("Usage: nexusvl probe <url> [--json] [--header 'Name: value']")
 }
 
 fn help_download() -> String {
-    tr!("用法：nexusvl download <链接> [--audio] [--format MP4] [--resolution 1080p] [--preset 名字] [--out 目录] [--items 1,3|all] [--json]\n      nexusvl download <链接> --record-live [--max-minutes N] [--out 目录] [--json]\n      nexusvl download <链接> --sample <MB> [--out 目录] [--header '名字: 值'] [--json]\n\n--record-live：正在直播时从现在开始录。--max-minutes N：最多录 N 分钟（可以写小数），录满自动停止并保存；\n不写就一直录，按一次 Ctrl-C 停止并保存（录到的部分整理成能播放的文件，放进素材库），再按一次直接退出")
+    tr!("Usage: nexusvl download <url> [--audio] [--format MP4] [--resolution 1080p] [--preset name] [--out dir] [--items 1,3|all] [--json]\n       nexusvl download <url> --record-live [--max-minutes N] [--out dir] [--json]\n       nexusvl download <url> --sample <MB> [--out dir] [--header 'Name: value'] [--json]\n\n--record-live: if the stream is live, record from now on. --max-minutes N: record at most N minutes (decimals are OK), then stop and save automatically;\nwithout it, recording goes on until you press Ctrl-C once to stop and save (what was recorded becomes a playable file in your library). Press it again to quit right away")
 }
 
 async fn probe(args: &[String]) -> Result<i32> {
@@ -228,31 +228,31 @@ async fn probe(args: &[String]) -> Result<i32> {
         print_json(&with_head(true, &url, ms, serde_json::to_value(&info)?));
         return Ok(OK);
     }
-    println!("{}", info.title.clone().unwrap_or_else(|| tr!("（没有标题）")));
+    println!("{}", info.title.clone().unwrap_or_else(|| tr!("(no title)")));
     if info.choose {
-        println!("{}", tr!("这里有 {n} 个视频：", n = info.entries.len()));
+        println!("{}", tr!("There are {n} videos here:", n = info.entries.len()));
         for e in &info.entries {
             println!("  {:>3}. {}  {}", e.n, e.title, secs(e.dur));
         }
-        println!("{}", tr!("下载其中几个：nexusvl download {url} --items 1,2（或 --items all）", url = url));
+        println!("{}", tr!("To download some of them: nexusvl download {url} --items 1,2 (or --items all)", url = url));
         return Ok(OK);
     }
-    println!("{}", tr!("类型：{kind}  时长：{dur}  来源：{site}", kind = info.kind, dur = secs(info.duration), site = info.site.as_deref().unwrap_or("-")));
+    println!("{}", tr!("Type: {kind}  Duration: {dur}  Source: {site}", kind = info.kind, dur = secs(info.duration), site = info.site.as_deref().unwrap_or("-")));
     for q in &info.qualities {
         println!("  {:<10} {}", q.label, mb(q.bytes));
     }
     if let Some(s) = info.size {
-        println!("  {}", tr!("文件大小 {size}", size = mb(Some(s))));
+        println!("  {}", tr!("File size {size}", size = mb(Some(s))));
     }
     if let Some(pl) = &info.playlist {
-        println!("{}", tr!("这是播放列表里的一个视频（整个列表：{url}）", url = pl.url));
+        println!("{}", tr!("This video is part of a playlist (whole playlist: {url})", url = pl.url));
     }
-    eprintln!("{}", tr!("用了 {sec} 秒", sec = nexusvl_core::i18n::decimal(ms as f64 / 1000.0, 1)));
+    eprintln!("{}", tr!("Took {sec} s", sec = nexusvl_core::i18n::decimal(ms as f64 / 1000.0, 1)));
     Ok(OK)
 }
 
 async fn sample(args: &[String], url: String, mb_s: String) -> Result<i32> {
-    let mbs: f64 = mb_s.parse().ok().filter(|x: &f64| x.is_finite() && *x > 0.0).ok_or_else(|| usage(tr!("--sample 后面写要下多少 MB，比如 --sample 5")))?;
+    let mbs: f64 = mb_s.parse().ok().filter(|x: &f64| x.is_finite() && *x > 0.0).ok_or_else(|| usage(tr!("--sample needs the number of MB to download, for example --sample 5")))?;
     let hs = headers(args)?;
     let json = has(args, "--json");
     let p = paths()?;
@@ -275,8 +275,7 @@ async fn sample(args: &[String], url: String, mb_s: String) -> Result<i32> {
                 println!("{}", s.path.display());
                 println!(
                     "{}",
-                    tr!(
-                        "{bytes} 字节（{method}），ffprobe：{kind} {format} {dur} {size}{codecs}，用了 {sec} 秒",
+                    tr!("{bytes} bytes ({method}), ffprobe: {kind} {format} {dur} {size}{codecs}, took {sec} s",
                         bytes = s.bytes,
                         method = s.method,
                         kind = m.kind,
@@ -304,7 +303,7 @@ async fn sample(args: &[String], url: String, mb_s: String) -> Result<i32> {
 async fn download(args: &[String]) -> Result<i32> {
     let url = url_arg(args, &help_download())?;
     if has(args, "--sample") {
-        let v = arg_val(args, "--sample").ok_or_else(|| usage(tr!("--sample 后面写要下多少 MB，比如 --sample 5")))?;
+        let v = arg_val(args, "--sample").ok_or_else(|| usage(tr!("--sample needs the number of MB to download, for example --sample 5")))?;
         return sample(args, url, v).await;
     }
     let json = has(args, "--json");
@@ -319,10 +318,10 @@ async fn download(args: &[String]) -> Result<i32> {
     // 最多录几分钟：不写就一直录到 Ctrl-C（命令行不套用给 AI 助手的 10 分钟默认值和 180 分钟上限，见 agent::live_limit）
     if has(args, "--max-minutes") {
         if !live {
-            return Err(usage(tr!("--max-minutes 要和 --record-live 一起用（录直播时最多录几分钟）")));
+            return Err(usage(tr!("--max-minutes only works with --record-live (the most minutes to record a live stream)")));
         }
-        let v = arg_val(args, "--max-minutes").ok_or_else(|| usage(tr!("--max-minutes 后面写分钟数，比如 --max-minutes 30")))?;
-        let m: f64 = v.trim().parse().ok().filter(|m: &f64| m.is_finite() && *m > 0.0).ok_or_else(|| usage(tr!("--max-minutes 后面写大于 0 的分钟数，比如 --max-minutes 30（可以写小数）")))?;
+        let v = arg_val(args, "--max-minutes").ok_or_else(|| usage(tr!("--max-minutes needs a number of minutes, for example --max-minutes 30")))?;
+        let m: f64 = v.trim().parse().ok().filter(|m: &f64| m.is_finite() && *m > 0.0).ok_or_else(|| usage(tr!("--max-minutes needs a number of minutes greater than 0, for example --max-minutes 30 (decimals are OK)")))?;
         a["max_minutes"] = json!(m);
         max = Some(m);
     }
@@ -340,9 +339,9 @@ async fn download(args: &[String]) -> Result<i32> {
         eprintln!(
             "{}",
             match (live, max) {
-                (true, Some(m)) => tr!("正在录直播，最多录 {n} 分钟，录满自动停止并保存（按 Ctrl-C 提前停止并保存）…", n = if m.fract() == 0.0 { format!("{m:.0}") } else { format!("{m}") }),
-                (true, None) => tr!("正在录直播，按 Ctrl-C 停止并保存…"),
-                _ => tr!("正在下载…"),
+                (true, Some(m)) => tr!("Recording the live stream for up to {n} minutes, then stopping and saving automatically (press Ctrl-C to stop and save sooner)…", n = if m.fract() == 0.0 { format!("{m:.0}") } else { format!("{m}") }),
+                (true, None) => tr!("Recording the live stream. Press Ctrl-C to stop and save…"),
+                _ => tr!("Downloading…"),
             }
         );
     }
@@ -356,15 +355,15 @@ async fn download(args: &[String]) -> Result<i32> {
             // 录满设定的时长、自动停的：看 full（固定字段）。没有这一项的（旧版桌面端）照旧看说法是不是「录满」开头：说法跟着界面语言变
             let full = rec["full"].as_bool().unwrap_or_else(|| rec["note"].as_str().is_some_and(|n| n.starts_with("录满")));
             let how = if CTRL_C_SAVED.load(std::sync::atomic::Ordering::SeqCst) {
-                tr!("按了 Ctrl-C 停止")
+                tr!("stopped with Ctrl-C")
             } else if full {
                 rec["note"].as_str().unwrap_or_default().to_string()
             } else {
-                tr!("直播结束了，或者在 NexusVL 里点了「停止并保存」")
+                tr!("the live stream ended, or someone clicked “Stop and save” in NexusVL")
             };
             let done = match rec["seconds"].as_f64() {
-                Some(s) => tr!("录到的部分已经整理好，放进了素材库：{path}（{how}，文件 {len}）", path = p, how = how, len = nexusvl_core::util::clock(s)),
-                None => tr!("录到的部分已经整理好，放进了素材库：{path}（{how}）", path = p, how = how),
+                Some(s) => tr!("The recording has been processed and added to your library: {path} ({how}, length {len})", path = p, how = how, len = nexusvl_core::util::clock(s)),
+                None => tr!("The recording has been processed and added to your library: {path} ({how})", path = p, how = how),
             };
             eprintln!("{done}");
         }
@@ -378,7 +377,7 @@ async fn download(args: &[String]) -> Result<i32> {
                 for e in v["entries"].as_array().into_iter().flatten() {
                     println!("  {:>3}. {}  {}", e["n"], e["title"].as_str().unwrap_or(""), secs(e["dur"].as_f64()));
                 }
-                println!("{}", tr!("再运行一次并加上 --items，比如：nexusvl download {url} --items 1,2（或 --items all）", url = url));
+                println!("{}", tr!("Run it again with --items, for example: nexusvl download {url} --items 1,2 (or --items all)", url = url));
             }
             Ok(CHOOSE)
         }
@@ -398,7 +397,7 @@ async fn download(args: &[String]) -> Result<i32> {
             } else {
                 match errors::failure_in(&e) {
                     Some(f) => print_fail(f),
-                    None => eprintln!("{}", tr!("下载失败：{err}", err = format!("{e:#}"))),
+                    None => eprintln!("{}", tr!("Download failed: {err}", err = format!("{e:#}"))),
                 }
             }
             Ok(FAILED)
@@ -413,7 +412,7 @@ async fn update(args: &[String]) -> Result<i32> {
     let (_, tools, http) = local_tools(&p);
     let how = if has(args, "--force") { How::Reinstall } else { How::Manual };
     if !has(args, "--json") {
-        eprintln!("{}", tr!("正在检查下载引擎（yt-dlp）的新版…"));
+        eprintln!("{}", tr!("Checking for a new version of the download engine (yt-dlp)…"));
     }
     let r = check(&tools, &http, &p.data, how).await;
     if has(args, "--json") {
@@ -433,7 +432,7 @@ async fn engine(args: &[String]) -> Result<i32> {
     let (s, tools, _) = local_tools(&p);
     if has(args, "--health") {
         let back = nexusvl_core::updater::health_check(&tools, &p.data).await;
-        eprintln!("{}", if back { tr!("正在用的新版有问题，已经退回上一个版本") } else { tr!("体检完成，不用退回") });
+        eprintln!("{}", if back { tr!("The new version in use had a problem and was rolled back to the previous version") } else { tr!("Health check done, no need to roll back") });
     }
     let v = nexusvl_core::updater::status(&tools, &p.data, s.auto_update).await;
     if has(args, "--json") {
@@ -444,22 +443,21 @@ async fn engine(args: &[String]) -> Result<i32> {
     println!("{}", tr!("yt-dlp {version}（{source}）  {path}", version = st("version"), source = st("source"), path = st("path")));
     println!(
         "{}",
-        tr!(
-            "安装包自带：{bundled}  自动更新：{auto}  正在用的自动更新版本：{active}  上一个：{previous}",
+        tr!("Bundled: {bundled}  Auto-update: {auto}  Auto-updated version in use: {active}  Previous: {previous}",
             bundled = st("bundled"),
             auto = on_off(s.auto_update),
             active = st("active"),
             previous = st("previous")
         )
     );
-    println!("{}", tr!("上次检查：{when}", when = v["lastCheck"].as_i64().map(nexusvl_core::util::when).unwrap_or_else(|| tr!("还没检查过"))));
+    println!("{}", tr!("Last checked: {when}", when = v["lastCheck"].as_i64().map(nexusvl_core::util::when).unwrap_or_else(|| tr!("never"))));
     if let Some(r) = v["lastResult"].as_str() {
-        println!("{}", tr!("结果：{result}", result = r));
+        println!("{}", tr!("Result: {result}", result = r));
     }
     if let Some(js) = v["jsRuntime"].as_object() {
-        println!("{}", tr!("JS 运行时：{kind} {path}（{source}）", kind = js["kind"].as_str().unwrap_or(""), path = js["path"].as_str().unwrap_or(""), source = js["source"].as_str().unwrap_or("")));
+        println!("{}", tr!("JS runtime: {kind} {path} ({source})", kind = js["kind"].as_str().unwrap_or(""), path = js["path"].as_str().unwrap_or(""), source = js["source"].as_str().unwrap_or("")));
     } else {
-        println!("{}", tr!("JS 运行时：没有找到（YouTube 可能读不到）"));
+        println!("{}", tr!("JS runtime: not found (YouTube may not work)"));
     }
     Ok(OK)
 }
@@ -499,7 +497,7 @@ async fn run(args: &[String]) -> Result<i32> {
                 ..nexusvl_core::native_host::Install::new(std::env::current_exe()?, paths()?.data)
             };
             for f in nexusvl_core::native_host::install(&o)? {
-                println!("{}", tr!("已写入 {path}", path = f.display()));
+                println!("{}", tr!("Wrote {path}", path = f.display()));
             }
             Ok(OK)
         }
@@ -515,35 +513,35 @@ async fn run(args: &[String]) -> Result<i32> {
                 let src = nexusvl_core::i18n::dynamic(it["source"].as_str().unwrap_or(""));
                 println!("{:>5}  {:<6} {:<10} {}", it["asset_id"], it["type"].as_str().unwrap_or(""), src, it["title"].as_str().unwrap_or(""));
             }
-            eprintln!("{}", tr!("共 {n} 项", n = r["count"]));
+            eprintln!("{}", tr!("{n} items", n = r["count"]));
             Ok(OK)
         }
         "status" => {
             let p = paths()?;
             let app = Client::connect(&p.control()).await.is_some();
-            println!("{}", tr!("桌面端：{state}", state = if app { tr!("运行中§命令行 status 里桌面端的状态") } else { tr!("没有运行§命令行 status 里桌面端的状态") }));
-            println!("{}", tr!("数据目录：{path}", path = p.data.display()));
+            println!("{}", tr!("Desktop app: {state}", state = if app { tr!("running§desktop state in CLI status") } else { tr!("not running§desktop state in CLI status") }));
+            println!("{}", tr!("Data folder: {path}", path = p.data.display()));
             let (s, tb, _) = local_tools(&p);
-            println!("{}", tr!("AI 助手访问：{mcp}  高级模式：{adv}  自动更新下载引擎：{auto}", mcp = on_off(s.mcp_on), adv = on_off(s.adv), auto = on_off(s.auto_update)));
+            println!("{}", tr!("AI assistant access: {mcp}  Advanced mode: {adv}  Auto-update download engine: {auto}", mcp = on_off(s.mcp_on), adv = on_off(s.adv), auto = on_off(s.auto_update)));
             for (n, v) in tb.versions().await {
-                println!("{n:<8} {}", v.unwrap_or_else(|| tr!("未找到§命令行 status 里没装的工具")));
+                println!("{n:<8} {}", v.unwrap_or_else(|| tr!("not found§tool not installed, in CLI status")));
             }
-            println!("{}", tr!("yt-dlp 来自：{source}", source = tb.ytdlp_source()));
+            println!("{}", tr!("yt-dlp source: {source}", source = tb.ytdlp_source()));
             match tb.js_runtime() {
-                Some(js) => println!("{}", tr!("JS 运行时：{kind} {path}（{source}）", kind = js.kind, path = js.path.display(), source = js.source)),
-                None => println!("{}", tr!("JS 运行时：没有找到（YouTube 可能读不到）")),
+                Some(js) => println!("{}", tr!("JS runtime: {kind} {path} ({source})", kind = js.kind, path = js.path.display(), source = js.source)),
+                None => println!("{}", tr!("JS runtime: not found (YouTube may not work)")),
             }
             let px = nexusvl_core::net::status(&s);
-            let direct = tr!("直连§命令行 status 里没有用代理");
+            let direct = tr!("direct§no proxy in use, in CLI status");
             let via = px["https"].as_str().or(px["http"].as_str()).unwrap_or(&direct);
-            println!("{}", tr!("代理：{via}（{mode}）", via = via, mode = px["mode"].as_str().unwrap_or("")));
+            println!("{}", tr!("Proxy: {via} ({mode})", via = via, mode = px["mode"].as_str().unwrap_or("")));
             Ok(OK)
         }
         "help" | "--help" | "-h" => {
-            println!("{}", tr!("NexusVL {version}\n\n  nexusvl mcp --stdio\n  nexusvl native-host\n  nexusvl install-native-host [--extension-id ID]\n  nexusvl probe <链接> [--json]\n  nexusvl download <链接> [--audio] [--format F] [--resolution 1080p] [--preset 名字] [--out 目录] [--items 1,3|all] [--json]\n  nexusvl download <链接> --record-live [--max-minutes N] [--json]   录直播：录满 N 分钟自动停止并保存；不写就按 Ctrl-C 停止并保存，再按一次直接退出\n  nexusvl download <链接> --sample <MB> [--json]\n  nexusvl update [--force] [--json]\n  nexusvl engine [--health] [--json]\n  nexusvl query [关键词]\n  nexusvl status\n\n退出码：0 成功，1 失败，2 用法不对，3 要选条目（播放列表、多视频帖子）", version = env!("CARGO_PKG_VERSION")));
+            println!("{}", tr!("NexusVL {version}\n\n  nexusvl mcp --stdio\n  nexusvl native-host\n  nexusvl install-native-host [--extension-id ID]\n  nexusvl probe <url> [--json]\n  nexusvl download <url> [--audio] [--format F] [--resolution 1080p] [--preset name] [--out dir] [--items 1,3|all] [--json]\n  nexusvl download <url> --record-live [--max-minutes N] [--json]   Record a live stream: stops and saves after N minutes. Without --max-minutes, Ctrl-C stops and saves, a second Ctrl-C quits right away\n  nexusvl download <url> --sample <MB> [--json]\n  nexusvl update [--force] [--json]\n  nexusvl engine [--health] [--json]\n  nexusvl query [keywords]\n  nexusvl status\n\nExit codes: 0 success, 1 failed, 2 wrong usage, 3 choose items (playlist, multi-video post)", version = env!("CARGO_PKG_VERSION")));
             Ok(OK)
         }
-        other => Err(usage(tr!("不认识的命令「{cmd}」，运行 nexusvl help 看用法", cmd = other))),
+        other => Err(usage(tr!("Unknown command “{cmd}”. Run nexusvl help to see how to use it", cmd = other))),
     }
 }
 
@@ -587,11 +585,11 @@ impl Saver {
         for p in left {
             if swept(&self.paths, p) {
                 // 保留几天按 KEEP 算（7 天），英文等要分单复数
-                eprintln!("\n{}", tr!("没整理完就退出了，录到的原始数据留在：{path}，{n} 天后会自动删掉（想留着就先挪到别处）", path = p.display(), n = KEEP.as_secs() / 86_400));
+                eprintln!("\n{}", tr!("Exited before the recording was processed. The raw data is in {path} and will be deleted automatically after {n} days (move it somewhere else to keep it)", path = p.display(), n = KEEP.as_secs() / 86_400));
             } else {
                 // aria2 的控制文件没用了（录制的 aria2c 已经结束）
                 let _ = std::fs::remove_file(format!("{}.aria2", p.display()));
-                eprintln!("\n{}", tr!("没整理完就退出了，录到的部分留在：{path}（没有整理过，有的播放器拖不了进度条；不要了可以直接删掉）", path = p.display()));
+                eprintln!("\n{}", tr!("Exited before the recording was processed. What was recorded is in {path} (it hasn't been processed, so some players can't seek in it. Delete it if you don't need it)", path = p.display()));
             }
         }
     }
@@ -684,7 +682,7 @@ async fn on_stop(ctrl_c: bool, saving: &mut bool, code: i32) {
         if let Some(sv) = SAVER.get() {
             if sv.save().await {
                 *saving = true;
-                eprintln!("\n{}", tr!("正在保存录到的部分，再按一次 Ctrl-C 直接退出"));
+                eprintln!("\n{}", tr!("Saving what was recorded. Press Ctrl-C again to quit right away"));
                 return;
             }
         }

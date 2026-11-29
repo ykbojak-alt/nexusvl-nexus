@@ -166,7 +166,7 @@ pub fn parse_master(text: &str, base: &Url) -> Vec<Variant> {
 pub fn parse_media(text: &str, base: &Url) -> Result<Media> {
     if !text.trim_start().starts_with("#EXTM3U") {
         let head: String = text.trim_start().chars().take(200).collect();
-        return Err(Failure::new(ErrorCode::NoMedia, tr!("这个地址不是有效的 M3U8 列表"), format!("not an M3U8 playlist ({base}): {head}")).into());
+        return Err(Failure::new(ErrorCode::NoMedia, tr!("This address isn't a valid M3U8 playlist"), format!("not an M3U8 playlist ({base}): {head}")).into());
     }
     let mut m = Media::default();
     let mut seq: u64 = 0;
@@ -242,7 +242,7 @@ async fn fetch_text(http: &reqwest::Client, url: &str, headers: &BTreeMap<String
 }
 
 fn live_failure(url: &str) -> Failure {
-    Failure::new(ErrorCode::Live, tr!("这是正在进行的直播"), format!("M3U8 has no #EXT-X-ENDLIST: {url}"))
+    Failure::new(ErrorCode::Live, tr!("This is a live stream in progress"), format!("M3U8 has no #EXT-X-ENDLIST: {url}"))
 }
 
 /// 加密方式、KEYFORMAT 是不是 DRM（Widevine、PlayReady、FairPlay、CENC 的 SAMPLE-AES）。AES-128 不算（自己能解）
@@ -271,7 +271,7 @@ fn drm_in(master: Option<&str>, media: &Media) -> Option<String> {
 }
 
 fn drm_failure(url: &str, why: String) -> Failure {
-    Failure::new(ErrorCode::Drm, tr!("这个视频受版权保护（DRM），NexusVL 不能下载"), format!("{why} ({url})"))
+    Failure::new(ErrorCode::Drm, tr!("This video is copy-protected (DRM). NexusVL can't download it"), format!("{why} ({url})"))
 }
 
 /// 读一个列表：是主列表就接着读第一路（码率最高的），返回分段列表。给直播判断、试看片段判断用
@@ -317,7 +317,7 @@ pub async fn probe_live(http: &reqwest::Client, url: &str, headers: &BTreeMap<St
     }
     let mut vars = parse_master(&text, &base);
     if vars.is_empty() {
-        return Err(Failure::new(ErrorCode::NoMedia, tr!("没有找到可下载的清晰度"), format!("master playlist has no variants: {url}")).into());
+        return Err(Failure::new(ErrorCode::NoMedia, tr!("Couldn't find a quality to download"), format!("master playlist has no variants: {url}")).into());
     }
     // 读最高清晰度的分片列表来得到时长，用于估算各清晰度大小
     let top = fetch_text(http, &vars[0].uri, headers, jar).await?;
@@ -345,7 +345,7 @@ fn decrypt(data: &[u8], key: &[u8; 16], iv: &[u8; 16]) -> Result<Vec<u8>> {
     let mut buf = data.to_vec();
     let n = Aes128CbcDec::new(key.into(), iv.into())
         .decrypt_padded_mut::<Pkcs7>(&mut buf)
-        .map_err(|_| anyhow!(tr!("分片解密失败")))?
+        .map_err(|_| anyhow!(tr!("Couldn't decrypt the segment")))?
         .len();
     buf.truncate(n);
     Ok(buf)
@@ -377,7 +377,7 @@ async fn fetch_segment(http: &reqwest::Client, seg: &Segment, headers: &BTreeMap
     // 只限制「连上并拿到响应头」和「两次收到数据的间隔」，不限制整段下载的总时长：
     // 大分片在多路并发、网速一般时要下很久，总超时会把正常下载当成失败反复重试。
     const IDLE: std::time::Duration = std::time::Duration::from_secs(30);
-    let resp = tokio::time::timeout(IDLE, r.send()).await.map_err(|_| anyhow!(tr!("连接超时")))??;
+    let resp = tokio::time::timeout(IDLE, r.send()).await.map_err(|_| anyhow!(tr!("Connection timed out")))??;
     if !resp.status().is_success() {
         bail!("HTTP {}", resp.status().as_u16());
     }
@@ -386,7 +386,7 @@ async fn fetch_segment(http: &reqwest::Client, seg: &Segment, headers: &BTreeMap
     use futures_util::StreamExt;
     let mut counted = 0.0;
     let res: Result<()> = async {
-        while let Some(c) = tokio::time::timeout(IDLE, stream.next()).await.map_err(|_| anyhow!(tr!("30 秒没有收到数据")))? {
+        while let Some(c) = tokio::time::timeout(IDLE, stream.next()).await.map_err(|_| anyhow!(tr!("No data received for 30 seconds")))? {
             let c = c?;
             counted += c.len() as f64;
             *sh.bytes.lock().await += c.len() as f64;
@@ -404,9 +404,9 @@ async fn fetch_segment(http: &reqwest::Client, seg: &Segment, headers: &BTreeMap
         if k.method != "AES-128" {
             // 分片的报错最后按文字归类（seg_failure）：中文认「可能是 DRM」，各种语言都认得说法里的 SAMPLE-AES。
             // DRM 的密钥在读取信息时就拦下了（drm_in），走到这里的很少
-            bail!("{}", tr!("不支持的加密方式 {method}（可能是 DRM 保护的视频）", method = k.method));
+            bail!("{}", tr!("Unsupported encryption method {method} (the video probably uses DRM protection)", method = k.method));
         }
-        let ku = k.uri.clone().ok_or_else(|| anyhow!(tr!("缺少密钥地址")))?;
+        let ku = k.uri.clone().ok_or_else(|| anyhow!(tr!("The key URL is missing")))?;
         let key = {
             let mut cache = sh.keys.lock().await;
             if let Some(k) = cache.get(&ku) {
@@ -418,7 +418,7 @@ async fn fetch_segment(http: &reqwest::Client, seg: &Segment, headers: &BTreeMap
                 }
                 r = jar.apply(r, &ku, headers);
                 let b = r.send().await?.bytes().await?;
-                let arr: [u8; 16] = b.as_ref().try_into().map_err(|_| anyhow!(tr!("密钥长度不对")))?;
+                let arr: [u8; 16] = b.as_ref().try_into().map_err(|_| anyhow!(tr!("The key has the wrong length")))?;
                 cache.insert(ku.clone(), arr);
                 arr
             }
@@ -478,7 +478,7 @@ async fn download_segments(ctx: &Ctx, media: &Media, dir: &Path, offset: usize, 
                             h.update(|j| {
                                 j.segs[offset + i] = SegState::Done;
                                 if tries > 0 {
-                                    j.log(tr!("重新下载成功"));
+                                    j.log(tr!("Downloaded successfully on retry"));
                                 }
                             });
                             return;
@@ -494,7 +494,7 @@ async fn download_segments(ctx: &Ctx, media: &Media, dir: &Path, offset: usize, 
                     h.update(|j| {
                         j.segs[offset + i] = SegState::Failed;
                         j.tries[offset + i] = tries;
-                        j.error(tr!("第 {index} 段一直下载失败（{reason}）", index = offset + i + 1, reason = last_err));
+                        j.error(tr!("Segment {index} kept failing to download ({reason})", index = offset + i + 1, reason = last_err));
                     });
                     *sh.last_err.lock().await = Some(format!("{} → {last_err}", seg.uri));
                     return;
@@ -502,7 +502,7 @@ async fn download_segments(ctx: &Ctx, media: &Media, dir: &Path, offset: usize, 
                 h.update(|j| {
                     j.segs[offset + i] = SegState::Retrying;
                     j.tries[offset + i] = tries;
-                    j.warn(tr!("网络不稳，第 {index} 段没下好，正在自动重新下载（{reason}）", index = offset + i + 1, reason = last_err));
+                    j.warn(tr!("The network is unstable. Segment {index} didn't download, retrying automatically ({reason})", index = offset + i + 1, reason = last_err));
                 });
                 tokio::time::sleep(std::time::Duration::from_millis(800 * tries as u64)).await;
                 h.update(|j| j.segs[offset + i] = SegState::Loading);
@@ -531,7 +531,7 @@ async fn download_segments(ctx: &Ctx, media: &Media, dir: &Path, offset: usize, 
             j.speed = mb(sp);
             let pct = done * 100 / total_segs;
             if pct / 25 > last_pct_logged / 25 && pct < 100 {
-                j.log(tr!("已下载 {percent}%", percent = pct / 25 * 25));
+                j.log(tr!("Downloaded {percent}%", percent = pct / 25 * 25));
             }
             last_pct_logged = pct;
         });
@@ -550,7 +550,7 @@ fn seg_failure(why: &str, url: &str) -> Failure {
     }
     let f = errors::classify(why, url);
     match f.code {
-        ErrorCode::Unknown | ErrorCode::Network => Failure::new(ErrorCode::Network, tr!("有一小部分一直没下载成功，可以再试一次"), why),
+        ErrorCode::Unknown | ErrorCode::Network => Failure::new(ErrorCode::Network, tr!("A small part kept failing to download. You can try again"), why),
         _ => f,
     }
 }
@@ -576,7 +576,7 @@ pub async fn download(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: 
     let jar = ctx.auth.jar();
     let media = parse_media(&fetch_text(&ctx.http, media_url, &headers, &jar).await?, &Url::parse(media_url)?)?;
     if media.segments.is_empty() {
-        return Err(Failure::new(ErrorCode::NoMedia, tr!("分片列表是空的"), format!("no segments: {media_url}")).into());
+        return Err(Failure::new(ErrorCode::NoMedia, tr!("The segment list is empty"), format!("no segments: {media_url}")).into());
     }
     let audio = match audio_url {
         Some(u) => Some(parse_media(&fetch_text(&ctx.http, u, &headers, &jar).await?, &Url::parse(u)?)?),
@@ -612,7 +612,7 @@ pub async fn download(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: 
         j.phase = crate::model::Phase::Merge;
         j.merge = 0.0;
         j.speed = 0.0;
-        j.log(tr!("下载完成，正在生成视频文件"));
+        j.log(tr!("Download complete. Creating the video file"));
     });
     let init = match &media.map {
         Some(u) => Some(fetch_init(&ctx.http, u, &headers, &jar).await?),
@@ -741,7 +741,7 @@ impl LiveTrack {
         };
         if self.next.is_some() && start < first {
             let lost = first - start;
-            ctx.h.update(|j| j.warn(tr!("网络慢了一点，直播往前走了，中间有 {n} 段没来得及录", n = lost)));
+            ctx.h.update(|j| j.warn(tr!("The network fell behind the live stream, so {n} segments weren't recorded", n = lost)));
         }
         let mut n = 0;
         let mut f = tokio::fs::OpenOptions::new().append(true).open(&file).await?;
@@ -760,7 +760,7 @@ impl LiveTrack {
                 Err(e) => {
                     self.misses += 1;
                     let why = e.to_string();
-                    ctx.h.update(|j| j.warn(tr!("直播的一段一直没下到，跳过（{reason}）", reason = why)));
+                    ctx.h.update(|j| j.warn(tr!("Skipped a live stream segment that kept failing ({reason})", reason = why)));
                     if self.misses >= 10 {
                         return Err(seg_failure(&format!("{} → {why}", seg.uri), &self.url).into());
                     }
@@ -826,7 +826,7 @@ pub async fn record(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: &P
             j.speed = mb(sp);
         });
         if v.ended && a.as_ref().is_none_or(|a| a.ended) {
-            ctx.h.update(|j| j.log(tr!("直播结束了")));
+            ctx.h.update(|j| j.log(tr!("The live stream ended")));
             break;
         }
         // 有新分段：过一段的时长再读；没有：过半段再读（HLS 规范的建议），最少 1 秒、最多 10 秒
@@ -839,21 +839,21 @@ pub async fn record(ctx: &Ctx, media_url: &str, audio_url: Option<&str>, out: &P
     let total = v.bytes + a.as_ref().map(|a| a.bytes).unwrap_or(0);
     if total == 0 {
         let _ = tokio::fs::remove_dir_all(&work).await;
-        return Err(broke.unwrap_or_else(|| anyhow!(tr!("还没有录到内容"))));
+        return Err(broke.unwrap_or_else(|| anyhow!(tr!("Nothing has been recorded yet"))));
     }
     if let Some(e) = &broke {
         let f = errors::from_anyhow(e, media_url);
-        ctx.h.update(|j| j.warn(tr!("录制中断了（{reason}），录到的部分照样保存", reason = f.message)));
+        ctx.h.update(|j| j.warn(tr!("Recording was interrupted ({reason}). What was recorded is still saved", reason = f.message)));
     }
     // 点了停止的话 act(Stop) 已经记过；直播自己结束、网络断了的这里记上（会重复记，没关系）
     ctx.note_stopping();
     if !stopped && broke.is_none() {
         tracing::debug!("直播的列表出现了结尾，录制结束");
     }
-    ctx.h.update(|j| j.log(tr!("正在把录到的部分整理成能播放的文件")));
+    ctx.h.update(|j| j.log(tr!("Turning what was recorded into a playable file")));
     let dir = out.parent().unwrap_or(Path::new("."));
     let stem = out.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    let vfile = v.file.clone().ok_or_else(|| anyhow!(tr!("还没有录到内容")))?;
+    let vfile = v.file.clone().ok_or_else(|| anyhow!(tr!("Nothing has been recorded yet")))?;
     let afile = a.as_ref().and_then(|a| a.file.clone()).filter(|_| a.as_ref().is_some_and(|a| a.bytes > 0));
     let path = crate::ffmpeg::tidy_recording(&ctx.tools, &vfile, afile.as_deref(), dir, &stem).await?;
     let _ = tokio::fs::remove_dir_all(&work).await;
@@ -914,7 +914,7 @@ async fn fetch_init(http: &reqwest::Client, init: &Init, headers: &BTreeMap<Stri
 async fn sample_track(http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, jar: &Jar, max_bytes: u64, max_secs: Option<f64>, out: &Path) -> Result<f64> {
     let media = parse_media(&fetch_text(http, url, headers, jar).await?, &Url::parse(url)?)?;
     if media.segments.is_empty() {
-        return Err(Failure::new(ErrorCode::NoMedia, tr!("分片列表是空的"), format!("no segments: {url}")).into());
+        return Err(Failure::new(ErrorCode::NoMedia, tr!("The segment list is empty"), format!("no segments: {url}")).into());
     }
     let sh = Shared { keys: Mutex::new(HashMap::new()), bytes: Mutex::new(0.0), last_err: Mutex::new(None) };
     let mut f = tokio::fs::File::create(out).await?;

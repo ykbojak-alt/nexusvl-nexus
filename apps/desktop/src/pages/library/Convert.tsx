@@ -1,6 +1,6 @@
-// 处理 · 转换：原格式 → 目标格式两张纸张图标（设计稿），中间那条线转换时变成进度条；
-// 下面选「转成」，视频转视频时还能选分辨率和画质；写明存到哪；「开始转换」。结果（新文件）自动进素材库。
-// 后端命令 task_convert，进度走 task 事件（kind = convert）。
+
+
+
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { defaultFmt, fileIconFmt, fmtOpts, isAudioFmt, isVideo, outPath, quality
 
 export function Convert({ a }: { a: Asset }) {
   const opts = fmtOpts(a);
-  // 上次选的格式按素材种类记住（转视频的人多半每次都转成同一种）
+
   const [fmt, setFmtState] = useState(() => {
     const f = getPref(`lfmt:${a.type}`, "");
     return opts.some((o) => o.value === f) && !sameFormat(a.fmt, f) ? f : defaultFmt(a);
@@ -24,9 +24,9 @@ export function Convert({ a }: { a: Asset }) {
   const [q, setQ] = useState("");
   const op = useOp(a.id, "convert");
   const busy = op?.st === "run" || op?.st === "queued";
-  // 做完的那一次只在还选着同一个格式时显示；换了格式就是一次新的转换
+
   const shown = op && (busy || op.fmt === fmt) ? op : undefined;
-  // 正在转的（可能是 AI 助手发起的）按它自己的目标格式画
+
   const target = busy && shown?.fmt ? shown.fmt : fmt;
   const audioOut = isVideo(a) && isAudioFmt(fmt);
 
@@ -57,7 +57,7 @@ export function Convert({ a }: { a: Asset }) {
     ) : audioOut ? (
       t("Saves just the audio as {fmt}", { fmt })
     ) : (
-      // 箭头右边写目标格式本身（选项上的「MP4（H.264）」括号里的不写）；到这一支时 fmt 不是「只要声音」那几项
+
       `${a.fmt} → ${fmt}`
     );
 

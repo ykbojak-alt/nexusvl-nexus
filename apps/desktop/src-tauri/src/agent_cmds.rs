@@ -12,11 +12,11 @@ use tauri::{AppHandle, Emitter, Manager, State};
 const SKILL_MD: &str = include_str!("../../../../skills/nexusvl/SKILL.md");
 
 fn home(app: &AppHandle) -> R<PathBuf> {
-    app.path().home_dir().map_err(|_| tr!("找不到用户目录"))
+    app.path().home_dir().map_err(|_| tr!("Couldn't find the home folder"))
 }
 
 fn config_path(app: &AppHandle, client: &str) -> R<PathBuf> {
-    mcp::client_config_path(client, &home(app)?).ok_or_else(|| tr!("不支持的客户端：{client}", client = client))
+    mcp::client_config_path(client, &home(app)?).ok_or_else(|| tr!("Unsupported client: {client}", client = client))
 }
 
 /// 连上来的 AI 助手：名字、版本、最近一次动静、现在是否连着。
@@ -69,16 +69,16 @@ async fn pick(app: &AppHandle, title: &str) -> R<Option<PathBuf>> {
 #[tauri::command]
 pub async fn pick_folder(app: AppHandle, title: Option<String>) -> R<Option<String>> {
     // 标题由界面传来（界面已经按语言翻译好）；没传时用默认的
-    let title = title.unwrap_or_else(|| tr!("选择文件夹"));
+    let title = title.unwrap_or_else(|| tr!("Choose a folder"));
     Ok(pick(&app, &title).await?.map(|p| p.display().to_string()))
 }
 
 /// 把 Skill 导出到用户选的文件夹：<文件夹>/nexusvl/SKILL.md。已有不同内容的同名文件时先备份。
 #[tauri::command]
 pub async fn export_skill(app: AppHandle) -> R<Option<String>> {
-    let Some(dir) = pick(&app, &tr!("导出 Skill 到…")).await? else { return Ok(None) };
+    let Some(dir) = pick(&app, &tr!("Export Skill to…")).await? else { return Ok(None) };
     let dir = dir.join("nexusvl");
-    std::fs::create_dir_all(&dir).map_err(|x| tr!("这个文件夹不能写入：{err}", err = x))?;
+    std::fs::create_dir_all(&dir).map_err(|x| tr!("Can't write to this folder: {err}", err = x))?;
     let f = dir.join("SKILL.md");
     if f.exists() && std::fs::read_to_string(&f).map(|t| t != SKILL_MD).unwrap_or(true) {
         let b = nexusvl_core::util::unique_path(dir.join("SKILL.md.bak"));
@@ -163,19 +163,19 @@ pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model:
 pub async fn preset_trial(app: AppHandle, st: State<'_, App>, preset: Preset, asset_id: Option<i64>) -> R<Value> {
     let core = st.core.clone();
     let asset = match asset_id {
-        Some(id) => core.lib.get(id).map_err(e)?.ok_or_else(|| tr!("素材不存在"))?,
+        Some(id) => core.lib.get(id).map_err(e)?.ok_or_else(|| tr!("Item not found"))?,
         None => {
             let q = nexusvl_core::library::Query { limit: Some(50), ..Default::default() };
             let (items, _) = core.lib.query(&q).map_err(e)?;
-            items.into_iter().find(|a| a.exists && a.kind != "image").ok_or_else(|| tr!("素材库里还没有能用来试运行的视频或音频"))?
+            items.into_iter().find(|a| a.exists && a.kind != "image").ok_or_else(|| tr!("There's no video or audio in your library to test run with yet"))?
         }
     };
     if !asset.exists {
-        return Err(tr!("文件已经不在了：{path}", path = asset.path.display()));
+        return Err(tr!("The file is no longer there: {path}", path = asset.path.display()));
     }
     let aid = asset.id;
     let id = core.new_task_id();
-    let title = tr!("试运行「{name}」· {title}", name = preset.name, title = asset.title);
+    let title = tr!("Test run “{name}” · {title}", name = preset.name, title = asset.title);
     tauri::async_runtime::spawn(async move {
         let c2 = core.clone();
         let _ = core

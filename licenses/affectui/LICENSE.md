@@ -1,15 +1,14 @@
-# affectUI 免费组件
+# affectUI free components
 
-`apps/desktop/src/components/ui/` 里的 36 个组件来自 affectUI 的公开 registry（`https://www.affectui.com/r/<名字>.json`，不带密钥就能取到的免费项），
-源码原样没改，取的时间和来源记在那个目录里的 `AFFECTUI-SOURCES.json`：
+The 36 components in `apps/desktop/src/components/ui/` come from affectUI public registry (`https://www.affectui.com/r/<name>.json`, free items available without key), source copied as-is. Fetch time and sources recorded in `AFFECTUI-SOURCES.json` in that directory:
 
-avatar、badge、button、card、checkbox、code-block、context-menu、dialog、dropdown-menu、empty-state、filter-menu、form-field、hover-card、icon-button、kbd、notification-stack、number-input、number-ticker、popover、progress-tracker、scroll-area、segmented-control、select、separator、shimmer-loader、skeleton、spinner、switch、tag-input、text-area、text-field、thinking-loader、toggle-group、tool-call-card、tooltip、tree-view
+avatar, badge, button, card, checkbox, code-block, context-menu, dialog, dropdown-menu, empty-state, filter-menu, form-field, hover-card, icon-button, kbd, notification-stack, number-input, number-ticker, popover, progress-tracker, scroll-area, segmented-control, select, separator, shimmer-loader, skeleton, spinner, switch, tag-input, text-area, text-field, thinking-loader, toggle-group, tool-call-card, tooltip, tree-view
 
-affectUI 官网写明免费组件是 MIT 许可（「74 items are free and open source (MIT)」，见 https://www.affectui.com/llms.txt ）。
-组件文件里没有许可证头，下面附上 MIT 全文。桌面端界面和插件的工具栏面板（`extension/popup/`）都用到这些组件。
-组件里内嵌的图标来自 Hugeicons Free（MIT，© 2025 Hugeicons），文件里有署名注释，许可证见 `../hugeicons/LICENSE.md`。
+affectUI website states free components are MIT licensed ("74 items are free and open source (MIT)", see https://www.affectui.com/llms.txt).
+Component files do not include license headers; MIT text is attached below. Used by desktop UI and extension toolbar panel (`extension/popup/`).
+Icons embedded in components come from Hugeicons Free (MIT, © 2025 Hugeicons), attribution comments in files; license in `../hugeicons/LICENSE.md`.
 
-affectUI Pro（付费部分）的代码不在仓库里，也不在安装包里。
+affectUI Pro (paid part) code is not in repository and not in install packages.
 
 ```
 MIT License

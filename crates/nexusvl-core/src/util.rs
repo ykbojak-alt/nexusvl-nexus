@@ -34,13 +34,13 @@ pub fn when(ts_ms: i64) -> String {
     match days {
         d if d <= 0 => {
             if now - ts_ms < 60_000 {
-                tr!("刚刚")
+                tr!("Just now")
             } else {
-                tr!("今天 {time}", time = hm)
+                tr!("Today {time}", time = hm)
             }
         }
-        1 => tr!("昨天 {time}", time = hm),
-        d => tr!("{n} 天前", n = d),
+        1 => tr!("Yesterday {time}", time = hm),
+        d => tr!("{n} days ago", n = d),
     }
 }
 

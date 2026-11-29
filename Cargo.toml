@@ -27,3 +27,6 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 strip = true
+
+[patch.crates-io]
+cx448 = { path = "patches/cx448" }

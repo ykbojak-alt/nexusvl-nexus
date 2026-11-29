@@ -1,6 +1,6 @@
-// 首屏：标题、一句说明、下载按钮。窄屏下面再放一张这种语言的下载页截图。
-// 下面紧接着是一串 NexusVL 真实窗口（stack.tsx），鼠标在里面带着点一遍。
-// （2026-11-25 之前这里是一张钉住的「电脑桌面」，维护者画了示意图以后改成 stack.tsx 那种竖着排的窗口。）
+
+
+
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { GithubIcon } from "@hugeicons/core-free-icons";
 import { LinkButton } from "./bits";
@@ -21,7 +21,7 @@ function Hello() {
         {h.subtitle}
       </p>
       <div className="site-cta site-in" style={{ "--d": "250ms" } as CSSProperties}>
-        {/* 滑到页尾「下载」那块（main.tsx 的 Final，#get）：那里按系统列出 GitHub 最新一版的安装包 */}
+        {                                                                      }
         <LinkButton href="#get">{h.primary}</LinkButton>
         <LinkButton href={GITHUB} variant="secondary" icon={GithubIcon} external>
           {h.secondary}
@@ -34,7 +34,7 @@ function Hello() {
   );
 }
 
-/** 窄屏、矮屏：标题 + 这种语言的下载页截图 */
+
 function Narrow() {
   return (
     <section className="site-hero" id="top">

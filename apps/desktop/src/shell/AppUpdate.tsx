@@ -1,7 +1,7 @@
-// NexusVL 自己的更新在界面上的两处：侧栏的一行（下好了 / 有新版时才出现）、重新打开前的确认弹窗。
-// 设置里的「关于 NexusVL」在 dialogs/Settings.tsx。操作在 lib/appUpdate.ts，后端在 src-tauri/src/app_update.rs。
-// 侧栏这一行一个版本只出现一次（低频）：用 Collapse 展开（高度 270ms / 收起 200ms，减少动效时只淡入淡出，第一次挂载不播），
-// 和上面的上手清单同一种出场（docs/MOTION.md 第 1.2、1.5 节）。
+
+
+
+
 import { CircleArrowUp01Icon } from "@hugeicons/core-free-icons";
 import { useEffect } from "react";
 import { AlertDialog } from "@/components/ui/dialog";
@@ -10,7 +10,7 @@ import { announceUpdated, downloadUpdate, interrupted, onUpdateStatus, requestRe
 import { useApp } from "@/lib/store";
 import { Collapse, Icon } from "@/parts";
 
-/** 侧栏：「更新到 0.3.0 · 重新打开」（下好了）/「有新版本 0.3.0 · 更新」（自动更新关着）。装不了的版本不在这里出现，只在设置里说 */
+
 export function UpdateRow() {
   const st = useApp((s) => s.appUpdate);
   const ready = st?.state === "ready";
@@ -30,7 +30,7 @@ export function UpdateRow() {
   );
 }
 
-/** 挂在窗口上：更新后第一次打开的提示、「下载并更新」下好后接着重新打开、重新打开前的确认 */
+
 export function AppUpdateHost() {
   const st = useApp((s) => s.appUpdate);
   const jobs = useApp((s) => s.jobs);

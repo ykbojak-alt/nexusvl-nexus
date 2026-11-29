@@ -1,6 +1,6 @@
-// 粘贴链接的输入框。一个任务都没有时在页面中间，有任务时浮在列表底部（毛玻璃），是同一个组件。
-// 认链接、选保存格式、输入 @ 选预设都在这里；加任务交给页面（onSubmit）。
-// 菜单都是 affectUI 的 DropdownMenu：在代码里打开时焦点会进到第一项，选完回到触发按钮，所以 @ 预设不用另写弹层。
+
+
+
 import {
   AlertCircleIcon,
   ArrowDown01Icon,
@@ -32,7 +32,7 @@ import { Icon, IconSwap, SiteIcon } from "@/parts";
 import { openDialog } from "@/shell/actions";
 import { fmtLabel, MAIN_FMTS, MORE_FMTS, type FmtChoice } from "./model";
 
-/** 输入框末尾的「@」「@抖」：要选预设 */
+
 export const AT = /(^|\s)@\S*$/;
 
 export type ComposerProps = {
@@ -62,7 +62,7 @@ export function Composer({ value, onChange, fmt, onFmt, preset, onPreset, busy, 
   const focusInput = () => requestAnimationFrame(() => inputRef.current?.focus());
 
   const change = (v: string) => {
-    // 刚打出「@」时打开预设菜单；网址里的 @（tiktok.com/@某人）前面不是空格，不算
+
     if (presets.length && AT.test(v) && !AT.test(latest.current)) setAtOpen(true);
     onChange(v);
   };
@@ -76,7 +76,7 @@ export function Composer({ value, onChange, fmt, onFmt, preset, onPreset, busy, 
     checkPreset(name);
   };
 
-  // 预设的名字是用户自己起的（或者生成时就按当时的语言写好），原样显示
+
   const presetItems: DropdownMenuItem[] = [
     ...presets.map((p) => ({ label: p.name, description: t("{n} steps", { n: p.steps.length }), icon: SparklesIcon, checked: preset === p.name, onSelect: () => pickPreset(p.name) })),
     ...(preset ? [{ label: t("No preset"), icon: Cancel01Icon, divider: true, onSelect: () => onPreset("") }] : []),
@@ -90,7 +90,7 @@ export function Composer({ value, onChange, fmt, onFmt, preset, onPreset, busy, 
         value={value}
         onChange={(e) => change(e.target.value)}
         onKeyDown={(e) => {
-          // 中文输入法选字时的回车不算
+
           if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
           e.preventDefault();
           if (canSend) onSubmit();
@@ -172,7 +172,7 @@ export function Composer({ value, onChange, fmt, onFmt, preset, onPreset, busy, 
   );
 }
 
-/** 输入框下面那一小行：认出来是什么、会怎么下；不像链接时提醒一下。它跟着打字变，按课程的规矩不做动画，直接换 */
+
 function Hint({ det, empty, slow, hasPresets }: { det: Detected | null; empty: boolean; slow: boolean; hasPresets: boolean }) {
   let k: string;
   let tone: "warn" | undefined;
@@ -223,14 +223,14 @@ function Hint({ det, empty, slow, hasPresets }: { det: Detected | null; empty: b
   );
 }
 
-/** 预设里有后端认不出的步骤时，选的时候就说清楚，不要等下载完才悄悄跳过（旧界面的 preset_check） */
+
 function checkPreset(name: string) {
   const p = getState().presets.find((x) => x.name === name);
   if (!p) return;
   invoke<boolean[]>("preset_check", { preset: p })
     .then((ok) => {
       const bad = p.steps.filter((_, k) => !ok[k]);
-      // 步骤存的是中文原文，显示时按当前语言（stepLabel）
+
       if (bad.length) notify(t("{n} steps in this preset can't run", { n: bad.length }), t("These steps will be skipped: {steps}. You can change them in “AI assistant › Presets”.", { steps: joinList(bad.map(stepLabel)) }));
     })
     .catch(() => undefined);

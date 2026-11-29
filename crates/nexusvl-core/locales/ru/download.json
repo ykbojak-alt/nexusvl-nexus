@@ -1,0 +1,94 @@
+{
+  "The live stream starts in about {n} minutes": {
+    "one": "The live stream starts in about {n} minute",
+    "other": "The live stream starts in about {n} minutes"
+  },
+  "The live stream starts in about {n} hours": {
+    "one": "The live stream starts in about {n} hour",
+    "other": "The live stream starts in about {n} hours"
+  },
+  "The live stream starts in about {n} days": {
+    "one": "The live stream starts in about {n} day",
+    "other": "The live stream starts in about {n} days"
+  },
+  "The live stream starts in about {n} weeks": {
+    "one": "The live stream starts in about {n} week",
+    "other": "The live stream starts in about {n} weeks"
+  },
+  "The premiere starts in about {n} minutes": {
+    "one": "The premiere starts in about {n} minute",
+    "other": "The premiere starts in about {n} minutes"
+  },
+  "The premiere starts in about {n} hours": {
+    "one": "The premiere starts in about {n} hour",
+    "other": "The premiere starts in about {n} hours"
+  },
+  "The premiere starts in about {n} days": {
+    "one": "The premiere starts in about {n} day",
+    "other": "The premiere starts in about {n} days"
+  },
+  "The premiere starts in about {n} weeks": {
+    "one": "The premiere starts in about {n} week",
+    "other": "The premiere starts in about {n} weeks"
+  },
+  "{month}/{day}§日期：月、日都是数字": "{month}/{day}",
+  "Paused§任务记录": "Paused",
+  "Resumed§任务记录": "Resumed",
+  "Starting now§任务记录": "Starting now",
+  "Retrying§任务记录": "Retrying",
+  "Trying again§任务记录": "Trying again",
+  "Started§任务记录": "Started",
+  "{n} videos from {host}": {
+    "one": "{n} video from {host}",
+    "other": "{n} videos from {host}"
+  },
+  "There are {n} videos here. Choose the ones to download, then start": {
+    "one": "There's {n} video here. Choose it to start downloading",
+    "other": "There are {n} videos here. Choose the ones to download, then start"
+  },
+  "{n} qualities available: {list}": {
+    "one": "{n} quality available: {list}",
+    "other": "{n} qualities available: {list}"
+  },
+  "Downloading§任务记录": "Downloading",
+  "{n} seconds": {
+    "one": "{n} second",
+    "other": "{n} seconds"
+  },
+  "{n} minutes": {
+    "one": "{n} minute",
+    "other": "{n} minutes"
+  },
+  "{n} hours": {
+    "one": "{n} hour",
+    "other": "{n} hours"
+  },
+  "Retrying automatically in {n} minutes": {
+    "one": "Retrying automatically in {n} minute",
+    "other": "Retrying automatically in {n} minutes"
+  },
+  "web page§文件的种类，放在句中": "web page",
+  "text§文件的种类，放在句中": "text",
+  "Videos§YouTube 频道的标签页": "Videos",
+  "Live§YouTube 频道的标签页": "Live",
+  "The network fell behind the live stream, so {n} segments weren't recorded": {
+    "one": "The network fell behind the live stream, so {n} segment wasn't recorded",
+    "other": "The network fell behind the live stream, so {n} segments weren't recorded"
+  },
+  "There are {n} videos here. Downloading only the first: {title}": {
+    "one": "There's {n} video here. Downloading only the first: {title}",
+    "other": "There are {n} videos here. Downloading only the first: {title}"
+  },
+  "{n} qualities available. Downloading the highest, {quality} (audio is a separate stream)": {
+    "one": "{n} quality available. Downloading the highest, {quality} (audio is a separate stream)",
+    "other": "{n} qualities available. Downloading the highest, {quality} (audio is a separate stream)"
+  },
+  "{n} qualities available. Downloading the highest, {quality}": {
+    "one": "{n} quality available. Downloading the highest, {quality}",
+    "other": "{n} qualities available. Downloading the highest, {quality}"
+  },
+  "No result after {n} seconds. The network may be unstable": {
+    "one": "No result after {n} second. The network may be unstable",
+    "other": "No result after {n} seconds. The network may be unstable"
+  }
+}

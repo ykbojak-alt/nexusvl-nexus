@@ -215,7 +215,7 @@ pub struct Library {
 
 impl Library {
     pub fn open(path: &Path) -> Result<Self> {
-        let db = Connection::open(path).with_context(|| crate::tr!("打开素材库失败：{path}", path = path.display()))?;
+        let db = Connection::open(path).with_context(|| crate::tr!("Couldn't open the library: {path}", path = path.display()))?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.execute_batch(SCHEMA)?;
         Self::migrate(&db)?;
@@ -255,7 +255,7 @@ impl Library {
         if !has("live")? {
             if let Err(e) = db.execute_batch("ALTER TABLE assets ADD COLUMN live INTEGER NOT NULL DEFAULT 0") {
                 if !has("live")? {
-                    return Err(e).context(crate::tr!("素材库补上 live 列失败"));
+                    return Err(e).context(crate::tr!("Couldn't add the live column to the library"));
                 }
             }
         }
@@ -665,7 +665,7 @@ impl Library {
         let db = self.db.lock().unwrap();
         db.execute(
             "UPDATE agent_calls SET status = 'err', result = ?1 WHERE status = 'run'",
-            params![serde_json::json!({"error": "INTERRUPTED", "message": crate::tr!("NexusVL 关闭时这次调用还没做完")}).to_string()],
+            params![serde_json::json!({"error": "INTERRUPTED", "message": crate::tr!("NexusVL was closed before this call finished")}).to_string()],
         )?;
         Ok(())
     }
@@ -747,7 +747,7 @@ impl Tx<'_> {
 
     pub fn add_category(&self, name: &str, desc: &str, by: &str) -> Result<i64> {
         let name = name.trim();
-        anyhow::ensure!(!name.is_empty(), crate::tr!("分类名不能是空的"));
+        anyhow::ensure!(!name.is_empty(), crate::tr!("A category name can't be empty"));
         if let Some(id) = self.db.query_row("SELECT id FROM categories WHERE lower(name) = lower(?1)", [name], |r| r.get::<_, i64>(0)).optional()? {
             return Ok(id);
         }
@@ -761,9 +761,9 @@ impl Tx<'_> {
 
     pub fn update_category(&self, id: i64, name: Option<&str>, desc: Option<&str>, by: Option<&str>) -> Result<()> {
         if let Some(n) = name.map(str::trim) {
-            anyhow::ensure!(!n.is_empty(), crate::tr!("分类名不能是空的"));
+            anyhow::ensure!(!n.is_empty(), crate::tr!("A category name can't be empty"));
             let clash: Option<i64> = self.db.query_row("SELECT id FROM categories WHERE lower(name) = lower(?1) AND id != ?2", params![n, id], |r| r.get(0)).optional()?;
-            anyhow::ensure!(clash.is_none(), crate::tr!("已经有叫「{name}」的分类了", name = n));
+            anyhow::ensure!(clash.is_none(), crate::tr!("There's already a category called “{name}”", name = n));
             self.db.execute("UPDATE categories SET name = ?2 WHERE id = ?1", params![id, n])?;
         }
         if let Some(d) = desc {
@@ -799,7 +799,7 @@ impl Tx<'_> {
     pub fn merge_category(&self, from: i64, into: i64) -> Result<()> {
         anyhow::ensure!(from != into, "same category");
         // 要并进去的那个已经被删了：不挪，免得素材挂在一个不存在的分类上（哪个分类、未分类里都看不到）
-        anyhow::ensure!(self.category_exists(into)?, crate::tr!("这个分类已经不在了"));
+        anyhow::ensure!(self.category_exists(into)?, crate::tr!("This category no longer exists"));
         self.db.execute("UPDATE assets SET category_id = ?2 WHERE category_id = ?1", params![from, into])?;
         self.db.execute("DELETE FROM categories WHERE id = ?1", [from])?;
         self.reindex_category(into)
@@ -814,7 +814,7 @@ impl Tx<'_> {
 
     pub fn set_category(&self, ids: &[i64], cat: Option<i64>, by: &str) -> Result<()> {
         if let Some(c) = cat {
-            anyhow::ensure!(self.category_exists(c)?, crate::tr!("这个分类已经不在了"));
+            anyhow::ensure!(self.category_exists(c)?, crate::tr!("This category no longer exists"));
         }
         for id in ids {
             self.db.execute("UPDATE assets SET category_id = ?2, category_by = ?3 WHERE id = ?1", params![id, cat, by])?;

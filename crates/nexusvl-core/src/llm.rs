@@ -144,7 +144,7 @@ fn content(parts: &[Part]) -> Result<Value> {
     for p in parts {
         v.push(match p {
             Part::Text(t) => json!({"type": "text", "text": t}),
-            Part::Image(path) => image_part(&std::fs::read(path).with_context(|| tr!("读不了图片：{path}", path = path.display()))?, mime_of(path)),
+            Part::Image(path) => image_part(&std::fs::read(path).with_context(|| tr!("Couldn't read the image: {path}", path = path.display()))?, mime_of(path)),
             Part::ImageBytes(b, m) => image_part(b, m),
         });
     }
@@ -169,10 +169,10 @@ impl std::error::Error for HttpError {}
 fn http_error(code: u16, body: &str) -> HttpError {
     let body: String = body.chars().take(200).collect();
     let message = match code {
-        401 | 403 => tr!("AI 模型返回了错误 {status}，检查一下设置里的密钥：{body}", status = code, body = body),
-        404 => tr!("AI 模型返回了错误 {status}，检查一下设置里的地址和模型名：{body}", status = code, body = body),
-        429 => tr!("AI 模型返回了错误 {status}，请求太频繁或额度用完了：{body}", status = code, body = body),
-        _ => tr!("AI 模型返回了错误 {status}：{body}", status = code, body = body),
+        401 | 403 => tr!("The AI model returned error {status}. Check the key in Settings: {body}", status = code, body = body),
+        404 => tr!("The AI model returned error {status}. Check the address and model name in Settings: {body}", status = code, body = body),
+        429 => tr!("The AI model returned error {status}. Too many requests, or your credit has run out: {body}", status = code, body = body),
+        _ => tr!("The AI model returned error {status}: {body}", status = code, body = body),
     };
     HttpError { status: code, message }
 }
@@ -207,14 +207,14 @@ async fn send(http: &reqwest::Client, llm: &Llm, c: &Chat, json_format: bool) ->
     if !llm.api_key.is_empty() {
         r = r.bearer_auth(&llm.api_key);
     }
-    let resp = r.send().await.map_err(|e| anyhow!(tr!("连不上 AI 模型：{error}", error = e)))?;
+    let resp = r.send().await.map_err(|e| anyhow!(tr!("Couldn't reach the AI model: {error}", error = e)))?;
     let status = resp.status();
     if !status.is_success() {
         let t = resp.text().await.unwrap_or_default();
         return Err(http_error(status.as_u16(), &t).into());
     }
-    let v: Value = resp.json().await.context(tr!("AI 模型返回的内容无法解析"))?;
-    let text = v["choices"][0]["message"]["content"].as_str().ok_or_else(|| anyhow!(tr!("AI 模型没有返回内容")))?.to_string();
+    let v: Value = resp.json().await.context(tr!("Couldn't read the AI model's response"))?;
+    let text = v["choices"][0]["message"]["content"].as_str().ok_or_else(|| anyhow!(tr!("The AI model returned nothing")))?.to_string();
     let u = &v["usage"];
     Ok(Reply { text, usage: Usage { prompt: u["prompt_tokens"].as_u64().unwrap_or(0), completion: u["completion_tokens"].as_u64().unwrap_or(0) } })
 }
@@ -227,11 +227,11 @@ pub fn parse_json(text: &str) -> Result<Value> {
             return Ok(v);
         }
     }
-    let (Some(a), Some(b)) = (t.find('{'), t.rfind('}')) else { bail!(tr!("AI 模型回的不是要的格式")) };
+    let (Some(a), Some(b)) = (t.find('{'), t.rfind('}')) else { bail!(tr!("The AI model's reply wasn't in the expected format")) };
     if b <= a {
-        bail!(tr!("AI 模型回的不是要的格式"));
+        bail!(tr!("The AI model's reply wasn't in the expected format"));
     }
-    serde_json::from_str(&t[a..=b]).map_err(|_| anyhow!(tr!("AI 模型回的不是要的格式")))
+    serde_json::from_str(&t[a..=b]).map_err(|_| anyhow!(tr!("The AI model's reply wasn't in the expected format")))
 }
 
 /// 问一次、按 JSON 解析
@@ -240,18 +240,17 @@ pub async fn chat_json(http: &reqwest::Client, llm: &Llm, c: &Chat) -> Result<(V
     Ok((parse_json(&r.text)?, r.usage))
 }
 
-/// 提示词里说「用某种语言写」时用的英文名字
+/// Prompt hint: when saying "write in a certain language", use the English name
 pub fn lang_name(l: crate::i18n::Lang) -> &'static str {
     use crate::i18n::Lang;
     match l {
-        Lang::ZhCn => "Simplified Chinese",
-        Lang::ZhTw => "Traditional Chinese (Taiwan)",
         Lang::En => "English",
         Lang::Ja => "Japanese",
         Lang::Ko => "Korean",
         Lang::Es => "Spanish",
         Lang::Fr => "French",
         Lang::De => "German",
+        Lang::Ru => "Russian",
     }
 }
 

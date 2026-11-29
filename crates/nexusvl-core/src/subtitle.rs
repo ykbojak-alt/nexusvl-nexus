@@ -139,8 +139,8 @@ pub async fn tracks(core: &Core, url: &str) -> Result<Vec<Track>> {
     }
     let mut c = core.toolbox().command(Tool::YtDlp)?;
     c.args(["-J", "--skip-download", "--no-playlist", "--no-warnings"]).arg(url);
-    let out = tokio::time::timeout(std::time::Duration::from_secs(90), crate::tools::run_ok(c)).await.map_err(|_| anyhow!(tr!("读取网站信息超时了")))??;
-    let v: serde_json::Value = serde_json::from_slice(&out).context(tr!("网站信息无法解析"))?;
+    let out = tokio::time::timeout(std::time::Duration::from_secs(90), crate::tools::run_ok(c)).await.map_err(|_| anyhow!(tr!("Reading the site info timed out")))??;
+    let v: serde_json::Value = serde_json::from_slice(&out).context(tr!("Couldn't parse the site info"))?;
     Ok(tracks_from_info(&v))
 }
 
@@ -155,7 +155,7 @@ pub async fn whisper_available(tools: &crate::tools::Toolbox) -> bool {
 /// 把字幕烧进画面。不管导出的是 SRT、VTT 还是 TXT，都先写一份临时 SRT 给 ffmpeg 用。
 pub async fn burn(core: &Core, video: &Path, cues: &[Cue], on: impl FnMut(f64)) -> Result<PathBuf> {
     if cues.is_empty() {
-        bail!(tr!("没有字幕内容，没法嵌进画面"));
+        bail!(tr!("There are no subtitles to burn into the video"));
     }
     tokio::fs::create_dir_all(&core.paths.work).await?;
     crate::tasks::sweep_scratch(&core.paths.work);
@@ -241,7 +241,7 @@ pub fn render(c: &[Cue], fmt: &str) -> Result<(String, &'static str)> {
         "srt" => (to_srt(c), "srt"),
         "vtt" => (to_vtt(c), "vtt"),
         "txt" => (to_txt(c), "txt"),
-        f => bail!(tr!("不支持的字幕格式 {format}", format = f)),
+        f => bail!(tr!("Unsupported subtitle format {format}", format = f)),
     })
 }
 
@@ -251,19 +251,19 @@ pub fn render(c: &[Cue], fmt: &str) -> Result<(String, &'static str)> {
 /// 没给时人工字幕优先、界面语言优先，没有人工字幕用视频原语言的自动字幕。
 pub async fn platform(core: &Core, url: &str, lang: Option<&str>, work: &Path) -> Result<(Vec<Cue>, String)> {
     if url.is_empty() {
-        bail!(tr!("这个素材没有来源链接，没法下载网站字幕"));
+        bail!(tr!("This item has no source link, so site subtitles can't be downloaded"));
     }
     let code = match lang {
         Some(l) if l.len() > 3 => l.to_string(),
         _ => {
             let list = tracks(core, url).await?;
-            pick_track(&list, lang, crate::i18n::current().code()).map(|t| t.code.clone()).ok_or_else(|| anyhow!(tr!("这个视频在网站上没有字幕")))?
+            pick_track(&list, lang, crate::i18n::current().code()).map(|t| t.code.clone()).ok_or_else(|| anyhow!(tr!("This video has no subtitles on the site")))?
         }
     };
     let text = fetch_one(core, url, &code, work, None).await?;
     let cues = parse(&text);
     if cues.is_empty() {
-        bail!(tr!("网站字幕是空的"));
+        bail!(tr!("The site subtitles are empty"));
     }
     Ok((cues, code))
 }
@@ -289,7 +289,7 @@ pub fn pick_track<'a>(list: &'a [Track], want: Option<&str>, ui: &str) -> Option
 async fn fetch_one(core: &Core, url: &str, code: &str, work: &Path, auth: Option<&crate::login::Auth>) -> Result<String> {
     // 字幕代码当 yt-dlp 的参数用（它按正则匹配）：只认字母、数字、- 和 _
     if code.is_empty() || !code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        bail!(tr!("不认识的字幕语言 {code}", code = code));
+        bail!(tr!("Unrecognized subtitle language {code}", code = code));
     }
     tokio::fs::create_dir_all(work).await?;
     let _work = crate::tasks::Scratch::new(work);
@@ -309,7 +309,7 @@ async fn fetch_one(core: &Core, url: &str, code: &str, work: &Path, auth: Option
             .arg(work)
             .args(["-o", "sub.%(ext)s"])
             .arg(url);
-        let out = crate::tools::output(&mut c).await.context(tr!("下载网站字幕失败"))?;
+        let out = crate::tools::output(&mut c).await.context(tr!("Couldn't download the site subtitles"))?;
         let mut rd = tokio::fs::read_dir(work).await?;
         while let Some(e) = rd.next_entry().await? {
             let n = e.file_name().to_string_lossy().to_string();
@@ -323,12 +323,12 @@ async fn fetch_one(core: &Core, url: &str, code: &str, work: &Path, auth: Option
             if !out.status.success() {
                 return Err(anyhow::Error::new(crate::errors::classify(&err, url)));
             }
-            bail!(tr!("这个视频在网站上没有这条字幕"));
+            bail!(tr!("This video doesn't have that subtitle on the site"));
         }
         last = err;
     }
     tracing::info!("下字幕一直被 429 拦：{}", last.lines().last().unwrap_or(""));
-    bail!(tr!("网站一时不让下字幕（请求太多），过一会儿再试"))
+    bail!(tr!("The site is temporarily blocking subtitle downloads (too many requests). Try again in a moment"))
 }
 
 /// 翻译字幕时的目标语言：界面语言的名字（和桌面端「翻译成」一样，简体中文写「中文」）
@@ -367,11 +367,11 @@ pub struct UrlSubs {
 /// `on(进度, 现在在做什么)`：说明给人看，桌面端下载页那一行、插件卡片照着显示（原来界面按进度猜「下好原文是 30」，不翻译时快结束会闪「正在翻译字幕…」）
 pub async fn from_url(core: &Core, o: UrlSubs, on: impl Fn(f64, &str)) -> Result<serde_json::Value> {
     if !o.url.starts_with("http") {
-        bail!(tr!("链接不完整"));
+        bail!(tr!("The link is incomplete"));
     }
     crate::tasks::sweep_scratch(&core.paths.work);
     let work = core.paths.work.join(format!("subs-url-{}", crate::util::now_ms()));
-    on(0.05, &tr!("正在下载字幕…"));
+    on(0.05, &tr!("Downloading subtitles…"));
     // YouTube 先不带登录状态，网站说要登录、要验证时再带上试一次（和下载时的规矩一样）；别的网站带着
     let auth = if o.cookies.is_empty() { None } else { Some(crate::login::extension_auth(o.cookies.clone(), o.user_agent.clone(), &core.toolbox(), crate::login::auth_dir(&core.paths)).await) };
     let yt = crate::login::is_youtube(&o.url);
@@ -381,22 +381,22 @@ pub async fn from_url(core: &Core, o: UrlSubs, on: impl Fn(f64, &str)) -> Result
     };
     let mut cues = parse(&text);
     if cues.is_empty() {
-        bail!(tr!("网站字幕是空的"));
+        bail!(tr!("The site subtitles are empty"));
     }
     let mut lang = o.code.clone();
     if o.translate {
-        on(0.3, &tr!("正在翻译字幕…"));
+        on(0.3, &tr!("Translating subtitles…"));
         cues = translate(core, &cues, translate_target()).await?;
         lang = crate::i18n::current().code().to_string();
     }
-    on(0.95, &tr!("正在保存字幕…"));
+    on(0.95, &tr!("Saving subtitles…"));
     let asset = core.lib.find_by_url(&o.url, true)?.filter(|a| a.kind == "video" && a.path.exists());
     let (dir, stem) = match &asset {
         Some(a) => (a.path.parent().map(Path::to_path_buf).unwrap_or_default(), a.path.file_stem().unwrap_or_default().to_string_lossy().to_string()),
         None => {
             let s = core.settings();
             let dir = Some(PathBuf::from(&s.save_dir)).filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| core.paths.movies.clone());
-            let title = o.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| tr!("字幕"));
+            let title = o.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| tr!("Subtitles"));
             (dir, crate::util::safe_name(&title))
         }
     };
@@ -448,7 +448,7 @@ pub async fn whisper(core: &Core, media: &Path, lang: Option<&str>, model: &str,
     }
     c.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     // tools::spawn：取消、超时时（整个 future 被丢掉）Python 和它起的子进程一起结束，不留在后台继续识别
-    let mut child = crate::tools::spawn(&mut c).context(tr!("启动语音识别失败"))?;
+    let mut child = crate::tools::spawn(&mut c).context(tr!("Couldn't start speech recognition"))?;
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut cues = vec![];
     let mut language = lang.unwrap_or("").to_string();
@@ -459,7 +459,7 @@ pub async fn whisper(core: &Core, media: &Path, lang: Option<&str>, model: &str,
             Some("segment") => cues.push(Cue { start: v["start"].as_f64().unwrap_or(0.0), end: v["end"].as_f64().unwrap_or(0.0), text: v["text"].as_str().unwrap_or("").to_string() }),
             Some("progress") => on(v["value"].as_f64().unwrap_or(0.0)),
             Some("done") => language = v["language"].as_str().unwrap_or("").to_string(),
-            Some("error") => err = Some(v["message"].as_str().map(str::to_string).unwrap_or_else(|| tr!("识别失败"))),
+            Some("error") => err = Some(v["message"].as_str().map(str::to_string).unwrap_or_else(|| tr!("Speech recognition failed"))),
             _ => {}
         }
     }
@@ -468,7 +468,7 @@ pub async fn whisper(core: &Core, media: &Path, lang: Option<&str>, model: &str,
         bail!(e);
     }
     if !st.success() {
-        bail!(tr!("语音识别没有完成"));
+        bail!(tr!("Speech recognition didn't finish"));
     }
     on(1.0);
     Ok((cues, language))
@@ -478,10 +478,10 @@ pub async fn whisper(core: &Core, media: &Path, lang: Option<&str>, model: &str,
 pub async fn translate(core: &Core, cues: &[Cue], to: &str) -> Result<Vec<Cue>> {
     let s = core.settings();
     if s.llm_base_url.trim().is_empty() {
-        bail!(tr!("还没有设置 AI 模型，在设置里填一个 OpenAI 兼容的地址（本地 Ollama 也可以）"));
+        bail!(tr!("No AI model set up yet. Add an OpenAI-compatible address in Settings (a local Ollama works too)"));
     }
     if s.llm_model.trim().is_empty() {
-        bail!(tr!("还没有填 AI 模型的名字，在设置里填上（比如 deepseek-flash、qwen2.5）"));
+        bail!(tr!("No AI model name yet. Add it in Settings (for example deepseek-flash or qwen2.5)"));
     }
     let llm = crate::llm::Llm::from_settings(&s).expect("地址和模型都有");
     translate_with(&core.http(), &llm, cues, to).await

@@ -1,7 +1,7 @@
-// 上手引导的头图：开放电影剧照 + 浮在上面的 NexusVL 真实界面片段（说明这一页讲的功能），不用渐变色块和装饰图标。
-// 片段只是画面（aria-hidden），和真界面用同一套玻璃、字号、圆角；文字都是示例。
-// 剧照是 Blender 基金会的开放电影（CC BY），随安装包发布，出处见 src/assets/img/CREDITS.md。
-// 片段是渲染时才画的组件（Scene）：里面的字要按当前语言翻译，不能在加载模块时就定下来。
+
+
+
+
 import { AiTranscribeAudioIcon, ArrowDown01Icon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
 import type { ReactNode } from "react";
 import { t } from "@/i18n";
@@ -11,9 +11,9 @@ import sintel from "@/assets/img/onboarding/sintel-1.jpg";
 import tos from "@/assets/img/onboarding/tos-01.jpg";
 import { NexusVLLogo, Icon, ProgressBar } from "@/parts";
 
-export type Art = { image: string; /** 剧照裁切的位置（object-position），让人物落在片段旁边 */ at?: string; Scene: () => ReactNode };
+export type Art = { image: string;                                           at?: string; Scene: () => ReactNode };
 
-/** 第 1 页：粘贴链接的输入框 + 正在下载的那一行（照下载页的输入框和任务行） */
+
 const save: Art = {
   image: bbb,
   at: "center 38%",
@@ -38,7 +38,7 @@ const save: Art = {
   ),
 };
 
-/** 第 2 页：插件放在网页视频右上角的按钮组和清晰度菜单（照插件的注入部件） */
+
 const browser: Art = {
   image: sintel,
   at: "center 30%",
@@ -70,7 +70,7 @@ const browser: Art = {
   ),
 };
 
-/** 第 3 页：正在转成文字的进度 + 生成出来的两句字幕 */
+
 const whisper: Art = {
   image: edEmo,
   at: "center 32%",
@@ -98,7 +98,7 @@ const whisper: Art = {
   ),
 };
 
-/** 第 4 页：AI 助手让 NexusVL 整理好素材以后的结果 */
+
 const agent: Art = {
   image: tos,
   at: "center 40%",

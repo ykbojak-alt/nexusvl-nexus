@@ -1,6 +1,6 @@
-// 多选：网格底部浮着的工具条（磨砂玻璃）——已选几项、转成 MP4、拼接、加标签、完成；以及拼接的确认弹窗。
-// 工具条进出照课程 03/06 的工具栏：从下面 20px 浮上来 + 淡入，弹簧 0.3s、不回弹；退场原路回去。
-// 工具条本身是磨砂玻璃，不给它加 blur 滤镜（filter 会让 backdrop-filter 失效，也不给 backdrop-filter 做动画，BRIEF-v2）。
+
+
+
 import { ArrowDown01Icon, ArrowUp01Icon, Exchange01Icon, FolderLibraryIcon, GitMergeIcon, Tag01Icon } from "@hugeicons/core-free-icons";
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
@@ -27,12 +27,12 @@ export function BatchBar({ picked, tags, onClear, onDone }: { picked: Asset[]; t
   const vids = concatable(picked);
   const toMp4 = needMp4(picked);
   const n = picked.length;
-  // 用字符串写 transform（硬件加速，课程 04/02）；减少动效时只淡入淡出
+
   const off = reduce ? { opacity: 0 } : { opacity: 0, transform: "translateY(20px)" };
 
   const startConvert = () => {
     const videos = picked.filter((a) => a.type === "video" && a.exists);
-    // 两句独立的说明，各自翻译，中间按语言用「，」或「, 」隔开
+
     const notes = [
       picked.length - videos.length ? t("{n} items aren't videos and were skipped", { n: picked.length - videos.length }) : "",
       videos.length - toMp4.length ? t("{n} are already MP4", { n: videos.length - toMp4.length }) : "",
@@ -108,7 +108,7 @@ export function BatchBar({ picked, tags, onClear, onDone }: { picked: Asset[]; t
   );
 }
 
-/** 给选中的几项加同一个标签：输入新的，或者点一个常用的 */
+
 function TagPopover({ open, n, tags, onClose, onPick }: { open: boolean; n: number; tags: [string, number][]; onClose: () => void; onPick: (tag: string) => void }) {
   const [text, setText] = useState("");
   const go = (tag: string) => {
@@ -140,11 +140,11 @@ function TagPopover({ open, n, tags, onClose, onPick }: { open: boolean; n: numb
   );
 }
 
-/** 拼接确认：按选中的先后顺序，可以上下调；画面大小一样时直接接起来，不一样时以第一段为准重新编码 */
+
 function ConcatDialog({ open, initial, skipped, onClose, onGo }: { open: boolean; initial: Asset[]; skipped: number; onClose: () => void; onGo: (L: Asset[]) => void }) {
   const [list, setList] = useState<Asset[]>(initial);
   const [wasOpen, setWasOpen] = useState(open);
-  // 每次打开都从当前选中的顺序开始
+
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) setList(initial);
@@ -179,7 +179,7 @@ function ConcatDialog({ open, initial, skipped, onClose, onGo }: { open: boolean
     >
       <ol className="lib-cat">
         {list.map((a, k) => (
-          // 上下调顺序：让位用布局动画（偶尔用、能看出谁和谁换了位置）；减少动效时 MotionConfig 会关掉
+
           <motion.li key={a.id} layout="position" transition={{ type: "spring", duration: 0.3, bounce: 0 }}>
             <span className="k num">{k + 1}</span>
             <span className="th">{a.thumb ? <img src={fileSrc(a.thumb)} alt="" /> : null}</span>
@@ -192,7 +192,7 @@ function ConcatDialog({ open, initial, skipped, onClose, onGo }: { open: boolean
       </ol>
       <p className="cp-dnote lib-catnote">
         {sameRes ? t("The videos are the same size, so they're joined directly, which is fast. The original clips stay as they are.") : t("The videos are different sizes, so they're matched to the first one and re-encoded. This takes a bit longer.")}
-        {/* 独立的一句，前面空一格和上一句隔开 */}
+        {                       }
         {skipped > 0 && " " + t("{n} selected items aren't videos or are missing, so they're left out.", { n: skipped })}
       </p>
     </Dialog>

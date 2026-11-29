@@ -218,7 +218,7 @@ impl Remote {
         let s = &self.0;
         let (port, hosts) = {
             let run = s.run.lock().unwrap();
-            let r = run.as_ref().ok_or_else(|| coded(code::PAIR_CLOSED, tr!("先打开「让手机连接这台电脑」")))?;
+            let r = run.as_ref().ok_or_else(|| coded(code::PAIR_CLOSED, tr!("Turn on “Let phones connect to this computer” first")))?;
             (r.port, r.hosts.clone())
         };
         let fp = tls::fingerprint_of(&s.dir)?;
@@ -249,7 +249,7 @@ impl Remote {
             let n = st.devices.len();
             st.devices.retain(|d| d.id != id);
             if st.devices.len() == n {
-                return Err(coded(code::NOT_FOUND, tr!("没有这台手机")));
+                return Err(coded(code::NOT_FOUND, tr!("Phone not found")));
             }
             st.save(&s.dir)?;
         }
@@ -281,7 +281,7 @@ impl Remote {
         if s.run.lock().unwrap().is_some() {
             return Ok(());
         }
-        let (config, fp) = tls::load_or_create(&s.dir).context(tr!("证书没有准备好"))?;
+        let (config, fp) = tls::load_or_create(&s.dir).context(tr!("The security certificate isn’t ready"))?;
         let ip = s.opts.bind.unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
         let saved = s.store.lock().unwrap().port;
         // 先用上次的端口（手机记着它），没有就用默认端口，都被占了用随机端口
@@ -292,7 +292,7 @@ impl Remote {
                 break;
             }
         }
-        let tcp = tcp.ok_or_else(|| anyhow!(tr!("没有找到能用的端口")))?;
+        let tcp = tcp.ok_or_else(|| anyhow!(tr!("Couldn’t find a free port")))?;
         let port = tcp.local_addr()?.port();
         if saved != Some(port) {
             let mut st = s.store.lock().unwrap();
@@ -389,8 +389,8 @@ impl Shared {
         };
         let name = clean_name(&phone.name).unwrap_or_else(|| match platform.as_str() {
             "ios" => "iPhone".to_string(),
-            "android" => tr!("Android 手机"),
-            _ => tr!("手机"),
+            "android" => tr!("Android phone"),
+            _ => tr!("Phone"),
         });
         let dev = Device { id: proto::random_b64(6), name, platform, token_hash: proto::token_hash(&token), paired_at: now_ms(), last_seen: Some(now_ms()) };
         {

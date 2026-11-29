@@ -56,7 +56,7 @@ async fn save_mark(p: &Path, m: &Mark) -> Result<()> {
 pub async fn run(ctx: &Ctx, url: &str, target: &Path) -> Result<Output> {
     if ctx.live() {
         // 电台流要 ffmpeg 整理成能拖动的文件，手机上还没有 ffmpeg（M3）
-        anyhow::bail!("{}", crate::tr!("手机上还不能录电台直播"));
+        anyhow::bail!("{}", crate::tr!("Recording live radio isn't supported on phones yet"));
     }
     let req = ctx.h.snapshot().req;
     let jar = ctx.auth.jar();
@@ -121,7 +121,7 @@ pub async fn run(ctx: &Ctx, url: &str, target: &Path) -> Result<Output> {
         }
         let resumed = status == 206 && have > 0;
         let (mut file, mut got) = if resumed {
-            ctx.h.update(|j| j.log(crate::tr!("从 {size} MB 处接着下", size = crate::i18n::decimal(mb(have as f64), 1))));
+            ctx.h.update(|j| j.log(crate::tr!("Resuming from {size} MB", size = crate::i18n::decimal(mb(have as f64), 1))));
             let f = tokio::fs::OpenOptions::new().append(true).open(target).await.map_err(io_err)?;
             if mark.size.is_none() {
                 mark.size = hv(reqwest::header::CONTENT_RANGE).as_deref().and_then(total_of);
@@ -177,7 +177,7 @@ pub async fn run(ctx: &Ctx, url: &str, target: &Path) -> Result<Output> {
         if fails > TRIES {
             return Err(match broke {
                 Some(e) => crate::errors::from_reqwest(&e, url).into(),
-                None => anyhow::anyhow!("{}", crate::tr!("服务器没把文件发完")),
+                None => anyhow::anyhow!("{}", crate::tr!("The server didn't send the whole file")),
             });
         }
         tokio::time::sleep(RETRY_WAIT).await;

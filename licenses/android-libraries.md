@@ -1,14 +1,14 @@
-# Android App 打进 APK 的第三方库
+# Android App APK 
 
-由 `scripts/gen-licenses.py` 生成（不要手改）：`apps/android` 的 App 在 `releaseRuntimeClasspath` 里的 Maven 依赖（Gradle init 脚本
-`scripts/android-license-poms.gradle` 列出，App、玻璃组件 `:glass`、下载引擎 `:engine` 带进来的都在里面），许可证和来源从各包的 POM（和父 POM）读。
-只有 POM、不带代码的 BOM 不列；只在编译时、测试时用的不列。版本以 Gradle 解析出来的为准。
+Generated offline by `scripts/gen-licenses.py` (do not hand-edit): `apps/android` App `releaseRuntimeClasspath` Maven (Gradle init 
+`scripts/android-license-poms.gradle` , App, `:glass`, `:engine` ), LicenseSource POM( POM). 
+ POM, BOM ; , . Version Gradle . 
 
-- 引擎里打包的 Python、yt-dlp、QuickJS、FFmpeg 的许可证在 `licenses/python/`、`yt-dlp-android/`、`quickjs/`、`ffmpeg-android/`；Rust 核心（`libnexusvl_mobile.so`）的在 `rust-crates-mobile.md`。
-- 「A OR B」是二选一：JNA 是 LGPL-2.1-or-later OR Apache-2.0，按 Apache-2.0 用。「A + B」是都适用：CameraX core 里带了 libyuv 的代码（BSD 许可）。
-- **iOS App 不用任何第三方 Swift 包**：只用系统框架（SwiftUI、VisionKit、Network、PhotosUI……），Rust 核心的依赖见 `rust-crates-mobile.md`。
+- Python, yt-dlp, QuickJS, FFmpeg License `licenses/python/`, `yt-dlp-android/`, `quickjs/`, `ffmpeg-android/`; Rust (`libnexusvl_mobile.so`) `rust-crates-mobile.md`. 
+- "A OR B": JNA LGPL-2.1-or-later OR Apache-2.0, Apache-2.0 . "A + B": CameraX core libyuv (BSD ). 
+- **iOS App Swift **: (SwiftUI, VisionKit, Network, PhotosUI......), Rust `rust-crates-mobile.md`. 
 
-| 库 | 版本 | 许可证 | 来源 |
+| | Version | License | Source |
 |---|---|---|---|
 | androidx.activity:activity | 1.13.0 | Apache-2.0 | https://cs.android.com/androidx/platform/frameworks/support |
 | androidx.activity:activity-compose | 1.13.0 | Apache-2.0 | https://cs.android.com/androidx/platform/frameworks/support |

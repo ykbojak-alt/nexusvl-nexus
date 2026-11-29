@@ -103,7 +103,7 @@ fn remux_with(video: &Path, audio: Option<&Path>, out: &Path, work: &Path, on: &
             tracks.extend(load(a, work, "a", false, true)?);
         }
         if tracks.is_empty() {
-            bail!(tr!("下载到的分片里没有画面也没有声音"));
+            bail!(tr!("The downloaded segments have no video or audio"));
         }
         write_mp4(&tracks, out, on, stop)
     })();
@@ -137,7 +137,7 @@ pub async fn remux_async(video: PathBuf, audio: Option<PathBuf>, out: PathBuf, w
 pub async fn tidy_recording(raw: &Path, audio: Option<&Path>, dir: &Path, stem: &str) -> Result<PathBuf> {
     tokio::fs::create_dir_all(dir).await?;
     let stem = crate::util::safe_name(stem);
-    let stem = if stem.trim().is_empty() { tr!("录制§录直播得到的文件没有标题时的文件名") } else { stem };
+    let stem = if stem.trim().is_empty() { tr!("Recording§file name for a live recording when there is no title") } else { stem };
     let out = crate::util::unique_path(dir.join(format!("{stem}.mp4")));
     let work = dir.join(".nexusvl-tmp").join(format!("remux-{}", &crate::util::url_key(&out.display().to_string())[..12]));
     let r = remux_async(raw.to_path_buf(), audio.map(Path::to_path_buf), out.clone(), work, |_| {}).await?;
@@ -177,7 +177,7 @@ fn sniff(p: &Path) -> Result<Input> {
     if n >= 8 && matches!(&b[4..8], b"ftyp" | b"styp" | b"moov" | b"moof" | b"sidx") {
         return Ok(Input::Mp4);
     }
-    bail!(tr!("下载到的分片不是 MPEG-TS 也不是 MP4，封装不了"))
+    bail!(tr!("The downloaded segments are neither MPEG-TS nor MP4, so they can't be made into a video file"))
 }
 
 fn load(p: &Path, work: &Path, tag: &str, want_video: bool, want_audio: bool) -> Result<Vec<Track>> {
@@ -406,13 +406,13 @@ impl VideoSink {
         }
         fill_durations(&mut self.samples, 3000);
         let (entry, w, h) = if self.hevc {
-            let [Some(vps), Some(sps), Some(pps)] = &self.ps else { bail!(tr!("画面里没有找到参数集（VPS / SPS / PPS），封装不了")) };
-            let info = hevc_sps(sps).ok_or_else(|| anyhow!(tr!("画面的参数集（SPS）读不懂，封装不了")))?;
+            let [Some(vps), Some(sps), Some(pps)] = &self.ps else { bail!(tr!("No parameter sets (VPS / SPS / PPS) were found in the video, so it can't be made into a video file")) };
+            let info = hevc_sps(sps).ok_or_else(|| anyhow!(tr!("The video's parameter set (SPS) can't be read, so it can't be made into a video file")))?;
             let cfg = hvcc(&info, vps, sps, pps);
             (visual_entry(b"hvc1", info.width, info.height, &cfg), info.width, info.height)
         } else {
-            let [Some(sps), Some(pps), _] = &self.ps else { bail!(tr!("画面里没有找到参数集（SPS / PPS），封装不了")) };
-            let info = avc_sps(sps).ok_or_else(|| anyhow!(tr!("画面的参数集（SPS）读不懂，封装不了")))?;
+            let [Some(sps), Some(pps), _] = &self.ps else { bail!(tr!("No parameter sets (SPS / PPS) were found in the video, so it can't be made into a video file")) };
+            let info = avc_sps(sps).ok_or_else(|| anyhow!(tr!("The video's parameter set (SPS) can't be read, so it can't be made into a video file")))?;
             let cfg = avcc(&info, sps, pps);
             (visual_entry(b"avc1", info.width, info.height, &cfg), info.width, info.height)
         };
@@ -604,7 +604,7 @@ fn demux_ts(p: &Path, work: &Path, tag: &str, want_video: bool, want_audio: bool
             flush(pid, pes, &mut vsink, &mut asink, vpid)?;
         }
     }
-    let Some(streams) = streams else { bail!(tr!("下载到的分片里没有节目表（PAT / PMT），封装不了")) };
+    let Some(streams) = streams else { bail!(tr!("The downloaded segments have no program tables (PAT / PMT), so they can't be made into a video file")) };
     let mut out = vec![];
     if let Some(v) = vsink {
         out.extend(v.finish()?);
@@ -616,7 +616,7 @@ fn demux_ts(p: &Path, work: &Path, tag: &str, want_video: bool, want_audio: bool
         // 有画面 / 声音，只是编码不认得
         let names: Vec<String> = streams.iter().filter(|(st, _)| !matches!(st, 0x15 | 0x86 | 0x06 | 0x0F | 0x1B | 0x24)).map(|(st, _)| stream_name(*st)).collect();
         if !names.is_empty() {
-            bail!(tr!("这种编码在手机上还封装不了：{codec}", codec = crate::i18n::join(&names)));
+            bail!(tr!("This codec can't be made into a video file on a phone yet: {codec}", codec = crate::i18n::join(&names)));
         }
     }
     Ok(out)
@@ -928,7 +928,7 @@ fn parse_moov(moov: &[u8]) -> Result<Vec<FTrack>> {
         let timescale = if mdhd[0] == 1 { be32(mdhd, 20) } else { be32(mdhd, 12) };
         let Some((et, entry, _)) = children(&stsd[8..]).into_iter().next() else { continue };
         if matches!(&et, b"encv" | b"enca") {
-            bail!(tr!("这个视频是加密的，封装不了"));
+            bail!(tr!("This video is encrypted, so it can't be made into a video file"));
         }
         let n = tkhd.len();
         tracks.push(FTrack { id, video, timescale, entry: entry.to_vec(), width: be32(tkhd, n - 8) >> 16, height: be32(tkhd, n - 4) >> 16, edit: movie_ts.filter(|t| *t > 0).and_then(|t| elst_start(trak, t)), ..Default::default() });
@@ -1063,7 +1063,7 @@ fn demux_fmp4(p: &Path, want_video: bool, want_audio: bool) -> Result<Vec<Track>
         pos += size;
     }
     if tracks.is_empty() {
-        bail!(tr!("下载到的 MP4 分片里没有初始化信息（moov），封装不了"));
+        bail!(tr!("The downloaded MP4 segments have no initialization data (moov), so they can't be made into a video file"));
     }
     let mut out = vec![];
     for want in [true, false] {
@@ -1458,7 +1458,7 @@ fn write_mp4(tracks: &[Track], out: &Path, on: &mut dyn FnMut(f64), stop: &Atomi
             }
             buf.resize(s.size as usize, 0);
             if read_full(r, &mut buf)? < buf.len() {
-                bail!(tr!("下载到的分片不完整，封装不了"));
+                bail!(tr!("The downloaded segments are incomplete, so they can't be made into a video file"));
             }
             *pos = s.off + s.size as u64;
             w.write_all(&buf)?;

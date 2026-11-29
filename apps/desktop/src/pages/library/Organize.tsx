@@ -1,10 +1,10 @@
-// 「用 AI 整理」弹窗和「管理分类」（core categorize.rs、docs/DESIGN.md 6.1）。
-// 整理分三步：说明（会发什么、发给谁、大约多少 token）→ 整理中（进度、能取消）→ 看结果（改名、合并、不要某一类）→ 用这套分类。
-// 确认前不改素材库；关掉弹窗 = 不要这次的结果（整理中关掉 = 取消任务）。
-// 动效（docs/MOTION.md）：弹窗用 affectUI 自带的进退场；三步之间是状态互换（parts 的 Swap，弹簧 0.3s、不回弹），
-// 内容高度跟着变（270ms --ease-height，课程 03/05 多步骤组件的高度动画，不写死高度）；
-// 去掉、合并一类时那一行 150ms 淡出缩到 .95、其余行同时合拢（配方 c3，AnimatePresence popLayout + layout="position"，和下载列表一样）。
-// 减少动效时只淡入淡出、高度直接到位、其余行直接补位。
+
+
+
+
+
+
+
 import { AlertCircleIcon, Delete02Icon, GitMergeIcon, MoreHorizontalIcon, PlusSignIcon, SparklesIcon } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -27,11 +27,11 @@ export type OrganizeMode = "organize" | "manage";
 type Step = "intro" | "run" | "review" | "error";
 
 const EASE_HEIGHT = [0.25, 1, 0.5, 1] as const;
-/** 去掉、合并一类时那一行的退场：150ms --ease-out-quint，和下载列表、预设列表同一个值（配方 c3）。
- *  缩放用 Motion 的 scale（不写 transform 字符串）：这一行同时在做布局投影，transform 归 Motion 管 */
+
+
 const EXIT = { duration: 0.15, ease: [0.23, 1, 0.32, 1] as const };
 
-/** 内容高度跟着变：量里面那一层的高度，外面这层动过去（课程 03/05 的 useMeasure 做法，用 ResizeObserver） */
+
 function AutoHeight({ children }: { children: ReactNode }) {
   const inner = useRef<HTMLDivElement>(null);
   const [h, setH] = useState<number | "auto">("auto");
@@ -54,7 +54,7 @@ export function OrganizeDialog({ open, mode, onClose, onMode }: { open: boolean;
   return mode === "manage" ? <Manage open={open} onClose={onClose} onOrganize={() => onMode("organize")} /> : <Organize open={open} onClose={onClose} />;
 }
 
-/* ---------------- 用 AI 整理 ---------------- */
+
 
 function Organize({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [step, setStep] = useState<Step>("intro");
@@ -64,11 +64,11 @@ function Organize({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const tasks = useApp((s) => s.tasks);
-  /** 这次整理开始以后才出现的任务（整理任务的编号要等结果回来才知道，按开始的时刻找） */
+
   const since = useRef(0);
   const settings = useApp((s) => s.settings);
 
-  // 每次打开从头来；设置变了（刚填好模型）重新估一次
+
   useEffect(() => {
     if (!open) return;
     setStep("intro");
@@ -111,7 +111,7 @@ function Organize({ open, onClose }: { open: boolean; onClose: () => void }) {
   };
 
   const kept = prop ? prop.categories.filter((c) => !edits[c.key]?.drop && !edits[c.key]?.into) : [];
-  /** 合并、删掉以后各类会有几条（合并进来的加上），未分类几条 */
+
   const counts = useMemo(() => {
     const m: Record<string, number> = {};
     let none = prop?.none ?? 0;
@@ -136,7 +136,7 @@ function Organize({ open, onClose }: { open: boolean; onClose: () => void }) {
   const apply = async () => {
     setBusy(true);
     try {
-      // 按现在的顺序发：没动过的也发一条（后端照这个顺序排）
+
       const list: Edit[] = prop!.categories.map((c) => ({ ...edits[c.key], key: c.key }));
       const r = await invoke<{ categories: number; filed: number; none: number }>("categorize_apply", { edits: list });
       await loadCategories();
@@ -279,7 +279,7 @@ function Running({ pct, note }: { pct: number; note?: string }) {
     <div className="org-body org-run">
       <ProgressBar p={pct / 100} indeterminate={pct <= 0} tick={400} label={t("Organizing progress")} />
       <div className="org-run-note" aria-live="polite">
-        {/* 没有数字的那一步（「正在想怎么分」）让文字扫光（配方 m） */}
+        {                                                   }
         {note && /\d/.test(note) ? note : <ShimmerText className="cp-wait">{note || t("Getting ready")}</ShimmerText>}
       </div>
       <p className="org-run-hint">{t("Closing this window cancels. Thumbnail descriptions already made are kept for next time")}</p>
@@ -363,7 +363,7 @@ function Review({
   );
 }
 
-/** 分类名输入框：打字时只改本地，离开输入框或回车才算 */
+
 function NameField({ value, label, onChange, placeholder }: { value: string; label: string; onChange: (v: string) => void; placeholder?: string }) {
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
@@ -395,7 +395,7 @@ function NameField({ value, label, onChange, placeholder }: { value: string; lab
   );
 }
 
-/* ---------------- 管理分类 ---------------- */
+
 
 function Manage({ open, onClose, onOrganize }: { open: boolean; onClose: () => void; onOrganize: () => void }) {
   const cats = useApp((s) => s.categories);

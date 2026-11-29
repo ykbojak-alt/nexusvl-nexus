@@ -1,13 +1,13 @@
-// 用 AI 复刻成可改的工程：不画界面的那部分（docs/DESIGN.md 第 8 节「用 AI 复刻」）。
-// 经本机 magpie 的模型网关（OpenAI 格式的 /v1/chat/completions，不用 key）把录下的网页（整页截图、网页大纲、能用的图片和字体）
-// 交给模型，让它写一个干净、可改的静态工程（index.html + styles.css，交互确实要时加 script.js）；写好以后截图和原网页对照，差得多就把差别发回去再改。
-// 给模型看的说明只写英文（docs/I18N.md 第 1 节）。
 
-/** 网页大纲（extension/lib/outline.js 录的） */
+
+
+
+
+
 export type Outline = {
   url: string;
   title: string;
-  /** 录的时候窗口里网页的宽（CSS 像素） */
+
   width: number;
   height: number;
   text: string;
@@ -23,14 +23,14 @@ export type Model = { id: string; name: string };
 
 export type ProjectFile = { path: string; text: string };
 
-/** 这一轮模型交来的工程，截图对照以后的结果 */
+
 export type Round = { n: number; files: ProjectFile[]; shot: string; diff: number; regions: [number, number][]; tokens: number };
 
-/* ---------------- 模型 ---------------- */
+
 
 type ModelRow = { id: string; display_name?: string; modalities?: { input?: string[] } };
 
-/** magpie 里能看图的模型（没写 modalities 的也列上：有的服务商不报） */
+
 export async function listModels(gateway: string, signal?: AbortSignal): Promise<Model[]> {
   const r = await fetch(`${gateway}/v1/models`, { signal });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -41,7 +41,7 @@ export async function listModels(gateway: string, signal?: AbortSignal): Promise
 type Content = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 export type Message = { role: "system" | "user" | "assistant"; content: string | Content[] };
 
-/** 流式调模型。onText 收到目前为止的全文；返回全文和用了多少 token（服务商不报时按字数估） */
+
 export async function callModel(
   gateway: string,
   model: string,
@@ -61,7 +61,7 @@ export async function callModel(
     try {
       msg = JSON.parse(body).error?.message || msg;
     } catch {
-      /* 不是 JSON */
+
     }
     throw Object.assign(new Error(msg || `HTTP ${r.status}`), { status: r.status });
   }
@@ -99,7 +99,7 @@ export async function callModel(
   return { text, tokens };
 }
 
-/* ---------------- 说明 ---------------- */
+
 
 const FILE_OPEN = "<<<FILE ";
 const FILE_CLOSE = "<<<END FILE>>>";
@@ -149,7 +149,7 @@ function inputsText(o: Outline, sliceH: number): string {
 
 const img = (url: string): Content => ({ type: "image_url", image_url: { url } });
 
-/** 第一轮的提问：说明、原网页的截图 */
+
 export function firstMessages(o: Outline, original: string[], sliceH: number): Message[] {
   return [
     { role: "system", content: SYSTEM },
@@ -160,7 +160,7 @@ export function firstMessages(o: Outline, original: string[], sliceH: number): M
   ];
 }
 
-/** 再改一轮：把上一轮的文件、它画出来的样子（不同的地方框成红色）和差别发回去 */
+
 export function nextMessages(prev: Message[], round: Round, rendered: string[], o: Outline): Message[] {
   const where = round.regions
     .slice(0, 8)
@@ -186,7 +186,7 @@ export function nextMessages(prev: Message[], round: Round, rendered: string[], 
   ];
 }
 
-/** 模型的回答 → 文件。路径只许 index.html、styles.css、script.js 和 assets/ 下面的相对路径 */
+
 export function parseFiles(text: string): ProjectFile[] {
   const out: ProjectFile[] = [];
   let at = 0;
@@ -205,19 +205,19 @@ export function parseFiles(text: string): ProjectFile[] {
   return out;
 }
 
-/** 工程里引用到的录下的文件（图片、字体）：从原网址复制过去 */
+
 export function usedAssets(files: ProjectFile[], o: Outline): { url: string; to: string }[] {
   const all = files.map((f) => f.text).join("\n");
   return o.assets.filter((a) => all.includes(a.name)).map((a) => ({ url: a.url, to: a.name }));
 }
 
-/** 工程里引用到的内联 SVG：写成文件 */
+
 export function usedSvgs(files: ProjectFile[], o: Outline): ProjectFile[] {
   const all = files.map((f) => f.text).join("\n");
   return o.svgs.filter((s) => all.includes(s.name)).map((s) => ({ path: s.name, text: s.svg }));
 }
 
-/* ---------------- 截图 ---------------- */
+
 
 const load = (src: string) =>
   new Promise<HTMLImageElement>((ok, no) => {
@@ -227,10 +227,10 @@ const load = (src: string) =>
     i.src = src;
   });
 
-/** 整页截图切成几张（最多 max 张，每张大约 sliceCss 个 CSS 像素高，宽缩到 1280 以内），返回 JPEG data URL 和每张实际覆盖的 CSS 高度 */
+
 export async function slices(src: string, cssWidth: number, max = 6, sliceCss = 1600): Promise<{ urls: string[]; sliceH: number }> {
   const im = await load(src);
-  const k = im.naturalWidth / cssWidth; // 截图像素 / CSS 像素（Retina 是 2）
+  const k = im.naturalWidth / cssWidth;
   const cssH = im.naturalHeight / k;
   const n = Math.min(max, Math.max(1, Math.ceil(cssH / sliceCss)));
   const per = cssH / n;
@@ -250,8 +250,8 @@ export async function slices(src: string, cssWidth: number, max = 6, sliceCss = 
 const GRID_W = 320;
 const CELL = 8;
 
-/** 两张整页截图对照：都缩到 320 宽，8×8 一格，颜色差得多的格子算不同；高度不一样时多出来的都算不同。
- *  返回不同的比例、不同的地方（CSS 像素的纵向范围）、在新截图上框出不同的地方 */
+
+
 export async function compare(original: string, rendered: string, cssWidth: number): Promise<{ diff: number; regions: [number, number][]; marked: string }> {
   const [a, b] = await Promise.all([load(original), load(rendered)]);
   const ha = Math.round((a.naturalHeight * GRID_W) / a.naturalWidth);
@@ -289,7 +289,7 @@ export async function compare(original: string, rendered: string, cssWidth: numb
         rowBad[r]++;
       }
     }
-  // 一行里不同的格子超过四分之一算这一行不同，连起来成一段
+
   const toCss = cssWidth / GRID_W;
   const regions: [number, number][] = [];
   let start = -1;
@@ -302,7 +302,7 @@ export async function compare(original: string, rendered: string, cssWidth: numb
     }
   }
   regions.sort((x, y) => y[1] - y[0] - (x[1] - x[0]));
-  // 在新截图上框出不同的地方（按新截图自己的像素）
+
   const c = document.createElement("canvas");
   c.width = b.naturalWidth;
   c.height = b.naturalHeight;

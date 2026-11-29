@@ -13,7 +13,7 @@ pub struct RemoteState(pub Remote);
 /// 这里只为把它标进词表（tr_key!）；build.rs 按这句原文查各语言的译文，生成 `<语言>.lproj/InfoPlist.strings`
 // 程序里不用它（系统从 InfoPlist.strings 读），只给词表和测试用
 #[allow(dead_code)]
-pub const LOCAL_NETWORK_USAGE: &str = nexusvl_core::tr_key!("让同一个 Wi-Fi 下配对过的手机找到这台电脑");
+pub const LOCAL_NETWORK_USAGE: &str = nexusvl_core::tr_key!("Lets phones you paired on the same Wi-Fi find this computer");
 
 type R<T> = Result<T, String>;
 

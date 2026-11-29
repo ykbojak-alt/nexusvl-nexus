@@ -1,8 +1,8 @@
-// 「浏览器里发现的」：全局状态 sniffed（插件在网页里找到的视频、声音、图片、M3U8，最多 50 条；侧栏只放最近 3 条视频和声音，全部在这里）。
-// 点「下载」交给 shell/actions.ts 的 downloadSniffed（带上来源页面和请求头，跳到下载页）。
-// 动效：新发现的一条插在最上面，进场照下载列表（opacity + 上方 8px，弹簧 0.4s 不回弹，其余行让位，配方 c1）；
-// 「不要了」退场 opacity + scale .95、150ms（c3）；换种类不播（功能性数据不重播）。
-// 「插件能做什么」：静态说明。
+
+
+
+
+
 import { ClipboardIcon, Copy01Icon, Delete02Icon, Download04Icon, Globe02Icon, Layers01Icon, LinkSquare02Icon, MoreHorizontalIcon, PlayListIcon, SearchList01Icon } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { memo, useMemo, useState } from "react";
@@ -74,7 +74,7 @@ export function Found() {
   );
 }
 
-/** minute：每分钟变一次，让「5 分钟前」跟着走；layoutOn：行太多时关掉让位动画（布局动画在主线程，配方 c） */
+
 const FoundRow = memo(function FoundRow({ s, layoutOn }: { s: Sniffed; minute: number; layoutOn: boolean }) {
   const reduce = useReducedMotion();
   const page = /^https?:\/\//.test(s.page_url) ? s.page_url : "";
@@ -118,7 +118,7 @@ const FoundRow = memo(function FoundRow({ s, layoutOn }: { s: Sniffed; minute: n
   );
 });
 
-/* ---------------- 插件能做什么 ---------------- */
+
 
 const FEATS: [HugeIcon, Key, Key][] = [
   [Download04Icon, N_("Two extra buttons on videos"), N_("“Download” saves it at the quality you choose. “Send to AI” prepares a transcript and key frames")],

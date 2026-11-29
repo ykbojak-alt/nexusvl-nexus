@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use tauri::State;
 
 fn get(app: &App, id: i64) -> R<Asset> {
-    app.core.lib.get(id).map_err(e)?.ok_or_else(|| tr!("素材不存在"))
+    app.core.lib.get(id).map_err(e)?.ok_or_else(|| tr!("Item not found"))
 }
 
 /// 文件修改时间（秒），用来让缓存跟着文件变
@@ -65,11 +65,11 @@ pub async fn library_trash(app: State<'_, App>, id: i64) -> R<()> {
 /// Linux 上外置盘、网络盘、只读的位置常常没有回收站（规范要求在那个盘的根目录建 .Trash-<uid>，建不了就移不进去），多说一句怎么办
 pub(crate) fn trash_error(x: trash::Error) -> String {
     if cfg!(target_os = "macos") {
-        tr!("没能移到废纸篓：{err}", err = x)
+        tr!("Couldn't move to Trash: {err}", err = x)
     } else if cfg!(windows) {
-        tr!("没能移到回收站：{err}", err = x)
+        tr!("Couldn't move to the Recycle Bin: {err}", err = x)
     } else {
-        tr!("没能移到回收站：{err}。外置盘、网络盘上可能没有回收站，可以在文件管理器里直接删除", err = x)
+        tr!("Couldn't move to the Trash: {err}. External and network drives may not have a Trash. You can delete the file in your file manager instead", err = x)
     }
 }
 
@@ -124,7 +124,7 @@ pub async fn library_share(app: State<'_, App>, id: i64) -> R<Value> {
     let (a, _) = asset_path(&core, id)?;
     let c2 = core.clone();
     // 任务标题先单独算好：tr! 的参数是借用（&dyn Display，不能跨线程），不能一直留到下面的 .await
-    let title = tr!("把「{title}」发给 AI", title = a.title);
+    let title = tr!("Send “{title}” to AI", title = a.title);
     let r = core
         .run_task("share", title, Some(id), |rep| async move {
             let o = nexusvl_core::share::ShareOpts { asset_id: Some(id), copy: true, ..Default::default() };
@@ -134,7 +134,7 @@ pub async fn library_share(app: State<'_, App>, id: i64) -> R<Value> {
         .await
         .map_err(e)?;
     if r["copied"] != json!(true) {
-        return Err(tr!("整理好了，但没能放进剪贴板"));
+        return Err(tr!("Ready, but couldn't copy it to the clipboard"));
     }
     Ok(r)
 }
@@ -144,7 +144,7 @@ pub async fn library_share(app: State<'_, App>, id: i64) -> R<Value> {
 pub async fn library_frames(app: State<'_, App>, id: i64, n: Option<usize>) -> R<Vec<PathBuf>> {
     let core = app.core.clone();
     let (a, p) = asset_path(&core, id)?;
-    let d = a.duration.filter(|d| *d > 0.0).ok_or_else(|| tr!("不知道这个视频有多长"))?;
+    let d = a.duration.filter(|d| *d > 0.0).ok_or_else(|| tr!("Couldn't tell how long this video is"))?;
     let n = n.unwrap_or(10).clamp(1, 30);
     let dir = core.paths.thumbs.join("strip").join(format!("{id}-{}-{n}", stamp(&p)));
     nexusvl_core::ffmpeg::strip_frames(&core.toolbox(), &p, d, &dir, n).await.map_err(e)
@@ -224,8 +224,8 @@ pub async fn pick_audio_file(app: tauri::AppHandle) -> R<Option<String>> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
-        .set_title(tr!("选择一段声音"))
-        .add_filter(tr!("声音§选声音文件的窗口里的文件类型"), &["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif", "caf", "mp4", "mov", "m4v", "webm", "mkv"])
+        .set_title(tr!("Choose audio"))
+        .add_filter(tr!("Audio§file type in the audio file picker"), &["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif", "caf", "mp4", "mov", "m4v", "webm", "mkv"])
         .pick_file(move |f| {
             let _ = tx.send(f);
         });
@@ -237,14 +237,14 @@ pub async fn pick_audio_file(app: tauri::AppHandle) -> R<Option<String>> {
 #[tauri::command]
 pub async fn task_concat(app: State<'_, App>, ids: Vec<i64>) -> R<Value> {
     if ids.len() < 2 {
-        return Err(tr!("至少选两段视频"));
+        return Err(tr!("Select at least two videos"));
     }
     let core = app.core.clone();
     let mut paths = vec![];
     for id in &ids {
         let (a, p) = asset_path(&core, *id)?;
         if a.kind != "video" {
-            return Err(tr!("「{title}」不是视频，只能拼接视频", title = a.title));
+            return Err(tr!("“{title}” isn't a video. Only videos can be combined", title = a.title));
         }
         paths.push(p);
     }
@@ -252,7 +252,7 @@ pub async fn task_concat(app: State<'_, App>, ids: Vec<i64>) -> R<Value> {
     let tools = core.toolbox();
     let n = paths.len();
     // 任务标题先单独算好（同 library_share）
-    let title = tr!("拼接 {n} 段视频", n = n);
+    let title = tr!("Combine {n} videos", n = n);
     let out = core
         .run_task("concat", title, Some(first), |rep| async move {
             let o = nexusvl_core::ffmpeg::concat(&tools, &paths, None, |x| rep.pct(x)).await?;

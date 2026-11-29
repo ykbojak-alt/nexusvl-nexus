@@ -1,9 +1,9 @@
-// 数字、时间、路径的显示格式。
-// 插件工具栏面板也用这个文件（面板只加载 common 和 popup 两个分册），这里的文字都放在 common 分册。
-// 日期、时间：简体中文照原来的写法拼（「9月3日 10:02」「11 月 22 日」，和 Intl 的中文写法不一样），其他语言用 Intl，一律 24 小时制。
+
+
+
 import { decimal, lang, t } from "@/i18n";
 
-/** 12 MB / 1.40 GB；10 MB 以下保留一位小数。单位各语言一样，小数点跟语言（decimal） */
+
 export function mb(n: number): string {
   if (!isFinite(n) || n <= 0) return "0 MB";
   if (n >= 1000) return decimal(n / 1000, 2) + " GB";
@@ -11,13 +11,13 @@ export function mb(n: number): string {
   return Math.round(n) + " MB";
 }
 
-/** 字节 → 「约 312 MB」里的数字部分 */
+
 export function bytes(n?: number | null): string {
   if (!n || n <= 0) return "";
   return mb(n / 1e6);
 }
 
-/** 剩余时间：26 秒 / 3 分 12 秒 / 1 小时 5 分（英文 26 sec / 3 min 12 sec / 1 hr 5 min） */
+
 export function dur(s: number): string {
   s = Math.max(0, Math.round(s));
   if (s >= 3600) return t("{h} hr {m} min", { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) });
@@ -25,7 +25,7 @@ export function dur(s: number): string {
   return t("{n} sec", { n: s });
 }
 
-/** 视频时长：0:52 / 14:48 / 1:02:03 */
+
 export function clock(s?: number | null): string {
   if (s == null || !isFinite(s)) return "";
   s = Math.max(0, Math.round(s));
@@ -35,14 +35,14 @@ export function clock(s?: number | null): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
 }
 
-/** 时:分，24 小时制：09:47 */
+
 function hm(d: Date): string {
   return new Intl.DateTimeFormat(lang(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
 }
 
-/** 「今天」「昨天」「11 月 22 日」「2025 年 11 月 22 日」（只到天，设置里「什么时候登录的」用）。
- *  英文 today / yesterday / Nov 22 / Nov 22, 2025：设置里嵌在句子中间（Signed in today），所以小写。
- *  原文带「§」说明：别处单独显示的「今天」可能要大写，分开两条 */
+
+
+
 export function dayLabel(ms?: number | null): string {
   if (!ms) return "";
   const d = new Date(ms);
@@ -54,9 +54,9 @@ export function dayLabel(ms?: number | null): string {
   return new Intl.DateTimeFormat(lang(), thisYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" }).format(d);
 }
 
-/** 完成时间：刚刚 / 3 分钟前 / 今天 09:47 / 昨天 22:15 / 9月3日 10:02。
- *  英文 just now / 3 minutes ago / today at 09:47 / yesterday at 22:15 / Sep 3, 10:02：
- *  别的页面会把它嵌在句子中间（「上次见到是…」「…用过」），所以小写开头（原文带「§」说明，和别处单独显示的分开） */
+
+
+
 export function whenLabel(ms?: number | null, fallback = ""): string {
   if (!ms) return fallback;
   const d = new Date(ms),
@@ -70,14 +70,14 @@ export function whenLabel(ms?: number | null, fallback = ""): string {
   return new Intl.DateTimeFormat(lang(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
 }
 
-/** 已经等了多久：2.4s / 1m 05s */
+
 export function since(ms: number): string {
   const d = Math.max(0, (Date.now() - ms) / 1000);
   if (d < 60) return t("{s}s", { s: decimal(d, 1) });
   return t("{m}m {s}s", { m: Math.floor(d / 60), s: String(Math.floor(d % 60)).padStart(2, "0") });
 }
 
-/** 还要多久（安装、转换）：马上就好 / 还要约 40 秒 / 还要约 3 分钟 */
+
 export function etaText(s?: number | null): string {
   if (s == null) return "";
   if (s <= 5) return t("Almost done§legacy-5e17d605");
@@ -86,15 +86,15 @@ export function etaText(s?: number | null): string {
   return t("Over an hour left");
 }
 
-/** 家目录缩成 ~ */
-/** 用户目录写成 ~：macOS /Users/<名字>、Linux /home/<名字>、Windows C:\Users\<名字>（Windows 的路径照样用反斜杠，只换开头） */
+
+
 export const home = (p?: string | null) =>
   String(p ?? "")
     .replace(/^\/Users\/[^/]+/, "~")
     .replace(/^\/home\/[^/]+/, "~")
     .replace(/^[A-Za-z]:\\Users\\[^\\]+/, "~");
 
-/** 网址的主机名，去掉 www. */
+
 export function host(u: string): string {
   try {
     return new URL(/^[a-z]+:\/\//i.test(u) ? u : "https://" + u).hostname.replace(/^www\./, "");
@@ -103,5 +103,5 @@ export function host(u: string): string {
   }
 }
 
-/** 去掉协议，显示用 */
+
 export const bare = (u: string) => u.replace(/^https?:\/\/(www\.)?/, "");

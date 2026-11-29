@@ -211,7 +211,7 @@ pub async fn download(ctx: &Ctx, url: &str, out_dir: &Path, name: &str) -> Resul
     match run(ctx, url, out_dir, &final_name, threads).await {
         // 有的网站不让同一个文件同时开多个连接，多开的那一路回 403 / 429，整个下载就停了：改成一个连接，接着同一个文件下
         Err(e) if threads > 1 && crate::errors::failure_in(&e).is_some_and(parallel_refused) => {
-            ctx.h.update(|j| j.warn(tr!("网站不让同时开多个连接下载，改成一个连接接着下")));
+            ctx.h.update(|j| j.warn(tr!("The site doesn't allow multiple connections. Continuing with one connection")));
             run(ctx, url, out_dir, &final_name, 1).await
         }
         r => r,
@@ -238,10 +238,10 @@ async fn record(ctx: &Ctx, url: &str, out_dir: &Path, final_name: &str) -> Resul
         Err(e) if got == 0 => return Err(e),
         Err(e) if !stopped => {
             let f = crate::errors::from_anyhow(&e, url);
-            ctx.h.update(|j| j.warn(tr!("录制中断了（{reason}），录到的部分照样保存", reason = f.message)));
+            ctx.h.update(|j| j.warn(tr!("Recording was interrupted ({reason}). What was recorded is still saved", reason = f.message)));
             ctx.note_stopping();
         }
-        _ if got == 0 => return Err(anyhow::anyhow!(tr!("还没有录到内容"))),
+        _ if got == 0 => return Err(anyhow::anyhow!(tr!("Nothing has been recorded yet"))),
         _ => {
             if !stopped {
                 // 电台自己断开了（直播结束）
@@ -249,7 +249,7 @@ async fn record(ctx: &Ctx, url: &str, out_dir: &Path, final_name: &str) -> Resul
             }
         }
     }
-    ctx.h.update(|j| j.log(tr!("正在把录到的部分整理成能播放的文件")));
+    ctx.h.update(|j| j.log(tr!("Turning what was recorded into a playable file")));
     let path = tidy_stream(&ctx.tools, &raw).await?;
     Ok(Output { path, format_done: true })
 }
@@ -259,7 +259,7 @@ async fn record(ctx: &Ctx, url: &str, out_dir: &Path, final_name: &str) -> Resul
 pub(crate) async fn tidy_stream(tools: &crate::tools::Toolbox, raw: &Path) -> Result<PathBuf> {
     let out_dir = raw.parent().unwrap_or(Path::new("."));
     let tmp = out_dir.join(".nexusvl-tmp").join(format!("rec-{}", &crate::util::url_key(&raw.display().to_string())[..12]));
-    let stem = raw.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| tr!("录音"));
+    let stem = raw.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| tr!("Recording"));
     let tidy = crate::ffmpeg::tidy_recording(tools, raw, None, &tmp, &stem).await?;
     let _ = tokio::fs::remove_file(raw).await;
     let dest = crate::util::unique_path(out_dir.join(format!("{stem}.{}", tidy.extension().unwrap_or_default().to_string_lossy())));

@@ -1,10 +1,10 @@
-// 素材库页（第二版界面规范见 docs/design/README.md）。
-// 顶栏（毛玻璃）：标题和数量、类型分段控件、搜索、筛选（来源 / 时间 / 标签）、多选；下面是网格；右边一张详情浮卡。
-// 主区不到 900px 宽时，详情改成盖在网格右边的浮卡，点了素材才出来（和下载页一样）。
-// 功能和旧界面（ui/js/page-library.js、app-library.html）逐条对齐：分页读取、筛选和搜索、空库和没有匹配的说明、
-// 文件不在了、详情（播放、胶片条、波形、信息、标签、在访达中显示、打开、复制来源链接、发给 AI、移除、移到废纸篓）、
-// 转换 / 字幕 / 剪辑、多选后批量转换 / 拼接 / 加标签、后台任务的进度、#/library?asset= 和 ?search 跳转。
-// 键盘：方向键换素材（不动画）、空格选上 / 取消（多选）、⌘A 全选、⌘⌫ 移到废纸篓、⌘F 搜索、Esc 退出多选或收起详情、Shift F10 右键菜单。
+
+
+
+
+
+
+
 import { Album02Icon, ArrowDown01Icon, CheckmarkSquare02Icon, Search01Icon, Cancel01Icon, Download04Icon, SparklesIcon, FolderLibraryIcon, Tag01Icon, Settings02Icon, GitMergeIcon } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
@@ -41,7 +41,7 @@ import "./library/library.css";
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 
-/** 回到素材库时还是上次的筛选和搜索（只在这次打开 NexusVL 期间记住） */
+
 let lastFilters: Filters = NO_FILTERS;
 
 export function Library() {
@@ -56,20 +56,20 @@ export function Library() {
   const lib = useLibrary(filters);
 
   const [selId, setSelId] = useState<number | null>(() => getPref<number | null>("libSel", null));
-  /** 选中的素材不在当前列表里（跳转过来、被筛掉、在后面的页）：单独问来的那一条 */
+
   const [extra, setExtra] = useState<Asset | null>(null);
-  /** 这次换选中是键盘触发的：详情直接换，不淡入淡出（配方 e2） */
+
   const [instant, setInstant] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [tool, setToolState] = useState<Tool>(() => getPref<Tool>("libTool", "convert"));
-  /** 从菜单里点了某个处理：详情里「处理」那一节收着也要打开 */
+
   const [toolBump, setToolBump] = useState(0);
   const [picked, setPicked] = useState<number[]>([]);
-  /** 最近一次选上 / 取消是键盘做的（空格、⌘A、Shift+方向键）：勾直接出现，不放大淡入 */
+
   const [kbdPick, setKbdPick] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [trashing, setTrashing] = useState<Asset | null>(null);
-  /** 「用 AI 整理」/「管理分类」弹窗 */
+
   const [org, setOrg] = useState<OrganizeMode | null>(null);
   const lastOrg = useRef<OrganizeMode>("organize");
   if (org) lastOrg.current = org;
@@ -81,24 +81,24 @@ export function Library() {
   const colRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  /** Shift 点选的起点 */
+
   const anchor = useRef<number | null>(null);
-  /** 选中以后要滚到它（跳转过来的）；scrollTick 让同一页里再跳一次时也会滚 */
+
   const scrollTo = useRef<number | null>(null);
   const [scrollTick, setScrollTick] = useState(0);
 
-  // 搜索：打字时只改输入框，停 200ms 再查（和旧界面一样）
+
   useEffect(() => {
     const timer = setTimeout(() => setFilters((f) => (f.q === qText ? f : { ...f, q: qText })), 200);
     return () => clearTimeout(timer);
   }, [qText]);
   useEffect(() => {
     lastFilters = filters;
-    // 侧栏据此标出选中的分类
+
     setState({ libCat: filters.cat });
   }, [filters]);
   useEffect(() => () => setState({ libCat: "" }), []);
-  // 按着的分类被删掉了：回到全部
+
   useEffect(() => {
     if (filters.cat && filters.cat !== "none" && cats.length >= 0 && !cats.some((c) => String(c.id) === filters.cat)) {
       const t0 = setTimeout(() => setFilters((f) => (f.cat && f.cat !== "none" && !cats.some((c) => String(c.id) === f.cat) ? { ...f, cat: "" } : f)), 300);
@@ -107,15 +107,15 @@ export function Library() {
   }, [cats, filters.cat]);
 
   const items = useMemo(() => lib.items.filter((a) => !hidden.has(a.id)), [lib.items, hidden]);
-  // 后面还有：底下那一行「正在读取更多」等 300ms 才出现、文字扫光（配方 m）；位置先留着，出现时列表不跳
+
   const hasMore = lib.loaded && !lib.done && items.length > 0;
   const moreSlow = useDelayed(hasMore, 300);
-  // 藏起来（等着真删、还能撤销）的那几条不算数；真删以后列表刷新、它已经不在 lib.items 里了，也就不会多减一次
+
   const hiddenInList = lib.items.length - items.length;
   const total = Math.max(0, lib.total - hiddenInList);
   const all = Math.max(0, lib.all - hiddenInList);
 
-  /** 正在单独问的那一条：问到之前详情先留着上一条，不闪一下第一条 */
+
   const [fetching, setFetching] = useState<number | null>(null);
   const prevSel = useRef<Asset | null>(null);
   const inList = items.find((a) => a.id === selId);
@@ -125,16 +125,16 @@ export function Library() {
   const selecting = selectMode || picked.length > 0;
   const pickedAssets = useMemo(() => picked.map((id) => items.find((a) => a.id === id) ?? knownAsset(id)).filter(Boolean) as Asset[], [picked, items]);
 
-  // 主区 900px 以上才把详情放在右边一列（和下载页同一个分界）；窄了改成点开才出来的浮卡
+
   const wide = useWideEnough(mainRef, 900, [], () => innerWidth - 16 - (innerWidth <= 760 || getPref("sideOff", false) ? 0 : 244) >= 900);
 
-  // 回调里要拿到最新的列表和状态，又不想每次都换函数（卡片是 memo 的）
+
   const live = useRef({ items, selected, selecting, picked, wide });
   live.current = { items, selected, selecting, picked, wide };
 
-  /* ---------------- 选中 ---------------- */
 
-  /** how：mouse 点的（详情淡入淡出，窄窗口打开浮卡）；key 回车（不动画，打开浮卡）；nav 方向键（不动画，浮卡开关不变） */
+
+
   const select = useCallback((id: number, how: "mouse" | "key" | "nav" = "mouse") => {
     setSelId(id);
     setPref("libSel", id);
@@ -142,7 +142,7 @@ export function Library() {
     if (how !== "nav") setSheet(true);
   }, []);
 
-  /** 单独问一条（不在当前列表里的） */
+
   const fetchOne = useCallback((id: number, loud: boolean) => {
     setFetching(id);
     fetchAsset(id).then((a) => {
@@ -152,7 +152,7 @@ export function Library() {
     });
   }, []);
 
-  /** 按 id 选中（跳转、「原素材」、提示条上的「查看」）：列表里没有就单独问一次 */
+
   const selectById = useCallback(
     (id: number) => {
       select(id);
@@ -163,8 +163,8 @@ export function Library() {
     [select, fetchOne],
   );
 
-  // 打开素材库时，上次选的那一条不在第一页里：问一次；问不到就算了（选第一条）。只在刚打开时做——
-  // 之后换了筛选、搜索，选中的不在结果里就换成结果的第一条，不再单独去问（访达、照片也是这样）
+
+
   const restored = useRef(false);
   useEffect(() => {
     if (!lib.loaded || restored.current) return;
@@ -172,7 +172,7 @@ export function Library() {
     if (selId != null && !inList && !(extra && extra.id === selId) && fetching !== selId) fetchOne(selId, false);
   }, [lib.loaded, selId, inList, extra, fetching, fetchOne]);
 
-  // 单独问来的那一条，素材库变了也要跟着刷新（标签改了、文件没了）
+
   useEffect(
     () =>
       onEvent("library", () => {
@@ -182,8 +182,8 @@ export function Library() {
     [],
   );
 
-  // 选中的滚进可视区（跳转过来时）；只在需要时滚。它不在已经读到的几页里就算了——
-  // 不能留着等，否则用户往下翻、读到它那一页时会突然跳过去
+
+
   useEffect(() => {
     const id = scrollTo.current;
     if (id == null || !lib.loaded) return;
@@ -191,7 +191,7 @@ export function Library() {
     if (items.some((a) => a.id === id)) requestAnimationFrame(() => gridRef.current?.querySelector<HTMLElement>(`[data-id="${id}"]`)?.scrollIntoView({ block: "nearest" }));
   }, [items, lib.loaded, scrollTick]);
 
-  /* ---------------- 跳转参数：?asset=<id>（下载完成的提示条、下载页、插件）、?search（侧栏搜索、⌘K） ---------------- */
+
 
   useEffect(() => {
     if (route.page !== "library") return;
@@ -202,12 +202,12 @@ export function Library() {
       used = true;
       selectById(id);
     }
-    // ?org=manage（侧栏「分类」旁边的「管理」）/ organize
+
     if (p.has("org")) {
       used = true;
       setOrg(p.get("org") === "manage" ? "manage" : "organize");
     }
-    // ?cat=<id> / none / 空（侧栏点了某个分类、「未分类」、或者「素材库」本身）
+
     if (p.has("cat")) {
       used = true;
       const c = p.get("cat") ?? "";
@@ -223,7 +223,7 @@ export function Library() {
     if (used) clearParams();
   }, [route, selectById]);
 
-  /* ---------------- 翻页：滚到底附近要下一页；一页不够一屏时接着要 ---------------- */
+
 
   const fill = useCallback(() => {
     const el = colRef.current;
@@ -233,18 +233,18 @@ export function Library() {
     if (lib.loaded && !lib.done) requestAnimationFrame(fill);
   }, [lib.loaded, lib.done, items.length, fill]);
 
-  // 换了筛选条件：回到顶上
+
   const fkey = JSON.stringify(filters);
   const firstKey = useRef(fkey);
   useEffect(() => {
     if (fkey === firstKey.current) return;
     firstKey.current = fkey;
     colRef.current?.scrollTo({ top: 0 });
-    // 单独问来的那一条（跳转过来的）不再留着：选中的不在新结果里就换成第一条
+
     setExtra(null);
   }, [fkey]);
 
-  /* ---------------- 多选 ---------------- */
+
 
   const togglePick = useCallback((id: number, kbd = false) => {
     setKbdPick(kbd);
@@ -259,7 +259,7 @@ export function Library() {
     (a: Asset, e: MouseEvent) => {
       const L = live.current;
       if (e.shiftKey && anchor.current != null) {
-        // Shift 点：从上次点的到这一个，全部选上
+
         const i = L.items.findIndex((x) => x.id === anchor.current);
         const j = L.items.findIndex((x) => x.id === a.id);
         if (i >= 0 && j >= 0) {
@@ -276,12 +276,12 @@ export function Library() {
     [select, togglePick],
   );
 
-  /** 双击：用默认程序打开（访达也是这样）；多选的时候双击只是选两下，不打开 */
+
   const onOpen = useCallback((a: Asset) => {
     if (!live.current.selecting) openFile(a);
   }, []);
 
-  /* ---------------- 键盘（网格里） ---------------- */
+
 
   const onTileKey = useCallback(
     (a: Asset, e: KeyboardEvent<HTMLDivElement>) => {
@@ -298,7 +298,7 @@ export function Library() {
         e.preventDefault();
         const b = L.items[next];
         if (!b) return;
-        // 键盘换选中：即时，不做任何动画（配方 1.10）；Shift+方向键顺手选上（多选）
+
         if (e.shiftKey) {
           setKbdPick(true);
           setPicked((P) => (P.includes(b.id) ? P : [...P, b.id]));
@@ -315,7 +315,7 @@ export function Library() {
         if (L.selecting) togglePick(a.id, true);
         else select(a.id, "key");
       } else if (((e.key === "Backspace" || e.key === "Delete") && modKey(e)) || (!isMac && e.key === "Delete" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey)) {
-        // macOS ⌘⌫；Windows、Linux 照文件管理器的习惯，单按 Delete 也是移到回收站（都先弹确认）
+
         e.preventDefault();
         if (a.exists) setTrashing(a);
         else askRemove(a);
@@ -324,7 +324,7 @@ export function Library() {
     [select, togglePick], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  // 页面级的快捷键：⌘F 搜索、⌘A 全选（Windows、Linux 是 Ctrl，lib/os.ts 的 modKey）、Esc 退出多选 / 收起浮卡
+
   useEffect(() => {
     const f = (e: globalThis.KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
@@ -347,9 +347,9 @@ export function Library() {
     return () => removeEventListener("keydown", f);
   }, [selectMode, clearPicks]);
 
-  /* ---------------- 移除、移到废纸篓 ---------------- */
 
-  /** 选中的那一条要被藏起来了：先换到下一条（和旧界面一样，下一条没有就上一条） */
+
+
   const stepAway = useCallback(
     (a: Asset) => {
       const L = live.current.items;
@@ -374,7 +374,7 @@ export function Library() {
   if (trashing) lastTrash.current = trashing;
   const tj = lastTrash.current;
 
-  /* ---------------- 处理：右键菜单里点「转换…」之类 ---------------- */
+
 
   const setTool = useCallback((tl: Tool) => {
     setToolState(tl);
@@ -390,7 +390,7 @@ export function Library() {
     [select, setTool],
   );
 
-  /* ---------------- 进度：后台任务（转换、字幕……，包括 AI 助手发起的）按素材画在卡片上 ---------------- */
+
 
   const progressOf = useMemo(() => {
     const m = new Map<number, number>();
@@ -403,18 +403,18 @@ export function Library() {
     return m;
   }, [tasks, ops]);
 
-  /* ---------------- 顶栏 ---------------- */
+
 
   const catTitle = filters.cat === "none" ? t("Uncategorized") : filters.cat ? (cats.find((c) => String(c.id) === filters.cat)?.name ?? "") : "";
   const setF = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
   const clearFilters = () => {
     setQText("");
-    // 正在看某个分类时，「清除筛选和搜索」不把分类也清掉（分类是侧栏选的，回到「素材库」才是全部）
+
     setFilters((f) => ({ ...NO_FILTERS, cat: f.cat }));
   };
   const sub = !lib.loaded ? "" : anyFilter(filters) ? t("{total} / {n} items", { total, n: all }) : t("{n} items§legacy-d2425bfe", { n: all });
 
-  // 站点名是存下来的中文原文（「哔哩哔哩」「本地」），显示时 tAny；筛选条件里照旧存原文
+
   const filterItems: DropdownMenuItem[] = useMemo(() => {
     const top = lib.sites.slice(0, 7);
     const rest = lib.sites.slice(7);
@@ -453,7 +453,7 @@ export function Library() {
     return L;
   }, [lib.sites, lib.tags, filters, cats, uncategorized, catTitle]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 「用 AI 整理」的菜单（已经有分类时）；还没有分类时按钮直接打开整理
+
   const orgItems: DropdownMenuItem[] = [
     { label: t("File uncategorized items"), icon: FolderLibraryIcon, description: uncategorized ? t("{n} items§legacy-d2425bfe", { n: uncategorized }) : undefined, disabled: !uncategorized, onSelect: () => void fileRest() },
     { label: t("Reorganize…"), icon: SparklesIcon, onSelect: () => setOrg("organize") },
@@ -495,7 +495,7 @@ export function Library() {
             clearable
             onChange={(e) => setQText(e.target.value)}
             onKeyDown={(e) => {
-              // 搜索框里按 ↓：到网格里第一张
+
               if (e.key === "ArrowDown" && items.length) {
                 e.preventDefault();
                 const id = live.current.selected?.id ?? items[0].id;
@@ -548,7 +548,7 @@ export function Library() {
     />
   );
 
-  /* ---------------- 网格 ---------------- */
+
 
   const numbered = picked.length > 1;
   const focusId = selected && items.some((a) => a.id === selected.id) ? selected.id : (items[0]?.id ?? null);
@@ -560,7 +560,7 @@ export function Library() {
     <ContextMenu
       aria-label={t("Item actions")}
       onOpenChange={(open, el) => {
-        // 右键点在哪一张上，就先选中哪一张（访达也是这样）
+
         const id = Number(el?.closest<HTMLElement>("[data-id]")?.dataset.id);
         if (open && id && !live.current.selecting) select(id);
       }}
@@ -674,9 +674,9 @@ export function Library() {
       {!wide && (
         <AnimatePresence>
           {sheet && selected && (
-            // 窄窗口的详情浮卡：从右边滑进来 200ms ease-out-quart，收起 150ms（配方 e1，和下载页同样的数值）。
-            // 打开的同时详情在画图、读波形，主线程忙：写成 transform 字符串走合成层（课程 04/02），不用 Motion 的 x；
-            // 字符串 transform 不归 MotionConfig 管，减少动效时自己换成只淡入淡出
+
+
+
             <motion.aside
               key="sheet"
               className="cp-detail float"

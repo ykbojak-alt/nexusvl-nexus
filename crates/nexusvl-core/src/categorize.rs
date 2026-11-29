@@ -180,7 +180,7 @@ fn lang() -> &'static str {
 }
 
 fn need_model(core: &Core) -> Result<Llm> {
-    Llm::from_settings(&core.settings()).ok_or_else(|| anyhow!("NO_MODEL: {}", tr!("还没有设置 AI 模型：在设置 › AI 模型里填上地址和模型名")))
+    Llm::from_settings(&core.settings()).ok_or_else(|| anyhow!("NO_MODEL: {}", tr!("No AI model set up yet. Add the address and model name in Settings › AI model")))
 }
 
 /* ---------------- 看封面 ---------------- */
@@ -288,7 +288,7 @@ Rules:\n\
     usage.add(&u);
     // 回的 JSON 里没有 categories 数组（答非所问）：算失败。不然重新整理时只剩下面加回去的不动的分类，确认后原来 AI 建的会全删掉
     if !v["categories"].is_array() {
-        bail!(tr!("AI 模型回的不是要的格式"));
+        bail!(tr!("The AI model's reply wasn't in the expected format"));
     }
     let mut out: Vec<PCat> = vec![];
     let mut names = HashSet::new();
@@ -322,7 +322,7 @@ Rules:\n\
         }
     }
     if out.is_empty() {
-        bail!(tr!("AI 模型没有给出分类，再试一次"));
+        bail!(tr!("The AI model didn't suggest any categories. Try again"));
     }
     Ok(out)
 }
@@ -374,7 +374,7 @@ And a confidence from 0 to 1.\n",
                 _ => tracing::info!("归类的回复不是要的格式，再问一次"),
             }
         }
-        let Some(v) = reply else { bail!(tr!("AI 模型回的不是要的格式")) };
+        let Some(v) = reply else { bail!(tr!("The AI model's reply wasn't in the expected format")) };
         let ids: HashSet<i64> = chunk.iter().map(|a| a.id).collect();
         for it in v["items"].as_array().into_iter().flatten() {
             let Some(id) = it["id"].as_i64().filter(|id| ids.contains(id)) else { continue };
@@ -432,7 +432,7 @@ pub async fn propose(core: &Core, rep: &Reporter) -> Result<Proposal> {
     let llm = need_model(core)?;
     let items = core.lib.pick(&Pick::NotByUser)?;
     if items.is_empty() {
-        bail!(tr!("没有要整理的素材"));
+        bail!(tr!("There's nothing to organize"));
     }
     let (cats, _) = core.lib.categories()?;
     let fixed = fixed_ids(core, &cats);
@@ -441,19 +441,19 @@ pub async fn propose(core: &Core, rep: &Reporter) -> Result<Proposal> {
     // 看封面：占进度的前 30%
     captions(core, &llm, &items, &mut usage, |d, n| {
         if n > 0 {
-            rep.progress(0.3 * d as f64 / n as f64, tr!("正在看封面 {done} / {total}", done = d, total = n), None);
+            rep.progress(0.3 * d as f64 / n as f64, tr!("Looking at thumbnails {done} / {total}", done = d, total = n), None);
         }
     })
     .await?;
     // 看过封面以后重新读一遍（全文检索、描述都更新了）
     let items = core.lib.pick(&Pick::NotByUser)?;
 
-    rep.progress(0.3, tr!("正在想怎么分"), None);
+    rep.progress(0.3, tr!("Working out categories"), None);
     let pcats = taxonomy(core, &llm, &items, &cats, &fixed, &mut usage).await?;
 
     let list: Vec<(String, String, String)> = pcats.iter().map(|c| (c.key.clone(), c.name.clone(), c.desc.clone())).collect();
     let assigned = assign(core, &llm, &items, &list, &mut usage, |d, n| {
-        rep.progress(0.4 + 0.6 * d as f64 / n.max(1) as f64, tr!("正在归类 {done} / {total}", done = d, total = n), None);
+        rep.progress(0.4 + 0.6 * d as f64 / n.max(1) as f64, tr!("Filing {done} / {total}", done = d, total = n), None);
     })
     .await?;
 
@@ -500,7 +500,7 @@ struct Keep<'a> {
 pub fn apply(core: &Core, edits: &[Edit]) -> Result<Applied> {
     let mut pending = core.categorize.pending.lock().unwrap();
     let Some(p) = pending.as_ref() else {
-        bail!(tr!("整理的结果已经不在了，再整理一次"));
+        bail!(tr!("The organizing result is no longer available. Organize again"));
     };
     let cats = &p.proposal.categories;
     // 不动的分类（用户建的、放着用户亲手放的素材的）不收改名、合并、删掉：界面上本来也不给改
@@ -537,7 +537,7 @@ pub fn apply(core: &Core, edits: &[Edit]) -> Result<Applied> {
         // 两类改成了同一个名字：说清楚，不悄悄并成一类（要合并用「并进别的类」）。
         // 大小写按 SQLite 的 lower() 比（只管 ASCII），和 add_category、update_category 查重名一样
         if names.insert(name.to_ascii_lowercase(), k).is_some() {
-            bail!(tr!("已经有叫「{name}」的分类了", name = name));
+            bail!(tr!("There's already a category called “{name}”", name = name));
         }
         let renamed = name != c.name;
         keep.push(Keep { key: k, c, name, desc, renamed });
@@ -624,7 +624,7 @@ pub async fn file_items(core: &Core, pick: &Pick, rep: Option<&Reporter>) -> Res
     let llm = need_model(core)?;
     let (cats, _) = core.lib.categories()?;
     if cats.is_empty() {
-        bail!(tr!("还没有分类，先用 AI 整理一次"));
+        bail!(tr!("There are no categories yet. Organize with AI first"));
     }
     let mut items = core.lib.pick(pick)?;
     items.retain(|a| a.category_by != "user");
@@ -637,7 +637,7 @@ pub async fn file_items(core: &Core, pick: &Pick, rep: Option<&Reporter>) -> Res
     let mut usage = Usage::default();
     captions(core, &llm, &items, &mut usage, |d, n| {
         if let (Some(r), true) = (rep, n > 0) {
-            r.progress(0.3 * d as f64 / n as f64, tr!("正在看封面 {done} / {total}", done = d, total = n), None);
+            r.progress(0.3 * d as f64 / n as f64, tr!("Looking at thumbnails {done} / {total}", done = d, total = n), None);
         }
     })
     .await?;
@@ -646,7 +646,7 @@ pub async fn file_items(core: &Core, pick: &Pick, rep: Option<&Reporter>) -> Res
     let list: Vec<(String, String, String)> = cats.iter().map(|c| (format!("c{}", c.id), c.name.clone(), c.desc.clone())).collect();
     let assigned = assign(core, &llm, &items, &list, &mut usage, |d, n| {
         if let Some(r) = rep {
-            r.progress(0.3 + 0.7 * d as f64 / n.max(1) as f64, tr!("正在归类 {done} / {total}", done = d, total = n), None);
+            r.progress(0.3 + 0.7 * d as f64 / n.max(1) as f64, tr!("Filing {done} / {total}", done = d, total = n), None);
         }
     })
     .await?;

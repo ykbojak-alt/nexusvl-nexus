@@ -42,6 +42,7 @@ const storedNameAliases: Record<string, string> = {
   "\u559c\u9a6c\u62c9\u96c5": "Ximalaya",
   "\u672c\u5730": "Local",
   "AI \u52a9\u624b": "AI assistant",
+  "\u547d\u4ee4\u884c": "Command line",
 };
 
 export function setCatalogs(c: Catalogs): void {

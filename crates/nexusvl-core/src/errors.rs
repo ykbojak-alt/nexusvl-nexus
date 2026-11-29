@@ -133,21 +133,21 @@ impl ErrorCode {
     /// 命令行里给人看的下一步，跟着界面语言。`next_step` 是给 AI 看的、只有英文；命令行打印给人看时用这个
     pub fn cli_hint(self) -> String {
         match self {
-            ErrorCode::NeedLogin => crate::tr!("在 NexusVL 里登录这个网站（或者在浏览器里登录后用插件下载），然后重试"),
-            ErrorCode::NeedVerify => crate::tr!("在 NexusVL 打开的网页里完成验证（或者在浏览器里打开一次这个视频），然后重试"),
-            ErrorCode::Drm => crate::tr!("这个内容受 DRM 保护，下载不了"),
-            ErrorCode::Geo => crate::tr!("这个内容在你所在的地区看不了，换个网络或代理以后可以重试"),
-            ErrorCode::Blocked => crate::tr!("连接被你的网络拦截了，检查代理设置后重试"),
-            ErrorCode::Unavailable => crate::tr!("视频已被删除或不存在"),
-            ErrorCode::Unsupported => crate::tr!("下载引擎读不了这个网页（还不支持这种链接、网站改版了，或者是图片帖），可以在浏览器里打开页面，用 NexusVL 插件在网页里下载"),
-            ErrorCode::NoMedia => crate::tr!("这个网页里没有视频或音频，看看链接对不对"),
-            ErrorCode::LiveUpcoming => crate::tr!("直播还没开始，开始以后再下载"),
-            ErrorCode::Live => crate::tr!("这是正在进行的直播，要从现在开始录，下载时加上 --record-live"),
-            ErrorCode::RateLimited => crate::tr!("网站要求放慢请求，等几分钟再试"),
-            ErrorCode::Network => crate::tr!("网络不稳定，稍后重试"),
-            ErrorCode::Disk => crate::tr!("保存位置没有空间或者没有写入权限，换一个保存位置再试"),
-            ErrorCode::Tool => crate::tr!("NexusVL 的下载组件有问题，打开 NexusVL 的设置看看，或者重新安装 NexusVL"),
-            ErrorCode::Unknown => crate::tr!("没认出是什么问题，可以把报错原文发给我们"),
+            ErrorCode::NeedLogin => crate::tr!("Sign in to this site in NexusVL (or sign in with your browser and download with the extension), then try again"),
+            ErrorCode::NeedVerify => crate::tr!("Complete the verification on the page NexusVL opens (or open this video once in your browser), then try again"),
+            ErrorCode::Drm => crate::tr!("This content is DRM-protected and can't be downloaded"),
+            ErrorCode::Geo => crate::tr!("This content isn't available in your region. You can try again on a different network or proxy"),
+            ErrorCode::Blocked => crate::tr!("Your network blocked the connection. Check your proxy settings, then try again"),
+            ErrorCode::Unavailable => crate::tr!("The video was deleted or doesn't exist"),
+            ErrorCode::Unsupported => crate::tr!("The download engine can't read this page (the link type isn't supported yet, the site changed, or it's an image post). You can open the page in your browser and download it with the NexusVL extension"),
+            ErrorCode::NoMedia => crate::tr!("There's no video or audio on this page. Check that the link is right"),
+            ErrorCode::LiveUpcoming => crate::tr!("The live stream hasn't started yet. Download it after it starts"),
+            ErrorCode::Live => crate::tr!("This is a live stream in progress. To record from now on, download it with --record-live"),
+            ErrorCode::RateLimited => crate::tr!("The site asked to slow down. Wait a few minutes and try again"),
+            ErrorCode::Network => crate::tr!("The network is unstable. Try again later"),
+            ErrorCode::Disk => crate::tr!("The save location is full or not writable. Try a different save location"),
+            ErrorCode::Tool => crate::tr!("A NexusVL download component has a problem. Check NexusVL's settings, or reinstall NexusVL"),
+            ErrorCode::Unknown => crate::tr!("The cause wasn't recognized. You can send us the original error"),
         }
     }
 
@@ -298,9 +298,9 @@ pub fn from_anyhow(e: &anyhow::Error, url: &str) -> Failure {
     // 说法和以前按文字归类时一样：下载用的几个组件说出名字，python（语音转文字）只说组件出了问题
     if let Some(m) = e.chain().find_map(|c| c.downcast_ref::<crate::tools::Missing>()) {
         let message = if ["yt-dlp", "ffmpeg", "ffprobe", "aria2c", "deno"].contains(&m.name.as_str()) {
-            tr!("下载组件出了问题（没有找到 {name}）", name = m.name)
+            tr!("Something's wrong with a download component (can't find {name})", name = m.name)
         } else {
-            tr!("下载组件出了问题")
+            tr!("Something's wrong with a download component")
         };
         let mut f = Failure::new(ErrorCode::Tool, message, format!("{e:#}"));
         f.site = site_name(url).map(str::to_string);
@@ -329,40 +329,40 @@ pub fn site_name(url: &str) -> Option<&'static str> {
         ("youtube.com", "YouTube"),
         ("youtu.be", "YouTube"),
         // 和登录窗口（login.rs 的 SITES）、素材库的来源、界面上的名字一样叫「哔哩哔哩」
-        ("bilibili.com", tr_key!("哔哩哔哩")),
-        ("b23.tv", tr_key!("哔哩哔哩")),
+        ("bilibili.com", tr_key!("Bilibili")),
+        ("b23.tv", tr_key!("Bilibili")),
         ("x.com", "X"),
         ("twitter.com", "X"),
         ("instagram.com", "Instagram"),
         ("tiktok.com", "TikTok"),
-        ("douyin.com", tr_key!("抖音")),
-        ("iesdouyin.com", tr_key!("抖音")),
+        ("douyin.com", tr_key!("Douyin")),
+        ("iesdouyin.com", tr_key!("Douyin")),
         ("vimeo.com", "Vimeo"),
         ("facebook.com", "Facebook"),
         ("fb.watch", "Facebook"),
         ("twitch.tv", "Twitch"),
-        ("weibo.com", tr_key!("微博")),
-        ("weibo.cn", tr_key!("微博")),
-        ("xiaohongshu.com", tr_key!("小红书")),
-        ("xhslink.com", tr_key!("小红书")),
-        ("kuaishou.com", tr_key!("快手")),
+        ("weibo.com", tr_key!("Weibo")),
+        ("weibo.cn", tr_key!("Weibo")),
+        ("xiaohongshu.com", tr_key!("RedNote")),
+        ("xhslink.com", tr_key!("RedNote")),
+        ("kuaishou.com", tr_key!("Kuaishou")),
         ("reddit.com", "Reddit"),
         ("soundcloud.com", "SoundCloud"),
         ("dailymotion.com", "Dailymotion"),
         ("threads.net", "Threads"),
         ("threads.com", "Threads"),
-        ("weixin.qq.com", tr_key!("微信")),
-        ("v.qq.com", tr_key!("腾讯视频")),
-        ("iqiyi.com", tr_key!("爱奇艺")),
-        ("youku.com", tr_key!("优酷")),
+        ("weixin.qq.com", tr_key!("WeChat")),
+        ("v.qq.com", tr_key!("Tencent Video")),
+        ("iqiyi.com", tr_key!("iQIYI")),
+        ("youku.com", tr_key!("Youku")),
         ("nicovideo.jp", "niconico"),
-        ("ixigua.com", tr_key!("西瓜视频")),
-        ("zhihu.com", tr_key!("知乎")),
+        ("ixigua.com", tr_key!("Xigua Video")),
+        ("zhihu.com", tr_key!("Zhihu")),
         ("acfun.cn", "AcFun"),
-        ("rednote.com", tr_key!("小红书")),
-        ("mgtv.com", tr_key!("芒果TV")),
-        ("music.163.com", tr_key!("网易云音乐")),
-        ("ximalaya.com", tr_key!("喜马拉雅")),
+        ("rednote.com", tr_key!("RedNote")),
+        ("mgtv.com", tr_key!("Mango TV")),
+        ("music.163.com", tr_key!("NetEase Cloud Music")),
+        ("ximalaya.com", tr_key!("Ximalaya")),
         ("patreon.com", "Patreon"),
         ("flickr.com", "Flickr"),
         ("pixiv.net", "pixiv"),
@@ -381,13 +381,13 @@ pub fn is_wechat_channels(url: &str) -> bool {
 }
 
 pub fn wechat_channels(url: &str) -> Failure {
-    Failure::new(ErrorCode::Unsupported, tr!("微信视频号暂不支持"), format!("Unsupported URL: {url}"))
+    Failure::new(ErrorCode::Unsupported, tr!("WeChat Channels isn't supported yet"), format!("Unsupported URL: {url}"))
 }
 
 /// 图片帖（小红书图文、抖音和 TikTok 图集、Instagram 多图、9GAG、Flickr、pixiv……）：NexusVL 只下视频和音频，图片交给插件。
 /// 错误码用 unsupported，界面上的按钮是「在浏览器里打开」（action use_extension）。
 /// 这是中文原文，给人看时用 `i18n::dynamic(IMAGE_POST)`（`image_post` 已经换好）；判断是不是图片帖看 `reason == "image_post"`
-pub const IMAGE_POST: &str = tr_key!("这是图片帖，用浏览器插件在网页里下图片");
+pub const IMAGE_POST: &str = tr_key!("This is an image post. Download the images on the web page with the browser extension");
 
 /// 图片帖的失败：说法跟着界面语言，细分是 `image_post`，插件里显示去掉插件提示的「这是图片帖」
 pub fn image_post(raw: impl Into<String>) -> Failure {
@@ -399,17 +399,17 @@ pub fn image_post(raw: impl Into<String>) -> Failure {
 }
 
 fn image_post_detail() -> Detail {
-    Detail::says(ErrorCode::Unsupported, dynamic(IMAGE_POST)).reason("image_post").brief(tr!("这是图片帖"))
+    Detail::says(ErrorCode::Unsupported, dynamic(IMAGE_POST)).reason("image_post").brief(tr!("This is an image post"))
 }
 
 /// 电台的直播流（会一直播下去的音频流，没有长度）：错误码 live，细分 `radio`，界面据此提示「电台不会自己停」
 pub fn radio(raw: impl Into<String>) -> Failure {
-    Failure::new(ErrorCode::Live, tr!("这是电台的直播流，会一直播下去"), raw).with_reason("radio")
+    Failure::new(ErrorCode::Live, tr!("This is a live radio stream. It plays continuously"), raw).with_reason("radio")
 }
 
 /// 「NexusVL 还不认识这个网站」：说法和去掉插件提示的短说法
 fn unknown_site() -> (String, String) {
-    (tr!("NexusVL 还不认识这个网站，可以用浏览器插件在网页里下"), tr!("NexusVL 还不认识这个网站"))
+    (tr!("NexusVL doesn't recognize this site yet. You can download it on the web page with the browser extension"), tr!("NexusVL doesn't recognize this site yet"))
 }
 
 /// 从链接看得出是图片帖的网站和路径（yt-dlp 对它们说 Unsupported URL，或者干脆没有这个网站）。
@@ -436,7 +436,7 @@ pub fn is_image_post(url: &str) -> bool {
 /// 返回说法（带去掉插件提示的短说法）；不是这一类时 None。`e` 是 ERROR 那几行（小写），`all` 是全文（小写）。
 fn engine_lag(e: &str, all: &str, st: Option<u16>) -> Option<Detail> {
     let lag = |m: String, b: String| Some(Detail::says(ErrorCode::Unsupported, m).brief(b));
-    let base = || lag(tr!("下载引擎暂时读不了这个网站（可能是网站改版了），可以用浏览器插件在网页里下"), tr!("下载引擎暂时读不了这个网站（可能是网站改版了）"));
+    let base = || lag(tr!("The download engine can't read this site right now (the site may have changed). You can download it on the web page with the browser extension"), tr!("The download engine can't read this site right now (the site may have changed)"));
     // yt-dlp 自己标成失效的提取器（Pluto TV、Telemundo、NDTV）：后面的 404 / 403 都不可信
     if all.contains("has been marked as broken") {
         return base();
@@ -444,16 +444,16 @@ fn engine_lag(e: &str, all: &str, st: Option<u16>) -> Option<Detail> {
     // 专门提取器的接口 404：视频不存在和接口改了是同一句话（台湾 Yahoo）
     if e.contains("unable to download json metadata: http error 404") {
         return lag(
-            tr!("下载引擎暂时读不了这个网站（可能是网站改版了，也可能视频已经删除），可以用浏览器插件在网页里下"),
-            tr!("下载引擎暂时读不了这个网站（可能是网站改版了，也可能视频已经删除）"),
+            tr!("The download engine can't read this site right now (the site may have changed, or the video may have been removed). You can download it on the web page with the browser extension"),
+            tr!("The download engine can't read this site right now (the site may have changed, or the video may have been removed)"),
         );
     }
     // 提取器向网站接口发的请求被拒（400 一类）：链接失效、要登录、网站改版都会这样，单凭状态码分不清（Khan Academy、Medal、DR TV、Fox News）
     if let Some(s) = st.filter(|s| (400..500).contains(s) && !matches!(s, 401 | 403 | 404 | 410 | 418 | 429 | 451)) {
         if e.contains("unable to download") || e.contains("http error") {
             return lag(
-                tr!("网站不接受下载引擎的请求（HTTP {status}）：链接可能失效了、要登录，或者网站改版了。可以用浏览器插件在网页里下", status = s),
-                tr!("网站不接受下载引擎的请求（HTTP {status}）：链接可能失效了、要登录，或者网站改版了", status = s),
+                tr!("The site rejected the download engine's request (HTTP {status}): the link may have expired, it may need sign-in, or the site changed. You can download it on the web page with the browser extension", status = s),
+                tr!("The site rejected the download engine's request (HTTP {status}): the link may have expired, it may need sign-in, or the site changed", status = s),
             );
         }
     }
@@ -513,7 +513,7 @@ fn full_support(url: &str) -> bool {
 fn unsupported_url(text: &str, all: &str, url: &str) -> Detail {
     use ErrorCode::*;
     if is_wechat_channels(url) {
-        return Detail::says(Unsupported, tr!("微信视频号暂不支持"));
+        return Detail::says(Unsupported, tr!("WeChat Channels isn't supported yet"));
     }
     let landed = landed_url(text).unwrap_or_else(|| url.to_string());
     let lu = url::Url::parse(&landed).ok();
@@ -529,19 +529,19 @@ fn unsupported_url(text: &str, all: &str, url: &str) -> Detail {
             matches!(p.trim_end_matches('/').to_ascii_lowercase().as_str(), "" | "/explore" | "/home" | "/discovery" | "/index")
         });
         if home {
-            return Detail::says(Unavailable, tr!("这个分享链接已经失效了（打开以后只跳到了网站首页）"));
+            return Detail::says(Unavailable, tr!("This share link has expired (it only opens the site's home page)"));
         }
         return Detail::says(
             NeedLogin,
             match site {
-                Some(s) => tr!("这个视频要登录{site}才能看", site = dynamic(s)),
-                None => tr!("这个视频要登录账号才能看"),
+                Some(s) => tr!("You need to sign in to {site} to watch this video", site = dynamic(s)),
+                None => tr!("You need to sign in to an account to watch this video"),
             },
         );
     }
     // 跳到了网站的 404 页
     if lpath.starts_with("/404") {
-        return Detail::says(Unavailable, tr!("视频已被删除或不存在"));
+        return Detail::says(Unavailable, tr!("The video was deleted or doesn't exist"));
     }
     if is_image_post(url) || is_image_post(&landed) {
         return image_post_detail();
@@ -549,7 +549,7 @@ fn unsupported_url(text: &str, all: &str, url: &str) -> Detail {
     // 短链接跳到了网站首页：分享链接已经失效了（抖音的旧短链）
     let host_of = |s: &str| url::Url::parse(s).ok().and_then(|u| u.host_str().map(str::to_string));
     if landed != url && matches!(lpath.as_str(), "" | "/") && host_of(&landed) != host_of(url) {
-        return Detail::says(Unavailable, tr!("这个分享链接已经失效了（打开以后跳到了网站首页）"));
+        return Detail::says(Unavailable, tr!("This share link has expired (it opens the site's home page)"));
     }
     // yt-dlp 没有这个地址的提取器，交给了通用提取器：是 NexusVL（下载引擎）不认识，不是网页里没有视频
     let generic = all.contains("falling back on generic information extractor");
@@ -559,7 +559,7 @@ fn unsupported_url(text: &str, all: &str, url: &str) -> Detail {
     match site {
         Some(s) => {
             let name = dynamic(s);
-            Detail::says(Unsupported, tr!("下载引擎还不支持这种{site}链接，可以用浏览器插件在网页里下", site = name)).brief(tr!("下载引擎还不支持这种{site}链接", site = name))
+            Detail::says(Unsupported, tr!("The download engine doesn't support this kind of {site} link yet. You can download it on the web page with the browser extension", site = name)).brief(tr!("The download engine doesn't support this kind of {site} link yet", site = name))
         }
         None => {
             let (m, b) = unknown_site();
@@ -575,12 +575,12 @@ fn nrk_soon(e: &str) -> String {
         Some(c) => {
             let time = c[2].replace('.', ":");
             match c.get(1).map(|m| m.as_str()) {
-                Some("i dag") => tr!("这一集还没上线（挪威时间今天 {time}）", time = time),
-                Some("i morgen") => tr!("这一集还没上线（挪威时间明天 {time}）", time = time),
-                _ => tr!("这一集还没上线（挪威时间{time}）", time = time),
+                Some("i dag") => tr!("This episode isn't out yet (today at {time} Norway time)", time = time),
+                Some("i morgen") => tr!("This episode isn't out yet (tomorrow at {time} Norway time)", time = time),
+                _ => tr!("This episode isn't out yet ({time} Norway time)", time = time),
             }
         }
-        None => tr!("这一集还没上线"),
+        None => tr!("This episode isn't out yet"),
     }
 }
 
@@ -662,83 +662,83 @@ fn msg_text(code: ErrorCode, url: &str, lower: &str) -> String {
         ErrorCode::NeedLogin => {
             if lower.contains("confirm your age") || lower.contains("age-restricted") || lower.contains("age restricted") || lower.contains("inappropriate for some users") {
                 if s.is_empty() {
-                    tr!("这个视频有年龄限制，要登录账号才能看")
+                    tr!("This video is age-restricted. You need to sign in to an account to watch it")
                 } else {
-                    tr!("这个视频有年龄限制，要登录{site}才能看", site = s)
+                    tr!("This video is age-restricted. You need to sign in to {site} to watch it", site = s)
                 }
             } else if lower.contains("private video") || lower.contains("video is private") || lower.contains("set to private") {
-                tr!("这是私密视频，要登录有权限的账号才能看")
+                tr!("This is a private video. You need to sign in to an account that has access")
             } else if lower.contains("members-only") || lower.contains("join this channel") || lower.contains("members only") {
-                tr!("这是会员专属视频，要登录开通了会员的账号")
+                tr!("This is a members-only video. You need to sign in to an account with a membership")
             } else if ["--video-password", "video password", "protected by a password", "password protected", "password-protected"].iter().any(|k| lower.contains(k)) {
                 // 只认视频密码；「--username and --password」是 yt-dlp 提示怎么登录，不是视频有密码
-                tr!("这个视频设置了密码")
+                tr!("This video is password-protected")
             } else if s.is_empty() {
-                tr!("这个视频要登录才能看")
+                tr!("You need to sign in to watch this video")
             } else {
-                tr!("这个视频要登录{site}才能看", site = s)
+                tr!("You need to sign in to {site} to watch this video", site = s)
             }
         }
         // 按站点名的中文原文认（site_name 返回的是原文，不跟语言变）
         ErrorCode::NeedVerify => match site {
-            Some("YouTube") => tr!("YouTube 要确认一下你不是机器人"),
-            Some("抖音") => tr!("抖音要先在网页里打开一次（需要新的 cookies）"),
-            Some(_) => tr!("{site}要先在网页里确认一下（人机验证）", site = s),
-            None => tr!("网站要先在网页里确认一下（人机验证）"),
+            Some("YouTube") => tr!("YouTube wants to confirm you're not a bot"),
+            Some("抖音") => tr!("Open Douyin in a web page once first (it needs fresh cookies)"),
+            Some(_) => tr!("{site} needs you to confirm on the web page first (verification)", site = s),
+            None => tr!("The site needs you to confirm on the web page first (verification)"),
         },
-        ErrorCode::Drm => tr!("这个视频受版权保护（DRM），NexusVL 不能下载"),
+        ErrorCode::Drm => tr!("This video is copy-protected (DRM). NexusVL can't download it"),
         ErrorCode::Geo => {
             if lower.contains("may be deleted") {
                 // B 站等网站分不清：「可能删了，也可能有地区限制」
-                tr!("这个视频可能已被删除，或者在你所在的地区看不了")
+                tr!("This video may have been deleted, or it isn't available in your region")
             } else {
-                tr!("这个视频在你所在的地区看不了")
+                tr!("This video isn't available in your region")
             }
         }
-        ErrorCode::Blocked => tr!("连接被你的网络拦截了，检查代理设置"),
+        ErrorCode::Blocked => tr!("Your network blocked the connection. Check your proxy settings"),
         ErrorCode::Unavailable => {
             if lower.contains("recording is not available") || lower.contains("downloadable vod is not available") {
-                tr!("这场直播没有留下录像，或者录像已被删除")
+                tr!("This live stream wasn't recorded, or the recording was deleted")
             } else {
-                tr!("视频已被删除或不存在")
+                tr!("The video was deleted or doesn't exist")
             }
         }
         ErrorCode::Unsupported => unknown_site().0,
-        ErrorCode::NoMedia => tr!("这个网页里没有找到视频或音频"),
+        ErrorCode::NoMedia => tr!("There's no video or audio on this page"),
         ErrorCode::LiveUpcoming => live_upcoming_text(lower),
-        ErrorCode::Live => tr!("这是正在进行的直播"),
-        ErrorCode::RateLimited => tr!("网站让我们慢一点，稍后自动重试"),
+        ErrorCode::Live => tr!("This is a live stream in progress"),
+        ErrorCode::RateLimited => tr!("The site asked us to slow down. Retrying automatically in a while"),
         ErrorCode::Network => {
             if let Some(st) = http_status_in(lower).filter(|c| (500..600).contains(c)) {
-                tr!("对方网站暂时出了问题（HTTP {status}），稍后再试", status = st)
+                tr!("The site is having problems right now (HTTP {status}). Try again in a little while", status = st)
             } else if lower.contains("超时") || lower.contains("timed out") || lower.contains("timeout") {
-                tr!("网络不稳定，连接超时了")
+                tr!("The network is unstable. The connection timed out")
             } else {
-                tr!("网络不稳定，没连上对方网站")
+                tr!("The network is unstable. Couldn't connect to the site")
             }
         }
         ErrorCode::Disk => {
             if lower.contains("no space") || lower.contains("errno 28") || lower.contains("disk space") || lower.contains("磁盘满") || lower.contains("errorcode=9 ") {
-                tr!("保存位置的磁盘满了")
+                tr!("Not enough disk space at the save location")
             } else if lower.contains("permission denied") || lower.contains("operation not permitted") || lower.contains("read-only") || lower.contains("没有权限") {
-                tr!("没有权限写入保存位置")
+                tr!("Can't write to the save location (permission denied)")
             } else {
-                tr!("保存位置没有空间或没有权限")
+                tr!("The save location is full or can't be written to")
             }
         }
         ErrorCode::Tool => {
             if lower.contains("no supported javascript runtime") || lower.contains("javascript runtime could be found") {
-                tr!("下载组件出了问题（缺少 JS 运行时）")
+                tr!("Something's wrong with a download component (no JS runtime)")
             } else if lower.contains("challenge solving failed") {
                 // 有 JS 运行时，但解不了 YouTube 这一版的验证：多半是下载引擎太旧
-                tr!("下载引擎解不了 YouTube 的验证，可能要更新下载引擎")
+                tr!("The download engine can't get past YouTube's verification. It may need an update")
             } else if lower.contains("no such option") {
-                tr!("下载组件版本太旧，请更新 yt-dlp 或清空设置里指定的路径")
+                tr!("A download component is too old. Update yt-dlp, or clear the path set in Settings")
             } else if let Some(n) = ["yt-dlp", "ffmpeg", "ffprobe", "aria2c", "deno"].iter().find(|n| lower.contains(&format!("没有找到 {n}"))) {
                 // 旧版记下的中文报错（现在找不到工具时按类型认，见 from_anyhow）
-                tr!("下载组件出了问题（没有找到 {name}）", name = n)
+                tr!("Something's wrong with a download component (can't find {name})", name = n)
             } else {
-                tr!("下载组件出了问题")
+                tr!("Something's wrong with a download component")
             }
         }
         ErrorCode::Unknown => last_line(lower),
@@ -749,40 +749,40 @@ fn msg_text(code: ErrorCode, url: &str, lower: &str) -> String {
 fn live_upcoming_text(lower: &str) -> String {
     let premiere = lower.contains("premiere");
     if lower.contains("a few moments") {
-        return if premiere { tr!("首映马上开始") } else { tr!("直播马上开始") };
+        return if premiere { tr!("The premiere starts soon") } else { tr!("The live stream starts soon") };
     }
     static RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"in (\d+) (minute|hour|day|week)s?").unwrap());
     if let Some(c) = RE.captures(lower) {
         let n = &c[1];
         return match (premiere, &c[2]) {
-            (false, "minute") => tr!("直播大约 {n} 分钟后开始", n = n),
-            (false, "hour") => tr!("直播大约 {n} 小时后开始", n = n),
-            (false, "day") => tr!("直播大约 {n} 天后开始", n = n),
-            (false, _) => tr!("直播大约 {n} 周后开始", n = n),
-            (true, "minute") => tr!("首映大约 {n} 分钟后开始", n = n),
-            (true, "hour") => tr!("首映大约 {n} 小时后开始", n = n),
-            (true, "day") => tr!("首映大约 {n} 天后开始", n = n),
-            (true, _) => tr!("首映大约 {n} 周后开始", n = n),
+            (false, "minute") => tr!("The live stream starts in about {n} minutes", n = n),
+            (false, "hour") => tr!("The live stream starts in about {n} hours", n = n),
+            (false, "day") => tr!("The live stream starts in about {n} days", n = n),
+            (false, _) => tr!("The live stream starts in about {n} weeks", n = n),
+            (true, "minute") => tr!("The premiere starts in about {n} minutes", n = n),
+            (true, "hour") => tr!("The premiere starts in about {n} hours", n = n),
+            (true, "day") => tr!("The premiere starts in about {n} days", n = n),
+            (true, _) => tr!("The premiere starts in about {n} weeks", n = n),
         };
     }
     if premiere {
-        tr!("首映还没开始")
+        tr!("The premiere hasn't started yet")
     } else {
-        tr!("直播还没开始")
+        tr!("The live stream hasn't started yet")
     }
 }
 
 /// 「直播 20:00 开始」：知道开始时间（yt-dlp 的 release_timestamp）时用。
 pub fn live_at_text(starts_at_ms: i64) -> String {
     let off = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
-    let Ok(t) = time::OffsetDateTime::from_unix_timestamp(starts_at_ms / 1000) else { return tr!("直播还没开始") };
+    let Ok(t) = time::OffsetDateTime::from_unix_timestamp(starts_at_ms / 1000) else { return tr!("The live stream hasn't started yet") };
     let t = t.to_offset(off);
     let now = time::OffsetDateTime::now_utc().to_offset(off);
     let hm = format!("{:02}:{:02}", t.hour(), t.minute());
     if t.date() == now.date() {
-        tr!("直播 {time} 开始", time = hm)
+        tr!("The live stream starts at {time}", time = hm)
     } else {
-        tr!("直播 {date} {time} 开始", date = month_day(t.month() as u8, t.day()), time = hm)
+        tr!("The live stream starts on {date} at {time}", date = month_day(t.month() as u8, t.day()), time = hm)
     }
 }
 
@@ -791,8 +791,8 @@ pub fn live_at_text(starts_at_ms: i64) -> String {
 pub(crate) fn month_day(month: u8, day: u8) -> String {
     use crate::i18n::Lang;
     match crate::i18n::current() {
-        Lang::ZhCn | Lang::ZhTw | Lang::Ja => format!("{month}月{day}日"),
-        _ => tr!("{month}月{day}日§日期：月、日都是数字", month = month, day = day),
+        Lang::Ja => format!("{month}月{day}日"),
+        _ => tr!("{month}/{day}§date: month and day as numbers", month = month, day = day),
     }
 }
 
@@ -822,7 +822,7 @@ fn clean_line(line: &str) -> String {
     let l = l.split("; please report this issue").next().unwrap_or(l);
     let l = l.split(" please report this issue").next().unwrap_or(l).trim_end_matches([';', ',', ' ']);
     let s: String = l.chars().take(200).collect();
-    if s.is_empty() { tr!("下载失败") } else { s }
+    if s.is_empty() { tr!("Download failed") } else { s }
 }
 
 /// 去掉终端颜色控制符（deno 的报错带颜色）。
@@ -937,7 +937,7 @@ const CERT_ERRORS: &[&str] = &[
 
 /// 证书有问题：错误码 blocked（桌面端、插件、AI 助手都靠那 15 个码，不新加），reason = cert，按钮照旧 retry
 fn cert_detail() -> Detail {
-    Detail::says(ErrorCode::Blocked, tr!("这个网站的证书有问题（过期、被吊销，或者网络在中途拦截），为了安全没有连接")).reason("cert").brief(tr!("这个网站的证书有问题"))
+    Detail::says(ErrorCode::Blocked, tr!("This site’s certificate has a problem (expired, revoked, or the network is intercepting the connection), so NexusVL didn’t connect, to keep you safe")).reason("cert").brief(tr!("This site’s certificate has a problem"))
 }
 
 /// 归类，再加上（需要时）比 `msg` 更具体的一句话、细分（reason）和去掉插件提示的短说法（brief）。
@@ -1017,8 +1017,8 @@ fn classify_detail(text: &str, url: &str) -> Detail {
         return Detail::says(
             Geo,
             match site_name(url) {
-                Some(s) => tr!("这个视频可能已被删除，或者{site}在你现在的网络下不给看", site = dynamic(s)),
-                None => tr!("这个视频可能已被删除，或者网站在你现在的网络下不给看"),
+                Some(s) => tr!("This video may have been deleted, or {site} won't show it on your current network", site = dynamic(s)),
+                None => tr!("This video may have been deleted, or the site won't show it on your current network"),
             },
         );
     }
@@ -1092,7 +1092,7 @@ fn classify_detail(text: &str, url: &str) -> Detail {
     }
     // 网站对当前出口整个拒绝（新浪对部分海外出口返回 418）：不是网络不稳
     if st == Some(418) {
-        return Detail::says(Blocked, tr!("这个网站拒绝了你现在的网络（HTTP 418），换个网络或代理再试"));
+        return Detail::says(Blocked, tr!("This site is refusing your current network (HTTP 418). Try a different network or proxy"));
     }
     // 9. 磁盘
     if has(
@@ -1191,11 +1191,11 @@ fn classify_detail(text: &str, url: &str) -> Detail {
     // ffmpeg 读网址时遇到 HTTP 4xx / 5xx 退出码都是 8（AVERROR_HTTP_* 的低 8 位都是 0xF8）；yt-dlp 让它 quiet，看不到是哪个状态码。
     // 多半是请求太频繁、地区限制或者链接过期（britishpathe 是 429，ZDF 是按地区 403），不是「不是媒体」
     if e.contains("ffmpeg exited with code 8") {
-        return Detail::says(Network, tr!("网站在下载时拒绝了请求（HTTP 错误），可能是请求太频繁、有地区限制或者链接过期了，稍后重试"));
+        return Detail::says(Network, tr!("The site refused the download request (HTTP error). Requests may have been too frequent, the video may be region-restricted, or the link may have expired. Retry in a while"));
     }
     // 下载下来、要转封装时才发现不是媒体（PDF、ZIP、网页……）
     if has(&e, &["error opening input files: invalid data", "invalid data found when processing input"]) || (all.contains("the video format is unknown and cannot be downloaded") && e.contains("ffmpeg exited")) {
-        return Detail::says(NoMedia, tr!("下载到的不是视频或音频，可能是网页或别的文件"));
+        return Detail::says(NoMedia, tr!("What was downloaded isn't video or audio. It may be a web page or another kind of file"));
     }
     if has(
         &e,
@@ -1221,7 +1221,7 @@ fn classify_detail(text: &str, url: &str) -> Detail {
     // 其他网站下载媒体时才 403（ZDF：信息接口不限地区，媒体地址按地区拦），多半是地区限制，别说成人机验证
     if st == Some(403) || has(&e, &["403 forbidden", "forbidden"]) {
         if has(&e, &["unable to download video data", "server returned 403"]) && site_name(url) != Some("YouTube") {
-            return Detail::says(Geo, tr!("网站拒绝了下载（403），可能有地区限制，换个网络再试"));
+            return Detail::says(Geo, tr!("The site refused the download (403). It may be region-restricted. Try a different network"));
         }
         return plain(NeedVerify);
     }
@@ -1298,21 +1298,21 @@ pub fn http_status(status: u16, url: &str) -> Failure {
         _ => ErrorCode::Unknown,
     };
     let (message, brief) = match code {
-        ErrorCode::Unavailable if status == 400 => (tr!("对方网站不接受这个链接（HTTP 400），链接可能已经失效"), None),
-        ErrorCode::Unavailable => (tr!("文件不存在（{status}），链接可能已经失效", status = status), None),
-        ErrorCode::Blocked => (tr!("这个网站拒绝了你现在的网络（HTTP 418），换个网络或代理再试"), None),
+        ErrorCode::Unavailable if status == 400 => (tr!("The site doesn't accept this link (HTTP 400). The link may have expired"), None),
+        ErrorCode::Unavailable => (tr!("The file doesn't exist ({status}). The link may have expired", status = status), None),
+        ErrorCode::Blocked => (tr!("This site is refusing your current network (HTTP 418). Try a different network or proxy"), None),
         // 说法结尾带着「用浏览器插件下载」：插件里显示去掉它的短说法
         ErrorCode::NeedVerify => match site_name(url) {
             Some(n) => {
                 let n = dynamic(n);
                 (
-                    tr!("{site}拒绝了下载请求（403），可能要先在网页里打开一次，或用浏览器插件下载", site = n),
-                    Some(tr!("{site}拒绝了下载请求（403），可能要先在网页里打开一次", site = n)),
+                    tr!("{site} refused the download request (403). You may need to open it on the web page once first, or download it with the browser extension", site = n),
+                    Some(tr!("{site} refused the download request (403). You may need to open it on the web page once first", site = n)),
                 )
             }
-            None => (tr!("对方网站拒绝了下载请求（403），可能要用浏览器插件下载"), Some(tr!("对方网站拒绝了下载请求（403）"))),
+            None => (tr!("The site refused the download request (403). You may need to download it with the browser extension"), Some(tr!("The site refused the download request (403)"))),
         },
-        ErrorCode::Unknown => (tr!("对方网站返回 {status}", status = status), None),
+        ErrorCode::Unknown => (tr!("The site returned HTTP {status}", status = status), None),
         c => msg(c, url, &format!("http {status}")),
     };
     let mut f = Failure::new(code, message, raw);
@@ -1343,8 +1343,8 @@ pub fn classify_aria2(exit: Option<i32>, output: &str, url: &str) -> Failure {
     // 说法用的是按文字归出来的那一句时，细分也跟着它
     let reason = if code == by_text { d.reason.map(str::to_string) } else { None };
     let (message, brief) = match code {
-        ErrorCode::Unavailable => (tr!("文件不存在（{status}），链接可能已经失效", status = 404), None),
-        ErrorCode::Unknown => (tr!("aria2 下载失败（错误码 {code}）", code = exit.unwrap_or(-1)), None),
+        ErrorCode::Unavailable => (tr!("The file doesn't exist ({status}). The link may have expired", status = 404), None),
+        ErrorCode::Unknown => (tr!("aria2 download failed (error code {code})", code = exit.unwrap_or(-1)), None),
         c if c == by_text && d.message.is_some() => (d.message.unwrap_or_default(), d.brief),
         c => msg(c, url, &lower),
     };
@@ -1368,7 +1368,7 @@ pub fn classify_ffmpeg(output: &str, url: &str) -> Failure {
     let code = d.code;
     let (message, brief) = match d.message {
         Some(m) => (m, d.brief),
-        None if code == ErrorCode::Unknown => (tr!("生成文件失败：{error}", error = last_line_orig(output)), None),
+        None if code == ErrorCode::Unknown => (tr!("Couldn't create the file: {error}", error = last_line_orig(output)), None),
         None => msg(code, url, &lower),
     };
     let mut f = Failure::new(code, message, output);
@@ -1381,9 +1381,9 @@ pub fn classify_ffmpeg(output: &str, url: &str) -> Failure {
 pub fn from_io(e: &std::io::Error) -> Option<Failure> {
     let raw = e.to_string();
     let message = match e.raw_os_error() {
-        Some(28) | Some(69) => tr!("保存位置的磁盘满了"),
-        Some(13) | Some(1) | Some(30) => tr!("没有权限写入保存位置"),
-        Some(63) => tr!("文件名太长，保存不了"),
+        Some(28) | Some(69) => tr!("Not enough disk space at the save location"),
+        Some(13) | Some(1) | Some(30) => tr!("Can't write to the save location (permission denied)"),
+        Some(63) => tr!("The file name is too long to save"),
         _ => return None,
     };
     Some(Failure::new(ErrorCode::Disk, message, raw))

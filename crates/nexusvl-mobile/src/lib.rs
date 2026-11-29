@@ -132,7 +132,7 @@ impl<T> Drop for AbortOnDrop<T> {
 }
 
 fn cancelled() -> MobileError {
-    MobileError::Failed { detail: MobileFailure::coded("cancelled", tr!("读取信息已取消"), None) }
+    MobileError::Failed { detail: MobileFailure::coded("cancelled", tr!("Reading info was canceled"), None) }
 }
 
 fn fail(e: anyhow::Error, url: &str) -> MobileError {
@@ -154,16 +154,16 @@ impl MobileCore {
         }
         if let Some(name) = detect::known_site(url) {
             let site = i18n::dynamic(name);
-            return Err(fail(errors::coded("unsupported_here", tr!("{site}要在电脑上下载", site = site)), url));
+            return Err(fail(errors::coded("unsupported_here", tr!("Download {site} videos on your computer", site = site)), url));
         }
-        Err(fail(errors::coded("probe_first", tr!("这个网页要先读取信息，找到里面的视频地址再下载")), url))
+        Err(fail(errors::coded("probe_first", tr!("Read this page's info first to find the video link, then download it")), url))
     }
 }
 
 /// 读取信息（在 Runtime 里跑）
 async fn probe_inner(core: Core, platform: Platform, url: String) -> Result<MobileProbe, MobileError> {
     let url = detect::canonical(&url);
-    let d = detect::detect(&url).ok_or_else(|| fail(anyhow::anyhow!(tr!("链接好像不完整，检查一下是不是少复制了开头的 https://")), &url))?;
+    let d = detect::detect(&url).ok_or_else(|| fail(anyhow::anyhow!(tr!("The link looks incomplete. Check that you copied the https:// at the start")), &url))?;
     let tools = core.toolbox();
     let http = core.http();
     let headers = Default::default();
@@ -174,11 +174,11 @@ async fn probe_inner(core: Core, platform: Platform, url: String) -> Result<Mobi
     // 上架版读网页：认得的 yt-dlp 网站直接说「在电脑上下」，别的找网页里直接写着的媒体地址
     if let Some(name) = detect::known_site(&url) {
         let site = i18n::dynamic(name);
-        return Err(fail(errors::coded("unsupported_here", tr!("{site}要在电脑上下载", site = site)), &url));
+        return Err(fail(errors::coded("unsupported_here", tr!("Download {site} videos on your computer", site = site)), &url));
     }
     let found = page::scan(&http, &url).await.map_err(|e| fail(e, &url))?;
     let Some(first) = found.media.first().cloned() else {
-        return Err(fail(errors::coded("unsupported_here", tr!("这个网页里没有直接写着的视频地址，要在电脑上下载")), &url));
+        return Err(fail(errors::coded("unsupported_here", tr!("This page doesn't contain a direct video link. Download it on your computer")), &url));
     };
     let mut h = std::collections::BTreeMap::new();
     h.insert("Referer".to_string(), url.clone());

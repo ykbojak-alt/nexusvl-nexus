@@ -1,22 +1,22 @@
-// Windows / Linux 的标题条和窗口按钮（2026-11-24）。
-// 这两个系统上主窗口是无边框的（src-tauri/tauri.windows.conf.json、tauri.linux.conf.json），系统不画标题栏，由这里画：
-// - 窗口最上面一条（--tb-h 高，和侧栏同色）：左边「收起 / 展开侧栏」，右边最小化、最大化 / 还原、关闭；整条可以拖动窗口，双击最大化 / 还原
-//   （拖动、双击都是 Tauri 的 data-tauri-drag-region 做的：按下开始拖、双击切换最大化，Windows 上拖到屏幕边缘照常贴靠）。
-// - 按钮长相跟着系统：Windows 11 是贴着窗口右上角的 46×32 方块，悬停浅灰、关闭悬停红底白叉；
-//   Linux 照 GNOME（libadwaita）的标题栏：24px 的浅灰圆钮，关闭也不变红。
-// - 窗口不在前台时图标变淡（两个系统都这样），最大化以后中间那个换成「还原」。
-// macOS 不走这里：用系统的红绿灯（Sidebar.tsx 的 WindowDots 只留位置；在浏览器里看演示时画三个圆点）。
-// 三个按钮没有现成的组件（affectUI、HeroUI 开源版里都没有窗口按钮），按系统的样子自己画；「收起侧栏」用 affectUI 的 IconButton。
-// 动效（docs/MOTION.md 1.2、课 01/05「Timing and purpose」、01/09「Practical Animation Tips」、02/03「Transitions」）：
-// 悬停只变底色和图标颜色，120ms ease；按下也只变底色，不缩放——系统自己的窗口按钮就是这样，贴着窗口边的按钮一缩就露出缝；
-// 只在有鼠标的设备上响应悬停；减少动态效果时照样只是颜色变化（不涉及位移、缩放）。样式在 theme.css「标题条和窗口按钮」。
+
+
+
+
+
+
+
+
+
+
+
+
 import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useState } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { t } from "@/i18n";
 import { native, platform, windowCtl } from "@/lib/bridge";
 
-/** 窗口是不是最大化、在不在前台。同时写到 <html data-win-max / data-win-inactive> 上，样式按它换（Linux 最大化时不画窗口边框） */
+
 function useWindowState() {
   const [max, setMax] = useState(false);
   const [active, setActive] = useState(() => document.hasFocus());
@@ -41,7 +41,7 @@ function useWindowState() {
       const w = getCurrentWindow();
       const check = () => w.isMaximized().then((m) => !dead && setMax(m)).catch(() => undefined);
       check();
-      // 最大化、还原、贴靠、拖动边缘改大小都会触发 resized：每次问一下现在是不是最大化
+
       w.onResized(check).then((u) => (dead ? u() : (unlisten = u)));
     });
     return () => {
@@ -59,7 +59,7 @@ function useWindowState() {
   return { max, active, setMax };
 }
 
-/** 窗口最上面那一条（只在 Windows、Linux 上画） */
+
 export function TitleBar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   return (
     <div className="cp-titlebar" data-tauri-drag-region>
@@ -75,13 +75,13 @@ export function TitleBar({ collapsed, onToggle }: { collapsed: boolean; onToggle
 function WindowControls() {
   const { max, setMax } = useWindowState();
   const os = platform === "win" ? "win" : "linux";
-  // 在浏览器里看演示时没有真窗口：点最大化只换图标，方便截图看两种样子
+
   const toggleMax = () => {
     windowCtl("max");
     if (!native) setMax((m) => !m);
   };
   return (
-    // 系统的窗口按钮不在 Tab 顺序里（键盘用 Alt+F4、Win / Super + 方向键），这里也一样
+
     <span className="cp-wc" data-os={os} role="group" aria-label={t("Window")}>
       <button type="button" tabIndex={-1} className="cp-wc-btn" data-kind="min" aria-label={t("Minimize")} title={t("Minimize")} onClick={() => windowCtl("min")}>
         <Glyph os={os} kind="min" />
@@ -104,8 +104,8 @@ function WindowControls() {
   );
 }
 
-/** 按钮里的图形。Windows 照 Segoe Fluent Icons 的窗口按钮（10px、1px 线、方块带一点圆角）；
- *  Linux 照 Adwaita 的 window-*-symbolic（16px、1.5px 线、圆头） */
+
+
 function Glyph({ os, kind }: { os: "win" | "linux"; kind: "min" | "max" | "restore" | "close" }) {
   if (os === "win")
     return (

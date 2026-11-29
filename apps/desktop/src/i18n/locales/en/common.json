@@ -154,7 +154,6 @@
   "Pictures§legacy-b1e83a0a": "Pictures",
   "Categories": "Categories",
   "Uncategorized": "Uncategorized",
-  "Test connection": "Test connection",
   "NexusVL can't update itself while it runs from the disk image. Drag it to the “Applications” folder first": "NexusVL can't update itself while it runs from the disk image. Drag it to the “Applications” folder first",
   "Drag NexusVL to the “Applications” folder and open it from there to get automatic updates": "Drag NexusVL to the “Applications” folder and open it from there to get automatic updates",
   "NexusVL can't update itself because its folder isn't writable": "NexusVL can't update itself because its folder isn't writable",
@@ -182,5 +181,7 @@
   },
   "Couldn't check": "Couldn't check",
   "Already up to date": "Already up to date",
-  "Open": "Open"
+  "Open": "Open",
+  "Generate a video locally (WanGP)": "Generate a video locally (WanGP)",
+  "Test connection": "Test connection"
 }

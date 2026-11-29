@@ -1,9 +1,12 @@
-//! 预设工作流。
+//! Preset workflows.
 //!
-//! 步骤用人话存（「下载最高画质」「转为 ProRes 422」「只留前 30 秒」），和设计稿的步骤编辑器一致，
-//! 这里负责把它解析成可执行的动作。agent 通过 `preset_run` 按名字调用同一套逻辑。
+//! Steps are stored as human-readable text ("Download best quality", "Convert to ProRes 422",
+//! "Keep the first 30 seconds"), matching the design's step editor; this module parses them into
+//! executable actions. The agent calls the same logic by name through `preset_run`.
 //!
-//! 存的步骤是中文原文（存储格式，旧版也要能读，一个字都不能改）。给人看时用 [`step_label`] 翻成当前语言，见 docs/I18N.md 2.4。
+//! Stored steps are canonical source strings (storage format; old presets must still be readable).
+//! [`Step::parse`] understands both the legacy Chinese forms and the current English canonical forms.
+//! For display, [`step_label`] translates them into the current language; see docs/I18N.md 2.4.
 
 use crate::queue::Core;
 use crate::model::AddRequest;
@@ -17,10 +20,10 @@ use std::path::{Path, PathBuf};
 pub struct Preset {
     pub name: String,
     pub steps: Vec<String>,
-    /// AI 助手也能用
+    /// The AI assistant can use it too
     #[serde(default = "yes")]
     pub agent: bool,
-    /// 「移动到…文件夹」的目标，没填时按步骤文字推断
+    /// Target for a "Move to… folder" step; if absent, inferred from the step text
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dir: Option<PathBuf>,
 }
@@ -29,67 +32,131 @@ fn yes() -> bool {
     true
 }
 
-/// 设计稿步骤编辑器里的选项。存的是中文原文（tr_key! 标出来进词表），显示时用 [`step_label`]
+/// Options in the design's step editor. Stored as canonical source strings (marked with tr_key! so they
+/// enter the dictionary); displayed via [`step_label`].
 pub const STEP_OPTIONS: &[&str] = &[
-    crate::tr_key!("下载最高画质"),
-    crate::tr_key!("下载 1080p"),
-    crate::tr_key!("只下载声音（MP3）"),
-    crate::tr_key!("去除水印"),
-    crate::tr_key!("转为 MP4"),
-    crate::tr_key!("转为 ProRes 422"),
-    crate::tr_key!("转为 WebM"),
-    crate::tr_key!("下载网站字幕"),
-    crate::tr_key!("语音转文字"),
-    crate::tr_key!("只留前 30 秒"),
-    crate::tr_key!("去掉声音"),
-    crate::tr_key!("移动到指定文件夹"),
+    crate::tr_key!("Download best quality"),
+    crate::tr_key!("Download 1080p"),
+    crate::tr_key!("Download audio only (MP3)"),
+    crate::tr_key!("Remove watermark"),
+    crate::tr_key!("Convert to MP4"),
+    crate::tr_key!("Convert to ProRes 422"),
+    crate::tr_key!("Convert to WebM"),
+    crate::tr_key!("Download site subtitles"),
+    crate::tr_key!("Speech to text"),
+    crate::tr_key!("Keep the first 30 seconds"),
+    crate::tr_key!("Remove audio"),
+    crate::tr_key!("Move to a chosen folder"),
 ];
 
-/// 不在 STEP_OPTIONS 里、默认预设用到的完整步骤：显示时整句查译文
-const MORE_STEPS: &[&str] = &[crate::tr_key!("导出文字稿"), crate::tr_key!("保存到「文稿」文件夹"), crate::tr_key!("移动到 Final Cut 素材文件夹")];
+/// Whole steps used by the default presets but not in STEP_OPTIONS: displayed by looking up the whole sentence
+const MORE_STEPS: &[&str] = &[crate::tr_key!("Export transcript"), crate::tr_key!("Save to the Documents folder"), crate::tr_key!("Move to the Final Cut Media folder")];
 
-/// 「移动到…」「保存到…」里认得的文件夹说法（`target_dir` 按它们找真正的文件夹）：显示时查译文
-const DIR_NAMES: &[&str] = &[crate::tr_key!("「文稿」文件夹"), crate::tr_key!("Final Cut 素材文件夹")];
+/// Folder names recognized in "Move to…" / "Save to…" (used by `target_dir` to find the real folder); displayed via translation
+const DIR_NAMES: &[&str] = &[crate::tr_key!("the Documents folder"), crate::tr_key!("the Final Cut Media folder")];
 
-/// 步骤 → 给人看的说法（任务记录里用），跟着界面语言。只管显示，存的步骤不变。和界面的 stepLabel（pages/agent/model.ts）同一套规则、同样的英文：
-/// - 简体中文：原样返回（存的就是原文，和改之前一字不差）
-/// - 表里的完整步骤（STEP_OPTIONS、MORE_STEPS）整句查译文
-/// - 带参数的按样子套模板：「下载 1080p」「转为 MP4」「只留前 30 秒」「只留前 2 分钟」「移动到{文件夹}」「保存到{文件夹}」
-/// - 认不出的原样返回
-pub fn step_label(s: &str) -> String {
-    use crate::i18n::{current, decimal, dynamic, Lang};
-    if current() == Lang::ZhCn {
-        return s.to_string();
+/// Whole stored steps written by older versions in Chinese, mapped to their current English canonical form.
+/// Keeps presets saved before the English-source migration readable. (Legacy prefix forms — "下载 720p",
+/// "转为 MOV", "只留前 2 分钟", "移动到 <folder>" — are handled inline below.)
+const LEGACY_WHOLE: &[(&str, &str)] = &[
+    ("下载最高画质", "Download best quality"),
+    ("下载 1080p", "Download 1080p"),
+    ("只下载声音（MP3）", "Download audio only (MP3)"),
+    ("去除水印", "Remove watermark"),
+    ("转为 MP4", "Convert to MP4"),
+    ("转为 ProRes 422", "Convert to ProRes 422"),
+    ("转为 WebM", "Convert to WebM"),
+    ("下载网站字幕", "Download site subtitles"),
+    ("语音转文字", "Speech to text"),
+    ("只留前 30 秒", "Keep the first 30 seconds"),
+    ("去掉声音", "Remove audio"),
+    ("移动到指定文件夹", "Move to a chosen folder"),
+    ("导出文字稿", "Export transcript"),
+    ("保存到「文稿」文件夹", "Save to the Documents folder"),
+    ("移动到 Final Cut 素材文件夹", "Move to the Final Cut Media folder"),
+];
+
+/// Legacy folder names as written inside "Move to…" / "Save to…" steps.
+const LEGACY_DIRS: &[(&str, &str)] = &[("「文稿」文件夹", "the Documents folder"), ("Final Cut 素材文件夹", "the Final Cut Media folder")];
+
+/// Map a stored step written by an older version (Chinese) to its current English canonical form.
+/// Keeps presets saved before the English-source migration readable. Handles whole option steps,
+/// the parameterized prefixes ("下载 720p", "转为 MOV", "只留前 2 分钟", "移动到 <folder>") and folder names.
+fn canonical_step(t: &str) -> String {
+    let t = t.trim();
+    if let Some((_, en)) = LEGACY_WHOLE.iter().find(|(zh, _)| *zh == t) {
+        return (*en).to_string();
     }
-    let t = s.trim();
-    if STEP_OPTIONS.contains(&t) || MORE_STEPS.contains(&t) {
-        return dynamic(t);
+    if let Some(q) = t.strip_prefix("下载 ") {
+        return format!("Download {}", q.trim());
     }
-    if let Some(q) = t.strip_prefix("下载 ").map(str::trim).filter(|q| !q.is_empty()) {
-        return tr!("下载 {quality}", quality = q);
-    }
-    if let Some(f) = t.strip_prefix("转为 ").map(str::trim).filter(|f| !f.is_empty()) {
-        return tr!("转为 {format}", format = f);
+    if let Some(f) = t.strip_prefix("转为 ").or_else(|| t.strip_prefix("转成 ")) {
+        return format!("Convert to {}", f.trim());
     }
     if let Some(rest) = t.strip_prefix("只留前") {
-        let (num, minutes) = match (rest.strip_suffix("分钟"), rest.strip_suffix("秒")) {
+        let num: String = rest.chars().filter(|c| c.is_ascii_digit() || *c == '.').collect();
+        let unit = if rest.contains('分') { "minutes" } else { "seconds" };
+        if !num.is_empty() {
+            return format!("Keep the first {} {}", num, unit);
+        }
+    }
+    if let Some(d) = t.strip_prefix("移动到") {
+        return format!("Move to {}", legacy_dir(d.trim()));
+    }
+    if let Some(d) = t.strip_prefix("保存到") {
+        return format!("Save to {}", legacy_dir(d.trim()));
+    }
+    t.to_string()
+}
+
+/// Map a legacy Chinese folder name (as it appears after "Move to"/"Save to") to its English name.
+fn legacy_dir(d: &str) -> &str {
+    LEGACY_DIRS.iter().find(|(zh, _)| *zh == d).map(|(_, en)| *en).unwrap_or(d)
+}
+
+/// A step -> human-readable text (used in task records), following the UI language. Display only; the
+/// stored step is unchanged. Same rules and same English as the UI's stepLabel (pages/agent/model.ts):
+/// - complete steps (STEP_OPTIONS, MORE_STEPS): look up the whole sentence
+/// - parameterized steps: fill a template ("Download 1080p", "Convert to MP4", "Keep the first 30 seconds",
+///   "Keep the first 2 minutes", "Move to {folder}", "Save to {folder}")
+/// - unrecognized: return as is
+///
+/// Also accepts the legacy Chinese forms ("下载 1080p", "转为 MP4", "只留前 30 秒", "移动到…", "保存到…") so that
+/// presets saved by older versions still render correctly.
+pub fn step_label(s: &str) -> String {
+    use crate::i18n::{decimal, dynamic};
+    let t = canonical_step(s);
+    if STEP_OPTIONS.contains(&t.as_str()) || MORE_STEPS.contains(&t.as_str()) {
+        return dynamic(&t);
+    }
+    let q = t.strip_prefix("Download ").map(str::trim).filter(|q| !q.is_empty());
+    if let Some(q) = q {
+        return tr!("Download {quality}", quality = q);
+    }
+    let f = t.strip_prefix("Convert to ").map(str::trim).filter(|f| !f.is_empty());
+    if let Some(f) = f {
+        return tr!("Convert to {format}", format = f);
+    }
+    if let Some(rest) = t.strip_prefix("Keep the first ") {
+        let (num, minutes) = match (rest.strip_suffix("minutes"), rest.strip_suffix("seconds")) {
             (Some(x), _) => (x.trim(), true),
-            (None, Some(x)) => (x.trim(), false),
+            (_, Some(x)) => (x.trim(), false),
             _ => ("", false),
         };
         if !num.is_empty() && num.chars().all(|c| c.is_ascii_digit() || c == '.') {
             if let Ok(x) = num.parse::<f64>() {
-                // 小数照原来的位数写，小数点跟着语言（德文、法文、西班牙文用逗号）
+                // Keep the original number of decimal places; the decimal point follows the language
                 let n = decimal(x, num.split_once('.').map(|(_, f)| f.len()).unwrap_or(0));
-                return if minutes { tr!("只留前 {n} 分钟", n = n) } else { tr!("只留前 {n} 秒", n = n) };
+                return if minutes { tr!("Keep the first {n} minutes", n = n) } else { tr!("Keep the first {n} seconds", n = n) };
             }
         }
         return s.to_string();
     }
-    for (prefix, save) in [("移动到", false), ("保存到", true)] {
+    for (prefix, save) in [("Move to ", false), ("Save to ", true)] {
         if let Some(d) = t.strip_prefix(prefix).map(str::trim).filter(|d| !d.is_empty()) {
+            let d = legacy_dir(d);
             let dir = if DIR_NAMES.contains(&d) { dynamic(d) } else { d.to_string() };
-            return if save { tr!("保存到{dir}", dir = dir) } else { tr!("移动到{dir}", dir = dir) };
+            return if save { tr!("Save to {dir}", dir = dir) } else { tr!("Move to {dir}", dir = dir) };
         }
     }
     s.to_string()
@@ -110,51 +177,54 @@ pub enum Step {
 }
 
 impl Step {
+    /// Parse a stored step. Understands both the current English canonical forms and the legacy
+    /// Chinese forms written by older versions of NexusVL (stored presets are not rewritten on load).
     pub fn parse(s: &str) -> Step {
-        let t = s.trim();
-        if t.starts_with("只下载声音") || t == "仅下载音频" {
+        let t = canonical_step(s);
+        // audio-only: English "Download audio only…"
+        if t.starts_with("Download audio only") {
             let fmt = if t.contains("FLAC") { "FLAC" } else if t.contains("AAC") { "AAC" } else { "MP3" };
             return Step::Download { quality: None, audio: Some(fmt.into()) };
         }
-        if let Some(q) = t.strip_prefix("下载 ") {
+        if let Some(q) = t.strip_prefix("Download ") {
             return Step::Download { quality: Some(q.trim().into()), audio: None };
         }
-        if t == "下载最高画质" || t == "下载" {
+        if t == "Download best quality" || t == "Download" {
             return Step::Download { quality: None, audio: None };
         }
-        if t.contains("水印") {
+        if t.contains("watermark") || t.contains("Watermark") {
             return Step::NoWatermark;
         }
-        if let Some(f) = t.strip_prefix("转为 ").or_else(|| t.strip_prefix("转成 ")) {
+        if let Some(f) = t.strip_prefix("Convert to ") {
             return Step::Convert(f.trim().into());
         }
-        if t.contains("网站字幕") || t.contains("平台字幕") {
+        if t.contains("site subtitles") || t.contains("Site subtitles") {
             return Step::PlatformSubs;
         }
-        if t.contains("语音转文字") || t.contains("识别") {
+        if t.contains("Speech to text") || t.contains("speech to text") {
             return Step::Transcribe;
         }
-        if t.contains("导出文字稿") || t.contains("导出 TXT") {
+        if t.contains("Export transcript") || t.contains("export transcript") {
             return Step::ExportTranscript;
         }
-        if t.starts_with("只留前") {
-            let n: String = t.chars().filter(|c| c.is_ascii_digit() || *c == '.').collect();
-            let mul = if t.contains('分') { 60.0 } else { 1.0 };
+        if let Some(rest) = t.strip_prefix("Keep the first ") {
+            let n: String = rest.chars().filter(|c| c.is_ascii_digit() || *c == '.').collect();
+            let mul = if rest.contains("min") { 60.0 } else { 1.0 };
             return Step::TrimHead(n.parse::<f64>().unwrap_or(30.0) * mul);
         }
-        if t.contains("去掉声音") || t == "静音" {
+        if t.contains("Remove audio") || t.contains("remove audio") {
             return Step::Mute;
         }
-        if t.starts_with("移动到") || t.starts_with("保存到") {
-            let name = t.trim_start_matches("移动到").trim_start_matches("保存到").trim();
-            return Step::MoveTo(Some(name.to_string()).filter(|s| s != "指定文件夹"));
+        if let Some(name) = t.strip_prefix("Move to ").or_else(|| t.strip_prefix("Save to ")) {
+            let name = legacy_dir(name.trim());
+            return Step::MoveTo(Some(name.to_string()).filter(|s| s != "a chosen folder"));
         }
         Step::Unknown(t.into())
     }
 }
 
 impl Preset {
-    /// 把下载相关的步骤写进下载请求。
+    /// Write the download-related steps into the download request.
     pub fn apply_download(&self, req: &mut AddRequest) {
         for s in &self.steps {
             if let Step::Download { quality, audio } = Step::parse(s) {
@@ -176,25 +246,26 @@ impl Preset {
         let ud = directories::UserDirs::new();
         let home = ud.as_ref().map(|u| u.home_dir().to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
         let l = label.unwrap_or("");
-        if l.contains("文稿") {
+        if l.contains("Documents") || l.contains("文稿") {
             return ud.as_ref().and_then(|u| u.document_dir().map(Path::to_path_buf)).unwrap_or_else(|| home.join("Documents")).join("NexusVL");
         }
         if l.contains("Final Cut") {
-            // 建的文件夹名跟着界面语言（英文 Final Cut Media）
-            return ud.as_ref().and_then(|u| u.video_dir().map(Path::to_path_buf)).unwrap_or_else(|| home.join("Movies")).join(tr!("Final Cut 素材"));
+            // The folder name follows the UI language (English: Final Cut Media)
+            return ud.as_ref().and_then(|u| u.video_dir().map(Path::to_path_buf)).unwrap_or_else(|| home.join("Movies")).join(tr!("Final Cut Media"));
         }
-        let clean = l.trim_matches(|c| c == '「' || c == '」').replace("文件夹", "");
+        let clean = l.trim_matches(|c| c == '「' || c == '」').replace("文件夹", "").replace(" folder", "");
         home.join(if clean.trim().is_empty() { "NexusVL" } else { clean.trim() })
     }
 }
 
-/// 默认的三个预设。名字按当前界面语言生成（还没保存过时每次都重新生成）；步骤是存储格式，照旧写中文原文
+/// The three default presets. Names are generated in the current UI language (regenerated each time until
+/// saved); steps are storage format, written in canonical English source.
 pub fn defaults() -> Vec<Preset> {
     let p = |name: String, steps: &[&str], agent: bool| Preset { name, steps: steps.iter().map(|s| s.to_string()).collect(), agent, dir: None };
     vec![
-        p(tr!("抖音素材"), &["下载最高画质", "去除水印", "转为 ProRes 422", "移动到 Final Cut 素材文件夹"], true),
-        p(tr!("播客转文字"), &["只下载声音（MP3）", "语音转文字", "导出文字稿", "保存到「文稿」文件夹"], true),
-        p(tr!("参考片段"), &["下载 1080p", "只留前 30 秒", "去掉声音", "转为 WebM"], false),
+        p(tr!("Douyin footage"), &["Download best quality", "Remove watermark", "Convert to ProRes 422", "Move to the Final Cut Media folder"], true),
+        p(tr!("Podcast to text"), &["Download audio only (MP3)", "Speech to text", "Export transcript", "Save to the Documents folder"], true),
+        p(tr!("Reference clip"), &["Download 1080p", "Keep the first 30 seconds", "Remove audio", "Convert to WebM"], false),
     ]
 }
 
@@ -242,8 +313,8 @@ pub async fn run_post(core: &Core, p: &Preset, asset_id: i64, h: Option<JobHandl
         let Some(h) = &h else { return };
         // 任务记录：步骤按当前语言显示（存的是中文原文）
         let msg = match r.status {
-            "run" => tr!("预设第 {index} 步：{step}", index = r.index + 1, step = step_label(&r.step)),
-            "skip" if r.unknown => tr!("跳过不认识的步骤「{step}」", step = r.step),
+            "run" => tr!("Preset step {index}: {step}", index = r.index + 1, step = step_label(&r.step)),
+            "skip" if r.unknown => tr!("Skipped unrecognized step “{step}”", step = r.step),
             _ => return,
         };
         h.update(|j| {
@@ -268,11 +339,11 @@ pub async fn run_steps(core: &Core, p: &Preset, asset_id: i64, trial: bool, mut 
     let mut cur = match core.lib.get(asset_id) {
         Ok(Some(a)) if a.exists => a.path,
         Ok(Some(a)) => {
-            rep.failed = Some(tr!("文件已经不在了：{path}", path = a.path.display()));
+            rep.failed = Some(tr!("The file is no longer there: {path}", path = a.path.display()));
             PathBuf::new()
         }
         _ => {
-            rep.failed = Some(tr!("素材不存在"));
+            rep.failed = Some(tr!("Item not found"));
             PathBuf::new()
         }
     };
@@ -287,17 +358,17 @@ pub async fn run_steps(core: &Core, p: &Preset, asset_id: i64, trial: bool, mut 
     for (i, s) in p.steps.iter().enumerate() {
         let mut res = StepResult { index: i, step: s.clone(), status: "skip", detail: String::new(), unknown: false, output: None };
         if rep.failed.is_some() {
-            res.detail = tr!("前面的步骤没有完成，这一步没有执行");
+            res.detail = tr!("An earlier step didn't finish, so this step didn't run");
             on(&res);
             rep.steps.push(res);
             continue;
         }
         let step = Step::parse(s);
         let skip = match &step {
-            Step::Download { .. } if trial => Some(tr!("试运行用的是已经下载好的素材，跳过下载")),
-            Step::Download { .. } => Some(tr!("下载时已经处理")),
-            Step::NoWatermark => Some(tr!("去水印在下载时处理")),
-            Step::Unknown(_) => Some(tr!("看不懂这一步，跳过了")),
+            Step::Download { .. } if trial => Some(tr!("The trial run uses an item that's already downloaded, so the download is skipped")),
+            Step::Download { .. } => Some(tr!("Already handled during download")),
+            Step::NoWatermark => Some(tr!("Watermark removal happens during download")),
+            Step::Unknown(_) => Some(tr!("Didn't understand this step, so it was skipped")),
             _ => None,
         };
         if let Some(why) = skip {
@@ -353,7 +424,7 @@ async fn place_media(core: &Core, mc: &MediaCtx, out: PathBuf, last: bool, cur_i
     // 原文件名可能已经快到 255 字节（中文长标题、别的软件存的文件）：两段都按字节截短，拼起来也放得下（Linux 上单个文件名最多 255 字节）
     let preset = crate::util::safe_name(&mc.name);
     let preset = crate::util::cut_bytes(&preset, 60).trim_end();
-    let name = tr!("{name}（{preset}）§预设最后一步的输出文件名：原文件名（预设名）", name = crate::util::cut_bytes(&stem, crate::util::NAME_BYTES), preset = preset);
+    let name = tr!("{name} ({preset})§output file name of a preset’s last step: original name (preset name)", name = crate::util::cut_bytes(&stem, crate::util::NAME_BYTES), preset = preset);
     let dst = crate::util::unique_path(dir.join(format!("{name}.{ext}")));
     if tokio::fs::rename(&out, &dst).await.is_err() {
         tokio::fs::copy(&out, &dst).await?;
@@ -399,10 +470,10 @@ async fn run_one(
             place_media(core, mc, out, last_media, cur_id, cur).await?
         }
         Step::PlatformSubs => {
-            let a = core.lib.get(*cur_id)?.ok_or_else(|| anyhow!(tr!("素材不存在")))?;
+            let a = core.lib.get(*cur_id)?.ok_or_else(|| anyhow!(tr!("Item not found")))?;
             let url = if a.page.is_empty() { a.url.clone() } else { a.page.clone() };
             if url.is_empty() {
-                return Err(anyhow!(tr!("这个素材没有来源网址，下载不了网站字幕")));
+                return Err(anyhow!(tr!("This item has no source URL, so site subtitles can't be downloaded")));
             }
             let o = crate::subtitle::SubOpts { source: crate::subtitle::Source::Platform, ..Default::default() };
             let r = crate::subtitle::run(core, *cur_id, &url, cur, &o, |_| {}).await?;
@@ -418,7 +489,7 @@ async fn run_one(
         Step::ExportTranscript => {
             let text = core.lib.transcript(*cur_id)?;
             if text.trim().is_empty() {
-                return Err(anyhow!(tr!("还没有文字稿，前面需要先有「语音转文字」或「下载网站字幕」")));
+                return Err(anyhow!(tr!("There's no transcript yet. Put “Speech to text” or “Download site subtitles” before this step.")));
             }
             let out = crate::util::unique_path(cur.with_extension("txt"));
             tokio::fs::write(&out, text).await?;
@@ -427,12 +498,12 @@ async fn run_one(
         }
         Step::MoveTo(label) => {
             let dir = p.target_dir(label.as_deref());
-            tokio::fs::create_dir_all(&dir).await.map_err(|e| anyhow!(tr!("文件夹「{path}」不能写入：{error}", path = dir.display(), error = e)))?;
-            // 有文字稿的流程（播客转文字）只搬文字稿，媒体文件留在素材库目录
+            tokio::fs::create_dir_all(&dir).await.map_err(|e| anyhow!(tr!("Can't write to the folder “{path}”: {error}", path = dir.display(), error = e)))?;
+            // A transcript-based flow (Podcast to text) moves only the transcript; the media file stays in the library folder
             let src = transcript.clone().unwrap_or_else(|| cur.clone());
             let dst = crate::util::unique_path(dir.join(src.file_name().unwrap_or_default()));
             if trial && transcript.is_none() && *cur_id == orig_id {
-                // 试运行不动用户原来的文件：复制一份过去，作为新素材
+                // A trial run doesn't touch the user's original file: copy it over as a new asset
                 tokio::fs::copy(&src, &dst).await?;
                 *cur_id = core.import_file(&dst, Some(orig_id), None).await?;
                 *cur = dst.clone();
@@ -459,39 +530,58 @@ mod tests {
     use super::*;
     #[test]
     fn parse_steps() {
+        // Current English canonical forms
+        assert_eq!(Step::parse("Download 1080p"), Step::Download { quality: Some("1080p".into()), audio: None });
+        assert_eq!(Step::parse("Download audio only (MP3)"), Step::Download { quality: None, audio: Some("MP3".into()) });
+        assert_eq!(Step::parse("Convert to ProRes 422"), Step::Convert("ProRes 422".into()));
+        assert_eq!(Step::parse("Keep the first 30 seconds"), Step::TrimHead(30.0));
+        assert_eq!(Step::parse("Keep the first 2 minutes"), Step::TrimHead(120.0));
+        assert_eq!(Step::parse("Remove watermark"), Step::NoWatermark);
+        assert_eq!(Step::parse("Save to the Documents folder"), Step::MoveTo(Some("the Documents folder".into())));
+        assert_eq!(Step::parse("Move to a chosen folder"), Step::MoveTo(None));
+        // Legacy Chinese steps saved by older versions still parse the same way
         assert_eq!(Step::parse("下载 1080p"), Step::Download { quality: Some("1080p".into()), audio: None });
         assert_eq!(Step::parse("只下载声音（MP3）"), Step::Download { quality: None, audio: Some("MP3".into()) });
         assert_eq!(Step::parse("转为 ProRes 422"), Step::Convert("ProRes 422".into()));
         assert_eq!(Step::parse("只留前 30 秒"), Step::TrimHead(30.0));
         assert_eq!(Step::parse("只留前 2 分钟"), Step::TrimHead(120.0));
         assert_eq!(Step::parse("去除水印"), Step::NoWatermark);
-        assert_eq!(Step::parse("保存到「文稿」文件夹"), Step::MoveTo(Some("「文稿」文件夹".into())));
+        assert_eq!(Step::parse("保存到「文稿」文件夹"), Step::MoveTo(Some("the Documents folder".into())));
         assert_eq!(Step::parse("移动到指定文件夹"), Step::MoveTo(None));
         for s in STEP_OPTIONS {
             assert!(!matches!(Step::parse(s), Step::Unknown(_)), "{s}");
         }
     }
-    /// 步骤的显示（任务记录里用）：中文原样；其他语言整句查表、带参数的套模板、认不出的原样
+    /// Step display (for task records): canonical English resolved to the current language; legacy Chinese
+    /// normalized first; unrecognized returns as is
     #[test]
     fn step_labels() {
         use crate::i18n::{with_lang, Lang};
-        for s in ["下载 1080p", "只留前30秒", "转成 MP4", "移动到 ~/Desktop/clips", "做个魔法"] {
-            assert_eq!(step_label(s), s);
-        }
         with_lang(Lang::En, || {
+            for s in ["Download 1080p", "Keep the first 30 seconds", "Convert to MP4", "Move to ~/Desktop/clips", "Do some magic"] {
+                assert_eq!(step_label(s), s);
+            }
+            assert_eq!(step_label("Download best quality"), "Download best quality");
+            assert_eq!(step_label("Download 720p"), "Download 720p");
+            assert_eq!(step_label("Convert to MOV"), "Convert to MOV");
+            assert_eq!(step_label("Keep the first 1 minute"), "Keep the first 1 minute");
+            assert_eq!(step_label("Keep the first 45 seconds"), "Keep the first 45 seconds");
+            assert_eq!(step_label("Keep the first 1.5 minutes"), "Keep the first 1.5 minutes");
+            assert_eq!(step_label("Move to a chosen folder"), "Move to a chosen folder");
+            assert_eq!(step_label("Move to the Final Cut Media folder"), "Move to the Final Cut Media folder");
+            assert_eq!(step_label("Save to the Documents folder"), "Save to the Documents folder");
+            assert_eq!(step_label("Move to ~/Desktop/clips"), "Move to ~/Desktop/clips");
+            // Legacy Chinese forms render the same as their English canonical equivalents
             assert_eq!(step_label("下载最高画质"), "Download best quality");
             assert_eq!(step_label("下载 720p"), "Download 720p");
             assert_eq!(step_label("转为 MOV"), "Convert to MOV");
             assert_eq!(step_label("只留前 1 分钟"), "Keep the first 1 minute");
-            assert_eq!(step_label("只留前45秒"), "Keep the first 45 seconds");
             assert_eq!(step_label("只留前 1.5 分钟"), "Keep the first 1.5 minutes");
             assert_eq!(step_label("移动到指定文件夹"), "Move to a chosen folder");
             assert_eq!(step_label("移动到 Final Cut 素材文件夹"), "Move to the Final Cut Media folder");
             assert_eq!(step_label("保存到「文稿」文件夹"), "Save to the Documents folder");
-            assert_eq!(step_label("移动到「文稿」文件夹"), "Move to the Documents folder");
-            assert_eq!(step_label("移动到 ~/Desktop/clips"), "Move to ~/Desktop/clips");
             assert_eq!(step_label("做个魔法"), "做个魔法");
-            // 表里的步骤都有英文
+            // All catalogued steps have English
             for s in STEP_OPTIONS.iter().chain(MORE_STEPS) {
                 let l = step_label(s);
                 assert!(!l.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{s} → {l}");

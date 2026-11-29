@@ -1,7 +1,7 @@
-// 素材库的操作：打开、在访达中显示、复制来源链接、发给 AI、标签、移除和移到废纸篓（能撤销）、
-// 转换、字幕、剪辑、拼接、批量转换、批量加标签。网格的右键菜单、详情的按钮、多选工具条都调这里，行为一致。
-// 每个素材每种处理的进度记在 ops 里（后端的 task 事件按 assetId 更新），详情面板和卡片都从这里画，换素材再回来不会丢。
-// 正在跑的处理能取消（task_cancel）：后端停下 ffmpeg、删掉没写完的文件，不进素材库；这边进度块收起，提示一句。
+
+
+
+
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { joinList, N_, t, type Key } from "@/i18n";
@@ -15,41 +15,41 @@ import { copyWithToast } from "@/shell/actions";
 import { setHidden } from "./data";
 import { fileName, sourceUrl, type Asset, type NewFile, type SubResult } from "./model";
 
-/** 「在访达中显示」这一类的说法和「废纸篓 / 回收站」按系统换，定义在 lib/os.ts（下载页、AI 助手页、插件页也用），这里接着导出 */
+
 export { REVEAL, TRASH };
-/** 「移到废纸篓」（菜单项、按钮、确认弹窗都用这一句） */
+
 export const moveToTrash = () => t("Move to {trash}", { trash: t(TRASH) });
 
-/* ---------------- 进度 ---------------- */
+
 
 export type OpKind = "convert" | "subtitle" | "trim" | "share" | "concat";
 export type Op = {
   st: "queued" | "run" | "ok" | "err";
   /** 0–100 */
   p: number;
-  /** 转换：目标格式 */
+
   fmt?: string;
-  /** 字幕、剪辑：步骤名（进度落在第几步） */
+
   steps?: string[];
   result?: unknown;
   err?: string;
-  /** 开始的时刻：完成时只给最近这一次画勾 */
+
   at: number;
-  /** 后端的任务编号（从 task 事件认出来的）：有了它才能取消 */
+
   task?: number;
-  /** 别处发起的任务：后端的任务标题（「拼接 3 段视频」），进度块上照着显示 */
+
   label?: string;
-  /** 这里发起的拼接：几段视频（进度块上写「正在拼接 3 段视频」） */
+
   count?: number;
-  /** 点了「取消」、后端还没停下 */
+
   stopping?: boolean;
-  /** 开始时已经在跑的同类任务（别处发起的）：认自己的任务编号时跳过 */
+
   skip?: number[];
 };
 
-/** 后端取消任务时的错误文字（core tasks.rs CANCELLED） */
+
 const CANCELLED = "CANCELLED";
-/** run() 被取消时的返回值 */
+
 const STOPPED = Symbol("stopped");
 
 let ops: Record<string, Op> = {};
@@ -62,7 +62,7 @@ function setOp(id: number, k: OpKind, op: Op | null) {
   ops = next;
   opSubs.forEach((f) => f());
 }
-/** 别处发起的任务「正在取消」变了：ops 换一个新对象，订阅的界面才会重画 */
+
 function bump() {
   ops = { ...ops };
   opSubs.forEach((f) => f());
@@ -87,11 +87,11 @@ export function useOps(): Record<string, Op> {
 }
 export const opOf = (all: Record<string, Op>, id: number, k: OpKind): Op | undefined => all[opKey(id, k)];
 
-/** 后端 task 事件的 kind → 这里的种类 */
+
 const KIND: Record<string, OpKind> = { convert: "convert", subtitle: "subtitle", trim: "trim", share: "share", concat: "concat" };
 
-/** 这一条素材这种处理的进度：这个页面发起的（ops），或者别处发起、还在跑的后台任务（AI 助手、预设、上次打开时开始的……）。
- *  别处发起的不知道步骤，只有百分比；转换的目标格式从任务标题「xx → ProRes 422」里取 */
+
+
 export function useOp(id: number, k: OpKind): Op | undefined {
   const all = useOps();
   const tasks = useApp((s) => s.tasks);
@@ -113,8 +113,8 @@ export function useOp(id: number, k: OpKind): Op | undefined {
 }
 onEvent("task", (ev) => {
   const task = ev.task;
-  // 点过「取消」的任务停下了：这时后端已经删掉没写完的文件（core tasks::Partial），提示一句。
-  // 没停成（点取消的前一刻刚好做完、或者出错了）就照常显示结果，不提示
+
+
   const told = task.st !== "run" ? stopping.get(task.id) : undefined;
   if (told) {
     stopping.delete(task.id);
@@ -125,12 +125,12 @@ onEvent("task", (ev) => {
   if (!k || task.assetId == null) return;
   const op = getOp(task.assetId, k);
   if (!op || op.st !== "run" || task.st !== "run") return;
-  // 认自己的任务编号：开始以后第一个新出现的同类任务（开始前就在跑的是别处发起的）
+
   if (op.task == null && !op.skip?.includes(task.id)) patchOp(task.assetId, k, { task: task.id, p: task.pct });
   else if (op.task === task.id) patchOp(task.assetId, k, { p: task.pct });
 });
 
-/** 跑一个处理：记进度，完成或失败都更新 op，失败时返回 null；被取消时清掉 op（进度块收起），返回 STOPPED */
+
 async function run<T>(a: Asset, k: OpKind, cmd: string, args: Record<string, unknown>, extra: Partial<Op> = {}): Promise<T | null | typeof STOPPED> {
   const skip = Object.values(getState().tasks)
     .filter((task) => task.st === "run" && task.assetId === a.id && KIND[task.kind] === k)
@@ -151,12 +151,12 @@ async function run<T>(a: Asset, k: OpKind, cmd: string, args: Record<string, unk
   }
 }
 
-/* ---------------- 取消 ---------------- */
 
-/** 点了「取消」、还没停下的任务 → 停下以后（task 事件 st = cancel）要提示的那一句。别处发起的任务没有 op，也记在这里 */
+
+
 const stopping = new Map<number, () => void>();
 
-/** 取消以后的那句提示：没写完的文件后端已经删了（core tasks::Partial）。原文，显示时 t() */
+
 const STOP_NOTE: Record<OpKind, [Key, Key | null]> = {
   convert: [N_("Conversion canceled"), N_("The unfinished file was deleted§legacy-36781094")],
   subtitle: [N_("Subtitle creation canceled"), null],
@@ -165,9 +165,9 @@ const STOP_NOTE: Record<OpKind, [Key, Key | null]> = {
   share: [N_("Canceled"), null],
 };
 
-/** 取消一个处理：排着队的（批量转换）直接从队里拿掉；在跑的叫后端停下（task_cancel），
- *  停下来以后发起它的那次调用返回 CANCELLED，run() 清掉 op、进度块收起；task 事件 st = cancel 到了再提示一句。
- *  已经做完的取消不了，照常显示结果 */
+
+
+
 export function cancelOp(a: Asset, k: OpKind, op: Op) {
   if (op.st === "queued") {
     setOp(a.id, k, null);
@@ -190,7 +190,7 @@ export function cancelOp(a: Asset, k: OpKind, op: Op) {
   };
   invoke<boolean>("task_cancel", { id })
     .then((ok) => {
-      // 已经结束了：不算取消，照常显示结果
+
       if (!ok) undo();
     })
     .catch((e) => {
@@ -199,24 +199,24 @@ export function cancelOp(a: Asset, k: OpKind, op: Op) {
     });
 }
 
-/* ---------------- 打开、显示、复制 ---------------- */
+
 
 export function openFile(a: Asset) {
-  // 复刻的整站：NexusVL 起回放服务，用默认浏览器打开（site.rs）
+
   if (a.type === "site") {
     invoke("site_open", { id: a.id }).catch((e) => notify(t("Couldn't open the cloned site"), errText(e)));
     return;
   }
   invoke("open_path", { path: a.path }).catch((e) => notify(t("Couldn't open this file"), errText(e)));
 }
-/** 预览 AI 复刻的工程（经回放服务，默认浏览器） */
+
 export function openProject(a: Asset) {
   invoke("site_open_project", { id: a.id }).catch((e) => notify(t("Couldn't open the AI-rebuilt project"), errText(e)));
 }
 export function revealProject(dir: string) {
   reveal(dir).catch((e) => notify(t("Couldn't open the folder"), errText(e)));
 }
-/** 复刻的整站里第一页的定格版（存网页那样的单个 .html，原站的代码回放不了时看它）。路径由 site_snapshot 给（真有这个文件才给，见 Detail.tsx 的 SiteButtons） */
+
 export function openSnapshot(path: string) {
   invoke("open_path", { path }).catch((e) => notify(t("This clone has no snapshot"), errText(e)));
 }
@@ -236,7 +236,7 @@ export function copyPath(a: Asset) {
     .then(() => notify(t("File path copied"), fileName(a.path)))
     .catch((e) => notify(t("Couldn't copy"), errText(e)));
 }
-/** 文件不在了：从来源再下载一次 */
+
 export function redownload(a: Asset) {
   const u = sourceUrl(a);
   if (!u) return;
@@ -247,10 +247,10 @@ export function redownload(a: Asset) {
     .catch((e) => notify(t("Couldn't start the download"), errText(e)));
 }
 
-/** 去看新出来的素材（转换、剪辑、拼接的结果） */
+
 export const showAsset = (id: number) => go("library", { asset: id });
 
-/* ---------------- 发给 AI ---------------- */
+
 
 export async function shareToAI(a: Asset) {
   if (getOp(a.id, "share")?.st === "run") return;
@@ -260,7 +260,7 @@ export async function shareToAI(a: Asset) {
   else notify(t("Couldn't send to AI"), getOp(a.id, "share")?.err);
 }
 
-/* ---------------- 标签 ---------------- */
+
 
 export function addTag(a: Asset, tag: string): Promise<string[] | null> {
   const name = tag.trim();
@@ -277,7 +277,7 @@ export function removeTag(a: Asset, tag: string): Promise<string[] | null> {
   });
 }
 
-/** 多选后加同一个标签 */
+
 export async function tagMany(L: Asset[], tag: string): Promise<boolean> {
   const name = tag.trim();
   if (!name) return false;
@@ -288,9 +288,9 @@ export async function tagMany(L: Asset[], tag: string): Promise<boolean> {
   return !bad;
 }
 
-/* ---------------- 移除、移到废纸篓：先藏起来，提示条上能撤销，6 秒后才真的做 ---------------- */
-/* 后端没有「从废纸篓放回」的命令，所以撤销靠「晚一点再删」：提示条消失之前都能撤销；
- * 窗口在这期间关了，文件和记录都还在（宁可没删，也不误删） */
+
+
+
 
 const UNDO_MS = 6000;
 const waiting = new Map<number, { timer: number; doIt: () => Promise<unknown> }>();
@@ -319,24 +319,24 @@ function later(a: Asset, title: string, doIt: () => Promise<unknown>, failTitle:
         notify(failTitle, errText(e));
       })
       .finally(() => {
-        // 后端会发 library 事件，列表刷新后这一条自己就没了；这里只是不再藏着
+
         window.setTimeout(() => setHidden(a.id, false), 1500);
       });
   }, UNDO_MS);
   waiting.set(a.id, { timer, doIt });
 }
 
-/** 移到废纸篓（确认之后调） */
+
 export function trash(a: Asset, onUndo?: () => void) {
   const trashName = t(TRASH);
   later(a, t("Moved to {trash}", { trash: trashName }), () => invoke("library_trash", { id: a.id }), t("Couldn't move to {trash}", { trash: trashName }), onUndo);
 }
-/** 只从素材库里去掉记录，文件留在原处（文件已经不在了时也用它） */
+
 export function removeFromLibrary(a: Asset, onUndo?: () => void) {
   later(a, t("Removed from Library"), () => invoke("library_remove", { id: a.id }), t("Couldn't remove"), onUndo);
 }
 
-/** 关窗口前：还在等的移除马上做掉（来得及的话） */
+
 addEventListener("pagehide", () => {
   for (const w of waiting.values()) {
     clearTimeout(w.timer);
@@ -345,7 +345,7 @@ addEventListener("pagehide", () => {
   waiting.clear();
 });
 
-/* ---------------- 转换 ---------------- */
+
 
 export async function convert(a: Asset, fmt: string, height: number | null, quality: string | null) {
   const r = await run<NewFile>(a, "convert", "task_convert", { id: a.id, format: fmt, height, quality }, { fmt });
@@ -354,7 +354,7 @@ export async function convert(a: Asset, fmt: string, height: number | null, qual
   else notify(t("Conversion didn't finish"), getOp(a.id, "convert")?.err);
 }
 
-/** 多选后批量转成 MP4：一个接一个转（同时转很多会把电脑拖慢），卡片上显示排队和进度 */
+
 export async function convertMany(L: Asset[], skipped: string) {
   if (!L.length) {
     notify(t("No videos need converting"), skipped);
@@ -366,7 +366,7 @@ export async function convertMany(L: Asset[], skipped: string) {
   let stopped = 0;
   const bad: string[] = [];
   for (const a of L) {
-    // 排队时被拿掉了（取消）：跳过
+
     if (getOp(a.id, "convert")?.st !== "queued") {
       stopped++;
       continue;
@@ -376,7 +376,7 @@ export async function convertMany(L: Asset[], skipped: string) {
     else if (r) ok++;
     else bad.push(a.title);
   }
-  // 几种结果各写一整句（不拼「，取消了 n 个」这样的半句）
+
   if (bad.length)
     notify(
       stopped ? t("{ok} converted, {bad} didn't finish, {stopped} canceled", { ok, bad: bad.length, stopped }) : t("{ok} converted, {bad} didn't finish", { ok, bad: bad.length }),
@@ -386,7 +386,7 @@ export async function convertMany(L: Asset[], skipped: string) {
   else notify(stopped ? t("{ok} converted, {stopped} canceled", { ok, stopped }) : t("All converted to MP4"), t("{n} videos · Added to Library", { n: ok }));
 }
 
-/* ---------------- 字幕 ---------------- */
+
 
 export type SubOpts = { source: "platform" | "whisper"; language: string | null; format: string; translate_to: string | null };
 
@@ -402,7 +402,7 @@ export async function subtitle(a: Asset, opts: SubOpts, burn: boolean, steps: st
   else notify(t("Couldn't create subtitles"), getOp(a.id, "subtitle")?.err);
 }
 
-/* ---------------- 剪辑 ---------------- */
+
 
 export type TrimOpts = { start: number; end: number; mute: boolean; precise: boolean; replace_audio: string | null };
 
@@ -413,7 +413,7 @@ export async function trim(a: Asset, opts: TrimOpts, steps: string[], note: stri
   else notify(t("Couldn't export the clip"), getOp(a.id, "trim")?.err);
 }
 
-/* ---------------- 拼接 ---------------- */
+
 
 export async function concat(L: Asset[]) {
   if (L.length < 2) return;

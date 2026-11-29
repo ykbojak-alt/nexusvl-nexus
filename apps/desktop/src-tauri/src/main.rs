@@ -112,7 +112,7 @@ async fn install_whisper(st: State<'_, App>, model: Option<String>) -> R<Value> 
     let c2 = core.clone();
     // 组件已经能用、只是这个模型还没下载：只下模型
     let ready = core.toolbox().status().await.iter().any(|d| d.key == "whisper" && d.ok);
-    core.run_task("setup", tr!("语音转文字"), None, |rep| async move {
+    core.run_task("setup", tr!("Speech to text"), None, |rep| async move {
         if ready {
             c2.fetch_whisper_model(&model, |p, note, eta| rep.progress(p, note, eta)).await?;
             return Ok(json!({"model": model}));
@@ -142,7 +142,7 @@ fn extension_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
 
 #[tauri::command]
 fn extension_path(app: tauri::AppHandle) -> R<PathBuf> {
-    extension_dir(&app).ok_or_else(|| tr!("没有找到插件文件夹"))
+    extension_dir(&app).ok_or_else(|| tr!("Couldn't find the extension folder"))
 }
 
 /// 插件还没上架商店：在文件管理器（访达 / 文件资源管理器）里显示插件文件夹，并用对应浏览器打开扩展程序页面，用户照着「加载已解压的扩展程序」装。
@@ -150,7 +150,7 @@ fn extension_path(app: tauri::AppHandle) -> R<PathBuf> {
 /// 怎么把浏览器起起来按系统分（open_browser.rs）
 #[tauri::command]
 fn extension_install_help(app: tauri::AppHandle, browser: Option<String>) -> R<PathBuf> {
-    let dir = extension_dir(&app).ok_or_else(|| tr!("没有找到插件文件夹"))?;
+    let dir = extension_dir(&app).ok_or_else(|| tr!("Couldn't find the extension folder"))?;
     let _ = reveal_path(&dir);
     let id = browser.unwrap_or_else(|| "chrome".into());
     let list = nexusvl_core::native_host::browsers(&nexusvl_core::native_host::home_dir());
@@ -177,7 +177,7 @@ fn extensions_page(id: &str) -> &'static str {
 #[tauri::command]
 fn open_url(url: String) -> R<()> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err(tr!("只能打开网页链接"));
+        return Err(tr!("Only web links can be opened"));
     }
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(e)
 }
@@ -229,7 +229,7 @@ fn resume_all(app: State<App>) {
 
 #[tauri::command]
 fn reveal(path: Option<PathBuf>) -> R<()> {
-    let p = path.ok_or_else(|| tr!("文件还没有生成"))?;
+    let p = path.ok_or_else(|| tr!("The file hasn't been created yet"))?;
     reveal_path(&p)
 }
 
@@ -267,7 +267,7 @@ fn copy_text(text: String) -> R<()> {
 
 #[tauri::command]
 fn read_clipboard() -> R<String> {
-    clip_ask::read_text().ok_or_else(|| tr!("剪贴板里没有文字"))
+    clip_ask::read_text().ok_or_else(|| tr!("There's no text on the clipboard"))
 }
 
 mod clip {
@@ -281,7 +281,7 @@ mod clip {
 async fn choose_save_dir(app: tauri::AppHandle, st: State<'_, App>) -> R<Option<String>> {
     use tauri_plugin_dialog::DialogExt;
     let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog().file().set_title(tr!("选择保存位置")).pick_folder(move |f| {
+    app.dialog().file().set_title(tr!("Choose a save location")).pick_folder(move |f| {
         let _ = tx.send(f);
     });
     let Some(dir) = rx.await.map_err(e)? else { return Ok(None) };
@@ -296,9 +296,9 @@ fn save_dir_label(app: State<App>) -> String {
     if s.save_dir.is_empty() {
         // 系统里那个文件夹的叫法：macOS「影片」，Windows、Linux（GNOME、KDE 的中文界面）「视频」
         if cfg!(target_os = "macos") {
-            tr!("影片 › NexusVL")
+            tr!("Movies › NexusVL")
         } else {
-            tr!("视频 › NexusVL")
+            tr!("Videos › NexusVL")
         }
     } else {
         s.save_dir
@@ -342,9 +342,9 @@ fn library_tags(app: State<App>, id: i64, add: Option<String>, remove: Option<St
 }
 
 fn asset_path(core: &Core, id: i64) -> R<(nexusvl_core::library::Asset, PathBuf)> {
-    let a = core.lib.get(id).map_err(e)?.ok_or_else(|| tr!("素材不存在"))?;
+    let a = core.lib.get(id).map_err(e)?.ok_or_else(|| tr!("Item not found"))?;
     if !a.exists {
-        return Err(tr!("文件已经不在了：{path}", path = a.path.display()));
+        return Err(tr!("The file is no longer there: {path}", path = a.path.display()));
     }
     let p = a.path.clone();
     Ok((a, p))
@@ -377,7 +377,7 @@ async fn task_subtitle(st: State<'_, App>, id: i64, opts: SubOpts, burn: bool) -
     let c2 = core.clone();
     let p2 = p.clone();
     // 任务标题先单独算好：tr! 的参数是借用（&dyn Display，不能跨线程），不能一直留到下面的 .await
-    let title = tr!("{title} 的字幕", title = a.title);
+    let title = tr!("Subtitles for {title}", title = a.title);
     let r = core
         .run_task("subtitle", title, Some(id), |rep| async move {
             let r = nexusvl_core::subtitle::run(&c2, id, &url, &p2, &opts, |x| rep.pct(x * if burn { 0.6 } else { 1.0 })).await?;
@@ -402,7 +402,7 @@ async fn task_trim(st: State<'_, App>, id: i64, opts: TrimOpts) -> R<Value> {
     let (a, p) = asset_path(&core, id)?;
     let tools = core.toolbox();
     // 任务标题先单独算好（同 task_subtitle）
-    let title = tr!("{title} 片段", title = a.title);
+    let title = tr!("Clip of {title}", title = a.title);
     let out = core
         .run_task("trim", title, Some(id), |rep| async move {
             let o = nexusvl_core::ffmpeg::trim(&tools, &p, &opts, None, vec![], |x| rep.pct(x)).await?;
@@ -891,7 +891,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
         let (label, cmd) = (invoke.message.webview_ref().label().to_string(), invoke.message.command().to_string());
         if !login::allowed(&label, &cmd) {
             tracing::warn!("拒绝了 {label} 调用 {cmd}");
-            invoke.resolver.reject(tr!("{cmd} 不允许在这里调用", cmd = cmd));
+            invoke.resolver.reject(tr!("{cmd} isn't allowed here", cmd = cmd));
             return true;
         }
         handler(invoke)

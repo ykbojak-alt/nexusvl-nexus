@@ -1,13 +1,13 @@
-// 设置 › 手机：让手机在同一个 Wi-Fi 下遥控这台电脑（后端 src-tauri/src/remote_cmds.rs → crates/nexusvl-remote）。
-// 一组设置：「让手机连接这台电脑」开关（打开以后下面一行防火墙的说明）；打开时下面展开二维码和 6 位数（5 分钟有效，倒计时，过期了自动换新的）；
-// 「已配对的手机」列表（名字、在线 / 上次连接、撤销）。后端还没有这些命令时整组不显示（和「已登录的网站」一样）。
+
+
+
 //
-// 动效（docs/MOTION.md）：
-// - 打开开关时二维码那块用 parts 的 Collapse 展开（配方 e：270ms / 200ms；减少动效时只 150ms 淡入淡出）。
-// - 二维码过期换新的、点「换一个」：新码原地淡入 200ms + 3px 模糊（--ease-out-quint，和封面读到时同一种做法），不位移；
-//   第一次出现跟着 Collapse 展开，不再另外淡入（一个容器只做一次入场）。减少动效时只淡入。
-// - 倒计时：parts 的 Countdown（圆环 linear，时长等于剩下的秒数；减少动效时按秒跳），数字用等宽数字、不做动画（配方 c6）。
-// - 撤销、手机连上 / 断开：行直接换，不做动画（低频、只有几行，下面有提示条交代发生了什么）。
+
+
+
+
+
+
 import { RefreshIcon, SmartPhone01Icon, Unlink03Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { encode } from "uqr";
@@ -23,7 +23,7 @@ import { Collapse, Countdown, Icon } from "@/parts";
 import "./settings-phone.css";
 
 export function Phones({ open }: { open: boolean }) {
-  // undefined：还没查；null：后端没有这个命令
+
   const [st, setSt] = useState<RemoteStatus | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const load = () =>
@@ -33,7 +33,7 @@ export function Phones({ open }: { open: boolean }) {
   useEffect(() => {
     if (open) load();
   }, [open]);
-  // 配对了、撤销了、手机连上 / 断开：重新取一次
+
   useEffect(() => onEvent("remote", () => void (open && load())), [open]);
   if (!st) return null;
 
@@ -69,7 +69,7 @@ export function Phones({ open }: { open: boolean }) {
             disabled={busy}
             onChange={(e) => toggle(e.target.checked)}
           />
-          {/* 打开以后才有：macOS 防火墙开着时第一次监听会问一次，不去检测防火墙状态，直接说清楚该怎么选 */}
+          {                                                      }
           <Collapse open={st.running}>
             <p className="cp-phone-fw">{t("If macOS asks whether to allow NexusVL to accept incoming connections, choose Allow so your phone can connect")}</p>
           </Collapse>
@@ -108,14 +108,14 @@ export function Phones({ open }: { open: boolean }) {
   );
 }
 
-/** 每台手机的第二行：上次连接、什么时候配对的 */
+
 function deviceNote(d: RemoteDevice): string {
   const seen = d.online ? "" : d.lastSeen ? t("Last connected {when}", { when: whenLabel(d.lastSeen) }) : "";
   const paired = t("Paired {day}", { day: dayLabel(d.pairedAt) });
   return [seen, paired].filter(Boolean).join(" · ");
 }
 
-/* ---------------- 二维码和 6 位数 ---------------- */
+
 
 function Pairing({ active }: { active: boolean }) {
   const [p, setP] = useState<RemotePairing | null>(null);
@@ -131,9 +131,9 @@ function Pairing({ active }: { active: boolean }) {
     if (active) get();
     else setP(null);
   }, [active]);
-  // 配对成功以后这一轮作废了：后端给新的；6 位数试错了：剩几次跟着变
+
   useEffect(() => onEvent("remote", () => void (active && get())), [active]);
-  // 到期了自动换新的
+
   useEffect(() => {
     if (!active || !p) return;
     const ms = p.expiresAt - Date.now();
@@ -141,7 +141,7 @@ function Pairing({ active }: { active: boolean }) {
     return () => clearTimeout(timer);
   }, [active, p?.expiresAt]);
 
-  // 第一次出现跟着 Collapse 展开，换码时才淡入
+
   const first = useRef<string | null>(null);
   if (p && first.current == null) first.current = p.uri;
   const fresh = !!p && p.uri !== first.current;
@@ -177,7 +177,7 @@ function Pairing({ active }: { active: boolean }) {
   );
 }
 
-/** 6 位数分成两组三位（「482 913」），读屏读成一串数字 */
+
 function Digits({ code, label }: { code: string; label: string }): ReactNode {
   return (
     <span className="digits mono" role="text" aria-label={`${label} ${code.split("").join(" ")}`}>
@@ -187,7 +187,7 @@ function Digits({ code, label }: { code: string; label: string }): ReactNode {
   );
 }
 
-/** 二维码：uqr（MIT）算出模块，画成一条 SVG 路径。纠错 M 级，四周的空白由外面的白底留 */
+
 function Qr({ text }: { text: string }) {
   const q = useMemo(() => {
     const { data, size } = encode(text, { ecc: "M", border: 0 });
@@ -199,7 +199,7 @@ function Qr({ text }: { text: string }) {
           x++;
           continue;
         }
-        // 一行里连着的黑块合成一段，路径短一点
+
         let w = 1;
         while (x + w < size && row[x + w]) w++;
         d += `M${x} ${y}h${w}v1h-${w}z`;

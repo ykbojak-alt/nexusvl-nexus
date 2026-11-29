@@ -225,16 +225,16 @@ pub fn sum_of(sums: &str, name: &str) -> Option<String> {
 pub fn verify_sums(sums: &[u8], sig: &[u8]) -> Result<()> {
     use pgp::composed::{Deserializable, DetachedSignature, SignedPublicKey};
     use pgp::types::KeyDetails;
-    let (key, _) = SignedPublicKey::from_string(PUBLIC_KEY).map_err(|e| anyhow!(tr!("读不了随包附带的 yt-dlp 公钥：{error}", error = e)))?;
+    let (key, _) = SignedPublicKey::from_string(PUBLIC_KEY).map_err(|e| anyhow!(tr!("Couldn't read the bundled yt-dlp public key: {error}", error = e)))?;
     let fp = format!("{:x}", key.fingerprint());
     if fp != KEY_FINGERPRINT {
-        bail!(tr!("随包附带的 yt-dlp 公钥指纹不对（{fingerprint}）", fingerprint = fp));
+        bail!(tr!("The bundled yt-dlp public key has the wrong fingerprint ({fingerprint})", fingerprint = fp));
     }
     let sig = match DetachedSignature::from_bytes(sig) {
         Ok(s) => s,
         Err(_) => {
-            let text = std::str::from_utf8(sig).map_err(|_| anyhow!(tr!("签名文件格式不对")))?;
-            DetachedSignature::from_string(text).map_err(|e| anyhow!(tr!("签名文件格式不对：{error}", error = e)))?.0
+            let text = std::str::from_utf8(sig).map_err(|_| anyhow!(tr!("The signature file is in the wrong format")))?;
+            DetachedSignature::from_string(text).map_err(|e| anyhow!(tr!("The signature file is in the wrong format: {error}", error = e)))?.0
         }
     };
     if sig.verify(&key, sums).is_ok() {
@@ -245,7 +245,7 @@ pub fn verify_sums(sums: &[u8], sig: &[u8]) -> Result<()> {
             return Ok(());
         }
     }
-    bail!(tr!("SHA2-256SUMS 的签名验证没有通过（不是 yt-dlp 官方签的，或文件被改过）"))
+    bail!(tr!("The SHA2-256SUMS signature didn't verify (it wasn't signed by yt-dlp, or the file was changed)"))
 }
 
 // ------------------------------------------------------------------ 网络
@@ -255,23 +255,23 @@ pub async fn latest_tag(http: &reqwest::Client) -> Result<String> {
     let api = async {
         let r = http.get(LATEST_API).header("Accept", "application/vnd.github+json").timeout(Duration::from_secs(20)).send().await?;
         if !r.status().is_success() {
-            bail!(tr!("GitHub API 返回 {status}", status = r.status().as_u16()));
+            bail!(tr!("GitHub API returned {status}", status = r.status().as_u16()));
         }
         let v: Value = r.json().await?;
-        v["tag_name"].as_str().map(str::to_string).ok_or_else(|| anyhow!(tr!("GitHub API 的结果里没有版本号")))
+        v["tag_name"].as_str().map(str::to_string).ok_or_else(|| anyhow!(tr!("The GitHub API response has no version number")))
     };
     let tag = match api.await {
         Ok(t) => t,
         Err(e) => {
             tracing::debug!("GitHub API 失败，改读跳转地址：{e}");
             // 「最新版」页面会跳到 https://github.com/yt-dlp/yt-dlp/releases/tag/2026.10.26，跟随跳转后读最终地址
-            let r = http.get(LATEST_PAGE).timeout(Duration::from_secs(20)).send().await.map_err(|e2| anyhow!(tr!("{error}；读 release 页面也失败：{error2}", error = e, error2 = e2)))?;
+            let r = http.get(LATEST_PAGE).timeout(Duration::from_secs(20)).send().await.map_err(|e2| anyhow!(tr!("{error}; reading the release page also failed: {error2}", error = e, error2 = e2)))?;
             let u = r.url().to_string();
-            u.rsplit('/').next().map(str::to_string).filter(|t| valid_version(t)).ok_or_else(|| anyhow!(tr!("{error}；release 页面地址里没有版本号：{url}", error = e, url = u)))?
+            u.rsplit('/').next().map(str::to_string).filter(|t| valid_version(t)).ok_or_else(|| anyhow!(tr!("{error}; the release page address has no version number: {url}", error = e, url = u)))?
         }
     };
     if !valid_version(&tag) {
-        bail!(tr!("版本号格式不对：{tag}", tag = tag));
+        bail!(tr!("Invalid version number: {tag}", tag = tag));
     }
     Ok(tag)
 }
@@ -295,7 +295,7 @@ async fn download_to(http: &reqwest::Client, url: &str, dst: &Path) -> Result<St
     let mut f = tokio::fs::File::create(dst).await?;
     let mut h = Sha256::new();
     let mut s = r.bytes_stream();
-    while let Some(c) = tokio::time::timeout(Duration::from_secs(60), s.next()).await.map_err(|_| anyhow!(tr!("下载新版引擎时 60 秒没有收到数据")))? {
+    while let Some(c) = tokio::time::timeout(Duration::from_secs(60), s.next()).await.map_err(|_| anyhow!(tr!("No data received for 60 seconds while downloading the new engine")))? {
         let c = c?;
         h.update(&c);
         f.write_all(&c).await?;
@@ -311,7 +311,7 @@ async fn sh(prog: &str, args: &[&str], timeout: u64) -> Result<String> {
     c.args(args).kill_on_drop(true).stdin(std::process::Stdio::null());
     let r = run_full(c, Duration::from_secs(timeout)).await.map_err(anyhow::Error::new)?;
     if !r.ok {
-        bail!(tr!("{command} 失败：{error}", command = format!("{prog} {}", args.join(" ")), error = r.stderr.lines().last().unwrap_or("").trim()));
+        bail!(tr!("{command} failed: {error}", command = format!("{prog} {}", args.join(" ")), error = r.stderr.lines().last().unwrap_or("").trim()));
     }
     Ok(String::from_utf8_lossy(&r.stdout).to_string())
 }
@@ -337,17 +337,17 @@ async fn unzip(zip: &Path, dst: &Path) -> Result<PathBuf> {
             return Ok(e.path());
         }
     }
-    bail!(tr!("压缩包里没有找到 {name}", name = EXE))
+    bail!(tr!("{name} wasn't found in the archive", name = EXE))
 }
 
 /// 用 zip 包解压：只许解到 `dst` 里面（`enclosed_name` 挡掉 `../` 和绝对路径）；unix 上照压缩包里记的权限设，
 /// 符号链接照原样建（只许指向压缩包里面）；主程序没带执行权限时补上
 pub fn extract_zip(zip: &Path, dst: &Path) -> Result<()> {
     let f = std::fs::File::open(zip)?;
-    let mut a = ::zip::ZipArchive::new(std::io::BufReader::new(f)).map_err(|e| anyhow!(tr!("压缩包打不开：{error}", error = e)))?;
+    let mut a = ::zip::ZipArchive::new(std::io::BufReader::new(f)).map_err(|e| anyhow!(tr!("Couldn't open the archive: {error}", error = e)))?;
     for i in 0..a.len() {
-        let mut e = a.by_index(i).map_err(|e| anyhow!(tr!("压缩包打不开：{error}", error = e)))?;
-        let Some(rel) = e.enclosed_name() else { bail!(tr!("压缩包里有不安全的路径：{path}", path = e.name())) };
+        let mut e = a.by_index(i).map_err(|e| anyhow!(tr!("Couldn't open the archive: {error}", error = e)))?;
+        let Some(rel) = e.enclosed_name() else { bail!(tr!("The archive has an unsafe path: {path}", path = e.name())) };
         let out = dst.join(rel);
         if e.is_dir() {
             std::fs::create_dir_all(&out)?;
@@ -362,7 +362,7 @@ pub fn extract_zip(zip: &Path, dst: &Path) -> Result<()> {
             let mut target = String::new();
             e.read_to_string(&mut target)?;
             if !inside(dst, &out.parent().unwrap_or(dst).join(&target)) {
-                bail!(tr!("压缩包里有不安全的路径：{path}", path = format!("{} -> {target}", e.name())));
+                bail!(tr!("The archive has an unsafe path: {path}", path = format!("{} -> {target}", e.name())));
             }
             let _ = std::fs::remove_file(&out);
             std::os::unix::fs::symlink(&target, &out)?;
@@ -433,13 +433,13 @@ fn macho_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// Apple Silicon 上没签名的程序运行不了。返回做了什么（写进更新记录）。
 async fn ensure_signed(dir: &Path) -> Result<String> {
     if !cfg!(target_os = "macos") {
-        return Ok(tr!("不是 macOS，不用检查代码签名"));
+        return Ok(tr!("Not macOS, so there's no code signature to check"));
     }
     let d = dir.display().to_string();
     let _ = sh("/usr/bin/xattr", &["-dr", "com.apple.quarantine", &d], 60).await;
     let exe = exe_in(dir).display().to_string();
     if sh("/usr/bin/codesign", &["-v", &exe], 60).await.is_ok() {
-        return Ok(tr!("代码签名有效"));
+        return Ok(tr!("Code signature is valid"));
     }
     let mut files = vec![];
     macho_files(dir, &mut files);
@@ -447,10 +447,10 @@ async fn ensure_signed(dir: &Path) -> Result<String> {
     files.sort_by_key(|p| p.file_name().map(|n| n == EXE).unwrap_or(false));
     for f in &files {
         let f = f.display().to_string();
-        sh("/usr/bin/codesign", &["--force", "-s", "-", &f], 60).await.with_context(|| tr!("加本地签名失败：{path}", path = f))?;
+        sh("/usr/bin/codesign", &["--force", "-s", "-", &f], 60).await.with_context(|| tr!("Couldn't add a local signature: {path}", path = f))?;
     }
-    sh("/usr/bin/codesign", &["-v", &exe], 60).await.context(tr!("加了本地签名还是验证不过"))?;
-    Ok(tr!("没有有效的代码签名，已给 {n} 个程序文件加上本地签名", n = files.len()))
+    sh("/usr/bin/codesign", &["-v", &exe], 60).await.context(tr!("Still doesn't verify after adding a local signature"))?;
+    Ok(tr!("No valid code signature, so a local signature was added to {n} program files", n = files.len()))
 }
 
 /// 0.2 秒的静音 WAV：读不到 YouTube 时用它做离线自检（`--enable-file-urls` 读本地文件）
@@ -477,7 +477,7 @@ pub async fn exe_version(tools: &Toolbox, exe: &Path) -> Result<String> {
     let r = run_full(c, Duration::from_secs(120)).await.map_err(anyhow::Error::new)?;
     let v = String::from_utf8_lossy(&r.stdout).lines().next().unwrap_or("").trim().to_string();
     if !r.ok || v.is_empty() {
-        bail!(tr!("{path} --version 失败：{error}", path = exe.display(), error = r.stderr.lines().last().unwrap_or("").trim()));
+        bail!(tr!("{path} --version failed: {error}", path = exe.display(), error = r.stderr.lines().last().unwrap_or("").trim()));
     }
     Ok(v)
 }
@@ -500,14 +500,14 @@ pub async fn probe_selftest(tools: &Toolbox, exe: &Path) -> std::result::Result<
             }
             break;
         }
-        let v: Value = serde_json::from_slice(&r.stdout).map_err(|e| crate::errors::Failure::new(ErrorCode::Tool, tr!("下载组件返回的信息读不了"), e.to_string()))?;
+        let v: Value = serde_json::from_slice(&r.stdout).map_err(|e| crate::errors::Failure::new(ErrorCode::Tool, tr!("Couldn't read the information returned by the download component"), e.to_string()))?;
         let n = v["formats"].as_array().map(|a| a.len()).unwrap_or(0);
         if n == 0 {
-            return Err(crate::errors::Failure::new(ErrorCode::NoMedia, tr!("自检视频没有读到任何格式"), "formats is empty"));
+            return Err(crate::errors::Failure::new(ErrorCode::NoMedia, tr!("No formats were found for the self-test video"), "formats is empty"));
         }
         return Ok(n);
     }
-    Err(last.unwrap_or_else(|| crate::errors::Failure::new(ErrorCode::Unknown, tr!("自检没有结果"), "")))
+    Err(last.unwrap_or_else(|| crate::errors::Failure::new(ErrorCode::Unknown, tr!("The self-test returned no result"), "")))
 }
 
 /// 离线自检：读一个本地的小音频文件，确认程序本身能正常解析。
@@ -522,7 +522,7 @@ async fn offline_selftest(tools: &Toolbox, exe: &Path, work: &Path) -> Result<()
     let _ = tokio::fs::remove_file(&wav).await;
     let v: Value = serde_json::from_slice(&r.stdout).unwrap_or(Value::Null);
     if !r.ok || !(v["url"].is_string() || v["formats"].is_array()) {
-        bail!(tr!("离线自检失败：{error}", error = r.stderr.lines().last().unwrap_or("").trim()));
+        bail!(tr!("The offline self-test failed: {error}", error = r.stderr.lines().last().unwrap_or("").trim()));
     }
     Ok(())
 }
@@ -540,21 +540,21 @@ pub enum Verdict {
 pub async fn selftest(tools: &Toolbox, new_exe: &Path, expect: &str, current_exe: Option<&Path>, work: &Path) -> Verdict {
     match exe_version(tools, new_exe).await {
         Ok(v) if v == expect || v.starts_with(&format!("{expect} ")) => {}
-        Ok(v) => return Verdict::Fail(tr!("版本号对不上：期望 {expect}，实际 {actual}", expect = expect, actual = v)),
+        Ok(v) => return Verdict::Fail(tr!("Version mismatch: expected {expect}, got {actual}", expect = expect, actual = v)),
         Err(e) => return Verdict::Fail(format!("{e:#}")),
     }
     let new_err = match probe_selftest(tools, new_exe).await {
-        Ok(n) => return Verdict::Pass(tr!("读自检视频成功（{n} 个格式）", n = n)),
+        Ok(n) => return Verdict::Pass(tr!("Read the self-test video ({n} formats)", n = n)),
         Err(f) => f,
     };
     if let Some(cur) = current_exe {
         if probe_selftest(tools, cur).await.is_ok() {
-            return Verdict::Fail(tr!("新版读不了自检视频（{reason}），现在用的版本能读", reason = new_err.message));
+            return Verdict::Fail(tr!("The new version can't read the self-test video ({reason}), but the current version can", reason = new_err.message));
         }
     }
     match offline_selftest(tools, new_exe, work).await {
-        Ok(()) => Verdict::Pass(tr!("连不上自检视频（{reason}），离线自检通过", reason = new_err.message)),
-        Err(e) => Verdict::Fail(tr!("读不了自检视频（{reason}），离线自检也失败：{error}", reason = new_err.message, error = format!("{e:#}"))),
+        Ok(()) => Verdict::Pass(tr!("Couldn't reach the self-test video ({reason}), but the offline self-test passed", reason = new_err.message)),
+        Err(e) => Verdict::Fail(tr!("Couldn't read the self-test video ({reason}), and the offline self-test also failed: {error}", reason = new_err.message, error = format!("{e:#}"))),
     }
 }
 
@@ -603,7 +603,7 @@ pub enum How {
 /// 检查并安装新版。
 pub async fn check(tools: &Toolbox, http: &reqwest::Client, data: &Path, how: How) -> Report {
     if CHECKING.swap(true, Ordering::SeqCst) {
-        return Report { result: "skipped", message: tr!("正在检查更新，稍等"), current: None, latest: None, active: load(data).active, steps: vec![] };
+        return Report { result: "skipped", message: tr!("Already checking for updates, one moment"), current: None, latest: None, active: load(data).active, steps: vec![] };
     }
     let r = check_inner(tools, http, data, how).await;
     CHECKING.store(false, Ordering::SeqCst);
@@ -627,10 +627,10 @@ async fn check_inner(tools: &Toolbox, http: &reqwest::Client, data: &Path, how: 
     let state = load(data);
     let rep = |result: &'static str, message: String, current: Option<String>, latest: Option<String>, steps: Vec<String>| Report { result, message, current, latest, active: load(data).active, steps };
     if tools.ytdlp_source() == "custom" {
-        return rep("skipped", tr!("设置里指定了 yt-dlp 的路径，不自动更新"), None, None, steps);
+        return rep("skipped", tr!("A yt-dlp path is set in Settings, so it isn't updated automatically"), None, None, steps);
     }
     let Some(fl) = flavor(tools) else {
-        return rep("skipped", tr!("这个系统还不支持自动更新下载引擎"), None, None, steps);
+        return rep("skipped", tr!("Automatic download engine updates aren't supported on this system yet"), None, None, steps);
     };
     // 现在用的版本：自动更新装的，或者安装包自带的 / 系统里的
     let current_exe = tools.path(crate::tools::Tool::YtDlp).ok();
@@ -641,22 +641,22 @@ async fn check_inner(tools: &Toolbox, http: &reqwest::Client, data: &Path, how: 
             None => None,
         },
     };
-    steps.push(tr!("现在用的版本：{version}", version = current.clone().unwrap_or_else(|| tr!("没有找到§检查更新时，找不到现在用的下载引擎"))));
+    steps.push(tr!("Current version: {version}", version = current.clone().unwrap_or_else(|| tr!("not found§update check when the current download engine cannot be found"))));
     let latest = match latest_tag(http).await {
         Ok(t) => t,
-        Err(e) => return rep("failed", tr!("检查更新失败：{error}", error = format!("{e:#}")), current, None, steps),
+        Err(e) => return rep("failed", tr!("Couldn't check for updates: {error}", error = format!("{e:#}")), current, None, steps),
     };
-    steps.push(tr!("GitHub 上的最新版：{latest}", latest = latest));
+    steps.push(tr!("Latest version on GitHub: {latest}", latest = latest));
     let is_newer = current.as_deref().map(|c| newer(&latest, c)).unwrap_or(true);
     if !force && !is_newer {
-        return rep("latest", tr!("已经是最新版（{version}）", version = current.as_deref().unwrap_or(&latest)), current, Some(latest), steps);
+        return rep("latest", tr!("Already up to date ({version})", version = current.as_deref().unwrap_or(&latest)), current, Some(latest), steps);
     }
     if how == How::Daily && state.bad.iter().any(|b| b == &latest) {
-        return rep("skipped", tr!("{latest} 之前自检没通过，不再自动安装", latest = latest), current, Some(latest), steps);
+        return rep("skipped", tr!("{latest} failed the self-test before, so it won't be installed automatically", latest = latest), current, Some(latest), steps);
     }
     match install(tools, http, data, fl, &latest, current_exe.as_deref(), &mut steps).await {
         Ok(Verdict::Pass(why)) => {
-            steps.push(tr!("自检通过：{why}", why = why));
+            steps.push(tr!("Self-test passed: {why}", why = why));
             update_state(data, |s| {
                 if s.active.as_deref() != Some(latest.as_str()) {
                     s.previous = s.active.take();
@@ -667,21 +667,21 @@ async fn check_inner(tools: &Toolbox, http: &reqwest::Client, data: &Path, how: 
             });
             prune(data);
             let msg = match &current {
-                Some(c) if c != &latest => tr!("下载引擎已从 {from} 更新到 {to}", from = c, to = latest),
-                _ => tr!("下载引擎已重新安装 {version}", version = latest),
+                Some(c) if c != &latest => tr!("Download engine updated from {from} to {to}", from = c, to = latest),
+                _ => tr!("Download engine {version} reinstalled", version = latest),
             };
             rep("updated", msg, current, Some(latest), steps)
         }
         Ok(Verdict::Fail(why)) => {
-            steps.push(tr!("自检没通过：{why}", why = why));
+            steps.push(tr!("Self-test failed: {why}", why = why));
             update_state(data, |s| {
                 if !s.bad.contains(&latest) {
                     s.bad.push(latest.clone());
                 }
             });
-            rep("rejected", tr!("新版 {latest} 自检没通过，继续用 {current}：{why}", latest = latest, current = current.clone().unwrap_or_else(|| tr!("原来的版本")), why = why), current, Some(latest), steps)
+            rep("rejected", tr!("The new version {latest} failed the self-test, so NexusVL keeps using {current}: {why}", latest = latest, current = current.clone().unwrap_or_else(|| tr!("the previous version")), why = why), current, Some(latest), steps)
         }
-        Err(e) => rep("failed", tr!("更新到 {latest} 失败，继续用原来的版本：{error}", latest = latest, error = format!("{e:#}")), current, Some(latest), steps),
+        Err(e) => rep("failed", tr!("Couldn't update to {latest}, so NexusVL keeps using the previous version: {error}", latest = latest, error = format!("{e:#}")), current, Some(latest), steps),
     }
 }
 
@@ -692,25 +692,25 @@ async fn install(tools: &Toolbox, http: &reqwest::Client, data: &Path, fl: Flavo
     let dl = root.join(".download");
     tokio::fs::create_dir_all(&dl).await?;
     let base = format!("{DOWNLOAD_BASE}/{ver}");
-    let sums = fetch_bytes(http, &format!("{base}/SHA2-256SUMS")).await.context(tr!("下载 {file} 失败", file = "SHA2-256SUMS"))?;
-    let sig = fetch_bytes(http, &format!("{base}/SHA2-256SUMS.sig")).await.context(tr!("下载 {file} 失败", file = "SHA2-256SUMS.sig"))?;
+    let sums = fetch_bytes(http, &format!("{base}/SHA2-256SUMS")).await.context(tr!("Couldn't download {file}", file = "SHA2-256SUMS"))?;
+    let sig = fetch_bytes(http, &format!("{base}/SHA2-256SUMS.sig")).await.context(tr!("Couldn't download {file}", file = "SHA2-256SUMS.sig"))?;
     verify_sums(&sums, &sig)?;
-    steps.push(tr!("SHA2-256SUMS 的签名验证通过（yt-dlp 官方公钥）"));
+    steps.push(tr!("SHA2-256SUMS signature verified (official yt-dlp public key)"));
     let asset = fl.asset;
-    let want = sum_of(&String::from_utf8_lossy(&sums), asset).ok_or_else(|| anyhow!(tr!("SHA2-256SUMS 里没有 {name}", name = asset)))?;
+    let want = sum_of(&String::from_utf8_lossy(&sums), asset).ok_or_else(|| anyhow!(tr!("{name} isn't listed in SHA2-256SUMS", name = asset)))?;
     let zip = dl.join(format!("{ver}-{asset}"));
-    let got = download_to(http, &format!("{base}/{asset}"), &zip).await.context(tr!("下载新版引擎失败"))?;
+    let got = download_to(http, &format!("{base}/{asset}"), &zip).await.context(tr!("Couldn't download the new engine"))?;
     if got != want {
         let _ = tokio::fs::remove_file(&zip).await;
-        bail!(tr!("{name} 的 SHA256 对不上（清单 {expected}，实际 {actual}）", name = asset, expected = want, actual = got));
+        bail!(tr!("The SHA256 of {name} doesn't match (list {expected}, actual {actual})", name = asset, expected = want, actual = got));
     }
-    steps.push(tr!("{name} 的 SHA256 和签过名的清单一致（{hash}…）", name = asset, hash = &want[..12]));
+    steps.push(tr!("The SHA256 of {name} matches the signed list ({hash}…)", name = asset, hash = &want[..12]));
     let partial = root.join(format!(".{ver}.partial"));
     let _ = tokio::fs::remove_dir_all(&partial).await;
     let dir = if fl.zipped {
         let dir = unzip(&zip, &partial).await?;
         let _ = tokio::fs::remove_file(&zip).await;
-        steps.push(tr!("已解压"));
+        steps.push(tr!("Unzipped"));
         steps.push(ensure_signed(&dir).await?);
         dir
     } else {
@@ -818,11 +818,11 @@ async fn health_inner(tools: &Toolbox, data: &Path) -> bool {
     if !(broken || fallback_ok) {
         update_state(data, |s| {
             s.faults = 0;
-            s.note(tr!("体检：{version} 读不了自检视频（{why}），对照的版本也读不了，多半是网络问题，先不退回", version = ver, why = why));
+            s.note(tr!("Health check: {version} can't read the self-test video ({why}), and neither can the version used for comparison. It's probably a network problem, so there's no rollback for now.", version = ver, why = why));
         });
         return false;
     }
-    rollback(data, &tr!("{version} 连续出错，体检没通过（{why}）", version = ver, why = why));
+    rollback(data, &tr!("{version} kept failing and didn't pass the health check ({why})", version = ver, why = why));
     true
 }
 
@@ -838,9 +838,9 @@ pub fn rollback(data: &Path, why: &str) {
         s.active = s.previous.take().filter(|p| [Flavor::MACOS, Flavor::ANDROID].iter().any(|f| exe_as(&root.join(p), *f).is_file()));
         s.faults = 0;
         // 「已退回到 2026.08.19」：版本号前面的空格由 tr! 自动加（docs/I18N.md 2.2）
-        let to = s.active.clone().unwrap_or_else(|| tr!("安装包自带的版本"));
+        let to = s.active.clone().unwrap_or_else(|| tr!("the version bundled with NexusVL"));
         let why: String = why.chars().take(300).collect();
-        s.note(tr!("已退回到{to}：{why}", to = to, why = why));
+        s.note(tr!("Rolled back to {to}: {why}", to = to, why = why));
         let _ = std::fs::remove_dir_all(root.join(&bad));
     });
 }

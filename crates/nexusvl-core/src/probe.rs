@@ -126,7 +126,7 @@ async fn probe_with(tools: &Toolbox, http: &reqwest::Client, url: &str, headers:
     if let Some(v) = cached(&key) {
         return Ok(v);
     }
-    let d = detect::detect(url).ok_or_else(|| anyhow!(tr!("链接不完整")))?;
+    let d = detect::detect(url).ok_or_else(|| anyhow!(tr!("The link is incomplete")))?;
     let jar = auth.jar();
     let v = match d.kind {
         Kind::Hls => hls(http, url, headers, &jar).await?,
@@ -145,7 +145,7 @@ async fn page(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTre
     // 读取本身最多 2 分钟，还可能自动重试，这里多留一点
     tokio::time::timeout(Duration::from_secs(300), ytdlp(tools, http, url, headers, auth))
         .await
-        .map_err(|_| anyhow::Error::new(crate::errors::Failure::new(crate::errors::ErrorCode::Network, tr!("读取视频信息太久了，网络可能不稳定"), format!("probe timed out: {url}"))))?
+        .map_err(|_| anyhow::Error::new(crate::errors::Failure::new(crate::errors::ErrorCode::Network, tr!("Getting video info is taking too long. The network may be unstable"), format!("probe timed out: {url}"))))?
 }
 
 async fn ytdlp(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, auth: &Auth) -> Result<ProbeInfo> {

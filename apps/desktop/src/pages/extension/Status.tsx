@@ -1,7 +1,7 @@
-// 连接状态卡片（extension_status）和「测试连接」（extension_test）：三步，哪一步没通过就说哪一步，第一步能「修复」（extension_register）。
-// 「各家浏览器」：宿主清单在哪些浏览器里登记了（native_host.rs 的 16 个浏览器），没装的收在下面。
-// 动效：测试结果出现用 Collapse（高度 0.27s），「正在测试」和结果之间用 Swap（配方 g3）；通过的那一步描线画勾（配方 e3），
-// 结果出来时才画一次，之后状态刷新不重播。
+
+
+
+
 import { ArrowDown01Icon, PuzzleIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ export function StatusCard({ st, setSt, reload }: { st: ExtStatus | null; setSt:
   const [test, setTest] = useState<ExtTest | null>(null);
   const [testing, setTesting] = useState(false);
   const [fixing, setFixing] = useState(false);
-  // 不到 300ms 就有结果的不显示「正在测试」，直接出结果（配方 1.10）
+
   const slow = useDelayed(testing, 300);
   const fixSlow = useDelayed(fixing, 300);
   const card = extCard(st);
@@ -83,7 +83,7 @@ export function StatusCard({ st, setSt, reload }: { st: ExtStatus | null; setSt:
   );
 }
 
-/* ---------------- 各家浏览器 ---------------- */
+
 
 export function Browsers({ st, reload }: { st: ExtStatus | null; reload: () => void }) {
   const host = st?.host ?? null;
@@ -114,7 +114,7 @@ export function Browsers({ st, reload }: { st: ExtStatus | null; reload: () => v
             <Icon icon={PuzzleIcon} size={16} />
             <div className="grow">
               {t("Couldn't find the nexusvl program that comes with NexusVL")}
-              {/* 插件连着时（之前登记好的还能用），不说「连不上」，免得和上面的「已连上」打架 */}
+              {                                            }
               <small>{st?.connected ? t("Browsers that are already connected keep working. To register other browsers, reinstall NexusVL first") : t("The extension can't reach NexusVL for now. Try reinstalling NexusVL")}</small>
             </div>
           </div>

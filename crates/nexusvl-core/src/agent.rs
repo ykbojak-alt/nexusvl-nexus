@@ -111,7 +111,7 @@ fn output_props(what: &str) -> Value {
 pub const TOOLS: &[ToolDef] = &[
     ToolDef {
         name: "download",
-        label: crate::tr_key!("下载视频、音乐或图片"),
+        label: crate::tr_key!("Download videos, music or images"),
         description: "Download a video, audio or image from a web page to the user's computer and add it to the NexusVL library. YouTube, Bilibili and 1500+ other sites go through yt-dlp, direct media links through aria2 with multiple connections, and M3U8 streams are merged into an MP4 automatically. By default it waits for the download to finish and returns the file path.",
         read_only: false,
         schema: || {
@@ -138,7 +138,7 @@ pub const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "convert",
-        label: crate::tr_key!("转换文件格式"),
+        label: crate::tr_key!("Convert file formats"),
         description: "Convert a local video, audio or image file to another format with ffmpeg. Video: MP4 / WebM / MOV / ProRes 422; audio: MP3 / AAC / FLAC / WAV; images: PNG / JPG / WebP / AVIF. When only the container needs to change, it doesn't re-encode. The result is added to the library.",
         read_only: false,
         schema: || {
@@ -150,7 +150,7 @@ pub const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "subtitle",
-        label: crate::tr_key!("下载字幕或自动生成字幕"),
+        label: crate::tr_key!("Download or generate subtitles"),
         description: "Get subtitles for a video: it downloads the site's own subtitles first, and if there are none, transcribes the speech locally with faster-whisper. It can export SRT / VTT / TXT, translate, and burn the subtitles into the video. The recognized text is saved to the library for search.",
         read_only: false,
         schema: || {
@@ -165,7 +165,7 @@ pub const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "trim",
-        label: crate::tr_key!("截取视频片段"),
+        label: crate::tr_key!("Trim video clips"),
         description: "Cut a clip from a video by start and end time, optionally removing the audio or changing the resolution. By default it cuts quickly at keyframes; with precise=true it's frame-accurate (re-encodes).",
         read_only: false,
         schema: || {
@@ -182,7 +182,7 @@ pub const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "concat",
-        label: crate::tr_key!("把几段视频拼成一个"),
+        label: crate::tr_key!("Combine videos into one"),
         description: "Join several videos into one, in order. If codec, resolution and frame rate all match, they're joined losslessly; otherwise the frame size and frame rate are matched to the first video and the result is re-encoded to MP4. The result is added to the library.",
         read_only: false,
         schema: || {
@@ -194,7 +194,7 @@ pub const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "library_query",
-        label: crate::tr_key!("在素材库里找东西"),
+        label: crate::tr_key!("Search the Library"),
         description: "Search the user's local NexusVL library. Keywords match titles, descriptions, tags, sources and subtitle text; results can be filtered by type, source site, format, date and tags.",
         read_only: true,
         schema: || {
@@ -213,42 +213,42 @@ pub const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "library_categories",
-        label: crate::tr_key!("查看素材库的分类"),
+        label: crate::tr_key!("See your library's categories"),
         description: "List the categories of the user's library (like folders: each item is in at most one), with how many items each has and how many are uncategorized.",
         read_only: true,
         schema: || json!({"type": "object", "properties": {}}),
     },
     ToolDef {
         name: "library_set_category",
-        label: crate::tr_key!("把素材放进分类"),
+        label: crate::tr_key!("File items into categories"),
         description: "Put an item of the library into a category by name. A category that doesn't exist yet is created. Use an empty name to make the item uncategorized. NexusVL's automatic sorting won't move items you place this way.",
         read_only: false,
         schema: || json!({"type": "object", "properties": merge(target_props(), json!({"category": {"type": "string", "description": "Category name; empty to remove the item from its category"}})), "required": ["category"]}),
     },
     ToolDef {
         name: "library_add_tag",
-        label: crate::tr_key!("给素材加标签"),
+        label: crate::tr_key!("Tag Library items"),
         description: "Add tags to an item in the library.",
         read_only: false,
         schema: || json!({"type": "object", "properties": merge(target_props(), json!({"tags": {"type": "array", "items": {"type": "string"}}})), "required": ["tags"]}),
     },
     ToolDef {
         name: "preset_run",
-        label: crate::tr_key!("使用你的预设"),
+        label: crate::tr_key!("Use your presets"),
         description: "Run one of the user's presets (a saved workflow) by name. With url, it runs the whole workflow starting with the download; with path or asset_id, it runs the steps after the download on an existing file.",
         read_only: false,
         schema: || json!({"type": "object", "properties": merge(target_props(), json!({"name": {"type": "string"}, "url": {"type": "string"}})), "required": ["name"]}),
     },
     ToolDef {
         name: "preset_list",
-        label: crate::tr_key!("查看有哪些预设"),
+        label: crate::tr_key!("List your presets"),
         description: "List the presets the user allows AI to use, with their steps.",
         read_only: true,
         schema: || json!({"type": "object", "properties": {}}),
     },
     ToolDef {
         name: "share_video",
-        label: crate::tr_key!("把视频整理成文字稿和关键帧"),
+        label: crate::tr_key!("Turn videos into transcripts and key frames"),
         description: "Turn a video into material an AI can read directly: the full transcript (with timestamps), several key frame images and metadata. Use it to understand what a video is about without processing the video yourself.",
         read_only: false,
         schema: || json!({"type": "object", "properties": merge(target_props(), json!({"url": {"type": "string"}, "max_frames": {"type": "integer", "minimum": 1, "maximum": 20, "description": "How many key frames to capture. Leave it out to let NexusVL choose by length (6 to 12, about one every 20 seconds)."}, "language": {"type": "string"}}))}),
@@ -285,10 +285,10 @@ pub fn parse_time(v: &Value) -> Result<f64> {
     if let Some(n) = v.as_f64() {
         return Ok(n);
     }
-    let s = v.as_str().ok_or_else(|| anyhow!(tr!("时间格式不对")))?;
+    let s = v.as_str().ok_or_else(|| anyhow!(tr!("Invalid time format")))?;
     let mut t = 0.0;
     for p in s.trim().split(':') {
-        t = t * 60.0 + p.trim().parse::<f64>().map_err(|_| anyhow!(tr!("时间格式不对：{time}", time = s)))?;
+        t = t * 60.0 + p.trim().parse::<f64>().map_err(|_| anyhow!(tr!("Invalid time format: {time}", time = s)))?;
     }
     Ok(t)
 }
@@ -305,15 +305,15 @@ fn expand(p: &str) -> PathBuf {
 /// 解析 path / asset_id，返回 (素材 id, 文件路径)。不在库里的本地文件先入库。
 async fn target(core: &Core, a: &Value) -> Result<(i64, PathBuf)> {
     if let Some(id) = a.get("asset_id").and_then(Value::as_i64) {
-        let x = core.lib.get(id)?.ok_or_else(|| anyhow!(tr!("素材库里没有 id 为 {id} 的素材", id = id)))?;
+        let x = core.lib.get(id)?.ok_or_else(|| anyhow!(tr!("There's no item with id {id} in the library", id = id)))?;
         if !x.exists {
-            bail!(tr!("文件已经不在了：{path}", path = x.path.display()));
+            bail!(tr!("The file is no longer there: {path}", path = x.path.display()));
         }
         return Ok((id, x.path));
     }
-    let p = expand(&s(a, "path").ok_or_else(|| anyhow!(tr!("需要 path 或 asset_id")))?);
+    let p = expand(&s(a, "path").ok_or_else(|| anyhow!(tr!("path or asset_id is required")))?);
     if !p.exists() {
-        bail!("FILE_NOT_FOUND: {}", tr!("找不到文件 {path}", path = p.display()));
+        bail!("FILE_NOT_FOUND: {}", tr!("File not found: {path}", path = p.display()));
     }
     let id = match core.lib.by_path(&p)? {
         Some(x) => x.id,
@@ -328,7 +328,7 @@ fn check_dir(d: &Option<String>) -> Result<Option<PathBuf>> {
         Some(d) => {
             let p = expand(d);
             if std::fs::create_dir_all(&p).is_err() {
-                bail!("OUTPUT_NOT_WRITABLE: {}", tr!("要保存到的位置「{path}」不能写入，可能是移动硬盘没有连接", path = p.display()));
+                bail!("OUTPUT_NOT_WRITABLE: {}", tr!("Can't write to the save location “{path}”. The external drive may not be connected.", path = p.display()));
             }
             Ok(Some(p))
         }
@@ -349,7 +349,7 @@ fn asset_json(a: &crate::library::Asset, cats: &[crate::library::Category]) -> V
 pub async fn call(core: &Core, client: &str, name: &str, args: Value) -> Result<Value> {
     core.reload_settings();
     let st = core.settings();
-    let def = tool(name).ok_or_else(|| anyhow!(tr!("没有这个工具：{name}", name = name)))?;
+    let def = tool(name).ok_or_else(|| anyhow!(tr!("No such tool: {name}", name = name)))?;
     let disp = display_name(def.name);
     let rid = core.lib.call_start(client, &disp, &args)?;
     let started = std::time::Instant::now();
@@ -360,11 +360,11 @@ pub async fn call(core: &Core, client: &str, name: &str, args: Value) -> Result<
     let adv_keys = ["ffmpeg_args", "ytdlp_args", "aria2_args", "aria2_threads"];
     // 大写的错误代码不翻（AI 和界面按它判断，split_error 拆得开）；冒号后面给人看的一句话跟着界面语言
     let r = if !st.mcp_on {
-        Err(anyhow!("ACCESS_OFF: {}", tr!("用户在 NexusVL 里关闭了 AI 助手访问")))
+        Err(anyhow!("ACCESS_OFF: {}", tr!("The user turned off AI assistant access in NexusVL")))
     } else if tool_off(&st, def.name) {
-        Err(anyhow!("TOOL_OFF: {}", tr!("用户关闭了「{tool}」这个功能", tool = crate::i18n::dynamic(def.label))))
+        Err(anyhow!("TOOL_OFF: {}", tr!("The user turned off “{tool}”", tool = crate::i18n::dynamic(def.label))))
     } else if !st.adv && (adv_keys.iter().any(|k| args.get(*k).is_some()) || flag(&args, "overwrite")) {
-        Err(anyhow!("ADVANCED_MODE_OFF: {}", tr!("这些参数需要用户在 NexusVL 的「AI 助手」页里打开「高级模式」")))
+        Err(anyhow!("ADVANCED_MODE_OFF: {}", tr!("These parameters need the user to turn on “Advanced mode” on the “AI assistant” page in NexusVL")))
     } else {
         dispatch(core, client, def.name, &args, st.adv).await
     };
@@ -398,7 +398,7 @@ fn item_list(a: &Value) -> Option<Vec<String>> {
 /// 一个下载任务的结果：完成的给路径和素材信息，失败的给错误码。
 pub(crate) fn job_result(core: &Core, j: &crate::model::Job) -> Value {
     if j.state != JobState::Done {
-        let f = j.fail.clone().unwrap_or_else(|| crate::errors::classify(j.err.as_deref().unwrap_or(&tr!("下载失败")), &j.url));
+        let f = j.fail.clone().unwrap_or_else(|| crate::errors::classify(j.err.as_deref().unwrap_or(&tr!("Download failed")), &j.url));
         return json!({"job_id": j.id, "title": j.title, "url": j.url, "ok": false, "error": f.to_json()});
     }
     let asset = j.asset_id.and_then(|id| core.lib.get(id).ok().flatten());
@@ -413,10 +413,10 @@ pub(crate) fn job_result(core: &Core, j: &crate::model::Job) -> Value {
     if let Some(r) = &j.rec {
         // note 给 AI 转述给用户，跟着界面语言。full（录满设定的时长、自动停的）是固定字段：命令行按它判断，不看 note 的文字
         let note = match (r.full, r.interrupted, r.max) {
-            (true, _, Some(m)) => tr!("录满设定的 {limit}，自动停止", limit = crate::queue::limit_label(m)),
-            (_, true, _) => tr!("录制被中断（NexusVL 退出时还在录），录到的部分已经整理好"),
-            (_, _, Some(m)) => tr!("录制在设定的 {limit} 以前停了：有人点了「停止并保存」，或者直播结束了", limit = crate::queue::limit_label(m)),
-            _ => tr!("录制已经停了：有人点了「停止并保存」（或者在命令行里按了 Ctrl-C），或者直播结束了"),
+            (true, _, Some(m)) => tr!("Reached the set limit of {limit} and stopped automatically", limit = crate::queue::limit_label(m)),
+            (_, true, _) => tr!("Recording was interrupted (NexusVL quit while recording). The recorded part has been saved."),
+            (_, _, Some(m)) => tr!("Recording stopped before the set limit of {limit}: someone clicked “Stop and save”, or the live stream ended", limit = crate::queue::limit_label(m)),
+            _ => tr!("Recording stopped: someone clicked “Stop and save” (or pressed Ctrl-C in the command line), or the live stream ended"),
         };
         v["recording"] = json!({"seconds": r.secs, "max_seconds": r.max, "full": r.full && r.max.is_some(), "note": note});
     }
@@ -436,13 +436,13 @@ fn live_limit(client: &str, a: &Value) -> Result<Option<u64>> {
     let mins = match a.get("max_minutes").filter(|v| !v.is_null()) {
         None if client == CLI_CLIENT => return Ok(None),
         None => LIVE_DEFAULT_MIN,
-        Some(v) => v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())).ok_or_else(|| anyhow!("BAD_ARGS: {}", tr!("max_minutes 要写分钟数，比如 30")))?,
+        Some(v) => v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())).ok_or_else(|| anyhow!("BAD_ARGS: {}", tr!("max_minutes must be a number of minutes, such as 30")))?,
     };
     if !(mins.is_finite() && mins > 0.0) {
-        bail!("BAD_ARGS: {}", tr!("max_minutes 要大于 0（单位是分钟）"));
+        bail!("BAD_ARGS: {}", tr!("max_minutes must be greater than 0 (in minutes)"));
     }
     if client != CLI_CLIENT && mins > LIVE_MAX_MIN {
-        bail!("BAD_ARGS: {}", tr!("录直播最多录 {max} 分钟，max_minutes 请写 {max} 以内", max = LIVE_MAX_MIN));
+        bail!("BAD_ARGS: {}", tr!("Live recordings can be at most {max} minutes. Set max_minutes to {max} or less.", max = LIVE_MAX_MIN));
     }
     // 按秒取整（0.1 分钟 × 60 在浮点里不一定正好是 6）
     Ok(Some(((mins * 60.0).round() as u64).max(1)))
@@ -458,19 +458,19 @@ pub fn raw_args_for(kind: Option<crate::detect::Kind>, ytdlp: Option<Vec<String>
     match kind {
         Some(Kind::Page) | None => {
             if ytdlp.is_none() && aria2.is_some() {
-                bail!("BAD_ARGS: {}", tr!("这个链接由 yt-dlp 下载，aria2_args 用不上，请改用 ytdlp_args"));
+                bail!("BAD_ARGS: {}", tr!("This link is downloaded with yt-dlp, so aria2_args doesn't apply. Use ytdlp_args instead."));
             }
             Ok(ytdlp)
         }
         Some(Kind::File) => {
             if aria2.is_none() && ytdlp.is_some() {
-                bail!("BAD_ARGS: {}", tr!("这是媒体直链，由 aria2 下载，ytdlp_args 用不上，请改用 aria2_args"));
+                bail!("BAD_ARGS: {}", tr!("This is a direct media link downloaded with aria2, so ytdlp_args doesn't apply. Use aria2_args instead."));
             }
             Ok(aria2)
         }
         Some(Kind::Hls) => {
             if ytdlp.is_some() || aria2.is_some() {
-                bail!("BAD_ARGS: {}", tr!("M3U8 由 NexusVL 自己的引擎下载，不接受 yt-dlp / aria2 参数"));
+                bail!("BAD_ARGS: {}", tr!("M3U8 is downloaded by NexusVL's own engine, which doesn't accept yt-dlp / aria2 arguments"));
             }
             Ok(None)
         }
@@ -484,16 +484,16 @@ pub fn raw_args_for(kind: Option<crate::detect::Kind>, ytdlp: Option<Vec<String>
 pub fn resolve_output(src: &Path, output: &str, ext: &str, adv: bool, overwrite: bool) -> Result<PathBuf> {
     let mut out = expand(output);
     if !out.is_absolute() {
-        bail!("BAD_OUTPUT: {}", tr!("output 要写完整路径，比如 ~/Movies/片段.mp4"));
+        bail!("BAD_OUTPUT: {}", tr!("output must be a full path, such as ~/Movies/clip.mp4"));
     }
     if out.is_dir() || output.ends_with('/') {
-        bail!("BAD_OUTPUT: {}", tr!("output 要写到文件名；只想指定文件夹请用 output_dir"));
+        bail!("BAD_OUTPUT: {}", tr!("output must include the file name. To choose only a folder, use output_dir."));
     }
     match out.extension() {
         None => {
             out.set_extension(ext);
         }
-        Some(e) if !e.to_string_lossy().eq_ignore_ascii_case(ext) => bail!("BAD_OUTPUT: {}", tr!("这个结果是 .{ext} 文件，output 的扩展名要一致", ext = ext)),
+        Some(e) if !e.to_string_lossy().eq_ignore_ascii_case(ext) => bail!("BAD_OUTPUT: {}", tr!("The result is a .{ext} file, so output must have the same extension", ext = ext)),
         _ => {}
     }
     let same = match (std::fs::canonicalize(src), std::fs::canonicalize(&out)) {
@@ -501,14 +501,14 @@ pub fn resolve_output(src: &Path, output: &str, ext: &str, adv: bool, overwrite:
         _ => src == out,
     };
     if same {
-        bail!("BAD_OUTPUT: {}", tr!("不能用结果覆盖原文件本身"));
+        bail!("BAD_OUTPUT: {}", tr!("The result can't overwrite the original file itself"));
     }
     if out.exists() {
         if !adv {
-            bail!("OUTPUT_EXISTS: {}", tr!("「{path}」已经存在。普通模式下 NexusVL 不会覆盖已有文件，请换个文件名", path = out.display()));
+            bail!("OUTPUT_EXISTS: {}", tr!("“{path}” already exists. In normal mode NexusVL doesn't overwrite existing files, so use a different file name.", path = out.display()));
         }
         if !overwrite {
-            bail!("OUTPUT_EXISTS: {}", tr!("「{path}」已经存在。确实要覆盖的话传 overwrite: true", path = out.display()));
+            bail!("OUTPUT_EXISTS: {}", tr!("“{path}” already exists. To overwrite it, pass overwrite: true.", path = out.display()));
         }
     }
     Ok(out)
@@ -517,10 +517,10 @@ pub fn resolve_output(src: &Path, output: &str, ext: &str, adv: bool, overwrite:
 /// 把产物移到最终位置。`replace` 为 false 时，目标在这期间冒出来也不覆盖。
 async fn place(produced: &Path, dst: &Path, replace: bool) -> Result<()> {
     if !replace && dst.exists() {
-        bail!("OUTPUT_EXISTS: {}", tr!("「{path}」已经存在，NexusVL 不会覆盖它", path = dst.display()));
+        bail!("OUTPUT_EXISTS: {}", tr!("“{path}” already exists, and NexusVL won't overwrite it", path = dst.display()));
     }
     if tokio::fs::rename(produced, dst).await.is_err() {
-        tokio::fs::copy(produced, dst).await.map_err(|e| anyhow!("OUTPUT_NOT_WRITABLE: {}", tr!("写不进「{path}」：{error}", path = dst.display(), error = e)))?;
+        tokio::fs::copy(produced, dst).await.map_err(|e| anyhow!("OUTPUT_NOT_WRITABLE: {}", tr!("Couldn't write to “{path}”: {error}", path = dst.display(), error = e)))?;
         let _ = tokio::fs::remove_file(produced).await;
     }
     Ok(())
@@ -532,10 +532,10 @@ where
     F: FnOnce(PathBuf) -> Fut,
     Fut: std::future::Future<Output = Result<PathBuf>>,
 {
-    let parent = dst.parent().ok_or_else(|| anyhow!("BAD_OUTPUT: {}", tr!("output 路径不对")))?;
+    let parent = dst.parent().ok_or_else(|| anyhow!("BAD_OUTPUT: {}", tr!("Invalid output path")))?;
     let tmp = parent.join(format!(".nexusvl-{}-{}", std::process::id(), crate::util::now_ms()));
     if std::fs::create_dir_all(&tmp).is_err() {
-        bail!("OUTPUT_NOT_WRITABLE: {}", tr!("要保存到的位置「{path}」不能写入，可能是移动硬盘没有连接", path = parent.display()));
+        bail!("OUTPUT_NOT_WRITABLE: {}", tr!("Can't write to the save location “{path}”. The external drive may not be connected.", path = parent.display()));
     }
     let r = async {
         let produced = make(tmp.clone()).await?;
@@ -549,7 +549,7 @@ where
 async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -> Result<Value> {
     match name {
         "download" => {
-            let url = s(a, "url").ok_or_else(|| anyhow!(tr!("需要 {name}", name = "url")))?;
+            let url = s(a, "url").ok_or_else(|| anyhow!(tr!("{name} is required", name = "url")))?;
             let raw_args = raw_args_for(crate::detect::detect(&url).map(|d| d.kind), strs(a, "ytdlp_args"), strs(a, "aria2_args"))?;
             let record_live = flag(a, "record_live");
             let req = AddRequest {
@@ -584,7 +584,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
                 let Some(items) = items else {
                     return Ok(json!({
                         "job_id": j.id, "status": "choose", "title": j.title, "entries": j.entries,
-                        "message": tr!("这里有 {n} 个视频。用同一个 url 再调用一次 download，在 items 里写要下载的条目（entries 里的 id 或序号 n），全部下载写 [\"all\"]", n = j.entries.len())
+                        "message": tr!("There are {n} videos here. Call download again with the same url and list the entries to download in items (the id or number n from entries), or use [\"all\"] to download all of them.", n = j.entries.len())
                     }));
                 };
                 let jobs = core.choose(j.id, &items)?;
@@ -603,14 +603,14 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
                 return Ok(json!({"items": out, "count": out.len(), "failed": failed}));
             }
             if j.state != JobState::Done {
-                let failure = j.fail.clone().unwrap_or_else(|| crate::errors::classify(j.err.as_deref().unwrap_or(&tr!("下载失败")), &j.url));
+                let failure = j.fail.clone().unwrap_or_else(|| crate::errors::classify(j.err.as_deref().unwrap_or(&tr!("Download failed")), &j.url));
                 return Err(anyhow::Error::new(crate::errors::Tagged { tag: "DOWNLOAD_FAILED".into(), failure }));
             }
             Ok(job_result(core, &j))
         }
         "convert" => {
             let (id, p) = target(core, a).await?;
-            let f = s(a, "format").ok_or_else(|| anyhow!(tr!("需要 {name}", name = "format")))?;
+            let f = s(a, "format").ok_or_else(|| anyhow!(tr!("{name} is required", name = "format")))?;
             let dst = match s(a, "output") {
                 Some(o) => Some(resolve_output(&p, &o, crate::ffmpeg::target(&f)?.0, adv, flag(a, "overwrite"))?),
                 None => None,
@@ -656,7 +656,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
             let c2 = core.clone();
             let p2 = p.clone();
             // 任务标题先算好：带参数的 tr! 有个临时参数表（&dyn Display，不是 Send），不能跨过下面的 .await
-            let title = tr!("{title} 的字幕", title = asset.title);
+            let title = tr!("Subtitles for {title}", title = asset.title);
             let r = core
                 .run_task("subtitle", title, Some(id), |rep| async move {
                     let k = if burn { 0.6 } else { 1.0 };
@@ -684,8 +684,8 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
         "trim" => {
             let (id, p) = target(core, a).await?;
             let o = TrimOpts {
-                start: parse_time(a.get("start").ok_or_else(|| anyhow!(tr!("需要 {name}", name = "start")))?)?,
-                end: parse_time(a.get("end").ok_or_else(|| anyhow!(tr!("需要 {name}", name = "end")))?)?,
+                start: parse_time(a.get("start").ok_or_else(|| anyhow!(tr!("{name} is required", name = "start")))?)?,
+                end: parse_time(a.get("end").ok_or_else(|| anyhow!(tr!("{name} is required", name = "end")))?)?,
                 mute: a.get("mute").and_then(Value::as_bool).unwrap_or(false),
                 precise: a.get("precise").and_then(Value::as_bool).unwrap_or(false),
                 scale_height: a.get("height").and_then(Value::as_u64).map(|x| x as u32),
@@ -698,7 +698,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
                                 Ok(n) if !std::path::Path::new(x).exists() => json!({"asset_id": n}),
                                 _ => json!({"path": x}),
                             },
-                            _ => bail!(tr!("replace_audio 要是素材 id 或文件路径")),
+                            _ => bail!(tr!("replace_audio must be an item id or a file path")),
                         };
                         Some(target(core, &t).await?.1)
                     }
@@ -722,9 +722,9 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
             Ok(json!({"path": out, "asset_id": nid, "duration": dur}))
         }
         "concat" => {
-            let items = a.get("inputs").and_then(Value::as_array).ok_or_else(|| anyhow!(tr!("需要 inputs：两个以上的素材 id 或文件路径")))?;
+            let items = a.get("inputs").and_then(Value::as_array).ok_or_else(|| anyhow!(tr!("inputs is required: two or more item ids or file paths")))?;
             if items.len() < 2 {
-                bail!(tr!("至少需要两段视频"));
+                bail!(tr!("At least two videos are needed"));
             }
             let mut files = vec![];
             for it in items {
@@ -734,7 +734,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
                         Ok(id) if !std::path::Path::new(p).exists() => json!({"asset_id": id}),
                         _ => json!({"path": p}),
                     },
-                    _ => bail!(tr!("inputs 里的每一项要是素材 id 或文件路径")),
+                    _ => bail!(tr!("Each item in inputs must be an item id or a file path")),
                 };
                 files.push(target(core, &t).await?);
             }
@@ -742,7 +742,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
             let first = files[0].0;
             let paths: Vec<PathBuf> = files.iter().map(|(_, p)| p.clone()).collect();
             let tools = core.toolbox();
-            let title = tr!("拼接 {n} 段视频", n = paths.len());
+            let title = tr!("Combine {n} videos", n = paths.len());
             let out = core
                 .run_task("concat", title, Some(first), |rep| async move {
                     let out = crate::ffmpeg::concat(&tools, &paths, dir.as_deref(), |x| rep.pct(x)).await?;
@@ -768,7 +768,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
         }
         "library_set_category" => {
             let (id, _) = target(core, a).await?;
-            let name = a.get("category").and_then(|v| v.as_str()).ok_or_else(|| anyhow!(tr!("需要 {name}", name = "category")))?.trim().to_string();
+            let name = a.get("category").and_then(|v| v.as_str()).ok_or_else(|| anyhow!(tr!("{name} is required", name = "category")))?.trim().to_string();
             // AI 助手替用户放的算用户亲手放的：自动整理不再动它
             let cat = if name.is_empty() { None } else { Some(core.lib.add_category(&name, "", "user")?) };
             core.lib.set_category(&[id], cat, "user")?;
@@ -777,7 +777,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
         }
         "library_add_tag" => {
             let (id, _) = target(core, a).await?;
-            let tags = strs(a, "tags").ok_or_else(|| anyhow!(tr!("需要 {name}", name = "tags")))?;
+            let tags = strs(a, "tags").ok_or_else(|| anyhow!(tr!("{name} is required", name = "tags")))?;
             let all = core.lib.add_tags(id, &tags)?;
             core.emit(Event::Library);
             Ok(json!({"asset_id": id, "tags": all}))
@@ -787,10 +787,10 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
             Ok(json!({"presets": v}))
         }
         "preset_run" => {
-            let n = s(a, "name").ok_or_else(|| anyhow!(tr!("需要 {name}", name = "name")))?;
-            let p = core.preset(&n).ok_or_else(|| anyhow!("PRESET_NOT_FOUND: {}", tr!("没有叫「{name}」的预设", name = n)))?;
+            let n = s(a, "name").ok_or_else(|| anyhow!(tr!("{name} is required", name = "name")))?;
+            let p = core.preset(&n).ok_or_else(|| anyhow!("PRESET_NOT_FOUND: {}", tr!("There's no preset named “{name}”", name = n)))?;
             if !p.agent {
-                bail!("PRESET_NOT_ALLOWED: {}", tr!("用户没有允许 AI 使用预设「{name}」", name = n));
+                bail!("PRESET_NOT_ALLOWED: {}", tr!("The user hasn't allowed AI to use the preset “{name}”", name = n));
             }
             if let Some(url) = s(a, "url") {
                 let job = core.add(AddRequest { url, preset: Some(n), origin: Some(format!("agent:{client}")), ..Default::default() })?;
@@ -822,7 +822,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
         "agent_generate_video" => {
             let settings = crate::engine::wan::WanGenerateSettings {
                 model_type: s(a, "model_type").unwrap_or_else(|| crate::engine::wan::wan_config_from_settings(&core.settings()).model.clone()),
-                prompt: s(a, "prompt").ok_or_else(|| anyhow!(tr!("需要 {name}", name = "prompt")))?,
+                prompt: s(a, "prompt").ok_or_else(|| anyhow!(tr!("{name} is required", name = "prompt")))?,
                 wait: a.get("wait").and_then(Value::as_bool).unwrap_or(true),
                 timeout_s: a.get("timeout_s").and_then(Value::as_u64),
                 event_limit: a.get("event_limit").and_then(Value::as_u64).map(|x| x as u32).unwrap_or(20),
@@ -842,19 +842,19 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
             }
             Ok(v)
         }
-        _ => bail!(tr!("没有这个工具：{name}", name = name)),
+        _ => bail!(tr!("No such tool: {name}", name = name)),
     }
 }
 
 /// 设计稿里调用记录一行的「结果」文字（跟着界面语言）。
 pub fn describe(v: &Value) -> String {
     if let Some(p) = v.get("path").or(v.get("output")).and_then(Value::as_str) {
-        return tr!("已保存到 {path}", path = p);
+        return tr!("Saved to {path}", path = p);
     }
     if let Some(n) = v.get("count") {
-        return tr!("找到 {n} 个", n = n);
+        return tr!("Found {n} items", n = n);
     }
-    tr!("已完成§调用记录一行的结果")
+    tr!("Done§result of one agent call record")
 }
 
 #[cfg(test)]

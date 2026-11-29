@@ -175,6 +175,7 @@ impl AndroidRunner {
             Tool::Aria2 => "libaria2c.so",
             Tool::Python => "libpython3.so",
             Tool::Deno => "libqjs.so",
+            Tool::WanGp => "libwgp.so",
         }
     }
 }
@@ -233,7 +234,7 @@ impl Runner for InProcessRunner {
         "in-process"
     }
     fn locate(&self, _tb: &Toolbox, t: Tool) -> Result<PathBuf> {
-        Err(anyhow::Error::new(Missing { name: t.exe().into(), message: tr!("这台设备上还不能运行 {name}", name = t.exe()) }))
+        Err(anyhow::Error::new(Missing { name: t.exe().into(), message: tr!("{name} can't run on this device yet", name = t.exe()) }))
     }
     fn has(&self, _tb: &Toolbox, _t: Tool) -> bool {
         false
@@ -244,7 +245,7 @@ impl Runner for InProcessRunner {
 }
 
 fn missing(name: &str) -> anyhow::Error {
-    anyhow::Error::new(Missing { name: name.into(), message: tr!("没有找到 {name}，请在设置里指定路径或重新安装 NexusVL", name = name) })
+    anyhow::Error::new(Missing { name: name.into(), message: tr!("Can't find {name}. Set its path in Settings or reinstall NexusVL", name = name) })
 }
 
 #[derive(Debug, Clone)]
@@ -356,7 +357,7 @@ impl Toolbox {
     fn desktop_path(&self, t: Tool) -> Result<PathBuf> {
         let name = t.exe();
         if t == Tool::Deno {
-            return self.js_runtime().map(|r| r.path).ok_or_else(|| anyhow::Error::new(Missing { name: name.into(), message: tr!("没有找到 deno，请在设置里指定 JS 运行时或重新安装 NexusVL") }));
+            return self.js_runtime().map(|r| r.path).ok_or_else(|| anyhow::Error::new(Missing { name: name.into(), message: tr!("Can't find deno. Choose a JS runtime in Settings or reinstall NexusVL") }));
         }
         if let Some(p) = self.override_of(name) {
             return Ok(p);
@@ -721,7 +722,7 @@ pub fn aria2_modules(aria2: &Path) -> Option<PathBuf> {
 
 /// 子进程启动不了（文件没有、没有执行权限、CPU 架构不对）→ 组件问题。
 pub fn spawn_failure(what: &str, e: &std::io::Error) -> Failure {
-    Failure::new(ErrorCode::Tool, tr!("下载组件出了问题（{tool} 启动不了）", tool = what), tr!("启动外部工具失败：{tool}: {error}", tool = what, error = e))
+    Failure::new(ErrorCode::Tool, tr!("Something's wrong with a download component ({tool} won't start)", tool = what), tr!("Couldn't start an external tool: {tool}: {error}", tool = what, error = e))
 }
 
 // ------------------------------------------------------------------ 子进程：连同它启动的子孙进程一起结束
@@ -1253,7 +1254,7 @@ pub async fn run_full(mut c: Command, timeout: Duration) -> std::result::Result<
     let mut p = spawn(&mut c).map_err(|e| spawn_failure(&what, &e))?;
     let fut = p.output();
     match tokio::time::timeout(timeout, fut).await {
-        Err(_) => Err(Failure::new(ErrorCode::Network, tr!("等了 {n} 秒还没有结果，网络可能不稳定", n = timeout.as_secs()), format!("{what}: timed out after {}s", timeout.as_secs()))),
+        Err(_) => Err(Failure::new(ErrorCode::Network, tr!("No result after {n} seconds. The network may be unstable", n = timeout.as_secs()), format!("{what}: timed out after {}s", timeout.as_secs()))),
         Ok(Err(e)) => Err(spawn_failure(&what, &e)),
         Ok(Ok(o)) => Ok(Ran { ok: o.status.success(), code: o.status.code(), stdout: o.stdout, stderr: String::from_utf8_lossy(&o.stderr).to_string() }),
     }

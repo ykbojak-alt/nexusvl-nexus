@@ -86,7 +86,7 @@ pub struct WanJobResult {
 /// One MCP-stdio session: launches wgp.py, does initialize, then tools/call.
 struct WanMcp {
     stdin: tokio::process::ChildStdin,
-    lines: BufReader<tokio::process::ChildStdout>,
+    lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
     next_id: u64,
     pub child: crate::tools::Proc,
 }
@@ -102,15 +102,16 @@ impl WanMcp {
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or(python);
 
-        let mut c = Command::new(&python)
-            .arg(&wgp)
+        let python_exe = python.as_str();
+        let mut c = Command::new(python_exe);
+        c.arg(&wgp)
             .arg("--mcp")
             .arg("--mcp-transport")
             .arg("stdio")
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .kill_on_drop(true);
+            .stderr(std::process::Stdio::piped());
+        c.kill_on_drop(true);
         let _ = wgp; // path used above
         let mut child = crate::tools::spawn(&mut c).map_err(|e| {
             crate::errors::Tagged {
@@ -209,7 +210,7 @@ impl WanMcp {
             .await?;
         // MCP tools/call -> { content: [ { type:"text", text:"<json>" } ], isError?: bool }
         if r.get("isError").and_then(Value::as_bool).unwrap_or(false) {
-            return Err(anyhow!("WanGP {name}: {}", r.get("content").and_then(|c| first_text(c)).unwrap_or_else(|| "error without text".into())));
+            return Err(anyhow!("WanGP {name}: {}", first_text(&r.get("content").unwrap_or(&Value::Null))));
         }
         Ok(r)
     }

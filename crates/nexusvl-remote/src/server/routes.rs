@@ -65,7 +65,7 @@ fn reply(status: StatusCode, code: &str, msg: String) -> Response {
 }
 
 async fn not_allowed() -> Response {
-    reply(StatusCode::FORBIDDEN, code::NOT_ALLOWED, tr!("手机上不能做这件事"))
+    reply(StatusCode::FORBIDDEN, code::NOT_ALLOWED, tr!("This can’t be done from a phone"))
 }
 
 fn bad(msg: String) -> Response {
@@ -73,7 +73,7 @@ fn bad(msg: String) -> Response {
 }
 
 fn not_found() -> Response {
-    reply(StatusCode::NOT_FOUND, code::NOT_FOUND, tr!("找不到了，可能已经在电脑上删掉"))
+    reply(StatusCode::NOT_FOUND, code::NOT_FOUND, tr!("Not found. It may have been deleted on the computer"))
 }
 
 /// 核心库的错误 → 回应。分类过的下载失败带上 `fail`（和桌面端同一套错误码），有固定代码的带上代码
@@ -96,7 +96,7 @@ fn fail(e: anyhow::Error) -> Response {
 fn parse<T: DeserializeOwned>(b: &Bytes) -> Result<T, Response> {
     serde_json::from_slice(b).map_err(|e| {
         tracing::debug!("手机发来的请求不对：{e}");
-        bad(tr!("请求的格式不对"))
+        bad(tr!("The request isn’t in the right format"))
     })
 }
 
@@ -141,7 +141,7 @@ async fn auth(State(r): St, mut req: Request, next: Next) -> Response {
             req.extensions_mut().insert(Phone { id: d.id, name: d.name });
             next.run(req).await
         }
-        None => reply(StatusCode::UNAUTHORIZED, code::UNAUTHORIZED, tr!("这台手机还没配对，或者已经在电脑上撤销了")),
+        None => reply(StatusCode::UNAUTHORIZED, code::UNAUTHORIZED, tr!("This phone isn’t paired, or it was removed on the computer")),
     }
 }
 
@@ -160,8 +160,8 @@ async fn me(State(r): St, Extension(p): Extension<Phone>) -> Json<Value> {
 fn live_pairing(s: &Shared) -> Result<(), Response> {
     let p = s.pairing.lock().unwrap();
     match p.as_ref() {
-        None => Err(reply(StatusCode::CONFLICT, code::PAIR_CLOSED, tr!("电脑上没有在显示配对码，在电脑上打开 NexusVL › 设置 › 手机"))),
-        Some(x) if x.expires <= now_ms() => Err(reply(StatusCode::GONE, code::PAIR_EXPIRED, tr!("配对码过期了，在电脑上换一个新的"))),
+        None => Err(reply(StatusCode::CONFLICT, code::PAIR_CLOSED, tr!("The computer isn’t showing a pairing code. On the computer, open NexusVL › Settings › Phones"))),
+        Some(x) if x.expires <= now_ms() => Err(reply(StatusCode::GONE, code::PAIR_EXPIRED, tr!("The pairing code has expired. Get a new one on the computer"))),
         Some(_) => Ok(()),
     }
 }
@@ -187,7 +187,7 @@ async fn pair(State(r): St, body: Bytes) -> Response {
                 drop(p);
                 s.changed();
             }
-            return reply(StatusCode::FORBIDDEN, code::PAIR_WRONG, tr!("这个二维码已经换过了，扫电脑上现在显示的"));
+            return reply(StatusCode::FORBIDDEN, code::PAIR_WRONG, tr!("This QR code has been replaced. Scan the one the computer shows now"));
         }
     }
     match s.add_device(&req.phone) {
@@ -203,7 +203,7 @@ async fn pair_start(State(r): St, body: Bytes) -> Response {
         Ok(x) => x,
         Err(e) => return e,
     };
-    let Some(msg_phone) = proto::unb64(&req.msg) else { return bad(tr!("请求的格式不对")) };
+    let Some(msg_phone) = proto::unb64(&req.msg) else { return bad(tr!("The request isn’t in the right format")) };
     let s = &r.0;
     if let Err(e) = live_pairing(s) {
         return e;
@@ -213,7 +213,7 @@ async fn pair_start(State(r): St, body: Bytes) -> Response {
         let x = p.as_mut().unwrap();
         if x.void || x.tries >= proto::PAIR_MAX_TRIES {
             x.void = true;
-            return reply(StatusCode::GONE, code::PAIR_VOID, tr!("配对码错了 5 次，已经作废，在电脑上换一个新的"));
+            return reply(StatusCode::GONE, code::PAIR_VOID, tr!("The code was entered wrong 5 times and no longer works. Get a new one on the computer"));
         }
         x.tries += 1;
         let gen = x.gen;
@@ -229,7 +229,7 @@ async fn pair_start(State(r): St, body: Bytes) -> Response {
     let (st, msg_desktop) = Spake2::<Ed25519Group>::start_b(&Password::new(digits.as_bytes()), &Identity::new(proto::SPAKE_ID_PHONE), &Identity::new(proto::SPAKE_ID_DESKTOP));
     let key = match st.finish(&msg_phone) {
         Ok(k) => k,
-        Err(_) => return bad(tr!("请求的格式不对")),
+        Err(_) => return bad(tr!("The request isn’t in the right format")),
     };
     let confirm = proto::spake_confirm(&key, b"desktop", &fp, &msg_phone, &msg_desktop);
     let session = proto::random_b64(16);
@@ -250,10 +250,10 @@ async fn pair_finish(State(r): St, body: Bytes) -> Response {
     };
     let s = &r.0;
     let Some(ss) = s.sessions.lock().unwrap().remove(&req.session) else {
-        return reply(StatusCode::GONE, code::PAIR_EXPIRED, tr!("配对码过期了，在电脑上换一个新的"));
+        return reply(StatusCode::GONE, code::PAIR_EXPIRED, tr!("The pairing code has expired. Get a new one on the computer"));
     };
     if ss.until <= now_ms() {
-        return reply(StatusCode::GONE, code::PAIR_EXPIRED, tr!("配对码过期了，在电脑上换一个新的"));
+        return reply(StatusCode::GONE, code::PAIR_EXPIRED, tr!("The pairing code has expired. Get a new one on the computer"));
     }
     if let Err(e) = live_pairing(s) {
         return e;
@@ -267,7 +267,7 @@ async fn pair_finish(State(r): St, body: Bytes) -> Response {
         let mut p = s.pairing.lock().unwrap();
         let x = p.as_mut().unwrap();
         if x.gen != ss.gen {
-            return reply(StatusCode::GONE, code::PAIR_EXPIRED, tr!("配对码过期了，在电脑上换一个新的"));
+            return reply(StatusCode::GONE, code::PAIR_EXPIRED, tr!("The pairing code has expired. Get a new one on the computer"));
         }
         if !ok {
             let left = proto::PAIR_MAX_TRIES.saturating_sub(x.tries);
@@ -275,9 +275,9 @@ async fn pair_finish(State(r): St, body: Bytes) -> Response {
                 x.void = true;
                 drop(p);
                 s.changed();
-                return reply(StatusCode::GONE, code::PAIR_VOID, tr!("配对码错了 5 次，已经作废，在电脑上换一个新的"));
+                return reply(StatusCode::GONE, code::PAIR_VOID, tr!("The code was entered wrong 5 times and no longer works. Get a new one on the computer"));
             }
-            return (StatusCode::FORBIDDEN, Json(json!({"error": tr!("配对码不对，再看一眼电脑上的 6 位数"), "code": code::PAIR_WRONG, "left": left}))).into_response();
+            return (StatusCode::FORBIDDEN, Json(json!({"error": tr!("That code is wrong. Check the 6 digits on the computer"), "code": code::PAIR_WRONG, "left": left}))).into_response();
         }
     }
     match s.add_device(&req.phone) {
@@ -301,7 +301,7 @@ async fn add(State(r): St, Extension(p): Extension<Phone>, body: Bytes) -> Respo
     let url = a.url.trim();
     let ok = url.len() <= 4096 && url::Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
     if !ok {
-        return bad(tr!("链接好像不完整，检查一下是不是少复制了开头的 https://"));
+        return bad(tr!("The link looks incomplete. Check that you copied the https:// at the start"));
     }
     let req = AddRequest {
         url: url.to_string(),
@@ -406,7 +406,7 @@ async fn probe(State(r): St, body: Bytes) -> Response {
     };
     let url = b.url.trim().to_string();
     if !url::Url::parse(&url).is_ok_and(|u| matches!(u.scheme(), "http" | "https")) {
-        return bad(tr!("链接好像不完整，检查一下是不是少复制了开头的 https://"));
+        return bad(tr!("The link looks incomplete. Check that you copied the https:// at the start"));
     }
     let core = &r.0.core;
     let (tools, http) = (core.toolbox(), core.http());
@@ -419,7 +419,7 @@ async fn probe(State(r): St, body: Bytes) -> Response {
 // ------------------------------------------------------------------ 素材库
 
 async fn library(State(r): St, q: Result<Query<LibQuery>, axum::extract::rejection::QueryRejection>) -> Response {
-    let Ok(Query(q)) = q else { return bad(tr!("请求的格式不对")) };
+    let Ok(Query(q)) = q else { return bad(tr!("The request isn’t in the right format")) };
     let query = nexusvl_core::library::Query {
         q: q.q,
         kind: q.kind,
@@ -560,7 +560,7 @@ async fn send_file(p: &std::path::Path, h: &HeaderMap, attach: bool) -> Response
     let (status, start, n) = match range {
         None => (StatusCode::OK, 0, len),
         Some(Err(())) => {
-            return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{len}"))], Json(json!({"error": tr!("请求的范围超出了文件大小"), "code": code::RANGE}))).into_response();
+            return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{len}"))], Json(json!({"error": tr!("The requested range is beyond the end of the file"), "code": code::RANGE}))).into_response();
         }
         Some(Ok((a, b))) => {
             res = res.header(header::CONTENT_RANGE, format!("bytes {a}-{b}/{len}"));
