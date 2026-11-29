@@ -183,5 +183,10 @@
   "Already up to date": "Уже в курсе",
   "Open": "Открыть",
   "Generate a video locally (WanGP)": "Создать видео локально (WanGP)",
-  "Test connection": "Проверить подключение"
+  "Test connection": "Проверить подключение",
+  "Appearance": "Оформление",
+  "Light or dark interface": "Светлый или тёмный интерфейс",
+  "System": "Системная",
+  "Light": "Светлая",
+  "Dark": "Тёмная"
 }

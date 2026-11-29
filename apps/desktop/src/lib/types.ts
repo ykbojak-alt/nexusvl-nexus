@@ -135,6 +135,8 @@ export type Settings = {
 
   language?: string;
 
+  theme?: string;
+
   wangpRoot?: string;
 
   wangpModel?: string;

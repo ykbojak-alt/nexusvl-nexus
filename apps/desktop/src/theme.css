@@ -90,6 +90,113 @@
   --enter-scale: 0.96;
 }
 
+/* ---------------- 深色主题 ----------------
+ * 由 <html data-theme="dark"> 显式开启（Settings › Appearance），
+ * 或在「跟随系统」且系统为深色时由 @media 开启。两套值保持一致。 */
+:root[data-theme="dark"] {
+  --side: #1e1e1e;
+  --main: #262626;
+  --card: #2c2c2e;
+  --well: #323234;
+  --hover: rgba(255, 255, 255, 0.06);
+  --select: rgba(255, 255, 255, 0.1);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.14);
+
+  --ink: #f2f2f2;
+  --ink-2: #b8b8b8;
+  --ink-3: #9a9a9a;
+  --ink-4: #636363;
+
+  --accent: #0a84ff;
+  --accent-ink: #409cff;
+  --accent-soft: rgba(10, 132, 255, 0.18);
+
+  --ok: #30d158;
+  --warn: #ff9f0a;
+  --err: #ff453a;
+
+  --glass: rgba(44, 44, 46, 0.68);
+  --glass-main: rgba(38, 38, 38, 0.74);
+  --glass-strong: rgba(58, 58, 60, 0.82);
+  --glass-edge: inset 0 0.5px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 0.5px rgba(255, 255, 255, 0.04);
+  --glass-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3), 0 12px 32px -10px rgba(0, 0, 0, 0.6);
+  --glass-dark: rgba(20, 20, 22, 0.85);
+
+  --sh-card: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --sh-float: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 4px 12px -2px rgba(0, 0, 0, 0.4), 0 18px 44px -16px rgba(0, 0, 0, 0.7);
+  --sh-dialog: 0 0 0 0.5px rgba(0, 0, 0, 0.6), 0 24px 70px -16px rgba(0, 0, 0, 0.8), 0 8px 20px -8px rgba(0, 0, 0, 0.5);
+
+  --scrim: rgba(0, 0, 0, 0.55);
+
+  --aui-ink: var(--ink);
+  --aui-muted: var(--ink-3);
+  --aui-surface: var(--card);
+  --aui-overlay: rgba(44, 44, 46, 0.76);
+  --aui-subtle: var(--well);
+  --aui-border: rgba(255, 255, 255, 0.1);
+  --aui-border-strong: rgba(255, 255, 255, 0.18);
+  --aui-placeholder: var(--ink-4);
+  --aui-focus: rgba(10, 132, 255, 0.55);
+  --aui-primary: var(--ink);
+  --aui-on-primary: #1c1c1e;
+  --aui-warning-soft: #3a2a12;
+  --aui-info-soft: var(--accent-soft);
+}
+/* 系统深色 + 未显式选浅色：跟随系统 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --side: #1e1e1e;
+    --main: #262626;
+    --card: #2c2c2e;
+    --well: #323234;
+    --hover: rgba(255, 255, 255, 0.06);
+    --select: rgba(255, 255, 255, 0.1);
+    --line: rgba(255, 255, 255, 0.08);
+    --line-2: rgba(255, 255, 255, 0.14);
+
+    --ink: #f2f2f2;
+    --ink-2: #b8b8b8;
+    --ink-3: #9a9a9a;
+    --ink-4: #636363;
+
+    --accent: #0a84ff;
+    --accent-ink: #409cff;
+    --accent-soft: rgba(10, 132, 255, 0.18);
+
+    --ok: #30d158;
+    --warn: #ff9f0a;
+    --err: #ff453a;
+
+    --glass: rgba(44, 44, 46, 0.68);
+    --glass-main: rgba(38, 38, 38, 0.74);
+    --glass-strong: rgba(58, 58, 60, 0.82);
+    --glass-edge: inset 0 0.5px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 0.5px rgba(255, 255, 255, 0.04);
+    --glass-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3), 0 12px 32px -10px rgba(0, 0, 0, 0.6);
+    --glass-dark: rgba(20, 20, 22, 0.85);
+
+    --sh-card: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.3);
+    --sh-float: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 4px 12px -2px rgba(0, 0, 0, 0.4), 0 18px 44px -16px rgba(0, 0, 0, 0.7);
+    --sh-dialog: 0 0 0 0.5px rgba(0, 0, 0, 0.6), 0 24px 70px -16px rgba(0, 0, 0, 0.8), 0 8px 20px -8px rgba(0, 0, 0, 0.5);
+
+    --scrim: rgba(0, 0, 0, 0.55);
+
+    --aui-ink: var(--ink);
+    --aui-muted: var(--ink-3);
+    --aui-surface: var(--card);
+    --aui-overlay: rgba(44, 44, 46, 0.76);
+    --aui-subtle: var(--well);
+    --aui-border: rgba(255, 255, 255, 0.1);
+    --aui-border-strong: rgba(255, 255, 255, 0.18);
+    --aui-placeholder: var(--ink-4);
+    --aui-focus: rgba(10, 132, 255, 0.55);
+    --aui-primary: var(--ink);
+    --aui-on-primary: #1c1c1e;
+    --aui-warning-soft: #3a2a12;
+    --aui-info-soft: var(--accent-soft);
+  }
+}
+
 /* 界面语言（<html lang>，i18n/index.ts 设）：汉字、假名、韩文用对应地区的字体——同一个汉字简体、繁体、日文的字形不同。
  * Geist 只有拉丁字母，其余的字落到后面这些字体上；英文、德文、西班牙文、法文用上面默认的那串 */
 :root:lang(zh-TW) {
@@ -461,7 +568,7 @@ button {
   margin: 8px 0 2px;
   padding: 3px 0;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.52);
+  background: var(--glass);
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06);
 }
 .cp-side-update .cp-side-row {
@@ -610,7 +717,7 @@ button {
 .cp-composer {
   border-radius: var(--r-2xl);
   padding: 13px 12px 10px 16px;
-  background: rgba(255, 255, 255, 0.74);
+  background: var(--glass-strong);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-edge), 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 4px 10px rgba(0, 0, 0, 0.04), 0 18px 40px -14px rgba(0, 0, 0, 0.22);
@@ -722,7 +829,7 @@ button {
   border-radius: 8px;
   display: grid;
   place-items: center;
-  background: #fff;
+  background: var(--card);
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1);
   color: var(--ink-3);
   flex: none;
@@ -1218,7 +1325,7 @@ button {
   width: 30px;
   height: 38px;
   border-radius: 4px 10px 4px 4px;
-  background: linear-gradient(180deg, #ffffff, #f2f2f2);
+  background: linear-gradient(180deg, var(--card), var(--well));
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.14), 0 3px 8px -3px rgba(0, 0, 0, 0.25);
   position: relative;
   margin-left: 4px;

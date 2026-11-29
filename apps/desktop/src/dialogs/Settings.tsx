@@ -60,6 +60,7 @@ function Body({ s, open }: { s: Settings; open: boolean }) {
       <h3 className="cp-set-h">{t("General")}</h3>
       <div className="cp-group">
         <Language s={s} />
+        <Appearance s={s} />
       </div>
 
       <h3 className="cp-set-h">{t("Downloads§legacy-48a35755")}</h3>
@@ -213,6 +214,26 @@ function Language({ s }: { s: Settings }) {
   );
 }
 
+function Appearance({ s }: { s: Settings }) {
+  const options = [
+    { value: "system", label: t("System") },
+    { value: "light", label: t("Light") },
+    { value: "dark", label: t("Dark") },
+  ];
+  return (
+    <Row title={t("Appearance")} sub={t("Light or dark interface")}>
+      <Select
+        size="sm"
+        aria-label={t("Appearance")}
+        className="cp-set-select"
+        value={s.theme || "system"}
+        onChange={(v) => setSettings({ theme: v === "system" ? "" : v })}
+        options={options}
+      />
+    </Row>
+  );
+}
+
 function Row({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   return (
     <div className="cp-set-row">
@@ -224,8 +245,6 @@ function Row({ title, sub, children }: { title: ReactNode; sub?: ReactNode; chil
     </div>
   );
 }
-
-
 
 function SaveDir({ s }: { s: Settings }) {
   const choose = () =>

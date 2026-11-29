@@ -128,6 +128,7 @@ function handle(ev: NexusVLEvent) {
     case "settings":
       setState({ settings: ev.settings });
       switchLang(effectiveLang(ev.settings));
+      applyTheme(ev.settings);
       break;
     case "sniffed":
       setState((s) => ({ sniffed: [ev.item, ...s.sniffed.filter((x) => x.url !== ev.item.url)].slice(0, 50) }));
@@ -190,6 +191,15 @@ export function effectiveLang(s: Settings | null): Lang {
   return parseLang(s?.language) ?? systemLang ?? parseLang(navigator.language) ?? "en";
 }
 
+/** Применяет тему к <html>: "light"/"dark" явно, пусто =跟随系统 (снимаем атрибут) */
+export function applyTheme(s: Settings | null): void {
+  const t = s?.theme ?? "";
+  const el = document.documentElement;
+  if (t === "dark") el.setAttribute("data-theme", "dark");
+  else if (t === "light") el.setAttribute("data-theme", "light");
+  else el.removeAttribute("data-theme");
+}
+
 let langSeq = 0;
 
 function switchLang(l: Lang) {
@@ -212,6 +222,7 @@ export async function boot() {
     const b = await invoke<Boot>("boot");
     systemLang = parseLang(b.systemLang);
 
+    applyTheme(b.settings);
     const l = parseLang(b.lang) ?? effectiveLang(b.settings);
     await loadAndSetLang(l).catch((e) => console.error(e));
     state = { ...state, lang: l };
@@ -275,6 +286,7 @@ export function loadDeps(): Promise<void> {
 export function setSettings(patch: Partial<Settings>): Promise<void> {
   if (state.settings) setState({ settings: { ...state.settings, ...patch } as Settings }, true);
   if (patch.language !== undefined) switchLang(effectiveLang(state.settings));
+  if (patch.theme !== undefined) applyTheme(state.settings);
   return invoke<Settings>("set_settings", { patch })
     .then((s) => setState({ settings: s }, true))
     .catch((e) => void notify(t("Settings weren't saved"), errText(e)));
