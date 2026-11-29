@@ -114,30 +114,30 @@ pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model:
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
-        .map_err(|x| tr!("не удалось запустить wgp.py: {err}", err = x))?;
+        .map_err(|x| tr!("无法启动 wgp.py: {err}", err = x))?;
 
-    let stdin = child.stdin.take().ok_or_else(|| tr!("нет stdin у wgp.py"))?;
-    let stdout = child.stdout.take().ok_or_else(|| tr!("нет stdout у wgp.py"))?;
+    let stdin = child.stdin.take().ok_or_else(|| tr!("wgp.py 没有 stdin"))?;
+    let stdout = child.stdout.take().ok_or_else(|| tr!("wgp.py 没有 stdout"))?;
     let mut reader = BufReader::new(stdout).lines();
 
     // JSON-RPC initialize
     let init = r#{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"nexusvl-test","version":"0.3.0"}}}"#;
-    writeln!(stdin, "{init}").map_err(|x| tr!("не удалось отправить initialize: {err}", err = x))?;
+    writeln!(stdin, "{init}").map_err(|x| tr!("无法发送 initialize: {err}", err = x))?;
 
     let start = std::time::Instant::now();
     // Читаем первый ответ — initialize result
     let init_resp = reader
         .next_line()
-        .map_err(|x| tr!("ошибка чтения initialize: {err}", err = x))?
-        .ok_or_else(|| tr!("wgp.py закрыл stdout без ответа на initialize"))?;
+        .map_err(|x| tr!("读取 initialize 失败: {err}", err = x))?
+        .ok_or_else(|| tr!("wgp.py 关闭了 stdout，没有回复 initialize"))?;
 
     // Затем tools/list
     let list = r#{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#;
-    writeln!(stdin, "{list}").map_err(|x| tr!("не удалось отправить tools/list: {err}", err = x))?;
+    writeln!(stdin, "{list}").map_err(|x| tr!("无法发送 tools/list: {err}", err = x))?;
     let list_resp = reader
         .next_line()
-        .map_err(|x| tr!("ошибка чтения tools/list: {err}", err = x))?
-        .ok_or_else(|| tr!("wgp.py закрыл stdout без ответа на tools/list"))?;
+        .map_err(|x| tr!("读取 tools/list 失败: {err}", err = x))?
+        .ok_or_else(|| tr!("wgp.py 关闭了 stdout，没有回复 tools/list"))?;
 
     let _ = child.start_kill();
 

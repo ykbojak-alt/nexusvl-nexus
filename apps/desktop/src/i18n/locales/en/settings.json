@@ -170,5 +170,16 @@
   "Разрешить WanGP локальную генерацию видео": "Allow WanGP local video generation",
   "AI может генерировать видео локально через WanGP (WAN-мост, agent_generate_video), не через облако. Требуется согласие с WanGP Community License 2.0 — см. THIRD_PARTY_NOTICES.md": "AI can generate video locally through WanGP (WAN bridge, agent_generate_video), no cloud service. Requires consent to WanGP Community License 2.0 — see THIRD_PARTY_NOTICES.md",
   "Модель": "Model",
-  "在这台电脑上用 WanGP 生成 видео,不用云服务": "Generates videos on this computer with WanGP, no cloud service needed"
+  "在这台电脑上用 WanGP 生成 видео,不用云服务": "Generates videos on this computer with WanGP, no cloud service needed",
+  "无法启动 wgp.py: {err}": "无法启动 wgp.py: {err}",
+  "wgp.py 没有 stdin": "wgp.py 没有 stdin",
+  "wgp.py 没有 stdout": "wgp.py 没有 stdout",
+  "无法发送 initialize: {err}": "无法发送 initialize: {err}",
+  "读取 initialize 失败: {err}": "读取 initialize 失败: {err}",
+  "wgp.py 关闭了 stdout,没有回复 initialize": "wgp.py 关闭了 stdout,没有回复 initialize",
+  "无法发送 tools/list: {err}": "无法发送 tools/list: {err}",
+  "读取 tools/list 失败: {err}": "读取 tools/list 失败: {err}",
+  "wgp.py 关闭了 stdout,没有回复 tools/list": "wgp.py 关闭了 stdout,没有回复 tools/list",
+  "生成本地视频（WanGP）": "生成本地视频（WanGP）",
+  "WanGP не запустился (wgp.py / Python)": "WanGP не запустился (wgp.py / Python)"
 }

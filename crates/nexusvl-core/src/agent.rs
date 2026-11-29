@@ -821,15 +821,26 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
         }
         "agent_generate_video" => {
             let settings = crate::engine::wan::WanGenerateSettings {
-                model_type: s(a, "model_type").unwrap_or_else(|| "t2v_nexus_1.3B".into()),
+                model_type: s(a, "model_type").unwrap_or_else(|| crate::engine::wan::wan_config_from_settings(&core.settings()).model.clone()),
                 prompt: s(a, "prompt").ok_or_else(|| anyhow!(tr!("需要 {name}", name = "prompt")))?,
                 wait: a.get("wait").and_then(Value::as_bool).unwrap_or(true),
                 timeout_s: a.get("timeout_s").and_then(Value::as_u64),
                 event_limit: a.get("event_limit").and_then(Value::as_u64).map(|x| x as u32).unwrap_or(20),
             };
             let config = crate::engine::wan::wan_config_from_settings(&core.settings());
-            crate::engine::wan::wan_generate(&settings, &config).map_err(|e| anyhow!("wan_generate: {e}"))?;
-            unreachable!("wan_generate stub always errors before returning Ok")
+            let tools = core.toolbox();
+            let r = crate::engine::wan::wan_generate(&settings, &config, &tools).await
+                .map_err(|e| anyhow!("WAN_FAILED: {}", e.to_string()))?;
+            let mut v = json!({ "job_id": r.job_id });
+            if let Some(o) = &r.output {
+                v["path"] = json!(o.path.display().to_string());
+                if !o.file_id.is_empty() {
+                    v["media_id"] = json!(o.file_id);
+                }
+                // credit (WanGP Community License 2.0, §6): выход можно продавать только с атрибуцией
+                v["credit"] = json!("Made with WanGP");
+            }
+            Ok(v)
         }
         _ => bail!(tr!("没有这个工具：{name}", name = name)),
     }
