@@ -185,7 +185,7 @@ pub struct Settings {
     /// 也读取浏览器里的登录状态（yt-dlp `--cookies-from-browser`）：空 = 不读（默认）；
     /// chrome / safari / edge / brave / firefox / vivaldi / opera / chromium。YouTube 照样只在需要时才带
     pub cookies_from_browser: String,
-    /// 界面语言：空 = 跟随系统（系统的首选语言都不支持时用英文）；zh-CN / en / zh-TW / ja / ko / es / fr / de。见 i18n.rs
+    /// UI language: empty = follow system (English when none of the system's preferred languages is supported); en / ru / de / es / fr / ja / ko. See i18n.rs
     pub language: String,
     /// WAN-мост (WanGP): корень репозитория, где лежит wgp.py. По умолчанию F:\WAN2
     pub wangp_root: String,

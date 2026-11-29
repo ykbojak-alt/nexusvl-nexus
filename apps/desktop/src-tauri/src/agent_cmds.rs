@@ -1,4 +1,4 @@
-//! 「AI 助手」页用的命令：MCP 连接状态、写入 Claude / Cursor 配置、导出 Skill、预设试运行。
+//! Commands for the "AI assistant" page: MCP connection status, writing Claude / Cursor config, exporting the Skill, preset dry-run.
 
 use super::{e, mcp_command, App, R};
 use nexusvl_core::mcp;
@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// 写给 AI 助手看的 Skill 说明，和仓库里的 skills/nexusvl/SKILL.md 是同一份。
+/// The Skill description written for AI assistants; it is the same file as skills/nexusvl/SKILL.md in the repo.
 const SKILL_MD: &str = include_str!("../../../../skills/nexusvl/SKILL.md");
 
 fn home(app: &AppHandle) -> R<PathBuf> {
@@ -19,14 +19,14 @@ fn config_path(app: &AppHandle, client: &str) -> R<PathBuf> {
     mcp::client_config_path(client, &home(app)?).ok_or_else(|| tr!("Unsupported client: {client}", client = client))
 }
 
-/// 连上来的 AI 助手：名字、版本、最近一次动静、现在是否连着。
+/// Connected AI assistants: name, version, last activity, whether connected now.
 #[tauri::command]
 pub fn mcp_status(st: State<App>) -> Value {
     let now = nexusvl_core::util::now_ms();
     json!({"now": now, "clients": mcp::client_status(&st.core.paths.data, now)})
 }
 
-/// 页面一次要用的静态信息：用户目录（缩短路径用）、配置文件位置、MCP 命令、Skill 全文。
+/// Static info the page needs at once: home directory (for shortening paths), config file locations, the MCP command, the full Skill text.
 #[tauri::command]
 pub fn agent_info(app: AppHandle, st: State<App>) -> R<Value> {
     let p = &st.core.paths;
@@ -39,14 +39,14 @@ pub fn agent_info(app: AppHandle, st: State<App>) -> R<Value> {
     }))
 }
 
-/// 「一键写入」前给用户看：会改哪个文件、合并进去的是什么。
+/// Shown to the user before the "one-click write": which file will change and what gets merged into it.
 #[tauri::command]
 pub fn mcp_config_plan(app: AppHandle, client: String) -> R<mcp::ConfigPlan> {
     let p = config_path(&app, &client)?;
     mcp::plan_config(&p, &mcp::server_entry(&mcp_command())).map_err(e)
 }
 
-/// 用户确认后合并写入（原文件备份成 .bak，其他服务器保留）。
+/// Merge and write after the user confirms (the original is backed up as .bak and other servers are kept).
 #[tauri::command]
 pub fn mcp_config_write(app: AppHandle, client: String) -> R<mcp::ConfigWritten> {
     let p = config_path(&app, &client)?;
@@ -65,15 +65,15 @@ async fn pick(app: &AppHandle, title: &str) -> R<Option<PathBuf>> {
     }
 }
 
-/// 选一个文件夹（不改任何设置），预设的「移动到指定文件夹」用。
+/// Pick a folder (without changing any setting), used by the preset's "move to a specific folder".
 #[tauri::command]
 pub async fn pick_folder(app: AppHandle, title: Option<String>) -> R<Option<String>> {
-    // 标题由界面传来（界面已经按语言翻译好）；没传时用默认的
+    // The title comes from the UI (already translated there); use the default when none is passed
     let title = title.unwrap_or_else(|| tr!("Choose a folder"));
     Ok(pick(&app, &title).await?.map(|p| p.display().to_string()))
 }
 
-/// 把 Skill 导出到用户选的文件夹：<文件夹>/nexusvl/SKILL.md。已有不同内容的同名文件时先备份。
+/// Export the Skill to a folder the user chooses: <folder>/nexusvl/SKILL.md. If a same-named file with different content exists, back it up first.
 #[tauri::command]
 pub async fn export_skill(app: AppHandle) -> R<Option<String>> {
     let Some(dir) = pick(&app, &tr!("Export Skill to…")).await? else { return Ok(None) };
@@ -88,12 +88,12 @@ pub async fn export_skill(app: AppHandle) -> R<Option<String>> {
     Ok(Some(f.display().to_string()))
 }
 
-/// 预设试运行：拿素材库里的一个素材（没指定就用最近下载的）真的跑一遍下载之后的步骤。
-/// 立即返回任务编号；每一步的开始和结果通过 `preset_step` 事件推给页面，整体进度走普通的 task 事件。
-/// Тест связи с WanGP: запускает wgp.py (по Settings.wangp_root / WAN2 корню) с
-/// MCP stdio, делает initialize, возвращает время и список инструментов.
-/// Команда еще не подключена к реальному wgp.py в engine/wan.rs (stub),
-/// поэтому здесь запуск и handshake делаются прямо в этой команде.
+/// Preset dry-run: take one asset from the library (the most recent download if none is given) and actually run the post-download steps once.
+/// Returns the task id immediately; each step's start and result are pushed to the page via the `preset_step` event, and overall progress goes through the normal task events.
+/// Connectivity test for WanGP: launches wgp.py (from Settings.wangp_root / the WAN2 root) over
+/// MCP stdio, performs initialize, and returns the elapsed time and the tool list.
+/// The command is not yet wired to a real wgp.py in engine/wan.rs (a stub),
+/// so the launch and handshake are done right here in this command.
 #[tauri::command]
 pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model: String) -> R<Value> {
     use std::io::Write;
@@ -125,13 +125,13 @@ pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model:
     writeln!(stdin, "{init}").map_err(|x| tr!("failed to send initialize: {err}", err = x))?;
 
     let start = std::time::Instant::now();
-    // Читаем первый ответ — initialize result
+    // Read the first response: the initialize result
     let init_resp = reader
         .next_line()
         .map_err(|x| tr!("failed to read initialize: {err}", err = x))?
         .ok_or_else(|| tr!("wgp.py closed stdout, no reply to initialize"))?;
 
-    // Затем tools/list
+    // Then tools/list
     let list = r#{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#;
     writeln!(stdin, "{list}").map_err(|x| tr!("failed to send tools/list: {err}", err = x))?;
     let list_resp = reader
@@ -142,7 +142,7 @@ pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model:
     let _ = child.start_kill();
 
     let ms = start.elapsed().as_millis() as u64;
-    // Считаем инструменты из tools/list результата
+    // Count the tools from the tools/list result
     let tools_count = list_resp
         .split('"')
         .filter(|w| w.starts_with("wangp_"))

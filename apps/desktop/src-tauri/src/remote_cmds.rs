@@ -1,6 +1,6 @@
-//! 「设置 › 手机」：让手机在同一个 Wi-Fi 下遥控这台电脑（crates/nexusvl-remote）。
-//! 服务随桌面端启动：上次开着就接着开（开关存在 `<数据目录>/remote/state.json`，不在 settings.json 里）。
-//! 有变化（配对了、撤销了、手机连上 / 断开、开关变了）时给页面发 `nexusvl://event` `{type: "remote"}`，页面再来取状态。
+//! "Settings > Phone": let a phone on the same Wi-Fi control this computer (crates/nexusvl-remote).
+//! The service starts with the desktop app: if it was on last time it starts again (the switch is stored in `<data dir>/remote/state.json`, not in settings.json).
+//! On any change (paired, revoked, phone connected / disconnected, switch toggled) it sends `nexusvl://event` `{type: "remote"}` to the page, and the page fetches the status again.
 
 use nexusvl_core::Core;
 use nexusvl_remote::server::{computer_name, Opts, PairingView, Remote, Status};
@@ -9,25 +9,25 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 pub struct RemoteState(pub Remote);
 
-/// Info.plist 的 `NSLocalNetworkUsageDescription`（万一 macOS 问「本地网络」权限时系统显示的说明）的原文。
-/// 这里只为把它标进词表（tr_key!）；build.rs 按这句原文查各语言的译文，生成 `<语言>.lproj/InfoPlist.strings`
-// 程序里不用它（系统从 InfoPlist.strings 读），只给词表和测试用
+/// The source text of Info.plist's `NSLocalNetworkUsageDescription` (the description the system shows if macOS asks for "Local Network" permission).
+/// It is here only to mark it in the dictionary (tr_key!); build.rs looks up each language's translation from this source and generates `<language>.lproj/InfoPlist.strings`.
+// The program does not use it (the system reads InfoPlist.strings); it is only for the dictionary and the test
 #[allow(dead_code)]
 pub const LOCAL_NETWORK_USAGE: &str = nexusvl_core::tr_key!("Lets phones you paired on the same Wi-Fi find this computer");
 
 type R<T> = Result<T, String>;
 
-/// 建好服务（还不监听），交给 Tauri 管；上次开着的在后台打开
+/// Build the service (not listening yet) and hand it to Tauri's state; if it was on last time, start it in the background
 pub fn init(app: &AppHandle, core: &Core) {
     let h = app.clone();
     let on_change = std::sync::Arc::new(move || {
         let _ = h.emit("nexusvl://event", json!({"type": "remote"}));
     });
     let mut opts = Opts { name: computer_name(), on_change: Some(on_change), bind: None, bonjour: true };
-    // 开发调试：只听 127.0.0.1、不广播 Bonjour（实测时不弹防火墙和「本地网络」的询问，局域网上也看不到测试版；正式版不包含）
+    // Dev/debug: listen only on 127.0.0.1 and skip the Bonjour broadcast (so testing does not trigger firewall and "Local Network" prompts and the test build is invisible on the LAN; not included in release builds)
     #[cfg(debug_assertions)]
     if let Some(ip) = std::env::var("CAPTAE_TEST_REMOTE_BIND").ok().and_then(|s| s.parse().ok()) {
-        tracing::info!("测试开关 CAPTAE_TEST_REMOTE_BIND 开着：远程控制只听 {ip}，不广播 Bonjour");
+        tracing::info!("Test switch CAPTAE_TEST_REMOTE_BIND is on: remote control listens only on {ip} and skips the Bonjour broadcast");
         opts.bind = Some(ip);
         opts.bonjour = false;
     }
@@ -36,32 +36,32 @@ pub fn init(app: &AppHandle, core: &Core) {
     tauri::async_runtime::spawn(async move { remote.start_if_enabled().await });
 }
 
-/// 退出时：停止监听，Bonjour 发告别（手机那边马上知道电脑走了）
+/// On exit: stop listening and send a Bonjour goodbye (so the phone knows at once that the computer is gone)
 pub fn shutdown(app: &AppHandle) {
     if let Some(r) = app.try_state::<RemoteState>() {
         r.0.stop();
     }
 }
 
-/// 开关、端口、地址、已配对的手机
+/// Switch, port, address, paired phones
 #[tauri::command]
 pub fn remote_status(st: State<RemoteState>) -> Status {
     st.0.status()
 }
 
-/// 打开 / 关掉「让手机连接这台电脑」
+/// Turn "Let phones connect to this computer" on / off
 #[tauri::command]
 pub async fn remote_enable(st: State<'_, RemoteState>, on: bool) -> R<Status> {
     st.0.set_enabled(on).await.map_err(|e| e.to_string())
 }
 
-/// 现在的二维码内容和 6 位数（过期了、`refresh` 时换新的）
+/// The current QR code content and 6-digit code (regenerated when expired or on `refresh`)
 #[tauri::command]
 pub fn remote_pairing(st: State<RemoteState>, refresh: Option<bool>) -> R<PairingView> {
     st.0.pairing(refresh.unwrap_or(false)).map_err(|e| e.to_string())
 }
 
-/// 撤销一台手机
+/// Revoke a phone
 #[tauri::command]
 pub fn remote_revoke(st: State<RemoteState>, id: String) -> R<Status> {
     st.0.revoke(&id).map_err(|e| e.to_string())?;
@@ -72,14 +72,14 @@ pub fn remote_revoke(st: State<RemoteState>, id: String) -> R<Status> {
 mod tests {
     use super::LOCAL_NETWORK_USAGE;
 
-    /// Info.plist 里写的英文和词表一致，build.rs 生成的各语言说明也查得到这句原文（改说法时三处一起改）
+    /// The English written in Info.plist matches the dictionary, and build.rs's per-language descriptions find this same source text (change all three together when rewording)
     #[test]
     fn local_network_usage() {
         let plist = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Info.plist")).unwrap();
         let en: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../crates/nexusvl-core/locales/en/app.json")).unwrap()).unwrap();
-        let text = en[LOCAL_NETWORK_USAGE].as_str().expect("英文词表里有这句");
-        assert!(plist.contains(&format!("<string>{text}</string>")), "Info.plist 的 NSLocalNetworkUsageDescription 和英文词表不一致");
+        let text = en[LOCAL_NETWORK_USAGE].as_str().expect("the English dictionary has this entry");
+        assert!(plist.contains(&format!("<string>{text}</string>")), "Info.plist's NSLocalNetworkUsageDescription does not match the English dictionary");
         assert!(plist.contains("<key>NSBonjourServices</key>") && plist.contains("<string>_nexusvl._tcp</string>"));
-        assert!(include_str!("../build.rs").contains(LOCAL_NETWORK_USAGE), "build.rs 查的原文和这里不一致");
+        assert!(include_str!("../build.rs").contains(LOCAL_NETWORK_USAGE), "the source text build.rs looks up does not match this one");
     }
 }

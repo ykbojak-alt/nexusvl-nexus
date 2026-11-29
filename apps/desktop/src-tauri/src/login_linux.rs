@@ -1,16 +1,16 @@
-//! 登录窗口在 Linux 上的实现（WebKitGTK），login.rs 用（做法和原因见 docs/DESIGN.md 第 5.1 节）。
+//! The Linux (WebKitGTK) implementation of the sign-in window, used by login.rs (how it works and why: docs/DESIGN.md section 5.1).
 //!
-//! - 登录存储：网站那块用单独的数据目录（`WebviewBuilder::data_directory`）。Tauri 按数据目录分 `WebContext`，
-//!   wry 给每个有数据目录的 `WebContext` 建自己的 `WebsiteDataManager`（缓存、数据都放这个目录，cookie 存成这个目录下的 `cookies` 文本文件），
-//!   和 NexusVL 界面的存储完全分开（`wry::webkitgtk::web_context::WebContextImpl::new`）。
-//! - 读、删 cookie：直接调这块 webview 的 `WebKitCookieManager`。不用 Tauri / wry 的 cookie 接口：它们经过 cookie 包，
-//!   `.youtube.com` 前面的点会被去掉，删不掉带点的 cookie；wry 的接口还在主线程里转 GTK 的事件循环等结果。这里都是异步的：
-//!   在主线程发起，结果从完成回调里交出去。读全部 cookie 的 `webkit_cookie_manager_get_all_cookies`（WebKitGTK 2.42 起）
-//!   webkit2gtk 包里没有，照 wry 的写法自己声明（wry 本来就链接了它，没有新的系统要求）。
-//! - 拦截：WebKitGTK 的内容拦截规则（`WebKitUserContentFilterStore`）和 Safari 的 WKContentRuleList 是同一种 JSON，
-//!   直接用 login.rs 里 macOS 那份规则。编好的规则存在登录存储目录下，启动时编一次（`prepare`），建网站那块时挂上。
+//! - Sign-in storage: the website webview uses a separate data directory (`WebviewBuilder::data_directory`). Tauri splits `WebContext` by data directory,
+//!   and wry builds each `WebContext` with a data directory its own `WebsiteDataManager` (cache and data go in this directory, cookies are stored as the `cookies` text file inside it),
+//!   completely separate from the NexusVL UI's storage (`wry::webkitgtk::web_context::WebContextImpl::new`).
+//! - Reading and deleting cookies: calls this webview's `WebKitCookieManager` directly. Not Tauri / wry's cookie API: they go through the cookie crate,
+//!   which strips the leading dot from `.youtube.com`, so dot-prefixed cookies cannot be deleted; wry's API also spins the GTK event loop on the main thread waiting for the result. Everything here is asynchronous:
+//!   started on the main thread, with the result delivered through a completion callback. The `webkit_cookie_manager_get_all_cookies` that reads all cookies (WebKitGTK 2.42+)
+//!   is not in the webkit2gtk crate, so declare it ourselves the way wry does (wry links it anyway; no new system requirement).
+//! - Blocking: WebKitGTK content-blocking rules (`WebKitUserContentFilterStore`) are the same JSON as Safari's WKContentRuleList,
+//!   so it uses the macOS rules in login.rs directly. The compiled rules are stored under the sign-in storage directory, compiled once at startup (`prepare`), and attached when the website webview is built.
 //!
-//! 这里的函数都只能在 GTK 主线程调（Tauri 的 `with_webview` 回调就在主线程）。
+//! Every function here may only be called on the GTK main thread (Tauri's `with_webview` callback runs on the main thread).
 
 use nexusvl_core::login::Cookie;
 use std::cell::{Cell, RefCell};
@@ -23,16 +23,16 @@ use webkit2gtk::{gio, glib, CookieManager, CookieManagerExt, WebView, WebViewExt
 type Done<T> = Box<dyn FnOnce(Result<T, String>)>;
 
 extern "C" {
-    // WebKitGTK 2.42 起有；webkit2gtk 2.0 包里没有绑定（和 wry 的 `cookies()` 同样的声明）
+    // Present since WebKitGTK 2.42; the webkit2gtk 2.0 crate has no binding (the same declaration as wry's `cookies()`)
     fn webkit_cookie_manager_get_all_cookies(cm: *mut webkit2gtk::ffi::WebKitCookieManager, cancellable: *mut gio::ffi::GCancellable, callback: gio::ffi::GAsyncReadyCallback, user_data: glib::ffi::gpointer);
     fn webkit_cookie_manager_get_all_cookies_finish(cm: *mut webkit2gtk::ffi::WebKitCookieManager, result: *mut gio::ffi::GAsyncResult, error: *mut *mut glib::ffi::GError) -> *mut glib::ffi::GList;
 }
 
 fn cookie_manager(wv: &WebView) -> Result<CookieManager, String> {
-    wv.website_data_manager().and_then(|m| m.cookie_manager()).ok_or_else(|| "这块 webview 没有 cookie 管理器".to_string())
+    wv.website_data_manager().and_then(|m| m.cookie_manager()).ok_or_else(|| "this webview has no cookie manager".to_string())
 }
 
-/// libsoup 的 cookie → 核心库的。域名原样：libsoup 给连子域名的 cookie 存成 `.youtube.com`，只给一个主机的没有点
+/// libsoup cookie -> the core library's. Domain as-is: libsoup stores a subdomain-wide cookie as `.youtube.com`, a single-host one has no dot
 fn convert(c: &mut soup::Cookie) -> Cookie {
     Cookie {
         name: c.name().map(|s| s.to_string()).unwrap_or_default(),
@@ -46,7 +46,7 @@ fn convert(c: &mut soup::Cookie) -> Cookie {
     }
 }
 
-/// 读出全部 cookie（libsoup 的原对象，删的时候用原对象，域名带不带点都准）。`done` 只调一次
+/// Read all cookies (the original libsoup objects; deleting uses the originals, so the domain matches with or without the dot). `done` is called only once
 fn get_all(wv: &WebView, done: Done<Vec<soup::Cookie>>) {
     let cm = match cookie_manager(wv) {
         Ok(cm) => cm,
@@ -71,12 +71,12 @@ fn get_all(wv: &WebView, done: Done<Vec<soup::Cookie>>) {
     }
 }
 
-/// 读出全部 cookie
+/// Read all cookies
 pub fn all(wv: &WebView, done: impl FnOnce(Result<Vec<Cookie>, String>) + 'static) {
     get_all(wv, Box::new(move |r| done(r.map(|v| v.into_iter().map(|mut c| convert(&mut c)).collect()))));
 }
 
-/// 删掉 `pick` 选中的 cookie，全部删完交出删了几个
+/// Delete the cookies `pick` selects and, once all are deleted, hand back how many were deleted
 pub fn delete(wv: &WebView, pick: impl Fn(&Cookie) -> bool + 'static, done: impl FnOnce(Result<usize, String>) + 'static) {
     let cm = match cookie_manager(wv) {
         Ok(cm) => cm,
@@ -117,7 +117,7 @@ pub fn delete(wv: &WebView, pick: impl Fn(&Cookie) -> bool + 'static, done: impl
     );
 }
 
-/// 测试钩子用：往登录存储里放一个 cookie（域名原样，`.example.com` 就是连子域名的）
+/// For test hooks: put a cookie into sign-in storage (the domain as-is, `.example.com` covering subdomains)
 #[cfg(debug_assertions)]
 pub fn add(wv: &WebView, ck: &Cookie, done: impl FnOnce(Result<(), String>) + 'static) {
     let cm = match cookie_manager(wv) {
@@ -132,18 +132,18 @@ pub fn add(wv: &WebView, ck: &Cookie, done: impl FnOnce(Result<(), String>) + 's
     cm.add_cookie(&mut c, None::<&gio::Cancellable>, move |r| done(r.map_err(|e| e.to_string())));
 }
 
-// ------------------------------------------------------------------ 拦截规则
+// ------------------------------------------------------------------ Blocking rules
 
-/// 编好的规则的名字（规则改了就换一个，免得用到存储里旧的那份）
+/// The name of the compiled rules (change it when the rules change, so an old one in the store is not used)
 const FILTER_ID: &str = "nexusvl-login-site-v2";
 
 thread_local! {
-    /// 编好的规则（持有一个引用，程序退出前一直用）
+    /// The compiled rules (holding one reference, used until the program exits)
     static FILTER: Cell<*mut webkit2gtk::ffi::WebKitUserContentFilter> = const { Cell::new(std::ptr::null_mut()) };
     static ASKED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// 编译规则（主线程，只编一次；编好以前 `attach` 返回 false）。`dir`：存编好的规则的目录
+/// Compile the rules (main thread, once only; before it is compiled `attach` returns false). `dir`: the directory the compiled rules are stored in
 pub fn prepare(dir: &Path, rules: &'static str) {
     if ASKED.with(|a| a.replace(true)) {
         return;
@@ -163,19 +163,19 @@ pub fn prepare(dir: &Path, rules: &'static str) {
                 let e: glib::Error = glib::translate::from_glib_full(err);
                 e.to_string()
             };
-            tracing::warn!("网站那块的拦截规则编译失败：{why}");
-            // 下次再试着编一次
+            tracing::warn!("Failed to compile the website webview's blocking rules: {why}");
+            // Try compiling again next time
             ASKED.with(|a| a.set(false));
         } else {
             FILTER.with(|x| x.set(f));
         }
-        // 存储本身用完了（编好的规则自己持有需要的东西）
+        // The store itself is done (the compiled rules hold what they need)
         glib::gobject_ffi::g_object_unref(src);
     }
     unsafe {
         let store = webkit2gtk::ffi::webkit_user_content_filter_store_new(path.as_ptr());
         if store.is_null() {
-            tracing::warn!("没有拿到 WebKitGTK 的拦截规则存储");
+            tracing::warn!("Could not get WebKitGTK's content-blocking rule store");
             ASKED.with(|a| a.set(false));
             return;
         }
@@ -185,13 +185,13 @@ pub fn prepare(dir: &Path, rules: &'static str) {
     }
 }
 
-/// 整块 webview 静音（看不见的读取窗口用，见 page_reader.rs；WebKitGTK 2.30 起有）
+/// Mute the whole webview (used by the invisible reader window, see page_reader.rs; available since WebKitGTK 2.30)
 pub fn mute(wv: &WebView) -> bool {
     wv.set_is_muted(true);
     true
 }
 
-/// 加到这块 webview 上（主线程）。规则还没编好时返回 false
+/// Add them to this webview (main thread). Returns false while the rules are not compiled yet
 pub fn attach(wv: &WebView) -> bool {
     let f = FILTER.with(|x| x.get());
     if f.is_null() {

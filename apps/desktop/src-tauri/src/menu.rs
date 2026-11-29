@@ -1,21 +1,21 @@
-//! macOS 的菜单栏：结构照 Tauri 2 的默认菜单（tauri 2.11 的 `Menu::default`），每一项的文字跟着界面语言（docs/I18N.md）。
-//! Tauri 默认的那份用的是 muda 写死的英文（Hide NexusVL、Quit NexusVL、Edit、Copy……），中文界面里也是英文，所以自己建一份。
+//! The macOS menu bar: the structure follows Tauri 2's default menu (tauri 2.11's `Menu::default`), each item's text follows the UI language (docs/I18N.md).
+//! Tauri's default one uses muda's hard-coded English (Hide NexusVL, Quit NexusVL, Edit, Copy, ...), which stays English even in a non-English UI, so we build our own.
 //!
-//! - 启动时建一次（main.rs 的 `Builder::menu`，这时界面语言已经按设置定好）；设置里改了语言以后（`set_settings` 收到 `language`）重建、换上。
-//! - 窗口菜单、帮助菜单和默认菜单一样用 Tauri 认的 id（`WINDOW_SUBMENU_ID`、`HELP_SUBMENU_ID`）：装上菜单时 Tauri 把它们设成系统的
-//!   windowsMenu / helpMenu（窗口列表、帮助里的搜索框由系统加）。
-//! - 比 Tauri 的默认菜单多一项「全部显示」，和 macOS 标准的应用菜单一样（隐藏 NexusVL、隐藏其他、全部显示）。
-//! - 系统自己管的几处不归这里：编辑菜单里系统自动加的「开始听写」「表情与符号」、全屏那一项切换时系统换上的「进入 / 退出全屏幕」、
-//!   「服务」里面的项目。它们按 macOS 给 NexusVL 选的语言显示（Info.plist 的 CFBundleLocalizations，启动时定），
-//!   NexusVL 设置里的语言是「跟随系统」时和界面一致；在 NexusVL 里另选一种语言时它们不跟着变。
+//! - Built once at startup (main.rs's `Builder::menu`, by which point the UI language is already set from the settings); after the language changes in the settings (`set_settings` receives `language`) it is rebuilt and swapped in.
+//! - The window menu and help menu use the same ids Tauri recognises (`WINDOW_SUBMENU_ID`, `HELP_SUBMENU_ID`) as the default menu: when the menu is installed Tauri sets them as the system
+//!   windowsMenu / helpMenu (the window list and the search box under Help are added by the system).
+//! - Compared with Tauri's default menu we add one extra entry, "Show All", matching the standard macOS application menu (Hide NexusVL, Hide Others, Show All).
+//! - A few spots the system manages itself are not ours: the "Start Dictation" and "Emoji & Symbols" items the system adds to the Edit menu, the "Enter / Exit Full Screen" toggle the system swaps in,
+//!   and the items inside "Services". They are shown in the language macOS picked for NexusVL (Info.plist's CFBundleLocalizations, fixed at launch), so when NexusVL's settings language is "Follow System"
+//!   they match the UI; when a different language is chosen inside NexusVL they do not follow.
 //!
-//! 只在 macOS 上用（其他平台本来就没有这个菜单，保持现状）。
+//! macOS only (other platforms have no such menu, so we leave them as-is).
 
 use nexusvl_core::tr;
 use tauri::menu::{AboutMetadata, Menu, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID};
 use tauri::{AppHandle, Wry};
 
-/// 菜单栏每一项的文字（按现在的界面语言）。原文是 macOS 简体中文的叫法，英文照 Apple 的写法
+/// The text of each menu bar item (in the current UI language). The original was macOS Simplified Chinese wording; the English follows Apple's spelling.
 struct Labels {
     about: String,
     services: String,
@@ -68,12 +68,12 @@ impl Labels {
     }
 }
 
-/// 按现在的界面语言建菜单栏
+/// Build the menu bar in the current UI language
 pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let l = Labels::now();
     let pkg = app.package_info();
     let config = app.config();
-    // 「关于」窗口里的名字、版本、版权：和 Tauri 的默认菜单一样，从 tauri.conf.json 取
+    // Name, version and copyright in the "About" window: taken from tauri.conf.json, same as Tauri's default menu
     let about = AboutMetadata {
         name: Some(pkg.name.clone()),
         version: Some(pkg.version.to_string()),
@@ -97,7 +97,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     Menu::with_items(
         app,
         &[
-            // 应用菜单：菜单栏上显示的标题由系统换成程序名
+            // Application menu: the title shown on the menu bar is replaced by the system with the program name
             &Submenu::with_items(
                 app,
                 &pkg.name,
@@ -136,18 +136,18 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     )
 }
 
-/// 启动时（main.rs 的 `Builder::menu`）：建不成就先用 Tauri 默认的英文菜单，不因为菜单栏让程序打不开
+/// At startup (main.rs's `Builder::menu`): if it fails, fall back to Tauri's default English menu, so the menu bar never keeps the app from opening
 pub fn initial(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     build(app).or_else(|err| {
-        tracing::warn!("菜单栏没建成，先用 Tauri 默认的：{err}");
+        tracing::warn!("Failed to build the menu bar, falling back to Tauri's default: {err}");
         Menu::default(app)
     })
 }
 
-/// 设置里改了界面语言以后：按新的语言重建菜单栏、换上（换下来的旧菜单 Tauri 从系统里摘掉）
+/// After the UI language changes in the settings: rebuild the menu bar in the new language and swap it in (Tauri removes the old menu from the system)
 pub fn apply(app: &AppHandle) {
     if let Err(err) = build(app).and_then(|m| app.set_menu(m)) {
-        tracing::warn!("菜单栏没能按新的语言重建：{err}");
+        tracing::warn!("Failed to rebuild the menu bar in the new language: {err}");
     }
 }
 
@@ -156,7 +156,7 @@ mod tests {
     use super::Labels;
     use nexusvl_core::i18n::{with_lang, Lang};
 
-    /// 按菜单里从左到右、从上到下的顺序
+    /// In menu order, left to right, top to bottom
     fn all(l: &Labels) -> [&str; 21] {
         [
             &l.about, &l.services, &l.hide, &l.hide_others, &l.show_all, &l.quit, &l.file, &l.close_window, &l.edit, &l.undo, &l.redo, &l.cut, &l.copy, &l.paste,
@@ -165,14 +165,9 @@ mod tests {
         .map(String::as_str)
     }
 
-    /// 中文是 macOS 简体中文的叫法；英文照 Apple 的写法（每一项英文词表里都要有，没有时会退回中文原文）
+    /// English follows Apple's spelling (every English label must exist in the English dictionary; otherwise it falls back to the source text)
     #[test]
     fn labels_follow_language() {
-        let zh = with_lang(Lang::ZhCn, Labels::now);
-        assert_eq!(
-            all(&zh),
-            ["关于 NexusVL", "服务", "隐藏 NexusVL", "隐藏其他", "全部显示", "退出 NexusVL", "文件", "关闭窗口", "编辑", "撤销", "重做", "剪切", "拷贝", "粘贴", "全选", "显示", "进入全屏幕", "窗口", "最小化", "缩放", "帮助"]
-        );
         let en = with_lang(Lang::En, Labels::now);
         assert_eq!(
             all(&en),

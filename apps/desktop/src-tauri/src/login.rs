@@ -1,25 +1,25 @@
-//! 登录窗口和登录存储（做法和原因见 docs/DESIGN.md 第 5.1 节）。
+//! The sign-in window and sign-in storage (how it works and why: docs/DESIGN.md section 5.1).
 //!
-//! - 登录窗口：单独的系统窗口，同一时间只开一个（再要求登录别的网站时换内容）。窗口里两块 webview：
-//!   `login-bar` 是 NexusVL 自己的界面（index.html#/login-bar，铺满窗口：上面工具条、下面一行说明），
-//!   `login-site` 是网站自己的页面，盖在中间（单独的数据存储，所有网站共用这一个；User-Agent 见 `login::login_user_agent`）。
-//!   窗口的出现和消失交给系统，页面里不加动画（docs/MOTION.md g）。三个系统都用系统自带的标题栏。
-//! - 登录存储：
-//!   - macOS：`WKWebsiteDataStore(forIdentifier:)`。读、删 cookie 直接用 objc2 调 WebKit：Tauri 的 cookie 接口会把
-//!     `.youtube.com` 前面的点去掉，按这个删不掉真正的 cookie。窗口关了也照样能读。
-//!   - Windows、Linux：网站那块用单独的数据目录 `<数据目录>/login-store`（WebView2 的用户数据目录、WebKitGTK 的数据目录），
-//!     读、删 cookie 直接调 WebView2 / WebKitGTK 的 CookieManager（`login_win.rs`、`login_linux.rs`）。这两个系统上存储挂在 webview 上，
-//!     窗口没开时（下载、设置里列网站）建一块藏起来的 webview（`login-store`，同一个数据目录）来读，闲 2 分钟就关掉。
-//! - 安全：网站那块的来源是远程网址，Tauri 2.11 对远程来源一律走权限检查，它没有任何 capability，NexusVL 的命令都调不了；
-//!   main.rs 的 invoke_handler 外面还有一层白名单（`allowed`）。网站那块一开始打开的是一个 `.invalid` 地址：
-//!   asset 协议的跨域头取的是 webview 最初的来源，这样永远对不上真实网站，网站的脚本读不到本地文件。
-//!   网站那块只许打开 http / https（iframe 里的 about: / data: / blob: 也放行），tauri: / asset: / file: 这些一律不许。
-//!   网站那块还要挡住页面里的图片、视频、脚本从 asset: / ipc: / tauri: / file: 加载
-//!   （实测 `<img src="asset://localhost/主目录下的图片">` 能显示出来，网站就能试探你下载过哪些视频）：
-//!   macOS 用 WebKit 的内容拦截规则（`blocker`），Linux 用 WebKitGTK 的同一种规则，Windows 摘掉 wry 给这块挂的 `http://asset.localhost` 一类过滤器。
-//!   挡不上就不打开网站。
-//! - 判断登录成功：每秒读一次这个网站的 cookies，登录 cookie 出现（或者换了新的）就关窗、重试等着的任务。
-//!   人机验证没有固定的 cookie，等用户点「完成」。「取消」= 关窗，任务留在失败状态。
+//! - The sign-in window: a separate system window, only one open at a time (asking to sign in to another site swaps its content). It has two webviews:
+//!   `login-bar` is NexusVL's own UI (index.html#/login-bar, filling the window: a toolbar on top, a one-line note below),
+//!   `login-site` is the website's own page, overlaid in the middle (a separate data store shared by all sites; User-Agent in `login::login_user_agent`).
+//!   The window's appearance and disappearance are left to the system; no animation in the page (docs/MOTION.md g). All three platforms use the system title bar.
+//! - Sign-in storage:
+//!   - macOS: `WKWebsiteDataStore(forIdentifier:)`. Reading and deleting cookies goes straight through objc2 to WebKit: Tauri's cookie API strips the
+//!     leading dot from `.youtube.com`, so deleting by that name misses the real cookie. It reads fine even with the window closed.
+//!   - Windows, Linux: the website webview uses a separate data directory `<data dir>/login-store` (WebView2's user data directory, WebKitGTK's data directory);
+//!     reading and deleting cookies calls WebView2 / WebKitGTK's CookieManager directly (`login_win.rs`, `login_linux.rs`). On these two platforms storage hangs off the webview, so when
+//!     the window is closed (downloads, listing sites in the settings) a hidden webview (`login-store`, same data directory) is built to read it, and it is closed after 2 idle minutes.
+//! - Security: the website webview's origin is a remote URL, and Tauri 2.11 runs permission checks on remote origins, which have no capability, so none of NexusVL's commands can be called;
+//!   outside main.rs's invoke_handler there is also a whitelist (`allowed`). The website webview initially opens an `.invalid` URL:
+//!   the asset protocol's CORS headers use the webview's initial origin, so they never match the real site and the site's scripts cannot read local files.
+//!   The website webview may only open http / https (about: / data: / blob: inside iframes are also allowed); tauri: / asset: / file: etc. are never allowed.
+//!   The website webview must also block images, video and scripts in the page from loading via asset: / ipc: / tauri: / file:
+//!   (verified: `<img src="asset://localhost/<an image under home>">` displays, letting a site probe which videos you have downloaded):
+//!   macOS uses WebKit content-blocking rules (`blocker`), Linux uses the same kind of WebKitGTK rule, and Windows removes the `http://asset.localhost`-type filters wry attaches to this webview.
+//!   If the blocking cannot be applied, the site is not opened.
+//! - Detecting a successful sign-in: it reads this site's cookies once a second; when a login cookie appears (or a new value appears) it closes the window and retries the waiting tasks.
+//!   A CAPTCHA has no fixed cookie, so it waits for the user to click "Done". "Cancel" = close the window and leave the tasks in the failed state.
 
 use crate::App;
 use nexusvl_core::login::{self, Cookie, How};
@@ -44,15 +44,15 @@ mod gtk;
 pub const WINDOW: &str = "login";
 pub const BAR: &str = "login-bar";
 pub const SITE: &str = "login-site";
-/// Windows、Linux：登录窗口没开时读写登录存储用的那块藏起来的 webview（它自己一个窗口，同样的标签）。什么命令都不能调（`allowed`）
+/// Windows, Linux: the hidden webview used to read/write sign-in storage when the sign-in window is closed (it is its own window with the same label). It may call no commands (`allowed`)
 pub const STORE: &str = "login-store";
-/// 藏起来的那块闲了多久关掉（秒）
+/// How long the hidden one may sit idle before it is closed (seconds)
 #[cfg(any(windows, target_os = "linux"))]
 const STORE_IDLE: i64 = 120;
-/// NexusVL 那一层：上面工具条占多高、下面那行说明占多高（逻辑像素），网站夹在中间。和 theme.css 的 .cp-loginbar / .cp-loginfoot 对应
+/// The NexusVL layer: how tall the toolbar on top and the note line below are (logical pixels), with the site in between. Matches .cp-loginbar / .cp-loginfoot in theme.css
 const TOP: f64 = 58.0;
 const BOTTOM: f64 = 52.0;
-/// 网站那块最初打开的地址（见文件开头）
+/// The URL the website webview initially opens (see the top of the file)
 pub(crate) const START: &str = "https://nexusvl-login.invalid/";
 
 type R<T> = Result<T, String>;
@@ -63,17 +63,17 @@ fn now_secs() -> i64 {
     nexusvl_core::util::now_ms() / 1000
 }
 
-/// 登录窗口里的 webview 能调哪些命令（main.rs 的 invoke_handler 先过这一层）。网站那块什么都不能调
+/// Which commands each webview in the sign-in window may call (main.rs's invoke_handler checks this first). The website webview may call none
 pub fn allowed(webview: &str, cmd: &str) -> bool {
     match webview {
         "main" => true,
         BAR => matches!(cmd, "login_bar_state" | "login_done" | "login_cancel" | "js_log"),
-        // 网站那块，以及以后新加、没在这里登记的 webview：一律不许（默认拒绝，免得新窗口不小心拿到全部命令）
+        // The website webview, and any future webview not registered here: never allowed (deny by default, so a new window does not accidentally get every command)
         _ => false,
     }
 }
 
-// ------------------------------------------------------------------ 状态
+// ------------------------------------------------------------------ State
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -84,52 +84,52 @@ pub enum Kind {
 
 #[derive(Debug, Clone)]
 struct Session {
-    /// 第几次打开（轮询据此知道自己是不是过期了）
+    /// Which open this is (the poller uses it to tell whether it has gone stale)
     gen: u64,
-    /// 网站代号：youtube / host:example.com
+    /// Site key: youtube / host:example.com
     key: String,
     kind: Kind,
-    /// 等这个网站登录 / 验证的任务
+    /// Tasks waiting for this site to be signed in / verified
     jobs: Vec<u64>,
-    /// 网站那块现在打开的主机名，工具条上显示（让用户看得到自己在哪个网站输密码）
+    /// The host the website webview currently has open, shown on the toolbar (so the user can see which site they are entering a password into)
     host: String,
     secure: bool,
-    /// 打开时已有的登录 cookie（名字=值）：出现新的才算登录成功（打开前就登录着的，等用户点「完成」）
+    /// Login cookies already present when opened (name=value): only a new one counts as a successful sign-in (a site already signed in before opening waits for the user to click "Done")
     before: Vec<String>,
 }
 
-/// 登录窗口的状态（`app.manage`）
+/// The sign-in window's state (`app.manage`)
 #[derive(Default)]
 pub struct Login {
     cur: Mutex<Option<Session>>,
     next: AtomicU64,
-    /// 窗口是 NexusVL 自己关的（完成、取消），还没收到它的 Destroyed。
-    /// 这时来的 Destroyed 不算「用户点了关闭」，免得把紧接着打开的新一次也当成取消（Destroyed 的回调用掉它）
+    /// NexusVL closed the window itself (done, cancel) but its Destroyed event has not arrived yet.
+    /// A Destroyed arriving then is not "the user clicked close", so the next open is not mistaken for a cancel (the Destroyed callback consumes it)
     closing: AtomicBool,
-    /// 同上，给下一次 `login_open` 用：先等旧窗口真的从 Tauri 里消失再开新的（`login_open` 用掉它）。
-    /// 和 `closing` 分开，因为 Tauri 移除窗口和调 Destroyed 回调不是同一处，先后不一定
+    /// Same as above, for the next `login_open`: wait until the old window has really gone from Tauri before opening a new one (`login_open` consumes it).
+    /// Kept separate from `closing` because Tauri removing the window and calling the Destroyed callback happen in different places, in no fixed order
     closing_wait: AtomicBool,
-    /// Windows、Linux：读写登录存储一次只做一件（建、关藏起来的那块 webview 也在这把锁里，免得建两个、或者用到正在关的）
+    /// Windows, Linux: do one sign-in-storage read/write at a time (building and closing the hidden webview is under this lock too, so we never build two or use one that is closing)
     #[cfg(any(windows, target_os = "linux"))]
     ops: tokio::sync::Mutex<()>,
-    /// Windows、Linux：上次读写登录存储的时间（秒），藏起来的那块据此闲久了关掉
+    /// Windows, Linux: when sign-in storage was last read/written (seconds), so the hidden one is closed after it has been idle too long
     #[cfg(any(windows, target_os = "linux"))]
     last_use: std::sync::atomic::AtomicI64,
-    /// 正在关窗、等网站那块的空白页载入完（见 `destroy_window`）。网站那块的 on_page_load 看到空白页载入完就用掉它
+    /// Closing the window and waiting for the website webview to finish loading a blank page (see `destroy_window`). The website webview's on_page_load consumes it once the blank page has loaded
     unloaded: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
 }
 
-/// 关窗时最多等网站那块的空白页载入多久，过了就直接销毁
+/// How long closing the window waits at most for the website webview to load a blank page before destroying directly
 const UNLOAD_WAIT: Duration = Duration::from_secs(2);
 
-/// 自己关掉登录窗口（先记下是自己关的）：先藏起来、卸掉网页，等网站那块换成空白页再真正销毁。
+/// Close the sign-in window ourselves (first noting that we did): hide it, unload the pages, and only really destroy it once the website webview has switched to a blank page.
 ///
-/// 为什么不直接销毁：macOS 上 wry 销毁 webview 时故意多 retain 一次（wry 0.55 的 `InnerWebView::drop`，0.57 也一样），
-/// WKWebView 永远不会释放，网页在看不见的地方接着跑：在抖音验证窗口里点「完成」以后视频还在出声，只能退出 NexusVL
-/// （2026-11-28 测试者录屏）。换成空白页再销毁，留下的只是一块空白的 webview。
-/// 跳空白页和销毁紧挨着发出去不行：空白页还没载入，窗口就没了，旧网页照样在跑
-/// （2026-11-28 实测，本机测试页不静音地播音频、每秒报到一次：改之前关窗以后 10 秒里还报到二十多次；紧挨着发也一样；等载入完再销毁就停了。
-/// 测试页静音时看不出来：WebKit 自己会暂停不在屏幕上的静音媒体）
+/// Why not destroy directly: on macOS wry deliberately retains the webview one extra time when destroying (wry 0.55's `InnerWebView::drop`, same in 0.57),
+/// so the WKWebView is never released and the page keeps running out of sight: after clicking "Done" in a Douyin verify window the video kept playing and the only way out was to quit NexusVL
+/// (2026-11-28 tester screen recording). Switching to a blank page first leaves only a blank webview behind.
+/// Firing the blank-page navigation and the destroy back to back does not work: the blank page has not loaded yet when the window is gone, so the old page keeps running
+/// (verified 2026-11-28, a local test page playing audio unmuted and reporting once a second: before the fix it still reported twenty-odd times in the 10 s after closing; back-to-back was the same; waiting for the load to finish then destroying stopped it.
+/// A muted test page hides this: WebKit pauses muted media that is off screen on its own)
 fn destroy_window(app: &AppHandle) {
     let Some(w) = app.get_window(WINDOW) else { return };
     let st = app.state::<Login>();
@@ -140,16 +140,16 @@ fn destroy_window(app: &AppHandle) {
     let (tx, rx) = tokio::sync::oneshot::channel();
     *st.unloaded.lock().unwrap() = Some(tx);
     unload_pages(app);
-    // 销毁的是这一个窗口（拿着它本身，不按名字找），等待期间新开的登录窗口不会被误关
+    // It destroys this very window (holding it directly, not looking it up by name), so a newly opened sign-in window is not mistakenly closed during the wait
     tauri::async_runtime::spawn(async move {
         let t = std::time::Instant::now();
         let ok = site && matches!(tokio::time::timeout(UNLOAD_WAIT, rx).await, Ok(Ok(())));
-        tracing::info!("登录窗口：网页{}卸掉，{} 毫秒后销毁", if ok { "已经" } else { "没等到" }, t.elapsed().as_millis());
+        tracing::info!("Sign-in window: pages {} unloaded, destroying after {} ms", if ok { "already" } else { "timed out waiting to be" }, t.elapsed().as_millis());
         let _ = w.destroy();
     });
 }
 
-/// 退出 NexusVL 时：不等网页卸掉，马上销毁（不然应用退不出去；进程马上就结束了，网页跑不了多久）
+/// On quitting NexusVL: destroy at once without waiting for the pages to unload (otherwise the app cannot exit; the process ends right away and the pages do not run for long)
 fn destroy_window_now(app: &AppHandle) {
     if let Some(w) = app.get_window(WINDOW) {
         let st = app.state::<Login>();
@@ -159,8 +159,8 @@ fn destroy_window_now(app: &AppHandle) {
     }
 }
 
-/// 把两块 webview 里的网页卸掉：先停掉声音和视频（马上安静下来），再换成空白页。
-/// 在主线程上调时当场执行；在别的线程上调时按顺序排队
+/// Unload the pages in both webviews: first stop audio and video (silence at once), then switch to a blank page.
+/// Runs immediately when called on the main thread; queued in order when called from another thread
 fn unload_pages(app: &AppHandle) {
     for label in [SITE, BAR] {
         if let Some(w) = app.get_webview(label) {
@@ -176,28 +176,28 @@ fn bar_state(s: &Session) -> Value {
     json!({
         "kind": s.kind, "site": s.key, "name": login::key_name(&s.key), "host": s.host, "secure": s.secure,
         "waiting": s.jobs.len(),
-        // 工具条用和主界面一样的语言
+        // The toolbar uses the same language as the main UI
         "lang": nexusvl_core::i18n::current().code(),
-        // 有登录规则的网站：登录好会自己关窗
+        // Sites with sign-in rules: the window closes itself once signed in
         "auto": s.kind == Kind::Login && login::site_by_id(&s.key).is_some(),
     })
 }
 
-/// 工具条的状态推过去（工具条页面加载好以前推不到，它自己会调 login_bar_state 来取）
+/// Push the toolbar state over (it cannot be pushed before the toolbar page has loaded; the page fetches it itself via login_bar_state)
 fn push_bar(app: &AppHandle, s: &Session) {
     if let Some(w) = app.get_webview(BAR) {
         let _ = w.eval(&format!("window.nexusvlLoginBar&&window.nexusvlLoginBar({})", bar_state(s)));
     }
 }
 
-/// 告诉主窗口：开始等 / 登录好了 / 关了（界面据此显示和取消「正在等你在弹出的窗口里登录」）。
-/// `how`：结束时算登录了还是验证过（done 才有）
+/// Tell the main window: waiting / signed in / closed (the UI shows and cancels "waiting for you to sign in in the popup" from this).
+/// `how`: whether the end counts as signed in or verified (only for done)
 fn tell_main(app: &AppHandle, state: &str, s: &Session, retried: usize, how: Option<How>) {
     let _ = app.emit_to("main", "nexusvl://event", json!({"type": "login", "state": state, "site": s.key, "name": login::key_name(&s.key), "kind": s.kind, "jobs": s.jobs, "retried": retried, "how": how}));
 }
 
-/// 登录窗口的标题：「登录 YouTube」「登录抖音」「在 X 验证」。站点名是存着的原文（「哔哩哔哩」、主机名），按现在的语言显示；
-/// 中文里夹英文名时两边的空格由 tr! 自动加（i18n.rs）
+/// The sign-in window title: "Sign in to YouTube", "Verify on X". The site name is the stored source text (the site name, or a host name), shown in the current language;
+/// tr! adds the spaces around an embedded Latin name automatically (i18n.rs)
 fn title_of(s: &Session) -> String {
     let name = nexusvl_core::i18n::dynamic(&login::key_name(&s.key));
     match s.kind {
@@ -206,15 +206,15 @@ fn title_of(s: &Session) -> String {
     }
 }
 
-// ------------------------------------------------------------------ 登录存储
+// ------------------------------------------------------------------ Sign-in storage
 
 #[cfg(target_os = "macos")]
 pub(crate) fn store_id() -> [u8; 16] {
     login::store_uuid(std::env::var_os("CAPTAE_HOME").map(std::path::PathBuf::from).as_deref())
 }
 
-/// macOS 14 以下没有按 UUID 分开的存储，登录窗口和 NexusVL 界面共用默认存储（wry 也是这么退的）。
-/// Windows、Linux 按数据目录分开，一直是单独的
+/// Below macOS 14 there is no storage separated by UUID, so the sign-in window and the NexusVL UI share the default store (wry falls back the same way).
+/// Windows and Linux are separated by data directory and have always been separate
 pub fn separate_store() -> bool {
     #[cfg(target_os = "macos")]
     return wk::separate();
@@ -222,8 +222,8 @@ pub fn separate_store() -> bool {
     true
 }
 
-/// Windows、Linux：登录存储的目录 `<数据目录>/login-store`（测试版设了 CAPTAE_HOME 时跟着换，碰不到正式版的）。
-/// 只有自己能读（Linux 上 WebKitGTK 把 cookie 明文存在这里面的 `cookies` 文件里）
+/// Windows, Linux: the sign-in storage directory `<data dir>/login-store` (a test build with CAPTAE_HOME set moves with it, never touching the release build's).
+/// Readable only by us (on Linux WebKitGTK stores cookies in plain text in the `cookies` file inside it)
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) fn store_dir(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
     let a = app.try_state::<App>().ok_or_else(|| anyhow::anyhow!(tr!("NexusVL is still starting. Try again in a moment")))?;
@@ -237,16 +237,16 @@ pub(crate) fn store_dir(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
     Ok(d)
 }
 
-/// Linux：编好的拦截规则放哪（登录存储目录下，和 WebKitGTK 自己的子目录名字错开）
+/// Linux: where the compiled blocking rules go (under the sign-in storage directory, with a different name from WebKitGTK's own subdirectories)
 #[cfg(target_os = "linux")]
 fn filter_dir(app: &AppHandle) -> anyhow::Result<std::path::PathBuf> {
     Ok(store_dir(app)?.join("nexusvl-filters"))
 }
 
-/// Windows、Linux：拿一块能读写登录存储的 webview。登录窗口开着（还有这一次登录）就用网站那块；没开就用（或建）藏起来的 `login-store`。
-/// 登录刚结束时网站那块还在、正要关掉：不用它。点「完成」以后紧接着重试的任务马上要读存储，交给正在关的那块的回调不会再跑，
-/// 读出来是「登录存储没有回应」，任务就不带登录状态重试（2026-11-25 Devin 的 Windows 上 L3、L4 实测）。
-/// `avoid_site`：上一次用网站那块没回应，这次一定用藏起来的那块。调用方要拿着 `Login::ops` 那把锁
+/// Windows, Linux: get a webview that can read/write sign-in storage. If the sign-in window is open (for this sign-in) use the website webview; otherwise use (or build) the hidden `login-store`.
+/// Right after the sign-in ends the website webview is still there and about to close: do not use it. The task retried right after clicking "Done" reads storage at once, and a callback handed to the closing webview never runs,
+/// so the read comes back as "sign-in data didn't respond" and the task retries without the sign-in state (verified 2026-11-25 with L3 and L4 on Devin's Windows).
+/// `avoid_site`: the website webview did not respond last time, so use the hidden one for certain this time. The caller must hold the `Login::ops` lock
 #[cfg(any(windows, target_os = "linux"))]
 async fn store_webview(app: &AppHandle, avoid_site: bool) -> anyhow::Result<tauri::Webview> {
     let live = app.state::<Login>().cur.lock().unwrap().is_some();
@@ -259,8 +259,8 @@ async fn store_webview(app: &AppHandle, avoid_site: bool) -> anyhow::Result<taur
         return Ok(w);
     }
     let dir = store_dir(app)?;
-    // 和网站那块同一个数据目录、同样的设置（Windows 上同一个用户数据目录的几个 WebView2 environment 设置必须一样：两边都用 Tauri 的默认值）。
-    // 不打开任何网页（about:blank 时 Tauri 不加载），哪儿也不许去；不显示、不进任务栏
+    // Same data directory and same settings as the website webview (on Windows the WebView2 environment settings for one user data directory must match: both sides use Tauri's defaults).
+    // It opens no page (Tauri does not load about:blank) and may go nowhere; not shown, not in the taskbar
     let w = tauri::WebviewWindowBuilder::new(app, STORE, WebviewUrl::External("about:blank".parse()?))
         .title("NexusVL")
         .visible(false)
@@ -270,8 +270,8 @@ async fn store_webview(app: &AppHandle, avoid_site: bool) -> anyhow::Result<taur
         .data_directory(dir)
         .on_navigation(|u| u.scheme() == "about")
         .build()?;
-    tracing::info!("建了读登录存储用的隐藏 webview");
-    // Windows：顺便读出 WebView2 实际的 User-Agent，下载时用同一个
+    tracing::info!("Built the hidden webview used to read sign-in storage");
+    // Windows: also read WebView2's actual User-Agent, so downloads use the same one
     #[cfg(windows)]
     let _ = w.with_webview(|pv| {
         if let Some(ua) = win::user_agent(&pv.controller()) {
@@ -283,7 +283,7 @@ async fn store_webview(app: &AppHandle, avoid_site: bool) -> anyhow::Result<taur
     app.get_webview(STORE).ok_or_else(|| anyhow::anyhow!(tr!("Couldn't open the window used to read sign-in data")))
 }
 
-/// 藏起来的那块闲了 `STORE_IDLE` 秒就关掉（每建一次起一个）
+/// Close the hidden one after it has been idle for `STORE_IDLE` seconds (one spawner per build)
 #[cfg(any(windows, target_os = "linux"))]
 fn spawn_store_closer(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
@@ -296,33 +296,33 @@ fn spawn_store_closer(app: AppHandle) {
                 continue;
             }
             let _ = w.destroy();
-            // 在锁里等它真的从 Tauri 里消失，免得下一次读写拿到正要关掉的那块（最多 2 秒）
+            // Wait under the lock until it has really gone from Tauri, so the next read/write does not grab the one being closed (at most 2 s)
             for _ in 0..40 {
                 if app.get_window(STORE).is_none() {
                     break;
                 }
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
-            tracing::info!("关掉了读登录存储用的隐藏 webview");
+            tracing::info!("Closed the hidden webview used to read sign-in storage");
             return;
         }
     });
 }
 
-/// Windows、Linux：在能读写登录存储的那块 webview 上做一件事（主线程），等它从回调里交出结果（最多 10 秒）
+/// Windows, Linux: do one thing on a webview that can read/write sign-in storage (main thread), waiting for it to deliver the result from the callback (at most 10 s)
 #[cfg(any(windows, target_os = "linux"))]
 async fn on_store<T: Send + 'static>(app: &AppHandle, timeout: String, f: impl FnOnce(tauri::webview::PlatformWebview, Box<dyn FnOnce(Result<T, String>) + Send>) + Send + 'static) -> anyhow::Result<T> {
     let st = app.state::<Login>();
     let _g = st.ops.lock().await;
     st.last_use.store(now_secs(), Ordering::SeqCst);
-    // 回调可能要再调一次（第一次那块 webview 正好在关、回调被丢掉），所以先放进 Arc 里
+    // The callback may be tried again (the first webview happened to be closing and the callback was dropped), so put it in an Arc first
     let f = std::sync::Arc::new(Mutex::new(Some(f)));
     for avoid_site in [false, true] {
         let wv = store_webview(app, avoid_site).await?;
         let was_site = wv.label() == SITE;
         let (tx, rx) = tokio::sync::oneshot::channel();
         let f2 = f.clone();
-        // 回调真的跑了才取走 f；webview 正在关、回调被丢掉时 f 还留在 Arc 里，下一轮接着用
+        // Only take f once the callback actually ran; if the webview is closing and the callback is dropped, f stays in the Arc for the next round
         wv.with_webview(move |pv| {
             if let Some(f) = f2.lock().unwrap().take() {
                 f(
@@ -336,9 +336,9 @@ async fn on_store<T: Send + 'static>(app: &AppHandle, timeout: String, f: impl F
         match tokio::time::timeout(Duration::from_secs(10), rx).await {
             Err(_) => anyhow::bail!(timeout),
             Ok(Ok(r)) => return r.map_err(|e| anyhow::anyhow!(e)),
-            // 回调没跑（webview 正在关）、f 还没被取走：换藏起来的那块再来一次
+            // Callback did not run (the webview is closing) and f was not taken: retry with the hidden one
             Ok(Err(_)) if was_site && f.lock().unwrap().is_some() => {
-                tracing::info!("网站那块没回应（正在关），改用藏起来的那块读登录存储");
+                tracing::info!("The website webview did not respond (it is closing); reading sign-in storage from the hidden one instead");
                 continue;
             }
             Ok(Err(_)) => break,
@@ -349,7 +349,7 @@ async fn on_store<T: Send + 'static>(app: &AppHandle, timeout: String, f: impl F
 
 #[cfg(target_os = "macos")]
 mod wk {
-    //! 只能在主线程调（WebKit 的规矩），结果从完成回调里交出去。
+    //! Callable only on the main thread (WebKit rule); the result is delivered through a completion callback.
     use block2::RcBlock;
     use nexusvl_core::login::Cookie;
     use objc2::rc::Retained;
@@ -361,7 +361,7 @@ mod wk {
     use std::rc::Rc;
 
     thread_local! {
-        /// 拿到一次就一直留着（每次重新取再丢掉，存储可能在回调来之前就被释放）
+        /// Once obtained, keep it (re-acquiring and dropping it each time risks the store being released before the callback arrives)
         static STORE: RefCell<Option<Retained<WKWebsiteDataStore>>> = const { RefCell::new(None) };
     }
 
@@ -388,7 +388,7 @@ mod wk {
         Cookie {
             name: c.name().to_string(),
             value: c.value().to_string(),
-            // NSHTTPCookie 的域名原样带着点：`.youtube.com` 是子域名也带，`x.com` 只给这一个主机
+            // NSHTTPCookie's domain keeps the dot as-is: `.youtube.com` also covers subdomains, `x.com` is this one host only
             domain: c.domain().to_string(),
             path: c.path().to_string(),
             secure: c.isSecure(),
@@ -398,7 +398,7 @@ mod wk {
         }
     }
 
-    /// 读出全部 cookie
+    /// Read all cookies
     pub fn all(id: [u8; 16], done: impl FnOnce(Vec<Cookie>) + 'static) {
         let Some(cs) = cookie_store(id) else { return done(vec![]) };
         let done = RefCell::new(Some(done));
@@ -412,7 +412,7 @@ mod wk {
         unsafe { cs.getAllCookies(&block) };
     }
 
-    /// 删掉 `pick` 选中的 cookie（拿 WebKit 给的原对象去删，域名带不带点都准），删完交出删了几个
+    /// Delete the cookies `pick` selects (delete using the original objects WebKit hands back, so the domain matches with or without the dot) and hand back how many were deleted
     pub fn delete(id: [u8; 16], pick: impl Fn(&Cookie) -> bool + 'static, done: impl FnOnce(usize) + 'static) {
         let Some(cs) = cookie_store(id) else { return done(0) };
         let done: Rc<RefCell<Option<Box<dyn FnOnce(usize)>>>> = Rc::new(RefCell::new(Some(Box::new(done))));
@@ -445,7 +445,7 @@ mod wk {
     }
 }
 
-/// 登录存储里的全部 cookie（任何线程都能调；值只在内存里）
+/// All cookies in sign-in storage (callable from any thread; values stay in memory only)
 pub async fn all_cookies(app: &AppHandle) -> anyhow::Result<Vec<Cookie>> {
     #[cfg(target_os = "macos")]
     {
@@ -469,7 +469,7 @@ pub async fn all_cookies(app: &AppHandle) -> anyhow::Result<Vec<Cookie>> {
     }
 }
 
-/// 删掉和这些域名有关的 cookie，返回删了几个
+/// Delete the cookies related to these domains and return how many were deleted
 async fn delete_cookies(app: &AppHandle, domains: Vec<String>) -> anyhow::Result<usize> {
     #[cfg(target_os = "macos")]
     {
@@ -486,7 +486,7 @@ async fn delete_cookies(app: &AppHandle, domains: Vec<String>) -> anyhow::Result
         })?;
         Ok(tokio::time::timeout(Duration::from_secs(10), rx).await.map_err(|_| anyhow::anyhow!(tr!("Timed out clearing sign-in data")))??)
     }
-    // 拿存储给的原对象去删（域名带不带点都准，`.youtube.com` 也删得掉）
+    // Delete using the original objects the store hands back (the domain matches with or without the dot, so `.youtube.com` gets deleted too)
     #[cfg(windows)]
     return on_store(app, tr!("Timed out clearing sign-in data"), move |pv, done| win::delete(&pv.controller(), move |c| domains.iter().any(|d| c.related_to(d)), done)).await;
     #[cfg(target_os = "linux")]
@@ -498,7 +498,7 @@ async fn delete_cookies(app: &AppHandle, domains: Vec<String>) -> anyhow::Result
     }
 }
 
-/// 给核心库用的登录存储（下载时按网站的域名取 cookies）
+/// The sign-in store used by the core library (downloads fetch cookies by the site's domains)
 pub struct DesktopStore(pub AppHandle);
 
 impl login::Store for DesktopStore {
@@ -511,7 +511,7 @@ impl login::Store for DesktopStore {
     }
 }
 
-/// 这个网站的登录 cookie（名字=值，排好序）：比较打开前后，出现新的就算登录成功
+/// This site's login cookies (name=value, sorted): comparing before and after opening, a new one means a successful sign-in
 fn login_marks(key: &str, cookies: &[Cookie]) -> Vec<String> {
     let Some(site) = login::site_by_id(key) else { return vec![] };
     let now = now_secs();
@@ -525,15 +525,15 @@ fn login_marks(key: &str, cookies: &[Cookie]) -> Vec<String> {
     v
 }
 
-// ------------------------------------------------------------------ 网站那块的拦截规则
+// ------------------------------------------------------------------ Blocking rules for the website webview
 
-/// 网站那块不许加载 NexusVL 自己的协议。Tauri 给每块 webview 都挂了 asset: 协议（主窗口显示缩略图、视频要用），
-/// 网页的 `<img>` `<video>` 不受跨域限制，能把主目录下的图片、视频显示出来（读不到内容，但能知道在不在、多大，
-/// 2026-11-24 实测）。macOS 用 WebKit 的内容拦截规则（WKContentRuleList）挡掉，Linux 用 WebKitGTK 的同一种规则
-/// （UserContentFilterStore，见 login_linux.rs），只加在网站那块上。Windows 的做法不一样，见 login_win.rs。
+/// The website webview must not load NexusVL's own protocols. Tauri attaches the asset: protocol to every webview (the main window needs it for thumbnails and video),
+/// and a page's `<img>` `<video>` are not subject to CORS, so they can show images and videos under the home directory (the content cannot be read, but presence and size can be learned,
+/// verified 2026-11-24). macOS blocks them with WebKit content-blocking rules (WKContentRuleList), Linux uses the same kind of WebKitGTK rule
+/// (UserContentFilterStore, see login_linux.rs); they are applied only to the website webview. Windows does it differently, see login_win.rs.
 ///
-/// asset: ipc: tauri: file:，以及 Windows / Android 上 http(s)://asset.localhost 那种写法。
-/// WebKit 的 url-filter 不支持 `|`，每个协议单独一条
+/// asset: ipc: tauri: file:, plus the Windows / Android form http(s)://asset.localhost.
+/// WebKit's url-filter does not support `|`, so each protocol gets its own rule
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 const RULES: &str = r#"[
     {"trigger": {"url-filter": "^asset:"}, "action": {"type": "block"}},
@@ -562,7 +562,7 @@ mod blocker {
         static ASKED: Cell<bool> = const { Cell::new(false) };
     }
 
-    /// 编译规则（主线程，只编一次；编好以前 `attach` 返回 false）
+    /// Compile the rules (main thread, once only; before it is compiled `attach` returns false)
     pub fn prepare() {
         if ASKED.with(|a| a.replace(true)) {
             return;
@@ -570,7 +570,7 @@ mod blocker {
         unsafe {
             let store: *mut AnyObject = msg_send![class!(WKContentRuleListStore), defaultStore];
             if store.is_null() {
-                tracing::warn!("没有拿到 WebKit 的拦截规则存储");
+                tracing::warn!("Could not get WebKit's content-blocking rule store");
                 return;
             }
             let id = NSString::from_str(ID);
@@ -584,8 +584,8 @@ mod blocker {
                         let d: *mut NSString = msg_send![&*err, localizedDescription];
                         if d.is_null() { String::new() } else { (*d).to_string() }
                     };
-                    tracing::warn!("网站那块的拦截规则编译失败：{why}");
-                    // 下次再试着编一次
+                    tracing::warn!("Failed to compile the website webview's blocking rules: {why}");
+                    // Try compiling again next time
                     ASKED.with(|a| a.set(false));
                 }
             });
@@ -593,7 +593,7 @@ mod blocker {
         }
     }
 
-    /// 加到这块 webview 上（主线程）。规则还没编好时返回 false
+    /// Add them to this webview (main thread). Returns false while the rules are not compiled yet
     pub fn attach(wk: *mut AnyObject) -> bool {
         if wk.is_null() {
             return false;
@@ -610,11 +610,11 @@ mod blocker {
     }
 }
 
-/// 启动时先把拦截规则编好（第一次打开登录窗口时就不用等）
+/// Compile the blocking rules ahead of time at startup (so the first sign-in window does not have to wait)
 pub fn prepare(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     let _ = app.run_on_main_thread(blocker::prepare);
-    // Linux：放到 setup 之后的主线程上（那时数据目录才拿得到）；没编成的话，打开登录窗口时 attach_blocker 会再编一次
+    // Linux: put it on the main thread after setup (only then is the data directory available); if it fails, attach_blocker compiles it again when the sign-in window opens
     #[cfg(target_os = "linux")]
     {
         let a = app.clone();
@@ -628,9 +628,9 @@ pub fn prepare(app: &AppHandle) {
     let _ = app;
 }
 
-/// 给网站那块挡住 NexusVL 自己的协议（macOS、Linux 加拦截规则，Windows 摘掉协议过滤器）。
-/// 规则还没编好就等一会儿；一直挡不上返回 false（这时不打开网站）。
-/// Windows 上顺便读出 WebView2 实际的 User-Agent（下载时用同一个）
+/// Block NexusVL's own protocols for the website webview (macOS and Linux add blocking rules, Windows removes the protocol filters).
+/// If the rules are not compiled yet, wait a while; if blocking never applies, return false (the site is not opened then).
+/// On Windows also read WebView2's actual User-Agent (downloads use the same one)
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 pub(crate) fn attach_blocker(wv: &tauri::Webview) -> bool {
     #[cfg(target_os = "linux")]
@@ -668,9 +668,9 @@ pub(crate) fn attach_blocker(wv: &tauri::Webview) -> bool {
     false
 }
 
-/// 让这块 webview 出不了声（看不见的读取窗口用，见 page_reader.rs；网页里的脚本静音之外再保险一层）。在主线程上调。
-/// - macOS 12 起：WKWebView 的 `setAllMediaPlaybackSuspended:`，媒体播放整个停住，网页自己也恢复不了（公开接口，先问它认不认）
-/// - Windows：WebView2 的 `IsMuted`；Linux：WebKitGTK 的 `is-muted`
+/// Make this webview silent (used by the invisible reader window, see page_reader.rs; an extra safety layer on top of muting in page scripts). Call on the main thread.
+/// - macOS 12+: WKWebView's `setAllMediaPlaybackSuspended:`, which suspends media playback entirely and the page cannot resume it (a public API; check whether it responds first)
+/// - Windows: WebView2's `IsMuted`; Linux: WebKitGTK's `is-muted`
 pub(crate) fn mute_media(pv: tauri::webview::PlatformWebview) -> bool {
     #[cfg(target_os = "macos")]
     unsafe {
@@ -698,9 +698,9 @@ pub(crate) fn mute_media(pv: tauri::webview::PlatformWebview) -> bool {
     }
 }
 
-// ------------------------------------------------------------------ 窗口
+// ------------------------------------------------------------------ Window
 
-/// 打开哪个地址：登录 → 常见网站用内置的登录页，其他网站打开链接本身；验证 → 任务本身的链接
+/// Which URL to open: sign-in -> a known site uses its built-in login page, other sites open the link itself; verify -> the task's own link
 fn target_url(key: &str, kind: Kind, page: Option<&str>) -> R<String> {
     let page = page.filter(|p| (p.starts_with("http://") || p.starts_with("https://")) && login::url_in_key(p, key));
     let site = login::site_by_id(key);
@@ -717,18 +717,18 @@ fn target_url(key: &str, kind: Kind, page: Option<&str>) -> R<String> {
     Ok(url)
 }
 
-/// 网站那块能去哪：只许 http / https；iframe 里常见的 about: / data: / blob: 也放行。tauri: / asset: / file: / ipc: 这些都不许
+/// Where the website webview may go: http / https only; the about: / data: / blob: common in iframes are also allowed. tauri: / asset: / file: / ipc: etc. are never allowed
 pub(crate) fn may_navigate(u: &tauri::Url) -> bool {
     #[cfg(debug_assertions)]
     if u.host_str() == Some("nexusvl-result.invalid") {
-        // 开发调试：测试脚本把结果放在这个地址的参数里（见 debug_hooks），只记日志，不真的去
+        // Dev/debug: the test script puts its result in this URL's query (see debug_hooks); we only log it and do not actually go there
         tracing::info!(target: "login-test", "{}", u.query().unwrap_or(""));
         return false;
     }
     matches!(u.scheme(), "http" | "https" | "about" | "data" | "blob")
 }
 
-/// 网站那块开始加载新页面：工具条上换成新的主机名
+/// The website webview starts loading a new page: swap the host name shown on the toolbar
 fn on_site_load(app: &AppHandle, u: &tauri::Url) {
     if !matches!(u.scheme(), "http" | "https") || u.host_str() == Some("nexusvl-login.invalid") {
         return;
@@ -744,13 +744,13 @@ fn on_site_load(app: &AppHandle, u: &tauri::Url) {
     push_bar(app, &snap);
 }
 
-/// 两块 webview 按窗口大小排：NexusVL 那一层铺满标题栏以下，网站盖在中间。只在主线程调（要读 NSWindow）
+/// Lay out the two webviews to the window size: the NexusVL layer fills below the title bar, the site overlaid in the middle. Call on the main thread only (it reads NSWindow)
 pub fn relayout(app: &AppHandle) {
     let Some(win) = app.get_window(WINDOW) else { return };
     let (Ok(size), Ok(scale)) = (win.inner_size(), win.scale_factor()) else { return };
     let s = size.to_logical::<f64>(scale);
-    // macOS 上子 webview 的坐标从窗口最上沿算起（包括标题栏那 28–32pt），要从标题栏底下开始排，
-    // 不然网站那块会压住工具条（2026-11-24 实测；两块 webview 的版式见 docs/DESIGN.md 第 5.1 节）
+    // On macOS a child webview's coordinates start from the top edge of the window (including the title bar's 28–32 pt), so layout must start below the title bar,
+    // otherwise the website webview covers the toolbar (verified 2026-11-24; the two-webview layout is in docs/DESIGN.md section 5.1)
     let tb = titlebar_height(&win).clamp(0.0, s.height);
     let body = s.height - tb;
     if let Some(b) = app.get_webview(BAR) {
@@ -762,8 +762,8 @@ pub fn relayout(app: &AppHandle) {
     }
 }
 
-/// 标题栏盖住了内容区上面多高（逻辑像素）：内容视图的高度减去不被标题栏挡住的那块（`contentLayoutRect`）。
-/// 内容视图本来就在标题栏底下时是 0
+/// How much of the top of the content area the title bar covers (logical pixels): the content view height minus the part the title bar does not cover (`contentLayoutRect`).
+/// Zero when the content view already sits below the title bar
 #[cfg(target_os = "macos")]
 fn titlebar_height(win: &tauri::Window) -> f64 {
     use objc2::runtime::AnyObject;
@@ -789,23 +789,23 @@ fn titlebar_height(_: &tauri::Window) -> f64 {
     0.0
 }
 
-/// 登录窗口自己的事件（main.rs 的 on_window_event 转过来）
+/// The sign-in window's own events (forwarded by main.rs's on_window_event)
 pub fn on_window_event(w: &tauri::Window, ev: &tauri::WindowEvent) {
     let app = w.app_handle().clone();
     match ev {
         tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. } => {
-            // 放到下一轮事件循环里排，免得在窗口事件里面再改窗口
+            // Schedule it for the next event-loop turn, so the window is not modified inside a window event
             let a = app.clone();
             let _ = app.run_on_main_thread(move || relayout(&a));
         }
-        // 用户点了红色的关闭按钮：当成「取消」。先不让系统马上销毁，照 destroy_window 的顺序关（藏起来、卸掉网页、再销毁）
+        // The user clicked the red close button: treat it as "cancel". Stop the system from destroying at once and close in destroy_window's order (hide, unload pages, then destroy)
         tauri::WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             if end(&app, End::Closed, None).is_none() {
                 destroy_window(&app);
             }
         }
-        // 别的原因销毁的（不是 NexusVL 自己关的）：也当成「取消」
+        // Destroyed for another reason (not closed by NexusVL itself): also treat it as "cancel"
         tauri::WindowEvent::Destroyed => {
             if !app.state::<Login>().closing.swap(false, Ordering::SeqCst) {
                 end(&app, End::Closed, None);
@@ -815,7 +815,7 @@ pub fn on_window_event(w: &tauri::Window, ev: &tauri::WindowEvent) {
     }
 }
 
-/// 打开（或换掉内容）
+/// Open (or swap the content)
 fn show(app: &AppHandle, s: &Session, target: &str) -> R<()> {
     let target: tauri::Url = target.parse().map_err(e)?;
     if let Some(win) = app.get_window(WINDOW) {
@@ -834,13 +834,13 @@ fn show(app: &AppHandle, s: &Session, target: &str) -> R<()> {
     #[allow(unused_mut)]
     let mut wb = tauri::window::WindowBuilder::new(app, WINDOW)
         .title(title_of(s))
-        // B 站的登录页要 1000 多宽才放得下（960 宽时右边被截掉，2026-11-24 实测）
+        // Bilibili's login page needs over 1000 wide to fit (at 960 the right side is cut off, verified 2026-11-24)
         .inner_size(1080.0, 800.0)
         .min_inner_size(560.0, 520.0)
         .center()
         .visible(false)
         .background_color(tauri::window::Color(246, 246, 246, 255));
-    // 开发调试：台前调度开着时，从终端启动的开发版拿不到前台，窗口缩在侧边条里截不了图；实测时设 CAPTAE_TEST_ONTOP 让窗口浮在最上面
+    // Dev/debug: with Stage Manager on, a dev build launched from a terminal cannot come to the front and its window shrinks into the sidebar, making screenshots impossible; set CAPTAE_TEST_ONTOP when testing to float the window on top
     #[cfg(debug_assertions)]
     if std::env::var_os("CAPTAE_TEST_ONTOP").is_some() {
         wb = wb.always_on_top(true);
@@ -859,7 +859,7 @@ fn show(app: &AppHandle, s: &Session, target: &str) -> R<()> {
         .on_navigation(may_navigate)
         .on_page_load(|wv, p| match p.event() {
             PageLoadEvent::Started => on_site_load(wv.app_handle(), p.url()),
-            // 关窗时换的空白页载入完了：可以销毁窗口了（见 destroy_window）
+            // The blank page switched in when closing has finished loading: the window can be destroyed now (see destroy_window)
             PageLoadEvent::Finished if p.url().scheme() == "about" => {
                 if let Some(tx) = wv.app_handle().state::<Login>().unloaded.lock().unwrap().take() {
                     let _ = tx.send(());
@@ -867,7 +867,7 @@ fn show(app: &AppHandle, s: &Session, target: &str) -> R<()> {
             }
             _ => {}
         })
-        // 网页要开新窗口（target=_blank、window.open）：在这个窗口里打开
+        // The page wants a new window (target=_blank, window.open): open it in this window
         .on_new_window(move |u, _| {
             if matches!(u.scheme(), "http" | "https") {
                 let a2 = a.clone();
@@ -879,7 +879,7 @@ fn show(app: &AppHandle, s: &Session, target: &str) -> R<()> {
             }
             NewWindowResponse::Deny
         });
-    // User-Agent：macOS、Linux 装成 Safari；Windows 不改，用 WebView2 自己的（和 Edge 一样的写法，见 login::login_user_agent）
+    // User-Agent: macOS and Linux pose as Safari; Windows leaves it as WebView2's own (spelled like Edge, see login::login_user_agent)
     #[cfg(not(windows))]
     {
         site = site.user_agent(&login::login_user_agent());
@@ -888,7 +888,7 @@ fn show(app: &AppHandle, s: &Session, target: &str) -> R<()> {
     {
         site = site.data_store_identifier(store_id());
     }
-    // Windows、Linux：单独的数据目录（藏起来的 login-store 用同一个；它要是还开着，两块共用同一份存储）
+    // Windows, Linux: a separate data directory (the hidden login-store uses the same one; if it is still open, the two share the same storage)
     #[cfg(any(windows, target_os = "linux"))]
     {
         site = site.data_directory(store_dir(app).map_err(e)?);
@@ -901,13 +901,13 @@ fn show(app: &AppHandle, s: &Session, target: &str) -> R<()> {
             keep_painting(&b);
         }
     }
-    // 网站那块先挡住 NexusVL 自己的协议，再去真正的网址
+    // Block NexusVL's own protocols for the website webview first, then go to the real URL
     #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
     if !attach_blocker(&wv) {
         destroy_window(app);
         return Err(tr!("The sign-in window isn't ready (couldn't add the page blocking rules). Try again"));
     }
-    // 按标题栏的实际高度排好再显示（要在主线程读 NSWindow；和下面的 show 按顺序在主线程上执行）
+    // Lay out by the title bar's actual height before showing (it must read NSWindow on the main thread; runs on the main thread in order with the show below)
     let a = app.clone();
     let _ = app.run_on_main_thread(move || relayout(&a));
     wv.navigate(target).map_err(e)?;
@@ -918,25 +918,25 @@ fn show(app: &AppHandle, s: &Session, target: &str) -> R<()> {
     Ok(())
 }
 
-/// 开发调试：设了 CAPTAE_TEST_NO_SHOW 时登录窗口照常建好、照常打开网页，只是不显示、不抢焦点
-/// （在别人正用着的电脑上实测，见 docs/DESIGN.md 第 11 节）。正式版一直显示
+/// Dev/debug: when CAPTAE_TEST_NO_SHOW is set the sign-in window is built and opens the page as usual, just not shown and not taking focus
+/// (for testing on someone else's computer that is in use, see docs/DESIGN.md section 11). Release builds always show it
 fn may_show() -> bool {
     #[cfg(debug_assertions)]
     if std::env::var_os("CAPTAE_TEST_NO_SHOW").is_some() {
-        tracing::info!("测试开关 CAPTAE_TEST_NO_SHOW 开着：登录窗口不显示");
+        tracing::info!("Test switch CAPTAE_TEST_NO_SHOW is on: the sign-in window is not shown");
         return false;
     }
     true
 }
 
 enum End {
-    /// 登录好了（看到登录 cookie）/ 用户点了「完成」
+    /// Signed in (a login cookie appeared) / the user clicked "Done"
     Done(How),
-    /// 取消、关窗
+    /// Cancelled, window closed
     Closed,
 }
 
-/// 结束这一次：记下、重试等着的任务、关窗、告诉主窗口。`gen` 不对（已经换成别的网站了）就什么也不做
+/// End this session: record it, retry the waiting tasks, close the window, tell the main window. Does nothing when `gen` does not match (it has switched to another site)
 fn end(app: &AppHandle, how: End, gen: Option<u64>) -> Option<usize> {
     let st = app.state::<Login>();
     let s = {
@@ -952,7 +952,7 @@ fn end(app: &AppHandle, how: End, gen: Option<u64>) -> Option<usize> {
     let retried = match how {
         End::Done(h) => {
             core.login_mark(&s.key, h, Some(nexusvl_core::util::now_ms()));
-            // 窗口开着的时候又有任务因为要登录失败了：一起重试
+            // Tasks that failed needing a sign-in while the window was open: retry them too
             let mut ids = s.jobs.clone();
             for id in core.login_waiting(&s.key) {
                 if !ids.contains(&id) {
@@ -963,8 +963,8 @@ fn end(app: &AppHandle, how: End, gen: Option<u64>) -> Option<usize> {
         }
         End::Closed => 0,
     };
-    tracing::info!("登录窗口结束：{} {:?}，重试了 {retried} 个任务", s.key, s.kind);
-    // 先结束会话再关窗；关窗记成自己关的，Destroyed 来了不会再算一次「取消」
+    tracing::info!("Sign-in window ended: {} {:?}, retried {retried} tasks", s.key, s.kind);
+    // End the session before closing the window; the close is recorded as ours, so the Destroyed event does not count as another "cancel"
     destroy_window(app);
     match how {
         End::Done(h) => tell_main(app, "done", &s, retried, Some(h)),
@@ -973,7 +973,7 @@ fn end(app: &AppHandle, how: End, gen: Option<u64>) -> Option<usize> {
     Some(retried)
 }
 
-/// 每秒看一次这个网站的 cookies，出现新的登录 cookie 就算登录好了
+/// Read this site's cookies once a second; a new login cookie means signed in
 fn spawn_poller(app: AppHandle, gen: u64) {
     tauri::async_runtime::spawn(async move {
         loop {
@@ -996,23 +996,23 @@ fn spawn_poller(app: AppHandle, gen: u64) {
     });
 }
 
-// ------------------------------------------------------------------ 命令（主窗口）
+// ------------------------------------------------------------------ Commands (main window)
 
-/// 打开登录窗口。从任务打开：`{jobId, kind: "login" | "verify"}`（也可以带 url）；从设置打开：`{site}` 或 `{url}`。
-/// 返回 `{site, name, kind, waiting, url}`。登录成功或验证完成以后，后端自己重试等着这个网站的任务。
+/// Open the sign-in window. From a task: `{jobId, kind: "login" | "verify"}` (it may also carry a url); from the settings: `{site}` or `{url}`.
+/// Returns `{site, name, kind, waiting, url}`. After a successful sign-in or a completed verification the backend retries the tasks waiting for this site by itself.
 #[tauri::command]
 pub async fn login_open(app: AppHandle, st: State<'_, App>, url: Option<String>, site: Option<String>, job_id: Option<u64>, kind: Option<String>) -> R<Value> {
     let core = st.core.clone();
     let mut kind = if kind.as_deref() == Some("verify") { Kind::Verify } else { Kind::Login };
     let job = job_id.and_then(|id| core.job(id));
-    // 任务的网页：插件嗅探来的 M3U8 用来源页面
+    // The task's page: an M3U8 sniffed by the extension uses its source page
     let page = job.as_ref().map(|j| j.req.page_url.clone().filter(|p| p.starts_with("http")).unwrap_or_else(|| j.url.clone())).or(url);
     let key = match site.filter(|s| !s.is_empty()) {
         Some(s) if login::site_by_id(&s).is_some() || s.starts_with("host:") => s,
         Some(s) => return Err(tr!("Unknown site: {site}", site = s)),
         None => page.as_deref().and_then(login::site_key).ok_or_else(|| tr!("Couldn't tell which site to sign in to"))?,
     };
-    // YouTube 的「确认不是机器人」实际要登录才能过（yt-dlp 的说明），打开登录页
+    // YouTube's "confirm you're not a bot" actually needs a sign-in to get past (per yt-dlp's docs), so open the login page
     if key == "youtube" {
         kind = Kind::Login;
     }
@@ -1025,8 +1025,8 @@ pub async fn login_open(app: AppHandle, st: State<'_, App>, url: Option<String>,
     }
     let before = all_cookies(&app).await.map(|c| login_marks(&key, &c)).unwrap_or_default();
     let st_login = app.state::<Login>();
-    // 上一个窗口刚被 NexusVL 关掉、还没真正关完：等它从 Tauri 里消失再开新的，不然会在快要关掉的窗口里打开网站。
-    // 关窗要等网页卸掉（最多 UNLOAD_WAIT），所以最多等 3 秒
+    // The previous window was just closed by NexusVL and has not fully finished closing: wait until it has gone from Tauri before opening a new one, otherwise the site opens in a window that is about to close.
+    // Closing waits for the pages to unload (at most UNLOAD_WAIT), so wait at most 3 s
     if st_login.closing_wait.swap(false, Ordering::SeqCst) {
         for _ in 0..60 {
             if app.get_window(WINDOW).is_none() {
@@ -1037,7 +1037,7 @@ pub async fn login_open(app: AppHandle, st: State<'_, App>, url: Option<String>,
     }
     let gen = st_login.next.fetch_add(1, Ordering::SeqCst) + 1;
     let s = Session { gen, key: key.clone(), kind, jobs, host: login::host_of(&target).unwrap_or_default(), secure: target.starts_with("https://"), before };
-    // 已经开着别的网站：换内容，原来等着的任务不再等（主窗口里取消「等登录」）
+    // Another site is already open: swap the content, and the previously waiting tasks stop waiting (the "waiting for sign-in" entry is cancelled in the main window)
     let old = st_login.cur.lock().unwrap().replace(s.clone());
     if let Some(o) = old {
         tell_main(&app, "closed", &o, 0, None);
@@ -1053,7 +1053,7 @@ pub async fn login_open(app: AppHandle, st: State<'_, App>, url: Option<String>,
     Ok(json!({"site": key, "name": login::key_name(&key), "kind": kind, "waiting": s.jobs.len(), "url": target}))
 }
 
-/// 主窗口里点了「取消」：关掉登录窗口（带了 jobId 时，只在这个任务正等着时才关）
+/// "Cancel" clicked in the main window: close the sign-in window (with a jobId, only when that task is currently waiting)
 #[tauri::command]
 pub fn login_close(app: AppHandle, job_id: Option<u64>) -> R<()> {
     let gen = {
@@ -1068,13 +1068,13 @@ pub fn login_close(app: AppHandle, job_id: Option<u64>) -> R<()> {
     Ok(())
 }
 
-/// 设置里「已登录的网站」：`[{site, name, state: in | verified | out, gain, at?, note}]`。
-/// 常见网站没登录也列出来（方便主动登录）；其他网站登录过、验证过的才列。
+/// "Signed-in sites" in the settings: `[{site, name, state: in | verified | out, gain, at?, note}]`.
+/// Known sites are listed even when not signed in (so the user can sign in proactively); other sites are listed only once signed in or verified.
 #[tauri::command]
 pub async fn login_sites(app: AppHandle, st: State<'_, App>) -> R<Vec<Value>> {
     let core = st.core.clone();
     let all = all_cookies(&app).await.unwrap_or_else(|err| {
-        tracing::warn!("读登录存储失败：{err:#}");
+        tracing::warn!("Failed to read sign-in storage: {err:#}");
         vec![]
     });
     let logins = core.logins();
@@ -1087,7 +1087,7 @@ pub async fn login_sites(app: AppHandle, st: State<'_, App>) -> R<Vec<Value>> {
         if !(s.featured || logged || rec.is_some()) {
             continue;
         }
-        // 登录着、但 NexusVL 没记下来（比如在别的网站的登录流程里顺带登录了）：补一条，下载时才会带
+        // Signed in but not recorded by NexusVL (e.g. signed in along the way during another site's login flow): add a record so downloads carry it
         if logged && rec.is_none() {
             core.login_mark(s.id, How::Login, None);
         }
@@ -1099,7 +1099,7 @@ pub async fn login_sites(app: AppHandle, st: State<'_, App>) -> R<Vec<Value>> {
         } else {
             "out"
         };
-        // 登录以后有什么用：核心库 SITES 里的原文（tr_key! 标过），按现在的语言显示。name 是存着的原文，界面自己翻译（tAny）
+        // What sign-in gets you: the source text in the core SITES (marked with tr_key!), shown in the current language. name is the stored source text; the UI translates it (tAny)
         let gain = nexusvl_core::i18n::dynamic(s.gain);
         let note = match (state, &rec) {
             ("out", Some(r)) if r.how == How::Login => tr!("Sign-in expired. Sign in again"),
@@ -1119,7 +1119,7 @@ pub async fn login_sites(app: AppHandle, st: State<'_, App>) -> R<Vec<Value>> {
     Ok(rows)
 }
 
-/// 退出 / 清除：删掉这个网站在登录存储里的 cookies（YouTube 连 Google 的一起），NexusVL 也忘掉它
+/// Sign out / clear: delete this site's cookies from sign-in storage (YouTube's includes Google's too) and have NexusVL forget it
 #[tauri::command]
 pub async fn login_logout(app: AppHandle, st: State<'_, App>, site: String) -> R<Value> {
     let mut domains = login::key_domains(&site);
@@ -1131,13 +1131,13 @@ pub async fn login_logout(app: AppHandle, st: State<'_, App>, site: String) -> R
     }
     let n = delete_cookies(&app, domains).await.map_err(e)?;
     st.core.login_forget(&site);
-    tracing::info!("已清除 {site} 的登录状态（{n} 个 cookie）");
+    tracing::info!("Cleared sign-in state for {site} ({n} cookies)");
     Ok(json!({"site": site, "removed": n}))
 }
 
-// ------------------------------------------------------------------ 命令（登录窗口的工具条）
+// ------------------------------------------------------------------ Commands (sign-in window toolbar)
 
-/// 工具条加载好以后来取一次状态（之后由 Rust 推）
+/// The toolbar fetches the state once after it loads (afterwards Rust pushes it)
 #[tauri::command]
 pub fn login_bar_state(app: AppHandle) -> Value {
     let st = app.state::<Login>();
@@ -1145,7 +1145,7 @@ pub fn login_bar_state(app: AppHandle) -> Value {
     cur.as_ref().map(bar_state).unwrap_or(Value::Null)
 }
 
-/// 「完成」：有登录规则的网站看一眼登录 cookie 在不在（在 = 登录了，不在 = 当成验证过），然后重试等着的任务、关窗
+/// "Done": for a site with sign-in rules, check whether a login cookie is present (present = signed in, absent = treat as verified), then retry the waiting tasks and close the window
 #[tauri::command]
 pub async fn login_done(app: AppHandle) -> R<()> {
     let (key, gen) = {
@@ -1160,7 +1160,7 @@ pub async fn login_done(app: AppHandle) -> R<()> {
         Some(_) if all_cookies(&app).await.is_ok_and(|c| login::logged_in(&key, &c, now_secs())) => How::Login,
         _ => How::Verify,
     };
-    // 先把这次调用的结果回给工具条，再关窗
+    // Reply to the toolbar with this call's result first, then close the window
     let a = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(60)).await;
@@ -1169,7 +1169,7 @@ pub async fn login_done(app: AppHandle) -> R<()> {
     Ok(())
 }
 
-/// 「取消」：关窗，任务留在失败状态
+/// "Cancel": close the window and leave the tasks in the failed state
 #[tauri::command]
 pub fn login_cancel(app: AppHandle) -> R<()> {
     let gen = app.state::<Login>().cur.lock().unwrap().as_ref().map(|s| s.gen);
@@ -1183,7 +1183,7 @@ pub fn login_cancel(app: AppHandle) -> R<()> {
     Ok(())
 }
 
-/// 主窗口销毁（退出）时把登录窗口（和读登录存储用的隐藏窗口）也关掉，不然应用退不出去
+/// When the main window is destroyed (quit), close the sign-in window (and the hidden window used to read sign-in storage) too, otherwise the app cannot exit
 pub fn close_all(app: &AppHandle) {
     app.state::<Login>().cur.lock().unwrap().take();
     destroy_window_now(app);
@@ -1192,20 +1192,20 @@ pub fn close_all(app: &AppHandle) {
     }
 }
 
-// ------------------------------------------------------------------ 开发调试（正式版不包含）
+// ------------------------------------------------------------------ Dev/debug (not included in release builds)
 
-/// 测试用的钩子：`<数据目录>/login-test.json`，写进去马上执行一次。
-/// - `{"eval": "js"}`：在网站那块执行 JS（结果用 `location.href = "https://nexusvl-result.invalid/?" + 结果` 带回来，写进日志）
-/// - `{"evalBar": "js"}`：在工具条那块执行 JS（点「取消」「完成」按钮测试用）
-/// - `{"resize": [宽, 高]}`：改登录窗口的大小（逻辑像素），测排版跟着变
-/// - `{"bounds": true}`：把登录窗口和两块 webview 的位置、大小写进日志
-/// - `{"top": true | false}`：主窗口和登录窗口浮在最上面 / 恢复（台前调度开着时实测截图用）
-/// - `{"paint": true}`：几块 webview 不管窗口被不被挡住都照常画（同上）
-/// - `{"closeWindow": true}`：像用户点红色按钮那样关掉登录窗口
-/// - `{"navigate": "网址"}`：让网站那块跳到这个网址（和 NexusVL 自己调 navigate 一样，测关窗前卸掉网页）
-/// - `{"setCookie": {"name", "value", "domain", "path"?}}`：往登录存储里放一个 cookie（假的登录 cookie，测「判断登录成功」）
-/// - `{"cookies": "域名"}`：把和这个域名有关的 cookie 的名字（不写值）写进日志
-/// - `{"pageRead": "网址", "secs"?: 秒}`：看不见的读取网页打开这个网址、等满几秒（测它出不出声，见 page_reader.rs）
+/// Test hooks: `<data dir>/login-test.json`; whatever is written there runs once immediately.
+/// - `{"eval": "js"}`: run JS in the website webview (the result is brought back with `location.href = "https://nexusvl-result.invalid/?" + result`, which is written to the log)
+/// - `{"evalBar": "js"}`: run JS in the toolbar webview (for testing the "Cancel" and "Done" buttons)
+/// - `{"resize": [width, height]}`: change the sign-in window size (logical pixels) to test that the layout follows
+/// - `{"bounds": true}`: log the positions and sizes of the sign-in window and both webviews
+/// - `{"top": true | false}`: float the main and sign-in windows on top / restore (for screenshots while testing with Stage Manager on)
+/// - `{"paint": true}`: draw the webviews even when their window is occluded (same as above)
+/// - `{"closeWindow": true}`: close the sign-in window as if the user clicked the red button
+/// - `{"navigate": "url"}`: make the website webview go to this URL (like NexusVL's own navigate call; tests that pages are unloaded before closing)
+/// - `{"setCookie": {"name", "value", "domain", "path"?}}`: put a cookie into sign-in storage (a fake login cookie, to test "detect a successful sign-in")
+/// - `{"cookies": "domain"}`: log the names (not values) of the cookies related to this domain
+/// - `{"pageRead": "url", "secs"?: seconds}`: the invisible reader window opens this URL and waits the given seconds (to test whether it makes sound, see page_reader.rs)
 #[cfg(debug_assertions)]
 pub fn debug_hooks(app: AppHandle, data: std::path::PathBuf) {
     tauri::async_runtime::spawn(async move {
@@ -1220,7 +1220,7 @@ pub fn debug_hooks(app: AppHandle, data: std::path::PathBuf) {
                     Some(w) => {
                         let _ = w.eval(js);
                     }
-                    None => tracing::info!(target: "login-test", "eval: 登录窗口没开"),
+                    None => tracing::info!(target: "login-test", "eval: sign-in window is not open"),
                 }
             }
             if let Some([w, h]) = v["resize"].as_array().map(|a| [a.first().and_then(Value::as_f64), a.get(1).and_then(Value::as_f64)]) {
@@ -1232,7 +1232,7 @@ pub fn debug_hooks(app: AppHandle, data: std::path::PathBuf) {
                 for label in ["main", WINDOW] {
                     if let Some(w) = app.get_window(label) {
                         let _ = w.set_always_on_top(top);
-                        // 先藏再显示：WebKit 重新判断一次可见（配合 paint）
+                        // Hide then show: makes WebKit re-evaluate visibility (works with paint)
                         let _ = w.hide();
                         let _ = w.show();
                     }
@@ -1276,8 +1276,8 @@ pub fn debug_hooks(app: AppHandle, data: std::path::PathBuf) {
                 let r = app.get_webview(SITE).map(|w| w.set_cookie(cookie));
                 tracing::info!(target: "login-test", "setCookie: {:?}", r.map(|x| x.is_ok()));
             }
-            // Windows、Linux：直接放进登录存储（域名原样，`.example.com` 就是连子域名的），登录窗口没开也能放；
-            // 可选 `"expires": Unix 秒`（Linux 上会话 cookie 不写进磁盘，测「关窗以后还读得到」时给一个）
+            // Windows, Linux: put it straight into sign-in storage (the domain as-is, `.example.com` covering subdomains), even with the sign-in window closed;
+            // optional `"expires": unix seconds` (on Linux session cookies are not written to disk; give one to test "still readable after closing")
             #[cfg(any(windows, target_os = "linux"))]
             if let Some(c) = v.get("setCookie") {
                 let ck = Cookie {
@@ -1297,7 +1297,7 @@ pub fn debug_hooks(app: AppHandle, data: std::path::PathBuf) {
                 tracing::info!(target: "login-test", "setCookie: {:?}", r.map_err(|e| e.to_string()));
             }
             if let Some(u) = v["pageRead"].as_str() {
-                // 看不见的读取网页打开这个网址，什么都不要、等满 secs 秒（测它出不出声、读完停没停，见 page_reader.rs）
+                // The invisible reader window opens this URL, asks for nothing, and waits the full secs (to test whether it makes sound and stops after reading, see page_reader.rs)
                 let secs = v["secs"].as_u64().unwrap_or(8);
                 let c = nexusvl_core::webpage::Capture { url: u.to_string(), timeout: Duration::from_secs(secs), judge: Box::new(|_, _| nexusvl_core::webpage::Verdict::Wait) };
                 let r = match nexusvl_core::webpage::reader() {
@@ -1315,14 +1315,14 @@ pub fn debug_hooks(app: AppHandle, data: std::path::PathBuf) {
     });
 }
 
-/// 开发调试：让 WebKit 不管窗口被不被挡住都照常画。台前调度开着时，后台程序的窗口被当成看不见，网页不画、截图一片白。
-/// 用的是 WebKit 的内部接口 `_setWindowOcclusionDetectionEnabled:`（先问它认不认），只在调试版实测时用，正式版不包含
+/// Dev/debug: make WebKit keep drawing even when the window is occluded. With Stage Manager on, a background app's window is treated as invisible, so the page is not drawn and screenshots are all white.
+/// It uses WebKit's private API `_setWindowOcclusionDetectionEnabled:` (checked for a response first); only used when testing a debug build, not included in release builds
 #[cfg(all(debug_assertions, target_os = "macos"))]
 fn keep_painting(wv: &tauri::Webview) {
     let _ = wv.with_webview(keep_painting_pv);
 }
 
-/// 同上，直接拿 webview 本体：主窗口是 WebviewWindow，main.rs 用 `w.with_webview(login::keep_painting_pv)`
+/// Same as above, taking the webview directly: the main window is a WebviewWindow, so main.rs uses `w.with_webview(login::keep_painting_pv)`
 #[cfg(all(debug_assertions, target_os = "macos"))]
 pub fn keep_painting_pv(pv: tauri::webview::PlatformWebview) {
     unsafe {
@@ -1347,20 +1347,20 @@ mod tests {
 
     #[test]
     fn who_may_call_what() {
-        // 网站那块：什么都不能调
+        // The website webview: may call nothing
         for c in ["boot", "add_job", "login_done", "login_bar_state", "js_log", "plugin:event|listen"] {
             assert!(!allowed(SITE, c), "{c}");
         }
-        // 工具条：只能调自己那几个
+        // The toolbar: only its own few
         assert!(allowed(BAR, "login_done") && allowed(BAR, "login_cancel") && allowed(BAR, "login_bar_state"));
         for c in ["boot", "add_job", "login_open", "login_logout", "set_settings", "library_query"] {
             assert!(!allowed(BAR, c), "{c}");
         }
-        // Windows、Linux 上读登录存储用的隐藏 webview：什么都不能调
+        // The hidden webview used to read sign-in storage on Windows/Linux: may call nothing
         for c in ["boot", "login_done", "js_log", "login_bar_state"] {
             assert!(!allowed(STORE, c), "{c}");
         }
-        // 主窗口照旧；没登记的 webview 什么都不能调
+        // The main window as before; an unregistered webview may call nothing
         assert!(allowed("main", "boot") && allowed("main", "login_open"));
         assert!(!allowed("other", "boot") && !allowed("", "js_log"));
     }
@@ -1369,12 +1369,12 @@ mod tests {
     fn where_to_open() {
         assert_eq!(target_url("youtube", Kind::Login, Some("https://www.youtube.com/watch?v=x")).unwrap(), login::YOUTUBE_LOGIN);
         assert_eq!(target_url("bilibili", Kind::Login, None).unwrap(), "https://passport.bilibili.com/login");
-        // 人机验证：打开任务本身的链接
+        // CAPTCHA verification: open the task's own link
         assert_eq!(target_url("douyin", Kind::Verify, Some("https://www.douyin.com/video/73")).unwrap(), "https://www.douyin.com/video/73");
-        // 其他网站：打开链接本身；没有链接就打开首页
+        // Other sites: open the link itself; with no link, open the home page
         assert_eq!(target_url("host:example.com", Kind::Login, Some("https://video.example.com/v/1")).unwrap(), "https://video.example.com/v/1");
         assert_eq!(target_url("host:example.com", Kind::Verify, None).unwrap(), "https://example.com/");
-        // 链接不是这个网站的：不用它
+        // The link is not on this site: do not use it
         assert_eq!(target_url("host:example.com", Kind::Verify, Some("https://evil.net/")).unwrap(), "https://example.com/");
         assert!(target_url("host:", Kind::Login, None).is_err());
     }
@@ -1388,25 +1388,22 @@ mod tests {
         }
     }
 
-    /// macOS 和 Linux 用同一份规则（WKContentRuleList / WebKitUserContentFilter 是同一种 JSON）
+    /// macOS and Linux use the same rules (WKContentRuleList / WebKitUserContentFilter is the same JSON)
     #[test]
     fn blocker_rules_are_json() {
         let v: serde_json::Value = serde_json::from_str(RULES).unwrap();
         let filters: Vec<&str> = v.as_array().unwrap().iter().map(|r| r["trigger"]["url-filter"].as_str().unwrap()).collect();
         assert!(filters.contains(&"^asset:") && filters.contains(&"^https?://asset\\.localhost"));
-        // WebKit 的 url-filter 不支持 `|`（编译会失败，2026-11-24 实测）
+        // WebKit's url-filter does not support `|` (compilation fails; verified 2026-11-24)
         assert!(filters.iter().all(|f| !f.contains('|')));
     }
 
     #[test]
     fn titles() {
         let s = |key: &str, kind| Session { gen: 1, key: key.into(), kind, jobs: vec![], host: String::new(), secure: true, before: vec![] };
-        assert_eq!(title_of(&s("youtube", Kind::Login)), "登录 YouTube");
-        assert_eq!(title_of(&s("douyin", Kind::Verify)), "在抖音验证");
-        assert_eq!(title_of(&s("host:example.com", Kind::Verify)), "在 example.com 验证");
-        // 英文：整句按英文词表，不加中文那种空格
         nexusvl_core::i18n::with_lang(nexusvl_core::i18n::Lang::En, || {
             assert_eq!(title_of(&s("youtube", Kind::Login)), "Sign in to YouTube");
+            assert_eq!(title_of(&s("douyin", Kind::Verify)), "Verify on Douyin");
             assert_eq!(title_of(&s("host:example.com", Kind::Verify)), "Verify on example.com");
         });
     }

@@ -1,11 +1,11 @@
-//! 直链的 Rust 下载器：手机上没有 aria2c，Runner 说没有 aria2c 时（`tools::Runner::has`）`aria2::download` 把直链交给这里。
+//! Rust downloader for direct links: phones have no aria2c, so when the Runner says aria2c is missing (`tools::Runner::has`) `aria2::download` hands direct links here.
 //!
-//! 一个连接，按 Range 续传。下到一半的文件直接写在保存位置，旁边放一个和 aria2 同名的标记文件 `<文件>.aria2`，
-//! 队列里现成的规矩就都能接着用：同名文件旁边有标记 = 这个任务自己没下完、接着下；没有标记 = 已经有的文件、换个名字；
-//! 取消、失败时连同标记一起删（`queue.rs` 的 `cleanup_partial`）。
-//! 标记里存 JSON：链接、总大小、ETag / Last-Modified。续传时带 `If-Range`，服务器上的文件换过了就回整个文件，从头下。
+//! One connection, resumed via Range. A half-downloaded file is written straight to the save location, with a marker file next to it named like aria2's, `<file>.aria2`,
+//! so the queue's existing rules all keep working: marker next to a file of the same name = this task's own unfinished download, keep going; no marker = a file that already existed, pick another name;
+//! on cancel or failure delete the marker along with the file (`queue.rs`'s `cleanup_partial`).
+//! The marker stores JSON: URL, total size, ETag / Last-Modified. Resuming sends `If-Range`; if the file on the server changed, the whole file is returned and downloaded from scratch.
 //!
-//! 以后（M1）：服务器支持时多路下载；iOS 的直链交给后台 URLSession（见 work/mobile/PLAN.md 5.4）。
+//! Later (M1): multi-connection downloads when the server supports it; on iOS hand direct links to background URLSession (see work/mobile/PLAN.md 5.4).
 
 use super::{Ctx, Output, SpeedMeter};
 use crate::util::mb;
@@ -16,13 +16,13 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 
-/// 网络断了最多接着试几次（和 aria2 的 `--max-tries=5` 一样），每次隔 2 秒。有进展就重新数
+/// How many times to keep retrying after the network drops (same as aria2's `--max-tries=5`), 2 seconds apart. Any progress resets the count
 const TRIES: u32 = 5;
 const RETRY_WAIT: Duration = Duration::from_secs(2);
-/// 进度最多每 250 毫秒报一次（每次报都会推一个任务事件给界面）
+/// Report progress at most every 250 ms (each report pushes a job event to the UI)
 const TICK: Duration = Duration::from_millis(250);
 
-/// 标记文件里记的东西
+/// What the marker file records
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 struct Mark {
     url: String,
@@ -35,12 +35,12 @@ fn mark_path(target: &Path) -> PathBuf {
     PathBuf::from(format!("{}.aria2", target.display()))
 }
 
-/// `Content-Range: bytes 100-199/1000` 里的总大小（`*` 表示服务器不知道）
+/// The total size in `Content-Range: bytes 100-199/1000` (`*` means the server doesn't know)
 fn total_of(content_range: &str) -> Option<u64> {
     content_range.rsplit('/').next().and_then(|s| s.trim().parse().ok())
 }
 
-/// 写文件出的错：磁盘满、没权限归成 `disk`，其他照原样
+/// Errors from writing the file: disk full and permission errors map to `disk`, everything else is passed through unchanged
 fn io_err(e: std::io::Error) -> anyhow::Error {
     match crate::errors::from_io(&e) {
         Some(f) => f.into(),
@@ -52,16 +52,16 @@ async fn save_mark(p: &Path, m: &Mark) -> Result<()> {
     tokio::fs::write(p, serde_json::to_vec(m)?).await.map_err(io_err)
 }
 
-/// 下载 `url` 到 `target`（文件名、换名字、任务上记的路径已经由 `aria2::download` 定好）
+/// Download `url` to `target` (file name, renaming, and the path recorded on the job are already decided by `aria2::download`)
 pub async fn run(ctx: &Ctx, url: &str, target: &Path) -> Result<Output> {
     if ctx.live() {
-        // 电台流要 ffmpeg 整理成能拖动的文件，手机上还没有 ffmpeg（M3）
+        // Radio streams need ffmpeg to turn them into a seekable file; phones don't have ffmpeg yet (M3)
         anyhow::bail!("{}", crate::tr!("Recording live radio isn't supported on phones yet"));
     }
     let req = ctx.h.snapshot().req;
     let jar = ctx.auth.jar();
     let mark_p = mark_path(target);
-    // 接着下的前提：文件和标记都在、标记记的是同一个链接
+    // Prerequisite for resuming: both the file and the marker exist, and the marker records the same URL
     let old: Option<Mark> = match tokio::fs::read(&mark_p).await {
         Ok(b) if target.exists() => serde_json::from_slice(&b).ok().filter(|m: &Mark| m.url == url),
         _ => None,
@@ -69,7 +69,7 @@ pub async fn run(ctx: &Ctx, url: &str, target: &Path) -> Result<Output> {
     let mut mark = match old {
         Some(m) => m,
         None => {
-            // 从头下：旁边先放标记，表示「这是我没下完的」
+            // Download from scratch: put a marker next to it first, meaning "this is my unfinished download"
             let m = Mark { url: url.to_string(), ..Default::default() };
             save_mark(&mark_p, &m).await?;
             tokio::fs::File::create(target).await.map_err(io_err)?;
@@ -108,7 +108,7 @@ pub async fn run(ctx: &Ctx, url: &str, target: &Path) -> Result<Output> {
         };
         let status = resp.status().as_u16();
         let hv = |k: reqwest::header::HeaderName| resp.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string);
-        // 请求的范围超出文件：手上的已经是整个文件
+        // The requested range is past the end of the file: what we have is already the whole file
         if status == 416 && have > 0 {
             let total = hv(reqwest::header::CONTENT_RANGE).as_deref().and_then(total_of);
             if total.is_none_or(|t| t == have) {
@@ -128,7 +128,7 @@ pub async fn run(ctx: &Ctx, url: &str, target: &Path) -> Result<Output> {
             }
             (f, have)
         } else {
-            // 回的是整个文件（第一次下，或者服务器不认 Range / 文件换过了）：从头写，记下大小和校验值
+            // The whole file came back (first download, or the server ignores Range / the file changed): write from scratch, record size and validator
             mark.size = resp.content_length().filter(|n| *n > 0);
             mark.etag = hv(reqwest::header::ETAG).filter(|e| !e.starts_with("W/"));
             mark.modified = hv(reqwest::header::LAST_MODIFIED);
@@ -169,7 +169,7 @@ pub async fn run(ctx: &Ctx, url: &str, target: &Path) -> Result<Output> {
             mark.size = Some(got);
             break;
         }
-        // 下到一半断了：有进展就重新数次数，隔一会儿从断的地方接着下
+        // Broke off halfway: reset the count if there was progress, wait a bit, and resume from where it stopped
         if got > start {
             fails = 0;
         }
@@ -188,7 +188,7 @@ pub async fn run(ctx: &Ctx, url: &str, target: &Path) -> Result<Output> {
         j.size = mb(total);
         j.speed = 0.0;
     });
-    // 下完了：去掉标记，这个文件就是成品
+    // Done: remove the marker; this file is now the finished product
     let _ = tokio::fs::remove_file(&mark_p).await;
     Ok(Output { path: target.to_path_buf(), format_done: false })
 }

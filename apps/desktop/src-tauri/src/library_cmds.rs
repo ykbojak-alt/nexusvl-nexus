@@ -1,5 +1,5 @@
-//! 素材库页面用的命令：单条素材、移除 / 删到废纸篓、发给 AI、胶片条、波形、
-//! 网站字幕列表、选声音文件、拼接。
+//! Commands for the library page: a single asset, remove / move to Trash, send to AI, filmstrip, waveform,
+//! the site subtitle list, picking an audio file, concatenation.
 
 use super::{asset_path, e, App, R};
 use nexusvl_core::library::Asset;
@@ -14,12 +14,12 @@ fn get(app: &App, id: i64) -> R<Asset> {
     app.core.lib.get(id).map_err(e)?.ok_or_else(|| tr!("Item not found"))
 }
 
-/// 文件修改时间（秒），用来让缓存跟着文件变
+/// File modification time (seconds), so caches follow the file
 fn stamp(p: &Path) -> u64 {
     std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// 缩略图在我们自己的缓存目录里才删，用户自己的文件不动
+/// Delete the thumbnail only if it is in our own cache directory; never touch the user's own files
 fn drop_thumb(app: &App, a: &Asset) {
     if let Some(t) = &a.thumb {
         if t.starts_with(&app.core.paths.thumbs) {
@@ -28,16 +28,16 @@ fn drop_thumb(app: &App, a: &Asset) {
     }
 }
 
-/// 打开 `#asset=<id>` 时，这条素材可能不在已经加载的那一页里
+/// When opening `#asset=<id>`, this asset may not be in the page that has already loaded
 #[tauri::command]
 pub fn library_get(handle: tauri::AppHandle, app: State<App>, id: i64) -> R<Option<Asset>> {
     let a = app.core.lib.get(id).map_err(e)?;
-    // 打开某一条素材：它所在的文件夹放行（预览播放）
+    // Opening a single asset: allow the folder it lives in (for preview playback)
     crate::asset_scope::allow_assets(&handle, a.iter());
     Ok(a)
 }
 
-/// 只从素材库里去掉记录，不碰文件（文件已经不在了时用）
+/// Remove only the record from the library, without touching the file (used when the file is already gone)
 #[tauri::command]
 pub fn library_remove(app: State<App>, id: i64) -> R<()> {
     let a = get(&app, id)?;
@@ -47,7 +47,7 @@ pub fn library_remove(app: State<App>, id: i64) -> R<()> {
     Ok(())
 }
 
-/// 把文件移到废纸篓，再从素材库里去掉
+/// Move the file to Trash, then remove it from the library
 #[tauri::command]
 pub async fn library_trash(app: State<'_, App>, id: i64) -> R<()> {
     let a = get(&app, id)?;
@@ -61,8 +61,8 @@ pub async fn library_trash(app: State<'_, App>, id: i64) -> R<()> {
     Ok(())
 }
 
-/// 移不进去时给人看的话：系统里那个地方的叫法按系统换（macOS 废纸篓，Windows、Linux 回收站——GNOME、KDE 的中文界面都叫回收站）。
-/// Linux 上外置盘、网络盘、只读的位置常常没有回收站（规范要求在那个盘的根目录建 .Trash-<uid>，建不了就移不进去），多说一句怎么办
+/// The user-facing message when it cannot be moved: the name of that place follows the system (Trash on macOS, Recycle Bin on Windows and Linux; GNOME's and KDE's own wording applies).
+/// On Linux external, network and read-only locations often have no Trash (the spec requires a .Trash-<uid> at that drive's root, and without it the move fails), so add a note on what to do
 pub(crate) fn trash_error(x: trash::Error) -> String {
     if cfg!(target_os = "macos") {
         tr!("Couldn't move to Trash: {err}", err = x)
@@ -76,7 +76,7 @@ pub(crate) fn trash_error(x: trash::Error) -> String {
 pub(crate) fn move_to_trash(p: &Path) -> Result<(), trash::Error> {
     #[cfg(target_os = "macos")]
     {
-        // 默认的 Finder 方式会弹「要控制访达」的权限请求，这里直接用 NSFileManager
+        // The default Finder method triggers a "control Finder" permission request, so use NSFileManager directly
         use trash::macos::{DeleteMethod, TrashContextExtMacos};
         let mut ctx = trash::TrashContext::default();
         ctx.set_delete_method(DeleteMethod::NsFileManager);
@@ -88,20 +88,20 @@ pub(crate) fn move_to_trash(p: &Path) -> Result<(), trash::Error> {
     }
 }
 
-/// 发给 AI：整理文字稿和关键帧，放进剪贴板。作为后台任务跑，界面按 assetId 收进度。
-/// 复刻的整站里 AI 写的工程（插件的「用 AI 复刻成可改的工程」写进 project/）：有就返回文件夹
+/// Send to AI: prepare the transcript and keyframes and put them on the clipboard. Runs as a background task; the UI tracks progress by assetId.
+/// An AI-written project inside a mirrored site (the extension's "clone into an editable project with AI" writes into project/): return its folder when present
 #[tauri::command]
 pub fn site_project_dir(app: State<App>, id: i64) -> R<Option<String>> {
     Ok(app.core.site_project_dir(id).map_err(e)?.map(|p| p.display().to_string()))
 }
 
-/// 复刻的整站里第一页的定格版（原网站的代码回放不了时看它）：真有这个文件才返回路径，没存成是 None（详情里就不出这个按钮）
+/// The first page's frozen snapshot inside a mirrored site (viewed when the original site's code cannot be replayed): return the path only when the file really exists; None if it was not saved (then the detail view hides the button)
 #[tauri::command]
 pub fn site_snapshot(app: State<App>, id: i64) -> R<Option<String>> {
     Ok(app.core.site_snapshot(id).map_err(e)?.map(|p| p.display().to_string()))
 }
 
-/// 预览 AI 写的工程：经回放服务打开（入口地址先换访问令牌的 cookie，再跳到 /__nexusvl/project/），用默认浏览器
+/// Preview the AI-written project: open it through the replay service (the entry URL first swaps in a cookie for the access token, then redirects to /__nexusvl/project/) in the default browser
 #[tauri::command]
 pub async fn site_open_project(app: State<'_, App>, id: i64) -> R<String> {
     let o = app.core.serve_site(id).await.map_err(e)?;
@@ -110,7 +110,7 @@ pub async fn site_open_project(app: State<'_, App>, id: i64) -> R<String> {
     Ok(u)
 }
 
-/// 打开复刻的整站：起回放服务（nexusvl_core::site），用默认浏览器打开第一页（入口地址带访问令牌），返回地址
+/// Open a mirrored site: start the replay service (nexusvl_core::site), open the first page in the default browser (the entry URL carries the access token), and return the URL
 #[tauri::command]
 pub async fn site_open(app: State<'_, App>, id: i64) -> R<String> {
     let url = app.core.open_site(id).await.map_err(e)?;
@@ -123,7 +123,7 @@ pub async fn library_share(app: State<'_, App>, id: i64) -> R<Value> {
     let core = app.core.clone();
     let (a, _) = asset_path(&core, id)?;
     let c2 = core.clone();
-    // 任务标题先单独算好：tr! 的参数是借用（&dyn Display，不能跨线程），不能一直留到下面的 .await
+    // Compute the task title separately first: tr!'s arguments are borrowed (&dyn Display, not Send), so they cannot be held across the .await below
     let title = tr!("Send “{title}” to AI", title = a.title);
     let r = core
         .run_task("share", title, Some(id), |rep| async move {
@@ -139,7 +139,7 @@ pub async fn library_share(app: State<'_, App>, id: i64) -> R<Value> {
     Ok(r)
 }
 
-/// 剪辑面板的胶片条：均匀取几帧小图，缓存在缩略图目录里。
+/// The editor panel's filmstrip: take a few evenly spaced small frames, cached in the thumbnail directory.
 #[tauri::command]
 pub async fn library_frames(app: State<'_, App>, id: i64, n: Option<usize>) -> R<Vec<PathBuf>> {
     let core = app.core.clone();
@@ -150,7 +150,7 @@ pub async fn library_frames(app: State<'_, App>, id: i64, n: Option<usize>) -> R
     nexusvl_core::ffmpeg::strip_frames(&core.toolbox(), &p, d, &dir, n).await.map_err(e)
 }
 
-/// 声音波形：`n` 个 0..1 的峰值，缓存成 JSON。
+/// Audio waveform: `n` peaks in 0..1, cached as JSON.
 #[tauri::command]
 pub async fn library_waveform(app: State<'_, App>, id: i64, n: Option<usize>) -> R<Vec<f32>> {
     let core = app.core.clone();
@@ -168,7 +168,7 @@ pub async fn library_waveform(app: State<'_, App>, id: i64, n: Option<usize>) ->
     Ok(v)
 }
 
-/// 检查结果缓存一分钟：用户装好组件后不用重开 NexusVL
+/// Cache the check result for one minute, so the user need not restart NexusVL after installing the components
 static CAPS: Mutex<Option<(Instant, bool, bool)>> = Mutex::new(None);
 
 async fn capabilities(app: &App) -> (bool, bool) {
@@ -183,8 +183,8 @@ async fn capabilities(app: &App) -> (bool, bool) {
     (w, b)
 }
 
-/// 字幕面板要知道的：网站上有哪些字幕（按素材缓存）、文件有没有声音、
-/// 本地识别和烧录能不能用。
+/// What the subtitle panel needs to know: which subtitles the site has (cached per asset), whether the file has audio,
+/// and whether local recognition and burning are available.
 #[tauri::command]
 pub async fn subtitle_tracks(app: State<'_, App>, id: i64, refresh: Option<bool>) -> R<Value> {
     let core = app.core.clone();
@@ -196,7 +196,7 @@ pub async fn subtitle_tracks(app: State<'_, App>, id: i64, refresh: Option<bool>
     } else {
         core.lib.cache_get(id, KEY).map_err(e)?.and_then(|(v, at)| {
             let v: Value = serde_json::from_str(&v).ok()?;
-            // 读成功的留一周；读失败的（网络问题等）一小时后再试
+            // Keep a successful read for a week; retry a failed one (network issues etc.) after an hour
             let ttl: i64 = if v["err"].is_null() { 7 * 86_400_000 } else { 3_600_000 };
             (nexusvl_core::util::now_ms() - at < ttl).then_some(v)
         })
@@ -217,7 +217,7 @@ pub async fn subtitle_tracks(app: State<'_, App>, id: i64, refresh: Option<bool>
     Ok(json!({"tracks": site["tracks"], "err": site["err"], "hasAudio": has_audio, "whisper": whisper, "canBurn": burn}))
 }
 
-/// 「换一段声音」：从电脑里选一个声音文件（视频文件也行，用它的声音）
+/// "Swap in a different audio": pick an audio file from the computer (a video file works too; its audio is used)
 #[tauri::command]
 pub async fn pick_audio_file(app: tauri::AppHandle) -> R<Option<String>> {
     use tauri_plugin_dialog::DialogExt;
@@ -233,7 +233,7 @@ pub async fn pick_audio_file(app: tauri::AppHandle) -> R<Option<String>> {
     Ok(Some(f.into_path().map_err(e)?.display().to_string()))
 }
 
-/// 拼接：按 ids 的顺序，结果放在第一段旁边并加入素材库。
+/// Concatenate: in the order of ids, place the result next to the first segment and add it to the library.
 #[tauri::command]
 pub async fn task_concat(app: State<'_, App>, ids: Vec<i64>) -> R<Value> {
     if ids.len() < 2 {
@@ -251,7 +251,7 @@ pub async fn task_concat(app: State<'_, App>, ids: Vec<i64>) -> R<Value> {
     let first = ids[0];
     let tools = core.toolbox();
     let n = paths.len();
-    // 任务标题先单独算好（同 library_share）
+    // Compute the task title separately first (as in library_share)
     let title = tr!("Combine {n} videos", n = n);
     let out = core
         .run_task("concat", title, Some(first), |rep| async move {

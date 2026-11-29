@@ -1,12 +1,12 @@
-//! 错误码：把 yt-dlp / aria2 / ffmpeg / HTTP / 磁盘的报错归成 15 类（计划 2.4 的表）。
+//! Error codes: sort the reports from yt-dlp / aria2 / ffmpeg / HTTP / disk into 15 classes (the table in plan 2.4).
 //!
-//! 每个失败（`Failure`）带三样东西：
-//! - `code`：机器读的错误码，界面、插件、AI 助手（MCP）、命令行用同一套
-//! - `message`：给人看的一句话
-//! - `raw`：原始报错（英文原文的最后几行），日志里能看到、能复制
+//! Every failure (`Failure`) carries three things:
+//! - `code`: a machine-readable error code — the UI, the extension, the AI assistant (MCP) and the CLI all use the same set
+//! - `message`: one sentence for people
+//! - `raw`: the original error (the last few lines of the English output), visible in the log and copyable
 //!
-//! 下一步按钮由错误码决定（`ErrorCode::action`），界面不用自己猜。
-//! 分类规则按顺序匹配，越具体的越靠前；匹配不到的算 `unknown`，给原文的最后一行。
+//! The next-step button is decided by the error code (`ErrorCode::action`); the UI doesn't have to guess.
+//! Classification rules match in order, most specific first; anything that doesn't match counts as `unknown` and gets the last line of the original text.
 
 use crate::i18n::dynamic;
 use crate::{tr, tr_key};
@@ -17,35 +17,35 @@ use std::fmt;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
-    /// 年龄限制、会员、私密、要登录
+    /// Age-restricted, members-only, private, sign-in required
     NeedLogin,
-    /// 机器人检测、Cloudflare、抖音要新 cookies
+    /// Bot detection, Cloudflare, Douyin needs fresh cookies
     NeedVerify,
-    /// DRM 保护
+    /// DRM protection
     Drm,
-    /// 地区限制
+    /// Region-restricted
     Geo,
-    /// 证书不对、被网络拦截
+    /// Bad certificate, blocked by the network
     Blocked,
-    /// 已删除、不存在
+    /// Deleted, doesn't exist
     Unavailable,
-    /// 网站不认识
+    /// Site not recognized
     Unsupported,
-    /// 页面里没有媒体
+    /// No media on the page
     NoMedia,
-    /// 直播还没开始
+    /// The live stream hasn't started yet
     LiveUpcoming,
-    /// 正在直播
+    /// Live right now
     Live,
-    /// 429、请求太频繁
+    /// 429, too many requests
     RateLimited,
-    /// 超时、断线、DNS
+    /// Timeout, dropped connection, DNS
     Network,
-    /// 磁盘满、没有写入权限
+    /// Disk full, no write permission
     Disk,
-    /// 组件缺失或损坏
+    /// A component is missing or broken
     Tool,
-    /// 其他
+    /// Anything else
     Unknown,
 }
 
@@ -92,7 +92,7 @@ impl ErrorCode {
         ALL_CODES.iter().copied().find(|c| c.as_str() == s)
     }
 
-    /// 界面上的下一步按钮（计划 2.4「按钮」一列）。
+    /// The next-step button in the UI (the "button" column of plan 2.4).
     pub fn action(self) -> &'static str {
         match self {
             ErrorCode::NeedLogin => "login",
@@ -109,7 +109,7 @@ impl ErrorCode {
         }
     }
 
-    /// 给 AI 助手看的下一步（MCP 的结果里带上，AI 据此告诉用户该怎么办）。只用英文：给 AI 看的固定说明不跟界面语言（docs/I18N.md）
+    /// The next step shown to the AI assistant (included in MCP results so the AI can tell the user what to do). English only: fixed instructions for the AI don't follow the UI language (docs/I18N.md)
     pub fn next_step(self) -> &'static str {
         match self {
             ErrorCode::NeedLogin => "Ask the user to sign in to this site in NexusVL (or sign in in their browser and download with the NexusVL browser extension), then try again.",
@@ -130,7 +130,7 @@ impl ErrorCode {
         }
     }
 
-    /// 命令行里给人看的下一步，跟着界面语言。`next_step` 是给 AI 看的、只有英文；命令行打印给人看时用这个
+    /// The next step printed for people in the CLI, following the UI language. `next_step` is for the AI and English-only; use this when the CLI prints it for a person
     pub fn cli_hint(self) -> String {
         match self {
             ErrorCode::NeedLogin => crate::tr!("Sign in to this site in NexusVL (or sign in with your browser and download with the extension), then try again"),
@@ -151,12 +151,12 @@ impl ErrorCode {
         }
     }
 
-    /// 等一会儿或换个参数再试有可能成功（读取信息时自动重试一次）。
+    /// Waiting a bit or trying again with different parameters may succeed (one automatic retry when reading info).
     pub fn transient(self) -> bool {
         matches!(self, ErrorCode::Network | ErrorCode::Unknown)
     }
 
-    /// 可能是下载引擎本身坏了（自动更新据此决定要不要退回上一版）。
+    /// Might be the download engine itself being broken (the auto-updater uses this to decide whether to roll back to the previous version).
     pub fn engine_fault(self) -> bool {
         matches!(self, ErrorCode::Tool | ErrorCode::Unknown)
     }
@@ -168,25 +168,25 @@ impl fmt::Display for ErrorCode {
     }
 }
 
-/// 一次失败：错误码 + 给人看的一句话 + 原文。
+/// One failure: an error code + one sentence for people + the original text.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Failure {
     pub code: ErrorCode,
     pub message: String,
     #[serde(default)]
     pub raw: String,
-    /// 直播还没开始时的开始时间（毫秒时间戳）
+    /// Start time when the live stream hasn't started yet (millisecond timestamp)
     #[serde(default, rename = "startsAt", skip_serializing_if = "Option::is_none")]
     pub starts_at: Option<i64>,
-    /// 说法里用的网站名字（`site_name`：「芒果TV」「哔哩哔哩」「YouTube」）：界面上的「登录芒果TV」按钮用同一个名字。
-    /// 认不出的网站没有，界面退回主机名
+    /// The site name used in the wording (`site_name`: "Mango TV", "Bilibili", "YouTube"): the "Sign in to Mango TV" button in the UI uses the same name.
+    /// Sites that aren't recognized have none, and the UI falls back to the host name
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub site: Option<String>,
-    /// 同一个错误码下再细分的情况，界面、插件按它换说法和提示：`image_post`（图片帖）、`radio`（电台的直播流）。
-    /// message 跟着界面语言变，不能再拿 message 里有没有「图片帖」「电台」来判断（docs/I18N.md）
+    /// A finer subdivision under the same error code, so the UI and extension can switch wording and hints: `image_post` (image post), `radio` (a radio live stream).
+    /// message follows the UI language, so you can no longer tell from whether message contains "image post"/"radio" (docs/I18N.md)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// 去掉结尾「可以用浏览器插件在网页里下」这类提示的短说法：插件里显示它（用户已经在插件里了）。只有带这种提示的说法才有
+    /// The short wording without the trailing "you can download it on the web page with the browser extension" hint: shown inside the extension (the user is already there). Only wordings that carry such a hint have one
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brief: Option<String>,
 }
@@ -206,7 +206,7 @@ impl Failure {
         self
     }
 
-    /// 给命令行、插件、MCP 的 JSON：{code, message, raw, action, next, site?}
+    /// The JSON for the CLI, extension and MCP: {code, message, raw, action, next, site?}
     pub fn to_json(&self) -> Value {
         let mut v = json!({"code": self.code, "message": self.message, "raw": self.raw, "action": self.code.action(), "next": self.code.next_step()});
         if let Some(t) = self.starts_at {
@@ -225,8 +225,8 @@ impl Failure {
     }
 }
 
-/// 带固定代码的错误（不是下载失败那一套 Failure）：插件、界面要按代码判断的情况，比如 `NOT_RECORDING`（这个任务不在录制，停止并保存不了）。
-/// 代码不随界面语言变，message 是给人看的一句话、跟着界面语言。经本机控制接口（api.rs）和插件宿主转发时代码不会丢
+/// An error with a fixed code (not the `Failure` used for download failures): cases the extension and UI judge by code, e.g. `NOT_RECORDING` (this job isn't recording, so it can't stop and save).
+/// The code doesn't change with the UI language; message is one sentence for people and follows the UI language. Forwarded through the local control API (api.rs) and the extension host, the code isn't lost
 #[derive(Debug, Clone)]
 pub struct Coded {
     pub code: String,
@@ -245,7 +245,7 @@ pub fn coded(code: &str, message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Coded { code: code.into(), message: message.into() })
 }
 
-/// 错误链里 Coded 的代码
+/// The Coded's code inside the error chain
 pub fn code_in(e: &anyhow::Error) -> Option<&str> {
     e.chain().find_map(|c| c.downcast_ref::<Coded>()).map(|c| c.code.as_str())
 }
@@ -258,8 +258,8 @@ impl fmt::Display for Failure {
 
 impl std::error::Error for Failure {}
 
-/// AI 工具的错误：保留原来的大写代码（DOWNLOAD_FAILED…），同时带上分类。
-/// 显示成「DOWNLOAD_FAILED: 这个视频要登录 YouTube 才能看」，`agent::split_error` 照旧能拆。
+/// An AI tool error: keeps the original uppercase code (DOWNLOAD_FAILED…), plus the classification.
+/// Displayed as "DOWNLOAD_FAILED: this video needs sign-in on YouTube to watch", and `agent::split_error` can still split it.
 #[derive(Debug, Clone)]
 pub struct Tagged {
     pub tag: String,
@@ -274,12 +274,12 @@ impl fmt::Display for Tagged {
 
 impl std::error::Error for Tagged {}
 
-/// 在 anyhow 的错误链里找分类结果（Failure 或 Tagged）。
+/// Find the classification result (Failure or Tagged) in the anyhow error chain.
 pub fn failure_in(e: &anyhow::Error) -> Option<&Failure> {
     e.chain().find_map(|c| c.downcast_ref::<Failure>().or_else(|| c.downcast_ref::<Tagged>().map(|t| &t.failure)))
 }
 
-/// 自己判断出错误码时（抖音从网页读取）：说法和 `classify` 认出这个错误码时一样（按网站），原文用 `raw`
+/// When the error code is decided by hand (Douyin reads it from the web page): the wording is the same as when `classify` recognizes this error code (per site), and `raw` is the original text
 pub fn by_code(code: ErrorCode, url: &str, raw: impl Into<String>) -> Failure {
     let raw = raw.into();
     let (message, brief) = msg(code, url, &raw.to_lowercase());
@@ -289,13 +289,13 @@ pub fn by_code(code: ErrorCode, url: &str, raw: impl Into<String>) -> Failure {
     f
 }
 
-/// 任意错误 → 分类。错误链里已经有 Failure 就直接用；再看 io / reqwest 错误；最后按文字归类。
+/// Any error → classification. If the error chain already has a Failure, use it; then look at io / reqwest errors; finally classify by text.
 pub fn from_anyhow(e: &anyhow::Error, url: &str) -> Failure {
     if let Some(f) = failure_in(e) {
         return f.clone();
     }
-    // 找不到外部工具（tools.rs）：按类型认。它的说法跟着界面语言，不能再按「没有找到 yt-dlp」这几个字归类。
-    // 说法和以前按文字归类时一样：下载用的几个组件说出名字，python（语音转文字）只说组件出了问题
+    // An external tool isn't found (tools.rs): recognize it by type. Its wording follows the UI language, so we can no longer classify by the literal "yt-dlp not found".
+    // The wording is the same as the old text-based classification: the download components are named, python (speech-to-text) just says the component has a problem
     if let Some(m) = e.chain().find_map(|c| c.downcast_ref::<crate::tools::Missing>()) {
         let message = if ["yt-dlp", "ffmpeg", "ffprobe", "aria2c", "deno"].contains(&m.name.as_str()) {
             tr!("Something's wrong with a download component (can't find {name})", name = m.name)
@@ -319,16 +319,16 @@ pub fn from_anyhow(e: &anyhow::Error, url: &str) -> Failure {
     classify(&format!("{e:#}"), url)
 }
 
-// ------------------------------------------------------------------ 站点名
+// ------------------------------------------------------------------ site names
 
-/// 链接 → 界面上的站点名（「要登录 YouTube」）。认不出来时 None。
-/// 返回中文原文（存进 `fail.site`，界面显示时自己翻译）；拼进说法时用 `i18n::dynamic` 换成当前语言的名字
+/// Link → the site name shown in the UI ("Sign in to YouTube"). None when it isn't recognized.
+/// Returns the source name (stored into `fail.site`, translated by the UI when displayed); when spliced into the wording it goes through `i18n::dynamic` to get the name in the current language
 pub fn site_name(url: &str) -> Option<&'static str> {
     let host = url::Url::parse(url.trim()).ok()?.host_str()?.trim_start_matches("www.").to_ascii_lowercase();
     const SITES: &[(&str, &str)] = &[
         ("youtube.com", "YouTube"),
         ("youtu.be", "YouTube"),
-        // 和登录窗口（login.rs 的 SITES）、素材库的来源、界面上的名字一样叫「哔哩哔哩」
+        // Same name as in the sign-in window (SITES in login.rs), as the Library source, and as the UI: "Bilibili"
         ("bilibili.com", tr_key!("Bilibili")),
         ("b23.tv", tr_key!("Bilibili")),
         ("x.com", "X"),
@@ -373,7 +373,7 @@ pub fn site_name(url: &str) -> Option<&'static str> {
     SITES.iter().find(|(d, _)| host == *d || host.ends_with(&format!(".{d}"))).map(|(_, n)| *n)
 }
 
-/// 微信视频号：yt-dlp 不支持，视频还加密，这一轮只给「暂不支持」。
+/// WeChat Channels: yt-dlp doesn't support it, and the video is encrypted anyway, so for now this only gives "isn't supported yet".
 pub fn is_wechat_channels(url: &str) -> bool {
     let Ok(u) = url::Url::parse(url.trim()) else { return false };
     let host = u.host_str().unwrap_or("").to_ascii_lowercase();
@@ -384,12 +384,12 @@ pub fn wechat_channels(url: &str) -> Failure {
     Failure::new(ErrorCode::Unsupported, tr!("WeChat Channels isn't supported yet"), format!("Unsupported URL: {url}"))
 }
 
-/// 图片帖（小红书图文、抖音和 TikTok 图集、Instagram 多图、9GAG、Flickr、pixiv……）：NexusVL 只下视频和音频，图片交给插件。
-/// 错误码用 unsupported，界面上的按钮是「在浏览器里打开」（action use_extension）。
-/// 这是中文原文，给人看时用 `i18n::dynamic(IMAGE_POST)`（`image_post` 已经换好）；判断是不是图片帖看 `reason == "image_post"`
+/// Image posts (RedNote image notes, Douyin and TikTok photo sets, Instagram carousels, 9GAG, Flickr, pixiv…): NexusVL only downloads video and audio, and leaves images to the extension.
+/// The error code is unsupported; the UI button is "Open in browser" (action use_extension).
+/// This is the source text; for display use `i18n::dynamic(IMAGE_POST)` (`image_post` is already keyed); to check whether something is an image post, look at `reason == "image_post"`
 pub const IMAGE_POST: &str = tr_key!("This is an image post. Download the images on the web page with the browser extension");
 
-/// 图片帖的失败：说法跟着界面语言，细分是 `image_post`，插件里显示去掉插件提示的「这是图片帖」
+/// An image-post failure: the wording follows the UI language, the subdivision is `image_post`, and the extension shows the short "This is an image post" without the extension hint
 pub fn image_post(raw: impl Into<String>) -> Failure {
     let d = image_post_detail();
     let mut f = Failure::new(d.code, d.message.unwrap_or_default(), raw);
@@ -402,17 +402,17 @@ fn image_post_detail() -> Detail {
     Detail::says(ErrorCode::Unsupported, dynamic(IMAGE_POST)).reason("image_post").brief(tr!("This is an image post"))
 }
 
-/// 电台的直播流（会一直播下去的音频流，没有长度）：错误码 live，细分 `radio`，界面据此提示「电台不会自己停」
+/// A radio live stream (an audio stream that plays forever with no length): error code live, subdivision `radio`, and the UI hints "the radio won't stop by itself"
 pub fn radio(raw: impl Into<String>) -> Failure {
     Failure::new(ErrorCode::Live, tr!("This is a live radio stream. It plays continuously"), raw).with_reason("radio")
 }
 
-/// 「NexusVL 还不认识这个网站」：说法和去掉插件提示的短说法
+/// "NexusVL doesn't know this site yet": the wording and the short wording without the extension hint
 fn unknown_site() -> (String, String) {
     (tr!("NexusVL doesn't recognize this site yet. You can download it on the web page with the browser extension"), tr!("NexusVL doesn't recognize this site yet"))
 }
 
-/// 从链接看得出是图片帖的网站和路径（yt-dlp 对它们说 Unsupported URL，或者干脆没有这个网站）。
+/// Sites and paths that can be told to be image posts from the link (yt-dlp says Unsupported URL for them, or doesn't know the site at all).
 pub fn is_image_post(url: &str) -> bool {
     let Ok(u) = url::Url::parse(url.trim()) else { return false };
     let host = u.host_str().unwrap_or("").trim_start_matches("www.").to_ascii_lowercase();
@@ -431,24 +431,24 @@ pub fn is_image_post(url: &str) -> bool {
         || on("lemon8-app.com")
 }
 
-/// 「下载引擎（yt-dlp）跟不上网站」：yt-dlp 有这个网站的提取器，但网站改版以后读不出来了（第三阶段 FIXES 第 1 项）。
-/// NexusVL 这边修不了，说清楚原因、交给插件（unsupported，按钮「在浏览器里打开」）；yt-dlp 更新以后自然就好了。
-/// 返回说法（带去掉插件提示的短说法）；不是这一类时 None。`e` 是 ERROR 那几行（小写），`all` 是全文（小写）。
+/// "The download engine (yt-dlp) can't keep up with the site": yt-dlp has an extractor for the site, but after the site changed it can no longer read it (FIXES item 1 of the third phase).
+/// NexusVL can't fix this itself; it explains the reason and hands it to the extension (unsupported, button "Open in browser"); it will fix itself once yt-dlp is updated.
+/// Returns the wording (with the short wording without the extension hint); None when it isn't this class. `e` is the ERROR lines (lowercased), `all` is the full text (lowercased).
 fn engine_lag(e: &str, all: &str, st: Option<u16>) -> Option<Detail> {
     let lag = |m: String, b: String| Some(Detail::says(ErrorCode::Unsupported, m).brief(b));
     let base = || lag(tr!("The download engine can't read this site right now (the site may have changed). You can download it on the web page with the browser extension"), tr!("The download engine can't read this site right now (the site may have changed)"));
-    // yt-dlp 自己标成失效的提取器（Pluto TV、Telemundo、NDTV）：后面的 404 / 403 都不可信
+    // An extractor yt-dlp itself marked as broken (Pluto TV, Telemundo, NDTV): the 404 / 403 that follow aren't trustworthy
     if all.contains("has been marked as broken") {
         return base();
     }
-    // 专门提取器的接口 404：视频不存在和接口改了是同一句话（台湾 Yahoo）
+    // A dedicated extractor's API 404: "the video doesn't exist" and "the API changed" are the same sentence (Taiwan Yahoo)
     if e.contains("unable to download json metadata: http error 404") {
         return lag(
             tr!("The download engine can't read this site right now (the site may have changed, or the video may have been removed). You can download it on the web page with the browser extension"),
             tr!("The download engine can't read this site right now (the site may have changed, or the video may have been removed)"),
         );
     }
-    // 提取器向网站接口发的请求被拒（400 一类）：链接失效、要登录、网站改版都会这样，单凭状态码分不清（Khan Academy、Medal、DR TV、Fox News）
+    // The extractor's request to the site API was rejected (400 and the like): an expired link, sign-in required, or a site change all look like this, so the status code alone can't tell them apart (Khan Academy, Medal, DR TV, Fox News)
     if let Some(s) = st.filter(|s| (400..500).contains(s) && !matches!(s, 401 | 403 | 404 | 410 | 418 | 429 | 451)) {
         if e.contains("unable to download") || e.contains("http error") {
             return lag(
@@ -474,14 +474,14 @@ fn engine_lag(e: &str, all: &str, st: Option<u16>) -> Option<Detail> {
     if has(e, LAG) {
         return base();
     }
-    // 提取器一路警告「unable to extract …」，最后说没有格式（美拍）
+    // The extractor warns "unable to extract …" all the way and finally says there are no formats (Meipai)
     if e.contains("no video formats found") && all.lines().any(|l| l.contains("warning:") && l.contains("unable to extract")) {
         return base();
     }
     None
 }
 
-/// 这次失败是不是「下载引擎跟不上网站」（自动更新的体检照样把它算作引擎出错；读取时照旧自动重试一次）
+/// Whether this failure is "the download engine can't keep up with the site" (the auto-update health check still counts it as an engine fault; reading info still retries once automatically)
 pub fn is_engine_lag(f: &Failure) -> bool {
     if f.code != ErrorCode::Unsupported {
         return false;
@@ -491,7 +491,7 @@ pub fn is_engine_lag(f: &Failure) -> bool {
     engine_lag(&focus(&raw), &raw.to_lowercase(), st).is_some()
 }
 
-/// 「Unsupported URL: <地址>」里的地址：yt-dlp 跟着跳转走完以后落到的那一页
+/// The address in "Unsupported URL: <address>": the page yt-dlp ends up on after following redirects
 fn landed_url(text: &str) -> Option<String> {
     let i = text.find("Unsupported URL: ")?;
     let rest = &text[i + "Unsupported URL: ".len()..];
@@ -499,7 +499,7 @@ fn landed_url(text: &str) -> Option<String> {
     url::Url::parse(u).ok().map(|_| u.to_string())
 }
 
-/// 这些网站 yt-dlp 的支持是完整的：它们的网页报 Unsupported URL，就是这一页没有视频（YouTube 首页、个人主页……）
+/// These sites are fully supported by yt-dlp: when their web page reports Unsupported URL, this page simply has no video (YouTube home page, profile pages…)
 fn full_support(url: &str) -> bool {
     let Ok(u) = url::Url::parse(url.trim()) else { return false };
     let host = u.host_str().unwrap_or("").trim_start_matches("www.").to_ascii_lowercase();
@@ -508,8 +508,8 @@ fn full_support(url: &str) -> bool {
         .any(|d| host == *d || host.ends_with(&format!(".{d}")))
 }
 
-/// Unsupported URL 的几种情况（FIXES 第 2、3 项）：落到登录页、404 页、网站首页，图片帖，yt-dlp 没有这个网站的提取器，
-/// 认识的网站这一页没有视频。
+/// The cases of Unsupported URL (FIXES items 2, 3): landing on a sign-in page, a 404 page, or the site's home page; an image post; yt-dlp has no extractor for this site;
+/// a recognized site whose page has no video.
 fn unsupported_url(text: &str, all: &str, url: &str) -> Detail {
     use ErrorCode::*;
     if is_wechat_channels(url) {
@@ -519,8 +519,8 @@ fn unsupported_url(text: &str, all: &str, url: &str) -> Detail {
     let lu = url::Url::parse(&landed).ok();
     let lpath = lu.as_ref().map(|u| u.path().to_ascii_lowercase()).unwrap_or_default();
     let site = site_name(url).or_else(|| site_name(&landed));
-    // 没登录时跳到了登录页（小红书短链 → rednote.com/login）。登录以后要回去的只是网站首页（redirectPath=/explore）时，
-    // 链接本身没指向哪条笔记：分享链接已经失效了（xiaohongshu-a3612b），登录了也看不到
+    // When not signed in it redirected to the sign-in page (RedNote short link → rednote.com/login). If the only thing to return to after signing in is the site home page (redirectPath=/explore),
+    // the link itself doesn't point at any note: the share link has already expired (xiaohongshu-a3612b), and it can't be seen even after signing in
     if ["/login", "/signin", "/sign_in", "/sign-in", "/passport", "/account/login"].iter().any(|p| lpath.starts_with(p)) {
         let back = lu.as_ref().and_then(|u| {
             u.query_pairs().find(|(k, _)| ["redirectpath", "redirect", "redirect_uri", "redirecturl", "next", "returnurl", "return_to"].contains(&k.to_ascii_lowercase().as_str())).map(|(_, v)| v.to_string())
@@ -539,19 +539,19 @@ fn unsupported_url(text: &str, all: &str, url: &str) -> Detail {
             },
         );
     }
-    // 跳到了网站的 404 页
+    // Redirected to the site's 404 page
     if lpath.starts_with("/404") {
         return Detail::says(Unavailable, tr!("The video was deleted or doesn't exist"));
     }
     if is_image_post(url) || is_image_post(&landed) {
         return image_post_detail();
     }
-    // 短链接跳到了网站首页：分享链接已经失效了（抖音的旧短链）
+    // A short link redirected to the site home page: the share link has expired (old Douyin short links)
     let host_of = |s: &str| url::Url::parse(s).ok().and_then(|u| u.host_str().map(str::to_string));
     if landed != url && matches!(lpath.as_str(), "" | "/") && host_of(&landed) != host_of(url) {
         return Detail::says(Unavailable, tr!("This share link has expired (it opens the site's home page)"));
     }
-    // yt-dlp 没有这个地址的提取器，交给了通用提取器：是 NexusVL（下载引擎）不认识，不是网页里没有视频
+    // yt-dlp has no extractor for this address and fell back to the generic extractor: NexusVL (the download engine) doesn't recognize it, rather than the page having no video
     let generic = all.contains("falling back on generic information extractor");
     if site.is_some() && !is_wechat_channels(url) && (!generic || full_support(url)) {
         return Detail::plain(NoMedia);
@@ -568,7 +568,7 @@ fn unsupported_url(text: &str, all: &str, url: &str) -> Detail {
     }
 }
 
-/// NRK 的「Kommer i morgen kl. 18:00」（明天 18:00 上线）→「这一集还没上线（明天 18:00）」
+/// NRK's "Kommer i morgen kl. 18:00" ("comes tomorrow at 18:00") → "This episode isn't out yet (tomorrow at 18:00)"
 fn nrk_soon(e: &str) -> String {
     static RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"kommer (i dag|i morgen)? ?kl\.? ?(\d{1,2}[:.]\d{2})").unwrap());
     match RE.captures(e) {
@@ -584,7 +584,7 @@ fn nrk_soon(e: &str) -> String {
     }
 }
 
-/// 地区限制的各种说法（含各国电视台自己的话）
+/// The various ways region restrictions are phrased (including each country's broadcasters)
 fn is_geo(e: &str) -> bool {
     if has(
         e,
@@ -600,22 +600,22 @@ fn is_geo(e: &str) -> bool {
             "geoblock",
             "geo blocked",
             "geolocation",
-            // yt-dlp 的 GeoRestrictedError 第二行（B 站那句是 try a vpn，已经算在 geo-restricted 里）
+            // The second line of yt-dlp's GeoRestrictedError (the Bilibili line is "try a vpn", already covered by geo-restricted)
             "use a vpn or a proxy server",
             "utenfor norge",
-            // TVer：REQUEST_FAILED: 163（この動画の視聴は許可されていません）
+            // TVer: REQUEST_FAILED: 163 ("viewing this video isn't permitted" in Japanese)
             "request_failed: 163",
         ],
     ) {
         return true;
     }
-    // 「This video is only available in Sweden」「only available in Switzerland」；「only available in the app」不算
+    // "This video is only available in Sweden" / "only available in Switzerland"; "only available in the app" doesn't count
     e.match_indices("only available in ").any(|(i, k)| !e[i + k.len()..].starts_with("the app") && !e[i + k.len()..].starts_with("app"))
 }
 
-// ------------------------------------------------------------------ 文案
+// ------------------------------------------------------------------ wording
 
-/// 归类的结果：错误码，加上（需要时）比 `msg` 更具体的说法、细分 `reason` 和去掉插件提示的短说法 `brief`（见 `Failure` 的同名字段）
+/// The classification result: an error code, plus (when needed) a wording more specific than `msg`, the subdivision `reason`, and the short wording `brief` without the extension hint (see the same-named fields on `Failure`)
 struct Detail {
     code: ErrorCode,
     message: Option<String>,
@@ -624,7 +624,7 @@ struct Detail {
 }
 
 impl Detail {
-    /// 只有错误码，说法按 `msg`
+    /// Only an error code; the wording comes from `msg`
     fn plain(code: ErrorCode) -> Detail {
         Detail { code, message: None, reason: None, brief: None }
     }
@@ -638,14 +638,14 @@ impl Detail {
         self
     }
 
-    /// 说法结尾带着「可以用浏览器插件在网页里下」这类提示时，去掉提示的那句
+    /// When the wording ends with a hint like "you can download it on the web page with the browser extension", the sentence without the hint
     fn brief(mut self, brief: String) -> Detail {
         self.brief = Some(brief);
         self
     }
 }
 
-/// 按错误码的一般说法。第二项：说法带插件提示时，去掉提示的短说法（见 `Failure::brief`）
+/// The general wording by error code. Second item: when the wording carries the extension hint, the short wording without it (see `Failure::brief`)
 fn msg(code: ErrorCode, url: &str, lower: &str) -> (String, Option<String>) {
     if code == ErrorCode::Unsupported {
         let (m, b) = unknown_site();
@@ -656,7 +656,7 @@ fn msg(code: ErrorCode, url: &str, lower: &str) -> (String, Option<String>) {
 
 fn msg_text(code: ErrorCode, url: &str, lower: &str) -> String {
     let site = site_name(url);
-    // 拼进说法里的名字按当前语言（「哔哩哔哩」→「Bilibili」）
+    // The name spliced into the wording follows the current language ("Bilibili" stays "Bilibili")
     let s = site.map(dynamic).unwrap_or_default();
     match code {
         ErrorCode::NeedLogin => {
@@ -671,7 +671,7 @@ fn msg_text(code: ErrorCode, url: &str, lower: &str) -> String {
             } else if lower.contains("members-only") || lower.contains("join this channel") || lower.contains("members only") {
                 tr!("This is a members-only video. You need to sign in to an account with a membership")
             } else if ["--video-password", "video password", "protected by a password", "password protected", "password-protected"].iter().any(|k| lower.contains(k)) {
-                // 只认视频密码；「--username and --password」是 yt-dlp 提示怎么登录，不是视频有密码
+                // Only the video password counts; "--username and --password" is yt-dlp hinting how to sign in, not the video having a password
                 tr!("This video is password-protected")
             } else if s.is_empty() {
                 tr!("You need to sign in to watch this video")
@@ -679,17 +679,17 @@ fn msg_text(code: ErrorCode, url: &str, lower: &str) -> String {
                 tr!("You need to sign in to {site} to watch this video", site = s)
             }
         }
-        // 按站点名的中文原文认（site_name 返回的是原文，不跟语言变）
+        // Recognized by the site name in the source form (site_name returns the source form, which doesn't change with the language)
         ErrorCode::NeedVerify => match site {
             Some("YouTube") => tr!("YouTube wants to confirm you're not a bot"),
-            Some("抖音") => tr!("Open Douyin in a web page once first (it needs fresh cookies)"),
+            Some("Douyin") => tr!("Open Douyin in a web page once first (it needs fresh cookies)"),
             Some(_) => tr!("{site} needs you to confirm on the web page first (verification)", site = s),
             None => tr!("The site needs you to confirm on the web page first (verification)"),
         },
         ErrorCode::Drm => tr!("This video is copy-protected (DRM). NexusVL can't download it"),
         ErrorCode::Geo => {
             if lower.contains("may be deleted") {
-                // B 站等网站分不清：「可能删了，也可能有地区限制」
+                // Bilibili and the like can't tell them apart: "it may be deleted, or it may be region-restricted"
                 tr!("This video may have been deleted, or it isn't available in your region")
             } else {
                 tr!("This video isn't available in your region")
@@ -730,12 +730,12 @@ fn msg_text(code: ErrorCode, url: &str, lower: &str) -> String {
             if lower.contains("no supported javascript runtime") || lower.contains("javascript runtime could be found") {
                 tr!("Something's wrong with a download component (no JS runtime)")
             } else if lower.contains("challenge solving failed") {
-                // 有 JS 运行时，但解不了 YouTube 这一版的验证：多半是下载引擎太旧
+                // There's a JS runtime, but it can't solve this version of YouTube's challenge: most likely the download engine is too old
                 tr!("The download engine can't get past YouTube's verification. It may need an update")
             } else if lower.contains("no such option") {
                 tr!("A download component is too old. Update yt-dlp, or clear the path set in Settings")
             } else if let Some(n) = ["yt-dlp", "ffmpeg", "ffprobe", "aria2c", "deno"].iter().find(|n| lower.contains(&format!("没有找到 {n}"))) {
-                // 旧版记下的中文报错（现在找不到工具时按类型认，见 from_anyhow）
+                // Chinese error text recorded by older versions (finding a missing tool is now recognized by type, see from_anyhow)
                 tr!("Something's wrong with a download component (can't find {name})", name = n)
             } else {
                 tr!("Something's wrong with a download component")
@@ -745,7 +745,7 @@ fn msg_text(code: ErrorCode, url: &str, lower: &str) -> String {
     }
 }
 
-/// 「This live event will begin in 3 hours.」→「直播大约 3 小时后开始」
+/// "This live event will begin in 3 hours." → "The live stream starts in about 3 hours"
 fn live_upcoming_text(lower: &str) -> String {
     let premiere = lower.contains("premiere");
     if lower.contains("a few moments") {
@@ -772,7 +772,7 @@ fn live_upcoming_text(lower: &str) -> String {
     }
 }
 
-/// 「直播 20:00 开始」：知道开始时间（yt-dlp 的 release_timestamp）时用。
+/// "The live stream starts at 20:00": used when the start time is known (yt-dlp's release_timestamp).
 pub fn live_at_text(starts_at_ms: i64) -> String {
     let off = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
     let Ok(t) = time::OffsetDateTime::from_unix_timestamp(starts_at_ms / 1000) else { return tr!("The live stream hasn't started yet") };
@@ -786,8 +786,8 @@ pub fn live_at_text(starts_at_ms: i64) -> String {
     }
 }
 
-/// 「11月25日」这样的月、日。中文、日文照原来的写法：数字紧挨着「月」「日」，走 `tr!` 的话自动空格会在中间加上空格；
-/// 其他语言按词表里的格式（英文「11/25」）
+/// The month and day, like "11/25". Japanese keeps its original form: the digits sit right against 月/日, and going through `tr!` would let the automatic spacing insert a space in between;
+/// other languages use the format from the dictionary (English "11/25")
 pub(crate) fn month_day(month: u8, day: u8) -> String {
     use crate::i18n::Lang;
     match crate::i18n::current() {
@@ -796,7 +796,7 @@ pub(crate) fn month_day(month: u8, day: u8) -> String {
     }
 }
 
-/// 原文的最后一行（去掉 ERROR: 和「[extractor] id: 」前缀、去掉「请报告问题」的尾巴）。
+/// The last line of the original text (strip the ERROR: and "[extractor] id: " prefixes, and the "please report this issue" tail).
 fn last_line(text: &str) -> String {
     let line = text.lines().rev().map(str::trim).find(|l| l.contains("error")).or_else(|| text.lines().rev().map(str::trim).find(|l| !l.is_empty())).unwrap_or("");
     clean_line(line)
@@ -809,7 +809,7 @@ fn clean_line(line: &str) -> String {
             l = r.trim();
         }
     }
-    // [youtube] abc123: 真正的原因
+    // [youtube] abc123: the actual reason
     if l.starts_with('[') {
         if let Some(end) = l.find("] ") {
             let rest = &l[end + 2..];
@@ -825,13 +825,13 @@ fn clean_line(line: &str) -> String {
     if s.is_empty() { tr!("Download failed") } else { s }
 }
 
-/// 去掉终端颜色控制符（deno 的报错带颜色）。
+/// Strip terminal color codes (deno's errors carry colors).
 pub fn strip_ansi(s: &str) -> std::borrow::Cow<'_, str> {
     static RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"\x1b\[[0-9;?]*[A-Za-z]").unwrap());
     RE.replace_all(s, "")
 }
 
-/// 原文只留最后 12 行、4000 字，免得任务记录太大。
+/// Keep only the last 12 lines and 4000 characters of the original text, so the task record doesn't get too big.
 fn tail(raw: &str) -> String {
     let raw = strip_ansi(raw);
     let lines: Vec<&str> = raw.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
@@ -844,7 +844,7 @@ fn tail(raw: &str) -> String {
     }
 }
 
-/// 文字里的 HTTP 状态码：「HTTP Error 403」「status=404」「返回 404」「HTTP 503」「Server returned 403」
+/// The HTTP status code in the text: "HTTP Error 403" "status=404" "返回 404" (returned 404) "HTTP 503" "Server returned 403". The "返回 " branch is kept for legacy Chinese output.
 fn http_status_in(lower: &str) -> Option<u16> {
     static RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
         regex::Regex::new(r"(?:http error |status[= ]|status code |返回 |http |server returned |response status: )(\d{3})\b").unwrap()
@@ -852,15 +852,15 @@ fn http_status_in(lower: &str) -> Option<u16> {
     RE.captures(lower).and_then(|c| c[1].parse().ok())
 }
 
-// ------------------------------------------------------------------ 归类
+// ------------------------------------------------------------------ classification
 
 fn has(t: &str, keys: &[&str]) -> bool {
     keys.iter().any(|k| t.contains(k))
 }
 
-/// 主要看 ERROR 那几行（yt-dlp 的 WARNING 里也会提 cookies 之类，容易误判）；没有 ERROR 行就看全文。
-/// ERROR 行后面紧跟的续行（不带 WARNING、不是「[提取器]」开头）也算：yt-dlp 的地区限制报错是多行的，
-/// 第二、三行「This video is available in Sweden.」「You might want to use a VPN …」才是最稳的特征。
+/// Mostly look at the ERROR lines (yt-dlp's WARNING lines mention cookies and the like too, which is easy to misjudge); if there are no ERROR lines, look at the whole text.
+/// The continuation lines right after an ERROR line also count (they don't start with WARNING or "[extractor]"): yt-dlp's region-restriction errors span several lines,
+/// and the second and third lines "This video is available in Sweden." "You might want to use a VPN …" are the most reliable markers.
 fn focus(text: &str) -> String {
     let mut err: Vec<&str> = vec![];
     let mut cont = false;
@@ -878,12 +878,12 @@ fn focus(text: &str) -> String {
     t.to_lowercase().replace(['\u{2019}', '\u{2018}'], "'")
 }
 
-/// 按文字归类（yt-dlp、aria2、ffmpeg、NexusVL 自己的报错都走这里）。`url` 用来给出站点名。
+/// Classify by text (yt-dlp, aria2, ffmpeg and NexusVL's own errors all go through here). `url` is used to give the site name.
 pub fn classify(text: &str, url: &str) -> Failure {
     let text = &*strip_ansi(text);
     let d = classify_detail(text, url);
     let code = d.code;
-    // 组件问题的线索常在 WARNING 行里（缺 JS 运行时），看全文；其他只看 ERROR 行
+    // Component problems are often hinted at on WARNING lines (a missing JS runtime), so look at the whole text; otherwise only at the ERROR lines
     let lower = if code == ErrorCode::Tool { text.to_lowercase() } else { focus(text) };
     let (message, brief) = match d.message {
         Some(m) => (m, d.brief),
@@ -893,12 +893,12 @@ pub fn classify(text: &str, url: &str) -> Failure {
     let mut f = Failure::new(code, message, text);
     f.reason = d.reason.map(str::to_string);
     f.brief = brief;
-    // 和说法里用的是同一个名字：链接认不出时看跳转到了哪个网站（unsupported_url 里也这样找）
+    // The same name as used in the wording: when the link isn't recognized, look at which site it redirected to (unsupported_url looks it up the same way)
     f.site = site_name(url).or_else(|| landed_url(text).as_deref().and_then(site_name)).map(str::to_string);
     f
 }
 
-/// unknown 时给原文（保留大小写）的最后一行。
+/// For unknown, give the last line of the original text (keeping its case).
 fn last_line_orig(text: &str) -> String {
     let line = text
         .lines()
@@ -914,7 +914,7 @@ pub fn classify_code(text: &str, url: &str) -> ErrorCode {
     classify_detail(&strip_ansi(text), url).code
 }
 
-/// 证书类的失败（小写后找）：Python ssl、curl、rustls、Apple Security 的说法
+/// Certificate-type failures (looked for after lowercasing): the phrasings of Python ssl, curl, rustls and Apple Security
 const CERT_ERRORS: &[&str] = &[
     "certificate verify failed",
     "certificate_verify_failed",
@@ -935,30 +935,31 @@ const CERT_ERRORS: &[&str] = &[
     "invalidcertificate",
 ];
 
-/// 证书有问题：错误码 blocked（桌面端、插件、AI 助手都靠那 15 个码，不新加），reason = cert，按钮照旧 retry
+/// A certificate problem: error code blocked (the desktop app, extension and AI assistant all rely on those 15 codes, no new ones), reason = cert, button still retry
 fn cert_detail() -> Detail {
     Detail::says(ErrorCode::Blocked, tr!("This site’s certificate has a problem (expired, revoked, or the network is intercepting the connection), so NexusVL didn’t connect, to keep you safe")).reason("cert").brief(tr!("This site’s certificate has a problem"))
 }
 
-/// 归类，再加上（需要时）比 `msg` 更具体的一句话、细分（reason）和去掉插件提示的短说法（brief）。
+/// Classify, plus (when needed) a sentence more specific than `msg`, the subdivision (reason), and the short wording without the extension hint (brief).
 fn classify_detail(text: &str, url: &str) -> Detail {
     let all = text.to_lowercase().replace(['\u{2019}', '\u{2018}'], "'");
     let e = focus(text);
     use ErrorCode::*;
     let plain = Detail::plain;
 
-    // 1. 组件本身的问题：找不到、启动不了、崩溃、参数不认识
+    // 1. Problems with the components themselves: not found, won't start, crash, unknown argument.
+    // The Chinese phrases in the lists below are legacy: older versions recorded their own errors in Chinese, so classification still recognizes them.
     if has(&e, &["没有找到 yt-dlp", "没有找到 ffmpeg", "没有找到 ffprobe", "没有找到 aria2c", "没有找到 python", "启动外部工具失败", "启动 yt-dlp 失败", "启动 aria2 失败", "启动 ffmpeg 失败", "返回的信息无法解析"])
         || has(&all, &["traceback (most recent call last)", "[pyi-", "failed to load python shared library", "modulenotfounderror", "importerror:", "bad cpu type", "exec format error", "no such option:", "killed: 9"])
         || has(&e, &["ffprobe and ffmpeg not found", "ffmpeg not found", "ffprobe not found", "ffmpeg is not installed", "--ffmpeg-location", "unknown encoder", "encoder not found", "errorcode=28 "])
     {
         return plain(Tool);
     }
-    // 缺 JS 运行时：YouTube 报「This video is not available」或「Requested format is not available」，警告里有提示
+    // A missing JS runtime: YouTube reports "This video is not available" or "Requested format is not available", and a warning hints at it
     if has(&all, &["no supported javascript runtime", "javascript runtime could be found", "challenge solving failed"]) && has(&e, &["this video is not available", "requested format is not available", "no video formats found"]) {
         return plain(Tool);
     }
-    // 2. 直播
+    // 2. Live
     if has(
         &e,
         &[
@@ -972,16 +973,17 @@ fn classify_detail(text: &str, url: &str) -> Detail {
             // CBC Gem
             "has not yet started",
             "channel offline",
-            // Dailymotion 按出口地区翻成了印尼语
+            // Dailymotion translated it into Indonesian for the exit region
             "saluran offline",
         ],
     ) {
         return plain(LiveUpcoming);
     }
-    // NRK：「Kommer i morgen kl. 18:00」（还没上线）
+    // NRK: "Kommer i morgen kl. 18:00" (not out yet)
     if e.contains("nrk said: kommer") {
         return Detail::says(LiveUpcoming, nrk_soon(&e));
     }
+    // A live stream in progress (the Chinese phrase covers legacy output from older versions)
     if has(&e, &["正在进行的直播", "is currently live", "this is a live stream"]) {
         return plain(Live);
     }
@@ -989,7 +991,7 @@ fn classify_detail(text: &str, url: &str) -> Detail {
     if has(&e, &["drm protected", "drm protection", "known to use drm", "widevine", "fairplay", "playready", "可能是 drm", "sample-aes"]) {
         return plain(Drm);
     }
-    // 4. 人机验证（要在「登录」前面：YouTube 两种都写着 Sign in）
+    // 4. Human verification (must come before "sign-in": YouTube says Sign in for both)
     if has(
         &e,
         &[
@@ -998,21 +1000,21 @@ fn classify_detail(text: &str, url: &str) -> Detail {
             "cloudflare anti-bot",
             "anti-bot challenge",
             "fresh cookies",
-            // 西瓜视频：Cookies (not necessarily logged in) are needed
+            // Xigua Video: Cookies (not necessarily logged in) are needed
             "not necessarily logged in",
             "verify you are human",
             "unusual traffic",
             "are you a robot",
             "bot detection",
-            // Bandcamp：Got client challenge webpage response
+            // Bandcamp: Got client challenge webpage response
             "client challenge",
         ],
     ) {
         return plain(NeedVerify);
     }
-    // 5. 地区限制
+    // 5. Region restriction
     let st = http_status_in(&e);
-    // TikTok 状态码 10204，yt-dlp 说成「IP 被封」；同一个网络下别的视频照样能下（tiktok-6436ff），多半是这条没了或者这里看不了
+    // TikTok status code 10204, which yt-dlp calls "IP blocked"; other videos on the same network still download fine (tiktok-6436ff), so it's most likely gone or not viewable from here
     if e.contains("ip address is blocked from accessing this post") {
         return Detail::says(
             Geo,
@@ -1025,7 +1027,7 @@ fn classify_detail(text: &str, url: &str) -> Detail {
     if is_geo(&e) || st == Some(451) {
         return plain(Geo);
     }
-    // 6. 要登录：年龄、私密、会员、密码、401
+    // 6. Sign-in required: age, private, members-only, password, 401
     if has(
         &e,
         &[
@@ -1057,9 +1059,9 @@ fn classify_detail(text: &str, url: &str) -> Detail {
             "authorization failed",
             "errorcode=24 ",
             "unauthorized",
-            // Patreon：赞助者专享
+            // Patreon: patron-only
             "you do not have access to this post",
-            // Dailymotion 按出口地区翻成了印尼语：Konten pribadi（私密内容）
+            // Dailymotion translated it into Indonesian for the exit region: Konten pribadi (private content)
             "konten pribadi",
             "private content",
         ],
@@ -1067,15 +1069,15 @@ fn classify_detail(text: &str, url: &str) -> Detail {
     {
         return plain(NeedLogin);
     }
-    // 7. 请求太频繁
+    // 7. Too many requests
     if has(&e, &["too many requests", "rate-limit", "rate limit", "rate-limited", "ratelimit", "try again later", "slow down"]) || st == Some(429) {
         return plain(RateLimited);
     }
-    // 8. 证书有问题（自签、被吊销、过期、主机名对不上、根证书不认；运营商劫持、公司网关换了证书也是这样）：错误码还是 blocked，细分 reason = cert
+    // 8. Certificate problem (self-signed, revoked, expired, hostname mismatch, untrusted root; carrier hijacking and a company gateway swapping the certificate look the same): the error code is still blocked, reason = cert
     if has(&e, CERT_ERRORS) {
         return cert_detail();
     }
-    // 被网络拦截：TLS 握手失败、IP 被封
+    // Blocked by the network: TLS handshake failure, IP blocked
     if has(
         &e,
         &[
@@ -1090,11 +1092,12 @@ fn classify_detail(text: &str, url: &str) -> Detail {
     ) {
         return plain(Blocked);
     }
-    // 网站对当前出口整个拒绝（新浪对部分海外出口返回 418）：不是网络不稳
+    // The site refuses the current exit entirely (Sina returns 418 to some overseas exits): not an unstable network
     if st == Some(418) {
         return Detail::says(Blocked, tr!("This site is refusing your current network (HTTP 418). Try a different network or proxy"));
     }
-    // 9. 磁盘
+    // 9. Disk
+    // The Chinese phrases in the list below are kept for legacy Chinese error output from older versions.
     if has(
         &e,
         &[
@@ -1128,13 +1131,13 @@ fn classify_detail(text: &str, url: &str) -> Detail {
     ) {
         return plain(Disk);
     }
-    // 10a. 下载引擎跟不上网站（要在「已删除」前面：PhantomJS not found 里有 not found，失效提取器后面的 404 不可信）
-    // YouTube 读取时偶发的 400 照旧按网络问题算（自动重试一次、按钮是「重试」）：第一轮没见过它跟不上的情况
+    // 10a. The download engine can't keep up with the site (must come before "deleted": "PhantomJS not found" contains "not found", and the 404 after a broken extractor isn't trustworthy)
+    // An occasional 400 while reading YouTube still counts as a network problem (one automatic retry, button "Retry"): the first round never saw it unable to keep up
     let st_lag = if site_name(url) == Some("YouTube") { st.filter(|s| !(400..500).contains(s)) } else { st };
     if let Some(d) = engine_lag(&e, &all, st_lag) {
         return d;
     }
-    // 10. 已删除、不存在
+    // 10. Deleted, doesn't exist
     if has(
         &e,
         &[
@@ -1155,9 +1158,9 @@ fn classify_detail(text: &str, url: &str) -> Detail {
             "video is unavailable",
             "this video has been disabled",
             "recording is not available",
-            // Weverse：直播结束了，没有可下载的回放
+            // Weverse: the live stream ended and there's no downloadable replay
             "downloadable vod is not available",
-            // Wistia：嵌入地址指向不存在的视频
+            // Wistia: the embed address points to a video that doesn't exist
             "error while getting the playlist: true",
             "incomplete youtube id",
             "looks truncated",
@@ -1167,33 +1170,34 @@ fn classify_detail(text: &str, url: &str) -> Detail {
             "file not found",
             "errorcode=3 ",
             "errorcode=4 ",
+            // Legacy Chinese "file doesn't exist" from older versions
             "文件不存在",
         ],
     ) || matches!(st, Some(404) | Some(410))
     {
         return plain(Unavailable);
     }
-    // 11. 网站不认识 / 页面里没有媒体 / 图片帖
+    // 11. Site not recognized / no media on the page / image post
     if has(&e, &["unsupported url", "no suitable extractor", "is not a valid url"]) {
         return unsupported_url(text, &all, url);
     }
-    // 网站先回了 429（写在 WARNING 里），后面才说没有格式：是请求太频繁，不是页面里没有视频（odysee-e5f804，对照组实测）
+    // The site first returned 429 (in a WARNING) and only later said there are no formats: that's too many requests, not the page having no video (odysee-e5f804, measured against a control)
     if has(&e, &["no video formats found", "no formats found", "no video could be found"]) && has(&all, &["http error 429", "too many requests"]) {
         return plain(RateLimited);
     }
-    // 图片帖：Flickr「not a video」、9GAG「does not contain a video」、Instagram 多图「There is no video in this post」、小红书图文「No video formats found」
+    // Image post: Flickr "not a video", 9GAG "does not contain a video", Instagram carousel "There is no video in this post", RedNote image note "No video formats found"
     if has(&e, &["not a video", "does not contain a video", "there is no video in this post"])
-        || (is_image_post(url) && has(&e, &["no video formats found", "no video could be found", "playlist has no entries", "没有视频"]))
-        || (site_name(url) == Some("小红书") && e.contains("no video formats found"))
+        || (is_image_post(url) && has(&e, &["no video formats found", "no video could be found", "playlist has no entries", "no videos"]))
+        || (site_name(url) == Some("RedNote") && e.contains("no video formats found"))
     {
         return image_post_detail();
     }
-    // ffmpeg 读网址时遇到 HTTP 4xx / 5xx 退出码都是 8（AVERROR_HTTP_* 的低 8 位都是 0xF8）；yt-dlp 让它 quiet，看不到是哪个状态码。
-    // 多半是请求太频繁、地区限制或者链接过期（britishpathe 是 429，ZDF 是按地区 403），不是「不是媒体」
+    // ffmpeg exits with code 8 on any HTTP 4xx / 5xx while reading a URL (the low 8 bits of AVERROR_HTTP_* are all 0xF8); yt-dlp runs it quiet, so the status code isn't visible.
+    // It's most often too many requests, a region restriction or an expired link (britishpathe is 429, ZDF is a region-based 403), not "not media"
     if e.contains("ffmpeg exited with code 8") {
         return Detail::says(Network, tr!("The site refused the download request (HTTP error). Requests may have been too frequent, the video may be region-restricted, or the link may have expired. Retry in a while"));
     }
-    // 下载下来、要转封装时才发现不是媒体（PDF、ZIP、网页……）
+    // Only when downloading and remuxing does it turn out not to be media (PDF, ZIP, web page…)
     if has(&e, &["error opening input files: invalid data", "invalid data found when processing input"]) || (all.contains("the video format is unknown and cannot be downloaded") && e.contains("ffmpeg exited")) {
         return Detail::says(NoMedia, tr!("What was downloaded isn't video or audio. It may be a web page or another kind of file"));
     }
@@ -1210,22 +1214,20 @@ fn classify_detail(text: &str, url: &str) -> Detail {
             "no formats found",
             "requested format is not available",
             "playlist does not have any entries",
-            "没有找到可下载的清晰度",
-            "分片列表是空的",
-            "没有找到视频",
         ],
     ) {
         return plain(NoMedia);
     }
-    // 12. 网站拒绝（403）：网页 403 多数是要在浏览器里确认；YouTube 下载时 403 是要确认不是机器人（先换客户端重试，见 queue.rs）。
-    // 其他网站下载媒体时才 403（ZDF：信息接口不限地区，媒体地址按地区拦），多半是地区限制，别说成人机验证
+    // 12. Site refuses (403): a web page 403 usually means confirming in the browser; a YouTube 403 while downloading means confirming you're not a bot (retry with other clients first, see queue.rs).
+    // Other sites only 403 when downloading the media (ZDF: the info API isn't region-restricted, the media URL is blocked by region), which is most likely a region restriction, so don't call it human verification
     if st == Some(403) || has(&e, &["403 forbidden", "forbidden"]) {
         if has(&e, &["unable to download video data", "server returned 403"]) && site_name(url) != Some("YouTube") {
             return Detail::says(Geo, tr!("The site refused the download (403). It may be region-restricted. Try a different network"));
         }
         return plain(NeedVerify);
     }
-    // 13. 网络
+    // 13. Network
+    // The Chinese phrases at the end of the list are kept for legacy Chinese error output from older versions.
     if matches!(st, Some(500..=599))
         || has(
             &e,
@@ -1281,13 +1283,13 @@ fn classify_detail(text: &str, url: &str) -> Detail {
     plain(Unknown)
 }
 
-// ------------------------------------------------------------------ 各来源
+// ------------------------------------------------------------------ per source
 
-/// HTTP 状态码 → 分类（reqwest 直接请求时用：M3U8、直链 HEAD）。
+/// HTTP status code → classification (used when reqwest requests directly: M3U8, direct-link HEAD).
 pub fn http_status(status: u16, url: &str) -> Failure {
-    let raw = format!("HTTP {status}（{}）", url);
+    let raw = format!("HTTP {status} ({url})");
     let code = match status {
-        // 直链、签名过期的地址回 400 多半是链接失效了
+        // A 400 from a direct link or a signed, expired address usually means the link has expired
         400 | 404 | 410 => ErrorCode::Unavailable,
         401 => ErrorCode::NeedLogin,
         403 => ErrorCode::NeedVerify,
@@ -1301,7 +1303,7 @@ pub fn http_status(status: u16, url: &str) -> Failure {
         ErrorCode::Unavailable if status == 400 => (tr!("The site doesn't accept this link (HTTP 400). The link may have expired"), None),
         ErrorCode::Unavailable => (tr!("The file doesn't exist ({status}). The link may have expired", status = status), None),
         ErrorCode::Blocked => (tr!("This site is refusing your current network (HTTP 418). Try a different network or proxy"), None),
-        // 说法结尾带着「用浏览器插件下载」：插件里显示去掉它的短说法
+        // The wording ends with "download it with the browser extension": the extension shows the short wording without it
         ErrorCode::NeedVerify => match site_name(url) {
             Some(n) => {
                 let n = dynamic(n);
@@ -1320,10 +1322,10 @@ pub fn http_status(status: u16, url: &str) -> Failure {
     f
 }
 
-/// aria2c 的退出码 + 输出 → 分类。aria2 的错误写在 stdout（console-log-level=warn），两路都要看。
+/// aria2c's exit code + output → classification. aria2's errors go to stdout (console-log-level=warn), so both streams have to be checked.
 pub fn classify_aria2(exit: Option<i32>, output: &str, url: &str) -> Failure {
     let lower = output.to_lowercase();
-    // 「The response status is not successful. status=403」：按 HTTP 状态归
+    // "The response status is not successful. status=403": classify by HTTP status
     if let Some(st) = http_status_in(&lower) {
         let mut f = http_status(st, url);
         f.raw = tail(output);
@@ -1340,7 +1342,7 @@ pub fn classify_aria2(exit: Option<i32>, output: &str, url: &str) -> Failure {
         _ => by_text,
     };
     let code = if code == ErrorCode::Network && by_text == ErrorCode::Blocked { ErrorCode::Blocked } else { code };
-    // 说法用的是按文字归出来的那一句时，细分也跟着它
+    // When the wording is the one classified by text, the subdivision follows it too
     let reason = if code == by_text { d.reason.map(str::to_string) } else { None };
     let (message, brief) = match code {
         ErrorCode::Unavailable => (tr!("The file doesn't exist ({status}). The link may have expired", status = 404), None),
@@ -1355,10 +1357,10 @@ pub fn classify_aria2(exit: Option<i32>, output: &str, url: &str) -> Failure {
     Failure { code, message, raw, starts_at: None, site: None, reason, brief }
 }
 
-/// ffmpeg 的输出 → 分类（合并分片、转格式、截取样片时用）。
+/// ffmpeg's output → classification (used when merging segments, converting formats, cutting samples).
 pub fn classify_ffmpeg(output: &str, url: &str) -> Failure {
     let lower = output.to_lowercase();
-    // ffmpeg 读网络地址时：「Server returned 403 Forbidden (access denied)」
+    // ffmpeg reading a network address: "Server returned 403 Forbidden (access denied)"
     if let Some(st) = http_status_in(&lower) {
         let mut f = http_status(st, url);
         f.raw = tail(output);
@@ -1377,7 +1379,7 @@ pub fn classify_ffmpeg(output: &str, url: &str) -> Failure {
     f
 }
 
-/// io 错误：只认磁盘相关的（满了、没权限、只读），其他交给文字归类。
+/// io error: only recognize disk-related ones (full, no permission, read-only); the rest goes to text classification.
 pub fn from_io(e: &std::io::Error) -> Option<Failure> {
     let raw = e.to_string();
     let message = match e.raw_os_error() {
@@ -1389,13 +1391,13 @@ pub fn from_io(e: &std::io::Error) -> Option<Failure> {
     Some(Failure::new(ErrorCode::Disk, message, raw))
 }
 
-/// reqwest 的错误：有状态码按状态码；超时、连不上按网络；证书不对算被拦截。
+/// A reqwest error: if there's a status code, use it; timeout / can't connect count as network; a bad certificate counts as blocked.
 pub fn from_reqwest(e: &reqwest::Error, url: &str) -> Failure {
     let url = e.url().map(|u| u.to_string()).unwrap_or_else(|| url.to_string());
     if let Some(st) = e.status() {
         return http_status(st.as_u16(), &url);
     }
-    // 错误链里才有真正的原因（证书、DNS、超时……）
+    // The real cause is only in the error chain (certificate, DNS, timeout…)
     let mut chain = e.to_string();
     let mut src = std::error::Error::source(e);
     while let Some(s) = src {
@@ -1404,7 +1406,7 @@ pub fn from_reqwest(e: &reqwest::Error, url: &str) -> Failure {
         src = s.source();
     }
     let lower = chain.to_lowercase();
-    // 证书有问题（自签、被吊销、过期……）：blocked + reason cert，说法另换
+    // Certificate problem (self-signed, revoked, expired…): blocked + reason cert, wording switched
     if has(&lower, CERT_ERRORS) || (lower.contains("certificate") && !lower.contains("handshake")) {
         let d = cert_detail();
         let mut f = Failure::new(d.code, d.message.unwrap_or_default(), chain);
@@ -1428,7 +1430,7 @@ pub fn from_reqwest(e: &reqwest::Error, url: &str) -> Failure {
     f
 }
 
-// ------------------------------------------------------------------ 测试
+// ------------------------------------------------------------------ tests
 
 #[cfg(test)]
 mod tests {

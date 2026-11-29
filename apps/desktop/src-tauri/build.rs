@@ -1,12 +1,14 @@
-//! 编译前先生成 Info.plist 的各语言说明，再交给 tauri-build。
+//! Before compiling, generate the per-language descriptions for Info.plist, then hand off to tauri-build.
 
 use std::path::Path;
 
-/// Info.plist 里要翻译的说明：键和原文（原文要和 src/remote_cmds.rs 的 LOCAL_NETWORK_USAGE 一样，测试会核对）
-const KEYS: &[(&str, &str)] = &[("NSLocalNetworkUsageDescription", "让同一个 Wi-Fi 下配对过的手机找到这台电脑")];
+/// Descriptions in Info.plist that need translating: key and source text (the source must match
+/// `LOCAL_NETWORK_USAGE` in src/remote_cmds.rs; a test checks they agree)
+const KEYS: &[(&str, &str)] = &[("NSLocalNetworkUsageDescription", "Let phones you paired on the same Wi-Fi find this computer")];
 
-/// 词表的语言 → macOS 的 .lproj 名。简体中文就是原文；繁体中文缺译文时退回原文，其他语言退回英文（和 i18n.rs 一样）
-const LANGS: &[(&str, &str)] = &[("en", "en"), ("zh-CN", "zh-Hans"), ("zh-TW", "zh-Hant"), ("ja", "ja"), ("ko", "ko"), ("es", "es"), ("fr", "fr"), ("de", "de")];
+/// Catalog language -> macOS .lproj name. English is the source; other languages fall back to English when a
+/// translation is missing (same as i18n.rs)
+const LANGS: &[(&str, &str)] = &[("en", "en"), ("ru", "ru"), ("de", "de"), ("es", "es"), ("fr", "fr"), ("ja", "ja"), ("ko", "ko")];
 
 fn catalog(lang: &str) -> serde_json::Value {
     let p = format!("../../../crates/nexusvl-core/locales/{lang}/app.json");
@@ -14,26 +16,22 @@ fn catalog(lang: &str) -> serde_json::Value {
     std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 
-/// 生成 gen/infoplist/<语言>.lproj/InfoPlist.strings，tauri.conf.json 的 bundle.resources 把它们放进 Contents/Resources/
+/// Generate gen/infoplist/<language>.lproj/InfoPlist.strings; tauri.conf.json's bundle.resources puts them into Contents/Resources/
 fn infoplist_strings() {
-    let en = catalog("en");
     for (lang, lproj) in LANGS {
-        let cat = if *lang == "zh-CN" { serde_json::Value::Null } else { catalog(lang) };
-        let mut out = String::from("/* 编译时由 apps/desktop/src-tauri/build.rs 按词表生成，不要手改 */\n");
+        let cat = catalog(lang);
+        let mut out = String::from("/* Generated at compile time by apps/desktop/src-tauri/build.rs from the dictionaries; don't edit by hand */\n");
         for (key, src) in KEYS {
-            let text = cat[*src]
-                .as_str()
-                .or_else(|| if matches!(*lang, "zh-CN" | "zh-TW") { Some(*src) } else { en[*src].as_str() })
-                .unwrap_or(src);
+            let text = cat[*src].as_str().unwrap_or(src);
             let esc = text.replace('\\', "\\\\").replace('"', "\\\"");
             out.push_str(&format!("\"{key}\" = \"{esc}\";\n"));
         }
         let dir = Path::new("gen/infoplist").join(format!("{lproj}.lproj"));
-        std::fs::create_dir_all(&dir).expect("建 gen/infoplist");
+        std::fs::create_dir_all(&dir).expect("create gen/infoplist");
         let f = dir.join("InfoPlist.strings");
-        // 内容没变不重写，免得每次都触发重新打包资源
+        // Rewrite only when the content changed, so packaging resources isn't triggered every time
         if std::fs::read_to_string(&f).ok().as_deref() != Some(out.as_str()) {
-            std::fs::write(&f, out).expect("写 InfoPlist.strings");
+            std::fs::write(&f, out).expect("write InfoPlist.strings");
         }
     }
 }

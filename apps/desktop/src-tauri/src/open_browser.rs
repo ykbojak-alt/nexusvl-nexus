@@ -1,26 +1,26 @@
-//! 用指定的浏览器打开一个地址（「浏览器插件」页、上手引导里的「打开扩展程序页面」，地址是 chrome://extensions 这类内部页面，
-//! 系统的「用默认浏览器打开」不认，只能把地址当参数交给浏览器程序）。
+//! Open a URL in a specific browser (the "Browser extension" page and the "Open extensions page" item in onboarding; the URL is an internal page like chrome://extensions,
+//! which the system's "open in default browser" does not handle, so the URL must be passed to the browser program as an argument).
 //!
-//! - macOS：`open -a <应用程序名> <地址>`，应用程序名来自浏览器表（`native_host::browsers` 的 `app`）。
-//! - Windows：先查注册表的 App Paths（浏览器安装时登记的 chrome.exe、msedge.exe……，只有正式版登记），再找常见的安装位置
-//!   （%LOCALAPPDATA%、%ProgramFiles%、%ProgramFiles(x86)% 下面）。
-//! - Linux：PATH 上的命令（各发行版、官方 deb / rpm 的名字不一样，挨个试）；Flatpak 装的按浏览器表里的数据目录认出应用 ID，用 `flatpak run`。
+//! - macOS: `open -a <app name> <url>`, where the app name comes from the browser table (`app` in `native_host::browsers`).
+//! - Windows: first check App Paths in the registry (chrome.exe, msedge.exe, ... registered when the browser is installed; only stable builds register), then look in the common install locations
+//!   (under %LOCALAPPDATA%, %ProgramFiles%, %ProgramFiles(x86)%).
+//! - Linux: commands on PATH (the official deb / rpm and each distribution name them differently, so try each in turn); for a Flatpak install, recognise the app id from the data directory in the browser table and use `flatpak run`.
 //!
-//! 浏览器表（哪几家、叫什么、数据目录）归核心库；这里只管「怎么把它起起来」。表里没有这一家时也照样按 id 试，只是名字用 id。
+//! The browser table (which browsers, their names, data directories) lives in the core library; this module only handles "how to launch it". When the browser is not in the table we still try by id, just using the id as the name.
 
 use nexusvl_core::native_host::Browser;
 use nexusvl_core::tr;
 #[cfg(not(target_os = "macos"))]
 use std::path::PathBuf;
 
-/// 打开 `url`。找不到这家浏览器、起不来时返回给人看的错误（界面退回「复制地址 + 显示插件文件夹」）
+/// Open `url`. Returns a user-facing error when the browser can't be found or fails to start (the UI falls back to "copy the URL + reveal the extension folder")
 pub fn open(id: &str, browser: Option<&Browser>, url: &str) -> Result<(), String> {
     let name = browser.map(|b| b.name).unwrap_or(id);
     let not_found = || tr!("Couldn't find {name}. Install it first, or choose another browser", name = name);
     #[cfg(target_os = "macos")]
     {
         let b = browser.ok_or_else(not_found)?;
-        // 应用程序包的名字去掉 .app 就是 `open -a` 要的名字
+        // The app bundle name with .app stripped is the name `open -a` expects
         let app = b.app.trim_end_matches(".app");
         let ok = std::process::Command::new("open").args(["-a", app, url]).status().map(|s| s.success()).unwrap_or(false);
         if ok {
@@ -33,12 +33,12 @@ pub fn open(id: &str, browser: Option<&Browser>, url: &str) -> Result<(), String
     {
         let (program, mut args) = command(id, browser).ok_or_else(not_found)?;
         args.push(url.into());
-        tracing::info!("用 {} 打开 {url}", program.display());
+        tracing::info!("Opening {url} with {}", program.display());
         let mut child = std::process::Command::new(&program).args(&args).spawn().map_err(|err| {
-            tracing::warn!("起不来 {}：{err}", program.display());
+            tracing::warn!("Failed to start {}: {err}", program.display());
             not_found()
         })?;
-        // 浏览器已经开着时，新起的这个进程把地址交给开着的那个就退出了：在后台等它，不留僵尸进程
+        // When the browser is already running, the newly launched process hands the URL to the running one and exits: wait on it in the background so no zombie process is left behind
         std::thread::spawn(move || {
             let _ = child.wait();
         });
@@ -46,10 +46,10 @@ pub fn open(id: &str, browser: Option<&Browser>, url: &str) -> Result<(), String
     }
 }
 
-/// 要运行的程序和参数（地址另加在最后）
+/// The program to run and its arguments (the URL is appended at the end)
 #[cfg(windows)]
 fn command(id: &str, _browser: Option<&Browser>) -> Option<(PathBuf, Vec<String>)> {
-    // (App Paths 里登记的名字（只有正式版有），相对安装位置的路径)
+    // (Name registered in App Paths (only stable builds have it), path relative to the install location)
     let (registered, rel): (Option<&str>, &[&str]) = match id {
         "chrome" => (Some("chrome.exe"), &[r"Google\Chrome\Application\chrome.exe"]),
         "chrome-beta" => (None, &[r"Google\Chrome Beta\Application\chrome.exe"]),
@@ -75,7 +75,7 @@ fn command(id: &str, _browser: Option<&Browser>) -> Option<(PathBuf, Vec<String>
     bases.iter().flat_map(|b| rel.iter().map(move |r| b.join(r))).find(|p| p.is_file()).map(|p| (p, vec![]))
 }
 
-/// 注册表 `…\CurrentVersion\App Paths\<exe>` 的默认值（先当前用户、再整台电脑）
+/// The default value of the registry `...\CurrentVersion\App Paths\<exe>` (current user first, then the whole machine)
 #[cfg(windows)]
 fn app_path(exe: &str) -> Option<PathBuf> {
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
@@ -88,7 +88,7 @@ fn app_path(exe: &str) -> Option<PathBuf> {
     })
 }
 
-/// Linux：Flatpak 装的（数据目录在 ~/.var/app/<应用 ID>/ 下面）用 `flatpak run <应用 ID>`；其余在 PATH 上找命令
+/// Linux: a Flatpak install (data directory under ~/.var/app/<app id>/) uses `flatpak run <app id>`; the rest look up commands on PATH
 #[cfg(all(unix, not(target_os = "macos")))]
 fn command(id: &str, browser: Option<&Browser>) -> Option<(PathBuf, Vec<String>)> {
     if let Some(app_id) = browser.and_then(|b| flatpak_id(&b.root)) {
@@ -116,7 +116,7 @@ fn command(id: &str, browser: Option<&Browser>) -> Option<(PathBuf, Vec<String>)
     names.iter().find_map(|n| nexusvl_core::tools::which(n)).map(|p| (p, vec![]))
 }
 
-/// `~/.var/app/com.google.Chrome/config/google-chrome` → `com.google.Chrome`
+/// `~/.var/app/com.google.Chrome/config/google-chrome` -> `com.google.Chrome`
 #[cfg(all(unix, not(target_os = "macos")))]
 fn flatpak_id(root: &std::path::Path) -> Option<String> {
     let parts: Vec<_> = root.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();

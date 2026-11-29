@@ -1,13 +1,13 @@
-//! Agent 工具：MCP Server 和本地控制接口共用的工具定义与分发。
+//! Agent tools: tool definitions and dispatch shared by the MCP server and the local control interface.
 //!
-//! 两层权限：
-//! - 普通模式：只接受经过校验的参数，缺省值自动填充，产物从不覆盖已有文件
-//!   （给了 `output` 且文件已存在时报 OUTPUT_EXISTS）
-//! - 高级模式（设置里手动打开）：额外接受 `ffmpeg_args` / `ytdlp_args` / `aria2_args` / `aria2_threads`，
-//!   直接透传给底层工具；convert / trim / subtitle 给了完整的 `output` 时可以传 `overwrite: true` 覆盖已有文件。
-//!   给 Pi Agent 这类能自己调参重试的 agent 用
+//! Two permission levels:
+//! - Normal mode: only validated arguments are accepted, missing values are filled in automatically, and results never overwrite existing files
+//!   (if `output` is given and the file already exists, the call fails with OUTPUT_EXISTS)
+//! - Advanced mode (turned on by hand in Settings): also accepts `ffmpeg_args` / `ytdlp_args` / `aria2_args` / `aria2_threads`,
+//!   passed straight through to the underlying tools; when convert / trim / subtitle get a full `output`, `overwrite: true` can be passed to replace an existing file.
+//!   Meant for agents like Pi Agent that can tune and retry arguments themselves
 //!
-//! 每次调用都记进素材库的 agent_calls 表，界面上「AI 最近做了什么」读的就是它。
+//! Every call is recorded in the library's agent_calls table; the “What the AI did recently” view in the app reads it.
 
 use crate::ffmpeg::TrimOpts;
 use crate::model::{AddRequest, Event, JobState};
@@ -34,29 +34,29 @@ pub struct CallRecord {
 
 pub struct ToolDef {
     pub name: &'static str,
-    /// 界面上的人话描述（设计稿「AI 可以用的功能」）。存的是中文原文（表里用 tr_key! 标过），
-    /// 给人看时用 `i18n::dynamic` 翻译（AI 客户端显示的 title 也是，见 mcp.rs）
+    /// The human-readable description shown in the app (design mock “What the AI can do”). The stored value is the English source (marked with tr_key! in the table);
+    /// it is translated for display with `i18n::dynamic` (the title AI clients see too, see mcp.rs)
     pub label: &'static str,
-    /// 给 AI 看的说明：只用英文，不跟界面语言（docs/I18N.md 第 1 节）
+    /// Description shown to the AI: English only, not tied to the interface language (docs/I18N.md section 1)
     pub description: &'static str,
     pub schema: fn() -> Value,
-    /// 只读工具（MCP annotations.readOnlyHint）
+    /// Read-only tool (MCP annotations.readOnlyHint)
     pub read_only: bool,
 }
 
-/// 界面上显示的名字：library_query → nexusvl.library.query，library_add_tag → nexusvl.library.add_tag
-/// （只把第一个下划线换成点，和设计稿一致）
+/// The name shown in the app: library_query → nexusvl.library.query, library_add_tag → nexusvl.library.add_tag
+/// (only the first underscore becomes a dot, matching the design mock)
 pub fn display_name(n: &str) -> String {
     format!("nexusvl.{}", n.replacen('_', ".", 1))
 }
 
-/// 用户是否单独关掉了这个工具。`tools_off` 里存的是界面上的名字，旧版本存过 nexusvl.library.add.tag 这种写法，都认。
+/// Whether the user turned this tool off individually. `tools_off` stores the app-facing names; older versions stored forms like nexusvl.library.add.tag, both are recognized.
 pub fn tool_off(s: &crate::config::Settings, name: &str) -> bool {
     s.tools_off.iter().any(|o| tool(o).map(|t| t.name == name).unwrap_or(false))
 }
 
-/// 工具失败时给 AI 的结构：`{"error": 大写代码, "message": 一句话（跟着界面语言）}`；下载一类的失败另带
-/// `code`（错误码，见 errors.rs）、`action`（界面上的下一步）、`next`（给 AI 的下一步）、`raw`（原文）。
+/// The shape handed to the AI when a tool fails: `{"error": UPPERCASE_CODE, "message": one sentence (follows the interface language)}`; download-type failures also carry
+/// `code` (error code, see errors.rs), `action` (next step in the app), `next` (next step for the AI), `raw` (original text).
 pub fn error_json(e: &anyhow::Error) -> Value {
     let (tag, message) = split_error(&e.to_string());
     let mut v = json!({"error": tag, "message": message});
@@ -70,7 +70,7 @@ pub fn error_json(e: &anyhow::Error) -> Value {
     v
 }
 
-/// "ACCESS_OFF: 用户关闭了…" → ("ACCESS_OFF", "用户关闭了…")；没有代码的算 FAILED。
+/// "ACCESS_OFF: the user turned off…" → ("ACCESS_OFF", "the user turned off…"); messages without a code count as FAILED.
 pub fn split_error(msg: &str) -> (String, String) {
     match msg.split_once(": ") {
         Some((c, m)) if !c.is_empty() && c.chars().all(|x| x.is_ascii_uppercase() || x == '_') => (c.to_string(), m.to_string()),
@@ -78,7 +78,7 @@ pub fn split_error(msg: &str) -> (String, String) {
     }
 }
 
-// 给 AI 看的工具说明和参数说明只用英文，不跟界面语言（docs/I18N.md 第 1 节）
+// Tool and parameter descriptions shown to the AI are English only, not tied to the interface language (docs/I18N.md section 1)
 fn target_props() -> Value {
     json!({
         "path": {"type": "string", "description": "Local file path"},
@@ -100,7 +100,7 @@ fn adv_ffmpeg() -> Value {
     json!({"ffmpeg_args": {"type": "array", "items": {"type": "string"}, "description": "[Advanced mode] Extra ffmpeg arguments, added before the output file"}})
 }
 
-/// `what`：结果文件是什么（output file / subtitle file），写进给 AI 看的英文说明
+/// `what`: what the result file is (output file / subtitle file), written into the English description shown to the AI
 fn output_props(what: &str) -> Value {
     json!({
         "output": {"type": "string", "description": format!("Full path of the {what}, including the file name. If left out, it's named automatically and saved next to the original file or in output_dir. If this file already exists, the call fails with OUTPUT_EXISTS; in normal mode NexusVL never overwrites files")},
@@ -201,7 +201,7 @@ pub const TOOLS: &[ToolDef] = &[
             json!({"type": "object", "properties": {
                 "q": {"type": "string", "description": "Keywords"},
                 "type": {"type": "string", "enum": ["video", "audio", "image", "page", "site", "web"], "description": "page: a web page saved from the browser extension (one self-contained HTML file); site: a site cloned by the browser extension (a folder); web: page and site together"},
-                "source": {"type": "string", "description": "Source site as shown in the library, such as YouTube, 哔哩哔哩 (Bilibili) or blender.org"},
+                "source": {"type": "string", "description": "Source site as shown in the library, such as YouTube, Bilibili or blender.org"},
                 "format": {"type": "string", "description": "Such as MP4, MP3 or JPG"},
                 "days": {"type": "integer", "description": "Downloaded within the last N days"},
                 "since": {"type": "string", "description": "Downloaded on or after this date (YYYY-MM-DD)"},
@@ -280,7 +280,7 @@ fn strs(a: &Value, k: &str) -> Option<Vec<String>> {
     a.get(k).and_then(Value::as_array).map(|v| v.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
 }
 
-/// "1:02" / "00:01:02.5" / 62 → 秒
+/// "1:02" / "00:01:02.5" / 62 → seconds
 pub fn parse_time(v: &Value) -> Result<f64> {
     if let Some(n) = v.as_f64() {
         return Ok(n);
@@ -302,7 +302,7 @@ fn expand(p: &str) -> PathBuf {
     PathBuf::from(p)
 }
 
-/// 解析 path / asset_id，返回 (素材 id, 文件路径)。不在库里的本地文件先入库。
+/// Resolve path / asset_id, returning (asset id, file path). Local files not yet in the library are imported first.
 async fn target(core: &Core, a: &Value) -> Result<(i64, PathBuf)> {
     if let Some(id) = a.get("asset_id").and_then(Value::as_i64) {
         let x = core.lib.get(id)?.ok_or_else(|| anyhow!(tr!("There's no item with id {id} in the library", id = id)))?;
@@ -345,7 +345,7 @@ fn asset_json(a: &crate::library::Asset, cats: &[crate::library::Category]) -> V
     })
 }
 
-/// 执行一个工具调用，`client` 是 agent 的名字（来自 MCP initialize 的 clientInfo）。
+/// Run one tool call; `client` is the agent's name (from the MCP initialize clientInfo).
 pub async fn call(core: &Core, client: &str, name: &str, args: Value) -> Result<Value> {
     core.reload_settings();
     let st = core.settings();
@@ -358,7 +358,7 @@ pub async fn call(core: &Core, client: &str, name: &str, args: Value) -> Result<
     };
     emit_rec("run", None, None);
     let adv_keys = ["ffmpeg_args", "ytdlp_args", "aria2_args", "aria2_threads"];
-    // 大写的错误代码不翻（AI 和界面按它判断，split_error 拆得开）；冒号后面给人看的一句话跟着界面语言
+    // Uppercase error codes are not translated (the AI and the app key off them, split_error splits them off); the sentence after the colon follows the interface language
     let r = if !st.mcp_on {
         Err(anyhow!("ACCESS_OFF: {}", tr!("The user turned off AI assistant access in NexusVL")))
     } else if tool_off(&st, def.name) {
@@ -383,7 +383,7 @@ pub async fn call(core: &Core, client: &str, name: &str, args: Value) -> Result<
     r
 }
 
-/// download 的 `items`：条目 id 或序号，字符串和数字都认；`"all"` 表示全部。
+/// `items` for download: entry ids or numbers, both strings and numbers are accepted; `"all"` means all of them.
 fn item_list(a: &Value) -> Option<Vec<String>> {
     let v = a.get("items")?;
     let list: Vec<String> = match v {
@@ -395,7 +395,7 @@ fn item_list(a: &Value) -> Option<Vec<String>> {
     (!list.is_empty()).then_some(list)
 }
 
-/// 一个下载任务的结果：完成的给路径和素材信息，失败的给错误码。
+/// The result of one download job: finished ones get the path and asset info, failed ones get the error code.
 pub(crate) fn job_result(core: &Core, j: &crate::model::Job) -> Value {
     if j.state != JobState::Done {
         let f = j.fail.clone().unwrap_or_else(|| crate::errors::classify(j.err.as_deref().unwrap_or(&tr!("Download failed")), &j.url));
@@ -404,14 +404,14 @@ pub(crate) fn job_result(core: &Core, j: &crate::model::Job) -> Value {
     let asset = j.asset_id.and_then(|id| core.lib.get(id).ok().flatten());
     let mut v = json!({
         "path": j.path, "asset_id": j.asset_id, "title": j.title, "engine": j.eng,
-        // video / audio / image：单张图片按图片保存（第三阶段 FIXES 第 8 项），AI 据此知道拿到的是什么
+        // video / audio / image: a single image is saved as an image (phase 3 FIXES item 8), so the AI knows what it got
         "type": asset.as_ref().map(|x| x.kind.clone()),
         "duration": asset.as_ref().and_then(|x| x.duration), "resolution": asset.as_ref().map(|x| x.res.clone()),
         "size": asset.as_ref().map(|x| x.size.clone())
     });
-    // 录直播：录了多久、为什么停的
+    // live recording: how long it recorded, why it stopped
     if let Some(r) = &j.rec {
-        // note 给 AI 转述给用户，跟着界面语言。full（录满设定的时长、自动停的）是固定字段：命令行按它判断，不看 note 的文字
+        // note is meant for the AI to relay to the user and follows the interface language. full (hit the set limit, stopped automatically) is a fixed field: the command line keys off it and doesn't look at the note's text
         let note = match (r.full, r.interrupted, r.max) {
             (true, _, Some(m)) => tr!("Reached the set limit of {limit} and stopped automatically", limit = crate::queue::limit_label(m)),
             (_, true, _) => tr!("Recording was interrupted (NexusVL quit while recording). The recorded part has been saved."),
@@ -423,15 +423,15 @@ pub(crate) fn job_result(core: &Core, j: &crate::model::Job) -> Value {
     v
 }
 
-/// 命令行自己调用 download 时用的名字（crates/nexusvl-cli 里 `b.call("命令行", …)`）：终端里的用户按 Ctrl-C 随时能停，
-/// 录直播不套用给 AI 助手的默认时长和上限
-pub const CLI_CLIENT: &str = "命令行";
-/// AI 助手录直播：不说录多久时录 10 分钟，最多 180 分钟（不设上限的话，AI 的这次调用会一直挂着，等有人在界面上点停止）
+/// The name the command line itself passes when calling download (in crates/nexusvl-cli: `b.call(CLI_CLIENT, …)`): a user at the terminal can stop at any time with Ctrl-C,
+/// and live recording doesn't use the default length and cap meant for AI assistants
+pub const CLI_CLIENT: &str = "command line";
+/// Live recording for AI assistants: 10 minutes when no length is given, at most 180 minutes (with no cap, the AI's call would hang until someone clicks stop in the app)
 pub const LIVE_DEFAULT_MIN: f64 = 10.0;
 pub const LIVE_MAX_MIN: f64 = 180.0;
 
-/// download 的 `max_minutes` → 最多录多少秒。AI 助手：不填按 10 分钟，超过 180 或者不是正数报 BAD_ARGS；
-/// 命令行：不填就不限（一直录到 Ctrl-C），填了照填的（可以写小数，测试时录几秒）
+/// `max_minutes` for download → the maximum number of seconds to record. AI assistants: 10 minutes by default, BAD_ARGS if above 180 or not positive;
+/// command line: unlimited when left out (records until Ctrl-C), otherwise as given (fractions allowed, to record a few seconds in tests)
 fn live_limit(client: &str, a: &Value) -> Result<Option<u64>> {
     let mins = match a.get("max_minutes").filter(|v| !v.is_null()) {
         None if client == CLI_CLIENT => return Ok(None),
@@ -444,7 +444,7 @@ fn live_limit(client: &str, a: &Value) -> Result<Option<u64>> {
     if client != CLI_CLIENT && mins > LIVE_MAX_MIN {
         bail!("BAD_ARGS: {}", tr!("Live recordings can be at most {max} minutes. Set max_minutes to {max} or less.", max = LIVE_MAX_MIN));
     }
-    // 按秒取整（0.1 分钟 × 60 在浮点里不一定正好是 6）
+    // Round to whole seconds (0.1 minute × 60 isn't exactly 6 in floating point)
     Ok(Some(((mins * 60.0).round() as u64).max(1)))
 }
 
@@ -452,7 +452,7 @@ fn flag(a: &Value, k: &str) -> bool {
     a.get(k).and_then(Value::as_bool).unwrap_or(false)
 }
 
-/// 高级模式的额外参数交给实际下载这个链接的引擎：网页 → yt-dlp，直链 → aria2，M3U8 → 都不接受。
+/// Advanced-mode extra arguments go to the engine that actually downloads the link: web page → yt-dlp, direct link → aria2, M3U8 → neither is accepted.
 pub fn raw_args_for(kind: Option<crate::detect::Kind>, ytdlp: Option<Vec<String>>, aria2: Option<Vec<String>>) -> Result<Option<Vec<String>>> {
     use crate::detect::Kind;
     match kind {
@@ -477,10 +477,10 @@ pub fn raw_args_for(kind: Option<crate::detect::Kind>, ytdlp: Option<Vec<String>
     }
 }
 
-/// 按 `output` 算出最终的输出文件，检查覆盖规则：
-/// - 必须是完整路径、扩展名要和产物一致（没写扩展名时自动补上）
-/// - 不能是原文件本身
-/// - 已存在时：普通模式一律拒绝；高级模式要显式传 overwrite: true
+/// Work out the final output file from `output` and check the overwrite rules:
+/// - it must be a full path and its extension must match the result (added automatically when missing)
+/// - it can't be the original file itself
+/// - if it already exists: normal mode always refuses; advanced mode needs an explicit overwrite: true
 pub fn resolve_output(src: &Path, output: &str, ext: &str, adv: bool, overwrite: bool) -> Result<PathBuf> {
     let mut out = expand(output);
     if !out.is_absolute() {
@@ -514,7 +514,7 @@ pub fn resolve_output(src: &Path, output: &str, ext: &str, adv: bool, overwrite:
     Ok(out)
 }
 
-/// 把产物移到最终位置。`replace` 为 false 时，目标在这期间冒出来也不覆盖。
+/// Move the result into its final place. With `replace` false, a destination that appears meanwhile is not overwritten.
 async fn place(produced: &Path, dst: &Path, replace: bool) -> Result<()> {
     if !replace && dst.exists() {
         bail!("OUTPUT_EXISTS: {}", tr!("“{path}” already exists, and NexusVL won't overwrite it", path = dst.display()));
@@ -526,7 +526,7 @@ async fn place(produced: &Path, dst: &Path, replace: bool) -> Result<()> {
     Ok(())
 }
 
-/// 先在目标旁边的临时文件夹里生成，成功后再换到 `dst`（失败时不会留下半个文件，也不会先删掉旧文件）。
+/// Produce into a temporary folder next to the destination, then swap it in on success (so no half-written file is left behind, and the old file isn't deleted up front).
 async fn produce_at<F, Fut>(dst: &Path, replace: bool, make: F) -> Result<PathBuf>
 where
     F: FnOnce(PathBuf) -> Fut,
@@ -568,7 +568,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
             };
             let items = item_list(a);
             let wait = a.get("wait").and_then(Value::as_bool).unwrap_or(true);
-            // 同一个链接已经有一个停在「等选条目」的任务（上一次调用列出了条目）：直接在它上面选，不再重新读取
+            // There's already a job for the same link waiting to “choose entries” (the previous call listed them): choose on it directly instead of re-reading
             let pending = items.as_ref().and_then(|_| core.jobs().into_iter().find(|j| j.choose && j.url == req.url));
             let j = match pending {
                 Some(j) => j,
@@ -655,7 +655,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
             let burn = a.get("burn").and_then(Value::as_bool).unwrap_or(false);
             let c2 = core.clone();
             let p2 = p.clone();
-            // 任务标题先算好：带参数的 tr! 有个临时参数表（&dyn Display，不是 Send），不能跨过下面的 .await
+            // Work out the task title first: a parameterized tr! keeps a temporary argument table (&dyn Display, not Send) that can't cross the .await below
             let title = tr!("Subtitles for {title}", title = asset.title);
             let r = core
                 .run_task("subtitle", title, Some(id), |rep| async move {
@@ -669,7 +669,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
                         r.path = dst;
                     }
                     let mut v = serde_json::to_value(&r)?;
-                    // 嵌进画面用字幕内容本身（导出成 TXT 也能烧录）
+                    // Burned-in subtitles use the subtitle text itself (so an exported TXT can be burned in too)
                     if burn {
                         let burned = crate::subtitle::burn(&c2, &p2, &r.list, |x| rep.pct(0.6 + x * 0.4)).await?;
                         let bid = c2.import_file(&burned, Some(id), None).await?;
@@ -769,7 +769,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
         "library_set_category" => {
             let (id, _) = target(core, a).await?;
             let name = a.get("category").and_then(|v| v.as_str()).ok_or_else(|| anyhow!(tr!("{name} is required", name = "category")))?.trim().to_string();
-            // AI 助手替用户放的算用户亲手放的：自动整理不再动它
+            // Items placed by the AI assistant count as placed by the user: automatic sorting won't move them
             let cat = if name.is_empty() { None } else { Some(core.lib.add_category(&name, "", "user")?) };
             core.lib.set_category(&[id], cat, "user")?;
             core.emit(Event::Library);
@@ -837,7 +837,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
                 if !o.file_id.is_empty() {
                     v["media_id"] = json!(o.file_id);
                 }
-                // credit (WanGP Community License 2.0, §6): выход можно продавать только с атрибуцией
+                // credit (WanGP Community License 2.0, §6): output may be sold only with attribution
                 v["credit"] = json!("Made with WanGP");
             }
             Ok(v)
@@ -846,7 +846,7 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
     }
 }
 
-/// 设计稿里调用记录一行的「结果」文字（跟着界面语言）。
+/// The “result” text of one call record line in the design mock (follows the interface language).
 pub fn describe(v: &Value) -> String {
     if let Some(p) = v.get("path").or(v.get("output")).and_then(Value::as_str) {
         return tr!("Saved to {path}", path = p);
@@ -875,7 +875,7 @@ mod tests {
         for t in TOOLS {
             let s = (t.schema)();
             assert_eq!(s["type"], "object", "{}", t.name);
-            // Claude 等客户端要求工具名只含字母数字下划线
+            // Clients such as Claude require tool names to contain only letters, digits and underscores
             assert!(t.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
         }
     }
@@ -896,7 +896,7 @@ mod tests {
         assert_eq!(item_list(&json!({})), None);
     }
 
-    /// 收尾修补第 2 项：录直播最多录多久。AI 助手不填 10 分钟、最多 180；命令行不填就不限
+    /// Wrap-up fix item 2: how long a live recording may run. AI assistants default to 10 minutes, at most 180; command line is unlimited when left out
     #[test]
     fn live_limits() {
         let ai = "Claude Desktop";
@@ -906,12 +906,12 @@ mod tests {
         assert_eq!(live_limit(ai, &json!({"max_minutes": "45"})).unwrap(), Some(2700));
         assert_eq!(live_limit(ai, &json!({"max_minutes": 0.5})).unwrap(), Some(30));
         assert_eq!(live_limit(ai, &json!({"max_minutes": 180})).unwrap(), Some(10800));
-        for bad in [json!(181), json!(0), json!(-3), json!("很久"), json!(true)] {
+        for bad in [json!(181), json!(0), json!(-3), json!("a long time"), json!(true)] {
             let e = live_limit(ai, &json!({ "max_minutes": bad })).unwrap_err().to_string();
             assert!(e.starts_with("BAD_ARGS: "), "{bad} → {e}");
         }
         assert!(live_limit(ai, &json!({"max_minutes": 300})).unwrap_err().to_string().contains("180"));
-        // 命令行：不填不限，填了照填（可以超过 180，可以是几秒）
+        // Command line: unlimited when left out, otherwise as given (can exceed 180, can be a few seconds)
         assert_eq!(live_limit(CLI_CLIENT, &json!({})).unwrap(), None);
         assert_eq!(live_limit(CLI_CLIENT, &json!({"max_minutes": 300})).unwrap(), Some(18000));
         assert_eq!(live_limit(CLI_CLIENT, &json!({"max_minutes": 0.1})).unwrap(), Some(6));
@@ -920,8 +920,8 @@ mod tests {
 
     #[test]
     fn errors_and_toggles() {
-        assert_eq!(split_error("TOOL_OFF: 关了"), ("TOOL_OFF".into(), "关了".into()));
-        assert_eq!(split_error("找不到: x"), ("FAILED".into(), "找不到: x".into()));
+        assert_eq!(split_error("TOOL_OFF: turned off"), ("TOOL_OFF".into(), "turned off".into()));
+        assert_eq!(split_error("not found: x"), ("FAILED".into(), "not found: x".into()));
         let s = crate::config::Settings { tools_off: vec!["nexusvl.library.add_tag".into()], ..Default::default() };
         assert!(tool_off(&s, "library_add_tag"));
         assert!(!tool_off(&s, "library_query"));
@@ -948,18 +948,18 @@ mod tests {
         let taken = d.path().join("b.mp4");
         std::fs::write(&taken, b"old").unwrap();
         let o = |x: &str| d.path().join(x).display().to_string();
-        // 新文件：普通模式也可以；没写扩展名自动补
+        // New file: fine in normal mode too; a missing extension is added automatically
         assert_eq!(resolve_output(&src, &o("c.mp4"), "mp4", false, false).unwrap(), d.path().join("c.mp4"));
         assert_eq!(resolve_output(&src, &o("c"), "mp4", false, false).unwrap(), d.path().join("c.mp4"));
-        // 已存在：普通模式一律拒绝，overwrite 也不行（overwrite 在 call 里就会被 ADVANCED_MODE_OFF 挡住）
+        // Already exists: normal mode always refuses, even with overwrite (overwrite is blocked by ADVANCED_MODE_OFF in call)
         let e = resolve_output(&src, &o("b.mp4"), "mp4", false, true).unwrap_err().to_string();
         assert!(e.starts_with("OUTPUT_EXISTS"), "{e}");
-        // 高级模式：没说 overwrite 还是拒绝，说了才允许
+        // Advanced mode: still refused without overwrite, allowed only when it is given
         assert!(resolve_output(&src, &o("b.mp4"), "mp4", true, false).unwrap_err().to_string().starts_with("OUTPUT_EXISTS"));
         assert_eq!(resolve_output(&src, &o("b.mp4"), "mp4", true, true).unwrap(), taken);
-        // 任何模式都不能覆盖原文件本身
+        // No mode may overwrite the original file itself
         assert!(resolve_output(&src, &o("a.mp4"), "mp4", true, true).unwrap_err().to_string().starts_with("BAD_OUTPUT"));
-        // 扩展名不一致、相对路径、文件夹
+        // Mismatched extension, relative path, folder
         assert!(resolve_output(&src, &o("c.mov"), "mp4", true, true).unwrap_err().to_string().starts_with("BAD_OUTPUT"));
         assert!(resolve_output(&src, "c.mp4", "mp4", true, true).unwrap_err().to_string().starts_with("BAD_OUTPUT"));
         assert!(resolve_output(&src, &d.path().display().to_string(), "mp4", true, true).unwrap_err().to_string().starts_with("BAD_OUTPUT"));
@@ -976,13 +976,13 @@ mod tests {
         };
         produce_at(&dst, false, make("one")).await.unwrap();
         assert_eq!(std::fs::read_to_string(&dst).unwrap(), "one");
-        // 不允许覆盖：旧文件原样保留
+        // Not allowed to replace: the old file is kept as is
         assert!(produce_at(&dst, false, make("two")).await.is_err());
         assert_eq!(std::fs::read_to_string(&dst).unwrap(), "one");
         produce_at(&dst, true, make("three")).await.unwrap();
         assert_eq!(std::fs::read_to_string(&dst).unwrap(), "three");
-        // 生成失败：不留下临时文件夹，旧文件不动
-        let r = produce_at(&dst, true, |_tmp: PathBuf| async { Err::<PathBuf, _>(anyhow!("ffmpeg 失败")) }).await;
+        // Production fails: no temp folder is left behind and the old file is untouched
+        let r = produce_at(&dst, true, |_tmp: PathBuf| async { Err::<PathBuf, _>(anyhow!("ffmpeg failed")) }).await;
         assert!(r.is_err());
         assert_eq!(std::fs::read_to_string(&dst).unwrap(), "three");
         let left: Vec<_> = std::fs::read_dir(d.path()).unwrap().flatten().map(|e| e.file_name()).collect();

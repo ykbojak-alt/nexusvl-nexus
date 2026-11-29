@@ -1,15 +1,15 @@
-//! Linux 上素材库里直接播放视频、音频用的本机小服务（只在 Linux 上启动）。
+//! The small local service used to play video and audio directly from the library on Linux (started on Linux only).
 //!
-//! WebKitGTK 的媒体播放（GStreamer）读不了 Tauri 的 asset 协议给的地址：同一个文件经 asset 协议一律「FormatError」、
-//! 放不了，解码组件都装齐了也一样（2026-11-25 Devin 的 Ubuntu 22.04 / WebKitGTK 2.50 上 deb、AppImage 都实测过）；
-//! 普通的 http 地址它能放。所以 Linux 上 `<video>`、`<audio>` 的地址改由这里给：
+//! WebKitGTK's media playback (GStreamer) cannot read the URLs handed out by Tauri's asset protocol: through the asset protocol the same file always yields "FormatError" and
+//! won't play, even with every decoder installed (verified 2026-11-25 with both the deb and AppImage on Devin's Ubuntu 22.04 / WebKitGTK 2.50);
+//! but it can play an ordinary http URL. So on Linux the `<video>` and `<audio>` URLs are provided by this service instead:
 //!
-//! - 只听 127.0.0.1 的随机端口；地址里带一个每次启动随机生成的令牌，别的程序猜不到；
-//! - 只给页面要过的文件：`media_src` 命令先核对文件在 asset 协议放行的范围里（和 `<img>` 同一套规则，见 asset_scope.rs），
-//!   再登记一个随机编号，地址是 `http://127.0.0.1:<端口>/<令牌>/<编号>`，编号以外的路径一律 404；
-//! - 支持 Range（拖进度条、读 MP4 末尾的索引都要），一次只给一段，不支持多段。
+//! - It listens only on a random 127.0.0.1 port; the URL carries a token generated randomly on each startup that other programs cannot guess;
+//! - It only serves files the page has asked for: the `media_src` command first checks the file is within the asset protocol's allowed scope (the same rules as `<img>`, see asset_scope.rs),
+//!   then registers a random id; the URL is `http://127.0.0.1:<port>/<token>/<id>`, and any path other than an id returns 404;
+//! - It supports Range (needed for seeking and for reading the index at the end of an MP4), serving one segment at a time; multi-range is not supported.
 //!
-//! macOS、Windows 照旧用 asset 协议（`fileSrc`），不启动这个服务。
+//! macOS and Windows keep using the asset protocol (`fileSrc`) and do not start this service.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -38,7 +38,7 @@ fn random_hex(bytes: usize) -> String {
 }
 
 impl MediaServer {
-    /// 在 tauri 的运行时里起服务，登记到 app 的状态里
+    /// Start the service on Tauri's runtime and register it in the app's state
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn start(app: &tauri::AppHandle) {
         let app = app.clone();
@@ -49,17 +49,17 @@ impl MediaServer {
                     let s = MediaServer { port: addr.port(), token: random_hex(16), files: Default::default() };
                     let router = Router::new().route("/{token}/{id}", get(serve)).with_state(s.clone());
                     app.manage(s);
-                    tracing::info!("播放用的本机服务在 127.0.0.1:{}", addr.port());
+                    tracing::info!("Local playback service listening on 127.0.0.1:{}", addr.port());
                     if let Err(e) = axum::serve(l, router).await {
-                        tracing::warn!("播放用的本机服务停了：{e}");
+                        tracing::warn!("Local playback service stopped: {e}");
                     }
                 }
-                Err(e) => tracing::warn!("播放用的本机服务起不来：{e}"),
+                Err(e) => tracing::warn!("Local playback service failed to start: {e}"),
             }
         });
     }
 
-    /// 给一个文件登记编号，返回地址。同一个文件再要还是同一个编号
+    /// Register an id for a file and return the URL. Asking again for the same file returns the same id
     fn url_for(&self, p: &Path) -> String {
         let mut files = self.files.lock().unwrap();
         let id = match files.iter().find(|(_, v)| v.as_path() == p) {
@@ -74,18 +74,18 @@ impl MediaServer {
     }
 }
 
-/// 页面要播放某个本机文件：返回能放的地址。Linux 以外没有这个服务，页面也不会调
+/// The page wants to play a local file: return a playable URL. Outside Linux this service does not exist and the page will not call it
 #[tauri::command]
 pub fn media_src(app: tauri::AppHandle, path: PathBuf) -> Result<String, String> {
     let s = app.try_state::<MediaServer>().ok_or_else(|| "media server not running".to_string())?;
-    // 和 asset 协议同一套放行规则：页面本来就能用 <img> 读到的文件才给
+    // The same allow rules as the asset protocol: only give out files the page could already read with <img>
     if !path.is_absolute() || !path.is_file() || !app.asset_protocol_scope().is_allowed(&path) {
         return Err("not allowed".into());
     }
     Ok(s.url_for(&path))
 }
 
-/// 按扩展名给 Content-Type（GStreamer 自己会看内容，这里给对了更稳）
+/// Content-Type by extension (GStreamer inspects the content itself; giving it right here is more reliable)
 fn mime(p: &Path) -> &'static str {
     match p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
         Some("mp4" | "m4v") => "video/mp4",
@@ -105,8 +105,8 @@ fn mime(p: &Path) -> &'static str {
     }
 }
 
-/// `Range: bytes=…` 解析成 [start, end]（含两端）。没有 Range 是 Ok(None)；格式不认、超出文件大小是 Err（回 416）。
-/// 多段（逗号分开）只取第一段：播放器只会要一段
+/// Parse `Range: bytes=...` into [start, end] (both ends inclusive). No Range gives Ok(None); a format we don't recognise or a range past the file size gives Err (respond 416).
+/// Multi-range (comma separated) keeps only the first segment: players only ever ask for one
 fn parse_range(h: Option<&str>, len: u64) -> Result<Option<(u64, u64)>, ()> {
     let Some(h) = h else { return Ok(None) };
     let spec = h.trim().strip_prefix("bytes=").ok_or(())?.split(',').next().unwrap_or("").trim();
@@ -116,7 +116,7 @@ fn parse_range(h: Option<&str>, len: u64) -> Result<Option<(u64, u64)>, ()> {
         return Err(());
     }
     let r = if a.is_empty() {
-        // 最后 n 个字节
+        // The last n bytes
         let n: u64 = b.parse().map_err(|_| ())?;
         if n == 0 {
             return Err(());
@@ -133,7 +133,7 @@ fn parse_range(h: Option<&str>, len: u64) -> Result<Option<(u64, u64)>, ()> {
     Ok(Some(r))
 }
 
-/// 令牌比较不因为前几位对上而快一点
+/// Compare tokens so the comparison does not run faster when the first few bytes match
 fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
@@ -199,7 +199,7 @@ mod tests {
         assert!(!same("abc", "abd") && !same("abc", "ab"));
     }
 
-    /// 起一个真的服务：整段、Range、HEAD、令牌不对、编号不对
+    /// Start a real service: whole body, Range, HEAD, wrong token, wrong id
     #[tokio::test]
     async fn serves_ranges() {
         let dir = tempfile::tempdir().unwrap();
@@ -210,7 +210,7 @@ mod tests {
         let port = l.local_addr().unwrap().port();
         let s = MediaServer { port, ..s };
         let url = s.url_for(&f);
-        assert_eq!(url, s.url_for(&f), "同一个文件同一个编号");
+        assert_eq!(url, s.url_for(&f), "the same file gets the same id");
         let router = Router::new().route("/{token}/{id}", get(serve)).with_state(s.clone());
         tokio::spawn(async move { axum::serve(l, router).await });
         let c = reqwest::Client::new();

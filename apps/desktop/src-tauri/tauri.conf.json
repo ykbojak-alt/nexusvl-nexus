@@ -54,8 +54,7 @@
     ],
     "resources": {
       "gen/infoplist/en.lproj/InfoPlist.strings": "en.lproj/InfoPlist.strings",
-      "gen/infoplist/zh-Hans.lproj/InfoPlist.strings": "zh-Hans.lproj/InfoPlist.strings",
-      "gen/infoplist/zh-Hant.lproj/InfoPlist.strings": "zh-Hant.lproj/InfoPlist.strings",
+      "gen/infoplist/ru.lproj/InfoPlist.strings": "ru.lproj/InfoPlist.strings",
       "gen/infoplist/ja.lproj/InfoPlist.strings": "ja.lproj/InfoPlist.strings",
       "gen/infoplist/ko.lproj/InfoPlist.strings": "ko.lproj/InfoPlist.strings",
       "gen/infoplist/es.lproj/InfoPlist.strings": "es.lproj/InfoPlist.strings",

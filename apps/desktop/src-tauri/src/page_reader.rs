@@ -1,13 +1,13 @@
-//! 看不见的网页（核心库 `nexusvl_core::webpage` 的桌面端实现）。
+//! The invisible page (the desktop implementation of the core library's `nexusvl_core::webpage`).
 //!
-//! 有的网站下载引擎读不了、网页自己却拿得到（抖音，见 `nexusvl_core::douyin`）：在这里静音打开网页，接住网页自己请求到的视频信息。
-//! - 单独一个看不见的窗口 `page-reader`（从不显示、不进任务栏、不抢焦点），里面一块 webview `page-reader-view`。
-//!   和登录窗口的网站那块同一份存储（登录过、验证过的状态都在）、同样的 User-Agent、同样的拦截规则（挡住 asset: 这些 NexusVL 自己的协议，
-//!   见 `login::attach_blocker`）。什么命令都不能调（`login::allowed` 默认拒绝）。最初也打开 `.invalid` 地址再跳（原因见 login.rs 开头）。
-//! - 页面一开始挂上 `webpage::init_script()`：静音；接住要的请求的回应，跳到 `nexusvl-page.invalid` 把回应交出来，这里在导航检查里拦下。
-//! - 出不了声：脚本静音之外，再用 `login::mute_media`（macOS 把媒体播放整个停住，Windows / Linux 整块静音），每次开始载入都再来一次。
-//! - 后台不限流（`background_throttling` Disabled，macOS 14 起生效）：窗口从不显示，网页默认被当成在后台。
-//! - 一次只读一个网页，读完马上换成空白页。窗口建好以后留着，退出 NexusVL 时才关（macOS 上 wry 销毁 webview 会泄漏一块，见 login.rs 的 destroy_window）。
+//! Some sites the download engine cannot read, yet the page itself can obtain the info (Douyin, see `nexusvl_core::douyin`): this opens the page silently and catches the video info the page requests itself.
+//! - A separate invisible window `page-reader` (never shown, not in the taskbar, does not take focus), containing one webview `page-reader-view`.
+//!   It shares storage with the sign-in window's website webview (the signed-in and verified state is all there), the same User-Agent, and the same blocking rules (blocking asset: and NexusVL's other own protocols,
+//!   see `login::attach_blocker`). It may call no commands (`login::allowed` denies by default). It also initially opens an `.invalid` URL and navigates on (reason in login.rs's header).
+//! - The page gets `webpage::init_script()` from the start: mute; catch the response to the request we want, navigate to `nexusvl-page.invalid` to hand the response over, and this side intercepts it in the navigation check.
+//! - It cannot make sound: beyond the script mute, `login::mute_media` (macOS suspends media playback entirely, Windows / Linux mute the whole webview) runs again on every load start.
+//! - No background throttling (`background_throttling` Disabled, effective from macOS 14): the window is never shown, so the page is treated as backgrounded by default.
+//! - It reads one page at a time and switches to a blank page right after. The window is kept after being built and closed only when NexusVL exits (on macOS wry leaks one when destroying a webview, see login.rs's destroy_window).
 
 use crate::login;
 use anyhow::{anyhow, Result};
@@ -21,30 +21,30 @@ use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl};
 
 pub const WINDOW: &str = "page-reader";
 pub const VIEW: &str = "page-reader-view";
-/// 网页按多大的窗口排（看不见，只影响网页自己选的版式）
+/// The window size the page lays out for (invisible; only affects the layout the page itself picks)
 const SIZE: (f64, f64) = (1280.0, 800.0);
-/// 没要的回应留开头多少个字（报错原文用）
+/// How many leading characters of an unwanted response to keep (for the error text)
 const LAST_CHARS: usize = 300;
 
-/// 正在读的这一个网页
+/// The one page currently being read
 struct Current {
     judge: Box<dyn FnMut(&str, &str) -> Verdict + Send>,
     seen: Seen,
-    /// 拿到了、或者不用再等了：叫醒 `capture`
+    /// Got it, or no need to wait any more: wake `capture`
     done: Option<tokio::sync::oneshot::Sender<()>>,
 }
 
 #[derive(Default)]
 struct Inner {
-    /// 一次只读一个网页
+    /// Read one page at a time
     busy: tokio::sync::Mutex<()>,
     cur: Mutex<Option<Current>>,
-    /// 读完换空白页、等它载入完（`unload`）：on_page_load 看到空白页载入完就用掉它
+    /// Switching to a blank page after reading and waiting for it to load (`unload`): on_page_load consumes it once the blank page has loaded
     blank: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
 }
 
 impl Inner {
-    /// 页面交出来一份回应
+    /// The page handed over a response
     fn got(&self, api: &str, body: &str) {
         let mut cur = self.cur.lock().unwrap();
         let Some(c) = cur.as_mut() else { return };
@@ -68,7 +68,7 @@ impl Inner {
     }
 }
 
-/// 交给核心库的看不见的网页
+/// The invisible page handed to the core library
 pub struct Reader {
     app: AppHandle,
     inner: Arc<Inner>,
@@ -100,13 +100,13 @@ async fn capture(app: AppHandle, inner: Arc<Inner>, c: Capture) -> Result<Seen> 
     }
     let _ = tokio::time::timeout(c.timeout, rx).await;
     let seen = inner.cur.lock().unwrap().take().map(|c| c.seen).unwrap_or_default();
-    tracing::info!("看不见的网页：{} 用了 {} 毫秒，接住 {} 份，{}", c.url, t.elapsed().as_millis(), seen.count, if seen.taken.is_some() { "拿到了" } else if seen.stopped { "不用再等了" } else { "没等到" });
+    tracing::info!("Invisible page: {} took {} ms, caught {} responses, {}", c.url, t.elapsed().as_millis(), seen.count, if seen.taken.is_some() { "got it" } else if seen.stopped { "no need to wait further" } else { "timed out" });
     unload(&wv, &inner).await;
     guard.armed = false;
     Ok(seen)
 }
 
-/// 读到一半被丢掉（任务取消、读取超时）时：不再收、页面停止上报、换成空白页（来不及等它载入完）
+/// When dropped halfway (task cancelled, read timed out): stop receiving, tell the page to stop reporting, and switch to a blank page (no time to wait for it to load)
 struct Leave<'a> {
     wv: tauri::Webview,
     inner: &'a Inner,
@@ -126,9 +126,9 @@ impl Drop for Leave<'_> {
     }
 }
 
-/// 读完马上换成空白页（网页别在后台接着跑），等它载入完再放下一个网页进来。
-/// 不等不行：网页排着要交出来的回应也是跳转，会顶掉紧接着发的导航，下一个网页白等到超时（2026-11-28 实测：
-/// 一个视频的详情网页交了三份，第一份拿到就去读下一个视频，后两份把下一个视频的导航顶掉了）。所以先让页面停止上报，再换空白页，没换成就再来一次
+/// Switch to a blank page right after reading (so the page does not keep running in the background) and wait for it to load before letting the next page in.
+/// We must wait: the responses the page has queued to hand over are also navigations and override the navigation sent right after, so the next page waits uselessly until it times out (verified 2026-11-28:
+/// one video's detail page handed over three responses; we read the next video after the first, and the latter two overrode the next video's navigation). So let the page stop reporting first, then switch to the blank page, and retry if it fails
 async fn unload(wv: &tauri::Webview, inner: &Inner) {
     let _ = wv.eval(webpage::STOP_SCRIPT);
     for n in 1..=3 {
@@ -141,11 +141,11 @@ async fn unload(wv: &tauri::Webview, inner: &Inner) {
         if matches!(tokio::time::timeout(std::time::Duration::from_millis(1500), rx).await, Ok(Ok(()))) {
             return;
         }
-        tracing::info!("看不见的网页：第 {n} 次换空白页没换成");
+        tracing::info!("Invisible page: failed to switch to a blank page on attempt {n}");
     }
 }
 
-/// 拿那块 webview，没有就建（只建一次，之后一直留着）
+/// Get that webview, building it if absent (built once, kept afterwards)
 async fn webview(app: &AppHandle, inner: &Arc<Inner>) -> Result<tauri::Webview> {
     if let Some(w) = app.get_webview(VIEW) {
         return Ok(w);
@@ -159,21 +159,21 @@ async fn webview(app: &AppHandle, inner: &Arc<Inner>) -> Result<tauri::Webview> 
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .focused(false)
         .on_navigation(move |u| {
-            // 页面交出来的回应：记下，拦住（网页不动）
+            // A response the page handed over: record it and block it (the page does not navigate)
             if webpage::is_report(u) {
                 match webpage::parse_report(u.as_str()) {
                     Some((api, body)) => {
-                        tracing::debug!("看不见的网页交出来一份（{} 字）：{}", body.len(), api.chars().take(120).collect::<String>());
+                        tracing::debug!("Invisible page handed one over ({} chars): {}", body.len(), api.chars().take(120).collect::<String>());
                         i2.got(&api, &body)
                     }
-                    None => tracing::warn!("看不见的网页交出来的内容读不出来"),
+                    None => tracing::warn!("Could not parse what the invisible page handed over"),
                 }
                 return false;
             }
             login::may_navigate(u)
         })
         .on_page_load(move |wv, p| {
-            tracing::debug!("看不见的网页：{:?} {}", p.event(), p.url().as_str().chars().take(120).collect::<String>());
+            tracing::debug!("Invisible page: {:?} {}", p.event(), p.url().as_str().chars().take(120).collect::<String>());
             match p.event() {
                 PageLoadEvent::Started => {
                     let _ = wv.with_webview(|pv| {
@@ -188,9 +188,9 @@ async fn webview(app: &AppHandle, inner: &Arc<Inner>) -> Result<tauri::Webview> 
                 _ => {}
             }
         })
-        // 网页要开新窗口：不开
+        // The page wants a new window: do not open one
         .on_new_window(|_, _| NewWindowResponse::Deny);
-    // User-Agent、存储和登录窗口的网站那块一样（Windows 不改 User-Agent，用 WebView2 自己的）
+    // User-Agent and storage are the same as the sign-in window's website webview (Windows leaves the User-Agent as WebView2's own)
     #[cfg(not(windows))]
     {
         b = b.user_agent(&nexusvl_core::login::login_user_agent());
@@ -204,7 +204,7 @@ async fn webview(app: &AppHandle, inner: &Arc<Inner>) -> Result<tauri::Webview> 
         b = b.data_directory(login::store_dir(app)?);
     }
     let wv = win.add_child(b, LogicalPosition::new(0.0, 0.0), LogicalSize::new(SIZE.0, SIZE.1))?;
-    // 挡住 NexusVL 自己的协议；挡不上就不用这块（attach_blocker 会等在主线程上排队的回调，不能在异步线程里干等）
+    // Block NexusVL's own protocols; if that fails, do not use this webview (attach_blocker waits on callbacks queued on the main thread, which cannot be busy-waited from an async thread)
     #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
     {
         let w2 = wv.clone();
@@ -215,12 +215,12 @@ async fn webview(app: &AppHandle, inner: &Arc<Inner>) -> Result<tauri::Webview> 
     }
     let _ = wv.with_webview(|pv| {
         let ok = login::mute_media(pv);
-        tracing::info!("建了看不见的读取网页（整块静音：{ok}）");
+        tracing::info!("Built the invisible reader page (fully muted: {ok})");
     });
     Ok(wv)
 }
 
-/// 退出 NexusVL 时关掉（不然应用退不出去）
+/// Close it when NexusVL exits (otherwise the app cannot exit)
 pub fn close(app: &AppHandle) {
     if let Some(w) = app.get_window(WINDOW) {
         let _ = w.destroy();

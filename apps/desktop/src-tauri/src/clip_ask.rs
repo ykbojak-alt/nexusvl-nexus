@@ -1,19 +1,19 @@
-//! 剪贴板提示的桌面端这一半：复制了视频链接、1 分钟内把 NexusVL 拿到前面才问（规则和 AskGate 见 nexusvl-core 的 clipboard.rs）。
+//! The desktop half of the clipboard prompt: after a video link is copied, only ask if NexusVL is brought to the front within 1 minute (rules and AskGate are in nexusvl-core's clipboard.rs).
 //!
-//! - 后台线程每半秒看一眼系统剪贴板的变更次数：只看次数、不读内容。macOS 是 NSPasteboard.changeCount，
-//!   Windows 是 GetClipboardSequenceNumber，Linux 没有现成的次数，用 X11 的 XFixes 事件自己数（剪贴板换了主人就加一，
-//!   Wayland 下经 XWayland 也收得到）；连不上 X11（纯 Wayland、没有 XWayland）时退回按内容算：只在窗口拿到 / 失去焦点时读一次，后台不读；
-//! - 窗口拿到 / 失去焦点时记下 NexusVL 在不在前台。Windows 上不靠窗口的焦点事件：焦点平时在 WebView2 的子窗口里，
-//!   用户点回 NexusVL 时主窗口收不到 WM_SETFOCUS，tao 不发 Focused(true)（2026-11-24 Devin 实测剪贴板提示一次都没出来）；
-//!   改成后台线程每半秒看一次前台窗口（GetForegroundWindow）是不是 NexusVL 的主窗口、登录窗口，变了就当焦点变了；
-//! - 前面这些之后：主窗口拿到焦点时问一次：读剪贴板，是视频链接就发剪贴板事件（`Core::emit_clipboard`）
-//!   （下载页在输入框上方提示，别的页面弹提示条）；
-//! - 刚打开 NexusVL 时，主窗口拿到焦点那一刻页面多半还没在听事件：页面开始听以后调 `clip_check`，由它来问这一次。
+//! - A background thread checks the system clipboard's change count every half second: only the count, never the content. macOS uses NSPasteboard.changeCount,
+//!   Windows uses GetClipboardSequenceNumber; Linux has no ready-made counter, so it counts X11 XFixes events itself (the count goes up when the clipboard changes owner,
+//!   which also arrives through XWayland on Wayland); when X11 is unreachable (pure Wayland, no XWayland) it falls back to content matching: read once on window focus gain / loss, nothing in the background;
+//! - On window focus gain / loss it records whether NexusVL is in the foreground. On Windows it does not rely on window focus events: focus normally lives in a WebView2 child window,
+//!   and when the user clicks back into NexusVL the main window does not receive WM_SETFOCUS and tao does not emit Focused(true) (2026-11-24, Devin: the clipboard prompt never appeared once);
+//!   instead the background thread checks every half second whether the foreground window (GetForegroundWindow) is NexusVL's main or sign-in window, and treats a change as a focus change;
+//! - After all that: when the main window gains focus, ask once: read the clipboard and, if it is a video link, emit a clipboard event (`Core::emit_clipboard`)
+//!   (the downloads page shows it above the input box, other pages show a notice strip);
+//! - Right after NexusVL starts, the main window's focus gain usually happens before the page is listening for events: once the page starts listening it calls `clip_check`, which does the asking this time.
 //!
-//! 调试版的测试开关（正式版编译不进去）：
-//! - `CAPTAE_TEST_CLIPBOARD=<文件>`：用这个文件代替系统剪贴板（内容就是剪贴板里的文字，改一次文件算复制一次），实测不碰用户的剪贴板；
-//! - `CAPTAE_TEST_CLIP_SECS=<秒>`：把「1 分钟内」改短，测超时；
-//! - `<数据目录>/clip-test.json` 写 `{"focus": true}` 或 `{"focus": false}`：当作主窗口拿到 / 失去焦点（测试版的窗口藏着，拿不到真的焦点）。
+//! Debug-build test switches (not compiled into release builds):
+//! - `CAPTAE_TEST_CLIPBOARD=<file>`: use this file instead of the system clipboard (its content is the clipboard text; changing the file counts as a copy), so testing never touches the user's clipboard;
+//! - `CAPTAE_TEST_CLIP_SECS=<seconds>`: shorten "within 1 minute" to test the timeout;
+//! - write `{"focus": true}` or `{"focus": false}` to `<data dir>/clip-test.json`: treat it as the main window gaining / losing focus (the test build's window is hidden, so it cannot get real focus).
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,9 +24,9 @@ use nexusvl_core::clipboard::{is_media_link, Ask, AskGate, ASK_WITHIN};
 use tauri::{AppHandle, Manager};
 
 static GATE: Mutex<AskGate> = Mutex::new(AskGate::new());
-/// 现在有焦点的 NexusVL 窗口（主窗口、登录窗口）：有一个就算 NexusVL 在前台
+/// The NexusVL windows that currently have focus (main window, sign-in window): one is enough for NexusVL to count as in the foreground
 static FOCUSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
-/// 页面已经在听事件了（调过 clip_check）
+/// The page is already listening for events (clip_check has been called)
 static PAGE_READY: AtomicBool = AtomicBool::new(false);
 
 fn front() -> bool {
@@ -41,11 +41,11 @@ fn within() -> Duration {
     ASK_WITHIN
 }
 
-/// 启动时：读走插件记下的复制（NexusVL 没开时在网页里复制的），开始看剪贴板的变更次数
+/// At startup: take the copy the extension recorded (copied on a web page while NexusVL was closed) and start watching the clipboard change count
 pub fn start(app: AppHandle, data: &Path) {
     if let Some((url, age)) = nexusvl_core::clipboard::take_hint(data, within()) {
         if let Some(at) = Instant::now().checked_sub(age) {
-            tracing::info!("剪贴板提示：插件记下 {:.0} 秒前在网页里复制过视频链接", age.as_secs_f64());
+            tracing::info!("Clipboard prompt: the extension recorded a video link copied on a web page {:.0} seconds ago", age.as_secs_f64());
             GATE.lock().unwrap().hinted(url, at);
         }
     }
@@ -56,7 +56,7 @@ pub fn start(app: AppHandle, data: &Path) {
     std::thread::spawn(move || loop {
         #[cfg(windows)]
         win_front::poll(&app2);
-        // 拿不到变更次数（Linux 退回按内容算）时后台不看，只在焦点变化时看
+        // When there is no change count (Linux falling back to content matching) the background does not watch; only focus changes do
         if let Some(n) = count() {
             let f = front();
             GATE.lock().unwrap().observe(n, Instant::now(), f);
@@ -69,7 +69,7 @@ pub fn start(app: AppHandle, data: &Path) {
     let _ = app;
 }
 
-/// Windows：前台窗口是 NexusVL 的哪个窗口（主窗口、登录窗口），变了就照「焦点变了」处理（见文件开头）
+/// Windows: which NexusVL window (main, sign-in) is the foreground window; a change is handled as "focus changed" (see the top of the file)
 #[cfg(windows)]
 mod win_front {
     use std::sync::Mutex;
@@ -78,7 +78,7 @@ mod win_front {
     static LAST: Mutex<Option<String>> = Mutex::new(None);
 
     fn front_label(app: &AppHandle) -> Option<String> {
-        // SAFETY：没有参数，只读系统现在的前台窗口句柄
+        // SAFETY: no arguments, only reads the system's current foreground window handle
         let fg = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() } as isize;
         if fg == 0 {
             return None;
@@ -107,10 +107,10 @@ mod win_front {
     }
 }
 
-/// 窗口焦点变了（main.rs 的 on_window_event 调，Windows 上由 `win_front` 调；调试钩子也调）
+/// Window focus changed (called by main.rs's on_window_event, by `win_front` on Windows, and by the debug hook)
 pub fn focus_changed(app: &AppHandle, label: &str, focused: bool) {
     if focused {
-        // 先把后台还没看到的变化记成「NexusVL 在后台时复制的」，再标成在前台
+        // First record the change the background has not seen yet as "copied while NexusVL was in the background", then mark it as foreground
         if let Some(n) = count_now() {
             GATE.lock().unwrap().observe(n, Instant::now(), false);
         }
@@ -119,7 +119,7 @@ pub fn focus_changed(app: &AppHandle, label: &str, focused: bool) {
             f.push(label.to_string());
         }
     } else {
-        // 按内容算的时候后台没人看：失去焦点这一刻看一眼，在 NexusVL 里复制的（这时还算在前台）记成自己复制的，之后不问
+        // With content matching nobody watches in the background: look once at this moment of focus loss; a copy made inside NexusVL (still counted as foreground then) is recorded as our own and not asked about later
         if count().is_none() {
             if let Some(n) = count_now() {
                 GATE.lock().unwrap().observe(n, Instant::now(), true);
@@ -132,7 +132,7 @@ pub fn focus_changed(app: &AppHandle, label: &str, focused: bool) {
     }
 }
 
-/// 页面开始听事件以后调一次：刚打开 NexusVL、主窗口这时有焦点的那一下由这里来问
+/// Called once after the page starts listening for events: the focus the main window had when NexusVL just opened is asked about here
 #[tauri::command]
 pub fn clip_check(app: AppHandle) {
     PAGE_READY.store(true, Ordering::SeqCst);
@@ -141,7 +141,7 @@ pub fn clip_check(app: AppHandle) {
     }
 }
 
-/// 问一次：剪贴板 1 分钟内变过（不是在 NexusVL 里复制的）、现在是视频链接，就发 Event::Clipboard
+/// Ask once: if the clipboard changed within 1 minute (not copied inside NexusVL) and is now a video link, emit Event::Clipboard
 fn ask(app: &AppHandle) {
     let Some(st) = app.try_state::<crate::App>() else { return };
     if !st.core.settings().clipboard {
@@ -153,22 +153,22 @@ fn ask(app: &AppHandle) {
         return;
     }
     let Some(url) = read_text().as_deref().and_then(is_media_link) else {
-        tracing::info!("剪贴板提示：1 分钟内复制过，但剪贴板里不是视频链接，不问");
+        tracing::info!("Clipboard prompt: something was copied within 1 minute, but the clipboard is not a video link; not asking");
         return;
     };
     if let Ask::Only(u) = &ask {
         if u.trim() != url {
-            tracing::info!("剪贴板提示：插件记下的链接后来被别的复制换掉了，不问");
+            tracing::info!("Clipboard prompt: the link the extension recorded was later replaced by another copy; not asking");
             return;
         }
     }
-    // 日志里只记网站，不记整条链接
+    // Log only the site, not the whole link
     let site = url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or_default();
-    tracing::info!("剪贴板提示：问一句要不要下载（{site}）");
+    tracing::info!("Clipboard prompt: asking whether to download ({site})");
     st.core.emit_clipboard(url);
 }
 
-/// 剪贴板里的文字：只在要问的时候读一次；下载页的「粘贴」也走这里。调试版设了 CAPTAE_TEST_CLIPBOARD 时读那个文件
+/// The clipboard text: read once only when asking; the downloads page's "Paste" goes through here too. In a debug build with CAPTAE_TEST_CLIPBOARD set, read that file
 pub fn read_text() -> Option<String> {
     #[cfg(debug_assertions)]
     if let Some(f) = fake() {
@@ -178,11 +178,11 @@ pub fn read_text() -> Option<String> {
     ClipboardContext::new().ok()?.get_text().ok()
 }
 
-/// 系统剪贴板的变更次数（复制一次加一）。拿不到时是 None（Linux 连不上 X11 时），这时后台不看，见 `count_now`
+/// The system clipboard's change count (one per copy). None when unavailable (Linux cannot reach X11); then the background does not watch, see `count_now`
 fn count() -> Option<isize> {
     #[cfg(debug_assertions)]
     if let Some(f) = fake() {
-        // 文件改一次算复制一次：用修改时间（纳秒）当变更次数
+        // One file change counts as one copy: use the modification time (nanoseconds) as the change count
         return Some(
             std::fs::metadata(f)
                 .and_then(|m| m.modified())
@@ -195,7 +195,7 @@ fn count() -> Option<isize> {
     system_count()
 }
 
-/// 焦点变化、要问的时候用：有变更次数就用它；没有就读一次剪贴板、按内容算（读不到也是 None，这一次不看）
+/// Used on focus changes and when asking: use the change count when present; otherwise read the clipboard once and match by content (None when unreadable, so skip this time)
 fn count_now() -> Option<isize> {
     count().or_else(|| {
         use std::hash::{Hash, Hasher};
@@ -211,10 +211,10 @@ fn system_count() -> Option<isize> {
     Some(objc2::rc::autoreleasepool(|_| objc2_app_kit::NSPasteboard::generalPasteboard().changeCount()))
 }
 
-/// Windows：剪贴板的序号，每次有人往剪贴板里放东西加一，不用打开剪贴板
+/// Windows: the clipboard sequence number, incremented each time someone puts something on the clipboard, without opening the clipboard
 #[cfg(windows)]
 fn system_count() -> Option<isize> {
-    // SAFETY：没有参数、不碰内存，只读系统的一个计数
+    // SAFETY: no arguments, does not touch memory, only reads one system counter
     Some(unsafe { windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber() } as isize)
 }
 
@@ -223,15 +223,15 @@ fn system_count() -> Option<isize> {
     x11::count()
 }
 
-/// 其他系统（BSD 之类，不发布）：没有变更次数，退回按内容算
+/// Other systems (BSD and the like; not released): no change count, fall back to content matching
 #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 fn system_count() -> Option<isize> {
     None
 }
 
-/// Linux：X11 没有剪贴板的变更次数，用 XFixes 的「剪贴板换了主人」事件自己数。只收事件、不读内容。
-/// Wayland 桌面（GNOME、KDE）上 Wayland 程序复制的东西，XWayland 那边也会换主人（给 X11 程序粘贴用），所以也收得到；
-/// 读剪贴板的 clipboard-rs 本来就走 X11，连不上 X11 时两样都用不了，这时 `count()` 是 None，退回按内容算
+/// Linux: X11 has no clipboard change count, so count XFixes "clipboard changed owner" events ourselves. Only receive events, never read content.
+/// On Wayland desktops (GNOME, KDE) something copied by a Wayland program also changes owner on the XWayland side (so X11 programs can paste it), so the events arrive too;
+/// the clipboard-rs we use reads the clipboard through X11 anyway, so when X11 is unreachable neither works; then `count()` is None and it falls back to content matching
 #[cfg(target_os = "linux")]
 mod x11 {
     use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
@@ -241,15 +241,15 @@ mod x11 {
     use x11rb::protocol::Event;
 
     static COUNT: AtomicIsize = AtomicIsize::new(0);
-    /// 在收事件：COUNT 可信
+    /// Receiving events: COUNT is trustworthy
     static WATCHING: AtomicBool = AtomicBool::new(false);
 
     pub fn count() -> Option<isize> {
         WATCHING.load(Ordering::SeqCst).then(|| COUNT.load(Ordering::SeqCst))
     }
 
-    /// 连接和订阅在调用的线程里做完（本机套接字，很快），后台线程只收事件：
-    /// 这样后台开始看的第一眼就是变更次数，不会先按内容算、再换成次数，被当成一次复制
+    /// Connect and subscribe on the calling thread (a local socket, fast); the background thread only receives events:
+    /// so the background's first look is already the change count, rather than matching by content first and then switching to the count, which would be read as a copy
     pub fn start() {
         match subscribe() {
             Ok(conn) => {
@@ -262,7 +262,7 @@ mod x11 {
                             }
                             Ok(_) => {}
                             Err(err) => {
-                                tracing::warn!("剪贴板提示：和 X11 的连接断了（{err}），改成拿到焦点时按内容判断");
+                                tracing::warn!("Clipboard prompt: the X11 connection dropped ({err}); switching to content matching on focus");
                                 break;
                             }
                         }
@@ -270,13 +270,13 @@ mod x11 {
                     WATCHING.store(false, Ordering::SeqCst);
                 });
             }
-            Err(err) => tracing::info!("剪贴板提示：收不到 X11 的剪贴板事件（{err}），改成拿到焦点时按内容判断"),
+            Err(err) => tracing::info!("Clipboard prompt: cannot receive X11 clipboard events ({err}); switching to content matching on focus"),
         }
     }
 
     fn subscribe() -> Result<x11rb::rust_connection::RustConnection, Box<dyn std::error::Error>> {
         let (conn, screen) = x11rb::connect(None)?;
-        let root = conn.setup().roots.get(screen).ok_or("没有屏幕")?.root;
+        let root = conn.setup().roots.get(screen).ok_or("no screen")?.root;
         conn.xfixes_query_version(5, 0)?.reply()?;
         let clipboard = conn.intern_atom(false, b"CLIPBOARD")?.reply()?.atom;
         let mask = xfixes::SelectionEventMask::SET_SELECTION_OWNER
@@ -292,7 +292,7 @@ fn fake() -> Option<std::path::PathBuf> {
     std::env::var_os("CAPTAE_TEST_CLIPBOARD").map(Into::into)
 }
 
-/// 测试钩子：<数据目录>/clip-test.json 写 {"focus": true|false}，当作主窗口拿到 / 失去焦点
+/// Test hook: write {"focus": true|false} to <data dir>/clip-test.json to treat it as the main window gaining / losing focus
 #[cfg(debug_assertions)]
 fn debug_hook(app: AppHandle, data: std::path::PathBuf) {
     let f = data.join("clip-test.json");
@@ -302,7 +302,7 @@ fn debug_hook(app: AppHandle, data: std::path::PathBuf) {
         let _ = std::fs::remove_file(&f);
         let v: serde_json::Value = serde_json::from_str(&s).unwrap_or_default();
         if let Some(focus) = v["focus"].as_bool() {
-            tracing::info!("测试钩子 clip-test.json：当作主窗口{}焦点", if focus { "拿到" } else { "失去" });
+            tracing::info!("Test hook clip-test.json: treating it as the main window {} focus", if focus { "gaining" } else { "losing" });
             focus_changed(&app, "main", focus);
         }
     });

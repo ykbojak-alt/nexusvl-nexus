@@ -1,4 +1,4 @@
-//! 浏览器插件相关：启动时注册 Native Messaging 宿主，「浏览器插件」页的连接状态和测试。
+//! Browser-extension related: register the Native Messaging host at startup, plus the connection status and test for the "Browser extension" page.
 
 use crate::App;
 use nexusvl_core::native_host::{self, Install};
@@ -7,23 +7,23 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use tauri::State;
 
-/// 宿主程序：桌面端旁边的 `nexusvl`（发布版是 sidecar，开发时是 target/<profile>/nexusvl）。
-/// Linux 的 AppImage：AppImage 运行时挂在 /tmp/.mount_xxx/ 下，NexusVL 一退出就没了，浏览器清单不能指过去；
-/// 这时把 nexusvl 拷一份到数据目录的 `host/` 再登记。宿主平时只转发给桌面端、桌面端没开时按 app_path 拉起 AppImage；
-/// 桌面端没开时宿主自己读视频信息用的是自动更新下载的 yt-dlp（数据目录里的），附带的那份它够不着
+/// The host program: `nexusvl` next to the desktop app (a sidecar in release, target/<profile>/nexusvl in development).
+/// Linux AppImage: an AppImage runtime is mounted under /tmp/.mount_xxx/ and is gone as soon as NexusVL exits, so the browser manifest cannot point there;
+/// in that case copy nexusvl to `host/` in the data directory and register that. The host normally only forwards to the desktop app and, when the desktop app is closed, launches the AppImage via app_path;
+/// when the desktop app is closed the host reads video info using the auto-updated yt-dlp (in the data directory); it cannot reach the bundled one
 fn cli(data: &Path) -> Option<PathBuf> {
     let exe = native_host::cli_next_to(&std::env::current_exe().ok()?)?;
     #[cfg(target_os = "linux")]
     if let Some(mount) = std::env::var_os("APPDIR").map(PathBuf::from).filter(|_| std::env::var_os("APPIMAGE").is_some()) {
         if exe.starts_with(&mount) {
-            return copy_host(&exe, &data.join("host")).map_err(|e| tracing::warn!("没能把插件宿主拷到数据目录：{e}")).ok();
+            return copy_host(&exe, &data.join("host")).map_err(|e| tracing::warn!("Failed to copy the extension host to the data directory: {e}")).ok();
         }
     }
     let _ = data;
     Some(exe)
 }
 
-/// 内容不一样（AppImage 换了新版）才重拷：先写临时文件再改名，宿主正在跑时也不会读到半个文件
+/// Re-copy only when the content differs (a new AppImage version): write a temp file and rename it, so a running host never reads a half file
 #[cfg(target_os = "linux")]
 fn copy_host(exe: &Path, dir: &Path) -> std::io::Result<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
@@ -39,9 +39,9 @@ fn copy_host(exe: &Path, dir: &Path) -> std::io::Result<PathBuf> {
     Ok(dst)
 }
 
-/// Linux 的 AppImage：给用户「加载已解压」的插件文件夹不能在 /tmp/.mount_xxx/ 里（NexusVL 一退出就没了，浏览器下次启动时找不到插件）。
-/// 和宿主一样拷一份到数据目录的 `extension/`，AppImage 换了新版（内容变了）才重拷，插件发现 NexusVL 更新了会从这里重新加载自己。
-/// 不是 AppImage 时原样返回安装包里的那份
+/// Linux AppImage: the extension folder the user "loads unpacked" cannot be in /tmp/.mount_xxx/ (it is gone as soon as NexusVL exits and the browser cannot find the extension on its next start).
+/// Copy it to `extension/` in the data directory like the host, re-copying only when a new AppImage version changes the content; the extension notices NexusVL updated and reloads itself from there.
+/// When it is not an AppImage, return the bundled copy as-is
 pub fn stable_extension_dir(bundled: PathBuf, data: &Path) -> PathBuf {
     #[cfg(target_os = "linux")]
     if let Some(mount) = std::env::var_os("APPDIR").map(PathBuf::from).filter(|_| std::env::var_os("APPIMAGE").is_some()) {
@@ -49,7 +49,7 @@ pub fn stable_extension_dir(bundled: PathBuf, data: &Path) -> PathBuf {
             return match copy_extension(&bundled, &data.join("extension")) {
                 Ok(p) => p,
                 Err(e) => {
-                    tracing::warn!("没能把插件文件夹拷到数据目录：{e}");
+                    tracing::warn!("Failed to copy the extension folder to the data directory: {e}");
                     bundled
                 }
             };
@@ -59,7 +59,7 @@ pub fn stable_extension_dir(bundled: PathBuf, data: &Path) -> PathBuf {
     bundled
 }
 
-/// 一个文件夹里所有文件的相对路径和内容，按路径排好（插件文件夹只有几 MB，整个比一遍）
+/// The relative path and content of every file in a folder, sorted by path (the extension folder is a few MB, so compare the whole thing)
 #[cfg(target_os = "linux")]
 fn tree(dir: &Path) -> std::io::Result<Vec<(PathBuf, Vec<u8>)>> {
     fn walk(root: &Path, d: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) -> std::io::Result<()> {
@@ -80,7 +80,7 @@ fn tree(dir: &Path) -> std::io::Result<Vec<(PathBuf, Vec<u8>)>> {
     Ok(out)
 }
 
-/// 内容不一样才重拷：先拷进临时文件夹，再换掉原来的
+/// Re-copy only when the content differs: copy into a temp folder first, then swap it in for the old one
 #[cfg(target_os = "linux")]
 fn copy_extension(src: &Path, dst: &Path) -> std::io::Result<PathBuf> {
     let new = tree(src)?;
@@ -104,27 +104,27 @@ fn copy_extension(src: &Path, dst: &Path) -> std::io::Result<PathBuf> {
     }
     std::fs::rename(&tmp, dst)?;
     let _ = std::fs::remove_dir_all(&old);
-    tracing::info!("插件文件夹已更新：{}", dst.display());
+    tracing::info!("Extension folder updated: {}", dst.display());
     Ok(dst.to_path_buf())
 }
 
 fn install_opts(data: &Path) -> Option<Install> {
     let mut o = Install::new(cli(data)?, data.to_path_buf());
-    // 便携模式：宿主也要用同一个数据目录，才找得到这个桌面端
+    // Portable mode: the host must use the same data directory too, so it can find this desktop app
     o.env_home = std::env::var_os("CAPTAE_HOME").map(PathBuf::from);
     Some(o)
 }
 
-/// 启动时调用：清单缺了或指向别的程序就重写。找不到 nexusvl 时什么也不做（只编了桌面端）。
+/// Called at startup: rewrite the manifest if it is missing or points to another program. Does nothing when nexusvl cannot be found (only the desktop app was built).
 pub fn register_native_host(data: &Path) {
     let Some(o) = install_opts(data) else {
-        tracing::warn!("没有找到 nexusvl 命令行程序，浏览器插件暂时连不上桌面端");
+        tracing::warn!("Couldn't find the nexusvl command-line tool; the browser extension can't reach the desktop app for now");
         return;
     };
     match native_host::ensure(&o) {
-        Ok(true) => tracing::info!("已注册浏览器插件宿主：{}", o.exe.display()),
+        Ok(true) => tracing::info!("Registered the browser-extension host: {}", o.exe.display()),
         Ok(false) => {}
-        Err(e) => tracing::warn!("注册浏览器插件宿主失败：{e}"),
+        Err(e) => tracing::warn!("Failed to register the browser-extension host: {e}"),
     }
 }
 
@@ -135,7 +135,7 @@ fn host_status(data: &Path) -> Value {
     }
 }
 
-/// 插件连接状态：两分钟内打过招呼就算连着。`host` 是宿主注册情况。
+/// Extension connection status: a hello within the last two minutes counts as connected. `host` is the host registration status.
 #[tauri::command]
 pub fn extension_status(app: State<App>) -> Value {
     let mut v = json!(app.core.extension_status());
@@ -143,7 +143,7 @@ pub fn extension_status(app: State<App>) -> Value {
     v
 }
 
-/// 重新注册宿主（「浏览器插件」页的「修复」）。
+/// Re-register the host (the "Fix" button on the "Browser extension" page).
 #[tauri::command]
 pub fn extension_register(app: State<App>) -> Result<Value, String> {
     let o = install_opts(&app.core.paths.data).ok_or_else(|| tr!("Couldn't find the nexusvl command-line tool"))?;
@@ -151,10 +151,10 @@ pub fn extension_register(app: State<App>) -> Result<Value, String> {
     Ok(host_status(&app.core.paths.data))
 }
 
-/// 测试连接：像浏览器一样启动宿主，发一条 hello，看它能不能找到这个桌面端。
-/// 插件本身有没有连上看 `extension_status`（桌面端没法主动联系插件）。
-/// 只要宿主程序在（至少给一家浏览器登记过）就真的叫它一次；某家装了但没登记，不影响别的浏览器能不能用，
-/// 登记情况照样在 `host` 里，页面会单独说是哪家没登记。
+/// Test the connection: launch the host like a browser, send a hello, and see whether it can find this desktop app.
+/// Whether the extension itself is connected is in `extension_status` (the desktop app cannot reach out to the extension).
+/// As long as the host program is there (registered with at least one browser) it is actually called once; a browser being installed but unregistered does not affect whether others work,
+/// the registration status is still in `host`, and the page reports which browser is unregistered separately.
 #[tauri::command]
 pub async fn extension_test(app: State<'_, App>) -> Result<Value, String> {
     let data = app.core.paths.data.clone();
@@ -204,7 +204,7 @@ async fn talk(wrapper: &Path) -> Result<Value, String> {
     let _ = child.kill().await;
     let v: Value = serde_json::from_slice(&b).map_err(|e| e.to_string())?;
     if v["ok"] != true {
-        // 宿主回的报错是它按同一份设置的语言写的，原样给界面；没写原因时用这一句
+        // The host writes its error in the language of the same settings, so pass it to the UI as-is; use this line when it gives no reason
         return Err(v["error"].as_str().map(str::to_string).unwrap_or_else(|| tr!("The connector returned an error")));
     }
     Ok(v["data"].clone())
@@ -223,7 +223,7 @@ mod tests {
         std::fs::write(src.join("lib/a.js"), b"1").unwrap();
         assert_eq!(copy_extension(&src, &dst).unwrap(), dst);
         assert_eq!(std::fs::read(dst.join("lib/a.js")).unwrap(), b"1");
-        // 新版：改了一个文件、删了一个文件
+        // New version: one file changed and one file deleted
         std::fs::write(src.join("manifest.json"), br#"{"version":"0.3.0"}"#).unwrap();
         std::fs::remove_file(src.join("lib/a.js")).unwrap();
         std::fs::write(src.join("b.js"), b"2").unwrap();

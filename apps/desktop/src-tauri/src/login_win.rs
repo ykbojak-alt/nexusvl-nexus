@@ -1,18 +1,18 @@
-//! 登录窗口在 Windows 上的实现（WebView2），login.rs 用（做法和原因见 docs/DESIGN.md 第 5.1 节）。
+//! The Windows (WebView2) implementation of the sign-in window, used by login.rs (how it works and why: docs/DESIGN.md section 5.1).
 //!
-//! - 登录存储：网站那块用单独的 WebView2 用户数据目录（`WebviewBuilder::data_directory`）。WebView2 的规矩是同一个数据目录的几个
-//!   environment 设置要一样；不同目录就是不同的 environment、不同的浏览器进程，同一个窗口里放两块不同目录的 webview 没问题
-//!   （wry 0.55 每块 webview 都自己建 environment，见 `wry::webview2::InnerWebView::create_environment`）。
-//! - 读、删 cookie：直接用 webview2-com 调 `ICoreWebView2CookieManager`。不用 Tauri / wry 的 cookie 接口：
-//!   它们经过 cookie 包，`.youtube.com` 前面的点会被去掉，分不清「只给这一个主机」和「连子域名」，删也删不掉带点的；
-//!   wry 的 `cookies()` 还在主线程里等结果（`wait_with_pump`），从同步命令里调会卡住。这里都是异步的：在主线程发起，结果从完成回调里交出去。
-//! - 拦截：wry 给每块 webview 都把 Tauri 的协议（`http://asset.localhost/…`、`ipc.`、`tauri.`）挂成 WebResourceRequested 过滤器，
-//!   网站那块的网页也能用 `<img src="http://asset.localhost/…">` 读到 NexusVL 能读的文件（和 macOS 上 asset: 一样的问题）。
-//!   在网站那块把这几个过滤器摘掉，事件就不会再来，wry 的处理函数也就不会给它提供内容（请求会照常发到网络上，
-//!   `*.localhost` 指向本机，和普通浏览器里一样）。不另加自己的过滤器去回 403：WebResourceRequested 的处理函数是挨个调的，
-//!   wry 的那个先拿到请求、异步回内容，自己的回应会被它盖掉。
+//! - Sign-in storage: the website webview uses a separate WebView2 user data directory (`WebviewBuilder::data_directory`). WebView2's rule is that the environment settings for one data directory
+//!   must match; different directories mean different environments and different browser processes, and putting two webviews with different directories in one window is fine
+//!   (wry 0.55 builds its own environment per webview, see `wry::webview2::InnerWebView::create_environment`).
+//! - Reading and deleting cookies: calls `ICoreWebView2CookieManager` directly via webview2-com. Not Tauri / wry's cookie API:
+//!   they go through the cookie crate, which strips the leading dot from `.youtube.com`, losing the difference between "this one host" and "subdomains", and cannot delete the dot-prefixed ones;
+//!   wry's `cookies()` also waits for the result on the main thread (`wait_with_pump`), which would block if called from a sync command. Everything here is asynchronous: started on the main thread, with the result delivered through a completion callback.
+//! - Blocking: wry attaches Tauri's protocols (`http://asset.localhost/...`, `ipc.`, `tauri.`) as WebResourceRequested filters on every webview,
+//!   so the website webview's page could also use `<img src="http://asset.localhost/...">` to read files NexusVL can read (the same problem as asset: on macOS).
+//!   Removing these filters on the website webview stops the events, so wry's handler never serves it content (requests go out to the network as usual,
+//!   `*.localhost` points at the local machine, as in an ordinary browser). We do not add our own filter to answer 403: WebResourceRequested handlers are called one by one,
+//!   and wry's takes the request first and answers it asynchronously, overriding our reply.
 //!
-//! 这里的函数都只能在主线程调（Tauri 的 `with_webview` 回调就在主线程）。
+//! Every function here may only be called on the main thread (Tauri's `with_webview` callback runs on the main thread).
 
 use nexusvl_core::login::Cookie;
 use std::cell::RefCell;
@@ -46,7 +46,7 @@ fn flag(get: impl FnOnce(*mut BOOL) -> WinResult<()>) -> WinResult<bool> {
     Ok(b.as_bool())
 }
 
-/// WebView2 的 cookie → 核心库的。域名原样带着点：`.youtube.com` 连子域名，`x.com` 只给这一个主机（WebView2 的文档：这三种算不同的域名）
+/// WebView2 cookie -> the core library's. Domain keeps the dot as-is: `.youtube.com` covers subdomains, `x.com` is this one host (WebView2 docs: these count as different domains)
 fn convert(c: &ICoreWebView2Cookie) -> WinResult<Cookie> {
     unsafe {
         let session = flag(|b| c.IsSession(b))?;
@@ -60,7 +60,7 @@ fn convert(c: &ICoreWebView2Cookie) -> WinResult<Cookie> {
             secure: flag(|b| c.IsSecure(b))?,
             http_only: flag(|b| c.IsHttpOnly(b))?,
             host_only: false,
-            // 会话 cookie 的 Expires 是 -1
+            // A session cookie's Expires is -1
             expires: (!session && exp > 0.0).then_some(exp as i64),
         })
     }
@@ -73,7 +73,7 @@ fn list(l: Option<ICoreWebView2CookieList>) -> WinResult<Vec<(ICoreWebView2Cooki
     let mut out = Vec::with_capacity(n as usize);
     for i in 0..n {
         let raw = unsafe { l.GetValueAtIndex(i)? };
-        // 个别读不出来的跳过，不让整批失败
+        // Skip the odd one that cannot be read, rather than failing the whole batch
         if let Ok(c) = convert(&raw) {
             out.push((raw, c));
         }
@@ -81,9 +81,9 @@ fn list(l: Option<ICoreWebView2CookieList>) -> WinResult<Vec<(ICoreWebView2Cooki
     Ok(out)
 }
 
-/// 读出登录存储里全部 cookie（连同 WebView2 的原对象，删的时候用原对象，域名带不带点都准）。`done` 只调一次
+/// Read all cookies from sign-in storage (along with the original WebView2 objects; deleting uses the originals, so the domain matches with or without the dot). `done` is called only once
 fn get_all(c: &ICoreWebView2Controller, done: impl FnOnce(Result<Vec<(ICoreWebView2Cookie, Cookie)>, String>) + 'static) {
-    // 发起失败时完成回调不会来，自己调；发起成功就交给完成回调
+    // On a failed start the completion callback never comes, so call it ourselves; on success hand it to the completion callback
     let done = Rc::new(RefCell::new(Some(done)));
     let d2 = done.clone();
     let handler = GetCookiesCompletedHandler::create(Box::new(move |hr, l| {
@@ -93,7 +93,7 @@ fn get_all(c: &ICoreWebView2Controller, done: impl FnOnce(Result<Vec<(ICoreWebVi
         }
         Ok(())
     }));
-    // uri 为空：这个用户数据目录（profile）下的全部 cookie
+    // Empty uri: all cookies under this user data directory (profile)
     let started = cookie_manager(c).and_then(|m| unsafe { m.GetCookies(PCWSTR::null(), &handler) });
     if let Err(e) = started {
         if let Some(f) = done.borrow_mut().take() {
@@ -102,12 +102,12 @@ fn get_all(c: &ICoreWebView2Controller, done: impl FnOnce(Result<Vec<(ICoreWebVi
     }
 }
 
-/// 读出全部 cookie
+/// Read all cookies
 pub fn all(c: &ICoreWebView2Controller, done: impl FnOnce(Result<Vec<Cookie>, String>) + 'static) {
     get_all(c, move |r| done(r.map(|v| v.into_iter().map(|(_, c)| c).collect())));
 }
 
-/// 删掉 `pick` 选中的 cookie，交出删了几个（`DeleteCookie` 是同步的，删完马上生效）
+/// Delete the cookies `pick` selects and hand back how many (DeleteCookie is synchronous, taking effect at once)
 pub fn delete(c: &ICoreWebView2Controller, pick: impl Fn(&Cookie) -> bool + 'static, done: impl FnOnce(Result<usize, String>) + 'static) {
     let m = match cookie_manager(c) {
         Ok(m) => m,
@@ -125,7 +125,7 @@ pub fn delete(c: &ICoreWebView2Controller, pick: impl Fn(&Cookie) -> bool + 'sta
     });
 }
 
-/// 测试钩子用：往登录存储里放一个 cookie（域名原样，`.example.com` 就是连子域名的）
+/// For test hooks: put a cookie into sign-in storage (the domain as-is, `.example.com` covering subdomains)
 #[cfg(debug_assertions)]
 pub fn add(c: &ICoreWebView2Controller, ck: &Cookie) -> Result<(), String> {
     (|| unsafe {
@@ -140,19 +140,19 @@ pub fn add(c: &ICoreWebView2Controller, ck: &Cookie) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
-/// Tauri 挂在每块 webview 上的协议（tauri.conf.json 没开 useHttpsScheme 时是 http，开了是 https，两种都摘）
+/// The protocols Tauri attaches to every webview (http when tauri.conf.json has not enabled useHttpsScheme, https when it has; remove both)
 const PROTOCOLS: [&str; 3] = ["asset", "ipc", "tauri"];
 
-/// 网站那块：摘掉 Tauri 协议的过滤器（见文件开头）。asset 的摘掉了才算成功（这时才许打开网站）
+/// The website webview: remove Tauri's protocol filters (see the top of the file). Only success once asset's is removed (only then may the site be opened)
 pub fn drop_protocol_filters(c: &ICoreWebView2Controller) -> bool {
     let Ok(wv) = webview(c) else { return false };
     let wv22 = wv.cast::<ICoreWebView2_22>().ok();
     let mut asset_gone = false;
     for name in PROTOCOLS {
         for scheme in ["http", "https"] {
-            // 和 wry 加的时候一样的写法：`http://asset.*`（`custom_protocol_workaround::work_around_uri_prefix` + `*`）
+            // Spelled the way wry adds it: `http://asset.*` (`custom_protocol_workaround::work_around_uri_prefix` + `*`)
             let filter = HSTRING::from(format!("{scheme}://{name}.*"));
-            // wry 在 WebView2 够新时用带来源种类的接口加（iframe、Shared Worker 里的请求也拦得到），摘的时候也要用对应的接口
+            // When WebView2 is new enough, wry adds it with the request-source-kinds API (which also catches requests in iframes and Shared Workers), so removal must use the matching API
             let a = wv22.as_ref().is_some_and(|w| unsafe { w.RemoveWebResourceRequestedFilterWithRequestSourceKinds(&filter, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL) }.is_ok());
             let b = unsafe { wv.RemoveWebResourceRequestedFilter(&filter, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL) }.is_ok();
             if name == "asset" && (a || b) {
@@ -163,8 +163,8 @@ pub fn drop_protocol_filters(c: &ICoreWebView2Controller) -> bool {
     asset_gone
 }
 
-/// 这块 webview 实际用的 User-Agent（WebView2 自己的，和 Edge 浏览器的写法一样）
-/// 整块 webview 静音（看不见的读取窗口用，见 page_reader.rs）。WebView2 1.0.1072 起才有，没有就返回 false
+/// The User-Agent this webview actually uses (WebView2's own, spelled like the Edge browser)
+/// Mute the whole webview (used by the invisible reader window, see page_reader.rs). Only since WebView2 1.0.1072; returns false otherwise
 pub fn mute(c: &ICoreWebView2Controller) -> bool {
     unsafe { webview(c).and_then(|w| w.cast::<ICoreWebView2_8>()).and_then(|w| w.SetIsMuted(true)).is_ok() }
 }
