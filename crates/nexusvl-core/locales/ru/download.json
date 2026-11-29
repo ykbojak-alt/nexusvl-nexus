@@ -1,24 +1,136 @@
 {
-  "The live stream starts in about {n} minutes": {"one": "Прямая трансляция начнётся примерно через {n} минуту", "few": "Прямая трансляция начнётся примерно через {n} минуты", "many": "Прямая трансляция начнётся примерно через {n} минут", "other": "Прямая трансляция начнётся примерно через {n} минут"},
-  "The live stream starts in about {n} hours": {"one": "Прямая трансляция начнётся примерно через {n} час", "few": "Прямая трансляция начнётся примерно через {n} часа", "many": "Прямая трансляция начнётся примерно через {n} часов", "other": "Прямая трансляция начнётся примерно через {n} часов"},
-  "The live stream starts in about {n} days": {"one": "Прямая трансляция начнётся примерно через {n} день", "few": "Прямая трансляция начнётся примерно через {n} дня", "many": "Прямая трансляция начнётся примерно через {n} дней", "other": "Прямая трансляция начнётся примерно через {n} дней"},
-  "The live stream starts in about {n} weeks": {"one": "Прямая трансляция начнётся примерно через {n} неделю", "few": "Прямая трансляция начнётся примерно через {n} недели", "many": "Прямая трансляция начнётся примерно через {n} недель", "other": "Прямая трансляция начнётся примерно через {n} недель"},
-  "The premiere starts in about {n} minutes": {"one": "Премьера начнётся примерно через {n} минуту", "few": "Премьера начнётся примерно через {n} минуты", "many": "Премьера начнётся примерно через {n} минут", "other": "Премьера начнётся примерно через {n} минут"},
-  "The premiere starts in about {n} hours": {"one": "Премьера начнётся примерно через {n} час", "few": "Премьера начнётся примерно через {n} часа", "many": "Премьера начнётся примерно через {n} часов", "other": "Премьера начнётся примерно через {n} часов"},
-  "The premiere starts in about {n} days": {"one": "Премьера начнётся примерно через {n} день", "few": "Премьера начнётся примерно через {n} дня", "many": "Премьера начнётся примерно через {n} дней", "other": "Премьера начнётся примерно через {n} дней"},
-  "The premiere starts in about {n} weeks": {"one": "Премьера начнётся примерно через {n} неделю", "few": "Премьера начнётся примерно через {n} недели", "many": "Премьера начнётся примерно через {n} недель", "other": "Премьера начнётся примерно через {n} недель"},
-  "{n} videos from {host}": {"one": "{n} видео с {host}", "few": "{n} видео с {host}", "many": "{n} видео с {host}", "other": "{n} видео с {host}"},
-  "There are {n} videos here. Choose the ones to download, then start": {"one": "Здесь {n} видео. Выберите его, чтобы начать скачивание", "few": "Здесь {n} видео. Выберите нужные и запустите скачивание", "many": "Здесь {n} видео. Выберите нужные и запустите скачивание", "other": "Здесь {n} видео. Выберите нужные и запустите скачивание"},
-  "{n} qualities available: {list}": {"one": "Доступно {n} качество: {list}", "few": "Доступно {n} качества: {list}", "many": "Доступно {n} качеств: {list}", "other": "Доступно {n} качеств: {list}"},
-  "{n} seconds": {"one": "{n} секунда", "few": "{n} секунды", "many": "{n} секунд", "other": "{n} секунд"},
-  "{n} minutes": {"one": "{n} минута", "few": "{n} минуты", "many": "{n} минут", "other": "{n} минут"},
-  "{n} hours": {"one": "{n} час", "few": "{n} часа", "many": "{n} часов", "other": "{n} часов"},
-  "Retrying automatically in {n} minutes": {"one": "Автоматический повтор через {n} минуту", "few": "Автоматический повтор через {n} минуты", "many": "Автоматический повтор через {n} минут", "other": "Автоматический повтор через {n} минут"},
-  "There are {n} videos here. Downloading only the first: {title}": {"one": "Здесь {n} видео. Скачиваю только первое: {title}", "few": "Здесь {n} видео. Скачиваю только первое: {title}", "many": "Здесь {n} видео. Скачиваю только первое: {title}", "other": "Здесь {n} видео. Скачиваю только первое: {title}"},
-  "{n} qualities available. Downloading the highest, {quality} (audio is a separate stream)": {"one": "Доступно {n} качество. Скачиваю лучшее — {quality} (звук отдельным потоком)", "few": "Доступно {n} качества. Скачиваю лучшее — {quality} (звук отдельным потоком)", "many": "Доступно {n} качеств. Скачиваю лучшее — {quality} (звук отдельным потоком)", "other": "Доступно {n} качеств. Скачиваю лучшее — {quality} (звук отдельным потоком)"},
-  "{n} qualities available. Downloading the highest, {quality}": {"one": "Доступно {n} качество. Скачиваю лучшее — {quality}", "few": "Доступно {n} качества. Скачиваю лучшее — {quality}", "many": "Доступно {n} качеств. Скачиваю лучшее — {quality}", "other": "Доступно {n} качеств. Скачиваю лучшее — {quality}"},
-  "No result after {n} seconds. The network may be unstable": {"one": "Нет результата после {n} секунды. Возможно, нестабильная сеть", "few": "Нет результата после {n} секунд. Возможно, нестабильная сеть", "many": "Нет результата после {n} секунд. Возможно, нестабильная сеть", "other": "Нет результата после {n} секунд. Возможно, нестабильная сеть"},
-  "The network fell behind the live stream, so {n} segments weren't recorded": {"one": "Сеть отстала от трансляции, поэтому {n} сегмент не записан", "few": "Сеть отстала от трансляции, поэтому {n} сегмента не записаны", "many": "Сеть отстала от трансляции, поэтому {n} сегментов не записаны", "other": "Сеть отстала от трансляции, поэтому {n} сегментов не записаны"},
+  "The live stream starts in about {n} minutes": {
+    "one": "Прямая трансляция начнётся примерно через {n} минуту",
+    "few": "Прямая трансляция начнётся примерно через {n} минуты",
+    "many": "Прямая трансляция начнётся примерно через {n} минут",
+    "other": "Прямая трансляция начнётся примерно через {n} минут"
+  },
+  "The live stream starts in about {n} hours": {
+    "one": "Прямая трансляция начнётся примерно через {n} час",
+    "few": "Прямая трансляция начнётся примерно через {n} часа",
+    "many": "Прямая трансляция начнётся примерно через {n} часов",
+    "other": "Прямая трансляция начнётся примерно через {n} часов"
+  },
+  "The live stream starts in about {n} days": {
+    "one": "Прямая трансляция начнётся примерно через {n} день",
+    "few": "Прямая трансляция начнётся примерно через {n} дня",
+    "many": "Прямая трансляция начнётся примерно через {n} дней",
+    "other": "Прямая трансляция начнётся примерно через {n} дней"
+  },
+  "The live stream starts in about {n} weeks": {
+    "one": "Прямая трансляция начнётся примерно через {n} неделю",
+    "few": "Прямая трансляция начнётся примерно через {n} недели",
+    "many": "Прямая трансляция начнётся примерно через {n} недель",
+    "other": "Прямая трансляция начнётся примерно через {n} недель"
+  },
+  "The premiere starts in about {n} minutes": {
+    "one": "Премьера начнётся примерно через {n} минуту",
+    "few": "Премьера начнётся примерно через {n} минуты",
+    "many": "Премьера начнётся примерно через {n} минут",
+    "other": "Премьера начнётся примерно через {n} минут"
+  },
+  "The premiere starts in about {n} hours": {
+    "one": "Премьера начнётся примерно через {n} час",
+    "few": "Премьера начнётся примерно через {n} часа",
+    "many": "Премьера начнётся примерно через {n} часов",
+    "other": "Премьера начнётся примерно через {n} часов"
+  },
+  "The premiere starts in about {n} days": {
+    "one": "Премьера начнётся примерно через {n} день",
+    "few": "Премьера начнётся примерно через {n} дня",
+    "many": "Премьера начнётся примерно через {n} дней",
+    "other": "Премьера начнётся примерно через {n} дней"
+  },
+  "The premiere starts in about {n} weeks": {
+    "one": "Премьера начнётся примерно через {n} неделю",
+    "few": "Премьера начнётся примерно через {n} недели",
+    "many": "Премьера начнётся примерно через {n} недель",
+    "other": "Премьера начнётся примерно через {n} недель"
+  },
+  "{month}/{day}§date: month and day as numbers": "{day}.{month}§date: month and day as numbers",
+  "Paused§task record": "Приостановлено§task record",
+  "Resumed§task record": "Продолжено§task record",
+  "Starting now§task record": "Начинается сейчас§task record",
+  "Retrying§task record": "Повтор§task record",
+  "Trying again§task record": "Повторная попытка§task record",
+  "Started§task record": "Запущено§task record",
+  "{n} videos from {host}": {
+    "one": "{n} видео с {host}",
+    "few": "{n} видео с {host}",
+    "many": "{n} видео с {host}",
+    "other": "{n} видео с {host}"
+  },
+  "There are {n} videos here. Choose the ones to download, then start": {
+    "one": "Здесь {n} видео. Выберите его, чтобы начать скачивание",
+    "few": "Здесь {n} видео. Выберите нужные и запустите скачивание",
+    "many": "Здесь {n} видео. Выберите нужные и запустите скачивание",
+    "other": "Здесь {n} видео. Выберите нужные и запустите скачивание"
+  },
+  "{n} qualities available: {list}": {
+    "one": "Доступно {n} качество: {list}",
+    "few": "Доступно {n} качества: {list}",
+    "many": "Доступно {n} качеств: {list}",
+    "other": "Доступно {n} качеств: {list}"
+  },
+  "Downloading§task record": "Скачивание§task record",
+  "{n} seconds": {
+    "one": "{n} секунда",
+    "few": "{n} секунды",
+    "many": "{n} секунд",
+    "other": "{n} секунд"
+  },
+  "{n} minutes": {
+    "one": "{n} минута",
+    "few": "{n} минуты",
+    "many": "{n} минут",
+    "other": "{n} минут"
+  },
+  "{n} hours": {
+    "one": "{n} час",
+    "few": "{n} часа",
+    "many": "{n} часов",
+    "other": "{n} часов"
+  },
+  "Retrying automatically in {n} minutes": {
+    "one": "Автоматический повтор через {n} минуту",
+    "few": "Автоматический повтор через {n} минуты",
+    "many": "Автоматический повтор через {n} минут",
+    "other": "Автоматический повтор через {n} минут"
+  },
+  "web page§file kind, used mid-sentence": "веб-страница§file kind, used mid-sentence",
+  "text§file kind, used mid-sentence": "текст§file kind, used mid-sentence",
+  "Videos§YouTube channel tab": "Видео§YouTube channel tab",
+  "Live§YouTube channel tab": "Трансляции§YouTube channel tab",
+  "The network fell behind the live stream, so {n} segments weren't recorded": {
+    "one": "Сеть отстала от трансляции, поэтому {n} сегмент не записан",
+    "few": "Сеть отстала от трансляции, поэтому {n} сегмента не записаны",
+    "many": "Сеть отстала от трансляции, поэтому {n} сегментов не записаны",
+    "other": "Сеть отстала от трансляции, поэтому {n} сегментов не записаны"
+  },
+  "There are {n} videos here. Downloading only the first: {title}": {
+    "one": "Здесь {n} видео. Скачиваю только первое: {title}",
+    "few": "Здесь {n} видео. Скачиваю только первое: {title}",
+    "many": "Здесь {n} видео. Скачиваю только первое: {title}",
+    "other": "Здесь {n} видео. Скачиваю только первое: {title}"
+  },
+  "{n} qualities available. Downloading the highest, {quality} (audio is a separate stream)": {
+    "one": "Доступно {n} качество. Скачиваю лучшее — {quality} (звук отдельным потоком)",
+    "few": "Доступно {n} качества. Скачиваю лучшее — {quality} (звук отдельным потоком)",
+    "many": "Доступно {n} качеств. Скачиваю лучшее — {quality} (звук отдельным потоком)",
+    "other": "Доступно {n} качеств. Скачиваю лучшее — {quality} (звук отдельным потоком)"
+  },
+  "{n} qualities available. Downloading the highest, {quality}": {
+    "one": "Доступно {n} качество. Скачиваю лучшее — {quality}",
+    "few": "Доступно {n} качества. Скачиваю лучшее — {quality}",
+    "many": "Доступно {n} качеств. Скачиваю лучшее — {quality}",
+    "other": "Доступно {n} качеств. Скачиваю лучшее — {quality}"
+  },
+  "No result after {n} seconds. The network may be unstable": {
+    "one": "Нет результата после {n} секунды. Возможно, нестабильная сеть",
+    "few": "Нет результата после {n} секунд. Возможно, нестабильная сеть",
+    "many": "Нет результата после {n} секунд. Возможно, нестабильная сеть",
+    "other": "Нет результата после {n} секунд. Возможно, нестабильная сеть"
+  },
   "Sign in to this site in NexusVL (or sign in with your browser and download with the extension), then try again": "Войдите в этот сайт в NexusVL (или войдите в браузере и скачайте через расширение), затем повторите",
   "Complete the verification on the page NexusVL opens (or open this video once in your browser), then try again": "Пройдите проверку на странице, которую откроет NexusVL (или откройте это видео один раз в браузере), затем повторите",
   "This content is DRM-protected and can't be downloaded": "Этот контент защищён DRM, скачать его нельзя",
@@ -105,7 +217,6 @@
   "The live stream hasn't started yet": "Прямая трансляция ещё не началась",
   "The live stream starts at {time}": "Прямая трансляция начнётся в {time}",
   "The live stream starts on {date} at {time}": "Прямая трансляция начнётся {date} в {time}",
-  "{month}/{day}§date: month and day as numbers": "{day}.{month}§date: month and day as numbers",
   "This site’s certificate has a problem (expired, revoked, or the network is intercepting the connection), so NexusVL didn’t connect, to keep you safe": "С сертификатом сайта проблема (истёк, отозван или сеть перехватывает соединение), поэтому NexusVL не стал подключаться ради вашей безопасности",
   "This site’s certificate has a problem": "С сертификатом сайта проблема",
   "This video may have been deleted, or {site} won't show it on your current network": "Возможно, видео удалено или {site} не показывает его в вашей текущей сети",
@@ -155,18 +266,12 @@
   "Download not found": "Загрузка не найдена",
   "The download was canceled": "Загрузка отменена",
   "A live recording can't be paused. Click “Stop and save” to put what's been recorded in your Library, or click “Cancel”": "Запись трансляции нельзя поставить на паузу. Нажмите «Остановить и сохранить», чтобы положить записанное в библиотеку, или «Отмена»",
-  "Paused§task record": "Приостановлено§task record",
-  "Resumed§task record": "Продолжено§task record",
-  "Starting now§task record": "Начинается сейчас§task record",
-  "Retrying§task record": "Повтор§task record",
-  "Trying again§task record": "Повторная попытка§task record",
   "Only a live stream that's being recorded can use “Stop and save”": "«Остановить и сохранить» доступно только для записываемой трансляции",
   "Recorded the full {limit}, so recording stopped automatically. Saving what was recorded": "Записано полностью {limit}, запись остановлена автоматически. Сохраняю записанное",
   "Recording stopped. Saving what was recorded": "Запись остановлена. Сохраняю записанное",
   "Paused to relaunch NexusVL for the update. It continues once the new version opens": "Приостановлено для перезапуска NexusVL ради обновления. Продолжится, когда откроется новая версия",
   "NexusVL reopened and restored this download. Click “Resume” to continue": "NexusVL перезапустился и восстановил эту загрузку. Нажмите «Продолжить», чтобы продолжить",
   "Retrying automatically (attempt {n})": "Автоматический повтор (попытка {n})",
-  "Started§task record": "Запущено§task record",
   "This download isn't a playlist waiting for you to choose items": "Эта загрузка — не плейлист, где нужно выбрать элементы",
   "No items selected": "Элементы не выбраны",
   "This is a redirect link. It goes to {target}": "Это ссылка с перенаправлением. Она ведёт на {target}",
@@ -185,7 +290,6 @@
   "Nothing chosen. Using {quality} automatically": "Ничего не выбрано. Автоматически использую {quality}",
   "Recording the live stream for up to {limit}, then stopping and saving automatically (you can also click “Stop and save” sooner)": "Записываю трансляцию до {limit}, затем остановка и сохранение автоматически (можно нажать «Остановить и сохранить» раньше)",
   "Recording the live stream until you click “Stop and save”": "Записываю трансляцию, пока вы не нажмёте «Остановить и сохранить»",
-  "Downloading§task record": "Скачивание§task record",
   "YouTube refused the download (403). Getting the info again with other clients ({clients}) and downloading once more": "YouTube отклонил загрузку (403). Повторно получаю информацию другими клиентами ({clients}) и скачиваю ещё раз",
   "Couldn't get the file name": "Не удалось получить имя файла",
   "No quality is available": "Нет доступных качеств",
@@ -318,17 +422,13 @@
   "This is a paid movie. Without buying it, you only get the trailer. The full movie is copy-protected (DRM), so NexusVL can't download it": "Это платный фильм. Без покупки доступен только трейлер. Полный фильм защищён от копирования (DRM), поэтому NexusVL не может его скачать",
   "PDF document": "документ PDF",
   "archive": "архив",
-  "web page§file kind, used mid-sentence": "веб-страница§file kind, used mid-sentence",
   "data (JSON)": "данные (JSON)",
-  "text§file kind, used mid-sentence": "текст§file kind, used mid-sentence",
   "This short link has expired": "Эта короткая ссылка устарела",
   "This link is a file ({kind}), not video or audio": "Эта ссылка — файл ({kind}), а не видео или звук",
   "This video was taken down for copyright reasons": "Это видео удалено по причине авторских прав",
   "The creator only allows this video to be watched on the Dailymotion website. You can download it on the web page with the browser extension": "Автор разрешает смотреть это видео только на сайте Dailymotion. Можно скачать на веб-странице через расширение браузера",
   "The creator only allows this video to be watched on the Dailymotion website": "Автор разрешает смотреть это видео только на сайте Dailymotion",
   "Item {n}": "Элемент {n}",
-  "Videos§YouTube channel tab": "Видео§YouTube channel tab",
-  "Live§YouTube channel tab": "Трансляции§YouTube channel tab",
   "This channel": "Этот канал",
   "This video's format doesn't fit in MP4. Downloading it in its original format first, then converting to MP4": "Формат этого видео не помещается в MP4. Сначала скачиваю в исходном формате, затем конвертирую в MP4",
   "The download engine didn't finish in time. Stopping it, and NexusVL will process what was recorded": "Движок загрузки не успел вовремя. Останавливаю его, NexusVL обработает записанное",

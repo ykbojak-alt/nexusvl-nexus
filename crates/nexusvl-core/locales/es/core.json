@@ -1,20 +1,79 @@
 {
   ", §list separator": ", ",
-  "Just now": "Hace un momento",
-  "Today {time}": "Hoy, {time}",
-  "Yesterday {time}": "Ayer, {time}",
   "{n} days ago": {
     "one": "Hace {n} día",
     "other": "Hace {n} días"
   },
+  "Image§kind of one item found in the browser": "Imagen",
+  "Video§video found in the browser whose URL has no extension, so the format is unknown": "Vídeo",
+  "a web page§context.md opening “This is a video from…” when there is no site name": "una página web",
+  "This is a video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
+    "one": "Este es un vídeo de {site}. A continuación tienes su transcripción y {n} fotograma clave; no necesitas abrir el vídeo para entender su contenido.",
+    "other": "Este es un vídeo de {site}. A continuación tienes su transcripción y {n} fotogramas clave; no necesitas abrir el vídeo para entender su contenido."
+  },
+  "This is a {dur} video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
+    "one": "Este es un vídeo de {site} que dura {dur}. A continuación tienes su transcripción y {n} fotograma clave; no necesitas abrir el vídeo para entender su contenido.",
+    "other": "Este es un vídeo de {site} que dura {dur}. A continuación tienes su transcripción y {n} fotogramas clave; no necesitas abrir el vídeo para entender su contenido."
+  },
+  "This is a video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
+    "one": "Este es un vídeo de {site} cuyo autor es {uploader}. A continuación tienes su transcripción y {n} fotograma clave; no necesitas abrir el vídeo para entender su contenido.",
+    "other": "Este es un vídeo de {site} cuyo autor es {uploader}. A continuación tienes su transcripción y {n} fotogramas clave; no necesitas abrir el vídeo para entender su contenido."
+  },
+  "This is a {dur} video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
+    "one": "Este es un vídeo de {site} que dura {dur} y cuyo autor es {uploader}. A continuación tienes su transcripción y {n} fotograma clave; no necesitas abrir el vídeo para entender su contenido.",
+    "other": "Este es un vídeo de {site} que dura {dur} y cuyo autor es {uploader}. A continuación tienes su transcripción y {n} fotogramas clave; no necesitas abrir el vídeo para entender su contenido."
+  },
+  "Transcript§context.md subheading": "Transcripción",
+  "Key frames§context.md subheading": "Fotogramas clave",
+  "Done§progress wording when “Send to AI” has finished preparing": "Listo",
+  "(converted)§converted file name suffix: “Sintel (converted).mp4”": "(convertido)",
+  "(combined)§joined file name suffix: “Sintel (joined).mp4”": "(combinado)",
+  "(subtitled)§file name suffix of a video with burned-in subtitles: “Sintel (subtitles).mp4”": "(subtitulado)",
+  "Recording§file name for a live recording when there is no title": "Grabación",
+  "No valid code signature, so a local signature was added to {n} program files": {
+    "one": "No había una firma de código válida, así que se añadió una firma local a {n} archivo de programa",
+    "other": "No había una firma de código válida, así que se añadió una firma local a {n} archivos de programa"
+  },
+  "Read the self-test video ({n} formats)": {
+    "one": "Se leyó el vídeo de autoprueba ({n} formato)",
+    "other": "Se leyó el vídeo de autoprueba ({n} formatos)"
+  },
+  "not found§update check when the current download engine cannot be found": "no encontrada",
+  "Keep the first {n} minutes": {
+    "one": "Conservar solo {n} minuto del inicio",
+    "other": "Conservar solo los primeros {n} minutos"
+  },
+  "Keep the first {n} seconds": {
+    "one": "Conservar solo {n} segundo del inicio",
+    "other": "Conservar solo los primeros {n} segundos"
+  },
+  "{name} ({preset})§output file name of a preset’s last step: original name (preset name)": "{name} ({preset})",
+  "There are {n} videos here. Call download again with the same url and list the entries to download in items (the id or number n from entries), or use [\"all\"] to download all of them.": {
+    "one": "Aquí hay {n} vídeo. Vuelve a llamar a download con la misma url e indica en items qué entradas descargar (el id o el número n de entries); para descargarlas todas, usa [\"all\"]",
+    "other": "Aquí hay {n} vídeos. Vuelve a llamar a download con la misma url e indica en items qué entradas descargar (el id o el número n de entries); para descargarlas todas, usa [\"all\"]"
+  },
+  "Combine {n} videos": {
+    "one": "Combinar {n} vídeo",
+    "other": "Combinar {n} vídeos"
+  },
+  "Found {n} items": {
+    "one": "Se encontró {n} elemento",
+    "other": "Se encontraron {n} elementos"
+  },
+  "Done§result of one agent call record": "Completado",
+  "This post has {n} videos, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library": {
+    "one": "Esta publicación tiene {n} vídeo y no se sabe cuál enviar a la IA. Haz clic en “Enviar a la IA” en ese vídeo de la página, o elígelo y descárgalo primero en NexusVL y luego envíalo a la IA desde la Biblioteca",
+    "other": "Esta publicación tiene {n} vídeos y no se sabe cuál enviar a la IA. Haz clic en “Enviar a la IA” en ese vídeo de la página, o elígelo y descárgalo primero en NexusVL y luego envíalo a la IA desde la Biblioteca"
+  },
+  "Just now": "Hace un momento",
+  "Today {time}": "Hoy, {time}",
+  "Yesterday {time}": "Ayer, {time}",
   "Couldn't find the home folder": "No se encontró la carpeta de inicio",
   "Pictures › NexusVL": "Imágenes › NexusVL",
   "Movies › NexusVL": "Películas › NexusVL",
   "Music › NexusVL": "Música › NexusVL",
   "Streaming video": "Vídeo en streaming",
-  "Image§kind of one item found in the browser": "Imagen",
   "{format} audio": "Audio {format}",
-  "Video§video found in the browser whose URL has no extension, so the format is unknown": "Vídeo",
   "{format} video": "Vídeo {format}",
   "Couldn't open the library: {path}": "No se pudo abrir la Biblioteca: {path}",
   "Couldn't add the live column to the library": "No se pudo añadir la columna live a la Biblioteca",
@@ -46,29 +105,10 @@
   "sign-in from the browser extension": "la sesión de la extensión del navegador",
   "your {site} account signed in through NexusVL": "tu cuenta de {site} con sesión iniciada en NexusVL",
   "your {site} verification in NexusVL": "tu verificación de {site} en NexusVL",
-  "a web page§context.md opening “This is a video from…” when there is no site name": "una página web",
-  "This is a video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
-    "one": "Este es un vídeo de {site}. A continuación tienes su transcripción y {n} fotograma clave; no necesitas abrir el vídeo para entender su contenido.",
-    "other": "Este es un vídeo de {site}. A continuación tienes su transcripción y {n} fotogramas clave; no necesitas abrir el vídeo para entender su contenido."
-  },
-  "This is a {dur} video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
-    "one": "Este es un vídeo de {site} que dura {dur}. A continuación tienes su transcripción y {n} fotograma clave; no necesitas abrir el vídeo para entender su contenido.",
-    "other": "Este es un vídeo de {site} que dura {dur}. A continuación tienes su transcripción y {n} fotogramas clave; no necesitas abrir el vídeo para entender su contenido."
-  },
-  "This is a video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
-    "one": "Este es un vídeo de {site} cuyo autor es {uploader}. A continuación tienes su transcripción y {n} fotograma clave; no necesitas abrir el vídeo para entender su contenido.",
-    "other": "Este es un vídeo de {site} cuyo autor es {uploader}. A continuación tienes su transcripción y {n} fotogramas clave; no necesitas abrir el vídeo para entender su contenido."
-  },
-  "This is a {dur} video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
-    "one": "Este es un vídeo de {site} que dura {dur} y cuyo autor es {uploader}. A continuación tienes su transcripción y {n} fotograma clave; no necesitas abrir el vídeo para entender su contenido.",
-    "other": "Este es un vídeo de {site} que dura {dur} y cuyo autor es {uploader}. A continuación tienes su transcripción y {n} fotogramas clave; no necesitas abrir el vídeo para entender su contenido."
-  },
   "Title: {title}": "Título: {title}",
   "Link: {url}": "Enlace: {url}",
   "Description: {text}": "Descripción: {text}",
-  "Transcript§context.md subheading": "Transcripción",
   "(This video has no recognizable speech)": "(Este vídeo no tiene voz reconocible)",
-  "Key frames§context.md subheading": "Fotogramas clave",
   "The attached images are in time order, taken at {times}.": "Las imágenes adjuntas están en orden cronológico y corresponden a {times}.",
   "Downloading the video": "Descargando el vídeo",
   "The video didn't download": "No se pudo descargar el vídeo",
@@ -76,7 +116,6 @@
   "Preparing the transcript": "Preparando la transcripción",
   "Transcribing the speech": "Convirtiendo la voz en texto",
   "Extracting key frames": "Extrayendo fotogramas clave",
-  "Done§progress wording when “Send to AI” has finished preparing": "Listo",
   "This version doesn't support the clipboard": "Esta versión no admite el portapapeles",
   "Reading the site info timed out": "Se agotó el tiempo al leer la información del sitio",
   "Couldn't parse the site info": "No se pudo interpretar la información del sitio",
@@ -96,20 +135,16 @@
   "No permission to write to the save location": "No hay permiso para escribir en la ubicación de guardado",
   "This ffmpeg doesn't include this encoder": "La versión actual de ffmpeg no incluye este codificador",
   "Processing failed": "No se pudo procesar",
-  "(converted)§converted file name suffix: “Sintel (converted).mp4”": "(convertido)",
   "The end time must be after the start time": "El final debe ser posterior al inicio",
   "Couldn't find the replacement audio file: {path}": "No se encontró el archivo de audio de reemplazo: {path}",
   "“{name}” isn't a video. Only videos can be combined.": "“{name}” no es un vídeo. Solo se pueden combinar vídeos",
-  "(combined)§joined file name suffix: “Sintel (joined).mp4”": "(combinado)",
   "TXT subtitles have no timings, so they can't be burned in. Use SRT or VTT instead.": "Los subtítulos TXT no tienen tiempos, así que no se pueden incrustar en el vídeo. Usa SRT o VTT",
   "This ffmpeg can't burn in subtitles (libass is missing). Try again with a full build of ffmpeg.": "La versión actual de ffmpeg no puede incrustar subtítulos (falta libass). Vuelve a intentarlo con una versión completa de ffmpeg",
-  "(subtitled)§file name suffix of a video with burned-in subtitles: “Sintel (subtitles).mp4”": "(subtitulado)",
   "Couldn't read the subtitle file": "No se pudo leer el archivo de subtítulos",
   "Couldn't get frames from the video": "No se pudieron extraer fotogramas del vídeo",
   "Couldn't read the audio": "No se pudo leer el audio",
   "Couldn't read the recorded part": "No se puede leer lo grabado",
   "The recorded part has no video or audio": "Lo grabado no tiene imagen ni audio",
-  "Recording§file name for a live recording when there is no title": "Grabación",
   "Couldn't turn the recorded part into a playable file: {error}": "No se pudo convertir lo grabado en un archivo reproducible: {error}",
   "Preparing the Python environment (1/2)": "Preparando el entorno de Python (1/2)",
   "Python 3 isn't installed on this computer. On macOS, run xcode-select --install in Terminal, or install python with Homebrew.": "Python 3 no está instalado en este equipo. En macOS, ejecuta xcode-select --install en Terminal o instala python con Homebrew",
@@ -149,27 +184,18 @@
   "Code signature is valid": "La firma de código es válida",
   "Couldn't add a local signature: {path}": "No se pudo añadir una firma local: {path}",
   "Still doesn't verify after adding a local signature": "Sigue sin verificarse después de añadir una firma local",
-  "No valid code signature, so a local signature was added to {n} program files": {
-    "one": "No había una firma de código válida, así que se añadió una firma local a {n} archivo de programa",
-    "other": "No había una firma de código válida, así que se añadió una firma local a {n} archivos de programa"
-  },
   "{path} --version failed: {error}": "{path} --version falló: {error}",
   "Couldn't read the information returned by the download component": "No se pudo leer la información que devolvió el componente de descarga",
   "No formats were found for the self-test video": "No se encontró ningún formato en el vídeo de autoprueba",
   "The self-test returned no result": "La autoprueba no dio ningún resultado",
   "The offline self-test failed: {error}": "La autoprueba sin conexión falló: {error}",
   "Version mismatch: expected {expect}, got {actual}": "El número de versión no coincide: se esperaba {expect}, pero es {actual}",
-  "Read the self-test video ({n} formats)": {
-    "one": "Se leyó el vídeo de autoprueba ({n} formato)",
-    "other": "Se leyó el vídeo de autoprueba ({n} formatos)"
-  },
   "The new version can't read the self-test video ({reason}), but the current version can": "La versión nueva no puede leer el vídeo de autoprueba ({reason}), pero la versión actual sí",
   "Couldn't reach the self-test video ({reason}), but the offline self-test passed": "No se pudo acceder al vídeo de autoprueba ({reason}), pero la autoprueba sin conexión se superó",
   "Couldn't read the self-test video ({reason}), and the offline self-test also failed: {error}": "No se pudo leer el vídeo de autoprueba ({reason}) y la autoprueba sin conexión también falló: {error}",
   "Already checking for updates, one moment": "Ya se están buscando actualizaciones, espera un momento",
   "A yt-dlp path is set in Settings, so it isn't updated automatically": "Hay una ruta de yt-dlp definida en Ajustes, así que no se actualiza automáticamente",
   "Automatic download engine updates aren't supported on this system yet": "Este sistema aún no admite la actualización automática del motor de descarga",
-  "not found§update check when the current download engine cannot be found": "no encontrada",
   "Current version: {version}": "Versión actual: {version}",
   "Couldn't check for updates: {error}": "No se pudieron buscar actualizaciones: {error}",
   "Latest version on GitHub: {latest}": "Última versión en GitHub: {latest}",
@@ -212,14 +238,6 @@
   "the Documents folder": "la carpeta Documentos",
   "Download {quality}": "Descargar en {quality}",
   "Convert to {format}": "Convertir a {format}",
-  "Keep the first {n} minutes": {
-    "one": "Conservar solo {n} minuto del inicio",
-    "other": "Conservar solo los primeros {n} minutos"
-  },
-  "Keep the first {n} seconds": {
-    "one": "Conservar solo {n} segundo del inicio",
-    "other": "Conservar solo los primeros {n} segundos"
-  },
   "Save to {dir}": "Guardar en {dir}",
   "Move to {dir}": "Mover a {dir}",
   "Final Cut Media": "Material de Final Cut",
@@ -234,7 +252,6 @@
   "Already handled during download": "Ya se procesó durante la descarga",
   "Watermark removal happens during download": "La marca de agua se quita durante la descarga",
   "Didn't understand this step, so it was skipped": "No se entendió este paso, así que se omitió",
-  "{name} ({preset})§output file name of a preset’s last step: original name (preset name)": "{name} ({preset})",
   "This item has no source URL, so site subtitles can't be downloaded": "Este elemento no tiene URL de origen, así que no se pueden descargar los subtítulos del sitio",
   "There's no transcript yet. Put “Speech to text” or “Download site subtitles” before this step.": "Aún no hay transcripción. Antes de este paso tiene que haber “Voz a texto” o “Descargar subtítulos del sitio”",
   "Can't write to the folder “{path}”: {error}": "No se puede escribir en la carpeta “{path}”: {error}",
@@ -280,27 +297,14 @@
   "Couldn't write to “{path}”: {error}": "No se pudo escribir en “{path}”: {error}",
   "Invalid output path": "La ruta de output no es válida",
   "{name} is required": "Se necesita {name}",
-  "There are {n} videos here. Call download again with the same url and list the entries to download in items (the id or number n from entries), or use [\"all\"] to download all of them.": {
-    "one": "Aquí hay {n} vídeo. Vuelve a llamar a download con la misma url e indica en items qué entradas descargar (el id o el número n de entries); para descargarlas todas, usa [\"all\"]",
-    "other": "Aquí hay {n} vídeos. Vuelve a llamar a download con la misma url e indica en items qué entradas descargar (el id o el número n de entries); para descargarlas todas, usa [\"all\"]"
-  },
   "Subtitles for {title}": "Subtítulos de {title}",
   "replace_audio must be an item id or a file path": "replace_audio debe ser un id de elemento o una ruta de archivo",
   "inputs is required: two or more item ids or file paths": "Se necesita inputs: dos o más ids de elementos o rutas de archivo",
   "At least two videos are needed": "Se necesitan al menos dos vídeos",
   "Each item in inputs must be an item id or a file path": "Cada valor de inputs debe ser un id de elemento o una ruta de archivo",
-  "Combine {n} videos": {
-    "one": "Combinar {n} vídeo",
-    "other": "Combinar {n} vídeos"
-  },
   "There's no preset named “{name}”": "No hay ningún preajuste llamado “{name}”",
   "The user hasn't allowed AI to use the preset “{name}”": "El usuario no ha permitido que la IA use el preajuste “{name}”",
   "Saved to {path}": "Guardado en {path}",
-  "Found {n} items": {
-    "one": "Se encontró {n} elemento",
-    "other": "Se encontraron {n} elementos"
-  },
-  "Done§result of one agent call record": "Completado",
   "This config file doesn't contain a JSON object. NexusVL didn't change it.": "Este archivo de configuración no contiene un objeto JSON. NexusVL no lo modificó",
   "This config file isn't valid JSON ({error}). NexusVL didn't change it. Fix it by hand first, or use “Copy” and paste it yourself.": "Este archivo de configuración no es un JSON válido ({error}). NexusVL no lo modificó. Corrígelo a mano primero o usa “Copiar” y pégalo tú",
   "mcpServers in the config file isn't an object. NexusVL didn't change it.": "mcpServers en el archivo de configuración no es un objeto. NexusVL no lo modificó",
@@ -347,10 +351,6 @@
   "No AI model name yet. Add it in Settings (for example deepseek-flash or qwen2.5)": "Aún no hay nombre de modelo de IA. Añádelo en Ajustes (por ejemplo deepseek-flash o qwen2.5)",
   "Open it from NexusVL": "Ábrelo desde NexusVL",
   "A cloned site only shows in a browser opened from NexusVL. Find it in the NexusVL Library and click “Open in browser”.": "Un sitio clonado solo se muestra en un navegador abierto desde NexusVL. Búscalo en la Biblioteca de NexusVL y haz clic en «Abrir en el navegador».",
-  "This post has {n} videos, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library": {
-    "one": "Esta publicación tiene {n} vídeo y no se sabe cuál enviar a la IA. Haz clic en “Enviar a la IA” en ese vídeo de la página, o elígelo y descárgalo primero en NexusVL y luego envíalo a la IA desde la Biblioteca",
-    "other": "Esta publicación tiene {n} vídeos y no se sabe cuál enviar a la IA. Haz clic en “Enviar a la IA” en ese vídeo de la página, o elígelo y descárgalo primero en NexusVL y luego envíalo a la IA desde la Biblioteca"
-  },
   "Downloading subtitles…": "Descargando subtítulos…",
   "Translating subtitles…": "Traduciendo subtítulos…",
   "Saving subtitles…": "Guardando subtítulos…"

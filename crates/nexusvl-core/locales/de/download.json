@@ -1,4 +1,96 @@
 {
+  "The live stream starts in about {n} minutes": {
+    "one": "Der Livestream beginnt in etwa {n} Minute",
+    "other": "Der Livestream beginnt in etwa {n} Minuten"
+  },
+  "The live stream starts in about {n} hours": {
+    "one": "Der Livestream beginnt in etwa {n} Stunde",
+    "other": "Der Livestream beginnt in etwa {n} Stunden"
+  },
+  "The live stream starts in about {n} days": {
+    "one": "Der Livestream beginnt in etwa {n} Tag",
+    "other": "Der Livestream beginnt in etwa {n} Tagen"
+  },
+  "The live stream starts in about {n} weeks": {
+    "one": "Der Livestream beginnt in etwa {n} Woche",
+    "other": "Der Livestream beginnt in etwa {n} Wochen"
+  },
+  "The premiere starts in about {n} minutes": {
+    "one": "Die Premiere beginnt in etwa {n} Minute",
+    "other": "Die Premiere beginnt in etwa {n} Minuten"
+  },
+  "The premiere starts in about {n} hours": {
+    "one": "Die Premiere beginnt in etwa {n} Stunde",
+    "other": "Die Premiere beginnt in etwa {n} Stunden"
+  },
+  "The premiere starts in about {n} days": {
+    "one": "Die Premiere beginnt in etwa {n} Tag",
+    "other": "Die Premiere beginnt in etwa {n} Tagen"
+  },
+  "The premiere starts in about {n} weeks": {
+    "one": "Die Premiere beginnt in etwa {n} Woche",
+    "other": "Die Premiere beginnt in etwa {n} Wochen"
+  },
+  "{month}/{day}§date: month and day as numbers": "{day}.{month}.",
+  "Paused§task record": "Pausiert",
+  "Resumed§task record": "Fortgesetzt",
+  "Starting now§task record": "Startet jetzt",
+  "Retrying§task record": "Wird erneut versucht",
+  "Trying again§task record": "Wird noch einmal versucht",
+  "Started§task record": "Gestartet",
+  "{n} videos from {host}": {
+    "one": "{n} Video von {host}",
+    "other": "{n} Videos von {host}"
+  },
+  "There are {n} videos here. Choose the ones to download, then start": {
+    "one": "Hier ist {n} Video. Wähle es aus, um mit dem Download zu beginnen",
+    "other": "Hier sind {n} Videos. Wähle aus, welche du herunterladen willst, und starte dann"
+  },
+  "{n} qualities available: {list}": {
+    "one": "{n} Qualität verfügbar: {list}",
+    "other": "{n} Qualitäten verfügbar: {list}"
+  },
+  "Downloading§task record": "Download gestartet",
+  "{n} seconds": {
+    "one": "{n} Sekunde",
+    "other": "{n} Sekunden"
+  },
+  "{n} minutes": {
+    "one": "{n} Minute",
+    "other": "{n} Minuten"
+  },
+  "{n} hours": {
+    "one": "{n} Stunde",
+    "other": "{n} Stunden"
+  },
+  "Retrying automatically in {n} minutes": {
+    "one": "Automatischer neuer Versuch in {n} Minute",
+    "other": "Automatischer neuer Versuch in {n} Minuten"
+  },
+  "web page§file kind, used mid-sentence": "Webseite",
+  "text§file kind, used mid-sentence": "Text",
+  "Videos§YouTube channel tab": "Videos",
+  "Live§YouTube channel tab": "Live",
+  "The network fell behind the live stream, so {n} segments weren't recorded": {
+    "one": "Das Netzwerk kam beim Livestream nicht mit, daher wurde {n} Segment nicht aufgenommen",
+    "other": "Das Netzwerk kam beim Livestream nicht mit, daher wurden {n} Segmente nicht aufgenommen"
+  },
+  "There are {n} videos here. Downloading only the first: {title}": {
+    "one": "Hier ist {n} Video. Nur das erste wird heruntergeladen: {title}",
+    "other": "Hier sind {n} Videos. Nur das erste wird heruntergeladen: {title}"
+  },
+  "{n} qualities available. Downloading the highest, {quality} (audio is a separate stream)": {
+    "one": "{n} Qualität verfügbar. Die höchste, {quality}, wird heruntergeladen (Audio separat)",
+    "other": "{n} Qualitäten verfügbar. Die höchste, {quality}, wird heruntergeladen (Audio separat)"
+  },
+  "{n} qualities available. Downloading the highest, {quality}": {
+    "one": "{n} Qualität verfügbar. Die höchste, {quality}, wird heruntergeladen",
+    "other": "{n} Qualitäten verfügbar. Die höchste, {quality}, wird heruntergeladen"
+  },
+  "No result after {n} seconds. The network may be unstable": {
+    "one": "Nach {n} Sekunde noch kein Ergebnis. Das Netzwerk ist vielleicht instabil",
+    "other": "Nach {n} Sekunden noch kein Ergebnis. Das Netzwerk ist vielleicht instabil"
+  },
   "Something's wrong with a download component (can't find {name})": "Problem mit einer Download-Komponente ({name} nicht gefunden)",
   "Something's wrong with a download component": "Problem mit einer Download-Komponente",
   "Weibo": "Weibo",
@@ -64,43 +156,10 @@
   "A download component is too old. Update yt-dlp, or clear the path set in Settings": "Eine Download-Komponente ist zu alt. Aktualisiere yt-dlp oder leere den in den Einstellungen festgelegten Pfad",
   "The premiere starts soon": "Die Premiere beginnt gleich",
   "The live stream starts soon": "Der Livestream beginnt gleich",
-  "The live stream starts in about {n} minutes": {
-    "one": "Der Livestream beginnt in etwa {n} Minute",
-    "other": "Der Livestream beginnt in etwa {n} Minuten"
-  },
-  "The live stream starts in about {n} hours": {
-    "one": "Der Livestream beginnt in etwa {n} Stunde",
-    "other": "Der Livestream beginnt in etwa {n} Stunden"
-  },
-  "The live stream starts in about {n} days": {
-    "one": "Der Livestream beginnt in etwa {n} Tag",
-    "other": "Der Livestream beginnt in etwa {n} Tagen"
-  },
-  "The live stream starts in about {n} weeks": {
-    "one": "Der Livestream beginnt in etwa {n} Woche",
-    "other": "Der Livestream beginnt in etwa {n} Wochen"
-  },
-  "The premiere starts in about {n} minutes": {
-    "one": "Die Premiere beginnt in etwa {n} Minute",
-    "other": "Die Premiere beginnt in etwa {n} Minuten"
-  },
-  "The premiere starts in about {n} hours": {
-    "one": "Die Premiere beginnt in etwa {n} Stunde",
-    "other": "Die Premiere beginnt in etwa {n} Stunden"
-  },
-  "The premiere starts in about {n} days": {
-    "one": "Die Premiere beginnt in etwa {n} Tag",
-    "other": "Die Premiere beginnt in etwa {n} Tagen"
-  },
-  "The premiere starts in about {n} weeks": {
-    "one": "Die Premiere beginnt in etwa {n} Woche",
-    "other": "Die Premiere beginnt in etwa {n} Wochen"
-  },
   "The premiere hasn't started yet": "Die Premiere hat noch nicht begonnen",
   "The live stream hasn't started yet": "Der Livestream hat noch nicht begonnen",
   "The live stream starts at {time}": "Der Livestream beginnt um {time}",
   "The live stream starts on {date} at {time}": "Der Livestream beginnt am {date} um {time}",
-  "{month}/{day}§date: month and day as numbers": "{day}.{month}.",
   "This video may have been deleted, or {site} won't show it on your current network": "Dieses Video wurde vielleicht gelöscht, oder {site} zeigt es in deinem aktuellen Netzwerk nicht an",
   "This video may have been deleted, or the site won't show it on your current network": "Dieses Video wurde vielleicht gelöscht, oder die Website zeigt es in deinem aktuellen Netzwerk nicht an",
   "This site is refusing your current network (HTTP 418). Try a different network or proxy": "Diese Website lehnt dein aktuelles Netzwerk ab (HTTP 418). Versuche es mit einem anderen Netzwerk oder Proxy",
@@ -129,16 +188,10 @@
   "Download not found": "Download nicht gefunden",
   "The download was canceled": "Der Download wurde abgebrochen",
   "A live recording can't be paused. Click “Stop and save” to put what's been recorded in your Library, or click “Cancel”": "Eine Livestream-Aufnahme lässt sich nicht pausieren: Klicke auf „Stoppen und speichern“, um das Aufgenommene in die Mediathek zu übernehmen, oder auf „Abbrechen“",
-  "Paused§task record": "Pausiert",
-  "Resumed§task record": "Fortgesetzt",
-  "Starting now§task record": "Startet jetzt",
-  "Retrying§task record": "Wird erneut versucht",
-  "Trying again§task record": "Wird noch einmal versucht",
   "Only a live stream that's being recorded can use “Stop and save”": "„Stoppen und speichern“ geht nur bei einem Livestream, der gerade aufgenommen wird",
   "Recorded the full {limit}, so recording stopped automatically. Saving what was recorded": "Eingestellte Länge von {limit} erreicht. Die Aufnahme wurde automatisch gestoppt und wird gespeichert",
   "Recording stopped. Saving what was recorded": "Aufnahme gestoppt. Das Aufgenommene wird gespeichert",
   "Retrying automatically (attempt {n})": "Wird automatisch erneut versucht (Versuch {n})",
-  "Started§task record": "Gestartet",
   "This download isn't a playlist waiting for you to choose items": "Dieser Download ist keine Playlist, die auf deine Auswahl wartet",
   "No items selected": "Keine Einträge ausgewählt",
   "This is a redirect link. It goes to {target}": "Das ist ein Weiterleitungslink. Er führt zu {target}",
@@ -146,29 +199,16 @@
   "Getting video info": "Videoinfos werden abgerufen",
   "This address opens a web page, not a file. Reading it with the download engine instead": "Diese Adresse öffnet eine Webseite, keine Datei. Sie wird stattdessen mit der Download-Engine gelesen",
   "{reason}. Trying again with your sign-in": "{reason}. Neuer Versuch mit deiner Anmeldung",
-  "{n} videos from {host}": {
-    "one": "{n} Video von {host}",
-    "other": "{n} Videos von {host}"
-  },
-  "There are {n} videos here. Choose the ones to download, then start": {
-    "one": "Hier ist {n} Video. Wähle es aus, um mit dem Download zu beginnen",
-    "other": "Hier sind {n} Videos. Wähle aus, welche du herunterladen willst, und starte dann"
-  },
   "{ext} image": "{ext}-Bild",
   "This is an image. Saving it as is": "Das ist ein Bild. Es wird unverändert gespeichert",
   "This is part {index} of {n} of a multi-part video. Downloading only this part (all parts: {url})": "Das ist Teil {index} von {n} eines mehrteiligen Videos. Nur dieser Teil wird heruntergeladen (alle Teile: {url})",
   "This is one part of a multi-part video. Downloading only this part (all parts: {url})": "Das ist ein Teil eines mehrteiligen Videos. Nur dieser Teil wird heruntergeladen (alle Teile: {url})",
   "This video is part of a playlist. Downloading only this one (whole playlist: {url})": "Dieses Video gehört zu einer Playlist. Nur dieses wird heruntergeladen (ganze Playlist: {url})",
-  "{n} qualities available: {list}": {
-    "one": "{n} Qualität verfügbar: {list}",
-    "other": "{n} Qualitäten verfügbar: {list}"
-  },
   "Using {quality} as requested": "Gewünschte Qualität {quality} wird verwendet",
   "Chose {quality}": "{quality} gewählt",
   "Nothing chosen. Using {quality} automatically": "Keine Auswahl. {quality} wird automatisch verwendet",
   "Recording the live stream for up to {limit}, then stopping and saving automatically (you can also click “Stop and save” sooner)": "Livestream-Aufnahme gestartet, höchstens {limit}. Danach wird automatisch gestoppt und gespeichert (du kannst auch vorher auf „Stoppen und speichern“ klicken)",
   "Recording the live stream until you click “Stop and save”": "Livestream-Aufnahme gestartet, bis du auf „Stoppen und speichern“ klickst",
-  "Downloading§task record": "Download gestartet",
   "YouTube refused the download (403). Getting the info again with other clients ({clients}) and downloading once more": "YouTube hat den Download abgelehnt (403). Die Infos werden mit anderen Clients ({clients}) neu abgerufen, dann wird erneut heruntergeladen",
   "Couldn't get the file name": "Dateiname nicht erhalten",
   "No quality is available": "Keine Qualität verfügbar",
@@ -195,25 +235,9 @@
   "NexusVL reopened and restored this download. Click “Resume” to continue": "NexusVL wurde erneut geöffnet und der Download wiederhergestellt. Klicke auf „Fortsetzen“, um weiterzumachen",
   "{h} hr {m} min": "{h} Std. {m} Min.",
   "{m} min {s} sec": "{m} Min. {s} Sek.",
-  "{n} seconds": {
-    "one": "{n} Sekunde",
-    "other": "{n} Sekunden"
-  },
-  "{n} minutes": {
-    "one": "{n} Minute",
-    "other": "{n} Minuten"
-  },
-  "{n} hours": {
-    "one": "{n} Stunde",
-    "other": "{n} Stunden"
-  },
   "The downloaded file isn't video or audio (it may be a web page), so it wasn't saved": "Die heruntergeladene Datei ist kein Video oder Audio (vielleicht eine Webseite) und wurde nicht gespeichert",
   "Download didn't finish: {reason}": "Download nicht abgeschlossen: {reason}",
   "Original error: {raw}": "Originalmeldung: {raw}",
-  "Retrying automatically in {n} minutes": {
-    "one": "Automatischer neuer Versuch in {n} Minute",
-    "other": "Automatischer neuer Versuch in {n} Minuten"
-  },
   "Couldn't parse the JSON from yt-dlp: {error}": "Das JSON von yt-dlp kann nicht gelesen werden: {error}",
   "The new download engine version has a problem. Switched back to the previous version and trying again": "Die neue Version der Download-Engine hat ein Problem. Die vorherige Version wird wieder verwendet und es wird erneut versucht",
   "{channel} · Latest videos": "{channel} · Neueste Videos",
@@ -234,17 +258,13 @@
   "This is a paid movie. Without buying it, you only get the trailer. The full movie is copy-protected (DRM), so NexusVL can't download it": "Das ist ein kostenpflichtiger Film. Ohne Kauf bekommst du nur den Trailer. Der vollständige Film ist kopiergeschützt (DRM), daher kann NexusVL ihn nicht herunterladen",
   "PDF document": "PDF-Dokument",
   "archive": "Archiv",
-  "web page§file kind, used mid-sentence": "Webseite",
   "data (JSON)": "Daten (JSON)",
-  "text§file kind, used mid-sentence": "Text",
   "This short link has expired": "Dieser Kurzlink ist abgelaufen",
   "This link is a file ({kind}), not video or audio": "Dieser Link führt zu einer Datei ({kind}), nicht zu Video oder Audio",
   "This video was taken down for copyright reasons": "Dieses Video wurde aus urheberrechtlichen Gründen entfernt",
   "The creator only allows this video to be watched on the Dailymotion website. You can download it on the web page with the browser extension": "Der Ersteller erlaubt die Wiedergabe dieses Videos nur auf der Dailymotion-Website. Du kannst es mit der Browsererweiterung auf der Webseite herunterladen",
   "The creator only allows this video to be watched on the Dailymotion website": "Der Ersteller erlaubt die Wiedergabe dieses Videos nur auf der Dailymotion-Website",
   "Item {n}": "Eintrag {n}",
-  "Videos§YouTube channel tab": "Videos",
-  "Live§YouTube channel tab": "Live",
   "This channel": "Dieser Kanal",
   "There are no videos in this list": "In dieser Liste sind keine Videos",
   "This video's format doesn't fit in MP4. Downloading it in its original format first, then converting to MP4": "Das Format dieses Videos passt nicht in MP4. Es wird zuerst im Originalformat heruntergeladen und dann in MP4 konvertiert",
@@ -272,10 +292,6 @@
   "A small part kept failing to download. You can try again": "Ein kleiner Teil ließ sich nicht herunterladen. Du kannst es noch einmal versuchen",
   "The segment list is empty": "Die Segmentliste ist leer",
   "Download complete. Creating the video file": "Download abgeschlossen. Videodatei wird erstellt",
-  "The network fell behind the live stream, so {n} segments weren't recorded": {
-    "one": "Das Netzwerk kam beim Livestream nicht mit, daher wurde {n} Segment nicht aufgenommen",
-    "other": "Das Netzwerk kam beim Livestream nicht mit, daher wurden {n} Segmente nicht aufgenommen"
-  },
   "Skipped a live stream segment that kept failing ({reason})": "Ein Livestream-Segment ließ sich nicht laden und wurde übersprungen ({reason})",
   "The live stream ended": "Der Livestream ist beendet",
   "The site doesn't allow multiple connections. Continuing with one connection": "Die Website erlaubt keine Mehrfachverbindungen. Es wird mit einer Verbindung weitergeladen",
@@ -290,10 +306,6 @@
   "The link is incomplete. Check that you copied the https:// at the start": "Der Link ist unvollständig. Prüfe, ob du das https:// am Anfang mitkopiert hast",
   "The sample was downloaded, but ffprobe can't read it": "Der Testausschnitt wurde heruntergeladen, aber ffprobe kann ihn nicht lesen",
   "The sample was downloaded, but it has no readable video or audio": "Der Testausschnitt wurde heruntergeladen, enthält aber kein lesbares Video oder Audio",
-  "There are {n} videos here. Downloading only the first: {title}": {
-    "one": "Hier ist {n} Video. Nur das erste wird heruntergeladen: {title}",
-    "other": "Hier sind {n} Videos. Nur das erste wird heruntergeladen: {title}"
-  },
   "The first item in the list is another list. There's no video to download directly": "Der erste Eintrag der Liste ist wieder eine Liste. Es gibt kein Video, das direkt heruntergeladen werden kann",
   "Couldn't cut the beginning ({reason}). Downloading the whole thing instead and stopping at {size} MB": "Der Anfang konnte nicht ausgeschnitten werden ({reason}). Stattdessen wird alles heruntergeladen und bei {size} MB gestoppt",
   "No duration. Downloading the whole thing and stopping at {size} MB": "Keine Dauer bekannt. Alles wird heruntergeladen und bei {size} MB gestoppt",
@@ -302,22 +314,10 @@
   "Failed while waiting for yt-dlp to finish": "Fehler beim Warten auf das Ende von yt-dlp",
   "Couldn't read the first {size} MB ({reason}). Cutting it with ffmpeg instead": "Die ersten {size} MB sind nicht lesbar ({reason}). Stattdessen wird mit ffmpeg ausgeschnitten",
   "The network is unstable. No data received for 30 seconds": "Das Netzwerk ist instabil. 30 Sekunden lang keine Daten empfangen",
-  "{n} qualities available. Downloading the highest, {quality} (audio is a separate stream)": {
-    "one": "{n} Qualität verfügbar. Die höchste, {quality}, wird heruntergeladen (Audio separat)",
-    "other": "{n} Qualitäten verfügbar. Die höchste, {quality}, wird heruntergeladen (Audio separat)"
-  },
-  "{n} qualities available. Downloading the highest, {quality}": {
-    "one": "{n} Qualität verfügbar. Die höchste, {quality}, wird heruntergeladen",
-    "other": "{n} Qualitäten verfügbar. Die höchste, {quality}, wird heruntergeladen"
-  },
   "Can't find deno. Choose a JS runtime in Settings or reinstall NexusVL": "deno nicht gefunden. Wähle in den Einstellungen eine JS-Laufzeit oder installiere NexusVL neu",
   "Can't find {name}. Set its path in Settings or reinstall NexusVL": "{name} nicht gefunden. Lege in den Einstellungen den Pfad fest oder installiere NexusVL neu",
   "Something's wrong with a download component ({tool} won't start)": "Problem mit einer Download-Komponente ({tool} startet nicht)",
   "Couldn't start an external tool: {tool}: {error}": "Externes Werkzeug konnte nicht gestartet werden: {tool}: {error}",
-  "No result after {n} seconds. The network may be unstable": {
-    "one": "Nach {n} Sekunde noch kein Ergebnis. Das Netzwerk ist vielleicht instabil",
-    "other": "Nach {n} Sekunden noch kein Ergebnis. Das Netzwerk ist vielleicht instabil"
-  },
   "Sign in to this site in NexusVL (or sign in with your browser and download with the extension), then try again": "Melde dich in NexusVL bei dieser Website an (oder melde dich im Browser an und lade mit der Erweiterung herunter) und versuche es dann erneut",
   "Complete the verification on the page NexusVL opens (or open this video once in your browser), then try again": "Schließe die Bestätigung auf der Webseite ab, die NexusVL öffnet (oder öffne dieses Video einmal im Browser), und versuche es dann erneut",
   "This content is DRM-protected and can't be downloaded": "Dieser Inhalt ist DRM-geschützt und kann nicht heruntergeladen werden",
