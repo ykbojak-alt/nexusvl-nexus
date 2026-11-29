@@ -11,7 +11,7 @@
 
 
 
-import skillMd from "../../../../skills/nexusvl/SKILL.md?raw";
+import skillMd from "../../../../skills/captae/SKILL.md?raw";
 import { normalizePresetStep } from "@/pages/agent/model";
 import type { CallRecord, Preset, TaskStatus } from "@/lib/types";
 import type { MockCtx, MockHandler } from "./mock";
