@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="256" viewBox="0 0 1024 256" role="img" aria-labelledby="title desc">
+  <title id="title">NexusVL</title>
+  <desc id="desc">NexusVL wordmark with a cyan geometric N monogram on a near-black background.</desc>
+  <rect width="1024" height="256" rx="36" fill="#0a0a0a"/>
+  <g transform="translate(18 18) scale(0.43)">
+    <rect width="512" height="512" rx="118" fill="#0a0a0a"/>
+    <rect x="2" y="2" width="508" height="508" rx="116" fill="none" stroke="#242c30" stroke-width="4"/>
+    <path d="M158 354V158L354 354V158" fill="none" stroke="#54d8ff" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="242" y="242" width="28" height="28" rx="4" transform="rotate(45 256 256)" fill="#0a0a0a" stroke="#54d8ff" stroke-width="8"/>
+  </g>
+  <text x="280" y="166" font-family="Geist, Inter, Arial, sans-serif" font-size="116" font-weight="700" letter-spacing="-2.5">
+    <tspan fill="#f2fbff">Nexus</tspan><tspan fill="#54d8ff">VL</tspan>
+  </text>
+</svg>

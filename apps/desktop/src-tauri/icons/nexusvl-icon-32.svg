@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">NexusVL icon</title>
+  <desc id="desc">A cyan geometric N monogram with a central nexus node on a near-black rounded square.</desc>
+  <rect width="512" height="512" rx="118" fill="#0a0a0a"/>
+  <rect x="2" y="2" width="508" height="508" rx="116" fill="none" stroke="#242c30" stroke-width="4"/>
+  <path d="M158 354V158L354 354V158" fill="none" stroke="#54d8ff" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="242" y="242" width="28" height="28" rx="4" transform="rotate(45 256 256)" fill="#0a0a0a" stroke="#54d8ff" stroke-width="8"/>
+</svg>
