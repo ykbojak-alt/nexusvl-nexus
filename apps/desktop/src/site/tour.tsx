@@ -77,7 +77,7 @@ function PickArt({ on, instant }: ArtProps) {
       <div className="site-frag tour-pick">
         <b>Sintel</b>
         <span className="meta">
-          <SiteIcon site="bilibili" size={12} /> {t("哔哩哔哩")} · 14:48
+          <SiteIcon site="bilibili" size={12} /> {t("Bilibili")} · 14:48
         </span>
         <SegmentedControl
           size="sm"
@@ -87,8 +87,8 @@ function PickArt({ on, instant }: ArtProps) {
           options={QUALITIES.map((x) => ({ value: x.value, label: x.value === "1080p" ? <span data-cue="">1080p</span> : x.value, count: x.size }))}
         />
         <div className="tour-pick-run">
-          <ProgressBar p={started ? 0.38 : 0} tick={1600} label={t("下载进度")} />
-          <span className="num">{started ? `${t("正在下载")} · ${q} · 312 MB` : t("{n}秒后自动用{quality}", { n: 3, quality: q })}</span>
+          <ProgressBar p={started ? 0.38 : 0} tick={1600} label={t("Download progress")} />
+          <span className="num">{started ? `${t("Downloading")} · ${q} · 312 MB` : t("Using {quality} in {n} seconds", { n: 3, quality: q })}</span>
         </div>
       </div>
     </>
@@ -104,20 +104,20 @@ function LoginArt({ on }: ArtProps) {
         <div className="site-frag bar">
           <Icon icon={LockIcon} size={14} />
           <span className="host mono">passport.bilibili.com</span>
-          <span className="say">{t("登录好以后点「完成」")}</span>
+          <span className="say">{t("Sign in, then click “Done”")}</span>
           <span className="done" data-cue="">
-            {t("完成")}
+            {t("Done§legacy-c0b3fbff")}
           </span>
         </div>
         <div className="site-frag row">
           <SiteIcon site="bilibili" size={16} />
           <span className="who">
-            <b>{t("哔哩哔哩")}</b>
+            <b>{t("Bilibili")}</b>
             <small>{copy.ui.biliGain}</small>
           </span>
           <span className="ok">
             <Icon icon={CheckmarkCircle02Icon} size={13} />
-            {t("已登录")}
+            {t("Signed in")}
           </span>
         </div>
       </div>
@@ -177,10 +177,10 @@ function LibraryArt({ on, instant }: ArtProps) {
       </div>
       <div className="site-frag site-art-search tour-search" data-cue="">
         <Icon icon={Search01Icon} size={14} />
-        {n > 0 ? <span className="q">{WORD.slice(0, n)}</span> : <span className="ph">{t("搜标题、标签、字幕里的话")}</span>}
+        {n > 0 ? <span className="q">{WORD.slice(0, n)}</span> : <span className="ph">{t("Search titles, tags and subtitles")}</span>}
         {hit && (
           <span className="hit">
-            <b>Sintel</b> · {t("字幕")} 02:26 A <mark>dragon</mark>.
+            <b>Sintel</b> · {t("Subtitles")} 02:26 A <mark>dragon</mark>.
           </span>
         )}
       </div>
@@ -214,7 +214,7 @@ function SpeechArt({ on, instant }: ArtProps) {
           {!on && !instant ? (
             <span className="tour-btn" data-cue="">
               <Icon icon={AiTranscribeAudioIcon} size={14} />
-              {t("语音转文字")}
+              {t("Speech to text")}
             </span>
           ) : done ? (
             <span className="ok">
@@ -258,17 +258,17 @@ function LiveArt({ on, live, instant }: ArtProps) {
       <div className="site-frag site-art-live tour-live" data-rec={rec || undefined}>
         <span className="dot" />
         {rec ? (
-          <span className="num">{t("正在录制 · 已录 {time}", { time: `00:${mm}:${ss}` })}</span>
+          <span className="num">{t("Recording · {time} so far", { time: `00:${mm}:${ss}` })}</span>
         ) : (
           <span>{copy.ui.live}</span>
         )}
         <span className="stop" data-cue="">
           {rec ? (
             <>
-              <Icon icon={StopCircleIcon} size={14} /> {t("停止并保存")}
+              <Icon icon={StopCircleIcon} size={14} /> {t("Stop and save")}
             </>
           ) : (
-            t("从现在开始录")
+            t("Record from now")
           )}
         </span>
       </div>
@@ -293,27 +293,27 @@ function ExtensionArt({ on, instant }: ArtProps) {
         <div className="site-xbar">
           <span className="site-xbtn">
             <NexusVLLogo size={20} />
-            {t("下载")}
+            {t("Download")}
             <Icon icon={ArrowDown01Icon} size={13} />
           </span>
-          <span className="site-xbtn plain">{t("发给 AI")}</span>
+          <span className="site-xbtn plain">{t("Send to AI")}</span>
         </div>
         <div className="site-frag site-xmenu">
           <div className="item hl" data-cue="">
             <span>
               1080p<small>MP4</small>
             </span>
-            <span className="size">{t("约{size}", { size: "312 MB" })}</span>
+            <span className="size">{t("~{size}", { size: "312 MB" })}</span>
           </div>
           <div className="item">
             <span>
               720p<small>MP4</small>
             </span>
-            <span className="size">{t("约{size}", { size: "158 MB" })}</span>
+            <span className="size">{t("~{size}", { size: "158 MB" })}</span>
           </div>
           <div className="item">
-            <span>{t("只要声音 · {fmt}", { fmt: "M4A" })}</span>
-            <span className="size">{t("约{size}", { size: "14 MB" })}</span>
+            <span>{t("Audio only · {fmt}", { fmt: "M4A" })}</span>
+            <span className="size">{t("~{size}", { size: "14 MB" })}</span>
           </div>
         </div>
         <div className="site-frag site-xcard">
@@ -342,16 +342,16 @@ function AiArt({ on, instant }: ArtProps) {
       <div className="site-frag tour-ai-link" data-on={linked || undefined}>
         <span className="dot" />
         <b>Claude Desktop</b>
-        <span className="state">{linked ? t("已连接") : t("未连接")}</span>
+        <span className="state">{linked ? t("Connected§legacy-5be0323e") : t("Not connected§legacy-3d52574c")}</span>
         {!linked && (
           <span className="tour-btn" data-cue="">
-            {t("一键写入")}
+            {t("Add automatically")}
           </span>
         )}
       </div>
       <div className="site-log tour-log" data-seen={linked || undefined}>
         <div className="site-log-head">
-          <span>{t("AI 最近做了什么")}</span>
+          <span>{t("Recent calls")}</span>
         </div>
         {copy.ai.log.map((c, i) => (
           <div className="site-log-row" key={c.did} style={{ "--d": `${[250, 360, 440, 550][i]}ms` } as CSSProperties}>
@@ -387,11 +387,11 @@ function SendArt({ on, instant }: ArtProps) {
       </div>
       <span className="site-frag btn" data-cue="">
         <Icon icon={AiBrain01Icon} size={14} />
-        {t("发给 AI")}
+        {t("Send to AI")}
       </span>
       <span className="clip">
         <Icon icon={ClipboardCheckIcon} size={15} />
-        {t("已经整理好，复制到剪贴板")}
+        {t("Ready and copied to the clipboard")}
       </span>
     </div>
   );

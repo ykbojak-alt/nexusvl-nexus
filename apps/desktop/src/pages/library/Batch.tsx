@@ -34,11 +34,11 @@ export function BatchBar({ picked, tags, onClear, onDone }: { picked: Asset[]; t
     const videos = picked.filter((a) => a.type === "video" && a.exists);
     // 两句独立的说明，各自翻译，中间按语言用「，」或「, 」隔开
     const notes = [
-      picked.length - videos.length ? t("{n}项不是视频，跳过了", { n: picked.length - videos.length }) : "",
-      videos.length - toMp4.length ? t("{n}个已经是 MP4", { n: videos.length - toMp4.length }) : "",
+      picked.length - videos.length ? t("{n} items aren't videos and were skipped", { n: picked.length - videos.length }) : "",
+      videos.length - toMp4.length ? t("{n} are already MP4", { n: videos.length - toMp4.length }) : "",
     ]
       .filter(Boolean)
-      .join(t("，§两句说明之间的分隔"));
+      .join(t(", §legacy-e795cdc2"));
     convertMany(toMp4, notes);
     onDone();
   };
@@ -48,49 +48,49 @@ export function BatchBar({ picked, tags, onClear, onDone }: { picked: Asset[]; t
       <motion.div
         className="lib-batch"
         role="toolbar"
-        aria-label={t("多选的操作")}
+        aria-label={t("Selection actions")}
         initial={off}
         animate={{ opacity: 1, transform: "translateY(0px)" }}
         exit={off}
         transition={{ type: "spring", duration: 0.3, bounce: 0 }}
       >
         <span className="n" aria-live="polite">
-          {n ? tx("已选 <b>{n}</b> 项", { n, b: (s) => <b className="num">{s}</b> }) : t("点素材来选")}
+          {n ? tx("<b>{n}</b> selected", { n, b: (s) => <b className="num">{s}</b> }) : t("Click items to select them")}
         </span>
-        <Tooltip content={toMp4.length ? t("{n}个视频会一个接一个转", { n: toMp4.length }) : t("选中的视频都已经是 MP4")}>
+        <Tooltip content={toMp4.length ? t("{n} videos will be converted one at a time", { n: toMp4.length }) : t("The selected videos are already MP4")}>
           <Button size="sm" variant="ghost" icon={<Icon icon={Exchange01Icon} size={14} />} disabled={!toMp4.length} onClick={startConvert}>
-            {t("转成 MP4")}
+            {t("Convert to MP4§legacy-792c7da3")}
           </Button>
         </Tooltip>
-        <Tooltip content={vids.length < 2 ? t("选两段以上的视频") : t("按选中的先后顺序拼成一个视频")}>
+        <Tooltip content={vids.length < 2 ? t("Select two or more videos") : t("Combine into one video, in the order you selected them")}>
           <Button size="sm" variant="ghost" icon={<Icon icon={GitMergeIcon} size={14} />} disabled={vids.length < 2} onClick={() => setCatOpen(true)}>
-            {t("拼接")}
+            {t("Combine§legacy-630ca11b")}
           </Button>
         </Tooltip>
         <span className="lib-anchor">
           <Button size="sm" variant="ghost" icon={<Icon icon={Tag01Icon} size={14} />} disabled={!n} aria-haspopup="dialog" aria-expanded={tagOpen} onClick={() => setTagOpen((o) => !o)}>
-            {t("加标签")}
+            {t("Add tag")}
           </Button>
           <TagPopover open={tagOpen} n={n} tags={tags} onClose={() => setTagOpen(false)} onPick={(tag) => tagMany(picked, tag).then((ok) => ok && onDone())} />
         </span>
         {cats.length > 0 && (
           <DropdownMenu
             side="top"
-            aria-label={t("放进分类")}
+            aria-label={t("Move to category")}
             items={[
-              ...cats.map((c) => ({ label: c.name, description: t("{n}项", { n: c.count }), onSelect: () => void setCategoryMany(picked.map((a) => a.id), c.id).then((ok) => ok && onDone()) })),
-              { label: t("未分类"), divider: true, onSelect: () => void setCategoryMany(picked.map((a) => a.id), null).then((ok) => ok && onDone()) },
+              ...cats.map((c) => ({ label: c.name, description: t("{n} items§legacy-d2425bfe", { n: c.count }), onSelect: () => void setCategoryMany(picked.map((a) => a.id), c.id).then((ok) => ok && onDone()) })),
+              { label: t("Uncategorized"), divider: true, onSelect: () => void setCategoryMany(picked.map((a) => a.id), null).then((ok) => ok && onDone()) },
             ]}
             trigger={({ triggerProps }) => (
               <Button size="sm" variant="ghost" icon={<Icon icon={FolderLibraryIcon} size={14} />} disabled={!n} {...triggerProps}>
-                {t("放进分类")}
+                {t("Move to category")}
               </Button>
             )}
           />
         )}
         <span className="sep" aria-hidden />
         <Button size="sm" variant="secondary" className="cp-pill" onClick={onClear}>
-          {t("完成")}
+          {t("Done§legacy-c0b3fbff")}
         </Button>
       </motion.div>
       <ConcatDialog
@@ -118,17 +118,17 @@ function TagPopover({ open, n, tags, onClose, onPick }: { open: boolean; n: numb
     onClose();
   };
   return (
-    <Popover open={open} onClose={onClose} side="top" align="center" width={280} title={t("给{n}项加标签", { n })} className="cp lib-tagpop">
+    <Popover open={open} onClose={onClose} side="top" align="center" width={280} title={t("Tag {n} items", { n })} className="cp lib-tagpop">
       <form
         onSubmit={(e) => {
           e.preventDefault();
           go(text);
         }}
       >
-        <TextField size="sm" aria-label={t("标签名")} placeholder={t("新标签，回车加上")} value={text} maxLength={24} onChange={(e) => setText(e.target.value)} />
+        <TextField size="sm" aria-label={t("Tag name")} placeholder={t("New tag, press Return to add")} value={text} maxLength={24} onChange={(e) => setText(e.target.value)} />
       </form>
       {tags.length > 0 && (
-        <div className="lib-sugg" aria-label={t("常用的标签")}>
+        <div className="lib-sugg" aria-label={t("Frequent tags")}>
           {tags.slice(0, 10).map(([tag]) => (
             <button key={tag} type="button" className="lib-chip" onClick={() => go(tag)}>
               {tag}
@@ -163,16 +163,16 @@ function ConcatDialog({ open, initial, skipped, onClose, onGo }: { open: boolean
       className="cp"
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={t("拼成一个视频")}
-      description={t("按下面的顺序接起来，一共{time}", { time: clock(total) })}
-      closeLabel={t("关闭")}
+      title={t("Combine into one video")}
+      description={t("Joined in the order below, {time} in total", { time: clock(total) })}
+      closeLabel={t("Close")}
       footer={
         <>
           <Button variant="secondary" className="cp-pill" onClick={onClose}>
-            {t("取消")}
+            {t("Cancel")}
           </Button>
           <Button className="cp-pill" icon={<Icon icon={GitMergeIcon} size={14} />} onClick={() => onGo(list)}>
-            {t("开始拼接")}
+            {t("Combine§legacy-95071fbc")}
           </Button>
         </>
       }
@@ -185,15 +185,15 @@ function ConcatDialog({ open, initial, skipped, onClose, onGo }: { open: boolean
             <span className="th">{a.thumb ? <img src={fileSrc(a.thumb)} alt="" /> : null}</span>
             <span className="t">{a.title}</span>
             <span className="d num">{a.dur}</span>
-            <TipIcon size="sm" icon={ArrowUp01Icon} label={t("往前挪")} disabled={k === 0} onClick={() => move(k, -1)} />
-            <TipIcon size="sm" icon={ArrowDown01Icon} label={t("往后挪")} disabled={k === list.length - 1} onClick={() => move(k, 1)} />
+            <TipIcon size="sm" icon={ArrowUp01Icon} label={t("Move up§legacy-a73610f1")} disabled={k === 0} onClick={() => move(k, -1)} />
+            <TipIcon size="sm" icon={ArrowDown01Icon} label={t("Move down§legacy-5a933927")} disabled={k === list.length - 1} onClick={() => move(k, 1)} />
           </motion.li>
         ))}
       </ol>
       <p className="cp-dnote lib-catnote">
-        {sameRes ? t("画面大小一样，会直接接起来，很快；原来的几段都不变。") : t("画面大小不一样，会以第一段为准统一以后重新编码，要多等一会儿。")}
+        {sameRes ? t("The videos are the same size, so they're joined directly, which is fast. The original clips stay as they are.") : t("The videos are different sizes, so they're matched to the first one and re-encoded. This takes a bit longer.")}
         {/* 独立的一句，前面空一格和上一句隔开 */}
-        {skipped > 0 && " " + t("选中的里面有{n}项不是视频或文件不在了，不拼。", { n: skipped })}
+        {skipped > 0 && " " + t("{n} selected items aren't videos or are missing, so they're left out.", { n: skipped })}
       </p>
     </Dialog>
   );

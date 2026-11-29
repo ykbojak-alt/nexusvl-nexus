@@ -50,7 +50,7 @@ export function Subtitle({ a }: { a: Asset }) {
   if (!info || info === "loading" || info === "err")
     return (
       <div className="lib-tool">
-        <p className="lib-wait">{slow && <ShimmerText className="cp-wait">{t("正在看网站上有没有字幕…")}</ShimmerText>}</p>
+        <p className="lib-wait">{slow && <ShimmerText className="cp-wait">{t("Checking the site for subtitles…")}</ShimmerText>}</p>
       </div>
     );
 
@@ -62,8 +62,8 @@ export function Subtitle({ a }: { a: Asset }) {
     return (
       <div className="lib-tool">
         <div className="lib-empty">
-          <b>{t("没有可用的字幕")}</b>
-          <span>{t("网站没有提供字幕，文件里也没有声音")}</span>
+          <b>{t("No subtitles available")}</b>
+          <span>{t("The site has no subtitles, and the file has no audio")}</span>
         </div>
       </div>
     );
@@ -72,10 +72,10 @@ export function Subtitle({ a }: { a: Asset }) {
   if (mode === "platform" && !hasPlat) mode = "whisper";
   // 没有网站字幕、改用语音转文字时的说明：为什么没有 + 可以在本机识别，各写一整句
   const whisperHint = info.err
-    ? t("没能读到网站字幕，可以在这台电脑上识别出来，不上传")
+    ? t("Couldn't get the site's subtitles. The speech can be transcribed on this computer, nothing is uploaded")
     : a.page || a.url
-      ? t("这个网站没有提供字幕，可以在这台电脑上识别出来，不上传")
-      : t("本地文件没有网站字幕，可以在这台电脑上识别出来，不上传");
+      ? t("This site doesn't provide subtitles. The speech can be transcribed on this computer, nothing is uploaded")
+      : t("Local files don't have site subtitles. The speech can be transcribed on this computer, nothing is uploaded");
 
   const langs: [string, string][] = mode === "platform" ? tracks.map((tk) => [tk.code, trackName(tk)]) : whisperLangs();
   const curLang = mode === "platform" ? (lang.platform ?? defaultTrack(tracks)) : (lang.whisper ?? "");
@@ -99,21 +99,21 @@ export function Subtitle({ a }: { a: Asset }) {
   return (
     <div className="lib-tool">
       <SegmentedControl
-        aria-label={t("字幕从哪来")}
+        aria-label={t("Subtitle source")}
         size="sm"
         fullWidth
         value={mode}
         disabled={busy}
         onChange={(v) => setModeChoice(v as SubMode)}
         options={[
-          { value: "platform", label: t("网站自带字幕"), disabled: !hasPlat },
-          { value: "whisper", label: t("语音转文字"), disabled: !info.hasAudio },
+          { value: "platform", label: t("Site subtitles"), disabled: !hasPlat },
+          { value: "whisper", label: t("Speech to text"), disabled: !info.hasAudio },
         ]}
       />
       {mode === "platform" ? (
-        <p className="lib-hint">{!info.hasAudio ? t("直接下载网站上的字幕，很快") : t("直接下载网站上的字幕，很快；想要更准的可以换成语音转文字")}</p>
+        <p className="lib-hint">{!info.hasAudio ? t("Downloads the site's subtitles directly. It's fast") : t("Downloads the site's subtitles directly. It's fast. For better accuracy, switch to speech to text")}</p>
       ) : (
-        <p className="lib-hint">{hasPlat ? t("在这台电脑上识别，不上传；比网站字幕慢一些") : whisperHint}</p>
+        <p className="lib-hint">{hasPlat ? t("Runs on this computer, nothing is uploaded. A bit slower than site subtitles") : whisperHint}</p>
       )}
 
       {mode === "whisper" && !whisperOk ? (
@@ -123,7 +123,7 @@ export function Subtitle({ a }: { a: Asset }) {
           <div className="lib-two">
             <Select
               size="sm"
-              label={mode === "platform" ? t("字幕语言") : t("视频里说的语言")}
+              label={mode === "platform" ? t("Subtitle language") : t("Spoken language")}
               value={curLang}
               disabled={busy}
               onChange={(v) => setLang((L) => ({ ...L, [mode]: v }))}
@@ -131,7 +131,7 @@ export function Subtitle({ a }: { a: Asset }) {
             />
             <div className="lib-field">
               <span className="lib-flabel" id={`subfmt-${a.id}`}>
-                {t("导出格式")}
+                {t("Export format")}
               </span>
               <SegmentedControl
                 aria-labelledby={`subfmt-${a.id}`}
@@ -151,19 +151,19 @@ export function Subtitle({ a }: { a: Asset }) {
             <Switch
               placement="end"
               size="sm"
-              label={t("翻译成中文§字幕翻译成界面语言：每种语言都写「翻译成这种语言」（英文 Translate to English）")}
+              label={t("Translate to English")}
               description={
                 !llm ? (
                   <>
-                    {t("先在设置里填 AI 模型")}{" "}
+                    {t("Set up an AI model in Settings first")}{" "}
                     <button className="cp-link" onClick={() => openSettingsAt("ai")}>
-                      {t("去设置")}
+                      {t("Open Settings§legacy-93112c23")}
                     </button>
                   </>
                 ) : sameLang ? (
-                  t("已经是中文了§字幕已经是界面语言，不用翻译：每种语言都写「已经是这种语言了」（英文 It's already in English）")
+                  t("It's already in English")
                 ) : (
-                  t("用你在设置里填的 AI 模型翻译")
+                  t("Uses the AI model from Settings")
                 )
               }
               checked={doTranslate}
@@ -174,8 +174,8 @@ export function Subtitle({ a }: { a: Asset }) {
               <Switch
                 placement="end"
                 size="sm"
-                label={t("把字幕嵌进画面")}
-                description={info.canBurn ? t("另存一份新视频，原文件不变") : t("现在的 ffmpeg 做不到，需要完整版")}
+                label={t("Burn in subtitles")}
+                description={info.canBurn ? t("Saves a new video, the original stays as it is") : t("The current ffmpeg can't do this. It needs the full version")}
                 checked={doBurn}
                 disabled={!info.canBurn || busy}
                 onChange={(e) => setBurn(e.target.checked)}
@@ -187,7 +187,7 @@ export function Subtitle({ a }: { a: Asset }) {
           <div className="lib-run">
             <StopButton a={a} k="subtitle" op={op} />
             <Button size="sm" className="cp-pill" loading={busy} onClick={start}>
-              {busy ? (mode === "platform" ? t("正在下载") : t("正在识别")) : mode === "platform" ? t("下载字幕") : t("生成字幕")}
+              {busy ? (mode === "platform" ? t("Downloading") : t("Transcribing§legacy-dd662d11")) : mode === "platform" ? t("Download subtitles") : t("Create subtitles")}
             </Button>
           </div>
         </>
@@ -200,7 +200,7 @@ export function Subtitle({ a }: { a: Asset }) {
 function Preview({ r }: { r: SubResult }) {
   const L = r.preview ?? [];
   return (
-    <div className="cp-log lib-srt" aria-label={t("字幕的前几句")}>
+    <div className="cp-log lib-srt" aria-label={t("First lines of the subtitles")}>
       {L.length ? (
         L.map(([time, x], i) => (
           <div key={i}>
@@ -211,10 +211,10 @@ function Preview({ r }: { r: SubResult }) {
       ) : (
         <div>
           <time />
-          <span>{t("没有识别到说话的声音")}</span>
+          <span>{t("No speech was detected")}</span>
         </div>
       )}
-      {r.cues > L.length && <p className="more">{t("一共{n}句", { n: r.cues })}</p>}
+      {r.cues > L.length && <p className="more">{t("{n} lines in total", { n: r.cues })}</p>}
     </div>
   );
 }
@@ -224,14 +224,14 @@ function WhisperSetup() {
   const { state, model, task } = useWhisper();
   const m = modelInfo(model);
   const slow = useDelayed(state === "checking", 300);
-  if (state === "checking") return <p className="lib-wait">{slow && <ShimmerText className="cp-wait">{t("正在检查语音识别装了没有…")}</ShimmerText>}</p>;
+  if (state === "checking") return <p className="lib-wait">{slow && <ShimmerText className="cp-wait">{t("Checking whether speech to text is installed…")}</ShimmerText>}</p>;
   if (state === "installing")
     return (
       <div className="lib-setup">
-        <b>{t("正在安装语音转文字")}</b>
-        <span>{task?.note || t("正在准备…")}</span>
+        <b>{t("Installing speech to text")}</b>
+        <span>{task?.note || t("Preparing…")}</span>
         <div className="cp-tprog">
-          <ProgressBar p={(task?.pct ?? 0) / 100} indeterminate={!task || task.pct <= 0} tick={900} label={t("安装语音识别")} />
+          <ProgressBar p={(task?.pct ?? 0) / 100} indeterminate={!task || task.pct <= 0} tick={900} label={t("Installing speech recognition")} />
           <span className="num">{etaText(task?.eta) || `${Math.round(task?.pct ?? 0)}%`}</span>
         </div>
       </div>
@@ -239,14 +239,14 @@ function WhisperSetup() {
   // m.label、m.model、m.full 是 lib/whisper.ts 按当前语言给的（「均衡」「约 480 MB」）
   return (
     <div className="lib-setup">
-      <b>{state === "need_model" ? t("还差「{model}」识别模型", { model: m.label }) : t("先装一下语音转文字")}</b>
-      <span>{state === "need_model" ? t("要下载{size}，装好以后没有字幕的视频也能生成字幕", { size: m.model }) : t("在这台电脑上识别，不上传。第一次要下载{size}", { size: m.full })}</span>
+      <b>{state === "need_model" ? t("The “{model}” recognition model is still needed", { model: m.label }) : t("Install speech to text first")}</b>
+      <span>{state === "need_model" ? t("Downloads {size}. Then you can create subtitles for videos that don't have them", { size: m.model }) : t("Runs on this computer, nothing is uploaded. The first setup downloads {size}", { size: m.full })}</span>
       <div className="acts">
         <Button size="sm" className="cp-pill" onClick={installWhisper}>
-          {state === "need_model" ? t("下载模型") : t("安装")}
+          {state === "need_model" ? t("Download model") : t("Install§legacy-e8f88f51")}
         </Button>
         <Button size="sm" variant="ghost" icon={<Icon icon={Settings02Icon} size={14} />} onClick={() => openDialog("settings")}>
-          {t("选别的模型")}
+          {t("Choose another model")}
         </Button>
       </div>
     </div>

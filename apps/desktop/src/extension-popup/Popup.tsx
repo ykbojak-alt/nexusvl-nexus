@@ -74,11 +74,11 @@ const OS = (() => {
   if (forced === "mac" || forced === "win" || forced === "linux") return forced;
   return /Mac/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "win" : "linux";
 })();
-const WAKE_FAILED = OS === "mac" ? N_("没能打开 NexusVL。在「应用程序」里打开它，再点一次。") : OS === "win" ? N_("没能打开 NexusVL。从开始菜单打开它，再点一次。") : N_("没能打开 NexusVL。从应用列表里打开它，再点一次。");
-const OPEN_APP = OS === "mac" ? N_("打开 NexusVL（在「应用程序」里）。") : OS === "win" ? N_("打开 NexusVL（在开始菜单里）。") : N_("打开 NexusVL（在应用列表里）。");
+const WAKE_FAILED = OS === "mac" ? N_("Couldn't open NexusVL. Open it from “Applications”, then click again.") : OS === "win" ? N_("Couldn't open NexusVL. Open it from the Start menu, then click again.") : N_("Couldn't open NexusVL. Open it from your app list, then click again.");
+const OPEN_APP = OS === "mac" ? N_("Open NexusVL (in “Applications”).") : OS === "win" ? N_("Open NexusVL (in the Start menu).") : N_("Open NexusVL (in your app list).");
 /** 下载安装包的地方（GitHub 上最新的 Release） */
 const RELEASES_URL = "https://github.com/ykbojak-alt/nexusvl-nexus/releases/latest";
-const INSTALL_APP = OS === "mac" ? N_("打开 NexusVL 的安装包，把 NexusVL 拖进「Applications」。") : OS === "win" ? N_("运行 NexusVL 的安装程序。") : N_("安装 NexusVL（.deb 包或 AppImage）。");
+const INSTALL_APP = OS === "mac" ? N_("Open the NexusVL installer and drag NexusVL to “Applications”.") : OS === "win" ? N_("Run the NexusVL installer.") : N_("Install NexusVL (the .deb package or the AppImage).");
 
 export function Popup() {
   const [st, setSt] = useState<State | null>(null);
@@ -175,10 +175,10 @@ export function Popup() {
       if (HOST_DOWN.test(code)) {
         load().catch(() => undefined);
         if (it && /TIMEOUT|HOST_GONE/.test(code))
-          setRowErr((m) => ({ ...m, [it.id]: /TIMEOUT/.test(code) ? t("NexusVL 一直没回话，可能已经收下了：先看看 NexusVL 的下载列表") : t("和 NexusVL 的连接断了一下，没交出去，再点一次下载") }));
+          setRowErr((m) => ({ ...m, [it.id]: /TIMEOUT/.test(code) ? t("NexusVL didn't answer. It may have received it, so check the download list in NexusVL first") : t("The connection to NexusVL dropped and it wasn't sent. Click download again") }));
         return;
       }
-      if (it) setRowErr((m) => ({ ...m, [it.id]: err.fail?.message || err.message || t("没办成") }));
+      if (it) setRowErr((m) => ({ ...m, [it.id]: err.fail?.message || err.message || t("That didn't work") }));
     },
     [load],
   );
@@ -323,7 +323,7 @@ export function Popup() {
     return v;
   }, [items, dl, jobs, checks]);
 
-  if (fatal) return <Shell conn={null} onGear={() => undefined}><EmptyState bare icon={null} title={t("出了点问题")} text={fatal} /></Shell>;
+  if (fatal) return <Shell conn={null} onGear={() => undefined}><EmptyState bare icon={null} title={t("Something went wrong")} text={fatal} /></Shell>;
   if (!st) return <Shell conn={null} onGear={() => undefined} loading />;
 
   const host_ = host(st.page.url || "");
@@ -349,34 +349,34 @@ export function Popup() {
           {hello && (
             <div className="xp-hello" role="status">
               <Icon icon={CheckmarkCircle02Icon} size={15} />
-              {t("NexusVL 已连上，现在可以下载了")}
+              {t("NexusVL is connected. You can download now")}
             </div>
           )}
           {st.stale && (
             <div className="xp-hello xp-stale" role="status">
               <Icon icon={AlertCircleIcon} size={15} />
-              <span>{t("插件比 NexusVL {version} 旧，到扩展程序页面点「重新加载」", { version: st.stale })}</span>
+              <span>{t("The extension is older than NexusVL {version}. Click “Reload” on the Extensions page", { version: st.stale })}</span>
               <button type="button" className="xp-link" onClick={openExtensionsPage}>
-                {t("打开")}
+                {t("Open")}
               </button>
             </div>
           )}
-          <PageCard title={title} sub={`${host_}${items.length ? ` · ${t("在这个页面找到{n}个", { n: items.length })}` : ""}`} canClone />
+          <PageCard title={title} sub={`${host_}${items.length ? ` · ${t("{n} found on this page", { n: items.length })}` : ""}`} canClone />
           {items.length ? (
             <>
               {kinds.length > 1 && (
                 <div className="xp-seg">
                   <SegmentedControl<Filter>
-                    aria-label={t("按类型看")}
+                    aria-label={t("Filter by type")}
                     size="sm"
                     fullWidth
                     value={filter}
                     onChange={setFilter}
-                    options={[{ value: "all", label: t("全部"), count: counts.all }, ...kinds.map((k) => ({ value: k as Filter, label: t(KIND[k]), count: counts[k] }))]}
+                    options={[{ value: "all", label: t("All"), count: counts.all }, ...kinds.map((k) => ({ value: k as Filter, label: t(KIND[k]), count: counts[k] }))]}
                   />
                 </div>
               )}
-              <ul className="xp-rows" aria-label={t("这个页面能下载的")}>
+              <ul className="xp-rows" aria-label={t("Downloadable on this page")}>
                 {shown.map((it) => (
                   <Row
                     key={it.id}
@@ -405,7 +405,7 @@ export function Popup() {
                     for (const it of idle) await download(it);
                   }}
                 >
-                  {idle.length ? t("全部下载（{n}）", { n: idle.length }) : running ? t("正在下载{n}个…", { n: running }) : recs ? t("正在录直播…") : t("都在 NexusVL 里了")}
+                  {idle.length ? t("Download all ({n})", { n: idle.length }) : running ? t("Downloading {n} items…", { n: running }) : recs ? t("Recording live stream…") : t("All in NexusVL")}
                 </Button>
               </div>
             </>
@@ -414,26 +414,26 @@ export function Popup() {
               className="xp-empty"
               bare
               icon={Video01Icon}
-              title={t("这个页面没找到能下载的视频或图片")}
-              text={t("有的网站要先点播放，视频才会出现。手上有链接的话，也可以直接交给 NexusVL。")}
+              title={t("No videos or images to download on this page")}
+              text={t("On some sites, videos only show up after you click play. If you have a link, you can also give it straight to NexusVL.")}
               action={
                 <Button variant="secondary" size="sm" icon={<Icon icon={Link01Icon} size={15} />} onClick={() => open({ paste: true })}>
-                  {t("粘贴链接下载")}
+                  {t("Paste a link to download")}
                 </Button>
               }
             />
           )}
-          <div className="xp-opts cp-group" role="group" aria-label={t("插件设置")}>
+          <div className="xp-opts cp-group" role="group" aria-label={t("Extension settings")}>
             <div className="cp-set-sw">
-              <Switch size="sm" placement="end" label={t("在网页上显示下载按钮")} checked={st.settings.inj} onChange={(e) => setOpt("inj", e.target.checked)} />
+              <Switch size="sm" placement="end" label={t("Show download buttons on web pages")} checked={st.settings.inj} onChange={(e) => setOpt("inj", e.target.checked)} />
             </div>
             {st.login?.site && (
               <div className="cp-set-sw">
                 <Switch
                   size="sm"
                   placement="end"
-                  label={t("带上这个网站的登录状态")}
-                  description={t("要登录才能看的视频也能下")}
+                  label={t("Use my sign-in for this site")}
+                  description={t("Lets you download videos that need sign-in")}
                   checked={st.login.on}
                   onChange={(e) => setLogin(e.target.checked)}
                 />
@@ -459,20 +459,20 @@ function PageCard({ title, sub, canClone }: { title: string; sub: string; canClo
     send({ t: "magpie" }).then(() => setAi(true), () => undefined);
   }, []);
   return (
-    <section className="xp-page" aria-label={t("这个网页")}>
+    <section className="xp-page" aria-label={t("This page")}>
       <div className="xp-page-t">
         <strong title={title}>{title}</strong>
         <span>{sub}</span>
       </div>
       <DropdownMenu
         align="end"
-        aria-label={t("存下这个网页")}
+        aria-label={t("Save this page")}
         items={[
-          { label: t("存成网页"), description: t("一个 .html，断网也能打开"), icon: Html5Icon, onSelect: () => run("ctx-page") },
-          { label: t("存成 Markdown"), description: t("只要正文和图片"), icon: Note01Icon, onSelect: () => run("ctx-md") },
+          { label: t("Save as web page"), description: t("One .html file that opens even offline"), icon: Html5Icon, onSelect: () => run("ctx-page") },
+          { label: t("Save as Markdown"), description: t("Just the text and images"), icon: Note01Icon, onSelect: () => run("ctx-md") },
           {
-            label: t("复刻整站…"),
-            description: canClone ? t("录下每个请求，在这台电脑上回放") : t("要 NexusVL 开着"),
+            label: t("Clone site…"),
+            description: canClone ? t("Record every request, replay it here") : t("Needs NexusVL open"),
             icon: Globe02Icon,
             divider: true,
             disabled: !canClone,
@@ -481,8 +481,8 @@ function PageCard({ title, sub, canClone }: { title: string; sub: string; canClo
           ...(ai
             ? [
                 {
-                  label: t("用 AI 复刻成可改的工程…"),
-                  description: canClone ? t("经 magpie 重写成 HTML / CSS") : t("要 NexusVL 开着"),
+                  label: t("Rebuild with AI…"),
+                  description: canClone ? t("Rewrite as HTML / CSS via magpie") : t("Needs NexusVL open"),
                   icon: AiBrain01Icon,
                   disabled: !canClone,
                   onSelect: () => {
@@ -495,7 +495,7 @@ function PageCard({ title, sub, canClone }: { title: string; sub: string; canClo
         ]}
         trigger={({ triggerProps }) => (
           <Button size="sm" variant="secondary" icon={<Icon icon={FileDownloadIcon} size={14} />} {...triggerProps}>
-            {t("存下")}
+            {t("Save")}
           </Button>
         )}
       />
@@ -511,28 +511,28 @@ function openExtensionsPage() {
 
 /** 面板外框：顶上 logo + 状态 + 设置，底下「打开 NexusVL」 */
 function Shell({ conn, onGear, onOpen, loading, children }: { conn: Conn | null; onGear: () => void; onOpen?: () => void; loading?: boolean; children?: ReactNode }) {
-  const label = conn === "ok" ? t("已连上") : conn === "off" ? t("没有打开") : conn === "nohost" ? t("没有安装") : conn === "broken" ? t("连不上") : "";
+  const label = conn === "ok" ? t("Connected§legacy-55e00037") : conn === "off" ? t("Not open") : conn === "nohost" ? t("Not installed§legacy-c8d3cdc2") : conn === "broken" ? t("Can't connect") : "";
   return (
     <div className="xp" data-conn={conn ?? undefined}>
       <header className="xp-head">
         <NexusVLLogo size={20} />
         <b>NexusVL</b>
         <span className="st">
-          {loading ? <Spinner size={12} label={t("正在连接 NexusVL")} /> : conn && <span className="cp-live" data-off={conn !== "ok" || undefined} data-tone={conn === "ok" ? undefined : "warn"} />}
+          {loading ? <Spinner size={12} label={t("Connecting to NexusVL")} /> : conn && <span className="cp-live" data-off={conn !== "ok" || undefined} data-tone={conn === "ok" ? undefined : "warn"} />}
           {label}
           {conn === "ok" && (
-            <Tooltip content={t("在 NexusVL 里打开「浏览器插件」页")} side="bottom" align="end">
-              <IconButton icon={Settings02Icon} label={t("插件设置")} title="" size="sm" onClick={onGear} />
+            <Tooltip content={t("Open the “Browser extension” page in NexusVL")} side="bottom" align="end">
+              <IconButton icon={Settings02Icon} label={t("Extension settings")} title="" size="sm" onClick={onGear} />
             </Tooltip>
           )}
         </span>
       </header>
       {children}
       <footer className="xp-foot">
-        <span>{t("下载的东西都在 NexusVL 里")}</span>
+        <span>{t("Your downloads are all in NexusVL")}</span>
         {onOpen && conn === "ok" && (
           <button type="button" className="xp-link" onClick={onOpen}>
-            {t("打开 NexusVL")}
+            {t("Open NexusVL")}
             <Icon icon={ArrowRight01Icon} size={13} />
           </button>
         )}
@@ -549,11 +549,11 @@ function Offline({ conn, reason, waking, onWake, onRetry }: { conn: Conn; reason
         className="xp-off"
         bare
         icon={<NexusVLLogo size={36} />}
-        title={t("NexusVL 没有打开")}
-        text={waking === "fail" ? t(WAKE_FAILED) : t("下载都由电脑上的 NexusVL 完成，打开它就能用。")}
+        title={t("NexusVL isn't open")}
+        text={waking === "fail" ? t(WAKE_FAILED) : t("NexusVL on your computer does the downloading. Open it to get started.")}
         action={
           <Button size="sm" loading={waking === "busy"} onClick={onWake}>
-            {waking === "busy" ? t("正在打开…") : waking === "fail" ? t("再试一次") : t("打开 NexusVL")}
+            {waking === "busy" ? t("Opening…") : waking === "fail" ? t("Try again") : t("Open NexusVL")}
           </Button>
         }
       />
@@ -564,23 +564,23 @@ function Offline({ conn, reason, waking, onWake, onRetry }: { conn: Conn; reason
       <EmptyState
         bare
         icon={<NexusVLLogo size={36} />}
-        title={broken ? t("连不上 NexusVL") : t("电脑上还没有 NexusVL")}
+        title={broken ? t("Can't connect to NexusVL") : t("NexusVL isn't on this computer yet")}
         text={
           broken
             ? reason === "forbidden"
-              ? t("NexusVL 没认出这个插件（插件的身份对不上）。")
-              : t("NexusVL 的连接程序没能启动，可能被移动或删掉了。")
-            : t("下载都由电脑上的 NexusVL 完成，装好就能用。")
+              ? t("NexusVL didn't recognize this extension (its ID doesn't match).")
+              : t("NexusVL's connector couldn't start. It may have been moved or deleted.")
+            : t("NexusVL on your computer does the downloading. Install it to get started.")
         }
         action={
           <>
             {!broken && (
               <Button size="sm" variant="secondary" onClick={() => window.open(RELEASES_URL, "_blank", "noopener")}>
-                {t("下载 NexusVL")}
+                {t("Download NexusVL")}
               </Button>
             )}
             <Button size="sm" variant="secondary" icon={<Icon icon={RefreshIcon} size={14} />} onClick={onRetry}>
-              {t("再检查一次")}
+              {t("Check again")}
             </Button>
           </>
         }
@@ -589,14 +589,14 @@ function Offline({ conn, reason, waking, onWake, onRetry }: { conn: Conn; reason
         {broken ? (
           <>
             <li>{t(OPEN_APP)}</li>
-            <li>{t("到 NexusVL 的「浏览器插件」页，点「修复」。")}</li>
-            <li>{t("回到这里点「再检查一次」。")}</li>
+            <li>{t("Go to the “Browser extension” page in NexusVL and click “Repair”.")}</li>
+            <li>{t("Come back here and click “Check again”.")}</li>
           </>
         ) : (
           <>
             <li>{t(INSTALL_APP)}</li>
-            <li>{t("打开一次 NexusVL，它会自己连上这个浏览器。")}</li>
-            <li>{t("已经装了还连不上：到 NexusVL 的「浏览器插件」页点「修复」。")}</li>
+            <li>{t("Open NexusVL once and it connects to this browser on its own.")}</li>
+            <li>{t("Installed but can't connect? Go to the “Browser extension” page in NexusVL and click “Repair”.")}</li>
           </>
         )}
       </ol>
@@ -625,7 +625,7 @@ type RowProps = {
 /** 失败的一句话；要登录、要验证而这个网站的开关关着时，告诉用户去打开它（msg 是 NexusVL 按当时的语言写好的说法） */
 function failLine(f: Fail | null | undefined, fallback: string, loginOff?: boolean) {
   const msg = f?.message || fallback;
-  return loginOff && (f?.code === "need_login" || f?.code === "need_verify") ? t("{msg}（下面「带上这个网站的登录状态」关着）", { msg }) : msg;
+  return loginOff && (f?.code === "need_login" || f?.code === "need_verify") ? t("{msg} (“Use my sign-in for this site” below is off)", { msg }) : msg;
 }
 
 function Row({ it, view, err, loginOff, qual, qpref, onDownload, onRetry, onStop, onSave, onPick, onAI, onOpen }: RowProps) {
@@ -647,34 +647,34 @@ function Row({ it, view, err, loginOff, qual, qpref, onDownload, onRetry, onStop
       const got = view.job.got > 0 ? mb(view.job.got) : "";
       meta = asking ? (
         <span className="bad">
-          {got ? t("取消这次录制？已经录的{size}会被删掉。想留下录到的部分，点「停止并保存」。", { size: got }) : t("取消这次录制？已经录到的会被删掉。想留下录到的部分，点「停止并保存」。")}
+          {got ? t("Cancel this recording? The {size} recorded so far will be deleted. To keep it, click “Stop and save”.", { size: got }) : t("Cancel this recording? What's been recorded will be deleted. To keep it, click “Stop and save”.")}
         </span>
       ) : (
         <span className="num">
           <span className="cp-rec-dot" aria-hidden />
-          {tx("正在录制 · 已录 {time}", { time: <Elapsed from={view.job.rec!.since} asClock /> })}
+          {tx("Recording · {time} so far", { time: <Elapsed from={view.job.rec!.since} asClock /> })}
           {got && ` · ${got}`}
         </span>
       );
       act = asking ? (
         <>
           <Button variant="ghost" size="sm" onClick={() => setAsking(false)} autoFocus>
-            {t("继续录")}
+            {t("Keep recording")}
           </Button>
           <Button variant="secondary" size="sm" onClick={() => onSave(it)}>
-            {t("停止并保存")}
+            {t("Stop and save")}
           </Button>
           <Button variant="destructive" size="sm" onClick={() => onStop(it)}>
-            {t("取消录制")}
+            {t("Cancel recording")}
           </Button>
         </>
       ) : (
         <>
           <Button variant="ghost" size="sm" onClick={() => setAsking(true)}>
-            {t("取消录制")}
+            {t("Cancel recording")}
           </Button>
           <Button size="sm" icon={<Icon icon={StopIcon} size={14} />} onClick={() => onSave(it)}>
-            {t("停止并保存")}
+            {t("Stop and save")}
           </Button>
         </>
       );
@@ -683,17 +683,17 @@ function Row({ it, view, err, loginOff, qual, qpref, onDownload, onRetry, onStop
     case "saving":
       meta = (
         <span className="num">
-          {view.job.rec?.interrupted ? t("正在整理上次录到的部分") : t("正在保存录到的部分")}
+          {view.job.rec?.interrupted ? t("Finishing the recording from last time") : t("Saving what's been recorded")}
           {view.job.got > 0 ? ` · ${mb(view.job.got)}` : ""}
         </span>
       );
-      act = <Spinner size={14} label={t("正在保存录到的部分")} />;
+      act = <Spinner size={14} label={t("Saving what's been recorded")} />;
       break;
     case "run":
       meta = <span className="num">{`${t(KIND[it.kind])} · ${view.text}`}</span>;
       act = (
-        <Tooltip content={t("停止下载")} side="left">
-          <button type="button" className="xp-ring" aria-label={t("{status}，点一下停止", { status: view.text })} onClick={() => onStop(it)}>
+        <Tooltip content={t("Stop download")} side="left">
+          <button type="button" className="xp-ring" aria-label={t("{status}, click to stop", { status: view.text })} onClick={() => onStop(it)}>
             <Ring p={view.p} busy={view.busy} />
           </button>
         </Tooltip>
@@ -703,13 +703,13 @@ function Row({ it, view, err, loginOff, qual, qpref, onDownload, onRetry, onStop
     case "got":
       meta = (
         <span>
-          {bits.join(" · ")} · <span className="ok">{view.k === "done" && view.job.rec ? t("录好了") : t("下载过了")}</span>
+          {bits.join(" · ")} · <span className="ok">{view.k === "done" && view.job.rec ? t("Recorded") : t("Downloaded§legacy-1ff1584a")}</span>
         </span>
       );
       act = (
         <IconButton
           icon={CheckmarkCircle02Icon}
-          label={view.k === "done" && view.job.rec ? t("录好了，在 NexusVL 里打开") : t("下载过了，在 NexusVL 里打开")}
+          label={view.k === "done" && view.job.rec ? t("Recorded. Open in NexusVL") : t("Downloaded. Open in NexusVL")}
           size="sm"
           className="xp-got"
           onClick={() => onOpen(view.k === "got" ? { asset: view.check.assetId } : view.job.assetId != null ? { asset: view.job.assetId } : { page: "library" })}
@@ -717,12 +717,12 @@ function Row({ it, view, err, loginOff, qual, qpref, onDownload, onRetry, onStop
       );
       break;
     case "failed":
-      meta = <span className="bad">{failLine(view.job.fail, view.job.err || t("没下载成功"), loginOff)}</span>;
-      act = <IconButton icon={RefreshIcon} label={t("再试一次")} variant="secondary" size="sm" onClick={() => onRetry(it)} />;
+      meta = <span className="bad">{failLine(view.job.fail, view.job.err || t("Download failed§legacy-469cd112"), loginOff)}</span>;
+      act = <IconButton icon={RefreshIcon} label={t("Try again")} variant="secondary" size="sm" onClick={() => onRetry(it)} />;
       break;
     case "choose":
-      meta = <span>{(view.job.entries || []).length ? t("{n}个视频，在 NexusVL 里选", { n: view.job.entries!.length }) : t("播放列表，在 NexusVL 里选")}</span>;
-      act = <IconButton icon={PlayListIcon} label={t("在 NexusVL 里选要下的")} variant="secondary" size="sm" onClick={() => onOpen({ page: "downloads", job: view.job.id })} />;
+      meta = <span>{(view.job.entries || []).length ? t("{n} videos, choose in NexusVL", { n: view.job.entries!.length }) : t("Playlist, choose in NexusVL")}</span>;
+      act = <IconButton icon={PlayListIcon} label={t("Choose what to download in NexusVL")} variant="secondary" size="sm" onClick={() => onOpen({ page: "downloads", job: view.job.id })} />;
       break;
     default: {
       const size = cur?.size || plainSize(it);
@@ -733,11 +733,11 @@ function Row({ it, view, err, loginOff, qual, qpref, onDownload, onRetry, onStop
           {chip ? (
             <DropdownMenu
               align="start"
-              title={t("清晰度")}
+              title={t("Quality§legacy-0e226521")}
               width={200}
-              items={opts.map((o, i) => ({ label: o.label, description: [o.size, o.rec ? t("推荐") : ""].filter(Boolean).join(" · ") || undefined, checked: i === k, onSelect: () => onPick(it, o) }))}
+              items={opts.map((o, i) => ({ label: o.label, description: [o.size, o.rec ? t("Recommended") : ""].filter(Boolean).join(" · ") || undefined, checked: i === k, onSelect: () => onPick(it, o) }))}
               trigger={({ triggerProps }) => (
-                <button type="button" className="xp-q" aria-label={t("{name} 的清晰度：{quality}", { name: it.name, quality: cur.label })} {...triggerProps}>
+                <button type="button" className="xp-q" aria-label={t("Quality for {name}: {quality}", { name: it.name, quality: cur.label })} {...triggerProps}>
                   {cur.label}
                   <Icon icon={ArrowDown01Icon} size={11} />
                 </button>
@@ -751,12 +751,12 @@ function Row({ it, view, err, loginOff, qual, qpref, onDownload, onRetry, onStop
       act = (
         <>
           {it.kind === "video" && (
-            <Tooltip content={t("发给 AI")} side="left">
-              <IconButton icon={AiBrain01Icon} label={t("把「{name}」发给 AI", { name: it.name })} title="" size="sm" className="xp-ai" onClick={() => onAI(it)} />
+            <Tooltip content={t("Send to AI")} side="left">
+              <IconButton icon={AiBrain01Icon} label={t("Send “{name}” to AI", { name: it.name })} title="" size="sm" className="xp-ai" onClick={() => onAI(it)} />
             </Tooltip>
           )}
-          <Tooltip content={t("下载")} side="left">
-            <IconButton icon={Download04Icon} label={t("下载「{name}」", { name: it.name })} title="" variant="secondary" size="sm" onClick={() => onDownload(it)} />
+          <Tooltip content={t("Download")} side="left">
+            <IconButton icon={Download04Icon} label={t("Download “{name}”", { name: it.name })} title="" variant="secondary" size="sm" onClick={() => onDownload(it)} />
           </Tooltip>
         </>
       );

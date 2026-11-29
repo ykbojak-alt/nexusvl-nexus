@@ -43,8 +43,8 @@ export function Trim({ a }: { a: Asset }) {
     return (
       <div className="lib-tool">
         <div className="lib-empty">
-          <b>{t("不知道这个文件有多长")}</b>
-          <span>{t("没法选片段，可以先「转换」成 MP4 再试")}</span>
+          <b>{t("Can't tell how long this file is")}</b>
+          <span>{t("You can't select a clip. Use “Convert” to make an MP4 first, then try again")}</span>
         </div>
       </div>
     );
@@ -56,7 +56,7 @@ export function Trim({ a }: { a: Asset }) {
     if (v === "pick") {
       invoke<string | null>("pick_audio_file")
         .then((p) => p && setRa({ path: p, label: fileName(p) }))
-        .catch((err) => notify(t("没有选上"), errText(err)));
+        .catch((err) => notify(t("Couldn't choose the file"), errText(err)));
       return;
     }
     if (!v) return setRa(null);
@@ -64,24 +64,24 @@ export function Trim({ a }: { a: Asset }) {
     setRa({ path: v, label: x?.title ?? fileName(v) });
   };
   const raOpts = [
-    { value: "", label: t("不换") },
-    ...audioLib.map((x) => ({ value: x.path, label: x.title, description: t("素材库里的") })),
-    ...(ra && !audioLib.some((x) => x.path === ra.path) ? [{ value: ra.path, label: ra.label, description: t("电脑里的") }] : []),
-    { value: "pick", label: t("从电脑里选…") },
+    { value: "", label: t("Don't replace") },
+    ...audioLib.map((x) => ({ value: x.path, label: x.title, description: t("From Library") })),
+    ...(ra && !audioLib.some((x) => x.path === ra.path) ? [{ value: ra.path, label: ra.label, description: t("From this computer") }] : []),
+    { value: "pick", label: t("Choose from this computer…") },
   ];
 
   const start = () => {
     if (busy) return;
     if (len < 0.1) {
-      notify(t("片段太短了"), t("拖动两边的把手选一段"));
+      notify(t("The clip is too short"), t("Drag the handles on either side to select a clip"));
       return;
     }
     const r = video ? ra : null;
     // 去掉声音和换声音不会同时有（换了声音时「去掉声音」不起作用）
     const m = video && mute && !r;
-    const steps = [precise && video ? t("精确截取片段") : t("截取片段"), ...(r ? [t("换上「{name}」", { name: r.label })] : []), m ? t("保存新片段（去掉声音）") : t("保存新片段"), t("放进素材库")];
+    const steps = [precise && video ? t("Trim precisely") : t("Trim clip"), ...(r ? [t("Replace audio with “{name}”", { name: r.label })] : []), m ? t("Save the new clip (without audio)") : t("Save the new clip"), t("Add to Library")];
     const range = `${tc(s)} – ${tc(e)}`;
-    trim(a, { start: s, end: e, mute: m, precise: video && precise, replace_audio: r?.path ?? null }, steps, m ? t("{range} · 去掉了声音", { range }) : r ? t("{range} · 换了声音", { range }) : range);
+    trim(a, { start: s, end: e, mute: m, precise: video && precise, replace_audio: r?.path ?? null }, steps, m ? t("{range} · Audio removed", { range }) : r ? t("{range} · Audio replaced", { range }) : range);
   };
 
   return (
@@ -95,7 +95,7 @@ export function Trim({ a }: { a: Asset }) {
         <input
           type="range"
           className="lib-handle"
-          aria-label={t("起点")}
+          aria-label={t("Start§legacy-5491701e")}
           aria-valuetext={tc(s)}
           min={0}
           max={d}
@@ -107,7 +107,7 @@ export function Trim({ a }: { a: Asset }) {
         <input
           type="range"
           className="lib-handle"
-          aria-label={t("终点")}
+          aria-label={t("End")}
           aria-valuetext={tc(e)}
           min={0}
           max={d}
@@ -119,11 +119,11 @@ export function Trim({ a }: { a: Asset }) {
       </div>
       <div className="lib-times">
         <div>
-          <span className="lib-flabel">{t("起点")}</span>
+          <span className="lib-flabel">{t("Start§legacy-5491701e")}</span>
           <span className="lib-tbox num">{tc(s)}</span>
         </div>
         <div>
-          <span className="lib-flabel">{t("终点")}</span>
+          <span className="lib-flabel">{t("End")}</span>
           <span className="lib-tbox num">{tc(e)}</span>
         </div>
       </div>
@@ -132,8 +132,8 @@ export function Trim({ a }: { a: Asset }) {
           <Switch
             placement="end"
             size="sm"
-            label={t("精确剪切")}
-            description={precise ? t("从选中的那一帧开始，会慢一些") : t("从最近的关键帧开始，很快")}
+            label={t("Precise cut")}
+            description={precise ? t("Starts at the exact frame, a bit slower") : t("Starts at the nearest key frame, fast")}
             checked={precise}
             disabled={busy}
             onChange={(ev) => setPrecise(ev.target.checked)}
@@ -141,16 +141,16 @@ export function Trim({ a }: { a: Asset }) {
           <Switch
             placement="end"
             size="sm"
-            label={t("去掉声音")}
-            description={ra ? t("换了声音时用新的声音") : undefined}
+            label={t("Remove audio")}
+            description={ra ? t("Uses the new audio when audio is replaced") : undefined}
             checked={mute && !ra}
             disabled={!!ra || busy}
             onChange={(ev) => setMute(ev.target.checked)}
           />
           <Select
             size="sm"
-            label={t("换一段声音")}
-            hint={ra ? t("新声音从头开始，不够长会补上静音") : t("用素材库里的音乐，或电脑里的文件")}
+            label={t("Replace audio")}
+            hint={ra ? t("The new audio plays from its start. If it's too short, the rest is silent") : t("Use music from your Library or a file from this computer")}
             value={ra?.path ?? ""}
             disabled={busy}
             onChange={pick}
@@ -162,7 +162,7 @@ export function Trim({ a }: { a: Asset }) {
       <div className="lib-run">
         <StopButton a={a} k="trim" op={op} />
         <Button size="sm" className="cp-pill" icon={<Icon icon={ScissorIcon} size={14} />} loading={busy} onClick={start}>
-          {busy ? t("正在导出") : t("导出片段 · {time}", { time: secs(len) })}
+          {busy ? t("Exporting") : t("Export clip · {time}", { time: secs(len) })}
         </Button>
       </div>
     </div>

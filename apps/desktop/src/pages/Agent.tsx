@@ -36,11 +36,11 @@ export function Agent() {
     <main className="cp-main solo">
       <div className="cp-col cp-page">
         <Topbar
-          title={t("AI 助手")}
+          title={t("AI assistant")}
           sub={
             <span
               className="cp-page-status"
-              title={(clients ?? []).map((c) => (c.connected ? t("{name}：连着", { name: clientName(c.name) }) : t("{name}：没连着", { name: clientName(c.name) }))).join("\n") || undefined}
+              title={(clients ?? []).map((c) => (c.connected ? t("{name}: connected", { name: clientName(c.name) }) : t("{name}: not connected", { name: clientName(c.name) }))).join("\n") || undefined}
             >
               <span className="cp-live" data-off={!line.live || undefined} />
               {line.text}

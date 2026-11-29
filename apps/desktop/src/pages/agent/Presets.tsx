@@ -68,9 +68,9 @@ export function Presets({ ref, info }: { ref?: Ref<HTMLElement>; info: AgentInfo
     loadTrialAssets()
       .then((items) => {
         if (items.length) setTrial({ p, items });
-        else notify(t("素材库里还没有视频或音频"), t("先下载一个，再来试运行"));
+        else notify(t("No video or audio in the Library yet"), t("Download one first, then come back for a test run"));
       })
-      .catch((e) => notify(t("读不到素材库"), errText(e)))
+      .catch((e) => notify(t("Couldn't load the Library§legacy-54f1e8c1"), errText(e)))
       .finally(() => setLoadingTrial(null));
   };
 
@@ -79,13 +79,13 @@ export function Presets({ ref, info }: { ref?: Ref<HTMLElement>; info: AgentInfo
   return (
     <section className="cp-sec" ref={ref} id="presets">
       <div className="cp-sec-h">
-        <h2>{t("预设")}</h2>
+        <h2>{t("Presets")}</h2>
         <span className="end">
           <Button variant="secondary" size="sm" className="cp-pill" icon={<Icon icon={PlusSignIcon} size={14} />} onClick={() => setEditing("new")}>
-            {t("新建")}
+            {t("New§legacy-50ef2f4c")}
           </Button>
         </span>
-        <p className="wide">{t("把常做的几步存下来，下次一键完成；AI 助手也能按名字使用")}</p>
+        <p className="wide">{t("Save steps you do often and run them in one click. AI assistants can use them by name too")}</p>
       </div>
       {presets.length ? (
         <div className="cp-presets">
@@ -106,19 +106,19 @@ export function Presets({ ref, info }: { ref?: Ref<HTMLElement>; info: AgentInfo
                     <h3>{p.name}</h3>
                     <DropdownMenu
                       align="end"
-                      aria-label={t("预设「{name}」的更多操作", { name: p.name })}
+                      aria-label={t("More actions for preset “{name}”", { name: p.name })}
                       items={[
-                        { label: t("编辑…"), icon: Edit02Icon, onSelect: () => setEditing(k) },
-                        { label: t("试运行…"), icon: PlayIcon, disabled: trial?.st === "run", onSelect: () => openTrial(p) },
-                        { label: t("删除"), icon: Delete02Icon, danger: true, divider: true, onSelect: () => removePreset(p.name) },
+                        { label: t("Edit…"), icon: Edit02Icon, onSelect: () => setEditing(k) },
+                        { label: t("Test run…"), icon: PlayIcon, disabled: trial?.st === "run", onSelect: () => openTrial(p) },
+                        { label: t("Delete"), icon: Delete02Icon, danger: true, divider: true, onSelect: () => removePreset(p.name) },
                       ]}
-                      trigger={({ triggerProps }) => <IconButton icon={MoreHorizontalIcon} label={t("更多")} size="sm" title="" {...triggerProps} />}
+                      trigger={({ triggerProps }) => <IconButton icon={MoreHorizontalIcon} label={t("More")} size="sm" title="" {...triggerProps} />}
                     />
                   </div>
                   <PresetSteps p={p} results={trial?.task != null ? stepsByTask[trial.task] : undefined} known={known} info={info} onPickDir={() => chooseDir(p, info)} />
                   <Collapse open={!!trial}>{trial && <TrialNote name={p.name} trial={trial} />}</Collapse>
                   <div className="cp-preset-f">
-                    <Switch size="sm" label={t("AI 助手也能用")} checked={p.agent} onChange={(e) => update(p.name, { agent: e.target.checked })} />
+                    <Switch size="sm" label={t("AI assistants can use it")} checked={p.agent} onChange={(e) => update(p.name, { agent: e.target.checked })} />
                     <Button
                       variant="secondary"
                       size="sm"
@@ -127,7 +127,7 @@ export function Presets({ ref, info }: { ref?: Ref<HTMLElement>; info: AgentInfo
                       loading={trial?.st === "run" || (trialSlow && loadingTrial === p.name)}
                       onClick={() => openTrial(p)}
                     >
-                      {trial?.st === "run" ? t("试运行中") : t("试运行")}
+                      {trial?.st === "run" ? t("Running test") : t("Test run")}
                     </Button>
                   </div>
                 </motion.article>
@@ -140,11 +140,11 @@ export function Presets({ ref, info }: { ref?: Ref<HTMLElement>; info: AgentInfo
           <EmptyState
             bare
             icon={SparklesIcon}
-            title={t("还没有预设")}
-            text={t("把常用的下载和处理步骤组合起来，比如「下载 1080p → 去掉声音 → 转为 WebM」")}
+            title={t("No presets yet")}
+            text={t("Combine the download and processing steps you use often, like “Download 1080p → Remove audio → Convert to WebM”")}
             action={
               <Button variant="secondary" size="sm" className="cp-pill" icon={<Icon icon={PlusSignIcon} size={14} />} onClick={() => setEditing("new")}>
-                {t("新建预设")}
+                {t("New preset")}
               </Button>
             }
           />
@@ -157,10 +157,10 @@ export function Presets({ ref, info }: { ref?: Ref<HTMLElement>; info: AgentInfo
 }
 
 function chooseDir(p: Preset, info: AgentInfo | null) {
-  pickFolder(t("「{name}」要把文件放到哪里", { name: p.name })).then((d) => {
+  pickFolder(t("Where should “{name}” put files?", { name: p.name })).then((d) => {
     if (!d) return;
     savePresets(getState().presets.map((x) => (x.name === p.name ? { ...x, dir: d } : x)));
-    notify(t("已设置文件夹"), shortPath(d, info));
+    notify(t("Folder set"), shortPath(d, info));
   });
 }
 
@@ -221,16 +221,16 @@ function PresetSteps({
               <div className="label">{stepLabel(s)}</div>
               {r && (r.output || r.detail || r.status === "skip" || r.status === "err") && (
                 <div className="sub">
-                  {r.status === "ok" ? (r.output ? "→ " + shortPath(r.output, info) : r.detail) : r.status === "run" ? r.detail : r.detail || (r.status === "skip" ? t("跳过了") : t("没有成功"))}
+                  {r.status === "ok" ? (r.output ? "→ " + shortPath(r.output, info) : r.detail) : r.status === "run" ? r.detail : r.detail || (r.status === "skip" ? t("Skipped") : t("Didn't work"))}
                 </div>
               )}
-              {bad && !r && <div className="sub warn">{t("NexusVL 看不懂这一步，运行时会跳过")}</div>}
+              {bad && !r && <div className="sub warn">{t("NexusVL doesn't understand this step and will skip it")}</div>}
               {pickDir(s) && (
                 <div className="sub">
-                  {p.dir ? t("放到 {path}", { path: shortPath(p.dir, info) }) : t("还没选文件夹，会放到 ~/NexusVL")}
+                  {p.dir ? t("Goes to {path}", { path: shortPath(p.dir, info) }) : t("No folder chosen yet, files go to ~/NexusVL")}
                   {" · "}
                   <button className="cp-link" onClick={onPickDir}>
-                    {p.dir ? t("换一个") : t("选文件夹")}
+                    {p.dir ? t("Change§legacy-7f1f53dd") : t("Choose folder")}
                   </button>
                 </div>
               )}
@@ -283,35 +283,35 @@ function TrialNote({ name, trial }: { name: string; trial: Trial }) {
         <div className="cp-note" data-tone="wait">
           <Spinner size={15} />
           <div className="grow">
-            {t("正在试运行")}
-            {trial.asset && <small>{tx("用的是「{asset}」，新文件会放进素材库，原文件不动", { asset: trial.asset })}</small>}
+            {t("Test run in progress")}
+            {trial.asset && <small>{tx("Using “{asset}”. New files go into the Library and the original stays as it is", { asset: trial.asset })}</small>}
           </div>
           <Button variant="ghost" size="sm" disabled={trial.task == null || trial.stopping} onClick={() => cancelTrial(name)}>
-            {trial.stopping ? t("正在取消") : t("取消")}
+            {trial.stopping ? t("Canceling") : t("Cancel")}
           </Button>
         </div>
       ) : trial.st === "ok" ? (
         <div className="cp-note" data-tone="ok">
           <Icon icon={CheckmarkCircle02Icon} size={16} />
           <div className="grow">
-            {t("试运行完成")}
-            <small>{trial.outputs ? t("生成了 {n} 个文件", { n: trial.outputs }) : t("每一步都走完了")}</small>
+            {t("Test run finished")}
+            <small>{trial.outputs ? t("Made {n} files", { n: trial.outputs }) : t("Every step finished")}</small>
           </div>
           {trial.outputs && trial.assetId != null ? (
             <Button variant="secondary" size="sm" className="cp-pill" onClick={() => go("library", { asset: trial.assetId! })}>
-              {t("在素材库里看")}
+              {t("View in Library§legacy-7dab074e")}
             </Button>
           ) : null}
-          <TipIcon size="sm" icon={Delete02Icon} label={t("清掉这次的结果")} onClick={() => dropTrial(name)} />
+          <TipIcon size="sm" icon={Delete02Icon} label={t("Clear this result")} onClick={() => dropTrial(name)} />
         </div>
       ) : (
         <div className="cp-note" data-tone="err">
           <Icon icon={Alert02Icon} size={16} />
           <div className="grow">
-            {t("试运行没有走完")}
+            {t("Test run didn't finish")}
             {trial.err && <small>{trial.err}</small>}
           </div>
-          <TipIcon size="sm" icon={Delete02Icon} label={t("清掉这次的结果")} onClick={() => dropTrial(name)} />
+          <TipIcon size="sm" icon={Delete02Icon} label={t("Clear this result")} onClick={() => dropTrial(name)} />
         </div>
       )}
     </Swap>
@@ -360,8 +360,8 @@ function Editor({ editing, info, onClose }: { editing: number | "new" | null; in
     }
     savePresets(list);
     notify(
-      idx < 0 ? t("已保存预设「{name}」", { name: clean }) : t("已更新预设「{name}」", { name: clean }),
-      steps.some((s) => known(s) === false) ? t("有步骤 NexusVL 看不懂，运行时会跳过") : t("下次一键就能用"),
+      idx < 0 ? t("Saved preset “{name}”", { name: clean }) : t("Updated preset “{name}”", { name: clean }),
+      steps.some((s) => known(s) === false) ? t("NexusVL doesn't understand some steps and will skip them") : t("Next time it's one click"),
     );
     onClose();
   };
@@ -374,32 +374,32 @@ function Editor({ editing, info, onClose }: { editing: number | "new" | null; in
       size="md"
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={editing === "new" || shownFor === "new" ? t("新建预设") : t("编辑预设")}
-      description={t("按顺序选几步，以后一键完成")}
-      closeLabel={t("关闭")}
+      title={editing === "new" || shownFor === "new" ? t("New preset") : t("Edit preset")}
+      description={t("Pick steps in order, then run them in one click")}
+      closeLabel={t("Close")}
       footer={
         <>
           <Button variant="secondary" className="cp-pill" onClick={onClose}>
-            {t("取消")}
+            {t("Cancel")}
           </Button>
           <Button className="cp-pill" disabled={!can} onClick={save}>
-            {t("保存预设")}
+            {t("Save preset")}
           </Button>
         </>
       }
     >
       <div className="cp-editor">
         <TextField
-          label={t("名称")}
-          placeholder={t("例如：小红书素材")}
+          label={t("Name")}
+          placeholder={t("e.g. RedNote clips")}
           value={name}
-          error={dup ? t("已经有叫这个名字的预设了") : undefined}
+          error={dup ? t("There's already a preset with this name") : undefined}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && save()}
           data-autofocus
         />
         <div className="cp-editor-steps">
-          <div className="lbl">{t("步骤")}</div>
+          <div className="lbl">{t("Steps")}</div>
           <ol>
             {steps.map((s, i) => {
               const bad = known(s) === false;
@@ -410,8 +410,8 @@ function Editor({ editing, info, onClose }: { editing: number | "new" | null; in
                   {/* 值是存下来的原文，显示的是界面语言 */}
                   <Select
                     size="sm"
-                    aria-label={t("第 {n} 步", { n: i + 1 })}
-                    placeholder={t("选一步")}
+                    aria-label={t("Step {n}", { n: i + 1 })}
+                    placeholder={t("Choose a step")}
                     value={s}
                     onChange={(v) => setStep(i, v)}
                     options={opts.map((o) => ({ value: o, label: stepLabel(o) }))}
@@ -422,28 +422,28 @@ function Editor({ editing, info, onClose }: { editing: number | "new" | null; in
                       size="sm"
                       className="cp-pill"
                       onClick={() =>
-                        pickFolder(t("要把文件放到哪里")).then((d) => {
+                        pickFolder(t("Where should files go?")).then((d) => {
                           if (d) setDir(d);
                         })
                       }
                     >
-                      {dir ? t("换文件夹") : t("选文件夹")}
+                      {dir ? t("Change folder") : t("Choose folder")}
                     </Button>
                   )}
-                  <TipIcon size="sm" icon={Delete02Icon} label={t("去掉第 {n} 步", { n: i + 1 })} onClick={() => setSteps((L) => L.filter((_, k) => k !== i))} />
+                  <TipIcon size="sm" icon={Delete02Icon} label={t("Remove step {n}", { n: i + 1 })} onClick={() => setSteps((L) => L.filter((_, k) => k !== i))} />
                   {bad ? (
                     <p className="note" data-tone="warn">
-                      {t("NexusVL 看不懂这一步，运行时会跳过。换成列表里的步骤吧。")}
+                      {t("NexusVL doesn't understand this step and will skip it. Choose a step from the list instead.")}
                     </p>
                   ) : pickDir(s) ? (
-                    <p className="note">{dir ? t("放到 {path}", { path: shortPath(dir, info) }) : t("还没选文件夹，会放到 ~/NexusVL")}</p>
+                    <p className="note">{dir ? t("Goes to {path}", { path: shortPath(dir, info) }) : t("No folder chosen yet, files go to ~/NexusVL")}</p>
                   ) : null}
                 </li>
               );
             })}
           </ol>
           <Button variant="ghost" size="sm" icon={<Icon icon={PlusSignIcon} size={14} />} onClick={() => setSteps((L) => [...L, STEP_OPTS[0]])}>
-            {t("添加步骤")}
+            {t("Add step")}
           </Button>
         </div>
       </div>
@@ -467,9 +467,9 @@ function TrialDialog({ trial, onClose, known }: { trial: { p: Preset; items: Ass
   const p = shown?.p;
   const notes = p
     ? [
-        p.steps.some(isDownload) ? t("下载这几步会跳过，直接用选中的文件。") : "",
-        p.steps.some(isMove) ? t("「移动到…」会复制一份过去，不会搬走原文件。") : "",
-        p.steps.some((s) => known(s) === false) ? t("看不懂的步骤会跳过。") : "",
+        p.steps.some(isDownload) ? t("Download steps are skipped and the selected file is used instead.") : "",
+        p.steps.some(isMove) ? t("“Move to…” copies the file there and leaves the original where it is.") : "",
+        p.steps.some((s) => known(s) === false) ? t("Steps NexusVL doesn't understand are skipped.") : "",
       ].filter(Boolean)
     : [];
   return (
@@ -478,13 +478,13 @@ function TrialDialog({ trial, onClose, known }: { trial: { p: Preset; items: Ass
       size="md"
       open={!!trial}
       onOpenChange={(o) => !o && onClose()}
-      title={p ? t("试运行「{name}」", { name: p.name }) : t("试运行")}
-      description={t("拿素材库里的一个文件真的跑一遍。新生成的文件会放进素材库，原文件不会被移动或改动。")}
-      closeLabel={t("关闭")}
+      title={p ? t("Test run “{name}”", { name: p.name }) : t("Test run")}
+      description={t("Runs the preset for real on a file from the Library. New files go into the Library, and the original isn't moved or changed.")}
+      closeLabel={t("Close")}
       footer={
         <>
           <Button variant="secondary" className="cp-pill" onClick={onClose}>
-            {t("取消")}
+            {t("Cancel")}
           </Button>
           <Button
             className="cp-pill"
@@ -496,15 +496,15 @@ function TrialDialog({ trial, onClose, known }: { trial: { p: Preset; items: Ass
               onClose();
             }}
           >
-            {t("开始试运行")}
+            {t("Start test run")}
           </Button>
         </>
       }
     >
       <div className="cp-editor">
         <Select
-          label={t("用哪个文件")}
-          placeholder={t("选一个素材")}
+          label={t("File to use")}
+          placeholder={t("Choose an item")}
           value={pick}
           onChange={setPick}
           options={(shown?.items ?? []).map((a) => ({ value: String(a.id), label: a.title, description: [a.fmt || a.type, a.dur, a.when].filter(Boolean).join(" · ") }))}

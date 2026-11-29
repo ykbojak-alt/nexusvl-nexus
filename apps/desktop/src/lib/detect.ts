@@ -65,13 +65,13 @@ export function detect(input: string): Detected | null {
   const u = new URL(url);
   const h = u.hostname.replace(/^www\./, "");
   const p = u.pathname.toLowerCase();
-  if (isChannels(u)) return { url, host: h, kind: "page", label: t("微信视频号"), note: t("暂不支持，这次还下不了"), unsupported: true };
+  if (isChannels(u)) return { url, host: h, kind: "page", label: t("WeChat Channels"), note: t("Not supported yet"), unsupported: true };
   const s = siteOf(h);
-  if (s) return { url, host: h, kind: "page", label: t("{site} 视频", { site: tAny(s[1]) }), note: t("会自动选最清晰的版本"), site: s[2] };
-  if (p.endsWith(".m3u8")) return { url, host: h, kind: "hls", label: t("在线视频（M3U8）"), note: t("读到以后可以选清晰度，下完存成 MP4") };
+  if (s) return { url, host: h, kind: "page", label: t("{site} video", { site: tAny(s[1]) }), note: t("Picks the best quality automatically"), site: s[2] };
+  if (p.endsWith(".m3u8")) return { url, host: h, kind: "hls", label: t("Online video (M3U8)"), note: t("Choose the quality once it loads. Saved as MP4.") };
   const m = p.match(/\.(mp4|mov|webm|mkv|mp3|m4a|flac|wav|png|jpe?g|webp|avif|gif)$/);
-  if (m) return { url, host: h, kind: "file", label: t("{fmt} 文件", { fmt: m[1].toUpperCase() }), note: t("直接下载，暂停后可以继续") };
-  return { url, host: h, kind: "page", label: t("网页"), note: t("会找出网页里的视频") };
+  if (m) return { url, host: h, kind: "file", label: t("{fmt} file", { fmt: m[1].toUpperCase() }), note: t("Downloads directly. You can pause and resume.") };
+  return { url, host: h, kind: "page", label: t("Web page§legacy-005074b6"), note: t("Finds the videos on the page") };
 }
 
 /** 后端 errors.rs 的 site_name 认得、上面那张表里没有的网站（只给 siteLabel 用：不改输入框的识别和网站图标） */

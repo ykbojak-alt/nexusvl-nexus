@@ -38,27 +38,27 @@ export function Found() {
   return (
     <section className="cp-sec">
       <div className="cp-sec-h">
-        <h2>{t("浏览器里发现的")}</h2>
-        <p>{t("在浏览器里看视频时插件找到的，点「下载」交给 NexusVL")}</p>
+        <h2>{t("Found in browser")}</h2>
+        <p>{t("What the extension finds while you watch videos in your browser. Click “Download” to send it to NexusVL")}</p>
         {sniffed.length > 0 && (
           <span className="end">
             <SegmentedControl
-              aria-label={t("种类")}
+              aria-label={t("Type")}
               size="sm"
               value={kind}
               onChange={(v) => setKind(v as Kind)}
               options={[
-                { value: "all", label: t("全部"), count: sniffed.length },
-                { value: "video", label: t("视频"), count: counts.video || undefined, disabled: !counts.video },
-                { value: "audio", label: t("声音"), count: counts.audio || undefined, disabled: !counts.audio },
-                { value: "image", label: t("图片"), count: counts.image || undefined, disabled: !counts.image },
+                { value: "all", label: t("All"), count: sniffed.length },
+                { value: "video", label: t("Video§legacy-c20f7618"), count: counts.video || undefined, disabled: !counts.video },
+                { value: "audio", label: t("Audio§legacy-47340081"), count: counts.audio || undefined, disabled: !counts.audio },
+                { value: "image", label: t("Image§legacy-d24c10d3"), count: counts.image || undefined, disabled: !counts.image },
               ]}
             />
           </span>
         )}
       </div>
       {list.length ? (
-        <ul className="cp-pane cp-found" aria-label={t("浏览器里发现的")}>
+        <ul className="cp-pane cp-found" aria-label={t("Found in browser")}>
           <AnimatePresence key={kind} mode="popLayout" initial={false}>
             {list.map((s) => (
               <FoundRow key={s.url} s={s} minute={minute} layoutOn={list.length <= 40} />
@@ -67,7 +67,7 @@ export function Found() {
         </ul>
       ) : (
         <div className="cp-pane cp-pane-empty">
-          <EmptyState bare icon={SearchList01Icon} title={t("还没有发现能下载的")} text={t("在浏览器里看视频时，插件找到的视频、声音和图片会出现在这里，点一下就能下载")} />
+          <EmptyState bare icon={SearchList01Icon} title={t("Nothing to download yet")} text={t("Videos, audio and images the extension finds while you watch videos in your browser show up here, ready to download in one click")} />
         </div>
       )}
     </section>
@@ -94,24 +94,24 @@ const FoundRow = memo(function FoundRow({ s, layoutOn }: { s: Sniffed; minute: n
         <div className="t" title={s.url}>
           {s.t}
         </div>
-        <div className="s" title={s.page_title ? t("来自「{title}」", { title: s.page_title }) : undefined}>
+        <div className="s" title={s.page_title ? t("From “{title}”", { title: s.page_title }) : undefined}>
           {[s.m, s.host, whenLabel(s.at)].filter(Boolean).join(" · ")}
-          {s.page_title ? " · " + t("来自「{title}」", { title: s.page_title }) : ""}
+          {s.page_title ? " · " + t("From “{title}”", { title: s.page_title }) : ""}
         </div>
       </div>
       <div className="acts">
         <Button size="sm" variant="secondary" className="cp-pill" icon={<Icon icon={Download04Icon} size={14} />} onClick={() => downloadSniffed(s.url)}>
-          {t("下载")}
+          {t("Download")}
         </Button>
         <DropdownMenu
           align="end"
-          aria-label={t("「{title}」的更多操作", { title: s.t })}
+          aria-label={t("More actions for “{title}”", { title: s.t })}
           items={[
-            { label: t("复制链接"), icon: Copy01Icon, onSelect: () => copyWithToast(s.url, t("链接已复制")) },
-            ...(page ? [{ label: t("打开来源网页"), icon: Globe02Icon, onSelect: () => openUrl(page).catch(() => undefined) }] : []),
-            { label: t("不要了"), icon: Delete02Icon, divider: true, onSelect: () => takeSniffed(s.url) },
+            { label: t("Copy link"), icon: Copy01Icon, onSelect: () => copyWithToast(s.url, t("Link copied")) },
+            ...(page ? [{ label: t("Open source page"), icon: Globe02Icon, onSelect: () => openUrl(page).catch(() => undefined) }] : []),
+            { label: t("Dismiss"), icon: Delete02Icon, divider: true, onSelect: () => takeSniffed(s.url) },
           ]}
-          trigger={({ triggerProps }) => <IconButton icon={MoreHorizontalIcon} label={t("更多")} size="sm" title="" {...triggerProps} />}
+          trigger={({ triggerProps }) => <IconButton icon={MoreHorizontalIcon} label={t("More")} size="sm" title="" {...triggerProps} />}
         />
       </div>
     </motion.li>
@@ -121,18 +121,18 @@ const FoundRow = memo(function FoundRow({ s, layoutOn }: { s: Sniffed; minute: n
 /* ---------------- 插件能做什么 ---------------- */
 
 const FEATS: [HugeIcon, Key, Key][] = [
-  [Download04Icon, N_("视频上多两个按钮"), N_("「下载」选清晰度存到电脑上，「发给 AI」整理好文字稿和关键画面")],
-  [PlayListIcon, N_("工具栏里列出这个页面能下载的"), N_("视频、声音、图片，还有网页里的在线视频（M3U8）")],
-  [ClipboardIcon, N_("复制视频链接时问一句"), N_("要不要用 NexusVL 下载，下过的会告诉你")],
-  [LinkSquare02Icon, N_("右键菜单"), N_("在链接、视频、图片上点右键「用 NexusVL 下载」")],
-  [Layers01Icon, N_("发现的都会出现在 NexusVL 里"), N_("左边的「浏览器里发现的」和这一页，点一下就能下载")],
+  [Download04Icon, N_("Two extra buttons on videos"), N_("“Download” saves it at the quality you choose. “Send to AI” prepares a transcript and key frames")],
+  [PlayListIcon, N_("The toolbar lists what you can download on the page"), N_("Videos, audio, images and streaming video on the page (M3U8)")],
+  [ClipboardIcon, N_("Asks when you copy a video link"), N_("Whether to download it with NexusVL, and tells you if you already have")],
+  [LinkSquare02Icon, N_("Right-click menu"), N_("Right-click a link, video or image and choose “Download with NexusVL”")],
+  [Layers01Icon, N_("Everything found shows up in NexusVL"), N_("In “Found in browser” on the left and on this page, ready to download in one click")],
 ];
 
 export function Features() {
   return (
     <section className="cp-sec">
       <div className="cp-sec-h">
-        <h2>{t("插件能做什么")}</h2>
+        <h2>{t("What the extension does")}</h2>
       </div>
       <ul className="cp-pane cp-group cp-feats">
         {FEATS.map(([icon, title, desc]) => (

@@ -78,14 +78,14 @@ export function Window() {
       onEvent("clipboard", (ev) => {
         if (location.hash.startsWith("#/downloads") || location.hash === "" || location.hash === "#/") return;
         notify(
-          t("你刚复制了一个视频链接"),
+          t("You just copied a video link"),
           bare(ev.url).slice(0, 60),
           {
-            label: t("下载"),
+            label: t("Download"),
             run: () =>
               addJob({ url: ev.url })
                 .then((j) => go("downloads", { t: j.id }))
-                .catch((e) => notify(t("没有开始下载"), errText(e))),
+                .catch((e) => notify(t("Couldn't start the download"), errText(e))),
           },
           { duration: 8000 },
         );
@@ -97,7 +97,7 @@ export function Window() {
   useEffect(
     () =>
       onEvent("finished", (ev) => {
-        notify(t("下载完成"), t("{title} · 已放进素材库", { title: ev.title }), ev.asset_id != null ? { label: t("查看"), run: () => go("library", { asset: ev.asset_id! }) } : undefined);
+        notify(t("Download complete"), t("{title} · Added to Library", { title: ev.title }), ev.asset_id != null ? { label: t("View§legacy-db8db053"), run: () => go("library", { asset: ev.asset_id! }) } : undefined);
       }),
     [],
   );
@@ -116,14 +116,14 @@ export function Window() {
         {collapsed && isMac && (
           <div className="cp-side-float" data-tauri-drag-region>
             <WindowDots />
-            <IconButton icon={SidebarLeftIcon} label={t("展开侧栏")} size="sm" onClick={toggle} />
+            <IconButton icon={SidebarLeftIcon} label={t("Show sidebar")} size="sm" onClick={toggle} />
           </div>
         )}
         {offline ? (
           <main className="cp-main solo">
             <div className="cp-offline">
-              <b>{t("NexusVL 的后台没有响应")}</b>
-              <span>{t("退出 NexusVL 再打开一次试试。还是不行的话，把下面这行字发给我们。")}</span>
+              <b>{t("NexusVL's background service isn't responding")}</b>
+              <span>{t("Try quitting NexusVL and opening it again. If that doesn't help, send us the line below.")}</span>
               <code>{offline}</code>
             </div>
           </main>
@@ -171,7 +171,7 @@ function ToastLayer({ offset }: { offset: number }) {
   }, []);
   return (
     <div ref={ref} popover="manual" className="cp-toast-layer">
-      <Toaster containerAriaLabel={t("通知")} position="bottom-center" offset={offset} visibleToasts={3} toastOptions={{ unstyled: true, classNames: { toast: "cp-toast", actionButton: "cp-toast-action" } }} />
+      <Toaster containerAriaLabel={t("Notifications")} position="bottom-center" offset={offset} visibleToasts={3} toastOptions={{ unstyled: true, classNames: { toast: "cp-toast", actionButton: "cp-toast-action" } }} />
     </div>
   );
 }

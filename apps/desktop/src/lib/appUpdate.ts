@@ -24,24 +24,24 @@ export function releaseUrl(version?: string | null): string {
 }
 
 export function openRelease(version?: string | null) {
-  openUrl(releaseUrl(version)).catch((e) => notify(t("没有打开网页"), errText(e)));
+  openUrl(releaseUrl(version)).catch((e) => notify(t("Couldn't open the page§legacy-e4385061"), errText(e)));
 }
 
 /** 装不了的原因（和后端 app_update::blocked_text 一致） */
 export function blockedText(b: AppUpdateStatus["blocked"]): string {
   switch (b) {
     case "dmg":
-      return t("在磁盘映像里打开的 NexusVL 不能自动更新，先把它拖进「应用程序」文件夹");
+      return t("NexusVL can't update itself while it runs from the disk image. Drag it to the “Applications” folder first");
     case "translocated":
-      return t("先把 NexusVL 拖进「应用程序」文件夹再打开，才能自动更新");
+      return t("Drag NexusVL to the “Applications” folder and open it from there to get automatic updates");
     case "readonly":
-      return t("NexusVL 所在的文件夹不能写入，不能自动更新");
+      return t("NexusVL can't update itself because its folder isn't writable");
     case "no_pkexec":
-      return t("系统里没有输入密码用的 pkexec，不能自动更新");
+      return t("NexusVL can't update itself because pkexec, which asks for your password, isn't installed");
     case "test":
-      return t("测试数据目录下不自动更新");
+      return t("No automatic updates with a test data folder");
     default:
-      return t("这个版本的 NexusVL 不能自动更新");
+      return t("This copy of NexusVL can't update itself");
   }
 }
 
@@ -54,11 +54,11 @@ function apply(st: AppUpdateStatus) {
 export async function checkUpdate() {
   try {
     const st = apply(await invoke<AppUpdateStatus>("app_update_check"));
-    if (st.error?.step === "check" && st.state !== "downloading") notify(t("没有检查成"), st.error.message);
-    else if (!st.latest && st.state === "idle") notify(t("已经是最新的"), `NexusVL ${st.current}`);
-    else if (st.state === "available") notify(t("有新版本 {version}", { version: st.latest ?? "" }), st.blocked ? blockedText(st.blocked) : undefined);
+    if (st.error?.step === "check" && st.state !== "downloading") notify(t("Couldn't check"), st.error.message);
+    else if (!st.latest && st.state === "idle") notify(t("Already up to date"), `NexusVL ${st.current}`);
+    else if (st.state === "available") notify(t("Version {version} is available", { version: st.latest ?? "" }), st.blocked ? blockedText(st.blocked) : undefined);
   } catch (e) {
-    notify(t("没有检查成"), errText(e));
+    notify(t("Couldn't check"), errText(e));
   }
 }
 
@@ -74,14 +74,14 @@ export async function downloadUpdate() {
     if (st.state === "ready") onUpdateStatus(st);
     else if (st.state === "available" && st.error) {
       restartWhenReady = false;
-      notify(t("没有下载成"), st.error.message);
+      notify(t("Couldn't download"), st.error.message);
     } else if (st.state === "idle") {
       restartWhenReady = false;
-      notify(t("已经是最新的"), `NexusVL ${st.current}`);
+      notify(t("Already up to date"), `NexusVL ${st.current}`);
     }
   } catch (e) {
     restartWhenReady = false;
-    notify(t("没有下载成"), errText(e));
+    notify(t("Couldn't download"), errText(e));
   }
 }
 
@@ -137,7 +137,7 @@ export async function restartNow(): Promise<void> {
   try {
     await invoke("app_update_restart");
   } catch (e) {
-    notify(t("没有更新成"), errText(e));
+    notify(t("Couldn't update"), errText(e));
     throw e;
   }
 }
@@ -147,5 +147,5 @@ let announced = false;
 export function announceUpdated(st: AppUpdateStatus | null) {
   if (announced || !st?.updatedFrom) return;
   announced = true;
-  notify(t("已更新到 {version}", { version: st.current }), undefined, { label: t("看看改了什么"), run: () => openRelease(st.current) }, { duration: 8000 });
+  notify(t("Updated to {version}", { version: st.current }), undefined, { label: t("See what's new"), run: () => openRelease(st.current) }, { duration: 8000 });
 }

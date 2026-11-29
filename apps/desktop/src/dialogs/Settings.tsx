@@ -40,12 +40,12 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
       open={open}
       onOpenChange={(o) => !o && onClose()}
       size="lg"
-      title={t("设置")}
-      closeLabel={t("关闭")}
+      title={t("Settings")}
+      closeLabel={t("Close")}
       initialFocus={langFocus}
       footer={
         <Button className="cp-pill" data-autofocus onClick={onClose}>
-          {t("完成")}
+          {t("Done§legacy-c0b3fbff")}
         </Button>
       }
     >
@@ -57,43 +57,43 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
 function Body({ s, open }: { s: Settings; open: boolean }) {
   return (
     <div className="cp-set">
-      <h3 className="cp-set-h">{t("通用")}</h3>
+      <h3 className="cp-set-h">{t("General")}</h3>
       <div className="cp-group">
         <Language s={s} />
       </div>
 
-      <h3 className="cp-set-h">{t("下载§设置里的一组")}</h3>
+      <h3 className="cp-set-h">{t("Downloads§legacy-48a35755")}</h3>
       <div className="cp-group">
         <div className="cp-set-sw">
           <Switch
             placement="end"
-            label={t("复制链接时问我要不要下载")}
-            description={t("复制了视频链接、1 分钟内回到 NexusVL 时，在输入框上方问一句")}
+            label={t("Ask to download when I copy a link")}
+            description={t("When you copy a video link and come back to NexusVL within 1 minute, it asks above the link field")}
             checked={s.clipboard}
             onChange={(e) => setSettings({ clipboard: e.target.checked })}
           />
         </div>
-        <Row title={t("同时下载")} sub={t("最多同时下载几个")}>
+        <Row title={t("Simultaneous downloads")} sub={t("How many to download at the same time")}>
           <Select
             size="sm"
-            aria-label={t("同时下载")}
+            aria-label={t("Simultaneous downloads")}
             className="cp-set-select"
             value={String(s.concurrency)}
             onChange={(v) => setSettings({ concurrency: Number(v) })}
-            options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: t("{n} 个§同时下载几个", { n }) }))}
+            options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: t("{n} at a time§legacy-133417c5", { n }) }))}
           />
         </Row>
-        <Row title={t("下载加速")} sub={t("大文件分成几段同时下，网速好时更快")}>
+        <Row title={t("Download acceleration")} sub={t("Downloads large files in several parts at once, faster on a good connection")}>
           <Select
             size="sm"
-            aria-label={t("下载加速")}
+            aria-label={t("Download acceleration")}
             className="cp-set-select"
             value={String(s.threads)}
             onChange={(v) => setSettings({ threads: Number(v) })}
             options={[
-              { value: "4", label: t("标准") },
-              { value: "8", label: t("较快") },
-              { value: "16", label: t("最快") },
+              { value: "4", label: t("Standard") },
+              { value: "8", label: t("Faster§legacy-e111c5a1") },
+              { value: "16", label: t("Fastest") },
             ]}
           />
         </Row>
@@ -102,26 +102,26 @@ function Body({ s, open }: { s: Settings; open: boolean }) {
 
       <LoginSites s={s} open={open} />
 
-      <h3 className="cp-set-h">{t("网络")}</h3>
+      <h3 className="cp-set-h">{t("Network")}</h3>
       <div className="cp-group">
         <Proxy s={s} open={open} />
       </div>
 
-      <h3 className="cp-set-h">{t("下载引擎")}</h3>
+      <h3 className="cp-set-h">{t("Download engine")}</h3>
       <div className="cp-group">
         <Engines s={s} open={open} />
       </div>
 
       <h3 className="cp-set-h" id="set-ai">
-        {t("AI 模型")}
+        {t("AI model")}
       </h3>
       <div className="cp-group">
         <AiModel s={s} open={open} />
         <div className="cp-set-sw">
           <Switch
             placement="end"
-            label={t("新下载的自动放进分类")}
-            description={t("素材库用 AI 整理过以后，下载完在后台放进已有的分类")}
+            label={t("File new downloads automatically")}
+            description={t("After you organize your library with AI, new downloads are filed into your categories in the background")}
             checked={s.aiAutoCategorize ?? true}
             onChange={(e) => setSettings({ aiAutoCategorize: e.target.checked })}
           />
@@ -129,27 +129,27 @@ function Body({ s, open }: { s: Settings; open: boolean }) {
         <div className="cp-set-sw">
           <Switch
             placement="end"
-            label={t("看不出内容时附上封面")}
-            description={t("标题只有账号名这类，整理时把封面发给模型看；模型看不了图时不发")}
+            label={t("Send thumbnails when the title says too little")}
+            description={t("When an item's title is just an account name or similar, its thumbnail is sent to the model while organizing. It isn't sent if the model can't read images")}
             checked={s.aiSendCovers ?? true}
             onChange={(e) => setSettings({ aiSendCovers: e.target.checked })}
           />
         </div>
       </div>
 
-      <h3 className="cp-set-h">{t("字幕")}</h3>
+      <h3 className="cp-set-h">{t("Subtitles")}</h3>
       <div className="cp-group">
         <Whisper />
       </div>
 
-      <h3 className="cp-set-h">{t("AI 助手")}</h3>
+      <h3 className="cp-set-h">{t("AI assistant")}</h3>
       <div className="cp-group">
         <div className="cp-set-sw">
-          <Switch placement="end" label={t("让 AI 助手使用 NexusVL")} description={t("Claude、Cursor 等可以帮你下载和找素材")} checked={s.mcpOn} onChange={(e) => setSettings({ mcpOn: e.target.checked })} />
+          <Switch placement="end" label={t("Let AI assistants use NexusVL§legacy-9451e562")} description={t("Claude, Cursor and others can download and search your Library for you")} checked={s.mcpOn} onChange={(e) => setSettings({ mcpOn: e.target.checked })} />
         </div>
       </div>
 
-      <h3 className="cp-set-h">{t("本地视频生成 (WanGP)")}</h3>
+      <h3 className="cp-set-h">{t("Local video generation (WanGP)")}</h3>
       <div className="cp-group">
         <WanGP s={s} open={open} />
       </div>
@@ -158,11 +158,11 @@ function Body({ s, open }: { s: Settings; open: boolean }) {
 
       <AboutNexusVL s={s} />
 
-      <h3 className="cp-set-h">{t("帮助")}</h3>
+      <h3 className="cp-set-h">{t("Help")}</h3>
       <div className="cp-group">
-        <Row title={t("上手引导")} sub={t("再看一遍第一次打开时的介绍，侧栏的上手清单也会回来")}>
+        <Row title={t("Welcome tour")} sub={t("See the intro from the first launch again. The Getting started list comes back to the sidebar too")}>
           <Button variant="secondary" size="sm" className="cp-pill" onClick={restartOnboarding}>
-            {t("重新查看")}
+            {t("Show again")}
           </Button>
         </Row>
       </div>
@@ -183,21 +183,21 @@ function Language({ s }: { s: Settings }) {
     langFocus.current = null;
   }, []);
   const sys = LANGS.find((l) => l.code === getSystemLang())?.name ?? "English";
-  const options = [{ value: "system", label: t("跟随系统（{lang}）", { lang: sys }) }, ...LANGS.map((l) => ({ value: l.code, label: l.name }))];
+  const options = [{ value: "system", label: t("System ({lang})", { lang: sys }) }, ...LANGS.map((l) => ({ value: l.code, label: l.name }))];
   return (
     <Row
       title={
         <>
-          {t("语言")}
+          {t("Language")}
           {lang() !== "en" && <span className="cp-set-en"> · Language</span>}
         </>
       }
-      sub={t("界面、提示和命令行用的语言")}
+      sub={t("Used for the app, notifications and the command line")}
     >
       <div ref={wrap} style={{ display: "contents" }}>
         <Select
           size="sm"
-          aria-label={lang() === "en" ? "Language" : `${t("语言")} · Language`}
+          aria-label={lang() === "en" ? "Language" : `${t("Language")} · Language`}
           className="cp-set-select lang"
           value={s.language || "system"}
           onChange={(v) => {
@@ -230,18 +230,18 @@ function Row({ title, sub, children }: { title: ReactNode; sub?: ReactNode; chil
 function SaveDir({ s }: { s: Settings }) {
   const choose = () =>
     invoke<string | null>("choose_save_dir")
-      .then((d) => d && notify(t("保存位置已更改"), home(d)))
-      .catch((e) => notify(t("没有更改"), errText(e)));
+      .then((d) => d && notify(t("Save location changed"), home(d)))
+      .catch((e) => notify(t("Couldn't change it"), errText(e)));
   return (
-    <Row title={t("保存位置")} sub={s.saveDir ? home(s.saveDir) : platform === "mac" ? t("按类型存到 影片 / 音乐 / 图片 › NexusVL") : t("按类型存到 视频 / 音乐 / 图片 › NexusVL")}>
+    <Row title={t("Save location")} sub={s.saveDir ? home(s.saveDir) : platform === "mac" ? t("Saved by type to Movies / Music / Pictures › NexusVL") : t("Saved by type to Videos / Music / Pictures › NexusVL")}>
       <div className="acts">
         {s.saveDir && (
           <Button variant="ghost" size="sm" onClick={() => setSettings({ saveDir: "" })}>
-            {t("恢复默认")}
+            {t("Restore default")}
           </Button>
         )}
         <Button variant="secondary" size="sm" className="cp-pill" onClick={choose}>
-          {t("更改")}
+          {t("Change§legacy-6b01fce4")}
         </Button>
       </div>
     </Row>
@@ -267,31 +267,31 @@ const SEALED = (b: string) => platform === "win" && (b === "chrome" || b === "ed
 
 /** 读这个浏览器的时候用户要做什么 */
 function browserHint(b: string): string {
-  if (b === "safari") return t("先在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里打开 NexusVL");
-  if (b === "firefox") return t("直接读，不用授权");
-  if (SEALED(b)) return t("Windows 上读不了：它给登录信息加了只有它自己能解开的加密。建议改读 Firefox");
-  if (platform === "win") return t("读的时候要先关掉这个浏览器，它开着时不让别的程序读");
-  if (platform === "linux") return t("要用系统的密钥环（GNOME Keyring / KWallet）解密，密钥环锁着时会请你解锁");
-  return t("第一次读会弹出钥匙串授权，点「始终允许」");
+  if (b === "safari") return t("First turn on NexusVL in “System Settings › Privacy & Security › Full Disk Access”");
+  if (b === "firefox") return t("Reads directly, no permission needed");
+  if (SEALED(b)) return t("Can't be read on Windows: it encrypts sign-ins so only it can decrypt them. Read Firefox instead");
+  if (platform === "win") return t("Close this browser first: it doesn't let other apps read its sign-ins while it's open");
+  if (platform === "linux") return t("Decrypted with your system keyring (GNOME Keyring / KWallet). If the keyring is locked, you'll be asked to unlock it");
+  return t("The first read shows a Keychain prompt: click “Always Allow”");
 }
 
 /** 开关下面那句说明：各系统读浏览器登录状态时要注意的不一样 */
 const COOKIES_NOTE =
   platform === "mac"
-    ? N_("在 NexusVL 里没登录的网站，用浏览器里的登录状态下载。读 Chrome 会弹出钥匙串授权，读 Safari 要在系统设置里给「完全磁盘访问权限」。YouTube 也只在需要时才带")
+    ? N_("For sites you haven't signed in to in NexusVL, download with your browser's sign-in. Chrome shows a Keychain prompt; Safari needs “Full Disk Access” in System Settings. For YouTube, it's still only used when needed")
     : platform === "win"
-      ? N_("在 NexusVL 里没登录的网站，用浏览器里的登录状态下载。Windows 上的 Chrome、Edge 读不了（加了只有它们自己能解开的加密），建议读 Firefox。YouTube 也只在需要时才带")
-      : N_("在 NexusVL 里没登录的网站，用浏览器里的登录状态下载。读 Chrome 这类浏览器要用系统的密钥环（GNOME Keyring / KWallet）。YouTube 也只在需要时才带");
+      ? N_("For sites you haven't signed in to in NexusVL, download with your browser's sign-in. On Windows, Chrome and Edge can't be read (they encrypt sign-ins so only they can decrypt them), so Firefox is recommended. For YouTube, it's still only used when needed")
+      : N_("For sites you haven't signed in to in NexusVL, download with your browser's sign-in. Chrome and similar browsers are decrypted with your system keyring (GNOME Keyring / KWallet). For YouTube, it's still only used when needed");
 
 /** 每一行的第二行字：什么时候登录的、登录以后有什么用（gain、note 是后端按当时的语言写好的） */
 function siteNote(x: LoginSite): string {
   const day = dayLabel(x.at);
-  if (x.state === "in") return [day && t("{day}登录", { day }), x.gain].filter(Boolean).join(" · ");
-  if (x.state === "verified") return day ? t("{day}验证过", { day }) : t("验证过");
+  if (x.state === "in") return [day && t("Signed in {day}", { day }), x.gain].filter(Boolean).join(" · ");
+  if (x.state === "verified") return day ? t("Verified {day}", { day }) : t("Verified§legacy-e7fb8576");
   return x.note || x.gain || "";
 }
 
-const siteState = (x: LoginSite) => (x.state === "in" ? t("已登录") : x.state === "verified" ? t("验证过") : t("没有登录"));
+const siteState = (x: LoginSite) => (x.state === "in" ? t("Signed in") : x.state === "verified" ? t("Verified§legacy-e7fb8576") : t("Not signed in"));
 
 function LoginSites({ s, open }: { s: Settings; open: boolean }) {
   const [sites, setSites] = useState<LoginSite[] | null>(null);
@@ -312,10 +312,10 @@ function LoginSites({ s, open }: { s: Settings; open: boolean }) {
   const logout = (x: LoginSite) =>
     invoke("login_logout", { site: x.site })
       .then(() => {
-        notify(x.state === "verified" ? t("已清除{site}的验证", { site: tAny(x.name) }) : t("已退出{site}", { site: tAny(x.name) }), t("这台电脑上存的登录状态已经删掉"));
+        notify(x.state === "verified" ? t("Cleared verification for {site}", { site: tAny(x.name) }) : t("Signed out of {site}", { site: tAny(x.name) }), t("The sign-in saved on this computer was deleted"));
         return load();
       })
-      .catch((e) => notify(t("没有退出"), errText(e)));
+      .catch((e) => notify(t("Couldn't sign out"), errText(e)));
   const typed = normalizeUrl(url);
   const openOther = () => {
     if (!typed) return;
@@ -332,8 +332,8 @@ function LoginSites({ s, open }: { s: Settings; open: boolean }) {
   const firstBrowser = SEALED(picked) ? "firefox" : picked;
   return (
     <>
-      <h3 className="cp-set-h">{t("已登录的网站")}</h3>
-      <p className="cp-set-p">{t("在 NexusVL 里登录过的网站。登录状态只存在这台电脑上；AI 助手看不到，它让 NexusVL 下载时和你自己下载一样会带上。")}</p>
+      <h3 className="cp-set-h">{t("Signed-in sites")}</h3>
+      <p className="cp-set-p">{t("Sites you've signed in to in NexusVL. Sign-ins are stored only on this computer. AI assistants can't see them, but when one has NexusVL download something, they're used just as when you download it yourself.")}</p>
       <div className="cp-group">
         {sites.map((x) => (
           <div className="cp-set-row cp-site" key={x.site}>
@@ -349,34 +349,34 @@ function LoginSites({ s, open }: { s: Settings; open: boolean }) {
             </div>
             {x.state === "out" ? (
               <Button variant="secondary" size="sm" className="cp-pill" onClick={() => openSiteLogin({ site: x.site })}>
-                {t("登录")}
+                {t("Sign in")}
               </Button>
             ) : (
               <Button variant="ghost" size="sm" icon={<Icon icon={Logout01Icon} size={14} />} onClick={() => logout(x)}>
-                {x.state === "verified" ? t("清除") : t("退出")}
+                {x.state === "verified" ? t("Clear") : t("Sign out")}
               </Button>
             )}
           </div>
         ))}
         <div className="cp-site-more">
           <Button variant="ghost" size="sm" icon={<Icon icon={Add01Icon} size={14} />} aria-expanded={other} onClick={() => setOther(!other)}>
-            {t("登录其他网站")}
+            {t("Sign in to another site")}
           </Button>
         </div>
         <Collapse open={other}>
           <div className="cp-site-other">
             <TextField
               size="sm"
-              aria-label={t("要登录的网站")}
-              placeholder={t("网址，比如 https://www.example.com")}
+              aria-label={t("Site to sign in to")}
+              placeholder={t("Address, e.g. https://www.example.com")}
               value={url}
               inputClassName="mono"
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && openOther()}
-              error={url.trim() && !typed ? t("这不像一个网址") : undefined}
+              error={url.trim() && !typed ? t("This doesn't look like a web address") : undefined}
             />
             <Button variant="secondary" size="sm" className="cp-pill" disabled={!typed} onClick={openOther}>
-              {t("打开")}
+              {t("Open")}
             </Button>
           </div>
         </Collapse>
@@ -385,15 +385,15 @@ function LoginSites({ s, open }: { s: Settings; open: boolean }) {
         <div className="cp-set-sw">
           <Switch
             placement="end"
-            label={t("也读取浏览器里的登录状态")}
+            label={t("Also use sign-ins from your browser")}
             description={t(COOKIES_NOTE)}
             checked={!!browser}
             onChange={(e) => setSettings({ cookiesFromBrowser: e.target.checked ? firstBrowser : "" })}
           />
         </div>
         <Collapse open={!!browser}>
-          <Row title={t("从哪个浏览器读")} sub={browserHint(browser)}>
-            <Select size="sm" aria-label={t("从哪个浏览器读")} className="cp-set-select" value={browser || firstBrowser} onChange={(v) => setSettings({ cookiesFromBrowser: v })} options={BROWSERS} />
+          <Row title={t("Browser to read from")} sub={browserHint(browser)}>
+            <Select size="sm" aria-label={t("Browser to read from")} className="cp-set-select" value={browser || firstBrowser} onChange={(v) => setSettings({ cookiesFromBrowser: v })} options={BROWSERS} />
           </Row>
         </Collapse>
       </div>
@@ -418,29 +418,29 @@ function Proxy({ s, open }: { s: Settings; open: boolean }) {
   const sysAddr = sys?.https || sys?.http || (sys?.socks ? `socks5://${sys.socks}` : "");
   const sub =
     mode === "none"
-      ? t("不经过代理，直接连接")
+      ? t("Connect directly, without a proxy")
       : mode === "manual"
-        ? t("用下面填的地址")
+        ? t("Use the address below")
         : !net
-          ? t("跟随系统设置")
+          ? t("Using system settings")
           : sys?.pac
-            ? t("跟随系统：系统用的是自动代理配置（PAC），NexusVL 按直连处理")
+            ? t("Using system settings: the system uses automatic proxy configuration (PAC), which NexusVL treats as a direct connection")
             : sysAddr
-              ? t("跟随系统：{addr}", { addr: sysAddr })
-              : t("跟随系统：系统里没有设代理");
+              ? t("Using system settings: {addr}", { addr: sysAddr })
+              : t("Using system settings: no proxy is set");
   return (
     <>
-      <Row title={t("代理")} sub={sub}>
+      <Row title={t("Proxy")} sub={sub}>
         <Select
           size="sm"
-          aria-label={t("代理")}
+          aria-label={t("Proxy")}
           className="cp-set-select wide"
           value={mode}
           onChange={(v) => setSettings({ proxyMode: v as Settings["proxyMode"] })}
           options={[
-            { value: "system", label: t("跟随系统") },
-            { value: "none", label: t("不用代理") },
-            { value: "manual", label: t("手动填写") },
+            { value: "system", label: t("Use system settings") },
+            { value: "none", label: t("No proxy") },
+            { value: "manual", label: t("Manual") },
           ]}
         />
       </Row>
@@ -449,9 +449,9 @@ function Proxy({ s, open }: { s: Settings; open: boolean }) {
           <LazyField
             k="proxyUrl"
             value={s.proxyUrl ?? ""}
-            label={t("代理地址")}
-            placeholder={t("http://127.0.0.1:7890 或 socks5://127.0.0.1:1080")}
-            check={(v) => (v && !PROXY_RE.test(v) ? t("要写成 协议://地址:端口，比如 http://127.0.0.1:7890") : undefined)}
+            label={t("Proxy address")}
+            placeholder={t("http://127.0.0.1:7890 or socks5://127.0.0.1:1080")}
+            check={(v) => (v && !PROXY_RE.test(v) ? t("Use the form protocol://address:port, e.g. http://127.0.0.1:7890") : undefined)}
           />
         </div>
       </Collapse>
@@ -475,37 +475,37 @@ function AboutNexusVL({ s }: { s: Settings }) {
     </Button>
   );
   if (st.state === "checking") {
-    sub = t("正在检查…");
-    action = pill(t("检查更新"), checkUpdate, true);
+    sub = t("Checking…§legacy-6b72c3d6");
+    action = pill(t("Check for updates"), checkUpdate, true);
   } else if (st.state === "downloading") {
-    sub = t("正在下载 {version}", { version: v });
+    sub = t("Downloading {version}", { version: v });
   } else if (st.state === "installing") {
-    sub = t("正在安装 {version}…", { version: v });
+    sub = t("Installing {version}…", { version: v });
   } else if (st.state === "ready") {
-    sub = st.error?.step === "install" ? t("{version} 已下载好，上次没装成：{error}", { version: v, error: st.error.message }) : t("{version} 已下载好，重新打开就是新版", { version: v });
-    action = pill(t("重新打开§装上新版、重新打开 NexusVL 的按钮，要短"), requestRestart);
+    sub = st.error?.step === "install" ? t("{version} is downloaded. The last install failed: {error}", { version: v, error: st.error.message }) : t("{version} is downloaded. Relaunch to use it", { version: v });
+    action = pill(t("Relaunch"), requestRestart);
   } else if (st.blocked && st.blocked !== "unsupported" && st.state === "available") {
-    sub = `${t("有新版本 {version}", { version: v })} · ${blockedText(st.blocked)}`;
-    action = pill(t("去下载页"), () => openRelease(v));
+    sub = `${t("Version {version} is available", { version: v })} · ${blockedText(st.blocked)}`;
+    action = pill(t("Open download page"), () => openRelease(v));
   } else if (st.state === "available") {
-    sub = failed && st.error?.step !== "check" ? t("有新版本 {version} · 上次没更新成：{error}", { version: v, error: st.error!.message }) : t("有新版本 {version}", { version: v });
-    action = pill(failed ? t("再试一次") : t("下载并更新"), () => void downloadUpdate());
+    sub = failed && st.error?.step !== "check" ? t("Version {version} is available · The last update failed: {error}", { version: v, error: st.error!.message }) : t("Version {version} is available", { version: v });
+    action = pill(failed ? t("Try again") : t("Download and update"), () => void downloadUpdate());
   } else if (st.blocked) {
     // 装不了的版本：只说现在是什么版本、为什么不能自动更新，检查和下载交给 Release 页
     sub = blockedText(st.blocked);
-    action = pill(t("去下载页"), () => openRelease(null));
+    action = pill(t("Open download page"), () => openRelease(null));
   } else {
     sub =
       st.error?.step === "check"
-        ? t("上次没检查成：{error}", { error: st.error.message })
+        ? t("Last check failed: {error}", { error: st.error.message })
         : st.lastCheck
-          ? t("已经是最新的 · 上次检查：{when}", { when: whenLabel(st.lastCheck) })
-          : t("还没有检查过更新");
-    action = pill(t("检查更新"), checkUpdate);
+          ? t("Up to date · Last checked {when}", { when: whenLabel(st.lastCheck) })
+          : t("Not checked for updates yet");
+    action = pill(t("Check for updates"), checkUpdate);
   }
   return (
     <>
-      <h3 className="cp-set-h">{t("关于 NexusVL")}</h3>
+      <h3 className="cp-set-h">{t("About NexusVL")}</h3>
       <div className="cp-group">
         <div className="cp-set-row">
           <div>
@@ -513,7 +513,7 @@ function AboutNexusVL({ s }: { s: Settings }) {
             <small>{sub}</small>
             {st.state === "downloading" && (
               <div className="cp-tprog">
-                <ProgressBar p={st.progress ?? 0} indeterminate={st.progress == null} tick={250} label={t("下载新版本")} />
+                <ProgressBar p={st.progress ?? 0} indeterminate={st.progress == null} tick={250} label={t("Downloading the new version")} />
                 <span className="num">{st.progress != null ? `${Math.round(st.progress * 100)}%` : ""}</span>
               </div>
             )}
@@ -524,11 +524,11 @@ function AboutNexusVL({ s }: { s: Settings }) {
           <div className="cp-set-sw">
             <Switch
               placement="end"
-              label={t("自动更新 NexusVL")}
+              label={t("Update NexusVL automatically")}
               description={
                 st.kind === "deb"
-                  ? t("有新版本时在后台下载好，点「重新打开」装上（要输入密码）。只连接 GitHub 查版本，不发送任何个人信息")
-                  : t("有新版本时在后台下载好，下次打开 NexusVL 就是新版。只连接 GitHub 查版本，不发送任何个人信息")
+                  ? t("Downloads new versions in the background. Click “Relaunch” to install (you'll be asked for your password). Only contacts GitHub to check the version and sends no personal information")
+                  : t("Downloads new versions in the background, so the next time you open NexusVL it's up to date. Only contacts GitHub to check the version and sends no personal information")
               }
               checked={s.appAutoUpdate ?? true}
               onChange={(e) => {
@@ -573,28 +573,28 @@ function Engines({ s, open }: { s: Settings; open: boolean }) {
   const custom = eng?.source === "custom";
   const sub = !version
     ? deps
-      ? t("没找到下载组件，重新安装 NexusVL 可以修好")
-      : t("正在检查…")
+      ? t("Download components not found. Reinstalling NexusVL fixes this")
+      : t("Checking…§legacy-6b72c3d6")
     : custom
-      ? t("用的是你在设置里指定的 yt-dlp，不会自动更新")
+      ? t("Using the yt-dlp set in your settings, which doesn't update automatically")
       : eng?.checking
-        ? t("正在检查更新…")
+        ? t("Checking for updates…")
         : eng?.latest && eng.latest !== version
-          ? t("有新版{version}", { version: eng.latest })
+          ? t("New version available: {version}", { version: eng.latest })
           : eng?.lastError
-            ? t("上次没检查成：{error}", { error: eng.lastError })
+            ? t("Last check failed: {error}", { error: eng.lastError })
             : eng?.lastCheck
-              ? t("已经是最新的 · 上次检查：{when}", { when: whenLabel(eng.lastCheck) })
-              : t("网站改版以后，要新版的下载引擎才读得到视频");
+              ? t("Up to date · Last checked {when}", { when: whenLabel(eng.lastCheck) })
+              : t("When sites change, a newer download engine is needed to read their videos");
   const check = () => {
     setChecking(true);
     invoke<EngineReport>("engine_update")
       .then((r) => {
-        if (r.result === "updated") notify(t("下载引擎已更新到{version}", { version: r.active ?? r.latest ?? "" }), t("之后的下载都用新版本"));
-        else if (r.result === "latest") notify(t("已经是最新的"), `yt-dlp ${r.current ?? version ?? ""}`);
-        else notify(r.result === "skipped" ? t("这次没有检查") : t("没有更新"), r.message);
+        if (r.result === "updated") notify(t("Download engine updated to {version}", { version: r.active ?? r.latest ?? "" }), t("New downloads will use the new version"));
+        else if (r.result === "latest") notify(t("Already up to date"), `yt-dlp ${r.current ?? version ?? ""}`);
+        else notify(r.result === "skipped" ? t("Didn't check this time") : t("Not updated"), r.message);
       })
-      .catch((e) => notify(t("没有检查成"), errText(e)))
+      .catch((e) => notify(t("Couldn't check"), errText(e)))
       .finally(() => {
         setChecking(false);
         loadEng();
@@ -610,15 +610,15 @@ function Engines({ s, open }: { s: Settings; open: boolean }) {
       <Row title={`yt-dlp${version ? ` ${version}` : ""}`} sub={sub}>
         {eng !== null && !custom && (
           <Button variant="secondary" size="sm" className="cp-pill" loading={checking || !!eng?.checking} onClick={check}>
-            {t("检查更新")}
+            {t("Check for updates")}
           </Button>
         )}
       </Row>
       <div className="cp-set-sw">
         <Switch
           placement="end"
-          label={t("自动更新下载引擎")}
-          description={t("网站改版后旧版本会读不到视频。每天查一次，核对官方签名后才换，新版出问题会自动换回旧版")}
+          label={t("Update the download engine automatically")}
+          description={t("After sites change, older versions can't read videos. Checks once a day, switches only after verifying the official signature, and goes back to the old version if the new one has problems")}
           checked={s.autoUpdate ?? true}
           onChange={(e) => setSettings({ autoUpdate: e.target.checked })}
         />
@@ -627,13 +627,13 @@ function Engines({ s, open }: { s: Settings; open: boolean }) {
         <div className="cp-engines">
           {js && (
             <span data-bad={!js.ok || undefined}>
-              {jsKind} {js.ok ? shortVersion(js.version) : t("没找到")}
-              <small>{js.ok ? t("读取 YouTube 用") : t("YouTube 可能读不了")}</small>
+              {jsKind} {js.ok ? shortVersion(js.version) : t("Not found")}
+              <small>{js.ok ? t("Used for YouTube") : t("YouTube may not work")}</small>
             </span>
           )}
           {others.map((d) => (
             <span key={d.key} data-bad={!d.ok || undefined}>
-              {DEP_NAME[d.key] ?? d.key} {d.ok ? shortVersion(d.version) : t("没找到")}
+              {DEP_NAME[d.key] ?? d.key} {d.ok ? shortVersion(d.version) : t("Not found")}
             </span>
           ))}
         </div>
@@ -649,22 +649,22 @@ function Whisper() {
   const m = modelInfo(model);
   const sub =
     state === "checking"
-      ? t("正在检查…")
+      ? t("Checking…§legacy-6b72c3d6")
       : state === "ready"
-        ? t("可以用 · 在这台电脑上识别，不上传")
+        ? t("Ready · Runs on this computer, nothing is uploaded")
         : state === "need_model"
-          ? t("「{name}」模型还没下载 · {size}", { name: m.label, size: m.model })
+          ? t("“{name}” model not downloaded yet · {size}", { name: m.label, size: m.model })
           : state === "installing"
-            ? task?.note || t("正在准备…")
-            : t("给没有字幕的视频生成字幕 · 要下载 {size}", { size: m.full });
+            ? task?.note || t("Preparing…")
+            : t("Creates subtitles for videos that don't have them · {size} to download", { size: m.full });
   return (
     <div className="cp-set-row">
       <div>
-        <b>{t("语音转文字")}</b>
+        <b>{t("Speech to text")}</b>
         <small>{sub}</small>
         {state === "installing" && (
           <div className="cp-tprog">
-            <ProgressBar p={(task?.pct ?? 0) / 100} indeterminate={!task || task.pct <= 0} tick={900} label={t("安装语音识别")} />
+            <ProgressBar p={(task?.pct ?? 0) / 100} indeterminate={!task || task.pct <= 0} tick={900} label={t("Installing speech recognition")} />
             <span className="num">{etaText(task?.eta) || `${Math.round(task?.pct ?? 0)}%`}</span>
           </div>
         )}
@@ -672,7 +672,7 @@ function Whisper() {
       <div className="acts">
         <Select
           size="sm"
-          aria-label={t("识别模型")}
+          aria-label={t("Recognition model")}
           className="cp-set-select"
           value={model}
           disabled={state === "installing"}
@@ -681,7 +681,7 @@ function Whisper() {
         />
         {(state === "need_model" || state === "need_install") && (
           <Button variant="secondary" size="sm" className="cp-pill" onClick={installWhisper}>
-            {state === "need_model" ? t("下载") : t("安装")}
+            {state === "need_model" ? t("Download") : t("Install§legacy-e8f88f51")}
           </Button>
         )}
       </div>
@@ -729,10 +729,10 @@ function AiModel({ s, open }: { s: Settings; open: boolean }) {
   // 换了地址、模型、密钥：上次测的结果不算了
   useEffect(() => setTest({ st: "idle" }), [s.llmBaseUrl, s.llmModel, s.llmKeyHint]);
 
-  const vision = s.llmVision === "yes" ? t("能看图") : s.llmVision === "no" ? t("不能看图") : "";
+  const vision = s.llmVision === "yes" ? t("Reads images") : s.llmVision === "no" ? t("Can't read images") : "";
   const sub = set
     ? [preset?.name ?? bare(s.llmBaseUrl).slice(0, 40), s.llmModel, vision].filter(Boolean).join(" · ")
-    : t("用你自己的模型服务和密钥：字幕翻译、素材库整理会用到");
+    : t("Use your own model service and key, for subtitle translation and organizing your library");
 
   const runTest = () => {
     setTest({ st: "run" });
@@ -743,45 +743,45 @@ function AiModel({ s, open }: { s: Settings; open: boolean }) {
 
   return (
     <>
-      <Row title={t("模型服务")} sub={sub}>
+      <Row title={t("Model service")} sub={sub}>
         <div className="acts">
           <Select
             size="sm"
-            aria-label={t("模型服务")}
+            aria-label={t("Model service")}
             className="cp-set-select"
             value={preset?.id ?? (s.llmBaseUrl ? "custom" : "")}
-            placeholder={t("选一个")}
+            placeholder={t("Choose…")}
             onChange={(v) => {
               setFields(true);
               const p = LLM_PRESETS.find((x) => x.id === v);
               if (p) setSettings({ llmBaseUrl: p.url, llmModel: p.model || (presetOf(s.llmBaseUrl)?.id === p.id ? s.llmModel : "") });
             }}
-            options={[...LLM_PRESETS.map((p) => ({ value: p.id, label: p.name, description: p.local ? t("在这台电脑上跑") : undefined })), { value: "custom", label: t("其他（自己填）") }]}
+            options={[...LLM_PRESETS.map((p) => ({ value: p.id, label: p.name, description: p.local ? t("Runs on this computer§legacy-1aa49d04") : undefined })), { value: "custom", label: t("Other (enter it yourself)") }]}
           />
           <Button variant="secondary" size="sm" className="cp-pill" aria-expanded={fields} onClick={() => setFields(!fields)}>
-            {fields ? t("收起") : set ? t("修改") : t("填写")}
+            {fields ? t("Hide") : set ? t("Edit") : t("Set up")}
           </Button>
         </div>
       </Row>
       <Collapse open={fields}>
         <div className="cp-set-fields">
-          <LazyField k="llmBaseUrl" value={s.llmBaseUrl} label={t("接口地址")} placeholder="https://api.deepseek.com" />
-          <LazyField k="llmModel" value={s.llmModel} label={t("模型")} placeholder={preset?.placeholder ?? "deepseek-flash"} />
+          <LazyField k="llmBaseUrl" value={s.llmBaseUrl} label={t("API URL")} placeholder="https://api.deepseek.com" />
+          <LazyField k="llmModel" value={s.llmModel} label={t("Model")} placeholder={preset?.placeholder ?? "deepseek-flash"} />
           <KeyField hint={s.llmKeyHint ?? ""} local={!!preset?.local} />
           <div className="cp-set-test">
             <Button variant="secondary" size="sm" className="cp-pill" disabled={!set || test.st === "run"} onClick={runTest}>
-              {test.st === "run" ? t("正在测试") : t("测试连接")}
+              {test.st === "run" ? t("Testing…§legacy-c8f30600") : t("Test connection")}
             </Button>
             <span className="cp-set-test-r" data-tone={test.st === "err" ? "err" : test.st === "idle" && plain ? "warn" : undefined} aria-live="polite">
               {test.st === "ok"
                 ? test.vision
-                  ? t("连上了 · {s} 秒 · 能看图", { s: (test.ms / 1000).toFixed(1) })
-                  : t("连上了 · {s} 秒 · 不能看图，整理时只看文字", { s: (test.ms / 1000).toFixed(1) })
+                  ? t("Connected · {s} s · reads images", { s: (test.ms / 1000).toFixed(1) })
+                  : t("Connected · {s} s · can't read images, so organizing uses text only", { s: (test.ms / 1000).toFixed(1) })
                 : test.st === "err"
                   ? test.msg
                   : plain
-                    ? t("这个地址不加密（http），密钥和发过去的内容在网络上别人看得到")
-                    : t("密钥只存在这台电脑上，只发给上面这个地址")}
+                    ? t("This address isn't encrypted (http): others on the network can see your key and what's sent")
+                    : t("Your key stays on this computer and is only sent to the address above")}
             </span>
           </div>
         </div>
@@ -803,8 +803,8 @@ function KeyField({ hint, local }: { hint: string; local: boolean }) {
     <div className="cp-set-key">
       <TextField
         size="sm"
-        label={local ? t("密钥（本地的可以不填）") : t("密钥")}
-        placeholder={hint ? t("已设置 {hint}，填新的会换掉", { hint }) : "sk-…"}
+        label={local ? t("Key (optional for local services)") : t("Key")}
+        placeholder={hint ? t("Set ({hint}). Enter a new one to replace it", { hint }) : "sk-…"}
         type="password"
         value={v}
         inputClassName="mono"
@@ -816,7 +816,7 @@ function KeyField({ hint, local }: { hint: string; local: boolean }) {
       />
       {hint && (
         <Button variant="ghost" size="sm" onClick={() => setSettings({ llmApiKey: "" })}>
-          {t("清除")}
+          {t("Clear")}
         </Button>
       )}
     </div>
@@ -896,8 +896,8 @@ function WanGP({ s, open }: { s: Settings; open: boolean }) {
       <div className="cp-set-sw">
         <Switch
           placement="end"
-          label={t("Разрешить WanGP локальную генерацию видео")}
-          description={t("AI может генерировать видео локально через WanGP (WAN-мост, agent_generate_video), не через облако. Требуется согласие с WanGP Community License 2.0 — см. THIRD_PARTY_NOTICES.md")}
+          label={t("Allow WanGP local video generation")}
+          description={t("AI can generate video locally through WanGP (WAN bridge, agent_generate_video), no cloud service. Requires consent to WanGP Community License 2.0 — see THIRD_PARTY_NOTICES.md")}
           checked={s.wangpOn ?? false}
           onChange={(e) => setSettings({ wangpOn: e.target.checked })}
         />
@@ -906,25 +906,25 @@ function WanGP({ s, open }: { s: Settings; open: boolean }) {
         <LazyField
           k="wangpRoot"
           value={s.wangpRoot ?? ""}
-          label={t("WAN2 根目录")}
+          label={t("WAN2 folder")}
           placeholder={WAN_DEFAULT_ROOT}
         />
         <LazyField
           k="wangpModel"
           value={s.wangpModel ?? ""}
-          label={t("模型")}
+          label={t("Model")}
           placeholder={WAN_DEFAULT_MODEL}
         />
         <div className="cp-set-test">
           <Button variant="secondary" size="sm" className="cp-pill" disabled={test.st === "run"} onClick={runTest}>
-            {test.st === "run" ? t("正在测试") : t("测试连接")}
+            {test.st === "run" ? t("Testing…§legacy-c8f30600") : t("Test connection")}
           </Button>
           <span className="cp-set-test-r" data-tone={test.st === "err" ? "err" : undefined} aria-live="polite">
             {test.st === "ok"
-              ? t("连上了 · {s} 秒 · {n} 个工具", { s: (test.ms / 1000).toFixed(1), n: test.tools })
+              ? t("Connected · {s} s · {n} tools", { s: (test.ms / 1000).toFixed(1), n: test.tools })
               : test.st === "err"
                 ? test.msg
-                : t("在这台电脑上用 WanGP 生成视频，不用云服务")}
+                : t("Generates videos on this computer with WanGP, no cloud service needed")}
           </span>
         </div>
       </div>

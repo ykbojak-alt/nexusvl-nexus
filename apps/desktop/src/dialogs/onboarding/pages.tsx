@@ -126,7 +126,7 @@ function SwitchAction({ icon, title, sub, id, checked, onChange }: { icon: HugeI
 
 /* ---------------- 1 把网上的视频存进 Mac ---------------- */
 
-const TOOL_NAME: Record<string, Key> = { ytdlp: N_("网站视频下载（yt-dlp）"), ffmpeg: N_("格式转换（ffmpeg）"), aria2: N_("加速下载（aria2）") };
+const TOOL_NAME: Record<string, Key> = { ytdlp: N_("Site downloads (yt-dlp)"), ffmpeg: N_("Format conversion (ffmpeg)"), aria2: N_("Faster downloads (aria2)") };
 
 /** 下载要用的外部工具里缺了哪几个（还没查到时当作都在，不闪警告） */
 function missingTools(deps: DepStatus[] | null): string[] {
@@ -142,17 +142,17 @@ function SaveBody({ id, title }: { id: string; title: string }) {
     <Layout
       id={id}
       title={title}
-      lead={t("粘贴一个链接，NexusVL 挑好清晰度、下载、存成好用的文件。")}
+      lead={t("Paste a link, and NexusVL picks the quality, downloads it and saves a file that just works.")}
       items={[
-        { icon: Link01Icon, name: t("粘贴就能下"), d: t("YouTube、B 站、X 等上千个网站") },
-        { icon: SquareLock02Icon, name: t("要登录的也能下"), d: t("在 NexusVL 里登录一次，以后自动带上") },
-        { icon: Album02Icon, name: t("自动整理"), d: t("下好的视频进素材库，能搜到字幕里的话") },
+        { icon: Link01Icon, name: t("Just paste"), d: t("YouTube, Bilibili, X and thousands of other sites") },
+        { icon: SquareLock02Icon, name: t("Works with sign-in too"), d: t("Sign in once in NexusVL and it's used from then on") },
+        { icon: Album02Icon, name: t("Organized for you"), d: t("Downloads go to your Library, searchable by what's said in the subtitles") },
       ]}
       action={
         <SwitchAction
           icon={ClipboardIcon}
-          title={t("复制链接时问我要不要下载")}
-          sub={t("复制了视频链接、1 分钟内回到 NexusVL 时，在输入框上方问一句")}
+          title={t("Ask to download when I copy a link")}
+          sub={t("When you copy a video link and come back to NexusVL within 1 minute, it asks above the link field")}
           id="cp-ob-clip"
           checked={clip}
           onChange={(on) => setSettings({ clipboard: on })}
@@ -162,10 +162,10 @@ function SaveBody({ id, title }: { id: string; title: string }) {
         missing.length ? (
           <p className="cp-ob-note" data-tone="warn">
             <Icon icon={AlertCircleIcon} size={14} />
-            <span>{t("有的组件没找到：{list}，对应的功能暂时用不了。重新安装 NexusVL 通常就能解决。", { list: joinList(missing.map((k) => t(TOOL_NAME[k]))) })}</span>
+            <span>{t("Some components are missing: {list}. Those features won't work for now. Reinstalling NexusVL usually fixes this.", { list: joinList(missing.map((k) => t(TOOL_NAME[k]))) })}</span>
           </p>
         ) : (
-          t("下载的文件、登录状态和素材都只留在这台电脑上。")
+          t("Your downloads, sign-ins and Library stay on this computer.")
         )
       }
     />
@@ -193,26 +193,26 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
   const sub =
     state === "on"
       ? // 连上来的浏览器：宿主看父进程认出来的（16 家都认得，Arc、Aside 不会再说成 Chrome），名字和「浏览器插件」页同一张表
-        [ext?.browser ? t("已连上{browser}", { browser: seenBrowser(ext.browser) }) : t("已连上"), ext?.version ? t("插件{version}", { version: ext.version }) : ""].filter(Boolean).join(" · ")
+        [ext?.browser ? t("Connected to {browser}", { browser: seenBrowser(ext.browser) }) : t("Connected§legacy-55e00037"), ext?.version ? t("Extension {version}", { version: ext.version }) : ""].filter(Boolean).join(" · ")
       : state === "err"
         ? err
         : state === "wait"
-          ? t("在打开的页面里打开「开发者模式」，点「加载已解压的扩展程序」，选 extension 文件夹")
-          : t("会打开{name}的扩展程序页面，照着装好就行", { name });
+          ? t("Turn on “Developer mode”, click “Load unpacked” and choose the extension folder")
+          : t("Opens the Extensions page in {name}. Follow the steps there to install it", { name });
   return (
     <Layout
       id={id}
       title={title}
-      lead={t("装上插件，网页里的视频旁边会出现「下载」按钮。")}
+      lead={t("With the extension, a “Download” button appears next to videos on web pages.")}
       items={[
-        { icon: Video02Icon, name: t("看到就能下"), d: t("视频、声音、图片和 M3U8 都能找到") },
-        { icon: ArrowDown01Icon, name: t("先看每一档多大"), d: t("选好清晰度再下，不浪费空间") },
-        { icon: BrowserIcon, name: t("带上网页里的登录"), d: t("在浏览器里登录过的网站，直接能下") },
+        { icon: Video02Icon, name: t("Download what you see"), d: t("Finds video, audio, images and M3U8") },
+        { icon: ArrowDown01Icon, name: t("See sizes first"), d: t("Pick the quality before downloading, so no space is wasted") },
+        { icon: BrowserIcon, name: t("Uses your browser sign-ins"), d: t("Sites you're signed in to in your browser just work") },
       ]}
       action={
         <Action
           icon={PuzzleIcon}
-          title={t("装上 NexusVL 插件")}
+          title={t("Install the NexusVL extension")}
           state={state}
           tone={state === "on" ? "ok" : state === "err" ? "warn" : undefined}
           sub={sub}
@@ -220,27 +220,27 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
             state === "on" ? null : state === "wait" ? (
               // 等它连上的时候浏览器已经选定了，下拉收起来，把地方让给安装步骤
               <Button size="sm" variant="secondary" className="cp-pill" loading>
-                {t("等它连上")}
+                {t("Waiting…")}
               </Button>
             ) : (
               <>
                 <Select
                   size="sm"
-                  aria-label={t("你用的浏览器")}
+                  aria-label={t("Your browser")}
                   className="cp-ob-browser"
                   value={known ? browser : "chrome"}
                   onChange={(v) => setSettings({ browser: v })}
                   options={BROWSERS}
                 />
                 <Button size="sm" variant="secondary" className="cp-pill" onClick={() => installExtension(known ? browser : "chrome")}>
-                  {t("安装插件")}
+                  {t("Install§legacy-edc3f028")}
                 </Button>
               </>
             )
           }
         />
       }
-      note={t("插件只在你点按钮时才把链接交给 NexusVL。")}
+      note={t("The extension only sends a link to NexusVL when you click its button.")}
     />
   );
 }
@@ -259,56 +259,56 @@ function WhisperBody({ id, title }: { id: string; title: string }) {
         .sort((a, b) => b.id - a.id)[0],
     [tasks],
   );
-  const failed = (state === "need_install" || state === "need_model") && last?.st === "err" ? last.err || t("安装没有完成") : "";
+  const failed = (state === "need_install" || state === "need_model") && last?.st === "err" ? last.err || t("The installation didn't finish") : "";
   const key = failed ? "err" : state;
   const pct = Math.round(task?.pct ?? 0);
   const sub =
     key === "err" ? (
-      t("没有装好：{error}", { error: failed })
+      t("Couldn't install: {error}", { error: failed })
     ) : state === "checking" ? (
-      t("正在检查…")
+      t("Checking…§legacy-6b72c3d6")
     ) : state === "ready" ? (
-      t("可以用了 · 「{name}」模型，在这台电脑上识别", { name: m.label })
+      t("Ready · “{name}” model, runs on this computer", { name: m.label })
     ) : state === "installing" ? (
       // 两行：说明和剩余时间一行，进度条一行（和设置里的安装进度同一份数据）
       <>
         <span className="num">
-          {task?.note || t("正在准备…")} · {etaText(task?.eta) || `${pct}%`}
+          {task?.note || t("Preparing…")} · {etaText(task?.eta) || `${pct}%`}
         </span>
-        <ProgressBar p={pct / 100} indeterminate={!task || pct <= 0} tick={900} label={t("安装语音识别")} />
+        <ProgressBar p={pct / 100} indeterminate={!task || pct <= 0} tick={900} label={t("Installing speech recognition")} />
       </>
     ) : state === "need_model" ? (
-      t("组件已经装好，还要下载「{name}」模型 · {size}", { name: m.label, size: m.model })
+      t("Components installed. The “{name}” model still needs to be downloaded · {size}", { name: m.label, size: m.model })
     ) : (
-      t("「{name}」模型 · 要下载{size}，以后在设置里也能下", { name: m.label, size: m.full })
+      t("“{name}” model · {size} to download. You can also do this later in Settings", { name: m.label, size: m.full })
     );
   return (
     <Layout
       id={id}
       title={title}
-      lead={t("装上语音识别，没有字幕的视频也能生成字幕和文字稿。")}
+      lead={t("Install speech recognition to create subtitles and transcripts for videos that have none.")}
       items={[
-        { icon: LaptopIcon, name: t("在这台电脑上识别"), d: t("声音不上传，没有网也能转") },
-        { icon: Search01Icon, name: t("能搜到说的话"), d: t("在素材库里按台词找到视频") },
-        { icon: ClosedCaptionIcon, name: t("字幕拿去就能用"), d: t("导出 SRT、VTT 或纯文字，也能烧进画面") },
+        { icon: LaptopIcon, name: t("Runs on this computer§legacy-7805952a"), d: t("Audio isn't uploaded, and it works offline") },
+        { icon: Search01Icon, name: t("Search what's said"), d: t("Find videos in your Library by their dialogue") },
+        { icon: ClosedCaptionIcon, name: t("Subtitles ready to use"), d: t("Export SRT, VTT or plain text, or burn them into the video") },
       ]}
       action={
         <Action
           icon={AiTranscribeAudioIcon}
-          title={t("语音识别")}
+          title={t("Speech recognition")}
           state={key}
           tone={key === "ready" ? "ok" : key === "err" ? "warn" : undefined}
           sub={sub}
           end={
             key === "err" || state === "need_install" || state === "need_model" ? (
               <Button size="sm" variant="secondary" className="cp-pill" onClick={installWhisper}>
-                {key === "err" ? t("重试") : t("下载")}
+                {key === "err" ? t("Retry") : t("Download")}
               </Button>
             ) : null
           }
         />
       }
-      note={t("可以先跳过，以后在设置的「字幕」里下载。")}
+      note={t("You can skip this for now and download it later under “Subtitles” in Settings.")}
     />
   );
 }
@@ -338,36 +338,36 @@ function AgentBody({ id, title }: { id: string; title: string }) {
   const state = !mcpOn ? "off" : live.length ? "on" : "idle";
   const sub =
     state === "off"
-      ? t("已经关掉，AI 助手现在用不了 NexusVL")
+      ? t("Turned off. AI assistants can't use NexusVL right now")
       : state === "on"
         ? // 客户端没报名字时后端存的是「AI 助手」，显示时翻译
-          t("已连上：{names}", { names: joinList(live.map((c) => tAny(c.name))) })
+          t("Connected: {names}§legacy-32aa8ef9", { names: joinList(live.map((c) => tAny(c.name))) })
         : written
-          ? t("已经写好了，重启 Claude 以后就能用；Cursor 等在「AI 助手」页连接")
-          : t("点「连接」把 NexusVL 写进 Claude Desktop 的设置；Cursor 等在「AI 助手」页连接");
+          ? t("Done. Restart Claude to use it. Connect Cursor and others on the “AI assistant” page")
+          : t("Click “Connect” to set up Claude Desktop. Connect others on the “AI assistant” page");
   const copy = () =>
     copyText(claudeConfig(cmd))
       .then(() => setCopied(true))
-      .catch((e) => notify(t("没有复制"), errText(e)));
+      .catch((e) => notify(t("Couldn't copy"), errText(e)));
   return (
     <Layout
       id={id}
       title={title}
-      lead={t("Claude、Cursor 这些 AI 助手可以直接让 NexusVL 下载、找素材、转文字。")}
+      lead={t("AI assistants like Claude and Cursor can have NexusVL download, find things in your Library and transcribe.")}
       items={[
-        { icon: FolderLibraryIcon, name: t("查素材库"), d: t("按标题、标签、字幕里的话找视频") },
-        { icon: Mic01Icon, name: t("转成文字"), d: t("没有字幕的视频，在本机识别成文字") },
+        { icon: FolderLibraryIcon, name: t("Search your Library"), d: t("Find videos by title, tag or what's said in the subtitles") },
+        { icon: Mic01Icon, name: t("Transcribe"), d: t("Turns speech into text on this computer for videos without subtitles") },
         {
           icon: Shield01Icon,
-          name: t("你说了算"),
-          d: t("随时可以关掉，或者只开放一部分"),
-          end: <Switch aria-label={t("让 AI 助手使用 NexusVL")} checked={mcpOn} onChange={(e) => setSettings({ mcpOn: e.target.checked })} />,
+          name: t("You're in control"),
+          d: t("Turn it off any time, or allow only some of it"),
+          end: <Switch aria-label={t("Let AI assistants use NexusVL§legacy-9451e562")} checked={mcpOn} onChange={(e) => setSettings({ mcpOn: e.target.checked })} />,
         },
       ]}
       action={
         <Action
           icon={AiBrain01Icon}
-          title={t("连接 Claude")}
+          title={t("Connect Claude")}
           state={state}
           tone={state === "on" ? "ok" : undefined}
           sub={sub}
@@ -383,11 +383,11 @@ function AgentBody({ id, title }: { id: string; title: string }) {
                   </IconSwap>
                 }
               >
-                {copied ? t("已复制") : t("复制")}
+                {copied ? t("Copied") : t("Copy")}
               </Button>
               {state !== "on" && (
                 <Button size="sm" variant="secondary" className="cp-pill" loading={writer.busy} onClick={() => writer.start("claude")}>
-                  {t("连接")}
+                  {t("Connect")}
                 </Button>
               )}
               {writer.dialog}
@@ -395,14 +395,14 @@ function AgentBody({ id, title }: { id: string; title: string }) {
           }
         />
       }
-      note={t("AI 助手看不到你的登录状态；它让 NexusVL 下载时，和你自己下载一样会带上。")}
+      note={t("AI assistants can't see your sign-ins. When one has NexusVL download something, they're used just as when you download it yourself.")}
     />
   );
 }
 
 export const PAGES: PageDef[] = [
-  { key: "save", title: platform === "mac" ? N_("把网上的视频存进 Mac") : N_("把网上的视频存进电脑"), art: ART.save, Body: SaveBody },
-  { key: "browser", title: N_("在浏览器里一键下载"), art: ART.browser, Body: BrowserBody },
-  { key: "whisper", title: N_("把视频里说的话转成文字"), art: ART.whisper, Body: WhisperBody },
-  { key: "agent", title: N_("让 AI 助手也能用"), art: ART.agent, Body: AgentBody },
+  { key: "save", title: platform === "mac" ? N_("Save videos from the web to your Mac") : N_("Save videos from the web to your computer"), art: ART.save, Body: SaveBody },
+  { key: "browser", title: N_("Download from your browser in one click"), art: ART.browser, Body: BrowserBody },
+  { key: "whisper", title: N_("Turn what's said in videos into text"), art: ART.whisper, Body: WhisperBody },
+  { key: "agent", title: N_("Let AI assistants use it too"), art: ART.agent, Body: AgentBody },
 ];

@@ -22,10 +22,10 @@ export function modKey(e: { metaKey: boolean; ctrlKey: boolean }): boolean {
 }
 
 /** 「在访达中显示」这一类（菜单项、按钮） */
-export const REVEAL: Key = platform === "mac" ? N_("在访达中显示") : platform === "win" ? N_("在文件资源管理器中显示") : N_("在文件管理器中显示");
+export const REVEAL: Key = platform === "mac" ? N_("Show in Finder") : platform === "win" ? N_("Show in File Explorer") : N_("Show in File Manager");
 
 /** 废纸篓 / 回收站，放进句子用占位符：「移到{trash}」 */
-export const TRASH: Key = platform === "mac" ? N_("废纸篓") : platform === "win" ? N_("回收站") : N_("回收站§GNOME、KDE 里的叫法（英文是 Trash）");
+export const TRASH: Key = platform === "mac" ? N_("Trash§legacy-a9ca8151") : platform === "win" ? N_("Recycle Bin") : N_("Trash§legacy-dbd65e77");
 
 /** 默认的保存位置「影片 › NexusVL」：Windows、Linux 的用户文件夹叫「视频」 */
-export const MOVIES_CAPTAE: Key = isMac ? N_("影片 › NexusVL") : N_("视频 › NexusVL");
+export const MOVIES_CAPTAE: Key = isMac ? N_("Movies › NexusVL") : N_("Videos › NexusVL");

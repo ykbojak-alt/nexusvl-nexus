@@ -61,7 +61,7 @@ async function blobUrl(r: Replay, path: string, signal?: AbortSignal): Promise<s
 }
 
 /** 系统里废纸篓的叫法（插件页拿不到桌面端的 lib/os，照 navigator.platform 认，和 lib/os.ts 的 TRASH 同一套说法） */
-const TRASH = /Mac/.test(navigator.platform) ? N_("废纸篓") : /Win/.test(navigator.platform) ? N_("回收站") : N_("回收站§GNOME、KDE 里的叫法（英文是 Trash）");
+const TRASH = /Mac/.test(navigator.platform) ? N_("Trash§legacy-a9ca8151") : /Win/.test(navigator.platform) ? N_("Recycle Bin") : N_("Trash§legacy-dbd65e77");
 
 export function AiClone() {
   const params = useMemo(() => new URLSearchParams(location.search), []);
@@ -185,7 +185,7 @@ export function AiClone() {
         setWritten(0);
         const { text, tokens } = await callModel(gateway, model, messages, (s) => setWritten(s.length), ctl.signal);
         const files = parseFiles(text);
-        if (!files.some((f) => f.path === "index.html")) throw new Error(t("模型没有按要求交回 index.html，换一个模型再试试。"));
+        if (!files.some((f) => f.path === "index.html")) throw new Error(t("The model didn't return an index.html as asked. Try another model."));
         setPhase("shot");
         await write(files, o, n === 1);
         const shot: string = await send<string>({ t: "ai-shot", url: enterUrl(replay, "/__nexusvl/project/index.html"), width: o.width });
@@ -203,7 +203,7 @@ export function AiClone() {
       const stopped = ctl.signal.aborted;
       if (done.length) await finish(done, null).catch(() => undefined);
       setPhase(stopped ? "stopped" : "err");
-      if (!stopped) setErr((e as Error).message || t("没复刻成"));
+      if (!stopped) setErr((e as Error).message || t("Couldn't rebuild it"));
     } finally {
       ac.current = null;
     }
@@ -230,21 +230,21 @@ export function AiClone() {
     if (phase === "idle") return [];
     // 没做完的那一步：出错了画成错，停下的画成没开始
     const missing = (r?: Round): Step["s"] => (r ? "done" : phase === "err" ? "err" : "todo");
-    const list: Step[] = [{ label: t("读录下的网页"), s: phase === "read" ? "now" : phase === "err" && !rounds.length && round === 0 ? "err" : "done" }];
+    const list: Step[] = [{ label: t("Read the recorded page"), s: phase === "read" ? "now" : phase === "err" && !rounds.length && round === 0 ? "err" : "done" }];
     const finished = phase === "done" || phase === "stopped" || phase === "err";
     const upto = finished ? rounds.length : Math.max(round, 1);
     for (let n = 1; n <= upto; n++) {
       const r = rounds.find((x) => x.n === n);
       const active = !finished && n === round;
       list.push({
-        label: t("第 {n} 轮：写工程", { n }),
+        label: t("Round {n}: write the project", { n }),
         s: r || (active && phase === "shot") ? "done" : active ? (phase === "write" ? "now" : "todo") : missing(r),
-        sub: active && phase === "write" ? t("已写 {n} 个字", { n: written }) : undefined,
+        sub: active && phase === "write" ? t("{n} characters written", { n: written }) : undefined,
       });
       list.push({
-        label: t("第 {n} 轮：截图对照", { n }),
+        label: t("Round {n}: compare", { n }),
         s: r ? "done" : active && phase === "shot" ? "now" : missing(r),
-        sub: r ? t("和原网页差 {pct}", { pct: pct(r.diff) }) : undefined,
+        sub: r ? t("{pct} different from the original", { pct: pct(r.diff) }) : undefined,
       });
     }
     return list;
@@ -252,11 +252,11 @@ export function AiClone() {
 
   const status =
     phase === "read"
-      ? t("正在读录下的网页…")
+      ? t("Reading the recorded page…")
       : phase === "write"
-        ? t("第 {n} 轮：模型在写工程…", { n: round })
+        ? t("Round {n}: the model is writing the project…", { n: round })
         : phase === "shot"
-          ? t("第 {n} 轮：截图和原网页对照…", { n: round })
+          ? t("Round {n}: comparing a screenshot with the original…", { n: round })
           : "";
 
   // 两张截图一起滚（按比例）
@@ -279,17 +279,17 @@ export function AiClone() {
       <div className="ai ai-center">
         <EmptyState
           icon={problem === "nosites" ? AiBrain01Icon : <NexusVLLogo size={36} />}
-          title={problem === "magpie" ? t("没找到 magpie") : problem === "app" ? t("NexusVL 没有打开") : t("素材库里还没有复刻的网站")}
+          title={problem === "magpie" ? t("magpie not found") : problem === "app" ? t("NexusVL isn't open") : t("No cloned sites in the Library yet")}
           text={
             problem === "magpie"
-              ? t("用 AI 复刻要经过这台电脑上 magpie 的模型网关。打开 magpie 后再试。")
+              ? t("Rebuilding with AI goes through magpie's model gateway on this computer. Open magpie and try again.")
               : problem === "app"
-                ? t("复刻的网站在 NexusVL 的素材库里，打开 NexusVL 后再试。")
-                : t("先在网页上点右键「复刻整站…」，录好以后再来。")
+                ? t("Cloned sites live in the NexusVL Library. Open NexusVL and try again.")
+                : t("First right-click a page and choose “Clone site…”, then come back once it's recorded.")
           }
           action={
             <Button variant="secondary" size="sm" icon={<Icon icon={RefreshIcon} size={14} />} onClick={check}>
-              {t("再检查一次")}
+              {t("Check again")}
             </Button>
           }
         />
@@ -303,41 +303,41 @@ export function AiClone() {
     <div className="ai">
       <header className="ai-head">
         <NexusVLLogo size={22} />
-        <h1>{t("用 AI 复刻成可改的工程")}</h1>
-        <span className="ai-via">{t("经这台电脑上的 magpie")}</span>
+        <h1>{t("Rebuild with AI as an editable project")}</h1>
+        <span className="ai-via">{t("Via magpie on this computer")}</span>
       </header>
 
-      <section className="ai-pick" aria-label={t("复刻什么")}>
+      <section className="ai-pick" aria-label={t("What to rebuild")}>
         <Select
-          label={t("复刻过的网站")}
+          label={t("Cloned site")}
           disabled={running}
           value={site != null ? String(site) : null}
           onChange={(v) => setSite(Number(v))}
           options={sites.map((s) => ({ value: String(s.id), label: s.title, description: `${new URL(s.url).host} · ${s.when}` }))}
         />
         <Select
-          label={t("哪一页")}
+          label={t("Page")}
           disabled={running || pages.length < 2}
           value={String(page)}
           onChange={(v) => setPage(Number(v))}
           options={pages.map((p, i) => ({ value: String(i), label: p.title || p.url, description: new URL(p.url).pathname }))}
         />
-        <Select label={t("模型")} disabled={running} value={model} onChange={pickModel} options={models.map((m) => ({ value: m.id, label: m.name, description: m.id }))} />
+        <Select label={t("Model")} disabled={running} value={model} onChange={pickModel} options={models.map((m) => ({ value: m.id, label: m.name, description: m.id }))} />
         <div className="ai-go">
           {running ? (
             <Button variant="secondary" icon={<Icon icon={StopIcon} size={15} />} onClick={stop}>
-              {t("停止")}
+              {t("Stop")}
             </Button>
           ) : (
             <Button className="cp-pill" disabled={!cur || !original || !model} icon={<Icon icon={ArrowRight01Icon} size={15} />} onClick={start}>
-              {rounds.length ? t("重新复刻") : t("开始")}
+              {rounds.length ? t("Rebuild again") : t("Start§legacy-d2bb025a")}
             </Button>
           )}
         </div>
         <p className="ai-note">
-          {t("网页的截图和文字会发给 magpie 里选的模型，用的是 magpie 里的额度。写好以后截图和原网页对照，差得多就再改，最多 {n} 轮。", { n: MAX_ROUNDS })}
-          {cur && !cur.outline && <> {t("这一页是旧版录的，没有网页大纲，只能照截图写，会差一些。")}</>}
-          {hasProject && !running && <> {t("这个网站已经有 AI 复刻的工程，开始以后旧的会整个移到{trash}。", { trash: t(TRASH) })}</>}
+          {t("The page's screenshots and text are sent to the model you pick in magpie, using your magpie quota. Each result is compared with the original by screenshot and revised if it's far off, up to {n} rounds.", { n: MAX_ROUNDS })}
+          {cur && !cur.outline && <> {t("This page was recorded by an older version and has no outline, so the AI works from screenshots only and the result will be rougher.")}</>}
+          {hasProject && !running && <> {t("This site already has an AI-rebuilt project. When you start, the old one is moved to the {trash} as a whole.", { trash: t(TRASH) })}</>}
         </p>
       </section>
 
@@ -349,23 +349,23 @@ export function AiClone() {
             ) : (
               <span className="ai-result" data-tone={phase === "err" ? "err" : phase === "stopped" ? "warn" : "ok"}>
                 {phase === "done" && shown
-                  ? t("好了：第 {n} 轮和原网页最接近，差 {pct}。", { n: shown.n, pct: pct(shown.diff) })
+                  ? t("Done. Round {n} came closest to the original, {pct} different.", { n: shown.n, pct: pct(shown.diff) })
                   : phase === "stopped"
                     ? shown
-                      ? t("停下了，留下了第 {n} 轮（差 {pct}）。", { n: shown.n, pct: pct(shown.diff) })
-                      : t("停下了，还没有写出工程。")
+                      ? t("Stopped. Kept round {n} ({pct} different).", { n: shown.n, pct: pct(shown.diff) })
+                      : t("Stopped before a project was written.")
                     : err}
               </span>
             )}
-            {tokens > 0 && <span className="ai-tokens">{t("已用 {n} token", { n: kTokens(tokens) })}</span>}
+            {tokens > 0 && <span className="ai-tokens">{t("{n} tokens used", { n: kTokens(tokens) })}</span>}
             <span className="ai-actions">
               {shown && !running && (
                 <>
                   <Button variant="secondary" size="sm" icon={<Icon icon={Folder01Icon} size={14} />} onClick={() => send({ t: "open", target: { asset: site } }).catch(() => undefined)}>
-                    {t("在 NexusVL 里查看")}
+                    {t("View in NexusVL")}
                   </Button>
                   <Button size="sm" className="cp-pill" icon={<Icon icon={SquareArrowUpRight02Icon} size={14} />} onClick={() => replay && window.open(enterUrl(replay, "/__nexusvl/project/"), "_blank", "noopener")}>
-                    {t("打开工程")}
+                    {t("Open project")}
                   </Button>
                 </>
               )}
@@ -378,23 +378,23 @@ export function AiClone() {
       <section className="ai-compare">
         <figure>
           <figcaption>
-            {t("原网页")}
+            {t("Original§legacy-cde7a591")}
             {siteInfo && <span>{new URL(cur?.url || siteInfo.url).host}</span>}
           </figcaption>
           <div className="ai-shot" ref={left} onScroll={sync("l")}>
-            {original && <img src={original} alt={t("原网页的整页截图")} />}
+            {original && <img src={original} alt={t("Full-page screenshot of the original page")} />}
           </div>
         </figure>
         <figure>
           <figcaption>
-            {t("AI 复刻的")}
-            {shown && <span>{t("第 {n} 轮 · 差 {pct}", { n: shown.n, pct: pct(shown.diff) })}</span>}
+            {t("AI rebuild")}
+            {shown && <span>{t("Round {n} · {pct} different", { n: shown.n, pct: pct(shown.diff) })}</span>}
           </figcaption>
           <div className="ai-shot" ref={right} onScroll={sync("r")}>
             {shown ? (
-              <img src={shown.shot} alt={t("AI 复刻的工程的整页截图")} />
+              <img src={shown.shot} alt={t("Full-page screenshot of the AI-rebuilt project")} />
             ) : (
-              <div className="ai-empty">{running ? <ThinkingLoader phases={[status]} phase={0} size="sm" /> : t("点「开始」以后，这里显示 AI 写出来的样子。")}</div>
+              <div className="ai-empty">{running ? <ThinkingLoader phases={[status]} phase={0} size="sm" /> : t("After you click Start, what the AI writes appears here.")}</div>
             )}
           </div>
         </figure>

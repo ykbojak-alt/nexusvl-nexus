@@ -154,9 +154,9 @@ function Nav({ onLang }: { onLang: (l: Lang) => void }) {
 function Sites() {
   const list = [
     ["youtube", "YouTube"],
-    ["bilibili", t("哔哩哔哩")],
+    ["bilibili", t("Bilibili")],
     ["x", "X"],
-    ["douyin", t("抖音")],
+    ["douyin", t("Douyin")],
     ["tiktok", "TikTok"],
     ["instagram", "Instagram"],
   ];

@@ -78,9 +78,9 @@ export function Composer({ value, onChange, fmt, onFmt, preset, onPreset, busy, 
 
   // 预设的名字是用户自己起的（或者生成时就按当时的语言写好），原样显示
   const presetItems: DropdownMenuItem[] = [
-    ...presets.map((p) => ({ label: p.name, description: t("{n}步", { n: p.steps.length }), icon: SparklesIcon, checked: preset === p.name, onSelect: () => pickPreset(p.name) })),
-    ...(preset ? [{ label: t("不用预设"), icon: Cancel01Icon, divider: true, onSelect: () => onPreset("") }] : []),
-    { label: t("管理预设…"), icon: Settings02Icon, divider: !preset, onSelect: () => go("agent", { tab: "presets" }) },
+    ...presets.map((p) => ({ label: p.name, description: t("{n} steps", { n: p.steps.length }), icon: SparklesIcon, checked: preset === p.name, onSelect: () => pickPreset(p.name) })),
+    ...(preset ? [{ label: t("No preset"), icon: Cancel01Icon, divider: true, onSelect: () => onPreset("") }] : []),
+    { label: t("Manage presets…"), icon: Settings02Icon, divider: !preset, onSelect: () => go("agent", { tab: "presets" }) },
   ];
 
   return (
@@ -95,8 +95,8 @@ export function Composer({ value, onChange, fmt, onFmt, preset, onPreset, busy, 
           e.preventDefault();
           if (canSend) onSubmit();
         }}
-        placeholder={t("粘贴视频、音乐或图片的链接")}
-        aria-label={t("链接")}
+        placeholder={t("Paste a link to a video, music, or image")}
+        aria-label={t("Link")}
         spellCheck={false}
         autoComplete="off"
         autoCorrect="off"
@@ -106,13 +106,13 @@ export function Composer({ value, onChange, fmt, onFmt, preset, onPreset, busy, 
       <div className="cp-composer-bar">
         <DropdownMenu
           side="top"
-          aria-label={t("更多选项")}
+          aria-label={t("More options")}
           items={[
-            { label: t("粘贴剪贴板里的链接"), icon: ClipboardIcon, shortcut: shortcut("V"), onSelect: onPaste },
-            ...(presets.length ? [{ label: t("用预设…"), icon: SparklesIcon, onSelect: () => setTimeout(() => setAtOpen(true), 0) }] : []),
-            { label: t("下载设置"), icon: Settings02Icon, divider: true, onSelect: () => openDialog("settings") },
+            { label: t("Paste link from clipboard"), icon: ClipboardIcon, shortcut: shortcut("V"), onSelect: onPaste },
+            ...(presets.length ? [{ label: t("Use a preset…"), icon: SparklesIcon, onSelect: () => setTimeout(() => setAtOpen(true), 0) }] : []),
+            { label: t("Download settings"), icon: Settings02Icon, divider: true, onSelect: () => openDialog("settings") },
           ]}
-          trigger={({ triggerProps }) => <IconButton icon={PlusSignIcon} label={t("更多选项")} size="sm" title="" {...triggerProps} />}
+          trigger={({ triggerProps }) => <IconButton icon={PlusSignIcon} label={t("More options")} size="sm" title="" {...triggerProps} />}
         />
         <Hint det={det} empty={!clean} slow={slow} hasPresets={presets.length > 0} />
         <div className="end">
@@ -120,7 +120,7 @@ export function Composer({ value, onChange, fmt, onFmt, preset, onPreset, busy, 
             <DropdownMenu
               align="end"
               side="top"
-              title={t("用预设")}
+              title={t("Use a preset")}
               open={atOpen}
               onOpenChange={(o) => {
                 setAtOpen(o);
@@ -137,24 +137,24 @@ export function Composer({ value, onChange, fmt, onFmt, preset, onPreset, busy, 
                   </Button>
                 ) : (
                   <Button variant="ghost" size="sm" {...triggerProps}>
-                    {t("@ 预设")}
+                    {t("@ Preset")}
                   </Button>
                 )
               }
             />
           )}
           {det?.kind === "hls" ? (
-            <Button variant="ghost" size="sm" disabled title={t("M3U8 读到以后再选清晰度，最后存成 MP4")}>
-              {t("读到后选清晰度")}
+            <Button variant="ghost" size="sm" disabled title={t("For M3U8, choose the quality after it loads. It's saved as MP4.")}>
+              {t("Choose quality later")}
             </Button>
           ) : (
             <DropdownMenu
               align="end"
               side="top"
-              title={t("保存成")}
+              title={t("Save as")}
               items={[
-                ...MAIN_FMTS.map((k) => ({ label: fmtLabel(k), description: k === "best" ? t("推荐，哪里都能播") : undefined, checked: fmt === k, onSelect: () => onFmt(k) })),
-                { label: t("其他格式"), divider: true, submenu: MORE_FMTS.map((k) => ({ label: fmtLabel(k), checked: fmt === k, onSelect: () => onFmt(k) })) },
+                ...MAIN_FMTS.map((k) => ({ label: fmtLabel(k), description: k === "best" ? t("Recommended, plays anywhere") : undefined, checked: fmt === k, onSelect: () => onFmt(k) })),
+                { label: t("Other formats"), divider: true, submenu: MORE_FMTS.map((k) => ({ label: fmtLabel(k), checked: fmt === k, onSelect: () => onFmt(k) })) },
               ]}
               trigger={({ triggerProps }) => (
                 <Button variant="ghost" size="sm" iconRight={<Icon icon={ArrowDown01Icon} size={14} />} {...triggerProps}>
@@ -163,7 +163,7 @@ export function Composer({ value, onChange, fmt, onFmt, preset, onPreset, busy, 
               )}
             />
           )}
-          <button className="cp-send" aria-label={slow ? t("正在识别链接") : t("开始下载")} aria-busy={busy || undefined} disabled={!canSend} onClick={onSubmit}>
+          <button className="cp-send" aria-label={slow ? t("Checking link") : t("Start download")} aria-busy={busy || undefined} disabled={!canSend} onClick={onSubmit}>
             <IconSwap k={slow ? "busy" : "go"}>{slow ? <Spinner size={14} /> : <Icon icon={ArrowUp02Icon} size={16} stroke={2} />}</IconSwap>
           </button>
         </div>
@@ -182,19 +182,19 @@ function Hint({ det, empty, slow, hasPresets }: { det: Detected | null; empty: b
     body = (
       <>
         <Spinner size={13} />
-        <span>{t("正在识别链接…")}</span>
+        <span>{t("Checking link…")}</span>
       </>
     );
   } else if (empty) {
     k = "idle";
-    body = <span>{hasPresets ? t("回车开始 · 输入 @ 选预设") : t("回车开始下载")}</span>;
+    body = <span>{hasPresets ? t("Press Return to start · Type @ for a preset") : t("Press Return to download")}</span>;
   } else if (!det) {
     k = "bad";
     tone = "warn";
     body = (
       <>
         <Icon icon={AlertCircleIcon} size={14} />
-        <span className="note">{t("链接好像不完整，检查一下有没有复制全")}</span>
+        <span className="note">{t("This link looks incomplete. Check that you copied all of it.")}</span>
       </>
     );
   } else {
@@ -231,7 +231,7 @@ function checkPreset(name: string) {
     .then((ok) => {
       const bad = p.steps.filter((_, k) => !ok[k]);
       // 步骤存的是中文原文，显示时按当前语言（stepLabel）
-      if (bad.length) notify(t("预设里有{n}步做不了", { n: bad.length }), t("{steps}，会跳过这几步，可以在「AI 助手 › 预设」里改", { steps: joinList(bad.map(stepLabel)) }));
+      if (bad.length) notify(t("{n} steps in this preset can't run", { n: bad.length }), t("These steps will be skipped: {steps}. You can change them in “AI assistant › Presets”.", { steps: joinList(bad.map(stepLabel)) }));
     })
     .catch(() => undefined);
 }

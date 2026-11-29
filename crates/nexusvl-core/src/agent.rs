@@ -255,7 +255,7 @@ pub const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "agent_generate_video",
-        label: crate::tr_key!("生成本地视频（WanGP）"),
+        label: crate::tr_key!("Generate local video (WanGP)"),
         description: "Generate a local video with WanGP (WAN-bridge): submit a generation job with model_type and prompt, then poll its progress until completion. Returns the job id, progress events, and the generated file path once done.",
         read_only: false,
         schema: || json!({"type": "object", "properties": {

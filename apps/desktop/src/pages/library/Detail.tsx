@@ -77,7 +77,7 @@ export function Detail(p: DetailProps) {
       <motion.div key={a.id} className="cp-dcard lib-dcard" custom={p.instant} variants={SWAP} initial="hide" animate="show" exit="gone">
         {p.onClose && (
           <div className="cp-dclose">
-            <TipIcon size="sm" variant="secondary" icon={Cancel01Icon} label={t("关上详情")} onClick={p.onClose} />
+            <TipIcon size="sm" variant="secondary" icon={Cancel01Icon} label={t("Close details")} onClick={p.onClose} />
           </div>
         )}
         <Preview a={a} />
@@ -91,33 +91,33 @@ export function Detail(p: DetailProps) {
               <circle cx="9" cy="12.3" r="1" fill="currentColor" />
             </svg>
             <div className="grow">
-              {t("文件已经不在了")}
+              {t("File is missing")}
               {/* 路径以「~」开头不会自动空格，原文里的空格要留着 */}
-              <small>{t("原来放在 {path}，可能被移走或删掉了", { path: home(a.path) })}</small>
+              <small>{t("It was at {path}. It may have been moved or deleted.", { path: home(a.path) })}</small>
             </div>
           </div>
         )}
         <Actions {...p} />
 
-        <Section id="info" title={t("信息")}>
+        <Section id="info" title={t("Info")}>
           <Info a={a} onOpenAsset={p.onOpenAsset} />
           <Tags a={a} />
         </Section>
         {a.exists && (isMedia(a) || isImage(a)) && (
-          <Section id="tools" title={isImage(a) ? t("转换格式") : t("处理")} openSignal={p.openTools}>
+          <Section id="tools" title={isImage(a) ? t("Convert format") : t("Tools")} openSignal={p.openTools}>
             {isVideo(a) && <ConcatOp a={a} />}
             {isMedia(a) && (
               <SegmentedControl
-                aria-label={t("处理")}
+                aria-label={t("Tools")}
                 size="sm"
                 fullWidth
                 className="lib-tools"
                 value={p.tool}
                 onChange={(v) => p.onTool(v as Tool)}
                 options={[
-                  { value: "convert", label: t("转换") },
-                  { value: "subtitle", label: t("字幕") },
-                  { value: "trim", label: t("剪辑") },
+                  { value: "convert", label: t("Convert§legacy-0b0d6cb3") },
+                  { value: "subtitle", label: t("Subtitles") },
+                  { value: "trim", label: t("Trim") },
                 ]}
               />
             )}
@@ -182,16 +182,16 @@ function Preview({ a }: { a: Asset }) {
       )}
       {play && isAudio(a) && !bad && <audio ref={keep} className="lib-audio" src={src || undefined} controls autoPlay onError={() => setBad(true)} />}
       {canPlay && !play && (
-        <button className="cp-play lib-play" aria-label={t("在这里播放")} title="" onClick={() => setPlay(true)}>
+        <button className="cp-play lib-play" aria-label={t("Play here")} title="" onClick={() => setPlay(true)}>
           <Icon icon={PlayIcon} size={15} />
         </button>
       )}
       {!play && a.dur && <span className="dur">{a.dur}</span>}
       {bad && (
         <div className="lib-unplayable">
-          <span>{t("这个文件在这里放不了")}</span>
+          <span>{t("This file can't play here")}</span>
           <Button size="sm" variant="secondary" className="cp-pill" onClick={() => openFile(a)}>
-            {t("用默认程序打开")}
+            {t("Open with default app")}
           </Button>
         </div>
       )}
@@ -206,9 +206,9 @@ function Actions({ a, onAskTrash, onAskRemove, onTool }: DetailProps) {
   const more = (
     <DropdownMenu
       align="end"
-      aria-label={t("素材的更多操作")}
+      aria-label={t("More actions for this item")}
       items={assetMenu(a, { askTrash: onAskTrash, askRemove: onAskRemove, tool: (_x, tl) => onTool(tl) })}
-      trigger={({ triggerProps }) => <TipIcon size="sm" variant="secondary" icon={MoreHorizontalIcon} label={t("更多")} {...triggerProps} />}
+      trigger={({ triggerProps }) => <TipIcon size="sm" variant="secondary" icon={MoreHorizontalIcon} label={t("More")} {...triggerProps} />}
     />
   );
   if (!a.exists)
@@ -216,24 +216,24 @@ function Actions({ a, onAskTrash, onAskRemove, onTool }: DetailProps) {
       <div className="cp-dactions">
         {url && (
           <Button size="sm" className="cp-pill" icon={<Icon icon={Download04Icon} size={14} />} onClick={() => redownload(a)}>
-            {t("重新下载")}
+            {t("Download again")}
           </Button>
         )}
-        {url && <TipIcon size="sm" variant="secondary" icon={Link01Icon} label={t("复制来源链接")} onClick={() => copyLink(a)} />}
+        {url && <TipIcon size="sm" variant="secondary" icon={Link01Icon} label={t("Copy source link")} onClick={() => copyLink(a)} />}
         <span className="end">
           <Button variant="ghost" size="sm" icon={<Icon icon={Delete02Icon} size={14} />} onClick={() => onAskRemove(a)}>
-            {t("从素材库移除")}
+            {t("Remove from Library")}
           </Button>
         </span>
       </div>
     );
   return (
     <div className="cp-dactions">
-      <TipIcon size="sm" variant="secondary" icon={SquareArrowUpRight02Icon} label={isWeb(a) ? t("在浏览器中打开") : t("用默认程序打开")} onClick={() => openFile(a)} />
+      <TipIcon size="sm" variant="secondary" icon={SquareArrowUpRight02Icon} label={isWeb(a) ? t("Open in browser§legacy-bfcf57d4") : t("Open with default app")} onClick={() => openFile(a)} />
       <TipIcon size="sm" variant="secondary" icon={Folder01Icon} label={t(REVEAL)} onClick={() => revealFile(a)} />
       {isSite(a) && <SiteButtons a={a} />}
       {!isImage(a) && !isWeb(a) && <ShareButton a={a} />}
-      {url && <TipIcon size="sm" variant="secondary" icon={Link01Icon} label={t("复制来源链接")} onClick={() => copyLink(a)} />}
+      {url && <TipIcon size="sm" variant="secondary" icon={Link01Icon} label={t("Copy source link")} onClick={() => copyLink(a)} />}
       {more}
       <span className="end">
         <Button variant="ghost" size="sm" icon={<Icon icon={Delete02Icon} size={14} />} onClick={() => onAskTrash(a)}>
@@ -264,11 +264,11 @@ function SiteButtons({ a }: { a: Asset }) {
   }, [a.id]);
   return (
     <>
-      {snap && <TipIcon size="sm" variant="secondary" icon={File01Icon} label={t("打开定格版（原网站的代码回放不了时看它）")} onClick={() => openSnapshot(snap)} />}
+      {snap && <TipIcon size="sm" variant="secondary" icon={File01Icon} label={t("Open snapshot (for when the site's own code can't be replayed)")} onClick={() => openSnapshot(snap)} />}
       {dir && (
         <>
-          <TipIcon size="sm" variant="secondary" icon={AiBrain01Icon} label={t("预览 AI 复刻的工程")} onClick={() => openProject(a)} />
-          <TipIcon size="sm" variant="secondary" icon={FolderCodeIcon} label={t("在访达中显示 AI 复刻的工程")} onClick={() => revealProject(dir)} />
+          <TipIcon size="sm" variant="secondary" icon={AiBrain01Icon} label={t("Preview AI-rebuilt project")} onClick={() => openProject(a)} />
+          <TipIcon size="sm" variant="secondary" icon={FolderCodeIcon} label={t("Show AI-rebuilt project in Finder")} onClick={() => revealProject(dir)} />
         </>
       )}
     </>
@@ -283,7 +283,7 @@ function ShareButton({ a }: { a: Asset }) {
     <TipIcon
       size="sm"
       variant="secondary"
-      label={busy ? t("正在整理{pct}%", { pct: Math.round(op?.p ?? 0) }) : t("发给 AI：文字稿和关键帧放进剪贴板")}
+      label={busy ? t("Preparing {pct}%", { pct: Math.round(op?.p ?? 0) }) : t("Send to AI: copies the transcript and key frames")}
       aria-busy={busy || undefined}
       icon={
         <IconSwap k={busy ? "busy" : "idle"}>
@@ -332,44 +332,44 @@ function Info({ a, onOpenAsset }: { a: Asset; onOpenAsset: (id: number) => void 
     <dl className="cp-kv lib-kv">
       {cats.length > 0 && (
         <>
-          <dt className="lib-cat-dt">{t("分类")}</dt>
+          <dt className="lib-cat-dt">{t("Category")}</dt>
           <dd className="lib-cat-dd">
             <CategorySelect a={a} />
           </dd>
         </>
       )}
-      <dt>{t("来源")}</dt>
+      <dt>{t("Source")}</dt>
       <dd>
         {url ? (
-          <button className="lib-src" title={t("在浏览器里打开{url}", { url })} onClick={() => openSource(a)}>
+          <button className="lib-src" title={t("Open {url} in your browser", { url })} onClick={() => openSource(a)}>
             {bare(url)}
           </button>
         ) : (
-          <span className="lib-muted">{t("本地文件")}</span>
+          <span className="lib-muted">{t("Local file")}</span>
         )}
       </dd>
-      <dt>{isSite(a) ? t("页数") : t("格式")}</dt>
+      <dt>{isSite(a) ? t("Pages§legacy-560630ba") : t("Format")}</dt>
       <dd>{isSite(a) ? sitePages(a) : a.fmt || "—"}</dd>
       {a.res && a.res !== "—" && (
         <>
-          <dt>{isImage(a) ? t("尺寸") : t("分辨率")}</dt>
+          <dt>{isImage(a) ? t("Dimensions") : t("Resolution")}</dt>
           <dd className="num">{a.res}</dd>
         </>
       )}
       {a.dur && (
         <>
-          <dt>{t("时长")}</dt>
+          <dt>{t("Duration")}</dt>
           <dd className="num">{a.dur}</dd>
         </>
       )}
-      <dt>{t("大小")}</dt>
+      <dt>{t("Size")}</dt>
       <dd className="num">{a.size}</dd>
-      <dt>{isWeb(a) ? t("存于") : t("下载于")}</dt>
+      <dt>{isWeb(a) ? t("Saved") : t("Downloaded§legacy-a9694d4c")}</dt>
       <dd className="num">{fullTime(a.created_at) || a.when}</dd>
-      <dt>{t("位置")}</dt>
+      <dt>{t("Location")}</dt>
       <dd>
         {a.exists ? (
-          <button className="lib-place" title={t("{action}：{path}", { action: t(REVEAL), path: home(a.path) })} onClick={() => revealFile(a)}>
+          <button className="lib-place" title={t("{action}: {path}", { action: t(REVEAL), path: home(a.path) })} onClick={() => revealFile(a)}>
             {placeOf(a.path)}
           </button>
         ) : (
@@ -380,9 +380,9 @@ function Info({ a, onOpenAsset }: { a: Asset; onOpenAsset: (id: number) => void 
       </dd>
       {parent && (
         <>
-          <dt>{t("原素材")}</dt>
+          <dt>{t("Original§legacy-4366f8ee")}</dt>
           <dd>
-            <button className="lib-place" title={t("看原来那一条")} onClick={() => onOpenAsset(parent.id)}>
+            <button className="lib-place" title={t("Show the original")} onClick={() => onOpenAsset(parent.id)}>
               {parent.title}
             </button>
           </dd>
@@ -400,14 +400,14 @@ function CategorySelect({ a }: { a: Asset }) {
   return (
     <Select
       size="sm"
-      aria-label={t("分类")}
+      aria-label={t("Category")}
       className="lib-cat-select"
       value={v}
       onChange={(x) => {
         setV(x);
         setCategory([a.id], x ? Number(x) : null);
       }}
-      options={[...cats.map((c) => ({ value: String(c.id), label: c.name })), { value: "", label: t("未分类") }]}
+      options={[...cats.map((c) => ({ value: String(c.id), label: c.name })), { value: "", label: t("Uncategorized") }]}
     />
   );
 }
@@ -463,13 +463,13 @@ function Tags({ a }: { a: Asset }) {
           size="md"
           className="lib-tag"
           data-ai={a.ai_tags?.includes(tag) || undefined}
-          title={a.ai_tags?.includes(tag) ? t("AI 加的标签") : undefined}
+          title={a.ai_tags?.includes(tag) ? t("Tag added by AI") : undefined}
           icon={a.ai_tags?.includes(tag) ? <Icon icon={SparklesIcon} size={11} /> : undefined}
         >
           {tag}
           <button
             className="x"
-            aria-label={t("去掉标签「{tag}」", { tag })}
+            aria-label={t("Remove tag “{tag}”", { tag })}
             onClick={() => {
               setTags((L) => L.filter((x) => x !== tag));
               removeTag(a, tag).then((r) => r && setTags(r));
@@ -484,8 +484,8 @@ function Tags({ a }: { a: Asset }) {
           ref={input}
           size="sm"
           autoFocus
-          aria-label={t("新标签")}
-          placeholder={t("标签名，回车加上")}
+          aria-label={t("New tag")}
+          placeholder={t("Tag name, press Return to add")}
           className="lib-tagin"
           value={text}
           maxLength={24}
@@ -514,7 +514,7 @@ function Tags({ a }: { a: Asset }) {
             setAdding(true);
           }}
         >
-          {t("标签§详情里加标签的按钮")}
+          {t("Tag")}
         </Button>
       )}
     </div>

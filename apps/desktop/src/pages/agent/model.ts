@@ -66,14 +66,14 @@ export type CallError = { error?: string; message?: string; code?: string; raw?:
 /** 三个保存位置所在的文件夹，名字照系统的叫法（docs/I18N.md 8.3）：macOS「影片」，Windows、Linux「视频」 */
 const SAVE_DIRS: ["movies" | "music" | "pictures", Key][] = isMac
   ? [
-      ["movies", N_("影片§macOS 的文件夹")],
-      ["music", N_("音乐§macOS 的文件夹")],
-      ["pictures", N_("图片§macOS 的文件夹")],
+      ["movies", N_("Movies§legacy-24a8980b")],
+      ["music", N_("Music§legacy-680bf9e8")],
+      ["pictures", N_("Pictures§legacy-9f604a89")],
     ]
   : [
-      ["movies", N_("视频§Windows、Linux 的用户文件夹")],
-      ["music", N_("音乐§Windows、Linux 的用户文件夹")],
-      ["pictures", N_("图片§Windows、Linux 的用户文件夹")],
+      ["movies", N_("Videos§legacy-ccf712fe")],
+      ["music", N_("Music§legacy-de807210")],
+      ["pictures", N_("Pictures§legacy-b1e83a0a")],
     ];
 /** 路径分隔符：Windows 是反斜杠 */
 const SEP = /[/\\]/;
@@ -101,33 +101,33 @@ const looksPath = (v: unknown, info: AgentInfo | null) => typeof v === "string" 
 
 /** AI 助手的名字：客户端没报名字时后端存的是原文「AI 助手」（mcp.rs），按界面语言显示；别的名字原样 */
 /** 调用记录里的来源：两个是 NexusVL 自己起的名字（存的是中文原文），按界面语言显示；别的是 AI 助手报的名字，原样 */
-export const clientName = (n: string) => (n === "AI 助手" ? t("AI 助手") : n === "命令行" ? t("命令行") : n);
+export const clientName = (n: string) => (n === "AI 助手" ? t("AI assistant") : n === "命令行" ? t("Command line") : n);
 
 /** 顶栏那一句：开没开、谁连着、最近谁用过 */
 export function mcpLine(on: boolean, clients: Client[] | null): { text: string; live: boolean } {
-  if (!on) return { text: t("已关闭，AI 助手现在用不了 NexusVL"), live: false };
-  if (!clients) return { text: t("已开启 · 只在这台电脑上"), live: true };
+  if (!on) return { text: t("Off. AI assistants can't use NexusVL right now"), live: false };
+  if (!clients) return { text: t("On · This computer only"), live: true };
   const live = clients.filter((c) => c.connected);
-  if (live.length) return { text: t("已连接 · {names}", { names: joinList(live.map((c) => clientName(c.name))) }), live: true };
+  if (live.length) return { text: t("Connected · {names}", { names: joinList(live.map((c) => clientName(c.name))) }), live: true };
   const past = clients.find((c) => c.lastCall);
-  if (past) return { text: t("已开启 · 现在没有 AI 助手连着 · {name} {when}用过", { name: clientName(past.name), when: whenLabel(past.lastCall) }), live: false };
-  return { text: t("已开启 · 还没有 AI 助手连上过"), live: false };
+  if (past) return { text: t("On · No AI assistant connected · {name} used it {when}", { name: clientName(past.name), when: whenLabel(past.lastCall) }), live: false };
+  return { text: t("On · No AI assistant has connected yet"), live: false };
 }
 
 /** 一个 AI 助手那一行的第二句：版本、最近一次用了什么、一共调用了几次 */
 export function clientNote(c: Client, label: (tool: string) => string): string {
   const parts: string[] = [];
-  if (c.version) parts.push(t("版本 {version}", { version: c.version }));
-  if (c.lastCall) parts.push(c.lastTool ? t("{when}用过「{tool}」", { when: whenLabel(c.lastCall), tool: label(c.lastTool) }) : t("{when}用过", { when: whenLabel(c.lastCall) }));
-  else if (c.lastSeen) parts.push(t("{when}连上过，还没用过", { when: whenLabel(c.lastSeen) }));
-  if (c.calls) parts.push(t("一共 {n} 次", { n: c.calls }));
+  if (c.version) parts.push(t("Version {version}", { version: c.version }));
+  if (c.lastCall) parts.push(c.lastTool ? t("Used “{tool}” {when}", { when: whenLabel(c.lastCall), tool: label(c.lastTool) }) : t("Used {when}", { when: whenLabel(c.lastCall) }));
+  else if (c.lastSeen) parts.push(t("Connected {when}, not used yet", { when: whenLabel(c.lastSeen) }));
+  if (c.calls) parts.push(t("{n} calls in total", { n: c.calls }));
   return parts.join(" · ");
 }
 
 /* ---------------- 连接你的 AI 助手 ---------------- */
 
 export type Target = "claude" | "cursor" | "code" | "skill";
-export const TARGET_NAME: Record<Target, string> = { claude: "Claude Desktop", cursor: "Cursor", code: "Claude Code", skill: N_("其他 AI 助手") };
+export const TARGET_NAME: Record<Target, string> = { claude: "Claude Desktop", cursor: "Cursor", code: "Claude Code", skill: N_("Other AI assistants") };
 /** 显示用的名字：产品名原样，「其他 AI 助手」按界面语言 */
 export const targetName = (x: Target): string => tAny(TARGET_NAME[x]);
 
@@ -164,17 +164,17 @@ export const toolIcon = (n: string): HugeIcon => TOOL_ICON[normTool(n)] ?? Spark
 
 /** 启动快照 tools 里的 label 是后端写的中文原文（core agent.rs 的 label，后端不翻），这里标出来进词表（一字不差地抄） */
 export const TOOL_LABELS = [
-  N_("下载视频、音乐或图片"),
-  N_("转换文件格式"),
-  N_("下载字幕或自动生成字幕"),
-  N_("截取视频片段"),
-  N_("把几段视频拼成一个"),
-  N_("在素材库里找东西"),
-  N_("给素材加标签"),
-  N_("使用你的预设"),
-  N_("查看有哪些预设"),
-  N_("把视频整理成文字稿和关键帧"),
-  N_("生成本地视频（WanGP）"),
+  N_("Download videos, music or images"),
+  N_("Convert file formats"),
+  N_("Download or generate subtitles"),
+  N_("Trim video clips"),
+  N_("Combine videos into one"),
+  N_("Search the Library"),
+  N_("Tag Library items"),
+  N_("Use your presets"),
+  N_("List your presets"),
+  N_("Turn videos into transcripts and key frames"),
+  N_("Generate a video locally (WanGP)"),
 ];
 /** 工具在界面上的名字：有译文用译文，后端新加了还没进词表的原样显示 */
 export const toolLabel = (label: string) => tAny(label);
@@ -182,7 +182,7 @@ export const toolLabel = (label: string) => tAny(label);
 /* ---------------- 调用记录 ---------------- */
 
 /** 文字稿的来源（share.rs 的 transcript_source）：嵌在「文字稿来自…」里，和别处单独用的「网站字幕」分开 */
-const SRC: Record<string, Key> = { platform: N_("网站字幕§文字稿的来源"), "faster-whisper": N_("本地识别§文字稿的来源") };
+const SRC: Record<string, Key> = { platform: N_("site subtitles"), "faster-whisper": N_("on-device speech recognition") };
 
 /** 参数里给人看的部分：素材 #12 · 1080p · 影片 › NexusVL › …；布尔值、对象和空值不显示 */
 export function argText(args: unknown, info: AgentInfo | null): string {
@@ -190,7 +190,7 @@ export function argText(args: unknown, info: AgentInfo | null): string {
   return Object.entries(args as Record<string, unknown>)
     .filter(([k, v]) => k !== "wait" && v !== false && v !== true && v != null && v !== "" && (typeof v !== "object" || Array.isArray(v)))
     .map(([k, v]) => {
-      if (k === "asset_id") return t("素材 #{id}", { id: String(v) });
+      if (k === "asset_id") return t("Item #{id}", { id: String(v) });
       if (Array.isArray(v)) return v.map((x) => (looksPath(x, info) ? shortPath(x, info) : String(x))).join(" ");
       return looksPath(v, info) ? shortPath(v, info) : String(v);
     })
@@ -203,8 +203,8 @@ export const callError = (c: CallRecord): CallError => (c.st === "err" && c.res 
 export function errLine(c: CallRecord): string {
   const e = callError(c);
   if (e.message) return e.message;
-  if (e.error === "ACCESS_OFF") return t("当时 NexusVL 关掉了 AI 助手访问");
-  return t("没有完成");
+  if (e.error === "ACCESS_OFF") return t("AI assistant access was off in NexusVL at the time");
+  return t("Couldn't do that");
 }
 
 /** 失败的调用补一句：给用户的下一步。后端的 next 是写给 AI 看的，这里只给几种常见的人话 */
@@ -212,31 +212,31 @@ export function errHint(c: CallRecord): string {
   const e = callError(c);
   switch (e.error) {
     case "ADVANCED_MODE_OFF":
-      return t("这些参数要打开下面的「高级模式」才能用");
+      return t("These parameters need “Advanced mode” below to be on");
     case "TOOL_OFF":
-      return t("这个功能在「AI 可以用的功能」里关掉了");
+      return t("This feature is turned off in “Features AI can use”");
     case "ACCESS_OFF":
-      return t("打开上面的「允许 AI 助手使用 NexusVL」，再让 AI 试一次");
+      return t("Turn on “Let AI assistants use NexusVL” above, then ask the AI to try again");
     case "OUTPUT_NOT_WRITABLE":
-      return t("连上移动硬盘或者换个位置之后，可以让 AI 再试一次");
+      return t("Connect the external drive or choose another location, then ask the AI to try again");
     case "OUTPUT_EXISTS":
-      return t("同名文件已经在了，普通模式下不会覆盖");
+      return t("A file with the same name already exists, and normal mode doesn't overwrite it");
   }
   switch (e.code) {
     case "need_login":
-      return t("在 NexusVL 里登录这个网站以后，让 AI 再试一次");
+      return t("Sign in to this site in NexusVL, then ask the AI to try again");
     case "need_verify":
-      return t("在 NexusVL 打开的网页里点一下验证，再让 AI 试一次");
+      return t("Complete the verification on the page NexusVL opens, then ask the AI to try again");
     case "drm":
-      return t("受版权保护的视频，所有下载工具都下不了");
+      return t("This video is copy-protected. No download tool can download it.");
     case "unsupported":
-      return t("可以在浏览器里打开这个网页，用 NexusVL 插件找到视频再下载");
+      return t("Open this page in your browser and use the NexusVL extension to find and download the video");
     case "rate_limited":
-      return t("过几分钟再让 AI 试");
+      return t("Wait a few minutes, then ask the AI to try again");
     case "network":
     case "blocked":
     case "geo":
-      return t("检查一下网络或代理，再让 AI 试一次");
+      return t("Check your network or proxy, then ask the AI to try again");
   }
   return "";
 }
@@ -251,10 +251,10 @@ export function loginAct(c: CallRecord): { kind: "login" | "verify"; label: stri
   if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return null;
   const site = siteLabel(null, url);
   // 站点名可能是存下来的中文原文（「哔哩哔哩」），按界面语言显示；中文名前后的空格由模板的自动空格决定
-  if (kind === "login") return { kind, label: t("登录{site}", { site: tAny(site) }), url };
+  if (kind === "login") return { kind, label: t("Sign in to {site}", { site: tAny(site) }), url };
   // YouTube 的「确认不是机器人」要登录账号才能过，登录窗口打开的是登录页（src-tauri/src/login.rs）
-  if (site === "YouTube") return { kind: "login", label: t("登录{site}", { site }), url };
-  return { kind, label: t("去验证"), url };
+  if (site === "YouTube") return { kind: "login", label: t("Sign in to {site}", { site }), url };
+  return { kind, label: t("Verify"), url };
 }
 
 /** 失败的原文：复制给我们看的就是它 */
@@ -265,34 +265,34 @@ export function errRaw(c: CallRecord): string {
 
 /** 成功或者还在进行中的调用：结果说成一两句话（多行用 \n） */
 export function resText(c: CallRecord, info: AgentInfo | null): string {
-  if (c.st === "run") return t("还在进行中…");
+  if (c.st === "run") return t("Still in progress…");
   const r = (c.res ?? null) as Record<string, unknown> | null;
-  if (!r || typeof r !== "object") return t("已完成");
+  if (!r || typeof r !== "object") return t("Completed");
   if (r.bundle_dir) {
     const n = Array.isArray(r.frames) ? r.frames.length : 0;
     const from = r.transcript_source ? SRC[String(r.transcript_source)] : undefined;
     const second = r.transcript_source
-      ? t("{n} 张关键帧 · 文字稿来自{source}", { n, source: from ? t(from) : String(r.transcript_source) })
-      : t("{n} 张关键帧 · 没有文字稿", { n });
-    return t("已整理到 {path}", { path: shortPath(r.bundle_dir, info) }) + "\n" + second;
+      ? t("{n} key frames · Transcript from {source}", { n, source: from ? t(from) : String(r.transcript_source) })
+      : t("{n} key frames · No transcript", { n });
+    return t("Saved to {path}§legacy-83960e57", { path: shortPath(r.bundle_dir, info) }) + "\n" + second;
   }
-  if (r.job_id != null) return r.title ? t("已加入下载队列：{title}", { title: String(r.title) }) : t("已加入下载队列");
+  if (r.job_id != null) return r.title ? t("Added to the download queue: {title}", { title: String(r.title) }) : t("Added to the download queue");
   const out = r.path ?? r.output;
   if (out) {
-    const lines = [t("已保存到 {path}", { path: shortPath(out, info) })];
-    if (r.burned_path) lines.push(t("烧录字幕的视频：{path}", { path: shortPath(r.burned_path, info) }));
-    if (Array.isArray(r.outputs) && r.outputs.length > 1) lines.push(t("一共生成 {n} 个文件", { n: r.outputs.length }));
+    const lines = [t("Saved to {path}§legacy-e1bd39cb", { path: shortPath(out, info) })];
+    if (r.burned_path) lines.push(t("Video with burned-in subtitles: {path}", { path: shortPath(r.burned_path, info) }));
+    if (Array.isArray(r.outputs) && r.outputs.length > 1) lines.push(t("{n} files made in total", { n: r.outputs.length }));
     return lines.join("\n");
   }
   if (r.count != null) {
     const items = Array.isArray(r.items) ? r.items.map((i) => (typeof i === "string" ? i : String((i as { title?: string }).title ?? ""))).filter(Boolean) : [];
     const n = typeof r.count === "number" ? r.count : String(r.count);
-    return items.length ? t("找到 {n} 个：{items}", { n, items: joinList(items) }) : t("找到 {n} 个", { n });
+    return items.length ? t("Found {n}: {items}", { n, items: joinList(items) }) : t("Found {n} items", { n });
   }
   if (Array.isArray(r.presets))
-    return r.presets.length ? t("有 {n} 个预设：{names}", { n: r.presets.length, names: joinList(r.presets.map((p) => (p as { name: string }).name)) }) : t("没有允许 AI 使用的预设");
-  if (Array.isArray(r.tags)) return t("现在的标签：{tags}", { tags: joinList(r.tags.map(String)) });
-  return t("已完成");
+    return r.presets.length ? t("{n} presets: {names}", { n: r.presets.length, names: joinList(r.presets.map((p) => (p as { name: string }).name)) }) : t("No presets are available to AI");
+  if (Array.isArray(r.tags)) return t("Tags now: {tags}", { tags: joinList(r.tags.map(String)) });
+  return t("Completed");
 }
 
 /** 成功的调用产出的素材和文件（展开后的「在素材库里看」「在访达中显示」） */
@@ -330,29 +330,29 @@ export const joinSentences = (xs: string[]) => xs.join(lang() === "zh-CN" || lan
 
 /** 步骤编辑器里的选项（和 core presets.rs STEP_OPTIONS 一致）。值是存下来的原文，显示用 stepLabel */
 export const STEP_OPTS: string[] = [
-  N_("下载最高画质"),
-  N_("下载 1080p"),
-  N_("只下载声音（MP3）"),
-  N_("去除水印"),
-  N_("转为 MP4"),
-  N_("转为 ProRes 422"),
-  N_("转为 WebM"),
-  N_("下载网站字幕"),
-  N_("语音转文字"),
-  N_("只留前 30 秒"),
-  N_("去掉声音"),
-  N_("移动到指定文件夹"),
+  N_("Download best quality"),
+  N_("Download 1080p"),
+  N_("Download audio only (MP3)"),
+  N_("Remove watermark"),
+  N_("Convert to MP4§legacy-e7413a28"),
+  N_("Convert to ProRes 422"),
+  N_("Convert to WebM"),
+  N_("Download site subtitles"),
+  N_("Speech to text"),
+  N_("Keep the first 30 seconds"),
+  N_("Remove audio"),
+  N_("Move to a chosen folder"),
 ];
 
 /** 默认预设里另外几步（core presets.rs defaults）：也是完整的步骤，按原文查 */
-const MORE_STEPS: string[] = [N_("导出文字稿"), N_("保存到「文稿」文件夹"), N_("移动到 Final Cut 素材文件夹")];
+const MORE_STEPS: string[] = [N_("Export transcript"), N_("Save to the Documents folder"), N_("Move to the Final Cut Media folder")];
 const WHOLE_STEPS = new Set([...STEP_OPTS, ...MORE_STEPS]);
 
 /** 「移动到…」「保存到…」后面认得的文件夹；别的（用户自己写的文件夹名）原样 */
 const STEP_DIRS: Record<string, Key> = {
-  "「文稿」文件夹": N_("「文稿」文件夹"),
-  "Final Cut 素材文件夹": N_("Final Cut 素材文件夹"),
-  指定文件夹: N_("指定文件夹"),
+  "「文稿」文件夹": N_("the Documents folder"),
+  "Final Cut 素材文件夹": N_("the Final Cut Media folder"),
+  指定文件夹: N_("a chosen folder"),
 };
 
 /** 一步在界面上怎么说。完整的步骤按原文查；带参数的（下载 720p、转为 MOV、只留前 2 分钟、移动到 Projects）按样子套模板，
@@ -362,15 +362,15 @@ export function stepLabel(s: string): string {
   const x = s.trim();
   if (WHOLE_STEPS.has(x)) return tAny(x);
   let m: RegExpMatchArray | null;
-  if ((m = x.match(/^下载 (.+)$/))) return t("下载 {quality}", { quality: m[1].trim() });
-  if ((m = x.match(/^(?:转为|转成) (.+)$/))) return t("转为 {format}", { format: m[1].trim() });
+  if ((m = x.match(/^下载 (.+)$/))) return t("Download {quality}", { quality: m[1].trim() });
+  if ((m = x.match(/^(?:转为|转成) (.+)$/))) return t("Convert to {format}", { format: m[1].trim() });
   if ((m = x.match(/^只留前\s*(\d+(?:\.\d+)?)\s*(秒|分钟?)$/))) {
     const n = Number(m[1]);
-    return m[2] === "秒" ? t("只留前 {n} 秒", { n }) : t("只留前 {n} 分钟", { n });
+    return m[2] === "秒" ? t("Keep the first {n} seconds", { n }) : t("Keep the first {n} minutes", { n });
   }
   if ((m = x.match(/^(移动到|保存到)\s*(.+)$/))) {
     const dir = STEP_DIRS[m[2]] ? t(STEP_DIRS[m[2]]) : m[2];
-    return m[1] === "移动到" ? t("移动到{dir}", { dir }) : t("保存到{dir}", { dir });
+    return m[1] === "移动到" ? t("Move to {dir}", { dir }) : t("Save to {dir}", { dir });
   }
   return s;
 }

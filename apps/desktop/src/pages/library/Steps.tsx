@@ -28,14 +28,14 @@ export function OpSteps({ op }: { op: Op }) {
   if (!n)
     return (
       <div className="cp-tprog lib-oprog" aria-live="polite">
-        <ProgressBar p={op.p / 100} tone={op.st === "err" ? "err" : undefined} tick={250} label={t("进度")} />
-        <span className="num">{op.st === "err" ? t("没有成功") : op.st === "ok" ? t("好了") : `${Math.round(op.p)}%`}</span>
+        <ProgressBar p={op.p / 100} tone={op.st === "err" ? "err" : undefined} tick={250} label={t("Progress§legacy-f81ff55d")} />
+        <span className="num">{op.st === "err" ? t("Didn't work") : op.st === "ok" ? t("Done§legacy-e9934d5d") : `${Math.round(op.p)}%`}</span>
       </div>
     );
   const list: Step[] = steps.map((label, i) => ({
     label,
     s: i < k ? "done" : i === k ? (op.st === "err" ? "err" : "now") : "todo",
-    sub: i === k ? (op.st === "err" ? op.err || t("没有成功") : op.st === "queued" ? t("排队中") : `${Math.round(op.p)}%`) : undefined,
+    sub: i === k ? (op.st === "err" ? op.err || t("Didn't work") : op.st === "queued" ? t("Queued§legacy-d6f766f2") : `${Math.round(op.p)}%`) : undefined,
     fresh: !!fresh && i >= fresh[0] && i < fresh[1],
   }));
   return (
@@ -58,7 +58,7 @@ export function StopButton({ a, k, op }: { a: Asset; k: OpKind; op: Op | undefin
   const wait = op.st === "run" && (op.task == null || !!op.stopping);
   return (
     <Button variant="ghost" size="sm" disabled={wait} onClick={() => cancelOp(a, k, op)}>
-      {op.stopping ? t("正在取消") : t("取消")}
+      {op.stopping ? t("Canceling") : t("Cancel")}
     </Button>
   );
 }
@@ -76,7 +76,7 @@ export function ConcatOp({ a }: { a: Asset }) {
         <div className="lib-catop">
           <div className="lib-catop-h">
             {/* 这里发起的按段数整句写；别处发起的（AI 助手）只有后端的任务标题 */}
-            <span>{o.count ? t("正在拼接{n}段视频", { n: o.count }) : o.label ? t("正在{task}", { task: o.label }) : t("正在拼接")}</span>
+            <span>{o.count ? t("Combining {n} videos", { n: o.count }) : o.label ? t("In progress: {task}", { task: o.label }) : t("Combining")}</span>
             <StopButton a={a} k="concat" op={on ? op : undefined} />
           </div>
           <OpSteps op={o} />

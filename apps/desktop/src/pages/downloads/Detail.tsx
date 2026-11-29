@@ -39,42 +39,42 @@ export function Detail({ job: j, view, onAskCancel, onClose, instant }: { job: J
         <Live>
         {onClose && (
           <div className="cp-dclose">
-            <TipIcon size="sm" variant="secondary" icon={Cancel01Icon} label={t("关上详情")} onClick={onClose} />
+            <TipIcon size="sm" variant="secondary" icon={Cancel01Icon} label={t("Close details")} onClick={onClose} />
           </div>
         )}
         <Thumb className="cp-preview" src={j.thumb} dur={j.dur} site={j.plat ?? j.url} />
-        <div className="cp-dtitle">{untitled(j) ? (view === "probe" ? t("还没读到标题") : j.src) : j.title}</div>
-        <button className="cp-dsrc" title={t("在浏览器里打开")} onClick={() => openUrl(j.url).catch(() => undefined)}>
+        <div className="cp-dtitle">{untitled(j) ? (view === "probe" ? t("No title yet") : j.src) : j.title}</div>
+        <button className="cp-dsrc" title={t("Open in browser§legacy-cba2f6a7")} onClick={() => openUrl(j.url).catch(() => undefined)}>
           {j.src}
         </button>
         {j.playlist && <PlaylistNote url={j.playlist.url} count={j.playlist.count} index={j.playlist.index} />}
         <Actions j={j} view={view} onAskCancel={onAskCancel} />
 
-        <Section id="steps" title={t("进行到哪一步")}>
+        <Section id="steps" title={t("Progress§legacy-13ea3b6a")}>
           <StepTimeline steps={stepsOf(j, settings, fresh)} />
         </Section>
         {isHls(j) && (j.vars?.length ?? 0) > 0 && (
-          <Section id="vars" title={t("清晰度")}>
+          <Section id="vars" title={t("Quality§legacy-0e226521")}>
             <Variants j={j} view={view} />
           </Section>
         )}
         {isHls(j) && (j.segs?.length ?? 0) > 0 && j.state !== "done" && (
-          <Section id="segs" title={t("分段下载")} note={t("视频分成很多小段下载，每格是一段")}>
+          <Section id="segs" title={t("Segments")} note={t("The video downloads in many small segments. Each square is one segment.")}>
             <Segments j={j} />
           </Section>
         )}
         {j.state !== "failed" && view !== "choose" && (
-          <Section id="save" title={j.state === "done" ? t("已保存为") : t("会保存为")}>
+          <Section id="save" title={j.state === "done" ? t("Saved as") : t("Will be saved as")}>
             <SaveAs j={j} view={view} settings={settings} />
           </Section>
         )}
         <Section
           id="log"
-          title={t("下载记录")}
+          title={t("Download log")}
           count={j.log.length}
           closedByDefault
           extra={
-            <TipIcon size="sm" icon={Copy01Icon} label={t("复制下载记录")} onClick={() => copyWithToast([logText(j), j.fail?.raw].filter(Boolean).join("\n"), t("下载记录已复制"), t("遇到问题时可以发给我们"))} />
+            <TipIcon size="sm" icon={Copy01Icon} label={t("Copy download log")} onClick={() => copyWithToast([logText(j), j.fail?.raw].filter(Boolean).join("\n"), t("Download log copied"), t("Send it to us if you run into a problem"))} />
           }
         >
           <Log j={j} />
@@ -96,17 +96,17 @@ function PlaylistNote({ url, count, index }: { url: string; count?: number; inde
   const all = () =>
     addJob({ url, origin: "ui" })
       .then((n) => go("downloads", { t: n.id }))
-      .catch((e) => notify(t("没有开始下载"), errText(e)));
+      .catch((e) => notify(t("Couldn't start the download"), errText(e)));
   const parts = /(^|\.)bilibili\.com$/.test(host(url));
   return (
     <p className="cp-dplaylist">
       {parts
         ? count && index
-          ? t("这是分 P 视频里的第{index} P，共{n} P，只下了这一 P。", { index, n: count })
-          : t("这是分 P 视频里的一 P，只下了这一 P。")
-        : t("这个视频在一个播放列表里，只下了这一个。")}
+          ? t("This is part {index} of {n}. Only this part was downloaded.", { index, n: count })
+          : t("This is one part of a multi-part video. Only this part was downloaded.")
+        : t("This video is in a playlist. Only this one was downloaded.")}
       <button className="cp-link" onClick={all}>
-        {parts ? (count ? t("选别的分 P") : t("下载全部分 P")) : t("下载整个列表")}
+        {parts ? (count ? t("Choose other parts") : t("Download all parts")) : t("Download the whole playlist")}
       </button>
     </p>
   );
@@ -120,14 +120,14 @@ function Actions({ j, view, onAskCancel }: { j: Job; view: View; onAskCancel: (j
       <div className="cp-dactions">
         {j.assetId != null && (
           <Button size="sm" className="cp-pill" onClick={() => go("library", { asset: j.assetId! })}>
-            {t("在素材库查看")}
+            {t("View in Library§legacy-8383fb66")}
           </Button>
         )}
         <Button size="sm" variant="secondary" className="cp-pill" icon={<Icon icon={Folder01Icon} size={14} />} onClick={() => revealJob(j)}>
           {t(REVEAL)}
         </Button>
         <span className="end">
-          <TipIcon size="sm" icon={Delete02Icon} label={t("从列表里移除")} onClick={() => removeJob(j, t("已从列表里移除"), t("文件还在，素材库里也还有"))} />
+          <TipIcon size="sm" icon={Delete02Icon} label={t("Remove from list§legacy-0fa73ee6")} onClick={() => removeJob(j, t("Removed from list"), t("The file and its Library item are still there"))} />
         </span>
       </div>
     );
@@ -140,10 +140,10 @@ function Actions({ j, view, onAskCancel }: { j: Job; view: View; onAskCancel: (j
             {info.label}
           </Button>
         )}
-        <TipIcon size="sm" variant="secondary" icon={Copy01Icon} label={t("复制错误信息")} onClick={() => copyWithToast(errorText(j), t("错误信息已复制"), t("遇到问题时可以发给我们"))} />
+        <TipIcon size="sm" variant="secondary" icon={Copy01Icon} label={t("Copy error details")} onClick={() => copyWithToast(errorText(j), t("Error details copied"), t("Send it to us if you run into a problem"))} />
         <span className="end">
           <Button variant="ghost" size="sm" icon={<Icon icon={Delete02Icon} size={14} />} onClick={() => removeJob(j)}>
-            {t("移除")}
+            {t("Remove§legacy-6135d415")}
           </Button>
         </span>
       </div>
@@ -157,7 +157,7 @@ function Actions({ j, view, onAskCancel }: { j: Job; view: View; onAskCancel: (j
           <span className="cp-rec-dot" aria-hidden />
           <div className="grow">
             {/* 时间是一个元素，不会自动加空格，原文里自己留一格 */}
-            {tx("正在录制 · 已录 {time}", { time: <Elapsed from={j.rec?.since ?? Date.now()} asClock /> })}
+            {tx("Recording · {time} so far", { time: <Elapsed from={j.rec?.since ?? Date.now()} asClock /> })}
             <small className="num">
               {[mb(j.got), recLimit(j)].filter(Boolean).join(" · ")}
             </small>
@@ -165,11 +165,11 @@ function Actions({ j, view, onAskCancel }: { j: Job; view: View; onAskCancel: (j
         </div>
         <div className="cp-dactions">
           <Button size="sm" className="cp-pill" icon={<Icon icon={StopIcon} size={14} />} onClick={() => stopRecording(j)}>
-            {t("停止并保存")}
+            {t("Stop and save")}
           </Button>
           <span className="end">
             <Button variant="ghost" size="sm" icon={<Icon icon={Cancel01Icon} size={14} />} onClick={() => onAskCancel(j)}>
-              {t("取消")}
+              {t("Cancel")}
             </Button>
           </span>
         </div>
@@ -181,7 +181,7 @@ function Actions({ j, view, onAskCancel }: { j: Job; view: View; onAskCancel: (j
       <div className="cp-dactions">
         <span className="end">
           <Button variant="ghost" size="sm" icon={<Icon icon={Cancel01Icon} size={14} />} onClick={() => onAskCancel(j)}>
-            {t("取消")}
+            {t("Cancel")}
           </Button>
         </span>
       </div>
@@ -191,7 +191,7 @@ function Actions({ j, view, onAskCancel }: { j: Job; view: View; onAskCancel: (j
       <div className="cp-dactions">
         <span className="end">
           <Button variant="ghost" size="sm" icon={<Icon icon={Delete02Icon} size={14} />} onClick={() => removeJob(j)}>
-            {t("移除")}
+            {t("Remove§legacy-6135d415")}
           </Button>
         </span>
       </div>
@@ -202,7 +202,7 @@ function Actions({ j, view, onAskCancel }: { j: Job; view: View; onAskCancel: (j
       <TipIcon
         size="sm"
         variant="secondary"
-        label={paused ? t("继续") : t("暂停")}
+        label={paused ? t("Resume") : t("Pause")}
         icon={
           <IconSwap k={paused ? "play" : "pause"}>
             <Icon icon={paused ? PlayIcon : PauseIcon} size={16} />
@@ -212,14 +212,14 @@ function Actions({ j, view, onAskCancel }: { j: Job; view: View; onAskCancel: (j
       />
       {j.state === "queue" && !j.boost && (
         <Button size="sm" className="cp-pill" icon={<Icon icon={PlayIcon} size={14} />} onClick={() => jobAction(j.id, "now")}>
-          {t("马上开始")}
+          {t("Start now")}
         </Button>
       )}
-      <TipIcon size="sm" variant="secondary" icon={ArrowUp01Icon} label={t("往前排")} onClick={() => jobAction(j.id, "up")} />
-      <TipIcon size="sm" variant="secondary" icon={ArrowDown01Icon} label={t("往后排")} onClick={() => jobAction(j.id, "down")} />
+      <TipIcon size="sm" variant="secondary" icon={ArrowUp01Icon} label={t("Move up§legacy-4c59efe7")} onClick={() => jobAction(j.id, "up")} />
+      <TipIcon size="sm" variant="secondary" icon={ArrowDown01Icon} label={t("Move down§legacy-2be7ee66")} onClick={() => jobAction(j.id, "down")} />
       <span className="end">
         <Button variant="ghost" size="sm" icon={<Icon icon={Cancel01Icon} size={14} />} onClick={() => onAskCancel(j)}>
-          {t("取消")}
+          {t("Cancel")}
         </Button>
       </span>
     </div>
@@ -291,7 +291,7 @@ function Variants({ j, view }: { j: Job; view: View }) {
   const picking = view === "pick";
   return (
     <>
-      <div className="cp-qlist" role="radiogroup" aria-label={t("清晰度")}>
+      <div className="cp-qlist" role="radiogroup" aria-label={t("Quality§legacy-0e226521")}>
         {vars.map((v, k) => (
           <button key={k} className="cp-qrow" role="radio" aria-checked={k === j.vIdx} disabled={!picking} onClick={() => setVariant(j.id, k)}>
             <span className="radio" />
@@ -299,18 +299,18 @@ function Variants({ j, view }: { j: Job; view: View }) {
               {v.p}
               {variantNote(k, vars.length) && <small>{variantNote(k, vars.length)}</small>}
             </span>
-            <span className="size">{t("约{size}", { size: mb(v.mb) })}</span>
+            <span className="size">{t("~{size}", { size: mb(v.mb) })}</span>
           </button>
         ))}
       </div>
       {picking ? (
         <div className="cp-qfoot">
           <Button size="sm" className="cp-pill" icon={<Icon icon={PlayIcon} size={14} />} onClick={() => jobAction(j.id, "pickgo")}>
-            {t("就用{quality}", { quality: variantName(j) })}
+            {t("Use {quality}", { quality: variantName(j) })}
           </Button>
         </div>
       ) : (
-        view !== "probe" && <p className="cp-dnote">{t("已经开始下载，清晰度不能再改了")}</p>
+        view !== "probe" && <p className="cp-dnote">{t("The download has started, so the quality can't be changed")}</p>
       )}
     </>
   );
@@ -333,26 +333,26 @@ function cells(segs: SegState[]): SegState[] {
 function Segments({ j }: { j: Job }) {
   const c = segCount(j);
   const running = j.state === "run" && j.phase === "dl";
-  const left = j.state === "pause" ? t("已暂停") : j.state === "queue" ? t("排队中") : running ? etaOf(j) || t("计算中") : t("快好了");
-  const segsLabel = c.retry || c.failed ? t("已下载{done}段，一共{n}段，有几段在重新下载", { done: c.done, n: c.all }) : t("已下载{done}段，一共{n}段", { done: c.done, n: c.all });
+  const left = j.state === "pause" ? t("Paused") : j.state === "queue" ? t("Queued§legacy-d6f766f2") : running ? etaOf(j) || t("Calculating") : t("Almost done§legacy-6906a6c9");
+  const segsLabel = c.retry || c.failed ? t("{done} of {n} segments downloaded, some are downloading again", { done: c.done, n: c.all }) : t("{done} of {n} segments downloaded", { done: c.done, n: c.all });
   return (
     <>
       <div className="cp-hstats">
         <div>
           <b className="num">{Math.floor(progress(j) * 100)}%</b>
-          <span>{t("完成§分段下载的统计：百分比下面的字")}</span>
+          <span>{t("Complete")}</span>
         </div>
         <div>
           <b className="num">{mb(j.got)}</b>
-          <span>{t("已下载")}</span>
+          <span>{t("Downloaded§legacy-e2f12da7")}</span>
         </div>
         <div>
           <b className="num">{running ? `${decimal(j.speed, 1)} MB/s` : "0 MB/s"}</b>
-          <span>{t("速度")}</span>
+          <span>{t("Speed")}</span>
         </div>
         <div>
           <b className="num">{left}</b>
-          <span>{t("剩余§分段下载的统计：剩余时间下面的字")}</span>
+          <span>{t("Remaining")}</span>
         </div>
       </div>
       <div className="cp-segs" role="img" aria-label={segsLabel}>
@@ -361,22 +361,22 @@ function Segments({ j }: { j: Job }) {
         ))}
       </div>
       <div className="cp-legend" aria-hidden>
-        <span data-s="2">{t("已下载")}</span>
-        <span data-s="1">{t("正在下载")}</span>
-        <span data-s="0">{t("还没开始")}</span>
-        {c.retry > 0 && <span data-s="3">{t("重新下载中")}</span>}
-        {c.failed > 0 && <span data-s="4">{t("没下载成功")}</span>}
+        <span data-s="2">{t("Downloaded§legacy-e2f12da7")}</span>
+        <span data-s="1">{t("Downloading")}</span>
+        <span data-s="0">{t("Not started")}</span>
+        {c.retry > 0 && <span data-s="3">{t("Retrying")}</span>}
+        {c.failed > 0 && <span data-s="4">{t("Download failed§legacy-469cd112")}</span>}
       </div>
       {c.failed > 0 ? (
         <div className="cp-segact">
-          <span>{t("有一小部分一直没下载成功")}</span>
+          <span>{t("A few segments keep failing to download")}</span>
           <Button size="sm" variant="secondary" className="cp-pill" icon={<Icon icon={RepeatIcon} size={14} />} onClick={() => jobAction(j.id, "segretry")}>
-            {t("再试一次")}
+            {t("Try again")}
           </Button>
         </div>
       ) : c.retry > 0 ? (
         <div className="cp-segact">
-          <span>{t("网络有点不稳，有几段正在自动重新下载")}</span>
+          <span>{t("The network is unstable, so some segments are downloading again automatically")}</span>
         </div>
       ) : null}
     </>
@@ -388,14 +388,14 @@ function Segments({ j }: { j: Job }) {
 function SaveAs({ j, view, settings }: { j: Job; view: View; settings: Settings | null }) {
   const { from, to } = formatPair(j);
   // 还没下完时大小是估的：「约 312 MB」
-  const size = j.size > 0 ? ` · ${j.state === "done" ? mb(j.size) : t("约{size}", { size: mb(j.size) })}` : "";
+  const size = j.size > 0 ? ` · ${j.state === "done" ? mb(j.size) : t("~{size}", { size: mb(j.size) })}` : "";
   return (
     <>
       <div className="cp-saveas">
         <FileIcon fmt={to} size="lg" />
         <div>
           {/* j.fmt 是后端写的（「MP4 · 1080p」），原样显示 */}
-          <strong>{untitled(j) && view === "probe" ? t("{fmt} · 读到以后再定", { fmt: to }) : j.fmt}</strong>
+          <strong>{untitled(j) && view === "probe" ? t("{fmt} · Decided after loading", { fmt: to }) : j.fmt}</strong>
           <span>
             {saveDirOf(j, settings)}
             {size}
@@ -403,11 +403,11 @@ function SaveAs({ j, view, settings }: { j: Job; view: View; settings: Settings 
         </div>
       </div>
       {from && j.state !== "done" && (
-        <p className="cp-dnote">{view === "merge" ? t("正在转成{fmt} · {pct}%", { fmt: to, pct: Math.round(j.merge) }) : t("下载的是{from}，下完会自动转成{to}", { from, to })}</p>
+        <p className="cp-dnote">{view === "merge" ? t("Converting to {fmt} · {pct}%", { fmt: to, pct: Math.round(j.merge) }) : t("Downloads as {from}, then converts to {to} automatically", { from, to })}</p>
       )}
       {view === "merge" && (
         <div className="cp-gap">
-          <ProgressBar p={j.merge / 100} tick={500} label={t("转换进度")} />
+          <ProgressBar p={j.merge / 100} tick={500} label={t("Conversion progress")} />
         </div>
       )}
     </>
@@ -430,7 +430,7 @@ function Log({ j }: { j: Job }) {
       ) : (
         <div>
           <time />
-          <span>{t("还没有记录")}</span>
+          <span>{t("No log yet")}</span>
         </div>
       )}
     </div>

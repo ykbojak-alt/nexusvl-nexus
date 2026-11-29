@@ -148,7 +148,7 @@ export function Library() {
     fetchAsset(id).then((a) => {
       setFetching((f) => (f === id ? null : f));
       if (a) setExtra(a);
-      else if (loud) notify(t("找不到这个素材"), t("可能已经从素材库里移除了"));
+      else if (loud) notify(t("Couldn't find this item"), t("It may have been removed from the Library"));
     });
   }, []);
 
@@ -405,14 +405,14 @@ export function Library() {
 
   /* ---------------- 顶栏 ---------------- */
 
-  const catTitle = filters.cat === "none" ? t("未分类") : filters.cat ? (cats.find((c) => String(c.id) === filters.cat)?.name ?? "") : "";
+  const catTitle = filters.cat === "none" ? t("Uncategorized") : filters.cat ? (cats.find((c) => String(c.id) === filters.cat)?.name ?? "") : "";
   const setF = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
   const clearFilters = () => {
     setQText("");
     // 正在看某个分类时，「清除筛选和搜索」不把分类也清掉（分类是侧栏选的，回到「素材库」才是全部）
     setFilters((f) => ({ ...NO_FILTERS, cat: f.cat }));
   };
-  const sub = !lib.loaded ? "" : anyFilter(filters) ? t("{total} / {n}项", { total, n: all }) : t("{n}项", { n: all });
+  const sub = !lib.loaded ? "" : anyFilter(filters) ? t("{total} / {n} items", { total, n: all }) : t("{n} items§legacy-d2425bfe", { n: all });
 
   // 站点名是存下来的中文原文（「哔哩哔哩」「本地」），显示时 tAny；筛选条件里照旧存原文
   const filterItems: DropdownMenuItem[] = useMemo(() => {
@@ -420,64 +420,64 @@ export function Library() {
     const rest = lib.sites.slice(7);
     const siteItem = ([s, n]: [string, number]): DropdownMenuItem => ({
       label: tAny(s),
-      description: t("{n}项", { n }),
+      description: t("{n} items§legacy-d2425bfe", { n }),
       logo: <SiteIcon site={siteKeyOf(s)} size={14} />,
       checked: filters.site === s,
       onSelect: () => setF({ site: filters.site === s ? "" : s }),
     });
-    const L: DropdownMenuItem[] = [{ label: t("全部来源"), checked: !filters.site, onSelect: () => setF({ site: "" }) }, ...top.map(siteItem)];
-    if (rest.length) L.push({ label: t("更多来源"), description: rest.some(([s]) => s === filters.site) ? tAny(filters.site) : undefined, submenu: rest.map(siteItem) });
+    const L: DropdownMenuItem[] = [{ label: t("All sources"), checked: !filters.site, onSelect: () => setF({ site: "" }) }, ...top.map(siteItem)];
+    if (rest.length) L.push({ label: t("More sources"), description: rest.some(([s]) => s === filters.site) ? tAny(filters.site) : undefined, submenu: rest.map(siteItem) });
     DAYS.forEach((d, i) => L.push({ label: t(d.label), divider: i === 0, checked: filters.days === d.v, onSelect: () => setF({ days: d.v }) }));
     if (lib.tags.length)
       L.push({
-        label: t("标签"),
-        description: filters.tag || t("全部"),
+        label: t("Tags"),
+        description: filters.tag || t("All"),
         divider: true,
         submenu: [
-          { label: t("全部标签"), checked: !filters.tag, onSelect: () => setF({ tag: "" }) },
-          ...lib.tags.slice(0, 40).map(([tag, n]) => ({ label: tag, description: t("{n}项", { n }), checked: filters.tag === tag, onSelect: () => setF({ tag }) })),
+          { label: t("All tags"), checked: !filters.tag, onSelect: () => setF({ tag: "" }) },
+          ...lib.tags.slice(0, 40).map(([tag, n]) => ({ label: tag, description: t("{n} items§legacy-d2425bfe", { n }), checked: filters.tag === tag, onSelect: () => setF({ tag }) })),
         ],
       });
     if (cats.length)
       L.push({
-        label: t("分类"),
-        description: catTitle || t("全部"),
+        label: t("Category"),
+        description: catTitle || t("All"),
         divider: !lib.tags.length,
         submenu: [
-          { label: t("全部分类"), checked: !filters.cat, onSelect: () => setF({ cat: "" }) },
-          ...cats.map((c) => ({ label: c.name, description: t("{n}项", { n: c.count }), checked: filters.cat === String(c.id), onSelect: () => setF({ cat: String(c.id) }) })),
-          { label: t("未分类"), description: t("{n}项", { n: uncategorized }), divider: true, checked: filters.cat === "none", onSelect: () => setF({ cat: "none" }) },
+          { label: t("All categories"), checked: !filters.cat, onSelect: () => setF({ cat: "" }) },
+          ...cats.map((c) => ({ label: c.name, description: t("{n} items§legacy-d2425bfe", { n: c.count }), checked: filters.cat === String(c.id), onSelect: () => setF({ cat: String(c.id) }) })),
+          { label: t("Uncategorized"), description: t("{n} items§legacy-d2425bfe", { n: uncategorized }), divider: true, checked: filters.cat === "none", onSelect: () => setF({ cat: "none" }) },
         ],
       });
-    if (extraFilters(filters)) L.push({ label: t("清除筛选"), icon: Cancel01Icon, divider: true, onSelect: () => setF({ site: "", days: 0, tag: "" }) });
+    if (extraFilters(filters)) L.push({ label: t("Clear filters"), icon: Cancel01Icon, divider: true, onSelect: () => setF({ site: "", days: 0, tag: "" }) });
     return L;
   }, [lib.sites, lib.tags, filters, cats, uncategorized, catTitle]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 「用 AI 整理」的菜单（已经有分类时）；还没有分类时按钮直接打开整理
   const orgItems: DropdownMenuItem[] = [
-    { label: t("给未分类的归类"), icon: FolderLibraryIcon, description: uncategorized ? t("{n}项", { n: uncategorized }) : undefined, disabled: !uncategorized, onSelect: () => void fileRest() },
-    { label: t("重新整理…"), icon: SparklesIcon, onSelect: () => setOrg("organize") },
-    { label: t("管理分类…"), icon: GitMergeIcon, onSelect: () => setOrg("manage") },
-    { label: t("清除 AI 加的标签"), icon: Tag01Icon, divider: true, onSelect: () => void clearAiTags() },
-    { label: t("AI 模型设置…"), icon: Settings02Icon, onSelect: () => openSettingsAt("ai") },
+    { label: t("File uncategorized items"), icon: FolderLibraryIcon, description: uncategorized ? t("{n} items§legacy-d2425bfe", { n: uncategorized }) : undefined, disabled: !uncategorized, onSelect: () => void fileRest() },
+    { label: t("Reorganize…"), icon: SparklesIcon, onSelect: () => setOrg("organize") },
+    { label: t("Manage categories…"), icon: GitMergeIcon, onSelect: () => setOrg("manage") },
+    { label: t("Remove tags added by AI"), icon: Tag01Icon, divider: true, onSelect: () => void clearAiTags() },
+    { label: t("AI model settings…"), icon: Settings02Icon, onSelect: () => openSettingsAt("ai") },
   ];
 
   const topbar = (
     <Topbar
-      title={catTitle || t("素材库")}
+      title={catTitle || t("Library")}
       sub={sub}
       mid={
         <SegmentedControl
-          aria-label={t("素材类型")}
+          aria-label={t("Item type")}
           size="sm"
           value={filters.kind || "all"}
           onChange={(v) => setF({ kind: (v === "all" ? "" : v) as KindFilter })}
           options={[
-            { value: "all", label: t("全部") },
-            { value: "video", label: t("视频§顶栏按类型筛选的分段控件") },
-            { value: "audio", label: t("音频§顶栏按类型筛选的分段控件") },
-            { value: "image", label: t("图片§顶栏按类型筛选的分段控件") },
-            { value: "web", label: t("网页§顶栏按类型筛选的分段控件") },
+            { value: "all", label: t("All") },
+            { value: "video", label: t("Videos§legacy-b3f74a89") },
+            { value: "audio", label: t("Audio§legacy-bbafae6b") },
+            { value: "image", label: t("Images") },
+            { value: "web", label: t("Web pages") },
           ]}
         />
       }
@@ -487,8 +487,8 @@ export function Library() {
             ref={searchRef}
             size="sm"
             type="search"
-            aria-label={t("搜索素材")}
-            placeholder={t("搜标题、标签、字幕里的话")}
+            aria-label={t("Search Library")}
+            placeholder={t("Search titles, tags and subtitles")}
             prefix={<Icon icon={Search01Icon} size={15} />}
             className="cp-libsearch lib-search"
             value={qText}
@@ -505,7 +505,7 @@ export function Library() {
           />
           <DropdownMenu
             align="end"
-            aria-label={t("筛选素材")}
+            aria-label={t("Filter items")}
             items={filterItems}
             trigger={({ triggerProps }) => (
               <Button variant="ghost" size="sm" className="lib-filter" data-on={extraFilters(filters) || undefined} iconRight={<Icon icon={ArrowDown01Icon} size={14} />} {...triggerProps}>
@@ -516,27 +516,27 @@ export function Library() {
           {cats.length ? (
             <DropdownMenu
               align="end"
-              aria-label={t("用 AI 整理")}
+              aria-label={t("Organize with AI")}
               items={orgItems}
               trigger={({ triggerProps }) => (
-                <Tooltip content={t("用 AI 整理")}>
-                  <button className="cp-round lib-org" aria-label={t("用 AI 整理")} {...triggerProps}>
+                <Tooltip content={t("Organize with AI")}>
+                  <button className="cp-round lib-org" aria-label={t("Organize with AI")} {...triggerProps}>
                     <Icon icon={SparklesIcon} size={16} />
                   </button>
                 </Tooltip>
               )}
             />
           ) : (
-            <Tooltip content={t("用 AI 整理：按内容分好类")}>
-              <button className="cp-round lib-org" aria-label={t("用 AI 整理")} onClick={() => setOrg("organize")}>
+            <Tooltip content={t("Organize with AI: sort items by content")}>
+              <button className="cp-round lib-org" aria-label={t("Organize with AI")} onClick={() => setOrg("organize")}>
                 <Icon icon={SparklesIcon} size={16} />
               </button>
             </Tooltip>
           )}
-          <Tooltip content={selecting ? t("退出多选") : t("多选：批量转换、拼接、加标签")}>
+          <Tooltip content={selecting ? t("Stop selecting") : t("Select multiple to convert, combine or tag them together")}>
             <button
               className="cp-round lib-multi"
-              aria-label={selecting ? t("退出多选") : t("多选")}
+              aria-label={selecting ? t("Stop selecting") : t("Select multiple")}
               aria-pressed={selecting}
               onClick={() => (selecting ? clearPicks() : setSelectMode(true))}
             >
@@ -558,7 +558,7 @@ export function Library() {
     <GridSkeleton />
   ) : items.length ? (
     <ContextMenu
-      aria-label={t("素材的操作")}
+      aria-label={t("Item actions")}
       onOpenChange={(open, el) => {
         // 右键点在哪一张上，就先选中哪一张（访达也是这样）
         const id = Number(el?.closest<HTMLElement>("[data-id]")?.dataset.id);
@@ -571,7 +571,7 @@ export function Library() {
         return assetMenu(a, { tool: openTool, pick: (x) => togglePick(x.id), picked: live.current.picked.includes(a.id), askTrash, askRemove });
       }}
     >
-      <div ref={gridRef} className="cp-grid lib-grid" role="listbox" aria-label={t("素材")} aria-multiselectable={selecting} data-selecting={selecting || undefined} data-kbd={kbdPick || undefined}>
+      <div ref={gridRef} className="cp-grid lib-grid" role="listbox" aria-label={t("Items")} aria-multiselectable={selecting} data-selecting={selecting || undefined} data-kbd={kbdPick || undefined}>
         {items.map((a) => (
           <Tile
             key={a.id}
@@ -600,11 +600,11 @@ export function Library() {
         action={
           empty.clear ? (
             <Button variant="secondary" size="sm" className="cp-pill" onClick={clearFilters}>
-              {t("清除筛选和搜索")}
+              {t("Clear filters and search")}
             </Button>
           ) : !lib.all ? (
             <Button variant="secondary" size="sm" className="cp-pill" icon={<Icon icon={Download04Icon} size={14} />} onClick={() => go("downloads")}>
-              {t("去下载")}
+              {t("Go to Downloads")}
             </Button>
           ) : undefined
         }
@@ -636,17 +636,17 @@ export function Library() {
             <div className="cp-note lib-orghint">
               <Icon icon={SparklesIcon} size={16} />
               <div className="grow">
-                {t("素材多了不好找？让 AI 按内容分好类")}
-                <small>{t("用你自己的模型服务，分好以后可以改，新下载的会自动放进去")}</small>
+                {t("Hard to find things? Let AI sort your library by content")}
+                <small>{t("Uses your own model service. You can change the categories afterwards, and new downloads are filed automatically")}</small>
               </div>
               <Button variant="secondary" size="sm" className="cp-pill" onClick={() => setOrg("organize")}>
-                {t("用 AI 整理")}
+                {t("Organize with AI")}
               </Button>
               <TipIcon
                 size="sm"
                 variant="ghost"
                 icon={Cancel01Icon}
-                label={t("不再提示")}
+                label={t("Don't show again")}
                 onClick={() => {
                   setHintOff(true);
                   setPref("orgHintOff", true);
@@ -657,7 +657,7 @@ export function Library() {
           {grid}
           {hasMore && (
             <div className="lib-more" aria-live="polite">
-              {moreSlow && <ShimmerText className="cp-wait">{t("正在读取更多")}</ShimmerText>}
+              {moreSlow && <ShimmerText className="cp-wait">{t("Loading more")}</ShimmerText>}
             </div>
           )}
         </div>
@@ -667,7 +667,7 @@ export function Library() {
       </div>
 
       {selected && wide && (
-        <aside className="cp-detail" aria-label={t("素材详情")}>
+        <aside className="cp-detail" aria-label={t("Item details")}>
           {detail()}
         </aside>
       )}
@@ -680,7 +680,7 @@ export function Library() {
             <motion.aside
               key="sheet"
               className="cp-detail float"
-              aria-label={t("素材详情")}
+              aria-label={t("Item details")}
               initial={reduce ? { opacity: 0 } : { transform: "translateX(110%)", opacity: 0 }}
               animate={{ transform: "translateX(0%)", opacity: 1, transition: { duration: 0.2, ease: [0.165, 0.84, 0.44, 1] } }}
               exit={reduce ? { opacity: 0, transition: { duration: 0.15, ease: EASE } } : { transform: "translateX(110%)", opacity: 0, transition: { duration: 0.15, ease: EASE } }}
@@ -697,10 +697,10 @@ export function Library() {
         className="cp"
         open={!!trashing}
         onOpenChange={(o) => !o && setTrashing(null)}
-        title={t("把这个文件移到{trash}？", { trash: t(TRASH) })}
+        title={t("Move this file to the {trash}?", { trash: t(TRASH) })}
         description={tj?.title}
         confirmLabel={moveToTrash()}
-        cancelLabel={t("先不删")}
+        cancelLabel={t("Keep it")}
         danger
         onConfirm={() => {
           const a = tj;
@@ -710,7 +710,7 @@ export function Library() {
         }}
       >
         <p className="cp-dlg-p">
-          {t("文件会移到{trash}，素材库里也不再显示。几秒内可以撤销，之后想找回的话，可以去{trash}里拿。", { trash: t(TRASH) })}
+          {t("The file moves to the {trash} and no longer shows in your Library. You can undo for a few seconds. After that, you can still get it back from the {trash}.", { trash: t(TRASH) })}
           {tj && <span className="lib-dlg-path">{home(tj.path)}</span>}
         </p>
       </AlertDialog>

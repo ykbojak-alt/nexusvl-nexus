@@ -38,24 +38,24 @@ export function Convert({ a }: { a: Asset }) {
 
   const cap =
     shown?.st === "queued" ? (
-      t("排队等着转成{fmt}…", { fmt: target })
+      t("Waiting to convert to {fmt}…", { fmt: target })
     ) : shown?.st === "run" ? (
-      tx("正在转成{fmt} <b>{pct}%</b>", { fmt: target, pct: Math.round(shown.p), b: (s) => <b className="num">{s}</b> })
+      tx("Converting to {fmt} <b>{pct}%</b>", { fmt: target, pct: Math.round(shown.p), b: (s) => <b className="num">{s}</b> })
     ) : shown?.st === "ok" ? (
       <>
-        {t("已转成{fmt}，放进素材库了", { fmt })}
+        {t("Converted to {fmt} and added to Library", { fmt })}
         {(shown.result as NewFile | undefined)?.assetId != null && (
           <button className="cp-link" onClick={() => showAsset((shown.result as NewFile).assetId)}>
-            {t("查看")}
+            {t("View§legacy-db8db053")}
           </button>
         )}
       </>
     ) : shown?.st === "err" ? (
-      <span className="lib-err">{shown.err || t("没有转换成功")}</span>
+      <span className="lib-err">{shown.err || t("Couldn't convert")}</span>
     ) : sameFormat(a.fmt, fmt) ? (
-      t("已经是{fmt}，会另存一份", { fmt: a.fmt })
+      t("Already {fmt}, a copy will be saved", { fmt: a.fmt })
     ) : audioOut ? (
-      t("只把声音存成{fmt}", { fmt })
+      t("Saves just the audio as {fmt}", { fmt })
     ) : (
       // 箭头右边写目标格式本身（选项上的「MP4（H.264）」括号里的不写）；到这一支时 fmt 不是「只要声音」那几项
       `${a.fmt} → ${fmt}`
@@ -76,18 +76,18 @@ export function Convert({ a }: { a: Asset }) {
           {cap}
         </p>
       </div>
-      <Select size="sm" label={t("转成")} value={fmt} disabled={busy} onChange={(v) => setFmt(v)} options={opts} />
+      <Select size="sm" label={t("Convert to")} value={fmt} disabled={busy} onChange={(v) => setFmt(v)} options={opts} />
       {isVideo(a) && !audioOut && (
         <div className="lib-two">
-          <Select size="sm" label={t("分辨率")} value={res} disabled={busy} onChange={setRes} options={resOpts()} />
-          <Select size="sm" label={t("画质")} value={q} disabled={busy} onChange={setQ} options={qualityOpts()} />
+          <Select size="sm" label={t("Resolution")} value={res} disabled={busy} onChange={setRes} options={resOpts()} />
+          <Select size="sm" label={t("Quality§legacy-77ccdb7b")} value={q} disabled={busy} onChange={setQ} options={qualityOpts()} />
         </div>
       )}
-      <p className="lib-out">{tx("存到 {path}", { path: <span className="mono">{home(outPath(a, fmt))}</span> })}</p>
+      <p className="lib-out">{tx("Saves to {path}", { path: <span className="mono">{home(outPath(a, fmt))}</span> })}</p>
       <div className="lib-run">
         <StopButton a={a} k="convert" op={op} />
         <Button size="sm" className="cp-pill" loading={busy} onClick={() => !busy && convert(a, fmt, res ? Number(res) : null, q || null)}>
-          {shown?.st === "queued" ? t("排队中") : busy ? t("正在转换") : shown?.st === "ok" ? t("再转一份") : t("开始转换")}
+          {shown?.st === "queued" ? t("Queued§legacy-d6f766f2") : busy ? t("Converting") : shown?.st === "ok" ? t("Convert again") : t("Convert§legacy-f75c001f")}
         </Button>
       </div>
     </div>

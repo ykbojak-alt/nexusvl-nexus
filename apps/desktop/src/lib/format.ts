@@ -26,9 +26,9 @@ export function bytes(n?: number | null): string {
 /** 剩余时间：26 秒 / 3 分 12 秒 / 1 小时 5 分（英文 26 sec / 3 min 12 sec / 1 hr 5 min） */
 export function dur(s: number): string {
   s = Math.max(0, Math.round(s));
-  if (s >= 3600) return t("{h}小时{m}分", { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) });
-  if (s >= 60) return t("{m}分{s}秒", { m: Math.floor(s / 60), s: s % 60 });
-  return t("{n}秒§时长的简写（剩余 26 秒）", { n: s });
+  if (s >= 3600) return t("{h} hr {m} min", { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) });
+  if (s >= 60) return t("{m} min {s} sec", { m: Math.floor(s / 60), s: s % 60 });
+  return t("{n} sec", { n: s });
 }
 
 /** 视频时长：0:52 / 14:48 / 1:02:03 */
@@ -57,8 +57,8 @@ export function dayLabel(ms?: number | null): string {
   const d = new Date(ms);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  if (d >= today) return t("今天§只到天，常嵌在句子中间（今天登录），开头不大写");
-  if (d.getTime() >= today.getTime() - 864e5) return t("昨天§只到天，常嵌在句子中间（昨天登录），开头不大写");
+  if (d >= today) return t("today");
+  if (d.getTime() >= today.getTime() - 864e5) return t("yesterday");
   const thisYear = d.getFullYear() === today.getFullYear();
   if (!zh()) return new Intl.DateTimeFormat(lang(), thisYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" }).format(d);
   const y = thisYear ? "" : `${d.getFullYear()} 年 `;
@@ -72,12 +72,12 @@ export function whenLabel(ms?: number | null, fallback = ""): string {
   if (!ms) return fallback;
   const d = new Date(ms),
     s = (Date.now() - ms) / 1000;
-  if (s < 60) return t("刚刚§相对时间，常嵌在句子中间，开头不大写");
-  if (s < 3600) return t("{n}分钟前§相对时间，常嵌在句子中间，开头不大写", { n: Math.floor(s / 60) });
+  if (s < 60) return t("just now");
+  if (s < 3600) return t("{n} minutes ago", { n: Math.floor(s / 60) });
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  if (d >= today) return t("今天{time}§相对时间，常嵌在句子中间，开头不大写", { time: hm(d) });
-  if (d.getTime() >= today.getTime() - 864e5) return t("昨天{time}§相对时间，常嵌在句子中间，开头不大写", { time: hm(d) });
+  if (d >= today) return t("today at {time}", { time: hm(d) });
+  if (d.getTime() >= today.getTime() - 864e5) return t("yesterday at {time}", { time: hm(d) });
   if (!zh()) return new Intl.DateTimeFormat(lang(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
   return `${d.getMonth() + 1}月${d.getDate()}日 ${hm(d)}`;
 }
@@ -85,17 +85,17 @@ export function whenLabel(ms?: number | null, fallback = ""): string {
 /** 已经等了多久：2.4s / 1m 05s */
 export function since(ms: number): string {
   const d = Math.max(0, (Date.now() - ms) / 1000);
-  if (d < 60) return t("{s}s§已经等了多久：秒数，带一位小数（2.4s）", { s: decimal(d, 1) });
-  return t("{m}m {s}s§已经等了多久：分和秒（1m 05s）", { m: Math.floor(d / 60), s: String(Math.floor(d % 60)).padStart(2, "0") });
+  if (d < 60) return t("{s}s", { s: decimal(d, 1) });
+  return t("{m}m {s}s", { m: Math.floor(d / 60), s: String(Math.floor(d % 60)).padStart(2, "0") });
 }
 
 /** 还要多久（安装、转换）：马上就好 / 还要约 40 秒 / 还要约 3 分钟 */
 export function etaText(s?: number | null): string {
   if (s == null) return "";
-  if (s <= 5) return t("马上就好");
-  if (s < 60) return t("还要约{n}秒", { n: Math.max(10, Math.ceil(s / 10) * 10) });
-  if (s < 3600) return t("还要约{n}分钟", { n: Math.ceil(s / 60) });
-  return t("还要 1 小时以上");
+  if (s <= 5) return t("Almost done§legacy-5e17d605");
+  if (s < 60) return t("About {n} sec left", { n: Math.max(10, Math.ceil(s / 10) * 10) });
+  if (s < 3600) return t("About {n} min left", { n: Math.ceil(s / 60) });
+  return t("Over an hour left");
 }
 
 /** 家目录缩成 ~ */

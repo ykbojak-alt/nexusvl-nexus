@@ -362,5 +362,16 @@
   "没找到 {browser} 的登录信息：{browser} 没装，或者装在了 yt-dlp 找不到的地方（Flatpak、Snap 版）": "Couldn't find sign-in data for {browser}: it isn't installed, or it's installed where yt-dlp can't find it (Flatpak or Snap)",
   "{reason}。这次先不带它的登录状态再读一次": "{reason}. Trying again this time without that browser's sign-in",
   "抖音网页这次没给出视频信息，重新打开再试一次": "The Douyin page didn't give the video info this time. Opening it again",
-  "重新打开 NexusVL 装更新：先停下，新版打开后接着下": "Paused to relaunch NexusVL for the update. It continues once the new version opens"
+  "重新打开 NexusVL 装更新：先停下，新版打开后接着下": "Paused to relaunch NexusVL for the update. It continues once the new version opens",
+  "Generate local video (WanGP)": "Generate local video (WanGP)",
+  "WanGP failed to start (wgp.py / Python)": "WanGP failed to start (wgp.py / Python)",
+  "failed to start wgp.py: {err}": "failed to start wgp.py: {err}",
+  "wgp.py has no stdin": "wgp.py has no stdin",
+  "wgp.py has no stdout": "wgp.py has no stdout",
+  "failed to send initialize: {err}": "failed to send initialize: {err}",
+  "failed to read initialize: {err}": "failed to read initialize: {err}",
+  "wgp.py closed stdout, no reply to initialize": "wgp.py closed stdout, no reply to initialize",
+  "failed to send tools/list: {err}": "failed to send tools/list: {err}",
+  "failed to read tools/list: {err}": "failed to read tools/list: {err}",
+  "wgp.py closed stdout, no reply to tools/list": "wgp.py closed stdout, no reply to tools/list"
 }

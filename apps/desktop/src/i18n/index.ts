@@ -164,7 +164,7 @@ export function tAny(key: string, params?: Params): string {
 export const N_ = <K extends Key>(k: K): K => k;
 
 /** 列表：中文、日文用「、」连，其他语言用「, 」 */
-export const joinList = (items: readonly string[]) => items.join(t("、§列表里的分隔"));
+export const joinList = (items: readonly string[]) => items.join(t(", §legacy-4211d0cc"));
 
 /** 带小数的数，按界面语言写小数点（德文、法文、西班牙文是逗号）。中文、英文的输出和原来的 toFixed 一样 */
 export const decimal = (x: number, digits: number) => {

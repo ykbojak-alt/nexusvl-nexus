@@ -27,8 +27,8 @@ export function Access({ on, clients }: { on: boolean; clients: Client[] | null 
         <div className="cp-set-sw">
           <Switch
             placement="end"
-            label={t("允许 AI 助手使用 NexusVL")}
-            description={t("Claude、Cursor 等可以帮你下载、转格式、找素材，只在这台电脑上")}
+            label={t("Let AI assistants use NexusVL§legacy-2969aafd")}
+            description={t("Claude, Cursor and others can download, convert and find items for you, only on this computer")}
             checked={on}
             onChange={(e) => setMcpOn(e.target.checked)}
           />
@@ -40,7 +40,7 @@ export function Access({ on, clients }: { on: boolean; clients: Client[] | null 
               <div>
                 <b>
                   {clientName(c.name)}
-                  <span className={`st${on && c.connected ? " on" : ""}`}>{c.connected ? (on ? t("连着") : t("连着，但现在用不了 NexusVL")) : t("没连着")}</span>
+                  <span className={`st${on && c.connected ? " on" : ""}`}>{c.connected ? (on ? t("Connected§legacy-365d1b9d") : t("Connected, but can't use NexusVL right now")) : t("Not connected§legacy-057a6110")}</span>
                 </b>
                 <small>{clientNote(c, label)}</small>
               </div>
@@ -48,7 +48,7 @@ export function Access({ on, clients }: { on: boolean; clients: Client[] | null 
           </div>
         ))}
       </div>
-      {clients && !clients.length && <p className="cp-sec-note">{t("还没有 AI 助手连上过。照下面的步骤连好以后，它们会出现在这里。")}</p>}
+      {clients && !clients.length && <p className="cp-sec-note">{t("No AI assistant has connected yet. Once you connect one with the steps below, it shows up here.")}</p>}
     </section>
   );
 }
@@ -56,8 +56,8 @@ export function Access({ on, clients }: { on: boolean; clients: Client[] | null 
 /* ---------------- 连接你的 AI 助手 ---------------- */
 
 const HINT: Record<"claude" | "cursor", Key> = {
-  claude: N_("在 Claude Desktop 的「设置 › 开发者 › 编辑配置」里合并进去，或者点「一键写入」。改完要重启 Claude Desktop。"),
-  cursor: N_("也可以在 Cursor 的「设置 › MCP」里添加，或者点「一键写入」。改完要重启 Cursor。"),
+  claude: N_("Merge it in from “Settings › Developer › Edit Config” in Claude Desktop, or click “Add automatically”. Restart Claude Desktop afterwards."),
+  cursor: N_("You can also add it in “Settings › MCP” in Cursor, or click “Add automatically”. Restart Cursor afterwards."),
 };
 
 const TARGETS: Target[] = ["claude", "cursor", "code", "skill"];
@@ -86,11 +86,11 @@ export function Connect({ info }: { info: AgentInfo | null }) {
         <div className="cp-connect-foot">
           <p>{t(HINT[target])}</p>
           <div className="acts">
-            <Button variant="secondary" size="sm" className="cp-pill" onClick={() => copyWithToast(configJson(cmd), t("已复制"), t("粘贴到 {name} 的配置文件里", { name }))}>
-              {t("复制")}
+            <Button variant="secondary" size="sm" className="cp-pill" onClick={() => copyWithToast(configJson(cmd), t("Copied"), t("Paste it into the {name} config file", { name }))}>
+              {t("Copy")}
             </Button>
             <Button size="sm" className="cp-pill" loading={writer.busy} onClick={() => writer.start(target)}>
-              {t("一键写入")}
+              {t("Add automatically")}
             </Button>
           </div>
         </div>
@@ -99,12 +99,12 @@ export function Connect({ info }: { info: AgentInfo | null }) {
   } else if (target === "code") {
     body = (
       <>
-        <CodeBlock language="bash" filename={t("终端")} code={claudeCodeLine(cmd)} copyable={false} />
+        <CodeBlock language="bash" filename={t("Terminal")} code={claudeCodeLine(cmd)} copyable={false} />
         <div className="cp-connect-foot">
-          <p>{t("在终端里运行这一行，之后新开的 Claude Code 就能用 NexusVL。")}</p>
+          <p>{t("Run this line in Terminal. New Claude Code sessions can then use NexusVL.")}</p>
           <div className="acts">
-            <Button variant="secondary" size="sm" className="cp-pill" onClick={() => copyWithToast(claudeCodeLine(cmd), t("已复制"), t("粘贴到终端里运行"))}>
-              {t("复制")}
+            <Button variant="secondary" size="sm" className="cp-pill" onClick={() => copyWithToast(claudeCodeLine(cmd), t("Copied"), t("Paste it into Terminal and run it"))}>
+              {t("Copy")}
             </Button>
           </div>
         </div>
@@ -114,15 +114,15 @@ export function Connect({ info }: { info: AgentInfo | null }) {
     body = (
       <>
         {/* SKILL.md 的内容后端给（只有英文一种），不翻 */}
-        <CodeBlock language="markdown" filename="nexusvl/SKILL.md" code={info?.skill || t("正在读取 Skill…")} wrap maxHeight={260} copyable={false} />
+        <CodeBlock language="markdown" filename="nexusvl/SKILL.md" code={info?.skill || t("Loading Skill…")} wrap maxHeight={260} copyable={false} />
         <div className="cp-connect-foot">
-          <p>{tx("支持 Skill 的 AI 助手：导出后放进它的 skills 文件夹。它还要能连上 MCP，命令是 {cmd}。", { cmd: <code className="mono">{shq(cmd)} mcp --stdio</code> })}</p>
+          <p>{tx("For AI assistants that support Skills: export it and put it in their skills folder. They also need to connect over MCP, with the command {cmd}.", { cmd: <code className="mono">{shq(cmd)} mcp --stdio</code> })}</p>
           <div className="acts">
-            <Button variant="secondary" size="sm" className="cp-pill" disabled={!info?.skill} onClick={() => copyWithToast(info?.skill ?? "", t("已复制"), t("粘贴到 AI 助手的 Skill 或自定义说明里"))}>
-              {t("复制")}
+            <Button variant="secondary" size="sm" className="cp-pill" disabled={!info?.skill} onClick={() => copyWithToast(info?.skill ?? "", t("Copied"), t("Paste it into the AI assistant's Skills or custom instructions"))}>
+              {t("Copy")}
             </Button>
             <Button size="sm" className="cp-pill" onClick={() => exportSkill(info)}>
-              {t("导出 Skill 文件")}
+              {t("Export Skill file")}
             </Button>
           </div>
         </div>
@@ -133,11 +133,11 @@ export function Connect({ info }: { info: AgentInfo | null }) {
   return (
     <section className="cp-sec">
       <div className="cp-sec-h">
-        <h2>{t("连接你的 AI 助手")}</h2>
-        <p>{t("不知道粘贴到哪里？在 AI 助手的设置里找「MCP」或「工具」")}</p>
+        <h2>{t("Connect your AI assistant")}</h2>
+        <p>{t("Not sure where to paste it? Look for “MCP” or “Tools” in your AI assistant's settings")}</p>
       </div>
       <div className="cp-pane cp-connect">
-        <SegmentedControl aria-label={t("AI 助手")} size="sm" value={target} onChange={(v) => pick(v as Target)} options={TARGETS.map((x) => ({ value: x, label: targetName(x) }))} />
+        <SegmentedControl aria-label={t("AI assistant")} size="sm" value={target} onChange={(v) => pick(v as Target)} options={TARGETS.map((x) => ({ value: x, label: targetName(x) }))} />
         {/* 换客户端：高频的切换，内容直接换，不做动画（配方 1.10） */}
         <div className="cp-connect-body">{body}</div>
       </div>

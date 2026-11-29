@@ -16,10 +16,10 @@ export type Ob = { items: Partial<Record<ItemKey, boolean>>; hidden: boolean };
 
 /** 清单的四项，顺序和旧界面一样。label 是原文，显示时 t(label) */
 export const ITEMS: { k: ItemKey; label: Key }[] = [
-  { k: "dl", label: N_("下载第一个视频") },
-  { k: "convert", label: N_("转换一次格式") },
-  { k: "ext", label: N_("装好浏览器插件") },
-  { k: "agent", label: N_("连接 AI 助手") },
+  { k: "dl", label: N_("Download your first video") },
+  { k: "convert", label: N_("Convert a file") },
+  { k: "ext", label: N_("Install the browser extension") },
+  { k: "agent", label: N_("Connect an AI assistant") },
 ];
 
 /** 浏览器插件的连接状态（ext_cmds.rs 的 extension_status：tasks.rs 的 ExtStatus + host） */
@@ -80,15 +80,15 @@ export function markDone(k: ItemKey) {
   // 画圈 250ms + 打勾 200ms（晚 150ms 开始）约 400ms 画完，再停一会儿让人看到「4/4」
   window.setTimeout(() => {
     set({ finishing: false });
-    notify(t("上手清单全部完成"), t("清单已收起。想再看一遍，在设置的「帮助」里点「重新查看」"));
+    notify(t("Getting started is all done"), t("The list is now hidden. To see it again, click “Show again” under “Help” in Settings"));
   }, 1200);
 }
 
 /** 关掉侧栏的清单（提示条里可以撤销） */
 export function hideChecklist() {
   setOb({ ...st.ob, hidden: true });
-  notify(t("已关闭上手清单"), t("想再看的话，在设置的「帮助」里点「重新查看」"), {
-    label: t("撤销"),
+  notify(t("Closed Getting started"), t("To see it again, click “Show again” under “Help” in Settings"), {
+    label: t("Undo"),
     run: () => setOb({ ...st.ob, hidden: false }),
   });
 }
@@ -137,7 +137,7 @@ export function installExtension(browser: string) {
       const x = await loadExt();
       if (x?.connected) {
         stopWait();
-        if (getDialog() !== "onboarding") notify(t("浏览器插件已连上"), t("在网页上看视频时，能下载的会出现在左边"));
+        if (getDialog() !== "onboarding") notify(t("Browser extension connected"), t("When you watch videos on the web, what you can download shows up on the left"));
       } else if (Date.now() - waitStart > 10 * 60_000) stopWait();
     }, 2000);
   }

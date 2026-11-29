@@ -21,17 +21,17 @@ declare global {
 /** 工具条中间那句话（等着的任务数 n 拼在整句里，不分开翻译） */
 export function barMessage(s: LoginBarState): string {
   const n = s.waiting;
-  if (s.kind === "verify") return n > 0 ? t("完成验证后点「完成」，会接着下载{n}个任务", { n }) : t("完成验证后点「完成」");
-  if (s.auto) return n > 0 ? t("登录好会自动接着下载{n}个任务", { n }) : t("登录好这个窗口会自己关上");
-  return n > 0 ? t("登录好以后点「完成」，会接着下载{n}个任务", { n }) : t("登录好以后点「完成」");
+  if (s.kind === "verify") return n > 0 ? t("Finish verifying, then click “Done” to continue {n} downloads", { n }) : t("Finish verifying, then click “Done”");
+  if (s.auto) return n > 0 ? t("After you sign in, {n} downloads continue automatically", { n }) : t("This window closes on its own after you sign in");
+  return n > 0 ? t("Sign in, then click “Done” to continue {n} downloads", { n }) : t("Sign in, then click “Done”");
 }
 
 /** 底下那行说明。账号密码交给的是当前打开的网站：YouTube 用 Google 账号登录，这时说「交给 Google」。
  *  s.name 是后端存的网站名（中文原文），显示时翻译 */
 export function footNote(s: LoginBarState): string {
-  if (s.kind === "verify") return t("验证在{site}自己的网页里完成，NexusVL 不会替你点。验证结果只留在这台电脑上，在「设置 › 已登录的网站」里可以清除。", { site: tAny(s.name) });
+  if (s.kind === "verify") return t("You verify on {site}'s own page. NexusVL won't click anything for you. The result stays on this computer, and you can clear it in “Settings › Signed-in sites”.", { site: tAny(s.name) });
   const who = /(^|\.)google\.com$/.test(s.host) ? "Google" : tAny(s.name);
-  return t("账号密码直接交给{site}，NexusVL 看不到。登录状态只留在这台电脑上，在「设置 › 已登录的网站」里随时可以退出。", { site: who });
+  return t("Your username and password go straight to {site}. NexusVL can't see them. Your sign-in stays on this computer, and you can sign out anytime in “Settings › Signed-in sites”.", { site: who });
 }
 
 export function LoginBar() {
@@ -66,17 +66,17 @@ export function LoginBar() {
   return (
     <div className="cp cp-loginpage">
       <div className="cp-loginbar">
-        <span className="site" title={s.secure ? t("加密连接") : t("这个网页没有加密，别在这里输密码")} data-insecure={!s.secure || undefined}>
+        <span className="site" title={s.secure ? t("Secure connection") : t("This page isn't encrypted. Don't enter your password here.")} data-insecure={!s.secure || undefined}>
           <Icon icon={s.secure ? SquareLock02Icon : SquareUnlock02Icon} size={13} />
           {s.host || tAny(s.name)}
         </span>
         <span className="msg">{barMessage(s)}</span>
         <div className="end">
           <Button variant="ghost" size="sm" onClick={cancel}>
-            {t("取消")}
+            {t("Cancel")}
           </Button>
           <Button size="sm" className="cp-pill" loading={busy} onClick={done}>
-            {t("完成")}
+            {t("Done§legacy-c0b3fbff")}
           </Button>
         </div>
       </div>

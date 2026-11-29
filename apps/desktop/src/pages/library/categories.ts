@@ -24,7 +24,7 @@ export async function setCategory(ids: number[], cat: number | null): Promise<bo
     loadCategories();
     return true;
   } catch (e) {
-    notify(t("没有放进分类"), errText(e));
+    notify(t("Couldn't move to category"), errText(e));
     return false;
   }
 }
@@ -33,7 +33,7 @@ export async function setCategory(ids: number[], cat: number | null): Promise<bo
 export async function setCategoryMany(ids: number[], cat: number | null) {
   if (!(await setCategory(ids, cat))) return false;
   const name = categoryName(cat);
-  notify(name ? t("{n}项放进了「{name}」", { n: ids.length, name }) : t("{n}项放回了未分类", { n: ids.length }));
+  notify(name ? t("Moved {n} items to “{name}”", { n: ids.length, name }) : t("Moved {n} items to Uncategorized", { n: ids.length }));
   return true;
 }
 
@@ -44,7 +44,7 @@ export async function saveCategory(name: string, id?: number, desc?: string): Pr
     await loadCategories();
     return r;
   } catch (e) {
-    notify(id ? t("没有改名") : t("没有建好分类"), errText(e));
+    notify(id ? t("Couldn't rename") : t("Couldn't add the category"), errText(e));
     return null;
   }
 }
@@ -53,9 +53,9 @@ export async function deleteCategory(c: Category) {
   try {
     await invoke("category_delete", { id: c.id });
     await loadCategories();
-    notify(t("删掉了「{name}」", { name: c.name }), c.count ? t("里面的{n}项放回了未分类", { n: c.count }) : undefined);
+    notify(t("Deleted “{name}”", { name: c.name }), c.count ? t("Its {n} items went back to Uncategorized", { n: c.count }) : undefined);
   } catch (e) {
-    notify(t("没有删掉"), errText(e));
+    notify(t("Couldn't delete"), errText(e));
   }
 }
 
@@ -63,33 +63,33 @@ export async function mergeCategory(from: Category, into: Category) {
   try {
     await invoke("category_merge", { from: from.id, into: into.id });
     await loadCategories();
-    notify(t("「{from}」并进了「{into}」", { from: from.name, into: into.name }));
+    notify(t("Merged “{from}” into “{into}”", { from: from.name, into: into.name }));
   } catch (e) {
-    notify(t("没有合并"), errText(e));
+    notify(t("Couldn't merge"), errText(e));
   }
 }
 
 /** 「给未分类的归类」：后台跑，完了说一声 */
 export async function fileRest() {
-  notify(t("正在给未分类的素材归类"), t("好了会告诉你"));
+  notify(t("Filing uncategorized items"), t("You'll get a notice when it's done"));
   try {
     const r = await invoke<{ filed: number; none: number }>("categorize_rest");
     await loadCategories();
     // 两句独立的说明，各自翻译，中间按语言用「，」或「, 」隔开
-    const note = [t("{n}项放进了分类", { n: r.filed }), r.none ? t("{n}项没把握，还在未分类", { n: r.none }) : ""].filter(Boolean).join(t("，§两句说明之间的分隔"));
-    notify(t("归类好了"), note);
+    const note = [t("{n} items filed", { n: r.filed }), r.none ? t("{n} items are still uncategorized (no confident match)", { n: r.none }) : ""].filter(Boolean).join(t(", §legacy-e795cdc2"));
+    notify(t("Filing done"), note);
   } catch (e) {
     const msg = errText(e);
-    if (msg !== "CANCELLED") notify(t("没有归类完"), msg.replace(/^[A-Z_]+: /, ""));
+    if (msg !== "CANCELLED") notify(t("Filing didn't finish"), msg.replace(/^[A-Z_]+: /, ""));
   }
 }
 
 export async function clearAiTags() {
   try {
     const n = await invoke<number>("ai_tags_clear");
-    notify(n ? t("清掉了{n}个 AI 加的标签", { n }) : t("没有 AI 加的标签"));
+    notify(n ? t("Removed {n} tags added by AI", { n }) : t("No tags added by AI"));
   } catch (e) {
-    notify(t("没有清掉"), errText(e));
+    notify(t("Couldn't remove them"), errText(e));
   }
 }
 

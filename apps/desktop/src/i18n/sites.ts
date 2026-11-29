@@ -4,22 +4,22 @@
 import { N_ } from ".";
 
 export const STORED_NAMES = [
-  N_("哔哩哔哩"),
-  N_("抖音"),
-  N_("微博"),
-  N_("小红书"),
-  N_("快手"),
-  N_("微信"),
-  N_("腾讯视频"),
-  N_("爱奇艺"),
-  N_("优酷"),
-  N_("西瓜视频"),
-  N_("知乎"),
-  N_("芒果TV"),
-  N_("网易云音乐"),
-  N_("喜马拉雅"),
+  N_("Bilibili"),
+  N_("Douyin"),
+  N_("Weibo"),
+  N_("RedNote"),
+  N_("Kuaishou"),
+  N_("WeChat"),
+  N_("Tencent Video"),
+  N_("iQIYI"),
+  N_("Youku"),
+  N_("Xigua Video"),
+  N_("Zhihu"),
+  N_("Mango TV"),
+  N_("NetEase Cloud Music"),
+  N_("Ximalaya"),
   // 素材库里本地导入的文件的来源
-  N_("本地"),
+  N_("Local"),
   // MCP 客户端没报名字时的叫法（mcp.rs）
-  N_("AI 助手"),
+  N_("AI assistant"),
 ];

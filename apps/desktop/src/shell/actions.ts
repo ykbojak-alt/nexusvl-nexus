@@ -21,9 +21,9 @@ export async function downloadSniffed(url: string) {
     const j = await addJob({ url: s.url, from_sniff: true, origin: "extension", page_url: s.page_url || null, page_title: s.page_title || null, headers: s.headers || {} });
     go("downloads", { t: j.id });
     const ahead = queueAhead(j);
-    notify(t("已加入下载"), ahead ? t("前面还有{n}个，想先下它可以点「马上开始」", { n: ahead }) : s.t);
+    notify(t("Added to downloads"), ahead ? t("{n} downloads are ahead of it. To get it first, click “Start now”.", { n: ahead }) : s.t);
   } catch (e) {
-    notify(t("没有开始下载"), errText(e));
+    notify(t("Couldn't start the download"), errText(e));
   }
 }
 
@@ -66,7 +66,7 @@ export function activeJobs() {
 export function copyWithToast(text: string, title: string, desc?: string) {
   copyText(text)
     .then(() => notify(title, desc))
-    .catch((e) => notify(t("没有复制"), errText(e)));
+    .catch((e) => notify(t("Couldn't copy"), errText(e)));
 }
 
 /* ---------------- 登录和人机验证（第二阶段，后端见 src-tauri/src/login.rs） ----------------
@@ -100,7 +100,7 @@ export function openLogin(job: Job, kind: "login" | "verify") {
   invoke("login_open", { url: job.url, jobId: job.id, kind }).catch((e) => {
     const { [job.id]: _gone, ...rest } = waiting;
     setWaiting(rest);
-    notify(t("没有打开登录窗口"), errText(e));
+    notify(t("Couldn't open the sign-in window"), errText(e));
   });
 }
 
@@ -115,7 +115,7 @@ export function openSiteLogin(target: { site: string } | { url: string }): Promi
   return invoke("login_open", { ...target, kind: "login" }).then(
     () => true,
     (e) => {
-      notify(t("没有打开登录窗口"), errText(e));
+      notify(t("Couldn't open the sign-in window"), errText(e));
       return false;
     },
   );
@@ -133,8 +133,8 @@ onEvent("login", (ev) => {
   setWaiting(next);
   if (ev.state === "done") {
     // ev.name 是后端存的网站名（中文原文），显示时翻译
-    const what = ev.how === "login" ? t("已登录{site}", { site: tAny(ev.name) }) : t("验证好了");
-    notify(what, ev.retried > 0 ? t("{n}个任务接着下载", { n: ev.retried }) : t("以后下载这个网站的视频会带上登录状态"));
+    const what = ev.how === "login" ? t("Signed in to {site}", { site: tAny(ev.name) }) : t("Verified§legacy-3a5c0e1e");
+    notify(what, ev.retried > 0 ? t("{n} downloads are continuing", { n: ev.retried }) : t("Downloads from this site will use your sign-in from now on"));
   }
 });
 
@@ -158,5 +158,5 @@ function cancelWaitOnly(id: number) {
 
 /** 选好的条目各自生成一个下载任务（choose_entries：ids 是 entries[].id，["all"] 表示全部；原来那个等选择的任务会去掉） */
 export function pickEntries(id: number, ids: string[]): Promise<void> {
-  return invoke<unknown>("choose_entries", { id, ids }).then(() => undefined, (e) => void notify(t("没有开始下载"), errText(e)));
+  return invoke<unknown>("choose_entries", { id, ids }).then(() => undefined, (e) => void notify(t("Couldn't start the download"), errText(e)));
 }

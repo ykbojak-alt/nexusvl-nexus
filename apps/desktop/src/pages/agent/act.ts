@@ -43,7 +43,7 @@ export function useAgentInfo(): AgentInfo | null {
     infoLoading = true;
     invoke<AgentInfo>("agent_info")
       .then((i) => infoCell.set(i ?? {}))
-      .catch((e) => notify(t("读不到 AI 助手的设置"), errText(e)))
+      .catch((e) => notify(t("Couldn't load AI assistant settings"), errText(e)))
       .finally(() => (infoLoading = false));
   }, []);
   return v;
@@ -95,14 +95,14 @@ export function useClients(): Client[] | null {
 
 export function setMcpOn(on: boolean) {
   setSettings({ mcpOn: on });
-  if (on) notify(t("AI 助手可以使用 NexusVL 了"), t("已经连着的 AI 助手会自动刷新功能列表"));
-  else notify(t("已关闭 AI 助手"), t("AI 助手现在用不了 NexusVL"));
+  if (on) notify(t("AI assistants can now use NexusVL"), t("Connected AI assistants will refresh their feature list automatically"));
+  else notify(t("AI assistant access turned off"), t("AI assistants can't use NexusVL right now"));
 }
 
 export function setAdv(on: boolean) {
   setSettings({ adv: on });
-  if (on) notify(t("高级模式已开启"), t("随时可以在这里关掉"));
-  else notify(t("已回到普通模式"), t("AI 只能用安全的默认设置"));
+  if (on) notify(t("Advanced mode is on"), t("You can turn it off here anytime"));
+  else notify(t("Back to normal mode"), t("AI can only use safe defaults"));
 }
 
 /** 单独关掉一个工具：toolsOff 里存界面上的名字（nexusvl.download），旧写法也认 */
@@ -114,8 +114,8 @@ export function setToolOn(name: string, on: boolean) {
 
 export function exportSkill(info: AgentInfo | null) {
   invoke<string | null>("export_skill")
-    .then((p) => p && notify(t("已导出 Skill"), shortPath(p, info)))
-    .catch((e) => notify(t("没有导出"), errText(e)));
+    .then((p) => p && notify(t("Skill exported"), shortPath(p, info)))
+    .catch((e) => notify(t("Couldn't export"), errText(e)));
 }
 
 /* ---------------- 预设：步骤 NexusVL 看不看得懂 ---------------- */
@@ -158,8 +158,8 @@ export function removePreset(name: string) {
   const gone = list[k];
   savePresets(list.filter((_, i) => i !== k));
   dropTrial(name);
-  notify(t("已删除预设「{name}」", { name }), undefined, {
-    label: t("撤销"),
+  notify(t("Deleted preset “{name}”", { name }), undefined, {
+    label: t("Undo"),
     run: () => {
       const now = getState().presets;
       if (now.some((p) => p.name === name)) return;
@@ -172,7 +172,7 @@ export function removePreset(name: string) {
 
 export function pickFolder(title: string): Promise<string | null> {
   return invoke<string | null>("pick_folder", { title }).catch((e) => {
-    notify(t("没有选好文件夹"), errText(e));
+    notify(t("Couldn't choose a folder"), errText(e));
     return null;
   });
 }
@@ -222,7 +222,7 @@ export function startTrial(p: Preset, asset: AssetLite) {
     })
     .catch((e) => {
       dropTrial(p.name);
-      notify(t("试运行没有开始"), errText(e));
+      notify(t("Test run didn't start"), errText(e));
     });
 }
 
@@ -238,7 +238,7 @@ export function cancelTrial(name: string) {
     })
     .catch((e) => {
       patchTrial(name, { stopping: false });
-      notify(t("没能取消"), errText(e));
+      notify(t("Couldn't cancel"), errText(e));
     });
 }
 
@@ -248,20 +248,20 @@ function finish(name: string, task: TaskStatus) {
   const n = Array.isArray(r.outputs) ? r.outputs.length : 0;
   if (task.st === "cancel") {
     dropTrial(name);
-    notify(t("已取消试运行「{name}」", { name }), t("做到一半的文件已经删掉"));
+    notify(t("Canceled test run “{name}”", { name }), t("Partly finished files were deleted"));
     return;
   }
   if (task.st === "ok") {
     patchTrial(name, { st: "ok", outputs: n, assetId: r.assetId ?? null });
     notify(
-      t("「{name}」试运行完成", { name }),
-      n ? t("生成了 {n} 个文件", { n }) : t("每一步都走完了"),
-      n && r.assetId != null ? { label: t("在素材库里看"), run: () => go("library", { asset: r.assetId! }) } : undefined,
+      t("Test run of “{name}” finished", { name }),
+      n ? t("Made {n} files", { n }) : t("Every step finished"),
+      n && r.assetId != null ? { label: t("View in Library§legacy-7dab074e"), run: () => go("library", { asset: r.assetId! }) } : undefined,
     );
   } else {
     // 存下来的说法也按当时的语言（换语言以后已经显示的不变，和后端生成的文字一样）
-    patchTrial(name, { st: "err", err: task.err || t("出了点问题") });
-    notify(t("「{name}」试运行没有走完", { name }), task.err || t("出了点问题"));
+    patchTrial(name, { st: "err", err: task.err || t("Something went wrong") });
+    notify(t("Test run of “{name}” didn't finish", { name }), task.err || t("Something went wrong"));
   }
 }
 
@@ -287,7 +287,7 @@ export function loginForCall(a: { kind: "login" | "verify"; url: string }) {
     void openSiteLogin({ url: a.url });
     return;
   }
-  invoke("login_open", { url: a.url, kind: "verify" }).catch((e) => notify(t("没有打开登录窗口"), errText(e)));
+  invoke("login_open", { url: a.url, kind: "verify" }).catch((e) => notify(t("Couldn't open the sign-in window"), errText(e)));
 }
 
 /** 试运行用的素材：素材库里还在的视频和音频，最近的 40 个 */

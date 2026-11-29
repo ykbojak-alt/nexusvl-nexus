@@ -354,5 +354,16 @@
   },
   "正在下载字幕…": "Downloading subtitles…",
   "正在翻译字幕…": "Translating subtitles…",
-  "正在保存字幕…": "Saving subtitles…"
+  "正在保存字幕…": "Saving subtitles…",
+  "Generate local video (WanGP)": "Generate local video (WanGP)",
+  "WanGP failed to start (wgp.py / Python)": "WanGP failed to start (wgp.py / Python)",
+  "failed to start wgp.py: {err}": "failed to start wgp.py: {err}",
+  "wgp.py has no stdin": "wgp.py has no stdin",
+  "wgp.py has no stdout": "wgp.py has no stdout",
+  "failed to send initialize: {err}": "failed to send initialize: {err}",
+  "failed to read initialize: {err}": "failed to read initialize: {err}",
+  "wgp.py closed stdout, no reply to initialize": "wgp.py closed stdout, no reply to initialize",
+  "failed to send tools/list: {err}": "failed to send tools/list: {err}",
+  "failed to read tools/list: {err}": "failed to read tools/list: {err}",
+  "wgp.py closed stdout, no reply to tools/list": "wgp.py closed stdout, no reply to tools/list"
 }

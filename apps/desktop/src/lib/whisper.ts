@@ -9,7 +9,7 @@ import type { TaskStatus } from "./types";
 type WhisperModel = { value: string; label: string; full: string; model: string };
 
 /** 「约 200 MB」「约 1.6 GB」 */
-const approx = (mbs: number) => t("约{size}", { size: mbs >= 1000 ? decimal(mbs / 1000, 1) + " GB" : mbs + " MB" });
+const approx = (mbs: number) => t("~{size}", { size: mbs >= 1000 ? decimal(mbs / 1000, 1) + " GB" : mbs + " MB" });
 
 /** label、full、model 是给人看的：读的时候才按当前语言生成（getter），换语言跟着变，用的地方照旧直接读 x.label */
 function entry(value: string, label: Key, fullMb: number, modelMb: number): WhisperModel {
@@ -29,10 +29,10 @@ function entry(value: string, label: Key, fullMb: number, modelMb: number): Whis
 
 /** 第一次安装要下组件（约 60 MB）加模型；组件装好以后换模型只下模型 */
 export const WHISPER_MODELS: WhisperModel[] = [
-  entry("base", N_("快一些"), 200, 145),
-  entry("small", N_("均衡"), 550, 480),
-  entry("medium", N_("更准"), 1600, 1500),
-  entry("large-v3", N_("最准"), 3200, 3100),
+  entry("base", N_("Faster§legacy-fea66205"), 200, 145),
+  entry("small", N_("Balanced"), 550, 480),
+  entry("medium", N_("More accurate"), 1600, 1500),
+  entry("large-v3", N_("Most accurate"), 3200, 3100),
 ];
 export const modelInfo = (m: string) => WHISPER_MODELS.find((x) => x.value === m) ?? WHISPER_MODELS[1];
 
@@ -63,9 +63,9 @@ export async function installWhisper() {
   setState({ setupBusy: true }, true);
   try {
     await invoke("install_whisper", { model: st.settings?.whisperModel || "small" });
-    notify(t("语音转文字可以用了"), t("没有字幕的视频也能生成字幕"));
+    notify(t("Speech to text is ready"), t("You can now create subtitles for videos that don't have them"));
   } catch (e) {
-    notify(t("没有装好语音识别"), errText(e));
+    notify(t("Couldn't install speech recognition"), errText(e));
   } finally {
     setState({ setupBusy: false }, true);
     await loadDeps();

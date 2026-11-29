@@ -37,41 +37,41 @@ export function assetMenu(a: Asset, h: MenuHandlers): DropdownMenuItem[] {
   const url = sourceUrl(a);
   const src: DropdownMenuItem[] = url
     ? [
-        { label: t("复制来源链接"), icon: Link01Icon, divider: true, onSelect: () => copyLink(a) },
-        { label: t("在浏览器里打开来源"), icon: Globe02Icon, onSelect: () => openSource(a) },
+        { label: t("Copy source link"), icon: Link01Icon, divider: true, onSelect: () => copyLink(a) },
+        { label: t("Open source in browser"), icon: Globe02Icon, onSelect: () => openSource(a) },
       ]
     : [];
-  const pick: DropdownMenuItem[] = h.pick ? [{ label: h.picked ? t("取消选择") : t("选择"), icon: h.picked ? Cancel01Icon : CheckmarkSquare02Icon, divider: true, onSelect: () => h.pick!(a) }] : [];
+  const pick: DropdownMenuItem[] = h.pick ? [{ label: h.picked ? t("Deselect") : t("Select"), icon: h.picked ? Cancel01Icon : CheckmarkSquare02Icon, divider: true, onSelect: () => h.pick!(a) }] : [];
 
   // 文件已经不在了：能做的只有重新下载、看来源、从库里去掉这条记录
   if (!a.exists)
     return [
-      ...(url ? [{ label: t("重新下载"), icon: Download04Icon, onSelect: () => redownload(a) }, ...src] : []),
+      ...(url ? [{ label: t("Download again"), icon: Download04Icon, onSelect: () => redownload(a) }, ...src] : []),
       ...pick,
-      { label: t("从素材库移除"), icon: Delete02Icon, danger: true, divider: !!url || !!pick.length, onSelect: () => h.askRemove(a) },
+      { label: t("Remove from Library"), icon: Delete02Icon, danger: true, divider: !!url || !!pick.length, onSelect: () => h.askRemove(a) },
     ];
 
   const tools: DropdownMenuItem[] = h.tool && !isWeb(a)
     ? [
-        { label: t("转换格式…"), icon: Exchange01Icon, divider: true, onSelect: () => h.tool!(a, "convert") },
+        { label: t("Convert format…"), icon: Exchange01Icon, divider: true, onSelect: () => h.tool!(a, "convert") },
         ...(isMedia(a)
           ? [
-              { label: t("字幕…"), icon: ClosedCaptionIcon, onSelect: () => h.tool!(a, "subtitle") },
-              { label: t("剪辑…"), icon: ScissorIcon, onSelect: () => h.tool!(a, "trim") },
+              { label: t("Subtitles…"), icon: ClosedCaptionIcon, onSelect: () => h.tool!(a, "subtitle") },
+              { label: t("Trim…"), icon: ScissorIcon, onSelect: () => h.tool!(a, "trim") },
             ]
           : []),
       ]
     : [];
 
   return [
-    { label: isWeb(a) ? t("在浏览器中打开") : t("用默认程序打开"), icon: SquareArrowUpRight02Icon, onSelect: () => openFile(a) },
+    { label: isWeb(a) ? t("Open in browser§legacy-bfcf57d4") : t("Open with default app"), icon: SquareArrowUpRight02Icon, onSelect: () => openFile(a) },
     { label: t(REVEAL), icon: Folder01Icon, onSelect: () => revealFile(a) },
-    ...(!isImage(a) && !isWeb(a) ? [{ label: t("发给 AI"), description: t("文字稿和关键帧放进剪贴板"), icon: AiBrain01Icon, onSelect: () => shareToAI(a) }] : []),
+    ...(!isImage(a) && !isWeb(a) ? [{ label: t("Send to AI"), description: t("Copies the transcript and key frames"), icon: AiBrain01Icon, onSelect: () => shareToAI(a) }] : []),
     ...tools,
     ...src,
-    { label: t("复制文件路径"), icon: Copy01Icon, divider: !url, onSelect: () => copyPath(a) },
+    { label: t("Copy file path"), icon: Copy01Icon, divider: !url, onSelect: () => copyPath(a) },
     ...pick,
-    { label: t("从素材库移除"), description: t("文件留在原处"), icon: Cancel01Icon, divider: true, onSelect: () => h.askRemove(a) },
+    { label: t("Remove from Library"), description: t("The file stays where it is"), icon: Cancel01Icon, divider: true, onSelect: () => h.askRemove(a) },
     { label: moveToTrash(), icon: Delete02Icon, danger: true, onSelect: () => h.askTrash(a) },
   ];
 }

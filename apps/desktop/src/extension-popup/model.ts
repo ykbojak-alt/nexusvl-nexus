@@ -84,21 +84,21 @@ export type State = {
 export type Check = { found: boolean; assetId?: number; title?: string; where?: string; dur?: string; kind?: string };
 
 /** 类型的名字（原文），显示时 t(KIND[k]) */
-export const KIND: Record<Item["kind"], Key> = { video: N_("视频"), audio: N_("声音"), image: N_("图片") };
+export const KIND: Record<Item["kind"], Key> = { video: N_("Video§legacy-c20f7618"), audio: N_("Audio§legacy-47340081"), image: N_("Image§legacy-d24c10d3") };
 
 /* ---------------- 清晰度 ---------------- */
 
 export type Opt = { ch: Choice; label: string; size: string; rec?: boolean };
 /** 「推荐」标在 1080p 及以下最高的一档（4K 太大，不默认推荐） */
 const REC_MAX = 1080;
-const sizeOf = (b?: number | null) => (b ? t("约{size}", { size: bytes(b) }) : "");
+const sizeOf = (b?: number | null) => (b ? t("~{size}", { size: bytes(b) }) : "");
 
 /** 一行能选的清晰度；只有一种的（直链、图片）返回空，行里就不放下拉 */
 export function options(it: Item): Opt[] {
   if (it.hls && it.variants && it.variants.length > 1) {
     const rec = it.variants.findIndex((v) => !v.h || v.h <= REC_MAX);
     const o: Opt[] = it.variants.map((v, k) => ({ ch: { vi: k }, label: v.p, size: sizeOf(v.bytes), rec: k === rec }));
-    o.push({ ch: { q: "audio" }, label: t("只要声音"), size: "" });
+    o.push({ ch: { q: "audio" }, label: t("Audio only"), size: "" });
     return o;
   }
   if (it.src === "page") {
@@ -107,10 +107,10 @@ export function options(it: Item): Opt[] {
     if (!qs.length) {
       // 还没读到（或者读不到）：先给常用的几档，下载时由下载引擎挑最接近的
       return [
-        { ch: { q: "best" }, label: t("最清晰"), size: "", rec: true },
+        { ch: { q: "best" }, label: t("Best quality"), size: "", rec: true },
         { ch: { q: "720p" }, label: "720p", size: "" },
         { ch: { q: "480p" }, label: "480p", size: "" },
-        { ch: { q: "audio" }, label: t("只要声音"), size: "" },
+        { ch: { q: "audio" }, label: t("Audio only"), size: "" },
       ];
     }
     const list = [qs[0]];
@@ -121,7 +121,7 @@ export function options(it: Item): Opt[] {
     let rec = list.findIndex((q) => (q.height ?? 0) <= REC_MAX);
     if (rec < 0) rec = 0;
     const o: Opt[] = list.map((q, k) => ({ ch: k ? { q: `${q.height}p` } : { q: "best" }, label: q.label || `${q.height}p`, size: sizeOf(q.bytes), rec: k === rec }));
-    o.push({ ch: { q: "audio" }, label: t("只要声音"), size: sizeOf(it.probe?.audio) });
+    o.push({ ch: { q: "audio" }, label: t("Audio only"), size: sizeOf(it.probe?.audio) });
     return o;
   }
   return [];
@@ -158,19 +158,19 @@ export function rowView(it: Item, dl: Record<string, Dl>, jobs: Record<number, J
   const d = dl[it.id];
   if (d) {
     const j = jobs[d.job];
-    if (!j) return { k: "run", p: 0, busy: true, text: t("正在交给 NexusVL…") };
+    if (!j) return { k: "run", p: 0, busy: true, text: t("Sending to NexusVL…") };
     if (j.state === "done") return { k: "done", job: j };
     if (j.state === "failed") return { k: "failed", job: j };
     if (j.choose) return { k: "choose", job: j };
     if (recording(j)) return { k: "rec", job: j };
     if (j.rec && (j.state === "run" || j.state === "queue")) return { k: "saving", job: j };
     const p = j.size > 0 ? Math.min(0.99, j.got / j.size) : 0;
-    if (j.state === "queue") return { k: "run", p, busy: true, text: t("排队中") };
-    if (j.state === "pause") return { k: "run", p, busy: false, text: t("已暂停") };
-    if (j.phase === "probe") return { k: "run", p, busy: true, text: t("正在读取信息") };
-    if (j.phase === "merge" || j.phase === "post") return { k: "run", p, busy: true, text: t("快好了，正在生成文件") };
-    if (j.size > 0) return { k: "run", p, busy: false, text: t("正在下载{pct}%", { pct: Math.round(p * 100) }) };
-    return { k: "run", p, busy: true, text: t("正在下载") };
+    if (j.state === "queue") return { k: "run", p, busy: true, text: t("Queued§legacy-d6f766f2") };
+    if (j.state === "pause") return { k: "run", p, busy: false, text: t("Paused") };
+    if (j.phase === "probe") return { k: "run", p, busy: true, text: t("Getting info") };
+    if (j.phase === "merge" || j.phase === "post") return { k: "run", p, busy: true, text: t("Almost done, creating the file") };
+    if (j.size > 0) return { k: "run", p, busy: false, text: t("Downloading {pct}%", { pct: Math.round(p * 100) }) };
+    return { k: "run", p, busy: true, text: t("Downloading") };
   }
   const c = checks[it.id];
   if (c && c.found) return { k: "got", check: c };

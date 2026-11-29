@@ -95,7 +95,7 @@ export const JobRow = memo(function JobRow({ ref, job: j, view, waitKind, select
           {view === "choose" ? (
             <>
               <span>·</span>
-              <span>{t("{n}个视频", { n: j.entries?.length ?? 0 })}</span>
+              <span>{t("{n} videos", { n: j.entries?.length ?? 0 })}</span>
             </>
           ) : (
             !noTitle &&
@@ -109,7 +109,7 @@ export const JobRow = memo(function JobRow({ ref, job: j, view, waitKind, select
           {j.from && (
             <>
               <span>·</span>
-              <span>{t("来自{name}", { name: j.from })}</span>
+              <span>{t("From {name}", { name: j.from })}</span>
             </>
           )}
           {!noTitle && (
@@ -127,7 +127,7 @@ export const JobRow = memo(function JobRow({ ref, job: j, view, waitKind, select
         {canPause && (
           <TipIcon
             size="sm"
-            label={paused ? t("继续") : t("暂停")}
+            label={paused ? t("Resume") : t("Pause")}
             icon={
               <IconSwap k={paused ? "play" : "pause"}>
                 <Icon icon={paused ? PlayIcon : PauseIcon} size={16} />
@@ -138,9 +138,9 @@ export const JobRow = memo(function JobRow({ ref, job: j, view, waitKind, select
         )}
         <DropdownMenu
           align="end"
-          aria-label={t("这个下载的更多操作")}
+          aria-label={t("More actions for this download")}
           items={rowMenu(j, view, onAskCancel)}
-          trigger={({ triggerProps }) => <IconButton icon={MoreHorizontalIcon} label={t("更多")} size="sm" title="" {...triggerProps} />}
+          trigger={({ triggerProps }) => <IconButton icon={MoreHorizontalIcon} label={t("More")} size="sm" title="" {...triggerProps} />}
         />
       </div>
     </motion.li>
@@ -160,11 +160,11 @@ function Block({ j, view, waitKind, site, ahead, shake, onAskCancel }: BlockProp
       return (
         <div className="cp-block">
           <div className="cp-line">
-            <ShimmerText className="cp-wait">{t("正在读取视频信息…")}</ShimmerText>
+            <ShimmerText className="cp-wait">{t("Getting video info…")}</ShimmerText>
             <ProbeTimer j={j} />
           </div>
           <div className="cp-gap">
-            <ProgressBar p={0} indeterminate label={t("正在读取视频信息")} />
+            <ProgressBar p={0} indeterminate label={t("Getting video info")} />
           </div>
         </div>
       );
@@ -173,16 +173,16 @@ function Block({ j, view, waitKind, site, ahead, shake, onAskCancel }: BlockProp
       return (
         <div className="cp-block">
           <SegmentedControl
-            aria-label={t("清晰度")}
+            aria-label={t("Quality§legacy-0e226521")}
             size="sm"
             value={String(j.vIdx)}
             onChange={(v) => setVariant(j.id, Number(v))}
             options={(j.vars ?? []).map((v, k) => ({ value: String(k), label: v.p, count: mb(v.mb) }))}
           />
           <div className="cp-pickfoot">
-            {j.pickUntil ? <Countdown until={j.pickUntil}>{(left) => t("{n}秒后自动用{quality}", { n: left, quality: variantName(j) })}</Countdown> : null}
+            {j.pickUntil ? <Countdown until={j.pickUntil}>{(left) => t("Using {quality} in {n} seconds", { n: left, quality: variantName(j) })}</Countdown> : null}
             <button className="cp-link" onClick={() => jobAction(j.id, "pickgo")}>
-              {t("马上开始")}
+              {t("Start now")}
             </button>
           </div>
         </div>
@@ -220,11 +220,11 @@ function Block({ j, view, waitKind, site, ahead, shake, onAskCancel }: BlockProp
         <div className="cp-block cp-note" data-tone="wait">
           <Spinner size={15} />
           <div className="grow">
-            {waitKind === "verify" ? t("正在等你在弹出的窗口里完成验证") : t("正在等你在弹出的窗口里登录{site}", { site })}
-            <small>{t("完成以后会自动继续下载")}</small>
+            {waitKind === "verify" ? t("Waiting for you to verify in the pop-up window") : t("Waiting for you to sign in to {site} in the pop-up window", { site })}
+            <small>{t("The download continues automatically when you're done")}</small>
           </div>
           <Button variant="ghost" size="sm" onClick={() => cancelLogin(j.id)}>
-            {t("取消")}
+            {t("Cancel")}
           </Button>
         </div>
       );
@@ -238,7 +238,7 @@ function Block({ j, view, waitKind, site, ahead, shake, onAskCancel }: BlockProp
             {info.title}
             {info.hint && <small>{info.hint}</small>}
           </div>
-          <TipIcon size="sm" icon={Copy01Icon} label={t("复制错误信息")} onClick={() => copyWithToast(errorText(j), t("错误信息已复制"), t("遇到问题时可以发给我们"))} />
+          <TipIcon size="sm" icon={Copy01Icon} label={t("Copy error details")} onClick={() => copyWithToast(errorText(j), t("Error details copied"), t("Send it to us if you run into a problem"))} />
           {info.action && (
             <Button variant="secondary" size="sm" className="cp-pill" icon={info.action === "retry" ? <Icon icon={RepeatIcon} size={14} /> : undefined} onClick={() => runFail(j, info.action)}>
               {info.label}
@@ -251,8 +251,8 @@ function Block({ j, view, waitKind, site, ahead, shake, onAskCancel }: BlockProp
     case "done":
       return (
         <div className="cp-block cp-stats">
-          {j.rec?.interrupted ? <span className="warn">{t("录制被中断，录到的已保存")}</span> : <span className="ok">{j.rec?.full ? t("录满设定的时长，自动停止") : t("已完成")}</span>}
-          {j.rec?.secs != null && <span>{t("录了{time}", { time: clock(j.rec.secs) })}</span>}
+          {j.rec?.interrupted ? <span className="warn">{t("Interrupted, partial recording saved")}</span> : <span className="ok">{j.rec?.full ? t("Stopped at the time limit") : t("Completed")}</span>}
+          {j.rec?.secs != null && <span>{t("Recorded {time}", { time: clock(j.rec.secs) })}</span>}
           {j.size > 0 && <span>{mb(j.size)}</span>}
           {/* j.when 是后端按当时的语言写好的（旧任务没有 doneAt 时用） */}
           <span>{whenLabel(j.doneAt, j.when ?? "")}</span>
@@ -272,16 +272,16 @@ export function RecBlock({ j, onAskCancel }: { j: Job; onAskCancel: (j: Job) => 
       <span className="cp-rec-dot" aria-hidden />
       <div className="grow">
         {/* 时间是一个元素，不会自动加空格，原文里自己留一格 */}
-        {tx("正在录制 · 已录 {time}", { time: <Elapsed from={j.rec?.since ?? Date.now()} asClock /> })}
+        {tx("Recording · {time} so far", { time: <Elapsed from={j.rec?.since ?? Date.now()} asClock /> })}
         <small className="num">
           {[mb(j.got), recLimit(j)].filter(Boolean).join(" · ")}
         </small>
       </div>
       <Button variant="ghost" size="sm" onClick={() => onAskCancel(j)}>
-        {t("取消")}
+        {t("Cancel")}
       </Button>
       <Button size="sm" className="cp-pill" icon={<Icon icon={StopIcon} size={14} />} onClick={() => stopRecording(j)}>
-        {t("停止并保存")}
+        {t("Stop and save")}
       </Button>
     </div>
   );
@@ -306,49 +306,49 @@ function BarBlock({ j, view, ahead }: { j: Job; view: View; ahead: number }) {
         indeterminate={(view === "dl" && !j.size) || (view === "merge" && !!j.live)}
         tone={view === "pause" || view === "queue" || view === "starting" ? "paused" : undefined}
         tick={view === "merge" ? 500 : tickOf(j)}
-        label={view === "merge" ? t("处理进度") : t("下载进度")}
+        label={view === "merge" ? t("Processing progress") : t("Download progress")}
       />
       <div className="cp-stats">
         {view === "dl" && (
           <>
             {j.size > 0 && <span className="pct">{Math.floor(p * 100)}%</span>}
-            <span>{j.size > 0 ? `${mb(j.got)} / ${mb(j.size)}` : t("已下载{size}", { size: mb(j.got) })}</span>
+            <span>{j.size > 0 ? `${mb(j.got)} / ${mb(j.size)}` : t("{size} downloaded", { size: mb(j.got) })}</span>
             <span>{decimal(j.speed, 1)} MB/s</span>
-            {eta && <span>{t("剩余{time}", { time: eta })}</span>}
-            {seg.retry > 0 && <span className="warn">{t("网络有点不稳，正在自动重试")}</span>}
+            {eta && <span>{t("{time} left", { time: eta })}</span>}
+            {seg.retry > 0 && <span className="warn">{t("The network is unstable, retrying automatically")}</span>}
           </>
         )}
         {view === "merge" &&
           (j.live ? (
             <>
               <Spinner size={12} />
-              <span>{j.rec?.interrupted ? t("上次退出时还在录，正在整理录到的部分") : t("正在保存录到的部分")}</span>
+              <span>{j.rec?.interrupted ? t("NexusVL quit during recording. Finishing what was recorded.") : t("Saving what's been recorded")}</span>
               {j.got > 0 && <span>{mb(j.got)}</span>}
             </>
           ) : (
             <>
               <Spinner size={12} />
-              <span>{isHls(j) ? t("快好了，正在生成视频文件") : j.audio ? t("下载好了，正在转换格式") : t("下载好了，正在整理成视频文件")}</span>
+              <span>{isHls(j) ? t("Almost done, creating the video file") : j.audio ? t("Downloaded, converting the format") : t("Downloaded, assembling the video file")}</span>
               <span className="pct">{Math.round(j.merge)}%</span>
             </>
           ))}
         {view === "pause" && (
           <>
-            <span>{t("已暂停")}</span>
-            <span>{isHls(j) ? t("已下载的部分会保留") : j.size > 0 ? `${mb(j.got)} / ${mb(j.size)}` : ""}</span>
+            <span>{t("Paused")}</span>
+            <span>{isHls(j) ? t("What's downloaded so far is kept") : j.size > 0 ? `${mb(j.got)} / ${mb(j.size)}` : ""}</span>
           </>
         )}
         {view === "starting" && (
           <>
             <Spinner size={12} />
-            <span>{t("正在开始…")}</span>
+            <span>{t("Starting…")}</span>
           </>
         )}
         {view === "queue" && (
           <>
-            <span>{t("排队中 · 前面还有{n}个", { n: ahead })}</span>
+            <span>{t("Queued · {n} ahead", { n: ahead })}</span>
             <button className="cp-link" onClick={() => jobAction(j.id, "now")}>
-              {t("马上开始")}
+              {t("Start now")}
             </button>
           </>
         )}
@@ -393,10 +393,10 @@ function ChooseBlock({ j }: { j: Job }) {
             )
           }
         >
-          {t("下载{n}个", { n: on.size })}
+          {t("Download {n}", { n: on.size })}
         </Button>
         <Button variant="ghost" size="sm" onClick={() => setOn(all ? new Set() : new Set(entries.map((e) => e.id)))}>
-          {all ? t("全不选") : t("全部选上")}
+          {all ? t("Select none") : t("Select all")}
         </Button>
       </div>
     </div>

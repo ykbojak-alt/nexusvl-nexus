@@ -24,11 +24,11 @@ export function useConfigWriter(info: AgentInfo | null, onWritten?: (client: Wri
     invoke<ConfigPlan>("mcp_config_plan", { client })
       .then((p) => {
         if (p.unchanged) {
-          notify(t("{name} 已经连好了", { name: targetName(client) }), t("配置文件里已经有 NexusVL，不用再写"));
+          notify(t("{name} is already connected", { name: targetName(client) }), t("NexusVL is already in the config file, nothing to add"));
           onWritten?.(client);
         } else setPlan({ client, p });
       })
-      .catch((e) => notify(t("没法自动写入"), t("{reason}。可以点「复制」自己粘贴。", { reason: errText(e) })))
+      .catch((e) => notify(t("Couldn't add automatically"), t("{reason}. You can click “Copy” and paste it yourself.", { reason: errText(e) })))
       .finally(() => setPlanning(false));
   };
 
@@ -38,10 +38,10 @@ export function useConfigWriter(info: AgentInfo | null, onWritten?: (client: Wri
   const shown = last.current;
   const notes = shown
     ? [
-        shown.p.exists ? t("原文件会先备份成同名的 .bak 文件。") : t("这个文件还不存在，会新建。"),
-        shown.p.others.length ? t("文件里另外 {n} 个 MCP 服务器（{names}）保持不变。", { n: shown.p.others.length, names: joinList(shown.p.others) }) : "",
-        shown.p.previous != null ? t("原来的 nexusvl 设置会被换成上面这段。") : "",
-        t("写好后重启 {name} 就能用。", { name: targetName(shown.client) }),
+        shown.p.exists ? t("The original file is backed up first as a .bak file with the same name.") : t("This file doesn't exist yet and will be created."),
+        shown.p.others.length ? t("{n} other MCP servers in the file ({names}) stay unchanged.", { n: shown.p.others.length, names: joinList(shown.p.others) }) : "",
+        shown.p.previous != null ? t("The existing nexusvl entry will be replaced with the snippet above.") : "",
+        t("Restart {name} afterwards to start using it.", { name: targetName(shown.client) }),
       ].filter(Boolean)
     : [];
 
@@ -51,37 +51,37 @@ export function useConfigWriter(info: AgentInfo | null, onWritten?: (client: Wri
       size="md"
       open={!!plan}
       onOpenChange={(o) => !o && setPlan(null)}
-      title={shown ? t("写入 {name} 的设置？", { name: targetName(shown.client) }) : t("写入设置？")}
-      description={t("NexusVL 会把下面这段合并进配置文件，其他内容不动。")}
-      confirmLabel={t("写入")}
-      cancelLabel={t("取消")}
+      title={shown ? t("Add to {name} settings?", { name: targetName(shown.client) }) : t("Add to settings?")}
+      description={t("NexusVL will merge the snippet below into the config file and leave everything else as it is.")}
+      confirmLabel={t("Add")}
+      cancelLabel={t("Cancel")}
       onConfirm={() => {
         const s = shown;
         if (!s) return;
         return invoke<ConfigWritten>("mcp_config_write", { client: s.client })
           .then((r) => {
             const n = targetName(s.client);
-            if (r.unchanged) notify(t("{name} 已经连好了", { name: n }), t("配置文件里已经有 NexusVL"));
+            if (r.unchanged) notify(t("{name} is already connected", { name: n }), t("NexusVL is already in the config file"));
             else
               notify(
-                t("已写入 {name} 的设置", { name: n }),
-                r.backup ? t("重启 {name} 后生效，原文件备份在 {path}", { name: n, path: shortPath(r.backup, info) }) : t("重启 {name} 后生效", { name: n }),
+                t("Added to {name} settings", { name: n }),
+                r.backup ? t("Restart {name} to apply. The original file is backed up at {path}", { name: n, path: shortPath(r.backup, info) }) : t("Restart {name} to apply", { name: n }),
               );
             onWritten?.(s.client);
           })
           .catch((e) => {
-            notify(t("没有写入"), errText(e));
+            notify(t("Couldn't add to settings"), errText(e));
             throw e;
           });
       }}
     >
       {shown && (
         <div className="cp-plan">
-          <div className="k">{t("会改动这个文件")}</div>
+          <div className="k">{t("This file will change")}</div>
           <div className="v mono" title={shown.p.path}>
             {shortPath(shown.p.path, info)}
           </div>
-          <div className="k">{t("合并进去的内容")}</div>
+          <div className="k">{t("What gets merged in")}</div>
           <CodeBlock code={tidyJson(shown.p.snippet)} copyable={false} wrap maxHeight={200} />
           <ul className="cp-plan-notes">
             {notes.map((n) => (

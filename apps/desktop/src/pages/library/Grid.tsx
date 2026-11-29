@@ -138,7 +138,7 @@ export const Tile = memo(function Tile({ a, selected, pick, numbered, progress, 
             <span className="t">{dayLabel(a.created_at, a.when)}</span>
           </>
         ) : (
-          <span className="lib-gone">{t("文件已经不在了")}</span>
+          <span className="lib-gone">{t("File is missing")}</span>
         )}
       </div>
     </div>
@@ -148,7 +148,7 @@ export const Tile = memo(function Tile({ a, selected, pick, numbered, progress, 
 /** 第一页还没回来：affectUI 的骨架屏，和网格同一个版式（Loading 晚一拍才淡入，快的时候根本不出现，配方 m6） */
 export function GridSkeleton() {
   return (
-    <Loading label={t("正在读取素材库")} className="cp-grid lib-grid lib-skel">
+    <Loading label={t("Loading Library")} className="cp-grid lib-grid lib-skel">
       {Array.from({ length: 9 }, (_, i) => (
         <div key={i} className="cp-tile lib-tile" aria-hidden>
           <Skeleton height="auto" radius={9} className="lib-skel-media" />

@@ -20,7 +20,7 @@ export function Extension() {
     <main className="cp-main solo">
       <div className="cp-col cp-page">
         <Topbar
-          title={t("浏览器插件")}
+          title={t("Browser extension")}
           sub={
             <span className="cp-page-status">
               <span className="cp-live" data-off={!line.live || undefined} />

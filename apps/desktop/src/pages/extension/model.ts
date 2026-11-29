@@ -60,7 +60,7 @@ export const seenBrowser = (b?: string | null) => (b ? browserOf(b).name : "");
 export function browserOptions(host: HostStatus | null): { value: string; label: string; description?: string }[] {
   const inst = new Set((host?.browsers ?? []).filter((b) => b.installed).map((b) => b.id));
   const list = BROWSERS.slice().sort((a, b) => Number(inst.has(b.id)) - Number(inst.has(a.id)));
-  return list.map((b) => ({ value: b.id, label: b.name, description: inst.has(b.id) ? t("这台电脑上有") : undefined }));
+  return list.map((b) => ({ value: b.id, label: b.name, description: inst.has(b.id) ? t("Installed") : undefined }));
 }
 
 /* ---------------- 连接状态 ---------------- */
@@ -69,32 +69,32 @@ export function browserOptions(host: HostStatus | null): { value: string; label:
 
 /** 顶栏那一句 */
 export function extLine(st: ExtStatus | null): { text: string; live: boolean } {
-  if (!st) return { text: t("正在看看插件在不在…"), live: false };
-  if (st.connected) return { text: st.browser ? t("已连上 · {browser}", { browser: seenBrowser(st.browser) }) : t("已连上"), live: true };
-  if (st.lastSeen) return { text: t("没连上 · 上次见到是{when}", { when: whenLabel(st.lastSeen) }), live: false };
-  return { text: t("还没连上"), live: false };
+  if (!st) return { text: t("Checking for the extension…"), live: false };
+  if (st.connected) return { text: st.browser ? t("Connected · {browser}", { browser: seenBrowser(st.browser) }) : t("Connected§legacy-55e00037"), live: true };
+  if (st.lastSeen) return { text: t("Not connected · Last seen {when}", { when: whenLabel(st.lastSeen) }), live: false };
+  return { text: t("Not connected yet"), live: false };
 }
 
 /** 状态卡片的标题和说明 */
 export function extCard(st: ExtStatus | null): { title: string; desc: string } {
-  if (!st) return { title: t("正在看看插件在不在…"), desc: "" };
+  if (!st) return { title: t("Checking for the extension…"), desc: "" };
   if (st.connected) {
     // NexusVL 更新过、插件还是旧的（插件会自己从文件夹重新加载；从别的文件夹装的换不过来，要用户自己点）
     const app = getState().appUpdate?.current;
     const old = !!(app && st.version && newerVersion(app, st.version));
     return {
-      title: t("插件已连上"),
+      title: t("Extension connected"),
       desc: [
         seenBrowser(st.browser),
-        st.version ? t("版本 {version}", { version: st.version }) : "",
-        old ? t("比 NexusVL 旧，到扩展程序页面点「重新加载」") : t("{when}打过招呼", { when: whenLabel(st.lastSeen) }),
+        st.version ? t("Version {version}", { version: st.version }) : "",
+        old ? t("Older than NexusVL. Click “Reload” on the Extensions page") : t("Checked in {when}", { when: whenLabel(st.lastSeen) }),
       ]
         .filter(Boolean)
         .join(" · "),
     };
   }
-  if (st.lastSeen) return { title: t("插件还没连上"), desc: t("上次见到是{when}，浏览器关着或者插件被停用了", { when: whenLabel(st.lastSeen) }) };
-  return { title: t("插件还没连上"), desc: t("装好插件、打开浏览器以后，这里会变成「已连上」") };
+  if (st.lastSeen) return { title: t("Extension not connected yet"), desc: t("Last seen {when}. The browser is closed or the extension is turned off", { when: whenLabel(st.lastSeen) }) };
+  return { title: t("Extension not connected yet"), desc: t("Once the extension is installed and the browser is open, this changes to “Connected”") };
 }
 
 /** 测试结果：三步，哪一步没通过就说哪一步。fix：第一步没通过、又能修的时候放「修复」按钮。
@@ -106,28 +106,28 @@ export function testSteps(test: ExtTest, st: ExtStatus | null): { steps: Step[];
   const reg = (host.browsers ?? []).filter((b) => b.registered).map((b) => b.name);
   const miss = inst.filter((b) => !b.registered).map((b) => b.name);
   let first: Step;
-  if (host.ok) first = { label: t("已经告诉浏览器怎么找到 NexusVL"), sub: joinList(reg) || t("浏览器§测试结果：登记好的浏览器说不出名字时"), s: "done", fresh: true };
-  else if (host.missing) first = { label: t("浏览器还不知道怎么找到 NexusVL"), sub: t("没找到 NexusVL 自带的 nexusvl 程序，重新安装 NexusVL 试试"), s: "err" };
-  else if (host.wrapperOk === false) first = { label: t("登记的不是现在这个 NexusVL"), sub: t("点「修复」重新登记一次"), s: "err" };
-  else if (reg.length && miss.length) first = { label: t("有的浏览器还没登记"), sub: t("还没登记：{missing}；{done} 已经登记了", { missing: joinList(miss), done: joinList(reg) }), s: "err" };
-  else first = { label: t("浏览器还不知道怎么找到 NexusVL"), sub: t("点「修复」登记一次"), s: "err" };
+  if (host.ok) first = { label: t("Browsers know how to find NexusVL"), sub: joinList(reg) || t("Browsers§legacy-ce51cf40"), s: "done", fresh: true };
+  else if (host.missing) first = { label: t("Browsers don't know how to find NexusVL yet"), sub: t("Couldn't find the nexusvl program that comes with NexusVL. Try reinstalling NexusVL"), s: "err" };
+  else if (host.wrapperOk === false) first = { label: t("Registered to a different copy of NexusVL"), sub: t("Click “Repair” to register again"), s: "err" };
+  else if (reg.length && miss.length) first = { label: t("Some browsers aren't registered yet§legacy-da50f291"), sub: t("Not registered: {missing}. Already registered: {done}", { missing: joinList(miss), done: joinList(reg) }), s: "err" };
+  else first = { label: t("Browsers don't know how to find NexusVL yet"), sub: t("Click “Repair” to register"), s: "err" };
   const second: Step = !host.ok
-    ? { label: t("叫一次 NexusVL"), sub: t("登记好以后再测一次"), s: "todo" }
+    ? { label: t("Reach NexusVL"), sub: t("Test again after registering"), s: "todo" }
     : test.reply?.app
-      ? { label: t("插件能叫到 NexusVL"), sub: test.reply.version ? t("NexusVL 版本 {version}", { version: test.reply.version }) : undefined, s: "done", fresh: true }
-      : { label: t("插件叫不到 NexusVL"), sub: test.error || t("宿主没有回应"), s: "err" };
+      ? { label: t("The extension can reach NexusVL"), sub: test.reply.version ? t("NexusVL version {version}", { version: test.reply.version }) : undefined, s: "done", fresh: true }
+      : { label: t("The extension can't reach NexusVL"), sub: test.error || t("The connector didn't respond"), s: "err" };
   const third: Step = ext?.connected
-    ? { label: t("插件在线"), sub: t("{when}打过招呼", { when: whenLabel(ext.lastSeen) }), s: "done", fresh: true }
-    : { label: t("还没收到插件的招呼"), sub: t("按下面的步骤装好插件，浏览器开着时一分钟内就会连上"), s: "todo" };
+    ? { label: t("Extension online"), sub: t("Checked in {when}", { when: whenLabel(ext.lastSeen) }), s: "done", fresh: true }
+    : { label: t("No check-in from the extension yet"), sub: t("Install the extension with the steps below. It connects within a minute while the browser is open"), s: "todo" };
   return { steps: [first, second, third], fix: !host.ok && !host.missing };
 }
 
 /** 测试完弹的那句 */
 export function testToast(test: ExtTest): [string, string] {
   const on = !!test.extension?.connected;
-  if (test.host?.ok && test.reply?.app) return on ? [t("一切正常"), t("插件和 NexusVL 已经连上了")] : [t("NexusVL 这边准备好了"), t("装好插件、打开浏览器，一分钟内就会连上")];
-  if (on && !test.host?.missing) return [t("有浏览器还没登记"), t("点「修复」登记一下，别的浏览器里的插件也能用")];
-  return [t("还没连上"), t("看看上面哪一步没通过")];
+  if (test.host?.ok && test.reply?.app) return on ? [t("All good"), t("The extension and NexusVL are connected")] : [t("NexusVL is ready"), t("Install the extension and open the browser. It connects within a minute")];
+  if (on && !test.host?.missing) return [t("Some browsers aren't registered yet§legacy-9a312606"), t("Click “Repair” to register so the extension works in other browsers too")];
+  return [t("Not connected yet"), t("See which step above didn't pass")];
 }
 
 /* ---------------- 浏览器里发现的 ---------------- */

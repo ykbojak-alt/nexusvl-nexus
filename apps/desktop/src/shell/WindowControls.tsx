@@ -64,7 +64,7 @@ export function TitleBar({ collapsed, onToggle }: { collapsed: boolean; onToggle
   return (
     <div className="cp-titlebar" data-tauri-drag-region>
       <span className="cp-titlebar-lead">
-        <IconButton icon={SidebarLeftIcon} label={collapsed ? t("展开侧栏") : t("收起侧栏")} size="sm" onClick={onToggle} />
+        <IconButton icon={SidebarLeftIcon} label={collapsed ? t("Show sidebar") : t("Hide sidebar")} size="sm" onClick={onToggle} />
       </span>
       <span className="cp-titlebar-fill" data-tauri-drag-region />
       <WindowControls />
@@ -82,8 +82,8 @@ function WindowControls() {
   };
   return (
     // 系统的窗口按钮不在 Tab 顺序里（键盘用 Alt+F4、Win / Super + 方向键），这里也一样
-    <span className="cp-wc" data-os={os} role="group" aria-label={t("窗口")}>
-      <button type="button" tabIndex={-1} className="cp-wc-btn" data-kind="min" aria-label={t("最小化")} title={t("最小化")} onClick={() => windowCtl("min")}>
+    <span className="cp-wc" data-os={os} role="group" aria-label={t("Window")}>
+      <button type="button" tabIndex={-1} className="cp-wc-btn" data-kind="min" aria-label={t("Minimize")} title={t("Minimize")} onClick={() => windowCtl("min")}>
         <Glyph os={os} kind="min" />
       </button>
       <button
@@ -91,13 +91,13 @@ function WindowControls() {
         tabIndex={-1}
         className="cp-wc-btn"
         data-kind="max"
-        aria-label={max ? t("还原§窗口按钮：从最大化还原") : t("最大化§窗口按钮")}
-        title={max ? t("还原§窗口按钮：从最大化还原") : t("最大化§窗口按钮")}
+        aria-label={max ? t("Restore") : t("Maximize§legacy-26b6a0dd")}
+        title={max ? t("Restore") : t("Maximize§legacy-26b6a0dd")}
         onClick={toggleMax}
       >
         <Glyph os={os} kind={max ? "restore" : "max"} />
       </button>
-      <button type="button" tabIndex={-1} className="cp-wc-btn" data-kind="close" aria-label={t("关闭")} title={t("关闭")} onClick={() => windowCtl("close")}>
+      <button type="button" tabIndex={-1} className="cp-wc-btn" data-kind="close" aria-label={t("Close")} title={t("Close")} onClick={() => windowCtl("close")}>
         <Glyph os={os} kind="close" />
       </button>
     </span>

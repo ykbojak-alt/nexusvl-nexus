@@ -42,7 +42,7 @@ export function Phones({ open }: { open: boolean }) {
     invoke<RemoteStatus>("remote_enable", { on })
       .then(setSt)
       .catch((e) => {
-        notify(on ? t("没有打开§让手机连接的开关没打开成") : t("没有关掉"), errText(e));
+        notify(on ? t("Couldn’t turn on") : t("Couldn’t turn off"), errText(e));
         load();
       })
       .finally(() => setBusy(false));
@@ -51,27 +51,27 @@ export function Phones({ open }: { open: boolean }) {
     invoke<RemoteStatus>("remote_revoke", { id: d.id })
       .then((s) => {
         setSt(s);
-        notify(t("已撤销「{name}」", { name: d.name }), t("这台手机要重新配对才能连接"));
+        notify(t("Removed “{name}”", { name: d.name }), t("This phone needs to pair again to connect"));
       })
-      .catch((e) => notify(t("没有撤销"), errText(e)));
+      .catch((e) => notify(t("Couldn’t remove"), errText(e)));
 
   return (
     <>
-      <h3 className="cp-set-h">{t("手机")}</h3>
-      <p className="cp-set-p">{t("用手机上的 NexusVL 把链接发到这台电脑下载、看进度、取下载好的文件。只在手机和电脑连着同一个 Wi-Fi 时能用。")}</p>
+      <h3 className="cp-set-h">{t("Phones")}</h3>
+      <p className="cp-set-p">{t("Use NexusVL on your phone to send links to this computer, watch progress and get finished files. Works only when the phone and the computer are on the same Wi-Fi.")}</p>
       <div className="cp-group">
         <div className="cp-set-sw">
           <Switch
             placement="end"
-            label={t("让手机连接这台电脑")}
-            description={st.error ? <span className="cp-phone-err">{t("没有打开：{why}", { why: st.error })}</span> : t("打开以后，配对过的手机能在同一个 Wi-Fi 下加下载、暂停和继续。手机改不了设置，也删不了素材")}
+            label={t("Let phones connect to this computer")}
+            description={st.error ? <span className="cp-phone-err">{t("Couldn’t turn on: {why}", { why: st.error })}</span> : t("Paired phones on the same Wi-Fi can add, pause and resume downloads. Phones can’t change settings or delete anything from the library")}
             checked={st.enabled && st.running}
             disabled={busy}
             onChange={(e) => toggle(e.target.checked)}
           />
           {/* 打开以后才有：macOS 防火墙开着时第一次监听会问一次，不去检测防火墙状态，直接说清楚该怎么选 */}
           <Collapse open={st.running}>
-            <p className="cp-phone-fw">{t("如果 macOS 问要不要允许 NexusVL 接受传入连接，选允许，手机才连得上")}</p>
+            <p className="cp-phone-fw">{t("If macOS asks whether to allow NexusVL to accept incoming connections, choose Allow so your phone can connect")}</p>
           </Collapse>
         </div>
         <Collapse open={st.running}>
@@ -80,7 +80,7 @@ export function Phones({ open }: { open: boolean }) {
       </div>
       {st.devices.length > 0 && (
         <>
-          <h3 className="cp-set-h">{t("已配对的手机")}</h3>
+          <h3 className="cp-set-h">{t("Paired phones")}</h3>
           <div className="cp-group">
             {st.devices.map((d) => (
               <div className="cp-set-row cp-site cp-phone" key={d.id}>
@@ -91,13 +91,13 @@ export function Phones({ open }: { open: boolean }) {
                   <div>
                     <b>
                       {d.name}
-                      {d.online && <span className="st on">{t("连着")}</span>}
+                      {d.online && <span className="st on">{t("Connected§legacy-365d1b9d")}</span>}
                     </b>
                     <small>{deviceNote(d)}</small>
                   </div>
                 </div>
                 <Button variant="ghost" size="sm" icon={<Icon icon={Unlink03Icon} size={14} />} onClick={() => revoke(d)}>
-                  {t("撤销§撤销一台配对过的手机")}
+                  {t("Remove§legacy-6040f552")}
                 </Button>
               </div>
             ))}
@@ -110,8 +110,8 @@ export function Phones({ open }: { open: boolean }) {
 
 /** 每台手机的第二行：上次连接、什么时候配对的 */
 function deviceNote(d: RemoteDevice): string {
-  const seen = d.online ? "" : d.lastSeen ? t("上次连接：{when}", { when: whenLabel(d.lastSeen) }) : "";
-  const paired = t("{day}配对", { day: dayLabel(d.pairedAt) });
+  const seen = d.online ? "" : d.lastSeen ? t("Last connected {when}", { when: whenLabel(d.lastSeen) }) : "";
+  const paired = t("Paired {day}", { day: dayLabel(d.pairedAt) });
   return [seen, paired].filter(Boolean).join(" · ");
 }
 
@@ -154,22 +154,22 @@ function Pairing({ active }: { active: boolean }) {
         <Qr text={p.uri} />
       </div>
       <div className="cp-pair-side">
-        <b>{t("用手机扫这个二维码")}</b>
-        <small>{t("在手机上打开 NexusVL › 管理电脑 › 添加电脑")}</small>
+        <b>{t("Scan this QR code with your phone")}</b>
+        <small>{t("On your phone, open NexusVL › Manage Computers › Add Computer")}</small>
         <div className="cp-pair-code">
-          <span className="lbl">{t("或者在手机上输入配对码")}</span>
+          <span className="lbl">{t("Or enter this pairing code on your phone")}</span>
           {p.void ? (
-            <span className="void">{t("配对码输错 5 次，已经作废。二维码还能用，也可以换一个")}</span>
+            <span className="void">{t("The code was entered wrong 5 times and no longer works. The QR code still works, or get a new one")}</span>
           ) : (
-            <Digits code={p.code} label={t("配对码")} />
+            <Digits code={p.code} label={t("Pairing code")} />
           )}
         </div>
         <div className="cp-pair-foot">
           <Countdown key={p.expiresAt} until={p.expiresAt}>
-            {(left) => t("{time} 后换新的", { time: clock(left) })}
+            {(left) => t("New code in {time}", { time: clock(left) })}
           </Countdown>
           <Button variant="ghost" size="sm" icon={<Icon icon={RefreshIcon} size={14} />} onClick={() => get(true)}>
-            {t("换一个§换一个新的配对码")}
+            {t("New code")}
           </Button>
         </div>
       </div>
@@ -209,7 +209,7 @@ function Qr({ text }: { text: string }) {
     return { d, size };
   }, [text]);
   return (
-    <svg viewBox={`0 0 ${q.size} ${q.size}`} shapeRendering="crispEdges" role="img" aria-label={t("配对用的二维码")}>
+    <svg viewBox={`0 0 ${q.size} ${q.size}`} shapeRendering="crispEdges" role="img" aria-label={t("QR code for pairing")}>
       <path d={q.d} fill="currentColor" />
     </svg>
   );

@@ -100,48 +100,48 @@ export const anyFilter = (f: Filters) => !!(f.kind || f.site || f.days || f.tag 
 
 /** 时间筛选的几档；label 是原文，显示时 t(label)。「今天」加了说明：lib/format.ts 的「今天」嵌在句子里（英文小写），这里是单独的选项 */
 export const DAYS: { v: Filters["days"]; label: Key }[] = [
-  { v: 0, label: N_("任何时间") },
-  { v: 1, label: N_("今天§素材库筛选菜单里的时间选项") },
-  { v: 7, label: N_("近 7 天") },
-  { v: 30, label: N_("近 30 天") },
+  { v: 0, label: N_("Any time") },
+  { v: 1, label: N_("Today") },
+  { v: 7, label: N_("Last 7 days") },
+  { v: 30, label: N_("Last 30 days") },
 ];
 
 /** 「筛选」按钮上的字：没筛就是「筛选」，筛了就写出筛了什么（来源存的是中文原文，显示时翻译） */
 export function filterLabel(f: Filters): string {
   const day = f.days ? DAYS.find((d) => d.v === f.days)?.label : undefined;
   const parts = [f.site ? tAny(f.site) : "", day ? t(day) : "", f.tag ? `#${f.tag}` : ""].filter(Boolean);
-  if (!parts.length) return t("筛选");
-  return parts.length > 2 ? t("{first} 等 {n} 项", { first: parts[0], n: parts.length }) : parts.join(" · ");
+  if (!parts.length) return t("Filter");
+  return parts.length > 2 ? t("{n} filters: {first}, …", { first: parts[0], n: parts.length }) : parts.join(" · ");
 }
 
 /** 没有匹配时的标题：按筛的类型整句写（别的语言里名词不能直接拼进句子） */
 const NO_MATCH: Record<KindFilter, Key> = {
-  "": N_("没有符合条件的素材"),
-  video: N_("没有符合条件的视频"),
-  audio: N_("没有符合条件的音频"),
-  image: N_("没有符合条件的图片"),
-  web: N_("没有符合条件的网页"),
+  "": N_("No matching items"),
+  video: N_("No matching videos"),
+  audio: N_("No matching audio"),
+  image: N_("No matching images"),
+  web: N_("No matching web pages"),
 };
 
 /** 空列表的说明：库是空的 / 没有匹配的 */
 export function emptyText(all: number, f: Filters): { title: string; text: string; clear: boolean } {
-  if (!all && !anyFilter(f)) return { title: t("素材库还是空的"), text: t("下载完成的视频、音乐和图片都会自动放进来"), clear: false };
-  if (f.q.trim()) return { title: t("没有找到"), text: t("可以搜标题、简介、标签和字幕里的话，换个词试试"), clear: true };
-  if (f.cat && !extraFilters(f) && !f.kind) return f.cat === "none" ? { title: t("都分好类了"), text: t("没有未分类的素材"), clear: false } : { title: t("这个分类里还没有素材"), text: t("在素材详情里可以把素材放进这个分类"), clear: false };
-  return { title: t(NO_MATCH[f.kind] ?? NO_MATCH[""]), text: t("换个筛选条件试试"), clear: extraFilters(f) || !!f.kind };
+  if (!all && !anyFilter(f)) return { title: t("Your Library is empty"), text: t("Videos, music and images you download are added here automatically"), clear: false };
+  if (f.q.trim()) return { title: t("No results"), text: t("You can search titles, descriptions, tags and subtitles. Try another word"), clear: true };
+  if (f.cat && !extraFilters(f) && !f.kind) return f.cat === "none" ? { title: t("Everything is filed"), text: t("No uncategorized items"), clear: false } : { title: t("Nothing in this category yet"), text: t("You can move items here from their details"), clear: false };
+  return { title: t(NO_MATCH[f.kind] ?? NO_MATCH[""]), text: t("Try different filters"), clear: extraFilters(f) || !!f.kind };
 }
 
 /* ---------------- 显示 ---------------- */
 
 /** 一条素材是什么（卡片上没有格式时写它）；显示时 t()。和顶栏的类型分段控件（复数）分开写 */
 export const KIND_NAME: Record<AssetKind, Key> = {
-  video: N_("视频§一条素材的种类"),
-  audio: N_("音频§一条素材的种类"),
-  image: N_("图片§一条素材的种类"),
-  page: N_("网页§一条素材的种类"),
-  site: N_("整站§一条素材的种类"),
-  subtitle: N_("字幕"),
-  other: N_("文件§一条素材的种类"),
+  video: N_("Video§legacy-ee3658fb"),
+  audio: N_("Audio§legacy-2e0c0b24"),
+  image: N_("Image§legacy-21fdf24c"),
+  page: N_("Web page§legacy-e3a6af83"),
+  site: N_("Website"),
+  subtitle: N_("Subtitles"),
+  other: N_("File"),
 };
 export const kindName = (a: Asset) => t(KIND_NAME[a.type as AssetKind] ?? KIND_NAME.other);
 export const isVideo = (a: Asset) => a.type === "video";
@@ -168,7 +168,7 @@ export const siteName = (a: Asset) => tAny(a.src || "本地");
 
 /** 卡片第二行：图片写尺寸，其余写格式 */
 export const metaFmt = (a: Asset) =>
-  isSite(a) ? t("整站 · {n} 页", { n: sitePages(a) }) : isImage(a) && a.res && a.res !== "—" ? a.res : a.fmt || kindName(a);
+  isSite(a) ? t("Website · {n} pages", { n: sitePages(a) }) : isImage(a) && a.res && a.res !== "—" ? a.res : a.fmt || kindName(a);
 
 // 日期、时间：简体中文照原来的写法拼（「11月21日」「2026年11月21日 19:46」，一字不差），其他语言用 Intl，一律 24 小时制（docs/I18N.md 2.5）
 const zh = () => lang() === "zh-CN";
@@ -186,8 +186,8 @@ export function dayLabel(ms: number, fallback = ""): string {
   const d = new Date(ms);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  if (d >= today) return t("今天{time}§素材卡片上的入库时间", { time: hm(d) });
-  if (d.getTime() >= today.getTime() - 864e5) return t("昨天{time}§素材卡片上的入库时间", { time: hm(d) });
+  if (d >= today) return t("Today {time}", { time: hm(d) });
+  if (d.getTime() >= today.getTime() - 864e5) return t("Yesterday {time}", { time: hm(d) });
   const thisYear = d.getFullYear() === today.getFullYear();
   if (!zh()) return new Intl.DateTimeFormat(lang(), thisYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" }).format(d);
   if (thisYear) return `${d.getMonth() + 1}月${d.getDate()}日`;
@@ -207,20 +207,20 @@ export function fullTime(ms: number): string {
  *  Windows 的路径是反斜杠（~\Videos\NexusVL），两种分隔符都认；Linux 中文界面下用户文件夹本身就叫「视频」，原样显示 */
 const PLACES: [RegExp, Key][] = isMac
   ? [
-      [/^~\/Movies\b/, N_("影片§访达里的文件夹")],
-      [/^~\/Music\b/, N_("音乐§访达里的文件夹")],
-      [/^~\/Pictures\b/, N_("图片§访达里的文件夹")],
-      [/^~\/Downloads\b/, N_("下载§访达里的文件夹")],
-      [/^~\/Desktop\b/, N_("桌面§访达里的文件夹")],
-      [/^~\/Documents\b/, N_("文稿§访达里的文件夹")],
+      [/^~\/Movies\b/, N_("Movies§legacy-3c6c99ce")],
+      [/^~\/Music\b/, N_("Music§legacy-64bdae05")],
+      [/^~\/Pictures\b/, N_("Pictures§legacy-5858c6ec")],
+      [/^~\/Downloads\b/, N_("Downloads§legacy-67c56f7a")],
+      [/^~\/Desktop\b/, N_("Desktop§legacy-23aafd4a")],
+      [/^~\/Documents\b/, N_("Documents§legacy-d118fc80")],
     ]
   : [
-      [/^~[/\\]Videos\b/, N_("视频§Windows、Linux 的用户文件夹")],
-      [/^~[/\\]Music\b/, N_("音乐§Windows、Linux 的用户文件夹")],
-      [/^~[/\\]Pictures\b/, N_("图片§Windows、Linux 的用户文件夹")],
-      [/^~[/\\]Downloads\b/, N_("下载§Windows、Linux 的用户文件夹")],
-      [/^~[/\\]Desktop\b/, N_("桌面§Windows、Linux 的用户文件夹")],
-      [/^~[/\\]Documents\b/, N_("文档§Windows、Linux 的用户文件夹")],
+      [/^~[/\\]Videos\b/, N_("Videos§legacy-ccf712fe")],
+      [/^~[/\\]Music\b/, N_("Music§legacy-de807210")],
+      [/^~[/\\]Pictures\b/, N_("Pictures§legacy-b1e83a0a")],
+      [/^~[/\\]Downloads\b/, N_("Downloads§legacy-38c423f8")],
+      [/^~[/\\]Desktop\b/, N_("Desktop§legacy-6b537bb9")],
+      [/^~[/\\]Documents\b/, N_("Documents§legacy-cffbe76b")],
     ];
 export function placeOf(path: string): string {
   const dir = home(path).replace(/[/\\][^/\\]*$/, "");
@@ -238,26 +238,26 @@ export type FmtOpt = { value: string; label: string; description: string };
 export function fmtOpts(a: Asset): FmtOpt[] {
   if (isAudio(a))
     return [
-      { value: "MP3", label: "MP3", description: t("哪里都能播") },
-      { value: "AAC", label: "AAC", description: t("体积小，苹果设备常用") },
-      { value: "FLAC", label: "FLAC", description: t("无损，文件大") },
-      { value: "WAV", label: "WAV", description: t("无损，剪辑软件常用") },
+      { value: "MP3", label: "MP3", description: t("Plays anywhere") },
+      { value: "AAC", label: "AAC", description: t("Small, common on Apple devices") },
+      { value: "FLAC", label: "FLAC", description: t("Lossless, large files") },
+      { value: "WAV", label: "WAV", description: t("Lossless, common in editing apps") },
     ];
   if (isImage(a))
     return [
-      { value: "PNG", label: "PNG", description: t("无损") },
-      { value: "JPG", label: "JPG", description: t("哪里都能看") },
-      { value: "WebP", label: "WebP", description: t("网页用，文件小") },
-      { value: "AVIF", label: "AVIF", description: t("更小，比较新的格式") },
+      { value: "PNG", label: "PNG", description: t("Lossless") },
+      { value: "JPG", label: "JPG", description: t("Opens anywhere") },
+      { value: "WebP", label: "WebP", description: t("For the web, small files") },
+      { value: "AVIF", label: "AVIF", description: t("Even smaller, a newer format") },
     ];
   return [
-    { value: "MP4", label: t("MP4（H.264）"), description: t("哪里都能播") },
-    { value: "MOV", label: "MOV", description: t("苹果设备和剪辑软件") },
-    { value: "ProRes 422", label: "ProRes 422", description: t("给剪辑软件用，文件大") },
-    { value: "WebM", label: "WebM", description: t("网页用，文件小") },
-    { value: "MP3", label: t("只要声音 · {fmt}", { fmt: "MP3" }), description: t("把声音单独存出来") },
-    { value: "AAC", label: t("只要声音 · {fmt}", { fmt: "AAC" }), description: t("体积小") },
-    { value: "FLAC", label: t("只要声音 · {fmt}", { fmt: "FLAC" }), description: t("无损") },
+    { value: "MP4", label: t("MP4 (H.264)"), description: t("Plays anywhere") },
+    { value: "MOV", label: "MOV", description: t("Apple devices and editing apps") },
+    { value: "ProRes 422", label: "ProRes 422", description: t("For editing apps, large files") },
+    { value: "WebM", label: "WebM", description: t("For the web, small files") },
+    { value: "MP3", label: t("Audio only · {fmt}", { fmt: "MP3" }), description: t("Saves the audio on its own") },
+    { value: "AAC", label: t("Audio only · {fmt}", { fmt: "AAC" }), description: t("Small files") },
+    { value: "FLAC", label: t("Audio only · {fmt}", { fmt: "FLAC" }), description: t("Lossless") },
   ];
 }
 
@@ -288,7 +288,7 @@ export function outPath(a: Asset, fmt: string): string {
   const m = a.path.match(/^(.*?)(\.([^./\\]+))?$/);
   const stem = m?.[1] ?? a.path;
   const old = (m?.[3] ?? "").toLowerCase();
-  return stem + (old === ext ? " " + t("(转换)§转换出来的文件名后缀：「Sintel (转换).mp4」") : "") + "." + ext;
+  return stem + (old === ext ? " " + t("(converted)") : "") + "." + ext;
 }
 
 /** 文件图标上的字：ProRes 422 → PRORES，AAC 存成 M4A */
@@ -296,14 +296,14 @@ export const fileIconFmt = (f: string) => (f === "AAC" ? "M4A" : f);
 
 /** 转换的分辨率、画质选项（渲染时调用） */
 export const resOpts = () => [
-  { value: "", label: t("和原来一样") },
+  { value: "", label: t("Same as original") },
   { value: "1080", label: "1080p" },
   { value: "720", label: "720p" },
 ];
 export const qualityOpts = () => [
-  { value: "", label: t("和原来一样") },
-  { value: "high", label: t("更清晰"), description: t("文件更大") },
-  { value: "small", label: t("更省空间"), description: t("画质略差") },
+  { value: "", label: t("Same as original") },
+  { value: "high", label: t("Higher quality"), description: t("Larger file") },
+  { value: "small", label: t("Smaller file"), description: t("Slightly lower quality") },
 ];
 
 /* ---------------- 字幕 ---------------- */
@@ -312,7 +312,7 @@ export type SubMode = "platform" | "whisper";
 export const SUB_FORMATS = ["SRT", "VTT", "TXT"] as const;
 /** 语音识别的语言（渲染时调用）。语言名用各自的语言写（中文、English、日本語……），不翻译，只翻「自动检测」 */
 export const whisperLangs = (): [string, string][] => [
-  ["", t("自动检测")],
+  ["", t("Auto-detect")],
   ["zh", "中文"],
   ["en", "English"],
   ["ja", "日本語"],
@@ -321,7 +321,7 @@ export const whisperLangs = (): [string, string][] => [
 
 /** 网站字幕的名字：「English（自动生成）」后端已经写好；没写的补上 */
 // 后端给的名字不带「（自动生成）」（旧版缓存在素材库里的带着，先去掉再加）
-export const trackName = (tk: Track) => (tk.auto ? t("{name}（自动生成）", { name: tk.name.replace(/（自动生成）$/, "") }) : tk.name);
+export const trackName = (tk: Track) => (tk.auto ? t("{name} (auto-generated)", { name: tk.name.replace(/（自动生成）$/, "") }) : tk.name);
 
 /** 字幕翻译成哪种语言：界面语言。简体中文照旧传「中文」（文件名后缀「.中文.srt」和原来一样），
  *  其他语言传它自己的名字（English、日本語……），翻译接口按这个名字翻，文件名后缀也是它 */
@@ -329,10 +329,10 @@ export const translateTarget = () => (lang() === "zh-CN" ? "中文" : (LANGS.fin
 
 /** 字幕任务的步骤（显示用；进度按百分比落在第几步）。trackLabel：网站字幕那一条的名字（不带「（自动生成）」），用语音转文字时不用 */
 export function subSteps(mode: SubMode, trackLabel: string, fmt: string, translate: boolean, burn: boolean): string[] {
-  const s = mode === "platform" ? [t("读取网站字幕"), t("下载{lang}字幕", { lang: trackLabel })] : [t("提取声音"), t("把语音转成文字")];
-  if (translate) s.push(t("翻译成中文§字幕翻译成界面语言：每种语言都写「翻译成这种语言」（英文 Translate to English）"));
-  s.push(t("导出{fmt}", { fmt }));
-  if (burn) s.push(t("把字幕嵌进画面"));
+  const s = mode === "platform" ? [t("Get the site's subtitles"), t("Download {lang} subtitles", { lang: trackLabel })] : [t("Extract audio"), t("Transcribe speech")];
+  if (translate) s.push(t("Translate to English"));
+  s.push(t("Export {fmt}", { fmt }));
+  if (burn) s.push(t("Burn in subtitles"));
   return s;
 }
 
@@ -346,8 +346,8 @@ export function tc(s: number): string {
 /** 5 秒 / 1.5 秒 / 2 分 5 秒（和 lib/format.ts 的 dur 同样的说法；小数按语言写小数点） */
 export function secs(s: number): string {
   const r = Math.round(s * 10) / 10;
-  if (r >= 60) return t("{m}分{s}秒", { m: Math.floor(r / 60), s: Math.round(r % 60) });
-  return t("{n}秒§时长的简写（剩余 26 秒）", { n: r % 1 ? decimal(r, 1) : r });
+  if (r >= 60) return t("{m} min {s} sec", { m: Math.floor(r / 60), s: Math.round(r % 60) });
+  return t("{n} sec", { n: r % 1 ? decimal(r, 1) : r });
 }
 /** 一开始选中的片段：从 20% 处开始，长度取 5 秒和全长的 10% 里大的那个（旧界面固定 5 秒，长视频上选区细得看不见、两个把手叠在一起） */
 export function defaultRange(d: number): [number, number] {

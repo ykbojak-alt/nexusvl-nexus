@@ -22,7 +22,7 @@ function goTo(k: ItemKey) {
   if (k === "dl") go("downloads");
   if (k === "convert") {
     go("library");
-    notify(t("转换一次格式"), t("在素材库里点开一个视频，在「处理 › 转换」里选一个格式"));
+    notify(t("Convert a file"), t("Open a video in the Library and choose a format under “Tools › Convert”"));
   }
   if (k === "ext") go("extension");
   if (k === "agent") go("agent");
@@ -37,14 +37,14 @@ export function Checklist() {
   const show = !ob.hidden && (n < ITEMS.length || finishing);
   return (
     <Collapse open={show}>
-      <section className="cp-ck" aria-label={t("上手清单")}>
+      <section className="cp-ck" aria-label={t("Getting started")}>
         <div className="cp-ck-head">
           <Ring p={n / ITEMS.length} />
-          <b>{t("上手清单")}</b>
-          <span className="num" aria-label={t("已完成{n}项，共{total}项", { n, total: ITEMS.length })}>
+          <b>{t("Getting started")}</b>
+          <span className="num" aria-label={t("{n} of {total} done", { n, total: ITEMS.length })}>
             {n}/{ITEMS.length}
           </span>
-          <IconButton icon={Cancel01Icon} label={t("关闭上手清单")} size="sm" onClick={hideChecklist} />
+          <IconButton icon={Cancel01Icon} label={t("Close Getting started")} size="sm" onClick={hideChecklist} />
         </div>
         <ul>
           {ITEMS.map((it) => (
@@ -74,7 +74,7 @@ function Row({ k, label, done }: { k: ItemKey; label: string; done: boolean }) {
           )}
         </svg>
         <span className="t">{label}</span>
-        {done && <span className="cp-ob-sr">{t("已完成")}</span>}
+        {done && <span className="cp-ob-sr">{t("Completed")}</span>}
       </button>
     </li>
   );

@@ -192,5 +192,16 @@
   "正在检查或下载更新，稍等一下": "Checking for or downloading an update. Try again in a moment",
   "取消了输入密码": "Password entry was canceled",
   "没能弹出输入密码的窗口": "Couldn't open a password prompt",
-  "输入密码来安装 NexusVL 的更新": "Enter your password to install the NexusVL update"
+  "输入密码来安装 NexusVL 的更新": "Enter your password to install the NexusVL update",
+  "Generate local video (WanGP)": "Generate local video (WanGP)",
+  "WanGP failed to start (wgp.py / Python)": "WanGP failed to start (wgp.py / Python)",
+  "failed to start wgp.py: {err}": "failed to start wgp.py: {err}",
+  "wgp.py has no stdin": "wgp.py has no stdin",
+  "wgp.py has no stdout": "wgp.py has no stdout",
+  "failed to send initialize: {err}": "failed to send initialize: {err}",
+  "failed to read initialize: {err}": "failed to read initialize: {err}",
+  "wgp.py closed stdout, no reply to initialize": "wgp.py closed stdout, no reply to initialize",
+  "failed to send tools/list: {err}": "failed to send tools/list: {err}",
+  "failed to read tools/list: {err}": "failed to read tools/list: {err}",
+  "wgp.py closed stdout, no reply to tools/list": "wgp.py closed stdout, no reply to tools/list"
 }

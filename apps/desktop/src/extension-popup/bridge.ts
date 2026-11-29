@@ -40,8 +40,8 @@ export function send<T>(m: Msg): Promise<T> {
   if (mock) return mock.send(msg) as Promise<T>;
   return chrome.runtime.sendMessage<Reply>(msg).then((r) => {
     // 这两句会显示在面板里（出错的那一行、整个面板出错时）；r.e 是 NexusVL 按当时的语言写好的
-    if (!r) throw new Error(t("没有回应"));
-    if (!r.ok) throw Object.assign(new Error(r.e || t("没办成")), { code: r.code, fail: r.fail, reason: r.reason }) as PopupError;
+    if (!r) throw new Error(t("No response"));
+    if (!r.ok) throw Object.assign(new Error(r.e || t("That didn't work")), { code: r.code, fail: r.fail, reason: r.reason }) as PopupError;
     return r.v as T;
   });
 }

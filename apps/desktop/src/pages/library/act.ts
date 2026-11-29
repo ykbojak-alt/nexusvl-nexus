@@ -18,7 +18,7 @@ import { fileName, sourceUrl, type Asset, type NewFile, type SubResult } from ".
 /** 「在访达中显示」这一类的说法和「废纸篓 / 回收站」按系统换，定义在 lib/os.ts（下载页、AI 助手页、插件页也用），这里接着导出 */
 export { REVEAL, TRASH };
 /** 「移到废纸篓」（菜单项、按钮、确认弹窗都用这一句） */
-export const moveToTrash = () => t("移到{trash}", { trash: t(TRASH) });
+export const moveToTrash = () => t("Move to {trash}", { trash: t(TRASH) });
 
 /* ---------------- 进度 ---------------- */
 
@@ -158,11 +158,11 @@ const stopping = new Map<number, () => void>();
 
 /** 取消以后的那句提示：没写完的文件后端已经删了（core tasks::Partial）。原文，显示时 t() */
 const STOP_NOTE: Record<OpKind, [Key, Key | null]> = {
-  convert: [N_("已取消转换"), N_("没转完的文件已经删掉")],
-  subtitle: [N_("已取消生成字幕"), null],
-  trim: [N_("已取消导出片段"), N_("没导出完的文件已经删掉")],
-  concat: [N_("已取消拼接"), N_("没拼完的文件已经删掉")],
-  share: [N_("已取消"), null],
+  convert: [N_("Conversion canceled"), N_("The unfinished file was deleted§legacy-36781094")],
+  subtitle: [N_("Subtitle creation canceled"), null],
+  trim: [N_("Clip export canceled"), N_("The unfinished file was deleted§legacy-42872681")],
+  concat: [N_("Combining canceled"), N_("The unfinished file was deleted§legacy-fdb0a494")],
+  share: [N_("Canceled"), null],
 };
 
 /** 取消一个处理：排着队的（批量转换）直接从队里拿掉；在跑的叫后端停下（task_cancel），
@@ -171,7 +171,7 @@ const STOP_NOTE: Record<OpKind, [Key, Key | null]> = {
 export function cancelOp(a: Asset, k: OpKind, op: Op) {
   if (op.st === "queued") {
     setOp(a.id, k, null);
-    notify(t("已从排队里拿掉"), a.title);
+    notify(t("Removed from the queue"), a.title);
     return;
   }
   const id = op.task;
@@ -195,7 +195,7 @@ export function cancelOp(a: Asset, k: OpKind, op: Op) {
     })
     .catch((e) => {
       undo();
-      notify(t("没能取消"), errText(e));
+      notify(t("Couldn't cancel"), errText(e));
     });
 }
 
@@ -204,37 +204,37 @@ export function cancelOp(a: Asset, k: OpKind, op: Op) {
 export function openFile(a: Asset) {
   // 复刻的整站：NexusVL 起回放服务，用默认浏览器打开（site.rs）
   if (a.type === "site") {
-    invoke("site_open", { id: a.id }).catch((e) => notify(t("复刻的网站没能打开"), errText(e)));
+    invoke("site_open", { id: a.id }).catch((e) => notify(t("Couldn't open the cloned site"), errText(e)));
     return;
   }
-  invoke("open_path", { path: a.path }).catch((e) => notify(t("打不开这个文件"), errText(e)));
+  invoke("open_path", { path: a.path }).catch((e) => notify(t("Couldn't open this file"), errText(e)));
 }
 /** 预览 AI 复刻的工程（经回放服务，默认浏览器） */
 export function openProject(a: Asset) {
-  invoke("site_open_project", { id: a.id }).catch((e) => notify(t("AI 复刻的工程没能打开"), errText(e)));
+  invoke("site_open_project", { id: a.id }).catch((e) => notify(t("Couldn't open the AI-rebuilt project"), errText(e)));
 }
 export function revealProject(dir: string) {
-  reveal(dir).catch((e) => notify(t("打不开文件夹"), errText(e)));
+  reveal(dir).catch((e) => notify(t("Couldn't open the folder"), errText(e)));
 }
 /** 复刻的整站里第一页的定格版（存网页那样的单个 .html，原站的代码回放不了时看它）。路径由 site_snapshot 给（真有这个文件才给，见 Detail.tsx 的 SiteButtons） */
 export function openSnapshot(path: string) {
-  invoke("open_path", { path }).catch((e) => notify(t("这个复刻没有定格版"), errText(e)));
+  invoke("open_path", { path }).catch((e) => notify(t("This clone has no snapshot"), errText(e)));
 }
 export function revealFile(a: Asset) {
-  reveal(a.path).catch((e) => notify(t("打不开文件夹"), errText(e)));
+  reveal(a.path).catch((e) => notify(t("Couldn't open the folder"), errText(e)));
 }
 export function copyLink(a: Asset) {
   const u = sourceUrl(a);
-  if (u) copyWithToast(u, t("来源链接已复制"));
+  if (u) copyWithToast(u, t("Source link copied"));
 }
 export function openSource(a: Asset) {
   const u = sourceUrl(a);
-  if (u) openUrl(u).catch((e) => notify(t("打不开网页"), errText(e)));
+  if (u) openUrl(u).catch((e) => notify(t("Couldn't open the page§legacy-dbd70e33"), errText(e)));
 }
 export function copyPath(a: Asset) {
   copyText(a.path)
-    .then(() => notify(t("文件路径已复制"), fileName(a.path)))
-    .catch((e) => notify(t("没有复制"), errText(e)));
+    .then(() => notify(t("File path copied"), fileName(a.path)))
+    .catch((e) => notify(t("Couldn't copy"), errText(e)));
 }
 /** 文件不在了：从来源再下载一次 */
 export function redownload(a: Asset) {
@@ -242,9 +242,9 @@ export function redownload(a: Asset) {
   if (!u) return;
   addJob({ url: u, origin: "ui" })
     .then((j) => {
-      notify(t("已加入下载"), a.title, { label: t("去看看"), run: () => go("downloads", { t: j.id }) });
+      notify(t("Added to downloads"), a.title, { label: t("View§legacy-aa7bad4b"), run: () => go("downloads", { t: j.id }) });
     })
-    .catch((e) => notify(t("没有开始下载"), errText(e)));
+    .catch((e) => notify(t("Couldn't start the download"), errText(e)));
 }
 
 /** 去看新出来的素材（转换、剪辑、拼接的结果） */
@@ -256,8 +256,8 @@ export async function shareToAI(a: Asset) {
   if (getOp(a.id, "share")?.st === "run") return;
   const r = await run(a, "share", "library_share", { id: a.id });
   if (r === STOPPED) return;
-  if (r) notify(t("已复制，可以直接粘贴给 AI"), t("文字稿和关键帧都在剪贴板里了"));
-  else notify(t("没能发给 AI"), getOp(a.id, "share")?.err);
+  if (r) notify(t("Copied. You can paste it straight into your AI"), t("The transcript and key frames are on the clipboard"));
+  else notify(t("Couldn't send to AI"), getOp(a.id, "share")?.err);
 }
 
 /* ---------------- 标签 ---------------- */
@@ -266,13 +266,13 @@ export function addTag(a: Asset, tag: string): Promise<string[] | null> {
   const name = tag.trim();
   if (!name || a.tags.includes(name)) return Promise.resolve(null);
   return invoke<string[]>("library_tags", { id: a.id, add: name }).catch((e) => {
-    notify(t("标签没有加上"), errText(e));
+    notify(t("Couldn't add the tag"), errText(e));
     return null;
   });
 }
 export function removeTag(a: Asset, tag: string): Promise<string[] | null> {
   return invoke<string[]>("library_tags", { id: a.id, remove: tag }).catch((e) => {
-    notify(t("标签没有去掉"), errText(e));
+    notify(t("Couldn't remove the tag"), errText(e));
     return null;
   });
 }
@@ -283,8 +283,8 @@ export async function tagMany(L: Asset[], tag: string): Promise<boolean> {
   if (!name) return false;
   const r = await Promise.all(L.filter((a) => !a.tags.includes(name)).map((a) => invoke("library_tags", { id: a.id, add: name }).then(() => true, () => false)));
   const bad = r.filter((x) => !x).length;
-  if (bad) notify(t("有{n}项没加上标签", { n: bad }), t("「{tag}」", { tag: name }));
-  else notify(t("已加上标签「{tag}」", { tag: name }), t("{n}项素材", { n: L.length }));
+  if (bad) notify(t("Couldn't tag {n} items", { n: bad }), t("“{tag}”", { tag: name }));
+  else notify(t("Added tag “{tag}”", { tag: name }), t("{n} items§legacy-7d60072a", { n: L.length }));
   return !bad;
 }
 
@@ -301,7 +301,7 @@ function later(a: Asset, title: string, doIt: () => Promise<unknown>, failTitle:
     description: a.title,
     duration: UNDO_MS,
     action: {
-      label: t("撤销"),
+      label: t("Undo"),
       onClick: () => {
         const w = waiting.get(a.id);
         if (w) clearTimeout(w.timer);
@@ -329,11 +329,11 @@ function later(a: Asset, title: string, doIt: () => Promise<unknown>, failTitle:
 /** 移到废纸篓（确认之后调） */
 export function trash(a: Asset, onUndo?: () => void) {
   const trashName = t(TRASH);
-  later(a, t("已移到{trash}", { trash: trashName }), () => invoke("library_trash", { id: a.id }), t("没有移到{trash}", { trash: trashName }), onUndo);
+  later(a, t("Moved to {trash}", { trash: trashName }), () => invoke("library_trash", { id: a.id }), t("Couldn't move to {trash}", { trash: trashName }), onUndo);
 }
 /** 只从素材库里去掉记录，文件留在原处（文件已经不在了时也用它） */
 export function removeFromLibrary(a: Asset, onUndo?: () => void) {
-  later(a, t("已从素材库移除"), () => invoke("library_remove", { id: a.id }), t("没有移除"), onUndo);
+  later(a, t("Removed from Library"), () => invoke("library_remove", { id: a.id }), t("Couldn't remove"), onUndo);
 }
 
 /** 关窗口前：还在等的移除马上做掉（来得及的话） */
@@ -350,17 +350,17 @@ addEventListener("pagehide", () => {
 export async function convert(a: Asset, fmt: string, height: number | null, quality: string | null) {
   const r = await run<NewFile>(a, "convert", "task_convert", { id: a.id, format: fmt, height, quality }, { fmt });
   if (r === STOPPED) return;
-  if (r) notify(t("转换好了"), t("{title} → {fmt} · 已放进素材库", { title: a.title, fmt }), { label: t("查看"), run: () => showAsset(r.assetId) });
-  else notify(t("转换没有完成"), getOp(a.id, "convert")?.err);
+  if (r) notify(t("Converted"), t("{title} → {fmt} · Added to Library", { title: a.title, fmt }), { label: t("View§legacy-db8db053"), run: () => showAsset(r.assetId) });
+  else notify(t("Conversion didn't finish"), getOp(a.id, "convert")?.err);
 }
 
 /** 多选后批量转成 MP4：一个接一个转（同时转很多会把电脑拖慢），卡片上显示排队和进度 */
 export async function convertMany(L: Asset[], skipped: string) {
   if (!L.length) {
-    notify(t("没有需要转换的视频"), skipped);
+    notify(t("No videos need converting"), skipped);
     return;
   }
-  notify(t("开始转换{n}个视频", { n: L.length }), skipped || t("会一个接一个转完"));
+  notify(t("Converting {n} videos", { n: L.length }), skipped || t("They'll be converted one at a time"));
   for (const a of L) setOp(a.id, "convert", { st: "queued", p: 0, at: Date.now(), fmt: "MP4" });
   let ok = 0;
   let stopped = 0;
@@ -379,11 +379,11 @@ export async function convertMany(L: Asset[], skipped: string) {
   // 几种结果各写一整句（不拼「，取消了 n 个」这样的半句）
   if (bad.length)
     notify(
-      stopped ? t("转好了{ok}个，{bad}个没有完成，取消了{stopped}个", { ok, bad: bad.length, stopped }) : t("转好了{ok}个，{bad}个没有完成", { ok, bad: bad.length }),
+      stopped ? t("{ok} converted, {bad} didn't finish, {stopped} canceled", { ok, bad: bad.length, stopped }) : t("{ok} converted, {bad} didn't finish", { ok, bad: bad.length }),
       joinList(bad.slice(0, 3)),
     );
-  else if (!ok) notify(t("这批转换都取消了"), t("{n}个视频", { n: stopped }));
-  else notify(stopped ? t("转好了{ok}个，取消了{stopped}个", { ok, stopped }) : t("都转成 MP4 了"), t("{n}个视频 · 已放进素材库", { n: ok }));
+  else if (!ok) notify(t("All conversions in this batch were canceled"), t("{n} videos", { n: stopped }));
+  else notify(stopped ? t("{ok} converted, {stopped} canceled", { ok, stopped }) : t("All converted to MP4"), t("{n} videos · Added to Library", { n: ok }));
 }
 
 /* ---------------- 字幕 ---------------- */
@@ -395,11 +395,11 @@ export async function subtitle(a: Asset, opts: SubOpts, burn: boolean, steps: st
   if (r === STOPPED) return;
   if (r)
     notify(
-      t("字幕导出好了"),
-      r.burned ? t("{file} · 嵌好字幕的视频也放进素材库了", { file: fileName(r.path) }) : fileName(r.path),
-      r.burnedId != null ? { label: t("查看"), run: () => showAsset(r.burnedId!) } : { label: t(REVEAL), run: () => reveal(r.path).catch(() => undefined) },
+      t("Subtitles exported"),
+      r.burned ? t("{file} · The video with burned-in subtitles was added to Library too", { file: fileName(r.path) }) : fileName(r.path),
+      r.burnedId != null ? { label: t("View§legacy-db8db053"), run: () => showAsset(r.burnedId!) } : { label: t(REVEAL), run: () => reveal(r.path).catch(() => undefined) },
     );
-  else notify(t("字幕没有生成"), getOp(a.id, "subtitle")?.err);
+  else notify(t("Couldn't create subtitles"), getOp(a.id, "subtitle")?.err);
 }
 
 /* ---------------- 剪辑 ---------------- */
@@ -409,17 +409,17 @@ export type TrimOpts = { start: number; end: number; mute: boolean; precise: boo
 export async function trim(a: Asset, opts: TrimOpts, steps: string[], note: string) {
   const r = await run<NewFile>(a, "trim", "task_trim", { id: a.id, opts }, { steps });
   if (r === STOPPED) return;
-  if (r) notify(t("片段导出好了"), note, { label: t("查看"), run: () => showAsset(r.assetId) });
-  else notify(t("片段没有导出"), getOp(a.id, "trim")?.err);
+  if (r) notify(t("Clip exported"), note, { label: t("View§legacy-db8db053"), run: () => showAsset(r.assetId) });
+  else notify(t("Couldn't export the clip"), getOp(a.id, "trim")?.err);
 }
 
 /* ---------------- 拼接 ---------------- */
 
 export async function concat(L: Asset[]) {
   if (L.length < 2) return;
-  notify(t("开始拼接"), t("{n}段视频 · 好了会放进素材库", { n: L.length }));
+  notify(t("Combine§legacy-95071fbc"), t("{n} videos · Added to Library when done", { n: L.length }));
   const r = await run<NewFile>(L[0], "concat", "task_concat", { ids: L.map((a) => a.id) }, { count: L.length });
   if (r === STOPPED) return;
-  if (r) notify(t("拼接好了"), t("已经放进素材库"), { label: t("查看"), run: () => showAsset(r.assetId) });
-  else notify(t("拼接没有完成"), getOp(L[0].id, "concat")?.err);
+  if (r) notify(t("Combined"), t("Added to Library"), { label: t("View§legacy-db8db053"), run: () => showAsset(r.assetId) });
+  else notify(t("Combining didn't finish"), getOp(L[0].id, "concat")?.err);
 }

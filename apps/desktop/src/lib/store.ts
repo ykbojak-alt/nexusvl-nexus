@@ -277,12 +277,12 @@ export function setSettings(patch: Partial<Settings>): Promise<void> {
   if (patch.language !== undefined) switchLang(effectiveLang(state.settings));
   return invoke<Settings>("set_settings", { patch })
     .then((s) => setState({ settings: s }, true))
-    .catch((e) => void notify(t("设置没有保存"), errText(e)));
+    .catch((e) => void notify(t("Settings weren't saved"), errText(e)));
 }
 
 export function setPresets(presets: Preset[]): Promise<void> {
   setState({ presets }, true);
-  return invoke<void>("set_presets", { presets }).catch((e) => void notify(t("预设没有保存"), errText(e)));
+  return invoke<void>("set_presets", { presets }).catch((e) => void notify(t("Presets weren't saved"), errText(e)));
 }
 
 /** 加一个下载任务。后端一加进来就开始跑，事件常常比返回值先到：收到过事件就以事件为准 */
@@ -299,13 +299,13 @@ export function jobAction(id: number, action: JobAction): Promise<boolean> {
   return invoke<void>("job_action", { id, action })
     .then(() => true)
     .catch((e) => {
-      notify(t("没有完成"), errText(e));
+      notify(t("Couldn't do that"), errText(e));
       return false;
     });
 }
 
 export function setVariant(id: number, idx: number): Promise<void> {
-  return invoke<void>("set_variant", { id, idx }).catch((e) => void notify(t("没有换成这个清晰度"), errText(e)));
+  return invoke<void>("set_variant", { id, idx }).catch((e) => void notify(t("Couldn't switch to this quality"), errText(e)));
 }
 
 /** 从「浏览器里发现的」拿走一条（侧栏里点了它，交给下载） */

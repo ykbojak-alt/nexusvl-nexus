@@ -300,7 +300,7 @@ const fmtTone = (f: string) => {
 
 export function FileIcon({ fmt, size }: { fmt: string; size?: "lg" }) {
   const label = fmt.replace(/ 422$/, "").replace("ProRes", "PRORES").toUpperCase();
-  return <span className="cp-file" data-ext={label} data-tone={fmtTone(fmt)} data-size={size} role="img" aria-label={t("{fmt} 文件", { fmt })} />;
+  return <span className="cp-file" data-ext={label} data-tone={fmtTone(fmt)} data-size={size} role="img" aria-label={t("{fmt} file", { fmt })} />;
 }
 
 /* ---------------- 带提示的图标按钮 ---------------- */

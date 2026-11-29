@@ -62,11 +62,11 @@ export function Calls({ info }: { info: AgentInfo | null }) {
   return (
     <section className="cp-sec">
       <div className="cp-sec-h">
-        <h2>{t("AI 最近做了什么")}</h2>
+        <h2>{t("Recent calls")}</h2>
         {calls.length > 0 && (
           <span className="end">
             <SegmentedControl
-              aria-label={t("筛选记录")}
+              aria-label={t("Filter calls")}
               size="sm"
               value={filter}
               onChange={(v) => {
@@ -74,15 +74,15 @@ export function Calls({ info }: { info: AgentInfo | null }) {
                 setLimit(PAGE);
               }}
               options={[
-                { value: "all", label: t("全部"), count: calls.length || undefined },
-                { value: "err", label: t("出错的"), count: errs.length || undefined },
+                { value: "all", label: t("All"), count: calls.length || undefined },
+                { value: "err", label: t("Errors"), count: errs.length || undefined },
               ]}
             />
           </span>
         )}
       </div>
       {list.length ? (
-        <ul className="cp-pane cp-calls" aria-label={t("AI 的调用记录")}>
+        <ul className="cp-pane cp-calls" aria-label={t("AI call history")}>
           {/* 换筛选时整个重来、不播进场（配方 c1）；同一筛选里新来的才有进场和让位 */}
           <AnimatePresence key={filter} mode="popLayout" initial={false}>
             {list.map((c) => (
@@ -93,15 +93,15 @@ export function Calls({ info }: { info: AgentInfo | null }) {
       ) : (
         <div className="cp-pane cp-pane-empty">
           {filter === "err" ? (
-            <EmptyState bare icon={AlertCircleIcon} title={t("没有出错的记录")} text={t("AI 最近做的事都成功了")} />
+            <EmptyState bare icon={AlertCircleIcon} title={t("No errors")} text={t("Everything AI did recently worked")} />
           ) : (
-            <EmptyState bare icon={ListViewIcon} title={t("还没有记录§AI 的调用记录是空的")} text={t("AI 助手用 NexusVL 做的每件事都会记在这里")} />
+            <EmptyState bare icon={ListViewIcon} title={t("No calls yet")} text={t("Everything AI assistants do with NexusVL is recorded here")} />
           )}
         </div>
       )}
       {all.length > list.length && (
         <button className="cp-more" onClick={() => setLimit((n) => n + PAGE)}>
-          {t("再看 {n} 条更早的", { n: Math.min(PAGE, all.length - list.length) })}
+          {t("Show {n} earlier calls", { n: Math.min(PAGE, all.length - list.length) })}
         </button>
       )}
     </section>
@@ -137,7 +137,7 @@ const CallRow = memo(function CallRow({ c, label, info, open, onToggle, instant,
             {label}
           </span>
           <span className={err ? "s err" : "s mono"} title={sub || undefined}>
-            {sub || (c.st === "run" ? t("正在进行…") : t("没有参数"))}
+            {sub || (c.st === "run" ? t("In progress…") : t("No parameters"))}
           </span>
         </span>
         <span className="meta">
@@ -145,7 +145,7 @@ const CallRow = memo(function CallRow({ c, label, info, open, onToggle, instant,
           <IconSwap k={c.st}>
             {c.st === "run" ? (
               slow ? (
-                <ShimmerText className="cp-wait">{t("进行中")}</ShimmerText>
+                <ShimmerText className="cp-wait">{t("In progress")}</ShimmerText>
               ) : (
                 <span className="run" aria-hidden>
                   {"\u00a0"}
@@ -154,7 +154,7 @@ const CallRow = memo(function CallRow({ c, label, info, open, onToggle, instant,
             ) : err ? (
               <span className="bad">
                 <Icon icon={AlertCircleIcon} size={13} />
-                {t("失败")}
+                {t("Failed")}
               </span>
             ) : (
               <span className="num">{msText(c.ms)}</span>
@@ -181,7 +181,7 @@ function CallBody({ c, info }: { c: CallRecord; info: AgentInfo | null }) {
     return (
       <div className="cp-call-b">
         {hint && <p className="cp-call-res">{hint}</p>}
-        {args && <p className="cp-call-args">{tx("AI 给的参数：{args}", { args: <span className="mono">{args}</span> })}</p>}
+        {args && <p className="cp-call-args">{tx("Parameters from AI: {args}", { args: <span className="mono">{args}</span> })}</p>}
         <div className="cp-call-acts">
           {login && (
             <Button size="sm" variant="secondary" className="cp-pill" onClick={() => loginForCall(login)}>
@@ -190,7 +190,7 @@ function CallBody({ c, info }: { c: CallRecord; info: AgentInfo | null }) {
           )}
           {text && (
             <button className="cp-rawbtn" aria-expanded={raw} onClick={() => setRaw(!raw)}>
-              {raw ? t("收起原文") : t("看原文")}
+              {raw ? t("Hide original error") : t("Show original error")}
               <Icon icon={ArrowDown01Icon} size={13} className="chev" />
             </button>
           )}
@@ -198,9 +198,9 @@ function CallBody({ c, info }: { c: CallRecord; info: AgentInfo | null }) {
             size="sm"
             variant="ghost"
             icon={<Icon icon={Copy01Icon} size={14} />}
-            onClick={() => copyWithToast([errLine(c), text, JSON.stringify(c.args ?? {})].filter(Boolean).join("\n"), t("错误信息已复制"), t("遇到问题时可以发给我们"))}
+            onClick={() => copyWithToast([errLine(c), text, JSON.stringify(c.args ?? {})].filter(Boolean).join("\n"), t("Error details copied"), t("Send it to us if you run into a problem"))}
           >
-            {t("复制错误信息")}
+            {t("Copy error details")}
           </Button>
         </div>
         {text && (
@@ -219,11 +219,11 @@ function CallBody({ c, info }: { c: CallRecord; info: AgentInfo | null }) {
         <div className="cp-call-acts">
           {out.asset != null && (
             <Button size="sm" variant="secondary" className="cp-pill" onClick={() => go("library", { asset: out.asset! })}>
-              {t("在素材库里看")}
+              {t("View in Library§legacy-7dab074e")}
             </Button>
           )}
           {out.file && (
-            <Button size="sm" variant="ghost" icon={<Icon icon={Folder01Icon} size={14} />} title={shortPath(out.file, info)} onClick={() => reveal(out.file).catch((e) => notify(t("打不开"), errText(e)))}>
+            <Button size="sm" variant="ghost" icon={<Icon icon={Folder01Icon} size={14} />} title={shortPath(out.file, info)} onClick={() => reveal(out.file).catch((e) => notify(t("Couldn't open"), errText(e)))}>
               {t(REVEAL)}
             </Button>
           )}

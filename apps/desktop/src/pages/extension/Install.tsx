@@ -23,18 +23,18 @@ export function Install({ st, path }: { st: ExtStatus | null; path: string | nul
   return (
     <section className="cp-sec">
       <div className="cp-sec-h">
-        <h2>{t("安装插件§插件页的分节标题")}</h2>
-        <p>{t("插件还没上架商店，要用「加载已解压的扩展程序」装")}</p>
+        <h2>{t("Install the extension")}</h2>
+        <p>{t("The extension isn't in the store yet. Install it with “Load unpacked”")}</p>
         <span className="end">
-          <Select size="sm" aria-label={t("你用的浏览器")} className="cp-brsel" value={b.id} onChange={chooseBrowser} options={browserOptions(st?.host ?? null)} />
+          <Select size="sm" aria-label={t("Your browser")} className="cp-brsel" value={b.id} onChange={chooseBrowser} options={browserOptions(st?.host ?? null)} />
         </span>
       </div>
       <div className="cp-pane cp-install">
         {connected && (
           <button className="cp-install-toggle" aria-expanded={shown} onClick={() => setOpen(!shown)}>
-            <span>{t("插件已经装好了。换浏览器或者换电脑时，照着步骤再装一次")}</span>
+            <span>{t("The extension is installed. If you switch browsers or computers, follow these steps again")}</span>
             <span className="r">
-              {shown ? t("收起") : t("看步骤")}
+              {shown ? t("Hide") : t("Show steps")}
               <Icon icon={ArrowDown01Icon} size={14} className="chev" />
             </span>
           </button>
@@ -44,13 +44,13 @@ export function Install({ st, path }: { st: ExtStatus | null; path: string | nul
             <li>
               <span className="n num">1</span>
               <div>
-                <b>{tx("打开 {name} 的扩展程序页", { name: b.name })}</b>
+                <b>{tx("Open the Extensions page in {name}", { name: b.name })}</b>
                 <p>
-                  {tx("在地址栏输入 {page}，或者点下面的按钮", { page: <code className="mono">{b.page}</code> })}
+                  {tx("Type {page} in the address bar, or click the button below", { page: <code className="mono">{b.page}</code> })}
                 </p>
                 <div className="acts">
                   <Button size="sm" className="cp-pill" icon={<Icon icon={b.help ? LinkSquare02Icon : Copy01Icon} size={14} />} onClick={() => openExtPage(b, path ?? "")}>
-                    {b.help ? t("打开 {name} 的扩展程序页", { name: b.name }) : t("复制地址")}
+                    {b.help ? t("Open the Extensions page in {name}", { name: b.name }) : t("Copy address")}
                   </Button>
                 </div>
               </div>
@@ -58,20 +58,20 @@ export function Install({ st, path }: { st: ExtStatus | null; path: string | nul
             <li>
               <span className="n num">2</span>
               <div>
-                <b>{t("打开右上角的「开发者模式」")}</b>
-                <p>{t("只需要打开一次")}</p>
+                <b>{t("Turn on “Developer mode” in the top right")}</b>
+                <p>{t("You only need to do this once")}</p>
               </div>
             </li>
             <li>
               <span className="n num">3</span>
               <div>
-                <b>{t("点「加载已解压的扩展程序」，选中这个文件夹")}</b>
-                <p>{t("插件就在 NexusVL 里，不用另外下载")}</p>
+                <b>{t("Click “Load unpacked” and select this folder")}</b>
+                <p>{t("The extension comes with NexusVL, no separate download needed")}</p>
                 <div className="cp-path">
                   <span className="mono" title={path || undefined}>
-                    {path === null ? "…" : path || t("找不到插件文件夹，重新安装 NexusVL 试试")}
+                    {path === null ? "…" : path || t("Couldn't find the extension folder. Try reinstalling NexusVL")}
                   </span>
-                  <TipIcon size="sm" icon={Copy01Icon} label={t("复制位置")} disabled={!path} onClick={() => path && copyWithToast(path, t("已复制"), t("在「加载已解压的扩展程序」里粘贴这个位置"))} />
+                  <TipIcon size="sm" icon={Copy01Icon} label={t("Copy location")} disabled={!path} onClick={() => path && copyWithToast(path, t("Copied"), t("Paste this location in “Load unpacked”"))} />
                   <TipIcon size="sm" icon={Folder01Icon} label={t(REVEAL)} disabled={!path} onClick={() => path && revealPath(path)} />
                 </div>
               </div>
@@ -79,8 +79,8 @@ export function Install({ st, path }: { st: ExtStatus | null; path: string | nul
             <li>
               <span className="n num">4</span>
               <div>
-                <b>{t("回到这里")}</b>
-                <p>{t("浏览器开着时，插件每分钟会来打个招呼，上面就会显示「已连上」")}</p>
+                <b>{t("Come back here")}</b>
+                <p>{t("While the browser is open, the extension checks in every minute and the status above changes to “Connected”")}</p>
               </div>
             </li>
           </ol>

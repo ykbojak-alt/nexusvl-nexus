@@ -90,7 +90,7 @@ export function useLibrary(f: Filters) {
     } catch (e) {
       if (my === gen.current) {
         setSt((s) => ({ ...s, loaded: true, resetting: false }));
-        notify(t("素材库没有读出来"), errText(e));
+        notify(t("Couldn't load the Library§legacy-fdc6609d"), errText(e));
       }
     } finally {
       if (my === gen.current) busy.current = false;

@@ -34,7 +34,7 @@ export async function setupMock(): Promise<boolean> {
 export function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (native) return tauriInvoke<T>(cmd, args);
   if (mock) return mock.invoke(cmd, args) as Promise<T>;
-  return Promise.reject(new Error(t("请在 NexusVL 里打开这个页面")));
+  return Promise.reject(new Error(t("Open this page in NexusVL")));
 }
 
 /** 后端广播的事件（任务进度、设置、嗅探、剪贴板……），返回取消订阅的函数 */
@@ -76,7 +76,7 @@ if (native) {
 /** 复制文字到系统剪贴板 */
 export function copyText(text: string): Promise<void> {
   if (native) return tauriInvoke("copy_text", { text });
-  return navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error(t("剪贴板不可用")));
+  return navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error(t("The clipboard isn't available")));
 }
 
 /** 用系统浏览器打开网址 */
@@ -88,7 +88,7 @@ export function openUrl(url: string): Promise<void> {
 
 /** 在文件管理器（访达、文件资源管理器）里显示文件 */
 export function reveal(path?: string | null): Promise<void> {
-  if (!path) return Promise.reject(new Error(t("文件还没有生成")));
+  if (!path) return Promise.reject(new Error(t("The file hasn't been created yet")));
   return invoke("reveal", { path });
 }
 

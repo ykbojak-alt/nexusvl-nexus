@@ -58,7 +58,7 @@ export const SubsRow = memo(function SubsRow({ task: x, layoutOn }: { task: Task
               <span>·</span>
             </>
           )}
-          <span>{t("字幕 · SRT")}</span>
+          <span>{t("Subtitles · SRT")}</span>
           {r.lang && (
             <>
               <span>·</span>
@@ -71,34 +71,34 @@ export const SubsRow = memo(function SubsRow({ task: x, layoutOn }: { task: Task
             <div className="cp-line">
               {/* 任务自己说现在在做什么（core 的 subtitle::from_url：正在下载 / 正在翻译 / 正在保存，已经按界面语言写好）；
                   原来按进度猜（翻译时下好原文是 30），不翻译的任务快结束时也闪「正在翻译字幕…」 */}
-              <ShimmerText className="cp-wait">{x.note || t("正在下载字幕…")}</ShimmerText>
+              <ShimmerText className="cp-wait">{x.note || t("Downloading subtitles…")}</ShimmerText>
             </div>
             <div className="cp-gap">
-              <ProgressBar p={0} indeterminate label={t("正在下载字幕")} />
+              <ProgressBar p={0} indeterminate label={t("Downloading subtitles")} />
             </div>
           </div>
         ) : x.st === "ok" ? (
           <div className="cp-block cp-stats">
-            <span className="ok">{t("已完成")}</span>
+            <span className="ok">{t("Completed")}</span>
             {r.file && <span className="u">{r.file}</span>}
-            {r.assetId != null && <span>{t("文字已写进素材库")}</span>}
-            <button className="cp-link" onClick={() => reveal(r.path).catch((e) => notify(t("没能打开"), errText(e)))}>
+            {r.assetId != null && <span>{t("Text added to the library")}</span>}
+            <button className="cp-link" onClick={() => reveal(r.path).catch((e) => notify(t("Couldn't open it"), errText(e)))}>
               {t(REVEAL)}
             </button>
           </div>
         ) : (
           <div className="cp-block cp-note" data-tone="err">
             <Icon icon={AlertCircleIcon} size={16} />
-            <div className="grow">{x.err || t("字幕没下成")}</div>
-            <TipIcon size="sm" icon={Copy01Icon} label={t("复制错误信息")} onClick={() => copyWithToast(x.err ?? "", t("错误信息已复制"), t("遇到问题时可以发给我们"))} />
+            <div className="grow">{x.err || t("Couldn't download the subtitles")}</div>
+            <TipIcon size="sm" icon={Copy01Icon} label={t("Copy error details")} onClick={() => copyWithToast(x.err ?? "", t("Error details copied"), t("Send it to us if you run into a problem"))} />
           </div>
         )}
       </div>
       <div className="cp-job-actions">
         {x.st === "run" ? (
-          <TipIcon size="sm" icon={Cancel01Icon} label={t("取消")} onClick={() => invoke<boolean>("task_cancel", { id: x.id }).catch(() => {})} />
+          <TipIcon size="sm" icon={Cancel01Icon} label={t("Cancel")} onClick={() => invoke<boolean>("task_cancel", { id: x.id }).catch(() => {})} />
         ) : (
-          <TipIcon size="sm" icon={Delete02Icon} label={t("从列表里去掉")} onClick={() => dismiss(x.id)} />
+          <TipIcon size="sm" icon={Delete02Icon} label={t("Remove from list§legacy-1b2fc557")} onClick={() => dismiss(x.id)} />
         )}
       </div>
     </motion.li>

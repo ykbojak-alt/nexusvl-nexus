@@ -47,23 +47,23 @@ const browser: Art = {
       <div className="cp-ob-f-xbar">
         <span className="cp-ob-f-xbtn">
           <NexusVLLogo size={20} />
-          {t("下载")}
+          {t("Download")}
           <Icon icon={ArrowDown01Icon} size={13} />
         </span>
-        <span className="cp-ob-f-xbtn plain">{t("发给 AI")}</span>
+        <span className="cp-ob-f-xbtn plain">{t("Send to AI")}</span>
       </div>
       <div className="cp-frag cp-ob-f-xmenu">
         <div className="item hl">
           <span>
             1080p<small>MP4</small>
           </span>
-          <span className="size">{t("约{size}", { size: "312 MB" })}</span>
+          <span className="size">{t("~{size}", { size: "312 MB" })}</span>
         </div>
         <div className="item">
           <span>
             720p<small>MP4</small>
           </span>
-          <span className="size">{t("约{size}", { size: "158 MB" })}</span>
+          <span className="size">{t("~{size}", { size: "158 MB" })}</span>
         </div>
       </div>
     </>
@@ -79,7 +79,7 @@ const whisper: Art = {
       <div className="cp-frag cp-ob-f-task">
         <div className="row">
           <Icon icon={AiTranscribeAudioIcon} size={15} />
-          <b>{t("正在转成文字")}</b>
+          <b>{t("Transcribing§legacy-71c9232c")}</b>
           <span className="num">62%</span>
         </div>
         <ProgressBar p={0.62} />
@@ -87,11 +87,11 @@ const whisper: Art = {
       <div className="cp-frag cp-ob-f-lines">
         <div>
           <span className="mono">00:12</span>
-          {t("跟紧我，别回头。")}
+          {t("Stay close. Don't look back.")}
         </div>
         <div>
           <span className="mono">00:15</span>
-          {t("我们到底要去哪？")}
+          {t("Where are we going?")}
         </div>
       </div>
     </>
@@ -106,9 +106,9 @@ const agent: Art = {
     <div className="cp-frag cp-ob-f-ready">
       <div className="row">
         <Icon icon={CheckmarkCircle02Icon} size={16} />
-        {t("已经整理好，复制到剪贴板")}
+        {t("Ready and copied to the clipboard")}
       </div>
-      <div className="sub">{t("文字稿 · {n} 张关键帧 · context.md", { n: 7 })}</div>
+      <div className="sub">{t("Transcript · {n} key frames · context.md", { n: 7 })}</div>
     </div>
   ),
 };

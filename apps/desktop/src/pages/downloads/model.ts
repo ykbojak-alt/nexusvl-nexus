@@ -64,8 +64,8 @@ export function recLimit(j: Job): string {
   if (!s) return "";
   const m = s / 60;
   // 整小时、整分钟写全称（一句一条，英文按数量分单复数）；不是整分钟、或者几小时几分：和剩余时间同一种写法（dur）
-  if (s % 60 || (m >= 60 && m % 60)) return t("录满{time}自动停止", { time: dur(s) });
-  return m >= 60 ? t("录满{n}小时自动停止", { n: m / 60 }) : t("录满{n}分钟自动停止", { n: m });
+  if (s % 60 || (m >= 60 && m % 60)) return t("Stops automatically after {time}", { time: dur(s) });
+  return m >= 60 ? t("Stops automatically after {n} hours", { n: m / 60 }) : t("Stops automatically after {n} minutes", { n: m });
 }
 
 /** 录直播进行中或正在保存录到的部分：不能暂停（继续以后中间会缺一段），也不用排先后 */
@@ -104,9 +104,9 @@ export function segCount(j: Job) {
 /** 清晰度说明：最高一档叫「最清晰」，最低一档叫「省流量」 */
 export function variantNote(k: number, n: number): string {
   if (n <= 1) return "";
-  if (k === 0) return t("最清晰");
-  if (k === n - 1) return t("省流量");
-  return k === 1 ? t("高清") : t("标清");
+  if (k === 0) return t("Best quality");
+  if (k === n - 1) return t("Data saver");
+  return k === 1 ? t("HD") : t("SD");
 }
 
 export const variantName = (j: Job) => (j.vars?.[j.vIdx] ?? j.vars?.[0])?.p ?? "";
@@ -115,7 +115,7 @@ export const variantName = (j: Job) => (j.vars?.[j.vIdx] ?? j.vars?.[0])?.p ?? "
 export function saveDirOf(j: Job, s: Settings | null): string {
   if (j.path) return home(j.path.replace(/[/\\][^/\\]*$/, ""));
   if (s?.saveDir) return home(s.saveDir);
-  return j.audio ? t("音乐 › NexusVL") : t(MOVIES_CAPTAE);
+  return j.audio ? t("Music › NexusVL") : t(MOVIES_CAPTAE);
 }
 
 /** 下载下来是什么、最后存成什么：「WebM → MP4」拆成两个，M3U8 一律存成 MP4。
@@ -142,23 +142,23 @@ function flowOf(j: Job, s: Settings | null): Flow {
   // 录直播：没有总大小，录到点了「停止并保存」为止
   if (j.live)
     return {
-      names: [t("读取直播信息"), t("录制§步骤名"), t("整理成能播放的文件"), t("放进素材库")],
+      names: [t("Get stream info"), t("Record"), t("Make a playable file"), t("Add to Library")],
       subs: [isHls(j) ? j.src.split("/")[0] : site, undefined, undefined, dir],
       at: { probe: 0, pick: 0, dl: 1, merge: 2, post: 2 },
     };
   if (isHls(j))
     return {
-      names: [t("读取视频信息"), t("选择清晰度"), t("下载"), t("生成视频文件"), t("放进素材库")],
-      subs: [j.src.split("/")[0], variantName(j) || undefined, undefined, t("存成一个 MP4"), dir],
+      names: [t("Get video info"), t("Choose quality§legacy-cf6eea4a"), t("Download"), t("Create the video file"), t("Add to Library")],
+      subs: [j.src.split("/")[0], variantName(j) || undefined, undefined, t("Saved as one MP4"), dir],
       at: { probe: 0, pick: 1, dl: 2, merge: 3, post: 3 },
     };
   if (j.eng === "yt-dlp")
     return {
-      names: [t("读取视频信息"), t("选择画质"), j.audio ? t("下载声音") : t("下载视频"), j.audio ? t("转成{fmt}", { fmt: formatPair(j).to }) : t("整理成视频文件"), t("放进素材库")],
+      names: [t("Get video info"), t("Choose quality§legacy-ee019d75"), j.audio ? t("Download audio") : t("Download video"), j.audio ? t("Convert to {fmt}", { fmt: formatPair(j).to }) : t("Assemble the video file"), t("Add to Library")],
       subs: [site, untitled(j) ? undefined : j.fmt, undefined, undefined, dir],
       at: { probe: 0, pick: 1, dl: 2, merge: 3, post: 3 },
     };
-  return { names: [t("连接服务器"), t("下载"), t("检查文件是否完整"), t("放进素材库")], subs: [j.src.split("/")[0], t("暂停后可以继续"), undefined, dir], at: { probe: 0, pick: 0, dl: 1, merge: 2, post: 2 } };
+  return { names: [t("Connect to server"), t("Download"), t("Check the file"), t("Add to Library")], subs: [j.src.split("/")[0], t("You can pause and resume"), undefined, dir], at: { probe: 0, pick: 0, dl: 1, merge: 2, post: 2 } };
 }
 
 /** 当前停在第几步（0 开始）；已完成时等于步骤数 */
@@ -177,13 +177,13 @@ export function stepsOf(j: Job, s: Settings | null, fresh: [number, number] | nu
     if (i === cur) {
       if (j.state === "failed") {
         st = "err";
-        sub = j.fail?.message || j.err || t("没有成功");
-      } else if (j.state === "queue") sub = j.boost ? t("正在开始…") : t("排队中 · 最多同时下载{n}个", { n: s?.concurrency ?? 3 });
-      else if (j.state === "pause") sub = j.choose ? t("选好要下载的视频后继续") : t("已暂停 · 已下载的{size}会保留", { size: mb(j.got) });
-      else if (j.phase === "probe") sub = t("正在打开网页");
-      else if (j.phase === "pick") sub = t("选一个清晰度，倒计时结束自动用{quality}", { quality: variantName(j) });
-      else if (j.live && (j.phase === "merge" || j.phase === "post")) sub = j.rec?.interrupted ? t("上次退出时还在录，正在整理录到的部分") : t("正在保存录到的部分");
-      else if (j.live && j.phase === "dl") sub = t("正在录制 · 已录{size}", { size: mb(j.got) });
+        sub = j.fail?.message || j.err || t("Didn't work");
+      } else if (j.state === "queue") sub = j.boost ? t("Starting…") : t("Queued · Up to {n} downloads at a time", { n: s?.concurrency ?? 3 });
+      else if (j.state === "pause") sub = j.choose ? t("Choose the videos to download to continue") : t("Paused · The {size} downloaded so far is kept", { size: mb(j.got) });
+      else if (j.phase === "probe") sub = t("Opening the page");
+      else if (j.phase === "pick") sub = t("Choose a quality. {quality} is used when the countdown ends.", { quality: variantName(j) });
+      else if (j.live && (j.phase === "merge" || j.phase === "post")) sub = j.rec?.interrupted ? t("NexusVL quit during recording. Finishing what was recorded.") : t("Saving what's been recorded");
+      else if (j.live && j.phase === "dl") sub = t("Recording · {size} so far", { size: mb(j.got) });
       else if (j.phase === "merge" || j.phase === "post") sub = `${Math.round(j.merge)}%`;
       else if (j.phase === "dl") sub = j.size ? `${Math.floor(progress(j) * 100)}% · ${decimal(j.speed, 1)} MB/s` : `${mb(j.got)} · ${decimal(j.speed, 1)} MB/s`;
     }
@@ -198,7 +198,7 @@ export type FailAction = "login" | "verify" | "retry" | "open_page" | "record_li
 /** 后端 errors.rs 给的 action → 界面上的主按钮；第二行小字补充后端那句话没说到的 */
 export function failInfo(j: Job): { title: string; hint?: string; action: FailAction; label?: string } {
   const f = j.fail;
-  const title = f?.message || j.err || t("下载失败");
+  const title = f?.message || j.err || t("Download failed§legacy-8a03e35a");
   // 网站名字和上面那句说法用同一个（后端给的 fail.site）：「登录芒果TV」，不是「登录 mgtv.com」。
   // site 是存下来的原文（判断是不是 YouTube 用它），按钮上显示翻译过的 name
   const site = siteLabel(j.plat, j.url, f?.site);
@@ -208,52 +208,52 @@ export function failInfo(j: Job): { title: string; hint?: string; action: FailAc
       return {
         title,
         // YouTube 默认不带登录状态，只在年龄限制、会员、机器人检测时才带（计划 3.4）
-        hint: site === "YouTube" ? t("登录一次，以后遇到年龄限制、会员视频会自动带上") : t("在 NexusVL 里登录一次，以后下这个网站会自动带上"),
+        hint: site === "YouTube" ? t("Sign in once, and it's used automatically for age-restricted and members-only videos") : t("Sign in once in NexusVL, and downloads from this site will use it automatically"),
         action: "login",
-        label: t("登录{site}", { site: name }),
+        label: t("Sign in to {site}", { site: name }),
       };
     case "verify":
       // YouTube 的「确认不是机器人」要登录账号才能过，登录窗口打开的是登录页（src-tauri/src/login.rs）
-      if (site === "YouTube") return { title, hint: t("YouTube 要登录账号才能确认，登录好会自动接着下"), action: "verify", label: t("登录{site}", { site: "YouTube" }) };
-      return { title, hint: t("在弹出的网页里完成验证，点「完成」以后接着下载"), action: "verify", label: t("去验证") };
+      if (site === "YouTube") return { title, hint: t("YouTube needs you to sign in to confirm. The download continues once you sign in."), action: "verify", label: t("Sign in to {site}", { site: "YouTube" }) };
+      return { title, hint: t("Finish verifying on the page that opens, then click “Done” to continue"), action: "verify", label: t("Verify") };
     case "none":
-      return { title, hint: f.code === "drm" ? t("受版权保护的视频，所有下载工具都下不了") : undefined, action: null };
+      return { title, hint: f.code === "drm" ? t("This video is copy-protected. No download tool can download it.") : undefined, action: null };
     case "use_extension":
       // 后端那句话已经说了「用浏览器插件在网页里下」，这里补怎么做；图片帖（errors.rs 的 IMAGE_POST）说图片
       return {
         title,
-        hint: f.reason === "image_post" || /图片帖/.test(title) ? t("打开网页以后，点工具栏上的 NexusVL 图标，选要下的图片") : t("打开网页以后先点播放，再点工具栏上的 NexusVL 图标，选要下的视频"),
+        hint: f.reason === "image_post" || /图片帖/.test(title) ? t("Open the page, click the NexusVL icon in the toolbar, and choose the images to download") : t("Open the page and press play, then click the NexusVL icon in the toolbar and choose the video to download"),
         action: "open_page",
-        label: t("在浏览器里打开"),
+        label: t("Open in browser§legacy-cba2f6a7"),
       };
     case "wait_live":
       return {
         title,
-        hint: f.startsAt ? t("直播在{time}开始，开始以后再下载", { time: startsAt(f.startsAt) }) : t("直播开始以后再下载"),
+        hint: f.startsAt ? t("The live stream starts {time}. Download it once it starts.", { time: startsAt(f.startsAt) }) : t("Download it once the live stream starts"),
         action: "retry",
-        label: t("重试"),
+        label: t("Retry"),
       };
     case "record_live":
       // 电台流不会自己结束（errors 里说「会一直播下去」）：录够了点「停止并保存」，录到的部分整理好放进素材库
       return {
         title,
-        hint: f.reason === "radio" || /电台/.test(title) ? t("可以从现在开始录。电台不会自己停，录够了点「停止并保存」") : t("可以从现在开始录，录够了点「停止并保存」，直播结束时也会自己停"),
+        hint: f.reason === "radio" || /电台/.test(title) ? t("You can record from now. A radio stream doesn't stop on its own, so click “Stop and save” when you have enough.") : t("You can record from now. Click “Stop and save” when you have enough. It also stops when the live stream ends."),
         action: "record_live",
-        label: t("从现在开始录"),
+        label: t("Record from now"),
       };
     case "auto_retry": {
       // 后端在 retryAt 那一刻自己重试（rate_limited）
       const min = j.retryAt ? Math.max(1, Math.ceil((j.retryAt - Date.now()) / 60_000)) : null;
-      return { title, hint: min ? t("约{n}分钟后自动再试，也可以现在重试", { n: min }) : t("过几分钟会自动再试，也可以现在重试"), action: "retry", label: t("重试") };
+      return { title, hint: min ? t("Tries again automatically in about {n} minutes, or retry now", { n: min }) : t("Tries again automatically in a few minutes, or retry now"), action: "retry", label: t("Retry") };
     }
     case "change_dir":
-      return { title, hint: t("换一个保存位置，或者清出一些空间"), action: "change_dir", label: t("换保存位置") };
+      return { title, hint: t("Choose another save location, or free up some space"), action: "change_dir", label: t("Change save location") };
     case "repair":
-      return { title, hint: t("下载组件出了问题，到设置里检查一下"), action: "settings", label: t("打开设置") };
+      return { title, hint: t("Something's wrong with the download components. Check them in Settings."), action: "settings", label: t("Open Settings§legacy-37aa6ad6") };
     case "retry":
-      return { title, hint: f.code === "geo" ? t("换个网络或者打开代理再试") : f.code === "network" ? t("网络恢复以后重试，会从停下的地方继续") : undefined, action: "retry", label: t("重试") };
+      return { title, hint: f.code === "geo" ? t("Try a different network or turn on a proxy") : f.code === "network" ? t("Retry when the network is back. It continues where it stopped.") : undefined, action: "retry", label: t("Retry") };
     default:
-      return { title, hint: t("可以复制错误信息，再试一次"), action: "retry", label: t("重试") };
+      return { title, hint: t("You can copy the error details and try again"), action: "retry", label: t("Retry") };
   }
 }
 
@@ -264,7 +264,7 @@ function startsAt(ms: number): string {
 }
 
 /** 复制给用户（或者贴给我们）的错误信息：一句话 + 原文 + 链接 */
-export const errorText = (j: Job) => [j.fail?.message || j.err || t("下载失败"), j.fail?.raw, j.url].filter(Boolean).join("\n");
+export const errorText = (j: Job) => [j.fail?.message || j.err || t("Download failed§legacy-8a03e35a"), j.fail?.raw, j.url].filter(Boolean).join("\n");
 
 /** 下载记录，按时间顺序，复制用 */
 export const logText = (j: Job) => j.log.map(([t, x]) => `${new Date(t).toTimeString().slice(0, 8)}  ${x}`).join("\n");
@@ -275,15 +275,15 @@ export type FmtChoice = "best" | "1080p" | "720p" | "mp3" | "webm" | "mkv" | "ke
 type FmtReq = { quality: string | null; format: string; audio_only: boolean };
 /** label 是原文（带中文的用 N_ 标出来），显示时 fmtLabel(k)。req.format 的「保持原格式」是协议值，不翻译 */
 export const FMT: Record<FmtChoice, { label: string; req: FmtReq }> = {
-  best: { label: N_("MP4 · 最清晰"), req: { quality: null, format: "MP4", audio_only: false } },
+  best: { label: N_("MP4 · Best quality"), req: { quality: null, format: "MP4", audio_only: false } },
   "1080p": { label: "MP4 · 1080p", req: { quality: "1080p", format: "MP4", audio_only: false } },
   "720p": { label: "MP4 · 720p", req: { quality: "720p", format: "MP4", audio_only: false } },
-  mp3: { label: N_("只要声音 · MP3"), req: { quality: null, format: "MP3", audio_only: true } },
-  webm: { label: N_("WebM · 最清晰"), req: { quality: null, format: "WebM", audio_only: false } },
-  mkv: { label: N_("MKV · 最清晰"), req: { quality: null, format: "MKV", audio_only: false } },
-  keep: { label: N_("保持原来的格式"), req: { quality: null, format: "保持原格式", audio_only: false } },
-  aac: { label: N_("只要声音 · AAC"), req: { quality: null, format: "AAC", audio_only: true } },
-  flac: { label: N_("只要声音 · FLAC"), req: { quality: null, format: "FLAC", audio_only: true } },
+  mp3: { label: N_("Audio only · MP3"), req: { quality: null, format: "MP3", audio_only: true } },
+  webm: { label: N_("WebM · Best quality"), req: { quality: null, format: "WebM", audio_only: false } },
+  mkv: { label: N_("MKV · Best quality"), req: { quality: null, format: "MKV", audio_only: false } },
+  keep: { label: N_("Keep original format"), req: { quality: null, format: "保持原格式", audio_only: false } },
+  aac: { label: N_("Audio only · AAC"), req: { quality: null, format: "AAC", audio_only: true } },
+  flac: { label: N_("Audio only · FLAC"), req: { quality: null, format: "FLAC", audio_only: true } },
 };
 /** 保存格式的名字（按当前语言）；「MP4 · 1080p」这种没有要翻的，原样 */
 export const fmtLabel = (k: FmtChoice) => tAny(FMT[k].label);

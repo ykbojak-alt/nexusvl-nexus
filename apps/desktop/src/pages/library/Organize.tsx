@@ -141,26 +141,26 @@ function Organize({ open, onClose }: { open: boolean; onClose: () => void }) {
       const r = await invoke<{ categories: number; filed: number; none: number }>("categorize_apply", { edits: list });
       await loadCategories();
       onClose();
-      const note = [t("{n}项放进了分类", { n: r.filed }), r.none ? t("{n}项没把握，还在未分类", { n: r.none }) : ""].filter(Boolean).join(t("，§两句说明之间的分隔"));
-      notify(t("整理好了：{n}个分类", { n: r.categories }), note);
+      const note = [t("{n} items filed", { n: r.filed }), r.none ? t("{n} items are still uncategorized (no confident match)", { n: r.none }) : ""].filter(Boolean).join(t(", §legacy-e795cdc2"));
+      notify(t("Organized into {n} categories", { n: r.categories }), note);
     } catch (e) {
-      notify(t("没有用上这套分类"), errText(e));
+      notify(t("Couldn't apply these categories"), errText(e));
     } finally {
       setBusy(false);
     }
   };
 
-  const title = step === "review" ? t("分成了{n}类", { n: kept.length }) : t("用 AI 整理素材库");
+  const title = step === "review" ? t("{n} categories", { n: kept.length }) : t("Organize library with AI");
 
   const footer =
     step === "intro" ? (
       <>
         <Button variant="secondary" className="cp-pill" onClick={close}>
-          {t("取消")}
+          {t("Cancel")}
         </Button>
         {est?.hasModel ? (
           <Button className="cp-pill" icon={<Icon icon={SparklesIcon} size={14} />} disabled={!est.items} onClick={start} data-autofocus>
-            {t("开始整理")}
+            {t("Start organizing")}
           </Button>
         ) : (
           <Button
@@ -171,36 +171,36 @@ function Organize({ open, onClose }: { open: boolean; onClose: () => void }) {
               openSettingsAt("ai");
             }}
           >
-            {t("去设置 AI 模型")}
+            {t("Set up AI model")}
           </Button>
         )}
       </>
     ) : step === "run" ? (
       <Button variant="secondary" className="cp-pill" onClick={close}>
-        {t("取消整理")}
+        {t("Stop organizing")}
       </Button>
     ) : step === "error" ? (
       <>
         <Button variant="secondary" className="cp-pill" onClick={onClose}>
-          {t("关闭")}
+          {t("Close")}
         </Button>
         <Button className="cp-pill" onClick={start} data-autofocus>
-          {t("再试一次")}
+          {t("Try again")}
         </Button>
       </>
     ) : (
       <>
         <Button variant="secondary" className="cp-pill" onClick={close}>
-          {t("不用了")}
+          {t("No thanks")}
         </Button>
         <Button className="cp-pill" disabled={!kept.length || busy} onClick={apply} data-autofocus>
-          {t("用这套分类")}
+          {t("Use these categories")}
         </Button>
       </>
     );
 
   return (
-    <Dialog className="cp org-dlg" open={open} onOpenChange={(o) => !o && close()} size="md" title={title} closeLabel={t("关闭")} closeOnBackdrop={step !== "run" && step !== "review"} footer={footer}>
+    <Dialog className="cp org-dlg" open={open} onOpenChange={(o) => !o && close()} size="md" title={title} closeLabel={t("Close")} closeOnBackdrop={step !== "run" && step !== "review"} footer={footer}>
       <AutoHeight>
         <Swap k={step}>
           {step === "intro" && <Intro est={est} />}
@@ -209,7 +209,7 @@ function Organize({ open, onClose }: { open: boolean; onClose: () => void }) {
             <div className="cp-note org-err" data-tone="err">
               <Icon icon={AlertCircleIcon} size={16} />
               <div className="grow">
-                {t("这次没有整理完")}
+                {t("Organizing didn't finish")}
                 <small>{err}</small>
               </div>
             </div>
@@ -232,40 +232,40 @@ function Intro({ est }: { est: Estimate | null }) {
   if (!est) return <div className="org-body org-wait" />;
   return (
     <div className="org-body">
-      <p className="cp-dlg-p">{t("按内容把素材分成几类，每条放进一类，再加两三个标签方便以后搜。分好以后可以改名、合并、删掉；新下载的会自动放进去。")}</p>
+      <p className="cp-dlg-p">{t("Sorts your items into a few categories by content, puts each item in one, and adds two or three tags so they're easier to find later. You can rename, merge or delete categories afterwards, and new downloads are filed automatically.")}</p>
       {!est.hasModel ? (
         <div className="cp-note" data-tone="warn">
           <Icon icon={SparklesIcon} size={16} />
           <div className="grow">
-            {t("还没有设置 AI 模型")}
-            <small>{t("用你自己的模型服务和密钥（DeepSeek、OpenAI、本地的 Ollama……），在设置 › AI 模型里填上")}</small>
+            {t("No AI model set up yet")}
+            <small>{t("Use your own model service and key (DeepSeek, OpenAI, a local Ollama…). Add it in Settings › AI model")}</small>
           </div>
         </div>
       ) : !est.items ? (
         <div className="cp-note">
-          <div className="grow">{est.existing ? t("素材都由你亲手放好了，没有要 AI 整理的") : t("素材库还是空的，先下载一些再来")}</div>
+          <div className="grow">{est.existing ? t("You've filed every item yourself, so there's nothing for AI to organize") : t("Your library is empty. Download a few things first")}</div>
         </div>
       ) : (
         <dl className="cp-kv org-kv">
-          <dt>{t("发给§整理前的说明：发给哪个模型服务")}</dt>
+          <dt>{t("Sent to")}</dt>
           <dd>
             <span className="mono">{est.host}</span> · {est.model}
           </dd>
-          <dt>{t("内容§整理前的说明：发过去的是什么")}</dt>
+          <dt>{t("What's sent")}</dt>
           <dd>
-            {t("{n}项素材的标题、简介和来源", { n: est.items })}
-            {est.covers > 0 && <small>{t("其中{n}项光看文字看不出内容，会附上封面", { n: est.covers })}</small>}
-            {est.speech > 0 && <small>{t("其中{n}项光看文字看不出内容，会附上字幕的开头一段（最多 300 字）", { n: est.speech })}</small>}
+            {t("Titles, descriptions and sources of {n} items", { n: est.items })}
+            {est.covers > 0 && <small>{t("{n} of them say too little in text, so their thumbnails are included", { n: est.covers })}</small>}
+            {est.speech > 0 && <small>{t("{n} of them say too little in text, so the start of their subtitles is included (up to 300 characters)", { n: est.speech })}</small>}
           </dd>
-          <dt>{t("用量§整理前的说明：大约多少 token")}</dt>
+          <dt>{t("Usage")}</dt>
           <dd>
-            {t("大约 {n} token", { n: tokenText(est.tokens) })}
-            <small>{t("按你的模型服务的价格算，费用记在你自己的账户上")}</small>
+            {t("About {n} tokens", { n: tokenText(est.tokens) })}
+            <small>{t("Charged to your own account at your model service's prices")}</small>
           </dd>
           {est.existing > 0 && (
             <>
-              <dt>{t("已有§整理前的说明：已经有的分类")}</dt>
-              <dd>{est.userFiled ? t("你建的分类和你亲手放的{n}项素材不会动", { n: est.userFiled }) : t("你建的分类不会动，AI 建的会重新整理")}</dd>
+              <dt>{t("Existing")}</dt>
+              <dd>{est.userFiled ? t("Categories you made and the {n} items you filed yourself stay as they are", { n: est.userFiled }) : t("Categories you made stay. Ones AI made are reorganized")}</dd>
             </>
           )}
         </dl>
@@ -277,12 +277,12 @@ function Intro({ est }: { est: Estimate | null }) {
 function Running({ pct, note }: { pct: number; note?: string }) {
   return (
     <div className="org-body org-run">
-      <ProgressBar p={pct / 100} indeterminate={pct <= 0} tick={400} label={t("整理进度")} />
+      <ProgressBar p={pct / 100} indeterminate={pct <= 0} tick={400} label={t("Organizing progress")} />
       <div className="org-run-note" aria-live="polite">
         {/* 没有数字的那一步（「正在想怎么分」）让文字扫光（配方 m） */}
-        {note && /\d/.test(note) ? note : <ShimmerText className="cp-wait">{note || t("正在准备")}</ShimmerText>}
+        {note && /\d/.test(note) ? note : <ShimmerText className="cp-wait">{note || t("Getting ready")}</ShimmerText>}
       </div>
-      <p className="org-run-hint">{t("关掉这个窗口就是取消，已经看过的封面描述会留着，下次不用再看")}</p>
+      <p className="org-run-hint">{t("Closing this window cancels. Thumbnail descriptions already made are kept for next time")}</p>
     </div>
   );
 }
@@ -311,15 +311,15 @@ function Review({
   return (
     <div className="org-body">
       <p className="cp-dlg-p">
-        {t("整理了{n}项。名字可以直接改；不合适的可以并进别的类，或者不要这一类（里面的放回未分类）。", { n: prop.total })}
+        {t("Organized {n} items. Rename a category right here, merge it into another, or remove it (its items go back to Uncategorized).", { n: prop.total })}
       </p>
       <motion.ul className="org-list" layoutScroll>
         <AnimatePresence mode="popLayout" initial={false}>
           {kept.map((c) => {
             const others = kept.filter((x) => x.key !== c.key);
             const items: DropdownMenuItem[] = [
-              ...(others.length ? [{ label: t("并进别的类"), icon: GitMergeIcon, submenu: others.map((o) => ({ label: o.name, onSelect: () => edit(c.key, { into: o.key }) })) }] : []),
-              { label: t("不要这一类"), icon: Delete02Icon, danger: true, divider: others.length > 0, onSelect: () => edit(c.key, { drop: true }) },
+              ...(others.length ? [{ label: t("Merge into"), icon: GitMergeIcon, submenu: others.map((o) => ({ label: o.name, onSelect: () => edit(c.key, { into: o.key }) })) }] : []),
+              { label: t("Remove this category"), icon: Delete02Icon, danger: true, divider: others.length > 0, onSelect: () => edit(c.key, { drop: true }) },
             ];
             return (
               <motion.li
@@ -334,20 +334,20 @@ function Review({
                   {c.fixed ? (
                     <b className="org-fixed">{c.name}</b>
                   ) : (
-                    <NameField value={c.name} label={t("分类名")} onChange={(name) => edit(c.key, { name })} />
+                    <NameField value={c.name} label={t("Category name")} onChange={(name) => edit(c.key, { name })} />
                   )}
                   {c.desc && <small>{c.desc}</small>}
                 </div>
-                <span className="org-n num">{t("{n}项", { n: counts.m[c.key] ?? 0 })}</span>
+                <span className="org-n num">{t("{n} items§legacy-d2425bfe", { n: counts.m[c.key] ?? 0 })}</span>
                 {c.fixed ? (
-                  <span className="org-tag">{t("你建的")}</span>
+                  <span className="org-tag">{t("Yours")}</span>
                 ) : (
                   <DropdownMenu
                     align="end"
-                    aria-label={t("这一类的操作")}
+                    aria-label={t("Category actions")}
                     items={items}
                     trigger={({ triggerProps }) => (
-                      <button className="cp-round org-more" aria-label={t("这一类的操作")} {...triggerProps}>
+                      <button className="cp-round org-more" aria-label={t("Category actions")} {...triggerProps}>
                         <Icon icon={MoreHorizontalIcon} size={16} />
                       </button>
                     )}
@@ -358,7 +358,7 @@ function Review({
           })}
         </AnimatePresence>
       </motion.ul>
-      {counts.none > 0 && <p className="org-none">{t("{n}项没把握，会留在未分类，之后可以自己放", { n: counts.none })}</p>}
+      {counts.none > 0 && <p className="org-none">{t("{n} items had no confident match and stay uncategorized. You can file them yourself later", { n: counts.none })}</p>}
     </div>
   );
 }
@@ -406,8 +406,8 @@ function Manage({ open, onClose, onOrganize }: { open: boolean; onClose: () => v
   const menu = (c: Category): DropdownMenuItem[] => {
     const others = cats.filter((x) => x.id !== c.id);
     return [
-      ...(others.length ? [{ label: t("并进别的类"), icon: GitMergeIcon, submenu: others.map((o) => ({ label: o.name, onSelect: () => mergeCategory(c, o) })) }] : []),
-      { label: t("删掉这一类"), icon: Delete02Icon, danger: true, divider: others.length > 0, onSelect: () => deleteCategory(c) },
+      ...(others.length ? [{ label: t("Merge into"), icon: GitMergeIcon, submenu: others.map((o) => ({ label: o.name, onSelect: () => mergeCategory(c, o) })) }] : []),
+      { label: t("Delete category"), icon: Delete02Icon, danger: true, divider: others.length > 0, onSelect: () => deleteCategory(c) },
     ];
   };
 
@@ -423,21 +423,21 @@ function Manage({ open, onClose, onOrganize }: { open: boolean; onClose: () => v
       open={open}
       onOpenChange={(o) => !o && onClose()}
       size="md"
-      title={t("管理分类")}
-      closeLabel={t("关闭")}
+      title={t("Manage categories")}
+      closeLabel={t("Close")}
       footer={
         <>
           <Button variant="secondary" className="cp-pill" icon={<Icon icon={SparklesIcon} size={14} />} onClick={onOrganize}>
-            {t("重新整理")}
+            {t("Reorganize")}
           </Button>
           <Button className="cp-pill" onClick={onClose} data-autofocus>
-            {t("完成")}
+            {t("Done§legacy-c0b3fbff")}
           </Button>
         </>
       }
     >
       <div className="org-body">
-        <p className="cp-dlg-p">{t("改名、合并、删掉都马上生效。删掉的分类里的素材放回未分类。")}</p>
+        <p className="cp-dlg-p">{t("Renaming, merging and deleting take effect right away. Items in a deleted category go back to Uncategorized.")}</p>
         <motion.ul className="org-list" layoutScroll>
           <AnimatePresence mode="popLayout" initial={false}>
             {cats.map((c) => (
@@ -449,16 +449,16 @@ function Manage({ open, onClose, onOrganize }: { open: boolean; onClose: () => v
                 transition={{ type: "spring", duration: 0.3, bounce: 0 }}
               >
                 <div className="org-main">
-                  <NameField value={c.name} label={t("分类名")} onChange={(name) => saveCategory(name, c.id)} />
+                  <NameField value={c.name} label={t("Category name")} onChange={(name) => saveCategory(name, c.id)} />
                   {c.desc && <small>{c.desc}</small>}
                 </div>
-                <span className="org-n num">{t("{n}项", { n: c.count })}</span>
+                <span className="org-n num">{t("{n} items§legacy-d2425bfe", { n: c.count })}</span>
                 <DropdownMenu
                   align="end"
-                  aria-label={t("这一类的操作")}
+                  aria-label={t("Category actions")}
                   items={menu(c)}
                   trigger={({ triggerProps }) => (
-                    <button className="cp-round org-more" aria-label={t("这一类的操作")} {...triggerProps}>
+                    <button className="cp-round org-more" aria-label={t("Category actions")} {...triggerProps}>
                       <Icon icon={MoreHorizontalIcon} size={16} />
                     </button>
                   )}
@@ -470,8 +470,8 @@ function Manage({ open, onClose, onOrganize }: { open: boolean; onClose: () => v
             <div className="org-main">
               <TextField
                 size="sm"
-                aria-label={t("新分类的名字")}
-                placeholder={t("新分类的名字，回车建好")}
+                aria-label={t("New category name")}
+                placeholder={t("New category name, press Return to add")}
                 prefix={<Icon icon={PlusSignIcon} size={14} />}
                 value={adding}
                 maxLength={24}
@@ -486,7 +486,7 @@ function Manage({ open, onClose, onOrganize }: { open: boolean; onClose: () => v
             </div>
           </li>
         </motion.ul>
-        {none > 0 && <p className="org-none">{t("还有{n}项未分类", { n: none })}</p>}
+        {none > 0 && <p className="org-none">{t("{n} items are still uncategorized", { n: none })}</p>}
       </div>
     </Dialog>
   );

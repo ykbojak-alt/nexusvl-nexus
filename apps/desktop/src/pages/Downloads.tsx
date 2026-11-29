@@ -50,8 +50,8 @@ const EASE = [0.23, 1, 0.32, 1] as const;
  *  label 是原文（带中文的用 N_ 标出来），显示时 tAny；片名 Big Buck Bunny 不翻译 */
 const TRIES = [
   { label: "Big Buck Bunny", site: "youtube", url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ" },
-  { label: N_("Sintel 预告片"), icon: FileVideoIcon, url: "https://download.blender.org/durian/trailer/sintel_trailer-1080p.mp4" },
-  { label: N_("M3U8 测试流"), icon: PlayListIcon, url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
+  { label: N_("Sintel trailer"), icon: FileVideoIcon, url: "https://download.blender.org/durian/trailer/sintel_trailer-1080p.mp4" },
+  { label: N_("M3U8 test stream"), icon: PlayListIcon, url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
 ];
 
 export function Downloads() {
@@ -120,7 +120,7 @@ export function Downloads() {
   const askCancel = useCallback((j: Job) => {
     // 还没下到东西就不用确认，直接取消
     if (j.got <= 0) {
-      jobAction(j.id, "cancel").then((ok) => ok && notify(t("已取消"), j.title));
+      jobAction(j.id, "cancel").then((ok) => ok && notify(t("Canceled"), j.title));
       return;
     }
     setCancelling(j);
@@ -150,7 +150,7 @@ export function Downloads() {
       .then((text) => {
         const v = (text ?? "").trim();
         if (normalizeUrl(v)) setUrl(v);
-        else if (v) notify(t("剪贴板里不是链接"), bare(v).slice(0, 48));
+        else if (v) notify(t("The clipboard doesn't have a link"), bare(v).slice(0, 48));
       })
       .catch(() => undefined)
       .finally(() => requestAnimationFrame(() => inputRef.current?.focus()));
@@ -172,9 +172,9 @@ export function Downloads() {
       setSel(j.id);
       colRef.current?.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
       const ahead = queueAhead(j);
-      if (ahead) notify(t("已加入排队"), t("前面还有{n}个，想先下它可以点「马上开始」", { n: ahead }));
+      if (ahead) notify(t("Added to the queue"), t("{n} downloads are ahead of it. To get it first, click “Start now”.", { n: ahead }));
     } catch (e) {
-      notify(t("没有开始下载"), errText(e));
+      notify(t("Couldn't start the download"), errText(e));
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -275,21 +275,21 @@ export function Downloads() {
       className="cp"
       open={!!cancelling}
       onOpenChange={(o) => !o && setCancelling(null)}
-      title={cjRec ? t("取消这次录制？") : t("取消这个下载？")}
+      title={cjRec ? t("Cancel this recording?") : t("Cancel this download?")}
       description={cj?.title}
-      confirmLabel={cjRec ? t("取消录制") : t("取消下载")}
-      cancelLabel={cjRec ? t("继续录") : t("继续下载")}
+      confirmLabel={cjRec ? t("Cancel recording") : t("Cancel download")}
+      cancelLabel={cjRec ? t("Keep recording") : t("Keep downloading")}
       danger
       onConfirm={() => {
-        if (cj) jobAction(cj.id, "cancel").then((ok) => ok && notify(cjRec ? t("已取消录制") : t("已取消下载"), cj.title));
+        if (cj) jobAction(cj.id, "cancel").then((ok) => ok && notify(cjRec ? t("Recording canceled") : t("Download canceled"), cj.title));
       }}
     >
       <p className="cp-dlg-p">
         {cjRec
-          ? t("已经录的{size}会被删掉。想留下录到的部分，点「停止并保存」。", { size: mb(cj.got) })
+          ? t("The {size} recorded so far will be deleted. To keep it, click “Stop and save”.", { size: mb(cj.got) })
           : cj && cj.got > 0
-            ? t("已经下载的{size}会被删掉。想以后继续下，可以点「暂停」。", { size: mb(cj.got) })
-            : t("想以后继续下，可以点「暂停」。")}
+            ? t("The {size} already downloaded will be deleted. To finish later, click “Pause”.", { size: mb(cj.got) })
+            : t("To finish later, click “Pause”.")}
       </p>
     </AlertDialog>
   );
@@ -307,11 +307,11 @@ export function Downloads() {
         <div className="cp-empty" data-tauri-drag-region>
           <div className="cp-empty-in">
             <NexusVLLogo size={44} />
-            <h2>{t("粘贴链接，开始下载")}</h2>
-            <p>{t("YouTube、B 站、X、抖音等上千个网站都可以，M3U8 和直链也行")}</p>
+            <h2>{t("Paste a link to start downloading")}</h2>
+            <p>{t("Works with thousands of sites like YouTube, Bilibili, X, and Douyin, plus M3U8 and direct links")}</p>
             <div className="cp-empty-clip">{clipCard}</div>
             {composer}
-            <div className="cp-tries" aria-label={t("试试这些链接")}>
+            <div className="cp-tries" aria-label={t("Try these links")}>
               {TRIES.map((x) => (
                 <button
                   key={x.url}
@@ -327,7 +327,7 @@ export function Downloads() {
                 </button>
               ))}
             </div>
-            <div className="foot">{t("装好浏览器插件以后，也可以在网页上直接点视频的「下载」")}</div>
+            <div className="foot">{t("With the browser extension, you can also click “Download” on videos right on the web page")}</div>
           </div>
         </div>
         {cancelDialog}
@@ -342,11 +342,11 @@ export function Downloads() {
   const running = all.filter((j) => j.state === "run");
   const speed = running.reduce((s, j) => s + (j.phase === "dl" ? j.speed : 0), 0);
   const sub = running.length
-    ? t("{n}个下载中 · {speed} MB/s", { n: running.length, speed: decimal(speed, 1) })
+    ? t("{n} downloading · {speed} MB/s", { n: running.length, speed: decimal(speed, 1) })
     : act.length
       ? allPaused
-        ? t("全部暂停了")
-        : t("{n}个等着下载", { n: act.length })
+        ? t("All paused")
+        : t("{n} waiting", { n: act.length })
       : "";
   const conc = settings?.concurrency ?? 3;
 
@@ -355,15 +355,15 @@ export function Downloads() {
     Promise.all(L.map((j) => jobAction(j.id, "remove"))).then((r) => {
       const n = r.filter(Boolean).length;
       if (!n) return;
-      if (which === "done") notify(t("已清空{n}个已完成的下载", { n }), t("文件还在，素材库里也还有"));
-      else notify(t("已清空{n}个失败的下载", { n }));
+      if (which === "done") notify(t("Cleared {n} completed downloads", { n }), t("The file and its Library item are still there"));
+      else notify(t("Cleared {n} failed downloads", { n }));
     });
   };
 
   const empty = {
-    run: { icon: Download04Icon, title: t("没有进行中的下载"), text: t("在下面粘贴链接，或者在浏览器里点视频上的「下载」") },
-    done: { icon: CheckmarkCircle02Icon, title: t("还没有下载完成的"), text: t("下载完成的会出现在这里，同时放进素材库") },
-    fail: { icon: AlertCircleIcon, title: t("没有失败的下载"), text: t("下载出了问题会在这里说明原因") },
+    run: { icon: Download04Icon, title: t("No downloads in progress"), text: t("Paste a link below, or click “Download” on a video in your browser") },
+    done: { icon: CheckmarkCircle02Icon, title: t("No completed downloads yet"), text: t("Completed downloads show up here and are added to your Library") },
+    fail: { icon: AlertCircleIcon, title: t("No failed downloads"), text: t("If a download runs into a problem, you'll see why here") },
   }[tab];
 
   return (
@@ -371,29 +371,29 @@ export function Downloads() {
       <div className="cp-listwrap">
         <div className="cp-col" ref={colRef}>
           <Topbar
-            title={t("下载§侧栏、顶栏里的页面名（Downloads）")}
+            title={t("Downloads§legacy-46f8270c")}
             sub={sub}
             mid={
               <SegmentedControl
-                aria-label={t("下载列表")}
+                aria-label={t("Download list")}
                 size="sm"
                 value={tab}
                 onChange={(v) => setTab(v as Tab)}
                 options={[
-                  { value: "run", label: t("进行中"), count: lists.run.length + subs.run.length || undefined },
-                  { value: "done", label: t("已完成"), count: lists.done.length + subs.done.length || undefined },
-                  { value: "fail", label: t("失败"), count: lists.fail.length + subs.fail.length || undefined },
+                  { value: "run", label: t("In progress"), count: lists.run.length + subs.run.length || undefined },
+                  { value: "done", label: t("Completed"), count: lists.done.length + subs.done.length || undefined },
+                  { value: "fail", label: t("Failed"), count: lists.fail.length + subs.fail.length || undefined },
                 ]}
               />
             }
             end={
               <>
-                <Tooltip content={allPaused ? t("全部继续") : t("全部暂停")}>
+                <Tooltip content={allPaused ? t("Resume all") : t("Pause all")}>
                   <button
                     className="cp-round"
-                    aria-label={allPaused ? t("全部继续") : t("全部暂停")}
+                    aria-label={allPaused ? t("Resume all") : t("Pause all")}
                     disabled={!act.length}
-                    onClick={() => invoke(allPaused ? "resume_all" : "pause_all").catch((e) => notify(t("没有完成"), errText(e)))}
+                    onClick={() => invoke(allPaused ? "resume_all" : "pause_all").catch((e) => notify(t("Couldn't do that"), errText(e)))}
                   >
                     <IconSwap k={allPaused ? "play" : "pause"}>
                       <Icon icon={allPaused ? PlayIcon : PauseIcon} size={15} />
@@ -402,19 +402,19 @@ export function Downloads() {
                 </Tooltip>
                 <DropdownMenu
                   align="end"
-                  aria-label={t("下载的更多操作")}
+                  aria-label={t("More download actions")}
                   items={[
                     {
-                      label: t("同时下载{n}个", { n: conc }),
+                      label: t("Download {n} at a time", { n: conc }),
                       icon: Download04Icon,
-                      submenu: [1, 2, 3, 4, 5, 6].map((n) => ({ label: t("{n}个§「同时下载几个」子菜单里的一项", { n }), checked: n === conc, onSelect: () => setSettings({ concurrency: n }) })),
+                      submenu: [1, 2, 3, 4, 5, 6].map((n) => ({ label: t("{n} at a time§legacy-1561cb71", { n }), checked: n === conc, onSelect: () => setSettings({ concurrency: n }) })),
                     },
-                    ...(lists.done.length ? [{ label: t("清空已完成"), icon: Delete02Icon, divider: true, onSelect: () => clearAll(lists.done, "done") }] : []),
-                    ...(lists.fail.length ? [{ label: t("清空失败的"), icon: Delete02Icon, divider: !lists.done.length, onSelect: () => clearAll(lists.fail, "fail") }] : []),
-                    { label: t("下载设置"), icon: Settings02Icon, divider: true, onSelect: () => openDialog("settings") },
+                    ...(lists.done.length ? [{ label: t("Clear completed"), icon: Delete02Icon, divider: true, onSelect: () => clearAll(lists.done, "done") }] : []),
+                    ...(lists.fail.length ? [{ label: t("Clear failed"), icon: Delete02Icon, divider: !lists.done.length, onSelect: () => clearAll(lists.fail, "fail") }] : []),
+                    { label: t("Download settings"), icon: Settings02Icon, divider: true, onSelect: () => openDialog("settings") },
                   ]}
                   trigger={({ triggerProps }) => (
-                    <button className="cp-round" aria-label={t("更多")} {...triggerProps}>
+                    <button className="cp-round" aria-label={t("More")} {...triggerProps}>
                       <Icon icon={MoreHorizontalIcon} size={16} />
                     </button>
                   )}
@@ -423,7 +423,7 @@ export function Downloads() {
             }
           />
           {list.length || subList.length ? (
-            <ul className="cp-jobs" role="listbox" aria-label={t("下载列表")} ref={listRef}>
+            <ul className="cp-jobs" role="listbox" aria-label={t("Download list")} ref={listRef}>
               {/* 换页签时整个重来、不播进场（功能性数据不重播，配方 c1）；同一页签里的增删才有进退场和让位 */}
               <AnimatePresence key={tab} mode="popLayout" initial={false}>
                 {subList.map((x) => (
@@ -459,7 +459,7 @@ export function Downloads() {
       </div>
 
       {selected && wide && (
-        <aside className="cp-detail" aria-label={t("任务详情")}>
+        <aside className="cp-detail" aria-label={t("Download details")}>
           <Detail job={selected} view={viewOf(selected, !!wait[selected.id])} onAskCancel={askCancel} instant={keyNav.current} />
         </aside>
       )}
@@ -470,7 +470,7 @@ export function Downloads() {
             <motion.aside
               key="sheet"
               className="cp-detail float"
-              aria-label={t("任务详情")}
+              aria-label={t("Download details")}
               // MotionConfig 管不到写成字符串的 transform，减少动效要自己判断：只淡入淡出
               initial={reduce ? { opacity: 0 } : { transform: "translateX(110%)", opacity: 0 }}
               animate={{ ...(reduce ? {} : { transform: "translateX(0%)" }), opacity: 1, transition: { duration: 0.2, ease: [0.165, 0.84, 0.44, 1] } }}
@@ -523,14 +523,14 @@ function ClipCard({ url, onDownload, onFill, onDismiss }: { url: string; onDownl
       <span className="ico">
         <SiteIcon site={d?.site ?? url} size={15} />
       </span>
-      <span className="k">{t("你刚复制了")}</span>
-      <motion.button key={url} className="t" title={t("填进输入框，先选格式再下载")} onClick={onFill} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
+      <span className="k">{t("You just copied")}</span>
+      <motion.button key={url} className="t" title={t("Put it in the box to choose a format first")} onClick={onFill} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
         {bare(url)}
       </motion.button>
       <Button size="sm" className="cp-pill" disabled={!d || d.unsupported} onClick={onDownload}>
-        {t("下载")}
+        {t("Download")}
       </Button>
-      <IconButton icon={Cancel01Icon} label={t("不用了")} size="sm" onClick={onDismiss} />
+      <IconButton icon={Cancel01Icon} label={t("No thanks")} size="sm" onClick={onDismiss} />
     </motion.div>
   );
 }

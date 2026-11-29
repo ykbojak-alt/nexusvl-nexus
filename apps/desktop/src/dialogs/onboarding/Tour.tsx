@@ -98,7 +98,7 @@ function Tour({ onClose }: { onClose: () => void }) {
     if (!present) return;
     markOnboarded();
     onClose();
-    if (how === "skip" && !ob.hidden && doneCount(ob) < ITEMS.length) notify(t("已跳过上手引导"), t("侧栏里的「上手清单」会一直在，随时可以接着做"));
+    if (how === "skip" && !ob.hidden && doneCount(ob) < ITEMS.length) notify(t("Skipped the welcome tour"), t("“Getting started” stays in the sidebar, so you can pick it up any time"));
     // 走完：还没下载过东西的话，去下载页试一个（下载页空着时有输入框和「试试这些链接」）
     if (how === "finish" && !ob.items.dl) go("downloads");
   };
@@ -164,7 +164,7 @@ function Tour({ onClose }: { onClose: () => void }) {
             </div>
           ))}
           <button type="button" className="cp-ob-skip" onClick={() => close("skip")}>
-            {t("跳过")}
+            {t("Skip")}
           </button>
         </div>
 
@@ -179,24 +179,24 @@ function Tour({ onClose }: { onClose: () => void }) {
         <div className="cp-ob-foot">
           <span className="cp-ob-back" data-off={page === 0 || undefined}>
             <Button variant="secondary" className="cp-pill" tabIndex={page === 0 ? -1 : undefined} onClick={prev}>
-              {t("返回")}
+              {t("Back")}
             </Button>
           </span>
-          <div className="cp-dots" role="img" aria-label={t("第{n}页，共{total}页", { n: page + 1, total: PAGES.length })}>
+          <div className="cp-dots" role="img" aria-label={t("Page {n} of {total}", { n: page + 1, total: PAGES.length })}>
             {PAGES.map((x, i) => (
               <i key={x.key} data-on={i === page || undefined} />
             ))}
           </div>
           <div className="end">
             <Button ref={primary} className="cp-pill cp-ob-next" onClick={next}>
-              {last ? t("开始用") : t("继续§上手引导翻到下一页")}
+              {last ? t("Get started") : t("Continue")}
             </Button>
           </div>
         </div>
         {/* 读屏：翻页时念出第几页和标题（卡片的名字跟着 aria-labelledby 变，但不一定会被念出来）。
             整句是一段文字（以前数字和标题各是一段），换页时读屏念的是整句 */}
         <p className="cp-ob-sr" aria-live="polite">
-          {t("第{n}页，共{total}页：{title}", { n: page + 1, total: PAGES.length, title: t(p.title) })}
+          {t("Page {n} of {total}: {title}", { n: page + 1, total: PAGES.length, title: t(p.title) })}
         </p>
       </motion.section>
     </div>

@@ -22,8 +22,8 @@ export function UpdateRow() {
           <span className="glyph">
             <Icon icon={CircleArrowUp01Icon} size={15} />
           </span>
-          <span className="t">{ready ? t("更新到 {version}", { version: st?.latest ?? "" }) : t("有新版本 {version}", { version: st?.latest ?? "" })}</span>
-          <span className="trail">{ready ? t("重新打开§装上新版、重新打开 NexusVL 的按钮，要短") : t("更新§侧栏里有新版本时右边的按钮，要短")}</span>
+          <span className="t">{ready ? t("Update to {version}", { version: st?.latest ?? "" }) : t("Version {version} is available", { version: st?.latest ?? "" })}</span>
+          <span className="trail">{ready ? t("Relaunch") : t("Update")}</span>
         </button>
       </div>
     </Collapse>
@@ -46,13 +46,13 @@ export function AppUpdateHost() {
       className="cp"
       open={open}
       onOpenChange={(o) => !o && setRestartAsk(false)}
-      title={t("重新打开 NexusVL 并更新？")}
-      confirmLabel={t("重新打开§装上新版、重新打开 NexusVL 的按钮，要短")}
-      cancelLabel={t("以后再说")}
+      title={t("Relaunch NexusVL to update?")}
+      confirmLabel={t("Relaunch")}
+      cancelLabel={t("Later")}
       onConfirm={() => restartNow()}
     >
-      {downloads > 0 && <p className="cp-dlg-p">{t("还有{n}个任务在下载，重新打开后会接着下。", { n: downloads })}</p>}
-      {recordings > 0 && <p className="cp-dlg-p">{t("正在录的{n}个直播会停止，录到的部分在重新打开后保存好。", { n: recordings })}</p>}
+      {downloads > 0 && <p className="cp-dlg-p">{t("{n} downloads are in progress. They continue after NexusVL relaunches.", { n: downloads })}</p>}
+      {recordings > 0 && <p className="cp-dlg-p">{t("{n} live stream recordings will stop. What's recorded so far is saved after NexusVL relaunches.", { n: recordings })}</p>}
     </AlertDialog>
   );
 }

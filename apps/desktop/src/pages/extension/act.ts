@@ -10,10 +10,10 @@ import type { BrowserInfo, ExtStatus, ExtTest, HostStatus } from "./model";
 /** 复制了扩展程序页的地址、插件文件夹已经在文件管理器里显示出来时的那句话（文件管理器的叫法按系统，见 lib/os.ts） */
 const SHOWN_IN =
   platform === "mac"
-    ? N_("在 {name} 的地址栏粘贴打开，插件文件夹已经在访达里显示")
+    ? N_("Paste it into the {name} address bar to open it. The extension folder is shown in Finder")
     : platform === "win"
-      ? N_("在 {name} 的地址栏粘贴打开，插件文件夹已经在文件资源管理器里显示")
-      : N_("在 {name} 的地址栏粘贴打开，插件文件夹已经在文件管理器里显示");
+      ? N_("Paste it into the {name} address bar to open it. The extension folder is shown in File Explorer")
+      : N_("Paste it into the {name} address bar to open it. The extension folder is shown in your file manager");
 
 /** 上一次看到的状态：再回到这一页时先用它，不闪一下「正在看看」 */
 let last: ExtStatus | null = null;
@@ -58,11 +58,11 @@ export function runTest(): Promise<ExtTest> {
 export function register(): Promise<HostStatus | null> {
   return invoke<HostStatus>("extension_register")
     .then((h) => {
-      notify(t("已经重新登记"), t("浏览器下次叫 NexusVL 就能找到了"));
+      notify(t("Registered again"), t("Browsers will find NexusVL next time"));
       return h;
     })
     .catch((e) => {
-      notify(t("没修好"), errText(e));
+      notify(t("Couldn't repair"), errText(e));
       return null;
     });
 }
@@ -73,14 +73,14 @@ export function openExtPage(b: BrowserInfo, path: string) {
     copyText(b.page)
       .then(() => {
         if (path) reveal(path).catch(() => undefined);
-        const how = path ? t(SHOWN_IN, { name: b.name }) : t("在 {name} 的地址栏粘贴打开", { name: b.name });
+        const how = path ? t(SHOWN_IN, { name: b.name }) : t("Paste it into the {name} address bar to open it", { name: b.name });
         // 打不开的原因（后端的说法）在前，接下来怎么做在后
-        notify(t("已复制 {page}", { page: b.page }), why ? t("{reason}。{next}", { reason: why, next: how }) : how);
+        notify(t("Copied {page}", { page: b.page }), why ? t("{reason}. {next}", { reason: why, next: how }) : how);
       })
-      .catch(() => notify(t("在 {name} 的地址栏输入", { name: b.name }), b.page));
+      .catch(() => notify(t("Type this in the {name} address bar", { name: b.name }), b.page));
   if (!b.help) return fallback();
   invoke("extension_install_help", { browser: b.id })
-    .then(() => notify(t("已打开 {name}", { name: b.name }), t("如果没有自动跳到扩展程序页，在地址栏输入 {page}", { page: b.page })))
+    .then(() => notify(t("Opened {name}", { name: b.name }), t("If the Extensions page doesn't open, type {page} in the address bar", { page: b.page })))
     .catch((e) => fallback(errText(e)));
 }
 
@@ -89,5 +89,5 @@ export function chooseBrowser(id: string) {
 }
 
 export function revealPath(path: string) {
-  reveal(path).catch((e) => notify(t("打不开"), errText(e)));
+  reveal(path).catch((e) => notify(t("Couldn't open"), errText(e)));
 }

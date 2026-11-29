@@ -22,8 +22,8 @@ export function Tools() {
   return (
     <section className="cp-sec">
       <div className="cp-sec-h">
-        <h2>{t("AI 可以用的功能")}</h2>
-        <p>{on ? t("关掉的功能，AI 就用不了") : t("现在整个关着，上面打开以后这里的设置才起作用")}</p>
+        <h2>{t("Features AI can use")}</h2>
+        <p>{on ? t("AI can't use features you turn off") : t("Access is off. These settings take effect once you turn it on above")}</p>
       </div>
       <div className="cp-pane cp-tools">
         {tools.map((tool) => (
@@ -44,10 +44,10 @@ export function Tools() {
 }
 
 const UNLOCK: [HugeIcon, Key][] = [
-  [TerminalIcon, N_("自己决定转换的画质和编码（ffmpeg 参数）")],
-  [Layers01Icon, N_("自己调整下载方式和线程数（yt-dlp、aria2 参数）")],
-  [Settings02Icon, N_("处理更复杂的网站，比如要登录的")],
-  [Edit02Icon, N_("写明文件名时，可以覆盖已有的文件")],
+  [TerminalIcon, N_("Choose conversion quality and codecs (ffmpeg options)")],
+  [Layers01Icon, N_("Adjust download methods and thread counts (aria2, yt-dlp options)")],
+  [Settings02Icon, N_("Handle trickier sites, like ones that need sign-in")],
+  [Edit02Icon, N_("Overwrite existing files when a file name is given")],
 ];
 
 export function Advanced() {
@@ -57,14 +57,14 @@ export function Advanced() {
   return (
     <section className="cp-sec">
       <div className="cp-sec-h">
-        <h2>{t("高级模式")}</h2>
+        <h2>{t("Advanced mode")}</h2>
       </div>
       <div className="cp-pane cp-group cp-adv" data-on={adv || undefined}>
         <div className="cp-set-sw">
           <Switch
             placement="end"
-            label={t("让 AI 自己调整细节")}
-            description={adv ? t("已开启。AI 做的每件事都会记在「AI 最近做了什么」里") : t("现在是普通模式：AI 只能用安全的默认设置，不会误删或覆盖文件")}
+            label={t("Let AI fine-tune the details")}
+            description={adv ? t("On. Everything AI does is recorded in “Recent calls”") : t("Normal mode: AI can only use safe defaults and won't delete or overwrite files by mistake")}
             checked={adv}
             onChange={(e) => {
               if (e.target.checked) {
@@ -74,7 +74,7 @@ export function Advanced() {
             }}
           />
         </div>
-        <ul className="cp-unlock" aria-label={t("高级模式下 AI 还可以")}>
+        <ul className="cp-unlock" aria-label={t("In Advanced mode, AI can also")}>
           {UNLOCK.map(([icon, text]) => (
             <li key={text}>
               <Icon icon={icon} size={15} />
@@ -88,13 +88,13 @@ export function Advanced() {
         size="sm"
         open={ask}
         onOpenChange={setAsk}
-        title={t("开启高级模式？")}
-        description={t("AI 可以直接给 yt-dlp、aria2、ffmpeg 传参数，也可以在写明完整文件名时覆盖已有的文件（原文件本身不会被覆盖）。它做的每件事都会记下来。只在你信任这个 AI 时开启。")}
-        closeLabel={t("关闭")}
+        title={t("Turn on Advanced mode?")}
+        description={t("AI can pass options directly to yt-dlp, aria2 and ffmpeg, and can overwrite existing files when it gives a full file name (the original file itself is never overwritten). Everything it does is recorded. Only turn this on if you trust this AI.")}
+        closeLabel={t("Close")}
         footer={
           <>
             <Button variant="secondary" className="cp-pill" onClick={() => setAsk(false)}>
-              {t("先不开启")}
+              {t("Not now")}
             </Button>
             <Button
               className="cp-pill"
@@ -104,12 +104,12 @@ export function Advanced() {
                 setAsk(false);
               }}
             >
-              {t("开启高级模式")}
+              {t("Turn on Advanced mode")}
             </Button>
           </>
         }
       >
-        <Checkbox label={t("我知道 AI 的操作会直接在这台电脑上执行")} checked={ack} onChange={(e) => setAck(e.target.checked)} />
+        <Checkbox label={t("I understand that AI actions run directly on this computer")} checked={ack} onChange={(e) => setAck(e.target.checked)} />
       </Dialog>
     </section>
   );
