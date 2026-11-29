@@ -188,5 +188,17 @@
   "Light or dark interface": "Light or dark interface",
   "System": "System",
   "Light": "Light",
-  "Dark": "Dark"
+  "Dark": "Dark",
+  "Generate video": "Generate video",
+  "Locally with WanGP, no cloud": "Locally with WanGP, no cloud",
+  "What to generate": "What to generate",
+  "A red fox running through a snowy forest, cinematic light": "A red fox running through a snowy forest, cinematic light",
+  "Generate": "Generate",
+  "Generating… this can take a few minutes": "Generating… this can take a few minutes",
+  "Generation failed": "Generation failed",
+  "Done": "Done",
+  "Show in folder": "Show in folder",
+  "Job {id} queued in WanGP": "Job {id} queued in WanGP",
+  "Video generated": "Video generated",
+  "Describe what to generate": "Describe what to generate"
 }

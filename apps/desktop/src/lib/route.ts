@@ -2,8 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 
-export type Page = "downloads" | "library" | "agent" | "extension";
-export const PAGES: Page[] = ["downloads", "library", "agent", "extension"];
+export type Page = "downloads" | "library" | "agent" | "extension" | "generate";
+export const PAGES: Page[] = ["downloads", "library", "agent", "extension", "generate"];
 export type Route = { page: Page; params: URLSearchParams };
 
 function parse(): Route {

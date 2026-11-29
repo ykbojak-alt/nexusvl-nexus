@@ -7,6 +7,7 @@ import {
   FileVideoIcon,
   Folder01Icon,
   Image01Icon,
+  MagicWand01Icon,
   MusicNote01Icon,
   PlayListIcon,
   PuzzleIcon,
@@ -77,6 +78,7 @@ export function Sidebar({ onToggle }: { onToggle: () => void }) {
     ["library", Album02Icon, t("Library"), libraryCount || ""],
     ["agent", AiBrain01Icon, t("AI assistant"), ""],
     ["extension", PuzzleIcon, t("Browser extension"), ""],
+    ["generate", MagicWand01Icon, t("Generate video"), ""],
   ];
 
 

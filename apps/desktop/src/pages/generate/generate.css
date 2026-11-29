@@ -1,0 +1,73 @@
+/* Generate page. Uses only theme.css variables (colors, radii, shadows, curves). */
+
+.cp-gen {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 720px;
+}
+
+/* White card with the form: prompt on top, model + button row below. */
+.cp-gen-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+}
+
+.cp-gen-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Status card (generating / error / done): one line, small quiet icon, no big color blocks. */
+.cp-gen-status {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.cp-gen-status[data-tone="err"] {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.cp-gen-status[data-tone="err"] .cp-gen-label {
+  color: var(--err);
+}
+.cp-gen-status code {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--well);
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  font-family: "Geist Mono", monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cp-gen-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cp-gen-path {
+  display: block;
+  padding: 10px 12px;
+  background: var(--well);
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  font-family: "Geist Mono", monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.cp-gen-meta {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}

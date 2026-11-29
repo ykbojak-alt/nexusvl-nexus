@@ -15,6 +15,7 @@ import { Downloads } from "@/pages/Downloads";
 import { Library } from "@/pages/Library";
 import { Agent } from "@/pages/Agent";
 import { Extension } from "@/pages/Extension";
+import { Generate } from "@/pages/Generate";
 import { SettingsDialog } from "@/dialogs/Settings";
 import { OnboardingHost } from "@/dialogs/Onboarding";
 import { getDialog, openDialog, subscribeDialog } from "./actions";
@@ -133,6 +134,8 @@ export function Window() {
           <Agent />
         ) : page === "extension" ? (
           <Extension />
+        ) : page === "generate" ? (
+          <Generate />
         ) : (
           <Downloads />
         )}

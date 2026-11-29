@@ -783,6 +783,11 @@ export function createMock() {
       if ("concurrency" in patch) schedule();
       return { ...state.settings };
     },
+    wangp_generate: async ({ prompt }: { prompt?: string }) => {
+      await sleep(1500);
+      const name = (prompt || "video").replace(/[^\w]+/g, "_").slice(0, 24) || "clip";
+      return { job_id: `mock-${Date.now()}`, path: `/Users/demo/Movies/NexusVL/${name}.mp4`, media_id: `mock-${name}`, credit: "Made with WanGP" };
+    },
     add_job: ({ req }) => {
       const id = state.nextId++;
 

@@ -188,5 +188,17 @@
   "Light or dark interface": "Светлый или тёмный интерфейс",
   "System": "Системная",
   "Light": "Светлая",
-  "Dark": "Тёмная"
+  "Dark": "Тёмная",
+  "Generate video": "Генерация видео",
+  "Locally with WanGP, no cloud": "Локально через WanGP, без облака",
+  "What to generate": "Что сгенерировать",
+  "A red fox running through a snowy forest, cinematic light": "Рыжая лиса бежит по заснеженному лесу, кинематографичный свет",
+  "Generate": "Сгенерировать",
+  "Generating… this can take a few minutes": "Генерация… это может занять несколько минут",
+  "Generation failed": "Генерация не удалась",
+  "Done": "Готово",
+  "Show in folder": "Показать в папке",
+  "Job {id} queued in WanGP": "Задача {id} в очереди WanGP",
+  "Video generated": "Видео сгенерировано",
+  "Describe what to generate": "Опишите, что сгенерировать"
 }
