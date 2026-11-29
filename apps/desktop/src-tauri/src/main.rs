@@ -38,6 +38,8 @@ fn e<E: std::fmt::Display>(x: E) -> String {
 }
 
 mod library_cmds;
+#[cfg(test)]
+mod assets_probe;
 
 struct App {
     core: Core,
