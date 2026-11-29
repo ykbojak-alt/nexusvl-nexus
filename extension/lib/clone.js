@@ -275,7 +275,7 @@ export function createCloner({ native, webImport }) {
       await chrome.debugger.attach({ tabId: r.recTab }, '1.3');
     } catch {
       // 最常见的是这个浏览器正开着开发者工具连在这个窗口上，或者别的插件在调试
-      throw new Error(tr('Chrome 不让 NexusVL 录制：关掉开发者工具和别的调试插件再试一次。'));
+      throw new Error(tr('Chrome won\'t let NexusVL record. Close Developer Tools and any other debugging extensions, then try again.'));
     }
     r.attached = true;
     await cdp('Network.enable', { maxTotalBufferSize: 400e6, maxResourceBufferSize: 60e6, maxPostDataSize: 1e6 });
@@ -322,7 +322,7 @@ export function createCloner({ native, webImport }) {
       await settleGrabs(r);
       if (retried || !(await passChallenge(r))) {
         if (r.stop) return null;
-        throw Object.assign(new Error(tr('网站要人机验证，两分钟内没有完成，所以没有录下来。')), { code: 'CLONE_CHALLENGE' });
+        throw Object.assign(new Error(tr('The site asked for a human check that wasn\'t completed within 2 minutes, so nothing was recorded.')), { code: 'CLONE_CHALLENGE' });
       }
       r.entries.length = mark;
       r.keys = new Set(r.entries.map(e => `${e.m} ${e.u} ${e.b}`));
@@ -365,7 +365,7 @@ export function createCloner({ native, webImport }) {
       win = await chrome.windows.create({ url: 'about:blank', focused: true, type: 'normal', width: srcWin.width || 1280, height: srcWin.height || 900 })
         .catch(() => chrome.windows.create({ url: 'about:blank', focused: true, type: 'normal' }));
     } catch {
-      throw new Error(tr('录制窗口没能打开。'));
+      throw new Error(tr('The recording window couldn\'t be opened.'));
     }
     r.recWin = win.id;
     r.recTab = win.tabs[0].id;
@@ -399,7 +399,7 @@ export function createCloner({ native, webImport }) {
       return null;
     }
     await settleGrabs(r);
-    if (!r.pages.length || !r.entries.some(e => e.f)) throw new Error(tr('什么都没录到：网页没打开，或者录制窗口一开始就被关掉了。'));
+    if (!r.pages.length || !r.entries.some(e => e.f)) throw new Error(tr('Nothing was recorded: the page didn\'t open, or the recording window was closed right away.'));
     // 收尾：写清单、放进素材库。从这里起失败了暂存都留着（卡片给重试），见 finish
     const title = cut(r.pages[0].title || src.title || new URL(r.start).host, 300);
     const manifest = { version: 1, origin: new URL(r.start).origin, start: r.start, title, pages: r.pages, entries: r.entries, skipped: r.skipped, recordedAt: new Date().toISOString() };
@@ -445,7 +445,7 @@ export function createCloner({ native, webImport }) {
     busy: () => !!run,
     /** 开始复刻 srcTab 正在看的网页。scope：'page' 只这一页，'site' 也录链接到的同站网页 */
     start({ srcTab, scope, notify }) {
-      if (run) throw Object.assign(new Error(tr('已经在复刻一个网站了，等它录完再开始新的。')), { code: 'CLONE_BUSY' });
+      if (run) throw Object.assign(new Error(tr('A site is already being cloned. Start a new one when it\'s done.')), { code: 'CLONE_BUSY' });
       const r = run = { session: crypto.randomUUID(), srcTab, scope, stop: null, recording: false, attached: false, pending: new Map(), grabs: new Set(),
         entries: [], skipped: [], used: new Set(), keys: new Set(), pages: [], list: [], page: 0, files: 0, bytes: 0, lastNet: 0, info: null };
       main(r, notify).then(
@@ -467,7 +467,7 @@ export function createCloner({ native, webImport }) {
       let job = jobs.get(session);
       if (!job) {
         const kept = ((await chrome.storage.local.get(KEPT))[KEPT] || {})[session];
-        if (!kept) throw new Error(tr('录到的东西已经不在了，再复刻一次吧。'));
+        if (!kept) throw new Error(tr('The recording is gone. Clone the site again.'));
         job = { session, uploaded: true, ...kept };
         jobs.set(session, job);
       }

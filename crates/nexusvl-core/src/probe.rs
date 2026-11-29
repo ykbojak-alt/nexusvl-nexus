@@ -1,16 +1,16 @@
-//! : , , ,. 
-//! , "1080p - 420 MB". 
+//! A quick look before downloading: title, duration, thumbnail, roughly how big each quality is.
+//! The browser extension's quality menu, copy-link hint and popup panel use it to show “1080p · about 420 MB”.
 //!
-//! - (YouTube, B......): `yt-dlp -J`, 
-//! - M3U8: , × 
-//! - : HEAD 
+//! - Sites with an extractor (YouTube, Bilibili…): `yt-dlp -J`, estimating each quality's size from the format table
+//! - M3U8: read the master list and the highest quality's segment list, estimating from bitrate × duration
+//! - Direct media links: HEAD for the size
 //!
-//! 10 : , , ,. 
+//! Results are cached for 10 minutes: the same video gets asked for once each by the menu, the panel and the copy hint.
 //!
-//! , : `choose: true` `entries`(, , ), qualities. 
-//! `errors::Failure`(, , ),. 
+//! Playlists and multi-video posts: `choose: true` plus `entries` (title, duration, thumbnail), with qualities empty.
+//! On failure the error chain carries an `errors::Failure` (error code, one sentence, original text), and the extension host and the command line return the error code from it.
 //!
-//! cookies(`probe_ext`): YouTube /. 
+//! The extension can bring the browser's cookies for this site (`probe_ext`): YouTube still only sends them after reporting “needs sign-in / needs verification”.
 
 use crate::detect::{self, Kind};
 use crate::errors::ErrorCode;
@@ -31,12 +31,12 @@ pub struct Quality {
     /// 1080p
     pub label: String,
     pub height: Option<u32>,
- /// 
+    /// The estimated byte count
     pub bytes: Option<u64>,
- /// M3U8 , 
+    /// This M3U8 route's segment list address; once the extension picks a quality it downloads this route directly
     #[serde(skip_serializing_if = "Option::is_none")]
     pub uri: Option<String>,
- /// M3U8 ( uri )
+    /// This M3U8 route's audio is in a separate list (downloading the uri directly would have no sound)
     #[serde(rename = "separateAudio", skip_serializing_if = "std::ops::Not::not")]
     pub separate_audio: bool,
 }
@@ -45,8 +45,8 @@ pub struct Quality {
 pub struct ProbeInfo {
     /// page / hls / file
     pub kind: String,
- /// (yt-dlp `id`, X , YouTube ). 
- /// , ()
+    /// The video's id on the site (yt-dlp's `id`: on X it's the media id, on YouTube the video id).
+    /// The extension compares it with the id it got from the web page to confirm it's this video in this post (a mismatch means no download)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub title: Option<String>,
@@ -55,27 +55,27 @@ pub struct ProbeInfo {
     pub site: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
- /// 
+    /// Highest to lowest
     pub qualities: Vec<Quality>,
- /// ""
+    /// Roughly how big “audio only” is
     pub audio: Option<u64>,
- /// 
+    /// The direct-link file's size
     pub size: Option<u64>,
- /// , : 
+    /// Playlists and multi-video posts: the user must choose an entry
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub choose: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub entries: Vec<Entry>,
- /// YouTube `watch?v=...&list=...`: 
+    /// YouTube `watch?v=…&list=…`: which playlist this video belongs to
     #[serde(skip_serializing_if = "Option::is_none")]
     pub playlist: Option<PlaylistRef>,
- /// (`record_live` )
+    /// Live stream (read only when `record_live`)
     #[serde(rename = "isLive", skip_serializing_if = "std::ops::Not::not")]
     pub is_live: bool,
- /// (, , `subtitle::tracks_from_info`). ""
+    /// Subtitles downloadable on the site (manual subtitles all listed, automatic ones only the original language, see `subtitle::tracks_from_info`). Used by the extension menu's “Subtitles” section
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub subs: Vec<crate::subtitle::Track>,
- /// (yt-dlp `language`), ()
+    /// The video's language (yt-dlp's `language`), used by the extension to order subtitles (the original language comes first)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lang: Option<String>,
 }
@@ -102,8 +102,8 @@ pub async fn probe(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: 
     probe_with(tools, http, url, headers, &Auth::default()).await
 }
 
-/// cookies (`cookies` chrome.cookies.getAll , `user_agent` ). 
-/// YouTube: , / (). cookies `dir`, 
+/// The extension asks with the browser's cookies (`cookies` is the result of chrome.cookies.getAll, `user_agent` is the browser's).
+/// YouTube: don't send them first; send them and read once more after reporting “needs sign-in / needs verification” (the same rule as when downloading). Temporary cookies file goes in `dir` and is deleted afterwards
 pub async fn probe_ext(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, cookies: Vec<Cookie>, user_agent: Option<String>, dir: PathBuf) -> Result<ProbeInfo> {
     if cookies.is_empty() {
         return probe(tools, http, url, headers).await;
@@ -119,9 +119,9 @@ pub async fn probe_ext(tools: &Toolbox, http: &reqwest::Client, url: &str, heade
 }
 
 async fn probe_with(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, auth: &Auth) -> Result<ProbeInfo> {
- // , B , Dropbox , Commons (detect::canonical)
+    // Redirect wrappers, the Bilibili language prefix, Dropbox share pages and Commons file pages are straightened out first (detect::canonical)
     let url = &crate::detect::canonical(url);
- // cookies ()
+    // Results with cookies are cached separately (signing in may expose more qualities)
     let key = if auth.is_empty() { url.to_string() } else { format!("{url}#login") };
     if let Some(v) = cached(&key) {
         return Ok(v);
@@ -132,7 +132,7 @@ async fn probe_with(tools: &Toolbox, http: &reqwest::Client, url: &str, headers:
         Kind::Hls => hls(http, url, headers, &jar).await?,
         Kind::File => match file(http, url, headers, &jar).await? {
             Some(v) => v,
- //.mp4/.jpg , (Dropbox , Commons ): (FIXES 9 )
+            // Address ends in .mp4/.jpg but opens as a web page (Dropbox share page, Commons file page): leave it to the download engine (FIXES item 9)
             None => page(tools, http, url, headers, auth).await?,
         },
         Kind::Page => page(tools, http, url, headers, auth).await?,
@@ -142,7 +142,7 @@ async fn probe_with(tools: &Toolbox, http: &reqwest::Client, url: &str, headers:
 }
 
 async fn page(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, auth: &Auth) -> Result<ProbeInfo> {
- // 2 , , 
+    // The read itself takes up to 2 minutes and may auto-retry, so leave a little extra
     tokio::time::timeout(Duration::from_secs(300), ytdlp(tools, http, url, headers, auth))
         .await
         .map_err(|_| anyhow::Error::new(crate::errors::Failure::new(crate::errors::ErrorCode::Network, tr!("Getting video info is taking too long. The network may be unstable"), format!("probe timed out: {url}"))))?
@@ -150,7 +150,7 @@ async fn page(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTre
 
 async fn ytdlp(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, auth: &Auth) -> Result<ProbeInfo> {
     use crate::engine::ytdlp::{probe_url, ProbeReq, Probed};
- let note = |s: String| tracing::info!(" {url}: {s}");
+    let note = |s: String| tracing::info!("Reading {url}: {s}");
     let r = ProbeReq { url, headers, item: None, record_live: false, note: &note, auth: (!auth.is_empty()).then_some(auth), extra: vec![] };
     Ok(match probe_url(tools, http, &r).await? {
         Probed::Video { raw, playlist, .. } => ProbeInfo { playlist, ..from_ytdlp(&raw) },
@@ -158,7 +158,7 @@ async fn ytdlp(tools: &Toolbox, http: &reqwest::Client, url: &str, headers: &BTr
     })
 }
 
-/// yt-dlp `-J` →.. 
+/// yt-dlp `-J` result → each quality's size. Split out separately to make testing easy.
 pub fn from_ytdlp(v: &Value) -> ProbeInfo {
     let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
     let dur = v.get("duration").and_then(Value::as_f64);
@@ -170,7 +170,7 @@ pub fn from_ytdlp(v: &Value) -> ProbeInfo {
         })
     };
     let codec = |f: &Value, k: &str| f.get(k).and_then(Value::as_str).map(|c| c != "none");
- // 
+    // Pick the best audio-only format
     let audio = formats
         .iter()
         .filter(|f| codec(f, "vcodec") == Some(false) && codec(f, "acodec") != Some(false))
@@ -179,8 +179,8 @@ pub fn from_ytdlp(v: &Value) -> ProbeInfo {
             r(a).partial_cmp(&r(b)).unwrap_or(std::cmp::Ordering::Equal)
         });
     let audio_bytes = audio.and_then(size_of);
- // ;. 
- // : 1080×1920 1080p, 1920p(: B "1920p, 854p, 640p")
+    // For each quality take the highest-bitrate video format; ones without audio get the audio route added.
+    // Qualities are named by the short edge: a portrait 1080×1920 is 1080p, not 1920p (found by the extension: Bilibili portrait was listed as “1920p, 854p, 640p”)
     let mut best: BTreeMap<u32, (f64, Option<u64>)> = BTreeMap::new();
     for f in &formats {
         if codec(f, "vcodec") == Some(false) {
@@ -199,7 +199,7 @@ pub fn from_ytdlp(v: &Value) -> ProbeInfo {
     }
     let mut qualities: Vec<Quality> = best.into_iter().rev().map(|(h, (_, bytes))| Quality { label: format!("{h}p"), height: Some(h), bytes, ..Default::default() }).collect();
     if qualities.is_empty() {
- // (): 
+        // No format table (direct-link web pages etc.): at least give the overall size
         if let Some(h) = short_edge(v) {
             qualities.push(Quality { label: format!("{h}p"), height: Some(h), bytes: size_of(v), ..Default::default() });
         }
@@ -223,7 +223,7 @@ pub fn from_ytdlp(v: &Value) -> ProbeInfo {
     }
 }
 
-/// : , 
+/// A format's quality number: the short edge when both width and height are present, the height when only height is
 pub fn short_edge(f: &Value) -> Option<u32> {
     let n = |k: &str| f.get(k).and_then(Value::as_u64).map(|x| x as u32).filter(|x| *x > 0);
     match (n("width"), n("height")) {
@@ -245,25 +245,25 @@ async fn hls(http: &reqwest::Client, url: &str, headers: &BTreeMap<String, Strin
             separate_audio: v.audio.is_some(),
         })
         .collect::<Vec<_>>();
- // : 128 kbps
+    // Audio only: rough estimate at 128 kbps
     let audio = p.info.duration.map(|d| (d * 128_000.0 / 8.0) as u64);
     Ok(ProbeInfo { kind: "hls".into(), duration: p.info.duration, height: p.info.height, qualities, audio, ..Default::default() })
 }
 
-/// : HEAD. None(); (FIXES 13 )
+/// Direct link: HEAD for the size. Returns None when it opens as a web page (leave it to the download engine); radio streams error out as live (FIXES item 13)
 async fn file(http: &reqwest::Client, url: &str, headers: &BTreeMap<String, String>, jar: &Jar) -> Result<Option<ProbeInfo>> {
     let h = crate::engine::aria2::head(http, url, headers, jar).await?;
     if h.is_html() {
         return Ok(None);
     }
     if h.content_type.as_deref().is_some_and(|c| c.to_ascii_lowercase().contains("mpegurl")) {
- //.m3u8 , M3U8
+        // The address has no .m3u8 suffix but is really M3U8
         return hls(http, url, headers, jar).await.map(Some);
     }
     if h.is_stream() {
         return Err(anyhow::Error::new(crate::errors::radio(format!("audio stream without length (icy={}): {url}", h.icy))));
     }
- // HEAD , reqwest content_length() , 
+    // A HEAD response has no body, and reqwest's content_length() can't give the size, so read the header directly
     let size = match h.size {
         Some(s) => Some(s),
         None => {
@@ -301,15 +301,15 @@ mod tests {
         assert_eq!(p.title.as_deref(), Some("Sintel"));
         assert_eq!(p.height, Some(1080));
         let labels: Vec<_> = p.qualities.iter().map(|q| (q.label.as_str(), q.bytes)).collect();
- // 1080p: + ; 720p × 
+        // 1080p: the highest-bitrate route plus the best audio; 720p has no size so estimate from bitrate × duration
         assert_eq!(labels, vec![("1080p", Some(51_600_000)), ("720p", Some(25_000_000)), ("360p", Some(7_500_000))]);
         assert_eq!(p.audio, Some(1_600_000));
- // id, , 
+        // A result with no id, subtitles or language doesn't carry these fields
         let j = serde_json::to_value(&p).unwrap();
         assert!(p.id.is_none() && j.get("id").is_none() && j.get("subs").is_none() && j.get("lang").is_none());
     }
 
- /// : X yt-dlp `id` ( amplify_video_thumb/<>/ , 2026-11-28 )
+    /// The id used by the extension to compare: for an X post the `id` yt-dlp returns is the media id (the same as in the web page's cover address amplify_video_thumb/<id>/, measured 2026-11-28)
     #[test]
     fn ytdlp_id() {
         let v = json!({"id": "2126337185918201857", "display_id": "2126359984024027269", "title": "x", "duration": 5.0,
@@ -319,7 +319,7 @@ mod tests {
         assert_eq!(serde_json::to_value(&p).unwrap()["id"], "2126337185918201857");
     }
 
- /// "": (YouTube )
+    /// The extension menu's “Subtitles”: brings back the subtitle list and the video language while reading qualities (YouTube automatic captions list only the original language)
     #[test]
     fn ytdlp_subs() {
         let v = json!({"id": "x", "language": "en", "duration": 5.0, "formats": [{"vcodec": "avc1", "acodec": "mp4a", "height": 720, "tbr": 900.0}],
@@ -331,10 +331,10 @@ mod tests {
         assert_eq!(j["subs"], json!([{"code": "zh-Hans", "name": "Chinese (Simplified)", "auto": false}, {"code": "en-orig", "name": "English", "auto": true}]));
     }
 
- /// (: B "1920p, 854p, 640p"). bilibili-d0e5fb 864×1920
+    /// Portrait qualities are named by the short edge (found by the extension: Bilibili portrait was listed as “1920p, 854p, 640p”). bilibili-d0e5fb is 864×1920
     #[test]
     fn vertical_labels() {
- let v = json!({"title": "", "duration": 100.0, "width": 864, "height": 1920, "formats": [
+        let v = json!({"title": "Portrait", "duration": 100.0, "width": 864, "height": 1920, "formats": [
             {"format_id": "100026", "vcodec": "av01", "acodec": "none", "width": 864, "height": 1920, "tbr": 1000.0},
             {"format_id": "100024", "vcodec": "av01", "acodec": "none", "width": 480, "height": 854, "tbr": 500.0},
             {"format_id": "100023", "vcodec": "av01", "acodec": "none", "width": 360, "height": 640, "tbr": 300.0},
@@ -342,7 +342,7 @@ mod tests {
         let p = from_ytdlp(&v);
         assert_eq!(p.qualities.iter().map(|q| q.label.as_str()).collect::<Vec<_>>(), ["864p", "480p", "360p"]);
         assert_eq!(p.height, Some(864));
- // 
+        // Landscape still goes by height
         let h = json!({"duration": 10.0, "formats": [{"vcodec": "avc1", "width": 1920, "height": 1080, "tbr": 4000.0}, {"vcodec": "avc1", "width": 1920, "height": 800, "tbr": 3000.0}]});
         assert_eq!(from_ytdlp(&h).qualities.iter().map(|q| q.label.as_str()).collect::<Vec<_>>(), ["1080p", "800p"]);
         assert_eq!(short_edge(&json!({"height": 720})), Some(720));

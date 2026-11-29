@@ -70,7 +70,7 @@ async function badge(tabId, t) {
     await chrome.action.setBadgeText({ tabId, text: !offline() && n ? String(n) : '' });
     await chrome.action.setBadgeBackgroundColor({ tabId, color: '#007aff' });
     await chrome.action.setBadgeTextColor?.({ tabId, color: '#ffffff' });
-    await chrome.action.setTitle({ tabId, title: conn === 'nohost' ? tr('NexusVL：电脑上还没有 NexusVL') : conn === 'broken' ? tr('NexusVL：连不上，点开看看怎么修') : conn === 'off' ? tr('NexusVL：没有打开') : n ? tr('NexusVL：这个页面有{n}个可以下载', { n }) : tr('NexusVL：这个页面没有可下载的内容') });
+    await chrome.action.setTitle({ tabId, title: conn === 'nohost' ? tr('NexusVL: Not installed on this computer') : conn === 'broken' ? tr('NexusVL: Can\'t connect. Click to see how to fix it') : conn === 'off' ? tr('NexusVL: Not open') : n ? tr('NexusVL: {n} items to download on this page', { n }) : tr('NexusVL: Nothing to download on this page') });
   } catch { /* 标签页已经关了 */ }
 }
 
@@ -226,7 +226,7 @@ async function onMedia(tabId, url, c, length, contentType) {
 
 function toSniffed(it, tab) {
   return {
-    t: it.name, m: it.hls ? tr('在线视频') : it.kind === 'audio' ? tr('音频') : tr('{ext}视频', { ext: (it.ext || 'mp4').toUpperCase() }),
+    t: it.name, m: it.hls ? tr('Streaming video') : it.kind === 'audio' ? tr('Audio') : tr('{ext} video', { ext: (it.ext || 'mp4').toUpperCase() }),
     host: it.host, url: it.url, i: it.hls ? 'list' : it.kind === 'audio' ? 'music' : 'film',
     page_url: tab.url || '', page_title: tab.title || '', size: it.size || null, content_type: it.contentType || null,
     variants: (it.variants || []).map(v => v.p), headers: tab.url ? { Referer: tab.url } : {}, at: Date.now(),
@@ -260,7 +260,7 @@ function connect() {
     pending.delete(m.id);
     if (m.ok) return q.res(m.data);
     // 桌面端分类过的失败带着错误码和详情，原样交给界面
-    q.rej(Object.assign(new Error(m.error || tr('没办成')), { code: m.code || (m.fail && m.fail.code) || undefined, fail: m.fail || undefined }));
+    q.rej(Object.assign(new Error(m.error || tr('That didn\'t work')), { code: m.code || (m.fail && m.fail.code) || undefined, fail: m.fail || undefined }));
   });
   p.onDisconnect.addListener(() => {
     const err = (chrome.runtime.lastError && chrome.runtime.lastError.message) || '';
@@ -500,10 +500,10 @@ function request(it, tab, ch = {}) {
   return r;
 }
 function chLabel(it, ch = {}) {
-  if (ch.q === 'audio') return tr('只要声音');
+  if (ch.q === 'audio') return tr('Audio only');
   const v = it && it.hls ? pickVariant(it, ch) : null;
   if (v) return v.p;
-  return ch.label || (ch.q && ch.q !== 'best' ? ch.q : tr('最清晰'));
+  return ch.label || (ch.q && ch.q !== 'best' ? ch.q : tr('Best quality'));
 }
 
 async function tabInfo(tabId) {
@@ -518,7 +518,7 @@ async function download(tabId, itemId, ch) {
   const tab = await tabInfo(tabId);
   const t = await getTab(tabId);
   const it = t.items.find(i => i.id === itemId);
-  if (!it) throw new Error(tr('这个文件已经不在列表里了'));
+  if (!it) throw new Error(tr('This file is no longer in the list'));
   const req = request(it, tab, ch);
   const login = await withLogin(req, tabId, tab, req.url);
   const job = await native('download', { req }, DL_WAIT).catch(withState(login));
@@ -575,7 +575,7 @@ async function stop(tabId, itemId, jobId) {
 /* 录直播「停止并保存」：桌面端让录制的进程收尾，录到的部分整理好放进素材库（JobAction::Stop）。
  * 和上面的「停止」不一样：那个是取消，会删掉录到的。面板那一行接着显示「正在保存」到「下载过了」，所以不去掉 dl 里的记录 */
 async function save(jobId) {
-  if (!jobId) throw new Error(tr('没有这个任务'));
+  if (!jobId) throw new Error(tr('Couldn\'t find this download'));
   await native('job', { job: jobId, action: 'stop' });
   return true;
 }
@@ -683,7 +683,7 @@ function addCover(t, image) {
   let host = '';
   try { host = new URL(image).hostname; } catch { return false; }
   const ext = ((image.match(/\.(jpe?g|png|webp|avif|gif)(\?|$)/i) || [])[1] || 'jpg').toLowerCase().replace('jpeg', 'jpg');
-  t.items.push({ id: 'cover', src: 'cover', kind: 'image', name: tr('视频封面'), url: image, ext, host, size: 0, at: Date.now() });
+  t.items.push({ id: 'cover', src: 'cover', kind: 'image', name: tr('Video thumbnail'), url: image, ext, host, size: 0, at: Date.now() });
   return true;
 }
 
@@ -800,7 +800,7 @@ async function aiShot(url, width, back) {
   let to = '';
   try { const x = new URL(url); if (x.origin.startsWith('http://127.0.0.1:') && x.pathname === '/__nexusvl/enter') to = x.searchParams.get('to') || ''; } catch { /* 不是网址 */ }
   if (!/^\/__nexusvl\/project\//.test(to)) throw new Error('bad url');
-  if (cloner.busy()) throw new Error(tr('已经在复刻一个网站了，等它录完再开始新的。'));
+  if (cloner.busy()) throw new Error(tr('A site is already being cloned. Start a new one when it\'s done.'));
   const w = Math.max(320, Math.min(2560, Math.round(width) || 1280));
   const win = await chrome.windows.create({ url: 'about:blank', focused: true, type: 'normal', width: Math.min(w + 16, 1600), height: 900 })
     .catch(() => chrome.windows.create({ url: 'about:blank', focused: true, type: 'normal' }));
@@ -860,9 +860,9 @@ async function fetchText(url) {
 async function xPost(id) {
   if (!/^\d{5,25}$/.test(String(id || ''))) throw new Error('bad id');
   const r = await fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${id}&lang=en&token=${synToken(id)}`, { credentials: 'omit' }).catch(() => null);
-  if (!r) throw Object.assign(new Error(tr('连不上 X')), { code: 'X_OFFLINE' });
+  if (!r) throw Object.assign(new Error(tr('Can\'t reach X')), { code: 'X_OFFLINE' });
   const p = normalize(r.ok ? await r.json().catch(() => null) : null);
-  if (!p) throw Object.assign(new Error(tr('读不到这条帖子')), { code: 'X_UNAVAILABLE' });
+  if (!p) throw Object.assign(new Error(tr('Can\'t read this post. It may be deleted, from a protected account, or restricted')), { code: 'X_UNAVAILABLE' });
   const imgs = {};
   await Promise.all(imageUrls(p).map(async u => { imgs[u] = await fetchData(bigUrl(u)).catch(() => fetchData(u)).catch(() => ''); }));
   return { post: p, imgs };
@@ -877,15 +877,15 @@ async function broadcastSettings() {
 async function menus() {
   await langReady;
   await chrome.contextMenus.removeAll();
-  chrome.contextMenus.create({ id: 'nexusvl-dl', title: tr('用 NexusVL 下载'), contexts: ['link', 'video', 'audio', 'image'] });
-  chrome.contextMenus.create({ id: 'nexusvl-ai', title: tr('用 NexusVL 发给 AI'), contexts: ['link', 'video', 'page'] });
+  chrome.contextMenus.create({ id: 'nexusvl-dl', title: tr('Download with NexusVL'), contexts: ['link', 'video', 'audio', 'image'] });
+  chrome.contextMenus.create({ id: 'nexusvl-ai', title: tr('Send to AI with NexusVL'), contexts: ['link', 'video', 'page'] });
   // X 帖子：帖子的链接上、帖子页面上
   const X = ['*://x.com/*/status/*', '*://twitter.com/*/status/*', '*://mobile.x.com/*/status/*'];
-  chrome.contextMenus.create({ id: 'nexusvl-ximg', title: tr('把这条帖子做成图片'), contexts: ['link'], targetUrlPatterns: X });
-  chrome.contextMenus.create({ id: 'nexusvl-ximg-page', title: tr('把这条帖子做成图片'), contexts: ['page'], documentUrlPatterns: X });
-  chrome.contextMenus.create({ id: 'nexusvl-md', title: tr('把这篇文章存成 Markdown'), contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
-  chrome.contextMenus.create({ id: 'nexusvl-page', title: tr('把这个网页存下来'), contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
-  chrome.contextMenus.create({ id: 'nexusvl-clone', title: tr('复刻整站…'), contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
+  chrome.contextMenus.create({ id: 'nexusvl-ximg', title: tr('Make an image of this post'), contexts: ['link'], targetUrlPatterns: X });
+  chrome.contextMenus.create({ id: 'nexusvl-ximg-page', title: tr('Make an image of this post'), contexts: ['page'], documentUrlPatterns: X });
+  chrome.contextMenus.create({ id: 'nexusvl-md', title: tr('Save this article as Markdown'), contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
+  chrome.contextMenus.create({ id: 'nexusvl-page', title: tr('Save this page'), contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
+  chrome.contextMenus.create({ id: 'nexusvl-clone', title: tr('Clone site…'), contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
 }
 chrome.runtime.onInstalled.addListener(() => {
   menus();

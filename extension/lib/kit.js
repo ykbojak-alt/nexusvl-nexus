@@ -134,9 +134,9 @@ export function h(tag, props, ...kids) {
 /** 字节 → 「约 312 MB」 */
 export function mb(bytes) {
   if (!bytes || !isFinite(bytes)) return '';
-  if (bytes >= 1e9) return tr('约{size} GB', { size: decimal(bytes / 1e9, 1) });
-  if (bytes >= 1e6) return tr('约{size} MB', { size: Math.round(bytes / 1e6) });
-  return tr('约{size} KB', { size: Math.max(1, Math.round(bytes / 1e3)) });
+  if (bytes >= 1e9) return tr('~{size} GB', { size: decimal(bytes / 1e9, 1) });
+  if (bytes >= 1e6) return tr('~{size} MB', { size: Math.round(bytes / 1e6) });
+  return tr('~{size} KB', { size: Math.max(1, Math.round(bytes / 1e3)) });
 }
 /** 桌面端任务里的大小是 MB（小数）；单位各语言一样，小数点按界面语言 */
 export function mbOf(m) {

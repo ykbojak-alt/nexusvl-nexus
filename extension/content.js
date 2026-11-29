@@ -41,8 +41,8 @@
     if (dead) return Promise.reject(new Error('GONE'));
     try {
       return chrome.runtime.sendMessage(m).then(r => {
-        if (!r) throw new Error(tr('没有回应'));
-        if (!r.ok) throw Object.assign(new Error(r.e || tr('没办成')), { code: r.code, fail: r.fail, reason: r.reason, login: r.login });
+        if (!r) throw new Error(tr('No response'));
+        if (!r.ok) throw Object.assign(new Error(r.e || tr('That didn\'t work')), { code: r.code, fail: r.fail, reason: r.reason, login: r.login });
         return r.v;
       }, e => {
         if (!chrome.runtime?.id) teardown();
@@ -57,12 +57,12 @@
   const KEY = /Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
   /* 去哪里打开、怎么装 NexusVL：macOS「应用程序」，Windows 开始菜单、安装程序，Linux 应用列表、deb / AppImage（原文都写成字面量，scripts/i18n.py 才找得到） */
   const OS = /Mac/.test(navigator.platform) ? 'mac' : /Win/.test(navigator.platform) ? 'win' : 'linux';
-  const wakeFailed = () => OS === 'mac' ? tr('没能打开 NexusVL。在「应用程序」里打开它，再点一次「再试一次」。')
-    : OS === 'win' ? tr('没能打开 NexusVL。从开始菜单打开它，再点一次「再试一次」。')
-    : tr('没能打开 NexusVL。从应用列表里打开它，再点一次「再试一次」。');
-  const installStep = () => OS === 'mac' ? tr('装好 NexusVL：打开安装包，把 NexusVL 拖进「Applications」。')
-    : OS === 'win' ? tr('装好 NexusVL：运行 NexusVL 的安装程序。')
-    : tr('装好 NexusVL：安装 .deb 包或 AppImage。');
+  const wakeFailed = () => OS === 'mac' ? tr('Couldn\'t open NexusVL. Open it from “Applications”, then click “Try again”.')
+    : OS === 'win' ? tr('Couldn\'t open NexusVL. Open it from the Start menu, then click “Try again”.')
+    : tr('Couldn\'t open NexusVL. Open it from your app list, then click “Try again”.');
+  const installStep = () => OS === 'mac' ? tr('Install NexusVL: open the installer and drag NexusVL to “Applications”.')
+    : OS === 'win' ? tr('Install NexusVL: run the NexusVL installer.')
+    : tr('Install NexusVL: install the .deb package or the AppImage.');
   /* 最近一次操作是不是键盘：只有用键盘时，新出现的卡片才把焦点接过去（鼠标用户不需要，也别从网页里抢焦点） */
   let byKey = false;
   addEventListener('keydown', e => { if (!e.metaKey && !e.ctrlKey) byKey = true; }, true);
@@ -202,7 +202,7 @@
     return el;
   }
   /** 卡片顶上一行：标（或状态图标）+ 标题 + 关闭 */
-  function topBar(title, { mark, tone, onX, xLabel = tr('关闭') } = {}) {
+  function topBar(title, { mark, tone, onX, xLabel = tr('Close') } = {}) {
     const st = h('span', { class: 'st', data: { tone } }, mark || logo(20));
     // 只有标题是读屏的播报区：状态变了（下载好了、没下载成功）念一句，进度数字不念
     const t = h('span', { class: 't', text: title, attrs: { 'aria-live': 'polite' } });
@@ -258,24 +258,24 @@
 
   /* 桌面端分类过的失败（错误码见 crates/nexusvl-core/src/errors.rs）：标题 + 下一步。文字用 N_ 标出来，显示时（failOf）按当时的语言翻译 */
   const FAIL = {
-    need_login: { t: N_('要登录才能下载'), tone: 'warn', ico: 'lock' },
-    need_verify: { t: N_('要先在网页上确认一下'), tone: 'warn', ico: 'shield' },
-    drm: { t: N_('这个视频不能下载'), tone: 'err', ico: 'lock' },
-    geo: { t: N_('这个地区看不了'), tone: 'warn', ico: 'alert', hint: N_('换个网络或代理后，可以在 NexusVL 里重试。') },
-    blocked: { t: N_('连接被拦截了'), tone: 'warn', ico: 'offline', hint: N_('检查一下代理设置，然后在 NexusVL 里重试。') },
-    unavailable: { t: N_('视频不在了'), tone: 'err', ico: 'alert' },
-    unsupported: { t: N_('下载引擎读不了这个网页'), tone: 'warn', ico: 'info', hint: N_('如果网页上有视频，先点播放，再点工具栏上的 NexusVL 图标，从「这个页面能下载的」里选。') },
-    no_media: { t: N_('没找到视频'), tone: 'warn', ico: 'info', hint: N_('有的网站要先点播放，视频才会出现。') },
-    live_upcoming: { t: N_('直播还没开始'), tone: 'warn', ico: 'clock' },
-    live: { t: N_('这是正在进行的直播'), tone: 'warn', ico: 'video', hint: N_('可以从现在开始录，录到你在 NexusVL 里停下为止。') },
-    rate_limited: { t: N_('网站让我们慢一点'), tone: 'warn', ico: 'clock', hint: N_('NexusVL 会过一会儿自动再试，不用管它。') },
-    network: { t: N_('网络不太稳'), tone: 'warn', ico: 'offline', hint: N_('可以在 NexusVL 里重试。') },
-    disk: { t: N_('存不下了'), tone: 'err', ico: 'alert', hint: N_('在 NexusVL 的设置里换一个保存位置。') },
-    tool: { t: N_('下载组件出了问题'), tone: 'err', ico: 'alert', hint: N_('在 NexusVL 的设置里检查下载引擎。') },
-    unknown: { t: N_('没下载成功'), tone: 'err', ico: 'alert' },
+    need_login: { t: N_('Sign-in required'), tone: 'warn', ico: 'lock' },
+    need_verify: { t: N_('Confirm on the web page first'), tone: 'warn', ico: 'shield' },
+    drm: { t: N_('This video can\'t be downloaded'), tone: 'err', ico: 'lock' },
+    geo: { t: N_('Not available in your region'), tone: 'warn', ico: 'alert', hint: N_('Switch to another network or proxy, then you can retry in NexusVL.') },
+    blocked: { t: N_('The connection was blocked'), tone: 'warn', ico: 'offline', hint: N_('Check your proxy settings, then retry in NexusVL.') },
+    unavailable: { t: N_('The video is no longer available'), tone: 'err', ico: 'alert' },
+    unsupported: { t: N_('The download engine can\'t read this page'), tone: 'warn', ico: 'info', hint: N_('If there\'s a video on the page, play it first, then click the NexusVL icon in the toolbar and choose from “Downloadable on this page”.') },
+    no_media: { t: N_('No video found'), tone: 'warn', ico: 'info', hint: N_('On some sites, the video only shows up after you press play.') },
+    live_upcoming: { t: N_('The live stream hasn\'t started yet'), tone: 'warn', ico: 'clock' },
+    live: { t: N_('This is a live stream in progress'), tone: 'warn', ico: 'video', hint: N_('You can record from now until you stop it in NexusVL.') },
+    rate_limited: { t: N_('The site asked us to slow down'), tone: 'warn', ico: 'clock', hint: N_('NexusVL will try again automatically in a while. You don\'t need to do anything.') },
+    network: { t: N_('The network is unstable'), tone: 'warn', ico: 'offline', hint: N_('You can retry in NexusVL.') },
+    disk: { t: N_('Not enough space'), tone: 'err', ico: 'alert', hint: N_('Choose another save location in NexusVL\'s Settings.') },
+    tool: { t: N_('Something\'s wrong with a download component'), tone: 'err', ico: 'alert', hint: N_('Check the download engine in NexusVL\'s Settings.') },
+    unknown: { t: N_('Download failed'), tone: 'err', ico: 'alert' },
   };
   /* 图片帖（小红书图文、抖音和 TikTok 图集、Instagram 多图……）：桌面端只下视频和声音，图片在插件里下 */
-  const IMAGE_POST = { t: N_('这是图片帖'), tone: 'warn', ico: 'info', hint: N_('点工具栏上的 NexusVL 图标，从「这个页面能下载的」里选要的图片。') };
+  const IMAGE_POST = { t: N_('This is an image post'), tone: 'warn', ico: 'info', hint: N_('Click the NexusVL icon in the toolbar and choose the images you want from “Downloadable on this page”.') };
   // reason 是后端给的细分（errors.rs）；看文字那条照顾旧版 NexusVL
   const isImagePost = f => !!f && f.code === 'unsupported' && (f.reason === 'image_post' || /图片帖/.test(f.message || ''));
   /** 失败的标题、下一步（按现在的语言）和图标 */
@@ -285,24 +285,24 @@
   };
   /* 桌面端的说法后半句「可以用浏览器插件在网页里下」是说给在 NexusVL 里粘贴链接的人听的；已经在插件里了，去掉这半句，下一步看提示 */
   function msgOf(f, fallback) {
-    if (isImagePost(f)) return tr('下载引擎只下视频和声音，图片由插件在网页里下。');
+    if (isImagePost(f)) return tr('The download engine only gets video and audio. The extension downloads images from the web page.');
     const m = ((f && (f.brief || f.message)) || fallback || '').replace(/[，,。]\s*(可以)?用浏览器插件在网页里下(载|图片)?[。.]?$/, '');
-    return m || fallback || tr('没下载成功');
+    return m || fallback || tr('Download failed');
   }
   /* 要登录、要验证：插件下载时会带上浏览器里这个网站的登录状态，所以下一步是在网页上登录（或验证）后从这里再下载一次。
    * login 是后台告诉的这次的情况：sent 带上了 / off 面板里这个网站的开关关着 / none 这个网站没有登录状态 */
   const needsLogin = f => !!f && (f.code === 'need_login' || f.code === 'need_verify');
   /* 失败原因里的网站名字（fail.site，「芒果TV」「哔哩哔哩」，crates/nexusvl-core/src/errors.rs 的 site_name）是桌面端存的中文原文，显示时用 tAny 翻译。
    * 这里用 N_ 标出来，词表里才有它们；后端加了新的中文站点名，这里也要加（同 apps/desktop/src/i18n/sites.ts） */
-  const SITE_NAMES = [N_('哔哩哔哩'), N_('抖音'), N_('微博'), N_('小红书'), N_('快手'), N_('微信'), N_('腾讯视频'), N_('爱奇艺'), N_('优酷'), N_('西瓜视频'), N_('知乎'), N_('芒果TV'), N_('网易云音乐'), N_('喜马拉雅')];
+  const SITE_NAMES = [N_('Bilibili'), N_('Douyin'), N_('Weibo'), N_('RedNote'), N_('Kuaishou'), N_('WeChat'), N_('Tencent Video'), N_('iQIYI'), N_('Youku'), N_('Xigua Video'), N_('Zhihu'), N_('Mango TV'), N_('NetEase Cloud Music'), N_('Ximalaya')];
   function hintOf(f, login) {
     if (!needsLogin(f)) return failOf(f).hint;
-    if (login === 'off') return tr('工具栏里 NexusVL 面板的「带上这个网站的登录状态」关着。打开它，再下载一次。');
-    if (f.code === 'need_verify') return tr('在这个网页上把视频播放一次（有验证就先完成），再下载一次。');
+    if (login === 'off') return tr('“Use my sign-in for this site” is off in the NexusVL panel in the toolbar. Turn it on, then download again.');
+    if (f.code === 'need_verify') return tr('Play the video once on this web page (complete any verification first), then download again.');
     // 网站名字用桌面端说法里的那一个（fail.site），和上面那句话对得上；中文里夹英文名字时自动空一格（「登录 YouTube」「登录芒果TV」）
     return f.site
-      ? tr('先在网页上登录{site}（已经登录了，就确认这个账号能看这个视频），再下载一次。', { site: tAny(f.site) })
-      : tr('先在这个网页上登录（已经登录了，就确认这个账号能看这个视频），再下载一次。');
+      ? tr('Sign in to {site} on the web page first (if you\'re already signed in, make sure this account can watch this video), then download again.', { site: tAny(f.site) })
+      : tr('Sign in on this web page first (if you\'re already signed in, make sure this account can watch this video), then download again.');
   }
 
   /** 没装、没开、连不上 NexusVL，或者桌面端报的失败：都在右下角说清楚，能接着做的给按钮 */
@@ -316,7 +316,7 @@
     if (/GONE/.test(code)) return null;
     if (e && e.fail) return failCard(e.fail, { retry });
     const el = card();
-    el.append(topBar(tr('没办成'), { mark: icon('alert', 18), tone: 'err', onX: () => dockOut(el) }).el, note('err', 'alert', (e && e.message) || tr('出了点问题')));
+    el.append(topBar(tr('That didn\'t work'), { mark: icon('alert', 18), tone: 'err', onX: () => dockOut(el) }).el, note('err', 'alert', (e && e.message) || tr('Something went wrong')));
     dockIn(el);
     autoClose(el, 6000);
     return el;
@@ -324,22 +324,22 @@
 
   function needOpen(retry) {
     const el = card();
-    const go = btn(tr('打开 NexusVL'), async () => {
+    const go = btn(tr('Open NexusVL'), async () => {
       go.disabled = true;
-      go.replaceChildren(spinner(), tr('正在打开…'));
+      go.replaceChildren(spinner(), tr('Opening…'));
       try {
         await send({ t: 'open', target: {} });
         dockOut(el);
-        noteCard(tr('NexusVL 已连上'), retry ? tr('接着刚才的事继续。') : tr('现在可以下载了。'), { ms: 2400 });
+        noteCard(tr('NexusVL is connected'), retry ? tr('Picking up where you left off.') : tr('You can download now.'), { ms: 2400 });
         retry && retry();
       } catch {
         go.disabled = false;
-        go.textContent = tr('再试一次');
+        go.textContent = tr('Try again');
         msg.replaceChildren(wakeFailed());
       }
     }, { primary: true });
-    const msg = h('span', { text: tr('下载要靠电脑上的 NexusVL 完成，它现在没有打开。') });
-    el.append(topBar(tr('先打开 NexusVL'), { onX: () => dockOut(el) }).el, note('warn', 'info', msg), h('div', { class: 'cx-foot' }, btn(tr('稍后'), () => dockOut(el)), go));
+    const msg = h('span', { text: tr('Downloads are handled by NexusVL on your computer, and it isn\'t open right now.') });
+    el.append(topBar(tr('Open NexusVL first'), { onX: () => dockOut(el) }).el, note('warn', 'info', msg), h('div', { class: 'cx-foot' }, btn(tr('Later'), () => dockOut(el)), go));
     dockIn(el);
     focusIfKey(go);
     return el;
@@ -348,36 +348,36 @@
   function slowApp(retry) {
     const el = card();
     el.append(
-      topBar(tr('NexusVL 一直没回话'), { mark: icon('clock', 18), tone: 'warn', onX: () => dockOut(el) }).el,
-      note('warn', 'info', tr('等了一会儿 NexusVL 没有回应，下载可能已经交给它了。'), h('small', { text: tr('先在 NexusVL 的下载列表里看看；没有的话再试一次。') })),
+      topBar(tr('NexusVL isn\'t responding'), { mark: icon('clock', 18), tone: 'warn', onX: () => dockOut(el) }).el,
+      note('warn', 'info', tr('NexusVL didn\'t respond for a while. The download may already have been handed to it.'), h('small', { text: tr('Check the Downloads list in NexusVL first. If it\'s not there, try again.') })),
       h('div', { class: 'cx-foot' },
-        btn(tr('在 NexusVL 里查看'), () => { dockOut(el); open({ page: 'downloads' }); }),
-        retry ? btn(tr('再试一次'), () => { dockOut(el); retry(); }, { primary: true }) : btn(tr('好的'), () => dockOut(el), { primary: true })));
+        btn(tr('View in NexusVL'), () => { dockOut(el); open({ page: 'downloads' }); }),
+        retry ? btn(tr('Try again'), () => { dockOut(el); retry(); }, { primary: true }) : btn(tr('OK'), () => dockOut(el), { primary: true })));
     dockIn(el);
     return el;
   }
 
   function needInstall(retry) {
     const el = card();
-    const again = btn(tr('再试一次'), async () => {
+    const again = btn(tr('Try again'), async () => {
       again.disabled = true;
-      again.replaceChildren(spinner(), tr('正在检查…'));
+      again.replaceChildren(spinner(), tr('Checking…'));
       const st = await send({ t: 'state' }).catch(() => null);
-      if (st && st.conn === 'ok') { dockOut(el); noteCard(tr('NexusVL 已连上'), retry ? tr('接着刚才的事继续。') : tr('现在可以下载了。'), { ms: 2400 }); retry && retry(); return; }
+      if (st && st.conn === 'ok') { dockOut(el); noteCard(tr('NexusVL is connected'), retry ? tr('Picking up where you left off.') : tr('You can download now.'), { ms: 2400 }); retry && retry(); return; }
       if (st && st.conn === 'off') { dockOut(el); needOpen(retry); return; }
       again.disabled = false;
-      again.textContent = tr('再试一次');
+      again.textContent = tr('Try again');
     }, { primary: true });
     el.append(
-      topBar(tr('电脑上还没有 NexusVL'), { onX: () => dockOut(el) }).el,
+      topBar(tr('NexusVL isn\'t on this computer yet'), { onX: () => dockOut(el) }).el,
       note('warn', 'info',
-        tr('下载和保存都由电脑上的 NexusVL 完成。'),
+        tr('Downloading and saving are handled by NexusVL on your computer.'),
         h('ol', null,
           h('li', { text: installStep() }),
-          h('li', { text: tr('打开一次 NexusVL，它会自己连上这个浏览器。') })),
-        h('small', { text: tr('已经装了还连不上：在 NexusVL 的「浏览器插件」页点「修复」。') })),
-      h('div', { class: 'cx-foot' }, btn(tr('好的'), () => dockOut(el)),
-        btn(tr('下载 NexusVL'), () => window.open('https://github.com/ykbojak-alt/nexusvl-nexus/releases/latest', '_blank', 'noopener')), again));
+          h('li', { text: tr('Open NexusVL once and it connects to this browser on its own.') })),
+        h('small', { text: tr('Installed but can\'t connect? Go to the “Browser extension” page in NexusVL and click “Repair”.') })),
+      h('div', { class: 'cx-foot' }, btn(tr('OK'), () => dockOut(el)),
+        btn(tr('Download NexusVL'), () => window.open('https://github.com/ykbojak-alt/nexusvl-nexus/releases/latest', '_blank', 'noopener')), again));
     dockIn(el);
     focusIfKey(again);
     return el;
@@ -386,12 +386,12 @@
   function hostBroken(reason, retry) {
     const el = card();
     const why = reason === 'forbidden'
-      ? tr('NexusVL 没认出这个插件（插件的身份对不上）。')
-      : tr('NexusVL 的连接程序没能启动，可能 NexusVL 被移动或删掉了。');
+      ? tr('NexusVL didn\'t recognize this extension (its ID doesn\'t match).')
+      : tr('NexusVL\'s connector couldn\'t start. NexusVL may have been moved or deleted.');
     el.append(
-      topBar(tr('连不上 NexusVL'), { mark: icon('offline', 18), tone: 'warn', onX: () => dockOut(el) }).el,
-      note('warn', 'alert', why, h('small', { text: tr('打开 NexusVL，到「浏览器插件」页点「修复」，然后再试一次。') })),
-      h('div', { class: 'cx-foot' }, btn(tr('好的'), () => dockOut(el)), btn(tr('再试一次'), () => { dockOut(el); retry ? retry() : send({ t: 'state' }).catch(() => {}); }, { primary: true })));
+      topBar(tr('Can\'t connect to NexusVL'), { mark: icon('offline', 18), tone: 'warn', onX: () => dockOut(el) }).el,
+      note('warn', 'alert', why, h('small', { text: tr('Open NexusVL, go to the “Browser extension” page and click “Repair”, then try again.') })),
+      h('div', { class: 'cx-foot' }, btn(tr('OK'), () => dockOut(el)), btn(tr('Try again'), () => { dockOut(el); retry ? retry() : send({ t: 'state' }).catch(() => {}); }, { primary: true })));
     dockIn(el);
     return el;
   }
@@ -404,9 +404,9 @@
     if (name) kids.push(mediaRow(name, host(location.href), img).el);
     const hint = hintOf(f, login);
     kids.push(note(k.tone, k.ico, msgOf(f, k.t), hint ? h('small', { text: hint }) : null));
-    const foot = h('div', { class: 'cx-foot' }, btn(tr('好的'), () => dockOut(el)));
-    if (f.code === 'unknown' && f.raw) foot.prepend(btn(tr('复制错误信息'), e => copyText(f.raw, e.currentTarget), { ico: icon('copy', 14) }));
-    if (retry && ['network', 'geo', 'blocked', 'unknown', 'need_login', 'need_verify'].includes(f.code)) foot.append(btn(needsLogin(f) ? tr('再下载一次') : tr('再试一次'), () => { dockOut(el); retry(); }, { primary: true }));
+    const foot = h('div', { class: 'cx-foot' }, btn(tr('OK'), () => dockOut(el)));
+    if (f.code === 'unknown' && f.raw) foot.prepend(btn(tr('Copy error details'), e => copyText(f.raw, e.currentTarget), { ico: icon('copy', 14) }));
+    if (retry && ['network', 'geo', 'blocked', 'unknown', 'need_login', 'need_verify'].includes(f.code)) foot.append(btn(needsLogin(f) ? tr('Download again§legacy-52545770') : tr('Try again'), () => { dockOut(el); retry(); }, { primary: true }));
     kids.push(foot);
     el.append(...kids);
     dockIn(el);
@@ -416,9 +416,9 @@
   async function copyText(text, b) {
     try {
       await navigator.clipboard.writeText(text);
-      b.replaceChildren(icon('tick', 14), tr('已复制'));
+      b.replaceChildren(icon('tick', 14), tr('Copied'));
     } catch {
-      b.textContent = tr('复制不了');
+      b.textContent = tr('Can\'t copy');
     }
   }
 
@@ -446,11 +446,11 @@
   /** 这个视频已经下载过了：打开看看，或者再下一次 */
   function dupCard(d, info, again) {
     const el = card();
-    const see = btn(tr('打开看看'), () => { dockOut(el); open({ asset: d.assetId }); }, { primary: true });
+    const see = btn(tr('Open§legacy-a2ebec4e'), () => { dockOut(el); open({ asset: d.assetId }); }, { primary: true });
     el.append(
-      topBar(tr('这个视频下载过了'), { mark: icon('done', 18), tone: 'ok', onX: () => dockOut(el) }).el,
-      mediaRow(d.title || info.name || '', [tr('在 {where} 里', { where: d.where || 'NexusVL' }), d.dur].filter(Boolean).join(' · '), info.img, d.kind).el,
-      h('div', { class: 'cx-foot' }, btn(tr('再下一次'), () => { dockOut(el); again(); }), see));
+      topBar(tr('You\'ve downloaded this video before'), { mark: icon('done', 18), tone: 'ok', onX: () => dockOut(el) }).el,
+      mediaRow(d.title || info.name || '', [tr('In {where}', { where: d.where || 'NexusVL' }), d.dur].filter(Boolean).join(' · '), info.img, d.kind).el,
+      h('div', { class: 'cx-foot' }, btn(tr('Download again§legacy-cf7cc2e9'), () => { dockOut(el); again(); }), see));
     dockIn(el);
     focusIfKey(see);
     autoClose(el, 9000);
@@ -518,11 +518,11 @@
     }
     buildFull() {
       const el = card();
-      this.top = topBar(tr('正在交给 NexusVL…'), { onX: () => this.close(), xLabel: tr('关闭卡片（下载照常进行）') });
+      this.top = topBar(tr('Sending to NexusVL…'), { onX: () => this.close(), xLabel: tr('Close card (the download keeps going)') });
       this.row = mediaRow(this.info.name || '', '', this.info.img, this.info.kind);
-      this.bar = h('div', { class: 'cx-bar', attrs: { role: 'progressbar', 'aria-label': tr('下载进度'), 'aria-valuemin': 0, 'aria-valuemax': 100 } }, h('i'));
+      this.bar = h('div', { class: 'cx-bar', attrs: { role: 'progressbar', 'aria-label': tr('Download progress'), 'aria-valuemin': 0, 'aria-valuemax': 100 } }, h('i'));
       this.bar.style.setProperty('--tick', TICK + 'ms');
-      this.stopB = h('button', { class: 'cx-stop', attrs: { type: 'button', 'aria-label': tr('停止下载'), title: tr('停止下载') }, on: { click: () => this.stop() } }, icon('stop', 16));
+      this.stopB = h('button', { class: 'cx-stop', attrs: { type: 'button', 'aria-label': tr('Stop download'), title: tr('Stop download') }, on: { click: () => this.stop() } }, icon('stop', 16));
       this.prog = h('div', { class: 'cx-prog' }, this.bar, this.stopB);
       this.extra = h('div');
       this.foot = h('div', { class: 'cx-foot' });
@@ -607,7 +607,7 @@
       const step = () => {
         if (!this.isRec(this.j)) return this.recTick(false);
         this.row.m.textContent = this.recLine(this.j);
-        if (this.mini && this.cap && this.cap._txt) this.cap._txt.textContent = tr('已录{time}', { time: recClock(Date.now() - since) });
+        if (this.mini && this.cap && this.cap._txt) this.cap._txt.textContent = tr('{time} so far', { time: recClock(Date.now() - since) });
         this.recT = setTimeout(step, 1000 - ((Date.now() - since) % 1000) + 5);
       };
       this.recT = setTimeout(step, 1000 - ((Date.now() - since) % 1000) + 5);
@@ -618,7 +618,7 @@
       return !!r && j.state === 'run' && j.phase === 'dl' && r.until == null && !r.stopping;
     }
     recLine(j) {
-      return [tr('正在录制 · 已录{time}', { time: recClock(Date.now() - j.rec.since) }), j.got ? mbOf(j.got) : ''].filter(Boolean).join(' · ');
+      return [tr('Recording · {time} so far', { time: recClock(Date.now() - j.rec.since) }), j.got ? mbOf(j.got) : ''].filter(Boolean).join(' · ');
     }
     lost() {
       this.isLost = true;
@@ -663,7 +663,7 @@
     paint(j) {
       const pct = j.size > 0 ? Math.min(0.99, (j.got || 0) / j.size) : 0;
       const meta = [this.info.label, this.info.size].filter(Boolean).join(' · ');
-      let title = tr('已交给 NexusVL'), line = '', busy = false, tone = '', bar = true, full = false, mark = null, extra = null, foot = 'run';
+      let title = tr('Sent to NexusVL'), line = '', busy = false, tone = '', bar = true, full = false, mark = null, extra = null, foot = 'run';
       // 录直播：正在录（「已录 12:34」，没有百分比和剩余时间）、正在保存录到的部分
       const rec = j.rec || null;
       const recording = this.isRec(j);
@@ -672,57 +672,57 @@
       switch (j.state) {
         case 'queue':
           if (saving) {
-            title = rec.interrupted ? tr('正在整理上次录到的部分') : tr('正在保存录到的部分');
-            line = [rec.interrupted ? tr('NexusVL 上次退出时还在录') : tr('录完了，正在整理成能播放的文件'), j.got ? mbOf(j.got) : ''].filter(Boolean).join(' · ');
+            title = rec.interrupted ? tr('Finishing the recording from last time') : tr('Saving what\'s been recorded');
+            line = [rec.interrupted ? tr('NexusVL quit while recording') : tr('Done, making a playable file'), j.got ? mbOf(j.got) : ''].filter(Boolean).join(' · ');
             busy = true;
             foot = 'saving';
             break;
           }
-          title = j.pending ? tr('正在交给 NexusVL…') : tr('已交给 NexusVL');
-          line = j.pending ? meta || tr('马上就好') : tr('排队中…');
+          title = j.pending ? tr('Sending to NexusVL…') : tr('Sent to NexusVL');
+          line = j.pending ? meta || tr('Just a moment') : tr('Queued…');
           busy = true;
           break;
         case 'run':
           if (recording) {
-            title = tr('正在录直播');
+            title = tr('Recording live stream');
             mark = recDot();
             line = this.recLine(j);
             bar = false;
             foot = this.confirming ? 'rec-ask' : 'rec';
-            if (this.confirming) extra = note('warn', 'alert', tr('取消这次录制？'), h('small', { text: j.got ? tr('已经录的{size}会被删掉。想留下录到的部分，点「停止并保存」。', { size: mbOf(j.got) }) : tr('已经录到的会被删掉。想留下录到的部分，点「停止并保存」。') }));
+            if (this.confirming) extra = note('warn', 'alert', tr('Cancel this recording?'), h('small', { text: j.got ? tr('The {size} recorded so far will be deleted. To keep it, click “Stop and save”.', { size: mbOf(j.got) }) : tr('What\'s been recorded will be deleted. To keep it, click “Stop and save”.') }));
           } else if (saving) {
-            title = rec.interrupted ? tr('正在整理上次录到的部分') : tr('正在保存录到的部分');
-            line = [rec.interrupted ? tr('NexusVL 上次退出时还在录') : tr('录完了，正在整理成能播放的文件'), j.got ? mbOf(j.got) : ''].filter(Boolean).join(' · ');
+            title = rec.interrupted ? tr('Finishing the recording from last time') : tr('Saving what\'s been recorded');
+            line = [rec.interrupted ? tr('NexusVL quit while recording') : tr('Done, making a playable file'), j.got ? mbOf(j.got) : ''].filter(Boolean).join(' · ');
             busy = true;
             foot = 'saving';
-          } else if (j.phase === 'probe') { line = tr('正在读取视频信息…'); busy = true; }
-          else if (j.phase === 'pick') { line = tr('正在选清晰度…'); busy = true; }
-          else if (j.phase === 'merge' || j.phase === 'post') { line = tr('快好了，正在生成文件…'); busy = true; }
-          else if (j.size > 0) line = [tr('正在下载'), Math.round(pct * 100) + '%', speedOf(this.speed)].filter(Boolean).join(' · ');
-          else { line = [tr('正在下载'), j.got ? tr('已下{size}', { size: mbOf(j.got) }) : '', speedOf(this.speed)].filter(Boolean).join(' · '); busy = true; }
+          } else if (j.phase === 'probe') { line = tr('Getting video info…'); busy = true; }
+          else if (j.phase === 'pick') { line = tr('Choosing quality…'); busy = true; }
+          else if (j.phase === 'merge' || j.phase === 'post') { line = tr('Almost done, creating the file…'); busy = true; }
+          else if (j.size > 0) line = [tr('Downloading'), Math.round(pct * 100) + '%', speedOf(this.speed)].filter(Boolean).join(' · ');
+          else { line = [tr('Downloading'), j.got ? tr('{size} so far', { size: mbOf(j.got) }) : '', speedOf(this.speed)].filter(Boolean).join(' · '); busy = true; }
           break;
         case 'pause':
           if (j.choose) {
             const n = (j.entries || []).length;
-            title = tr('要选一下');
+            title = tr('Choose videos');
             mark = icon('list', 18);
             tone = 'warn';
-            line = n ? tr('一共{n}个视频', { n }) : '';
+            line = n ? tr('{n} videos in total', { n }) : '';
             bar = false;
-            extra = note('warn', 'list', n > 1 ? tr('这是播放列表（或多视频帖子），有{n}个视频。', { n }) : tr('这是一个播放列表。'), h('small', { text: tr('在 NexusVL 里选要下的，再开始下载。') }));
+            extra = note('warn', 'list', n > 1 ? tr('This is a playlist (or a post with several videos) with {n} videos.', { n }) : tr('This is a playlist.'), h('small', { text: tr('Choose what to download in NexusVL, then start the download.') }));
             foot = 'choose';
           } else {
-            line = tr('已暂停');
+            line = tr('Paused');
             tone = 'paused';
           }
           break;
         case 'done':
-          title = rec ? tr('录好了') : tr('下载好了');
+          title = rec ? tr('Recorded') : tr('Downloaded§legacy-044519e4');
           mark = doneMark(!this.doneShown);
           tone = 'ok';
           line = rec
-            ? [tr('已存进 NexusVL 素材库'), rec.secs ? tr('录了{time}', { time: recClock(rec.secs * 1000) }) : '', j.size ? mbOf(j.size) : ''].filter(Boolean).join(' · ')
-            : [tr('已存进 NexusVL 素材库'), j.fmt || '', j.size ? mbOf(j.size) : ''].filter(Boolean).join(' · ');
+            ? [tr('In NexusVL Library'), rec.secs ? tr('Recorded {time}', { time: recClock(rec.secs * 1000) }) : '', j.size ? mbOf(j.size) : ''].filter(Boolean).join(' · ')
+            : [tr('In NexusVL Library'), j.fmt || '', j.size ? mbOf(j.size) : ''].filter(Boolean).join(' · ');
           // 进度条走满留在原处（不收掉这一行）：卡片高度不变，贴着屏幕底边的卡片顶边就不会跳
           full = true;
           foot = 'done';
@@ -735,51 +735,51 @@
           line = '';
           bar = false;
           const hint = hintOf(j.fail, this.login);
-          extra = note(k.tone, k.ico, msgOf(j.fail, j.err || tr('没下载成功')), hint ? h('small', { text: hint }) : null);
+          extra = note(k.tone, k.ico, msgOf(j.fail, j.err || tr('Download failed')), hint ? h('small', { text: hint }) : null);
           foot = j.fail && j.fail.code === 'live' ? 'live' : needsLogin(j.fail) && this.again ? 'relogin' : 'failed';
           break;
         }
         case 'stopped':
-          title = tr('已停止');
+          title = tr('Stopped');
           mark = icon('stop', 18);
-          line = tr('已在 NexusVL 里取消这个下载');
+          line = tr('This download was canceled in NexusVL');
           bar = false;
           foot = 'none';
           break;
         case 'gone':
-          title = tr('已在 NexusVL 里取消');
+          title = tr('Canceled in NexusVL');
           mark = icon('info', 18);
           line = '';
           bar = false;
           foot = 'none';
           break;
         case 'chosen':
-          title = tr('已在 NexusVL 里选好');
+          title = tr('Chosen in NexusVL');
           mark = icon('done', 18);
           tone = 'ok';
-          line = tr('选中的视频会在 NexusVL 里接着下载');
+          line = tr('Chosen videos will download in NexusVL');
           bar = false;
           foot = 'none';
           break;
         case 'lost':
-          title = tr('NexusVL 关掉了');
+          title = tr('NexusVL was closed');
           mark = icon('offline', 18);
           tone = 'warn';
-          line = tr('重新打开 NexusVL，下载会接着进行');
+          line = tr('Reopen NexusVL to resume the download');
           bar = false;
           foot = 'lost';
           break;
         case 'reopened':
-          title = tr('NexusVL 重新打开了');
+          title = tr('NexusVL reopened');
           mark = icon('info', 18);
-          line = tr('这个任务在 NexusVL 的下载列表里');
+          line = tr('It\'s in the Downloads list in NexusVL');
           bar = false;
           foot = 'reopened';
           break;
         case 'rec-cancelled':
-          title = tr('已取消录制');
+          title = tr('Recording canceled');
           mark = icon('stop', 18);
-          line = tr('录到的部分已经删掉');
+          line = tr('The recording was deleted');
           bar = false;
           foot = 'none';
           break;
@@ -817,7 +817,7 @@
         this.extra.replaceChildren(...(extra ? [extra] : []));
       }
       this.paintFoot(foot, j);
-      if (this.mini) this.paintCap(j, pct, busy, saving ? tr('正在保存') : line);
+      if (this.mini) this.paintCap(j, pct, busy, saving ? tr('Saving') : line);
 
       // 完成、停止、取消后：一会儿自己收起（鼠标放在上面就不收）
       if (['done', 'stopped', 'gone', 'chosen', 'rec-cancelled', 'reopened'].includes(j.state) && !this.autoT) {
@@ -829,31 +829,31 @@
     paintFoot(kind, j) {
       if (this.footKey === kind) return;
       this.footKey = kind;
-      const see = (label = tr('在 NexusVL 里查看'), primary = true) => btn(label, () => this.see(), { primary });
+      const see = (label = tr('View in NexusVL'), primary = true) => btn(label, () => this.see(), { primary });
       const b = [];
-      if (kind === 'run') b.push(btn(tr('收起'), () => this.collapse()), see());
-      else if (kind === 'done') b.push(btn(tr('好的'), () => this.close()), see());
-      else if (kind === 'choose') b.push(btn(tr('好的'), () => this.close()), see(tr('在 NexusVL 里选')));
-      else if (kind === 'live') b.push(btn(tr('好的'), () => this.close()), see(tr('在 NexusVL 里查看'), false), btn(tr('从现在开始录'), () => this.recordLive(), { primary: true }));
+      if (kind === 'run') b.push(btn(tr('Hide'), () => this.collapse()), see());
+      else if (kind === 'done') b.push(btn(tr('OK'), () => this.close()), see());
+      else if (kind === 'choose') b.push(btn(tr('OK'), () => this.close()), see(tr('Choose in NexusVL')));
+      else if (kind === 'live') b.push(btn(tr('OK'), () => this.close()), see(tr('View in NexusVL'), false), btn(tr('Record from now'), () => this.recordLive(), { primary: true }));
       // 要登录、要验证：在网页上登录（或验证）后从这里再下载一次，会带上新的登录状态；在 NexusVL 里重试是带不上的
-      else if (kind === 'relogin') b.push(see(tr('在 NexusVL 里查看'), false), btn(tr('再下载一次'), () => this.redownload(), { primary: true }));
+      else if (kind === 'relogin') b.push(see(tr('View in NexusVL'), false), btn(tr('Download again§legacy-52545770'), () => this.redownload(), { primary: true }));
       else if (kind === 'failed') {
-        if (j.fail && j.fail.code === 'unknown' && j.fail.raw) b.push(btn(tr('复制错误信息'), e => copyText(j.fail.raw, e.currentTarget), { ico: icon('copy', 14) }));
-        b.push(btn(tr('好的'), () => this.close()), see());
-      } else if (kind === 'lost') b.push(btn(tr('好的'), () => this.close()), btn(tr('打开 NexusVL'), () => { open({}); this.close(); }, { primary: true }));
+        if (j.fail && j.fail.code === 'unknown' && j.fail.raw) b.push(btn(tr('Copy error details'), e => copyText(j.fail.raw, e.currentTarget), { ico: icon('copy', 14) }));
+        b.push(btn(tr('OK'), () => this.close()), see());
+      } else if (kind === 'lost') b.push(btn(tr('OK'), () => this.close()), btn(tr('Open NexusVL'), () => { open({}); this.close(); }, { primary: true }));
       // 录直播：主按钮「停止并保存」（录到的整理好放进素材库）；「取消录制」会删掉录到的，先问一句
       else if (kind === 'rec') {
-        const save = btn(tr('停止并保存'), () => this.saveRec(save), { primary: true, ico: icon('stop', 14) });
-        b.push(btn(tr('收起'), () => this.collapse()), btn(tr('取消录制'), () => this.askCancelRec(true)), save);
+        const save = btn(tr('Stop and save'), () => this.saveRec(save), { primary: true, ico: icon('stop', 14) });
+        b.push(btn(tr('Hide'), () => this.collapse()), btn(tr('Cancel recording'), () => this.askCancelRec(true)), save);
       } else if (kind === 'rec-ask') {
         // 问的那句话说了「想留下录到的部分，点『停止并保存』」，这个按钮还在；连点两下时第二下落在它上面，不会误删
-        const save = btn(tr('停止并保存'), () => this.saveRec(save));
-        const yes = btn(tr('取消录制'), () => this.cancelRec(yes), { danger: true });
-        b.push(btn(tr('继续录'), () => this.askCancelRec(false)), save, yes);
-      } else if (kind === 'saving') b.push(btn(tr('收起'), () => this.collapse()), see());
+        const save = btn(tr('Stop and save'), () => this.saveRec(save));
+        const yes = btn(tr('Cancel recording'), () => this.cancelRec(yes), { danger: true });
+        b.push(btn(tr('Keep recording'), () => this.askCancelRec(false)), save, yes);
+      } else if (kind === 'saving') b.push(btn(tr('Hide'), () => this.collapse()), see());
       // NexusVL 关掉又打开了：任务编号变了，只打开下载页
-      else if (kind === 'reopened') b.push(btn(tr('好的'), () => this.close()), btn(tr('在 NexusVL 里查看'), () => { open({ page: 'downloads' }); this.close(); }, { primary: true }));
-      else if (kind === 'none') b.push(btn(tr('好的'), () => this.close()));
+      else if (kind === 'reopened') b.push(btn(tr('OK'), () => this.close()), btn(tr('View in NexusVL'), () => { open({ page: 'downloads' }); this.close(); }, { primary: true }));
+      else if (kind === 'none') b.push(btn(tr('OK'), () => this.close()));
       const had = this.foot.contains(root.activeElement);
       this.foot.replaceChildren(...b);
       // 焦点原来在底部按钮上：落到最后一个（主按钮）；问要不要取消录制时落到「继续录」，回车不会误删
@@ -885,7 +885,7 @@
       if (this.mini || this.closed) return;
       const kb = this.full.contains(root.activeElement) && root.activeElement.matches(':focus-visible');
       this.mini = true;
-      this.cap = h('button', { class: 'cx cx-cap cx-glass', attrs: { type: 'button', 'aria-label': tr('展开下载卡片') }, on: { click: () => this.expand(), pointerdown: stopEv } });
+      this.cap = h('button', { class: 'cx cx-cap cx-glass', attrs: { type: 'button', 'aria-label': tr('Expand download card') }, on: { click: () => this.expand(), pointerdown: stopEv } });
       this.cap._busy = this.full._busy;
       this.cap._close = () => this.close();
       const j = this.j || { state: 'queue' };
@@ -916,18 +916,18 @@
       if (c._key !== key) {
         c._key = key;
         if (key === 'rec') {
-          c._txt = h('span', { class: 'num', text: tr('已录{time}', { time: recClock(Date.now() - j.rec.since) }) });
+          c._txt = h('span', { class: 'num', text: tr('{time} so far', { time: recClock(Date.now() - j.rec.since) }) });
           c._name = h('span', { class: 't', text: this.row.nm.textContent });
           c.replaceChildren(recDot(), c._txt, c._name);
-          c.setAttribute('aria-label', tr('展开录制卡片'));
+          c.setAttribute('aria-label', tr('Expand recording card'));
         } else if (key === 'run') {
           c._ring = ring(pct, busy);
           c._txt = h('span', { class: 'num' });
           c._name = h('span', { class: 't', text: this.row.nm.textContent });
           c.replaceChildren(c._ring, c._txt, c._name);
         } else if (key === 'done') {
-          c.replaceChildren(h('span', { class: 'ok' }, doneMark(true)), tr('下载好了'));
-          c.setAttribute('aria-label', tr('下载好了，在 NexusVL 里打开'));
+          c.replaceChildren(h('span', { class: 'ok' }, doneMark(true)), tr('Downloaded§legacy-044519e4'));
+          c.setAttribute('aria-label', tr('Downloaded. Open in NexusVL'));
         } else {
           const k = j.state === 'failed' ? failOf(j.fail) : null;
           c.replaceChildren(h('span', { class: k ? 'bad' : '' }, icon(k ? k.ico : 'info', 16)), k ? k.t : this.top.t.textContent);
@@ -935,19 +935,19 @@
       }
       if (key === 'run') {
         setRing(c._ring, pct, busy);
-        c._txt.textContent = j.state === 'pause' && !j.choose ? tr('已暂停') : j.choose ? tr('要选一下') : busy ? (line || tr('准备中')).replace(/…$/, '') : Math.round(pct * 100) + '%';
+        c._txt.textContent = j.state === 'pause' && !j.choose ? tr('Paused') : j.choose ? tr('Choose videos') : busy ? (line || tr('Preparing')).replace(/…$/, '') : Math.round(pct * 100) + '%';
       } else if (key === 'rec') {
-        c._txt.textContent = tr('已录{time}', { time: recClock(Date.now() - j.rec.since) });
+        c._txt.textContent = tr('{time} so far', { time: recClock(Date.now() - j.rec.since) });
       }
     }
   }
 
   /* ---------------- 发给 AI ---------------- */
   const AI_STEPS = [
-    { t: N_('下载视频'), d: N_('用清晰度够 AI 看清的版本'), upto: 45 },
-    { t: N_('把说的话转成文字'), d: N_('带时间点'), upto: 75 },
-    { t: N_('挑出关键画面'), d: N_('从头到尾每一段挑一张'), upto: 97 },
-    { t: N_('整理好，放进剪贴板'), d: '', upto: 100 },
+    { t: N_('Download the video'), d: N_('In a quality clear enough for AI'), upto: 45 },
+    { t: N_('Turn speech into text'), d: N_('With timestamps'), upto: 75 },
+    { t: N_('Pick key frames'), d: N_('One from each part, start to end'), upto: 97 },
+    { t: N_('Put it together and copy it to the clipboard'), d: '', upto: 100 },
   ];
   let aiRun = null;
   async function shareAI({ itemId, url, item, name, img, dur, check }) {
@@ -967,7 +967,7 @@
       clearInterval(run.timer);
       if (run.task) send({ t: 'task-cancel', id: run.task }).catch(() => {});
       dockOut(el);
-      noteCard(tr('已取消'), tr('没有复制任何内容。'), { tone: '', ico: 'info', ms: 2400 });
+      noteCard(tr('Canceled'), tr('Nothing was copied.'), { tone: '', ico: 'info', ms: 2400 });
     };
     const steps = AI_STEPS.map(s => {
       const ico = h('span', { class: 'ico' });
@@ -976,10 +976,10 @@
       return { li, ico, pct, s: '' };
     });
     el.append(
-      topBar(tr('正在准备发给 AI'), { mark: icon('ai', 18), onX: cancel, xLabel: tr('取消') }).el,
-      mediaRow(name, [dur, tr('来自{host}', { host: host(location.href) })].filter(Boolean).join(' · '), img).el,
+      topBar(tr('Preparing to send to AI'), { mark: icon('ai', 18), onX: cancel, xLabel: tr('Cancel') }).el,
+      mediaRow(name, [dur, tr('From {host}', { host: host(location.href) })].filter(Boolean).join(' · '), img).el,
       h('ol', { class: 'cx-steps' }, ...steps.map(s => s.li)),
-      h('div', { class: 'cx-foot' }, btn(tr('取消'), cancel)));
+      h('div', { class: 'cx-foot' }, btn(tr('Cancel'), cancel)));
     el._busy = true;
     el._close = cancel;
     const paint = p => steps.forEach((st, i) => {
@@ -1004,8 +1004,8 @@
       if (!c.ok) {
         run.over = true;
         dockOut(el);
-        if (c.why === 'multi') return noteCard(tr('没认出是哪一个视频'), tr('这条帖子里有{n}个视频，NexusVL 分不出网页上的是哪一个，没有发给 AI。在 NexusVL 里选好要下的，下好以后从素材库发给 AI。', { n: c.n }), { tone: 'warn', ico: 'alert', ms: 6500 });
-        return noteCard(tr('没对上这条帖子'), tr('NexusVL 读到的视频和网页上的这个不是同一个，没有发给 AI。打开这条帖子再试。'), { tone: 'warn', ico: 'alert', ms: 5200 });
+        if (c.why === 'multi') return noteCard(tr('Couldn\'t tell which video this is'), tr('This post has {n} videos, and NexusVL couldn\'t tell which one is on the page, so nothing was sent to AI. Choose what to download in NexusVL, then send it to AI from your Library once it\'s downloaded.', { n: c.n }), { tone: 'warn', ico: 'alert', ms: 6500 });
+        return noteCard(tr('Didn\'t match this post'), tr('The video NexusVL read isn\'t the one on this page, so nothing was sent to AI. Open the post and try again.'), { tone: 'warn', ico: 'alert', ms: 5200 });
       }
       // 多视频的帖子：只发对上的那一条（有自己地址的条目用它的地址，没有的按帖子地址 + 第几个）
       if (c.url) { url = c.url; itemId = undefined; }
@@ -1032,9 +1032,9 @@
       if (s.st === 'cancel') return dockOut(el);
       if (s.st === 'err') {
         el.replaceChildren(
-          topBar(tr('没准备好'), { mark: icon('alert', 18), tone: 'err', onX: () => dockOut(el) }).el,
-          note('err', 'alert', s.err || tr('出了点问题')),
-          h('div', { class: 'cx-foot' }, btn(tr('好的'), () => dockOut(el))));
+          topBar(tr('Couldn\'t get it ready'), { mark: icon('alert', 18), tone: 'err', onX: () => dockOut(el) }).el,
+          note('err', 'alert', s.err || tr('Something went wrong')),
+          h('div', { class: 'cx-foot' }, btn(tr('OK'), () => dockOut(el))));
         return;
       }
       paint(100);
@@ -1058,30 +1058,30 @@
     const lines = [...md.matchAll(/^\[(\d+:\d{2}(?::\d{2})?)\]\s+(.+)$/gm)].map(m => [m[1], m[2]]);
     const more = Math.max(0, lines.length - 3);
     const frames = (b.frames || []).length, thumbs = b.thumbs || [];
-    const again = btn(tr('再复制一次'), async () => {
+    const again = btn(tr('Copy again'), async () => {
       try {
         await send({ t: 'recopy', id: task });
-        again.replaceChildren(icon('tick', 14), tr('已复制'));
+        again.replaceChildren(icon('tick', 14), tr('Copied'));
       } catch {
-        try { await navigator.clipboard.writeText(md); again.replaceChildren(icon('tick', 14), tr('已复制文字')); } catch { again.textContent = tr('复制不了，去 NexusVL 里复制'); return; }
+        try { await navigator.clipboard.writeText(md); again.replaceChildren(icon('tick', 14), tr('Text copied')); } catch { again.textContent = tr('Can\'t copy. Copy it in NexusVL'); return; }
       }
-      setTimeout(() => { if (again.isConnected) again.replaceChildren(icon('copy', 14), tr('再复制一次')); }, 1600);
+      setTimeout(() => { if (again.isConnected) again.replaceChildren(icon('copy', 14), tr('Copy again')); }, 1600);
     }, { ico: icon('copy', 14) });
-    const x = topBar(b.copied ? tr('已复制，去 AI 对话里粘贴') : tr('准备好了'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) });
-    const okLine = b.copied ? h('span', null, ...withEl(tr('在 AI 的输入框里按 {key} 就行。'), 'key', h('kbd', { text: KEY }))) : tr('没能放进剪贴板，点「再复制一次」试试。');
+    const x = topBar(b.copied ? tr('Copied. Paste it into your AI chat') : tr('Ready'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) });
+    const okLine = b.copied ? h('span', null, ...withEl(tr('Just press {key} in the AI\'s message box.'), 'key', h('kbd', { text: KEY }))) : tr('Couldn\'t put it on the clipboard. Try “Copy again”.');
     el.replaceChildren(
       x.el,
       note(b.copied ? 'ok' : 'warn', b.copied ? 'done' : 'alert', okLine),
-      h('div', { class: 'cx-paste', attrs: { 'aria-label': tr('将要粘贴的内容') } },
-        h('div', { class: 'ph' }, icon('copy', 13), tr('会粘贴这些内容')),
+      h('div', { class: 'cx-paste', attrs: { 'aria-label': tr('What will be pasted') } },
+        h('div', { class: 'ph' }, icon('copy', 13), tr('This is what will be pasted')),
         h('div', { class: 'pt', text: title }),
         h('div', { class: 'pm', text: [b.site ? tAny(b.site) : host(location.href), b.dur].filter(Boolean).join(' · ') }),
-        lines.length ? h('div', { class: 'tr' }, ...lines.slice(0, 3).flatMap(l => [h('s', { text: l[0] }), h('span', { text: l[1] })]), more ? [h('s', { text: '…' }), h('span', { text: tr('还有{n}段', { n: more }), style: 'color:var(--ink-3)' })] : null) : null,
+        lines.length ? h('div', { class: 'tr' }, ...lines.slice(0, 3).flatMap(l => [h('s', { text: l[0] }), h('span', { text: l[1] })]), more ? [h('s', { text: '…' }), h('span', { text: tr('{n} more lines', { n: more }), style: 'color:var(--ink-3)' })] : null) : null,
         thumbs.length ? h('div', { class: 'frames' }, ...thumbs.slice(0, 6).map(t => h('img', { attrs: { src: t, alt: '' } }))) : null,
         h('div', { class: 'inc' },
-          h('span', null, icon('doc', 13), b.transcript_source ? tr('完整文字稿') : tr('视频信息')),
-          frames ? h('span', null, icon('image', 13), tr('关键画面{n}张', { n: frames })) : null)),
-      h('div', { class: 'cx-foot' }, again, btn(tr('在 NexusVL 里查看'), () => { dockOut(el); open(b.asset_id != null ? { asset: b.asset_id } : { page: 'library' }); }, { primary: true })));
+          h('span', null, icon('doc', 13), b.transcript_source ? tr('Full transcript') : tr('Video info')),
+          frames ? h('span', null, icon('image', 13), tr('{n} key frames', { n: frames })) : null)),
+      h('div', { class: 'cx-foot' }, again, btn(tr('View in NexusVL'), () => { dockOut(el); open(b.asset_id != null ? { asset: b.asset_id } : { page: 'library' }); }, { primary: true })));
     focusIfKey(x.x);
   }
 
@@ -1100,9 +1100,9 @@
     return r.width >= 240 && r.height >= 135 && getComputedStyle(v).visibility !== 'hidden';
   }
   function makeOverlay(v) {
-    const label = h('span', { class: 't', text: tr('下载') });
+    const label = h('span', { class: 't', text: tr('Download') });
     const dl = h('button', { class: 'cx-pill', attrs: { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' } }, logo(20), label, h('span', { class: 'chev' }, icon('chevron', 13)));
-    const ai = h('button', { class: 'cx-pill plain', attrs: { type: 'button' } }, icon('ai', 15), tr('发给 AI'));
+    const ai = h('button', { class: 'cx-pill plain', attrs: { type: 'button' } }, icon('ai', 15), tr('Send to AI'));
     const box = h('div', { class: 'cx cx-inj' }, dl, ai);
     box.addEventListener('pointerdown', stopEv);
     root.append(box);
@@ -1220,7 +1220,7 @@
    *  NexusVL 里的下载任务停在「选条目」，发给 AI 一定失败，还留下一条任务。probe：菜单里已经读过的，不再读 */
   async function aiFor(v, probe) {
     const m = await mediaOf(v);
-    if (m.kind === 'unknown') return noteCard(tr('没认出这个视频属于哪条帖子'), tr('打开这条帖子，在帖子页上再发给 AI。'), { tone: 'warn', ico: 'alert', ms: 4200 });
+    if (m.kind === 'unknown') return noteCard(tr('Couldn\'t tell which post this video belongs to'), tr('Open the post and send it to AI from the post page.'), { tone: 'warn', ico: 'alert', ms: 4200 });
     // 认出了帖子就先读一次（读过的不再读）：网页上读不出编号时也要知道是不是多视频的帖子。不读就交出去的话，
     // NexusVL 的素材库里已经有这条帖子的某一个视频时会直接拿它去发，可能是另一个
     const have = probe || (m.item && m.item.probe) || null;
@@ -1271,17 +1271,17 @@
     const out = [];
     if (m.kind === 'hls') {
       const vs = (m.item && m.item.variants) || [];
-      if (!vs.length) out.push({ ch: { q: 'best' }, label: tr('原画质'), fmt: 'MP4', size: mb(m.size), rec: true });
+      if (!vs.length) out.push({ ch: { q: 'best' }, label: tr('Original quality'), fmt: 'MP4', size: mb(m.size), rec: true });
       const rec = vs.findIndex(v => !v.h || v.h <= REC_MAX);
-      vs.forEach((v, k) => out.push({ ch: { vi: k }, label: v.p, fmt: 'MP4', size: mb(v.bytes), rec: k === rec, sub: v.audio ? tr('声音单独一路，NexusVL 会合在一起') : '' }));
-      out.push({ ch: { q: 'audio' }, label: tr('只要声音'), fmt: 'MP3', size: mb(p && p.audio) });
+      vs.forEach((v, k) => out.push({ ch: { vi: k }, label: v.p, fmt: 'MP4', size: mb(v.bytes), rec: k === rec, sub: v.audio ? tr('Audio is separate. NexusVL combines them') : '' }));
+      out.push({ ch: { q: 'audio' }, label: tr('Audio only'), fmt: 'MP3', size: mb(p && p.audio) });
       return out;
     }
     if (m.kind === 'file') {
       const fmt = (m.ext || 'mp4').toUpperCase();
       if (m.alts.length > 1) m.alts.forEach((a, k) => out.push({ ch: { uri: a.uri, label: a.label }, label: a.label, fmt, size: mb(a.size), rec: k === 0 }));
-      else out.push({ ch: { q: 'best' }, label: m.height ? `${m.height}p` : tr('原画质'), fmt, size: mb(m.size), rec: true });
-      out.push({ ch: { q: 'audio' }, label: tr('只要声音'), fmt: 'MP3', size: '' });
+      else out.push({ ch: { q: 'best' }, label: m.height ? `${m.height}p` : tr('Original quality'), fmt, size: mb(m.size), rec: true });
+      out.push({ ch: { q: 'audio' }, label: tr('Audio only'), fmt: 'MP3', size: '' });
       return out;
     }
     // 整页：按下载引擎读到的分辨率列，最多 4 档（最高的 + 1080/720/480 里有的）
@@ -1293,21 +1293,21 @@
       if (q && !list.includes(q) && list.length < 4) list.push(q);
     }
     const rec = list.findIndex(q => q.height <= REC_MAX);
-    if (!list.length) out.push({ ch: { q: 'best' }, label: tr('最清晰'), fmt: 'MP4', size: '', rec: true });
+    if (!list.length) out.push({ ch: { q: 'best' }, label: tr('Best quality'), fmt: 'MP4', size: '', rec: true });
     list.forEach((q, k) => out.push({ ch: k ? { q: `${q.height}p` } : { q: 'best' }, label: q.label || `${q.height}p`, fmt: 'MP4', size: mb(q.bytes), rec: k === (rec < 0 ? 0 : rec) }));
-    out.push({ ch: { q: 'audio' }, label: tr('只要声音'), fmt: 'MP3', size: mb(p && p.audio) });
+    out.push({ ch: { q: 'audio' }, label: tr('Audio only'), fmt: 'MP3', size: mb(p && p.audio) });
     return out;
   }
 
   async function openMenu(o, byKey) {
     endIntro();
     closeMenu(false, true);
-    const el = h('div', { class: 'cx cx-menu cx-glass', attrs: { role: 'menu', 'aria-label': tr('选择清晰度'), tabindex: '-1' }, data: { state: 'open', instant: byKey } });
+    const el = h('div', { class: 'cx cx-menu cx-glass', attrs: { role: 'menu', 'aria-label': tr('Choose quality'), tabindex: '-1' }, data: { state: 'open', instant: byKey } });
     el.addEventListener('pointerdown', stopEv);
     const mm = { el, o, v: o.v, open: true, m: null, opts: [], probe: null, cover: null };
     menu = mm;
     o.dl.setAttribute('aria-expanded', 'true');
-    el.append(h('div', { class: 'h' }, h('span', { class: 't', text: tr('这个视频') })), h('div', { class: 'cx-wait' }, spinner(), tr('正在读取清晰度…')));
+    el.append(h('div', { class: 'h' }, h('span', { class: 't', text: tr('This video') })), h('div', { class: 'cx-wait' }, spinner(), tr('Loading qualities…')));
     root.append(el);
     wireMenu(mm);
     place();
@@ -1366,14 +1366,14 @@
     const had = el.contains(root.activeElement) ? root.activeElement.dataset.k : null;
     const kids = [];
     if (mm.allSubs && mm.probe && (mm.probe.subs || []).length) return renderAllSubs(mm, had);
-    const what = m.own && m.own.quoted ? tr('引用的帖子 · @{user}', { user: m.own.user }) : tr('这个视频');
+    const what = m.own && m.own.quoted ? tr('Quoted post · @{user}', { user: m.own.user }) : tr('This video');
     const head = [mm.probe && mm.probe.choose ? '' : what, m.dur].filter(Boolean).join(' · ');
     const chk = m.kind === 'page' && mm.probe ? verify(m, mm.probe) : null;
     if (DEBUG && mm.v) mm.v.dataset.nexusvlCheck = chk ? chk.state + (chk.entry ? ':' + chk.entry.n : '') : m.kind === 'unknown' ? (m.unsure ? 'unsure' : 'unknown-post') : '';
     if (mm.o.got) {
       const d = mm.o.got;
       kids.push(h('button', { class: 'cx-item got', attrs: { type: 'button', role: 'menuitem' }, data: { k: 'got' } },
-        h('span', { class: 'l' }, icon('done', 16), h('span', null, tr('下载过了'), h('span', { class: 'sub', text: tr('在 {where} 里', { where: d.where || 'NexusVL' }) }))), h('span', { class: 'size', text: tr('打开') })));
+        h('span', { class: 'l' }, icon('done', 16), h('span', null, tr('Downloaded§legacy-1ff1584a'), h('span', { class: 'sub', text: tr('In {where}', { where: d.where || 'NexusVL' }) }))), h('span', { class: 'size', text: tr('Open§legacy-c771248e') })));
       kids.push(h('div', { class: 'cx-sep', attrs: { role: 'separator' } }));
     }
     let opts = [];
@@ -1381,54 +1381,54 @@
     if (m.kind === 'unknown') {
       // 有站点模块的网站上认不出这个视频是哪条帖子的：不拿标签页的网址去下（多半是首页、搜索页，会下错）
       kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: head })));
-      kids.push(warn(m.unsure ? tr('视频还在切换，等它开始播放再点下载。') : tr('没认出这个视频属于哪条帖子。打开这条帖子，在帖子页上再下。')));
+      kids.push(warn(m.unsure ? tr('The video is still changing. Wait until it starts playing, then download.') : tr('Couldn\'t tell which post this video belongs to. Open the post and download it from the post page.')));
     } else if (chk && chk.state === 'mismatch') {
       kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: head })));
-      kids.push(warn(tr('没对上这条帖子：NexusVL 读到的视频和网页上的这个不是同一个。为了不下错，这里先不下载。')));
-      opts = [{ open: m.url, label: tr('在新标签页打开这条帖子'), sub: tr('到帖子页上再下'), size: '' }];
+      kids.push(warn(tr('Didn\'t match this post: the video NexusVL read isn\'t the one on this page. To avoid downloading the wrong one, nothing is downloaded here.')));
+      opts = [{ open: m.url, label: tr('Open the post in a new tab'), sub: tr('Download it from the post page'), size: '' }];
     } else if (mm.probe && mm.probe.choose && chk && chk.entry && !mm.o.multi) {
       // 多视频的帖子：鼠标停着的就是其中一个，只下它；要别的交给 NexusVL 选
       const e = chk.entry, n = (mm.probe.entries || []).length;
-      kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: [tr('这条帖子里的第{k}个视频（共{n}个）', { k: e.n, n }), e.dur ? clock(e.dur) : ''].filter(Boolean).join(' · ') })));
+      kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: [tr('Video {k} of {n} in this post', { k: e.n, n }), e.dur ? clock(e.dur) : ''].filter(Boolean).join(' · ') })));
       const ch = q => e.item ? { q, item: e.item } : { q, uri: e.url };
       opts = [
-        { ch: ch('best'), label: tr('最清晰'), fmt: 'MP4', size: '', rec: true },
-        { ch: ch('audio'), label: tr('只要声音'), fmt: 'MP3', size: '' },
-        { ch: { q: 'best' }, label: tr('在 NexusVL 里选要下的'), sub: tr('交给 NexusVL，列出全部视频，选好再下'), size: '', choose: true, sep: true },
+        { ch: ch('best'), label: tr('Best quality'), fmt: 'MP4', size: '', rec: true },
+        { ch: ch('audio'), label: tr('Audio only'), fmt: 'MP3', size: '' },
+        { ch: { q: 'best' }, label: tr('Choose what to download in NexusVL'), sub: tr('NexusVL lists all the videos for you to pick from'), size: '', choose: true, sep: true },
       ];
     } else if (mm.probe && mm.probe.choose) {
       const n = (mm.probe.entries || []).length;
-      kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: n > 1 ? tr('这里有{n}个视频', { n }) : tr('这是一个播放列表') })));
-      opts = [{ ch: { q: 'best' }, label: tr('在 NexusVL 里选要下的'), sub: tr('交给 NexusVL，列出全部视频，选好再下'), size: '', choose: true }];
+      kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: n > 1 ? tr('{n} videos here', { n }) : tr('This is a playlist') })));
+      opts = [{ ch: { q: 'best' }, label: tr('Choose what to download in NexusVL'), sub: tr('NexusVL lists all the videos for you to pick from'), size: '', choose: true }];
     } else {
       kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: head })));
       if (m.kind === 'page' && !mm.probe && !mm.probeErr) {
-        kids.push(h('div', { class: 'cx-wait' }, spinner(), tr('正在读取清晰度…')));
+        kids.push(h('div', { class: 'cx-wait' }, spinner(), tr('Loading qualities…')));
       } else if (mm.probeErr) {
         const f = mm.probeErr.fail;
         const k = f ? failOf(f) : null;
         if (/HOST_MISSING|HOST_BROKEN|APP_NOT_RUNNING|HOST_GONE|TIMEOUT/.test(mm.probeErr.code || mm.probeErr.message)) {
-          kids.push(h('div', { class: 'cx-note', style: 'margin:2px 4px 6px' }, icon('info', 16), h('div', { class: 'grow', text: tr('读不到清晰度：NexusVL 没有连上。点下面会先打开 NexusVL。') })));
+          kids.push(h('div', { class: 'cx-note', style: 'margin:2px 4px 6px' }, icon('info', 16), h('div', { class: 'grow', text: tr('Can\'t load qualities: NexusVL isn\'t connected. Choosing below opens NexusVL first.') })));
         } else {
           const hint = f ? hintOf(f, mm.probeErr.login) : '';
           kids.push(h('div', { class: 'cx-note', data: { tone: k ? k.tone : 'warn' }, style: 'margin:2px 4px 6px' }, icon(k ? k.ico : 'alert', 16), h('div', { class: 'grow' }, (f && f.message) || mm.probeErr.message, hint ? h('small', { text: hint }) : null)));
         }
-        opts = f && ['drm', 'unavailable', 'no_media'].includes(f.code) ? [] : [{ ch: { q: 'best' }, label: tr('仍然交给 NexusVL'), sub: tr('按最清晰的下载'), size: '' }];
+        opts = f && ['drm', 'unavailable', 'no_media'].includes(f.code) ? [] : [{ ch: { q: 'best' }, label: tr('Send to NexusVL anyway'), sub: tr('Downloads in the best quality'), size: '' }];
       } else {
         opts = menuOptions(m, mm.probe);
         opts.push(...subOptions(mm.probe, false));
       }
     }
-    if (mm.cover && !(mm.probe && mm.probe.choose) && m.kind !== 'unknown' && !(chk && chk.state === 'mismatch')) opts.push({ cover: mm.cover.url, label: tr('封面图'), size: mm.cover.w ? `${mm.cover.w}×${mm.cover.h}` : '', sep: true });
+    if (mm.cover && !(mm.probe && mm.probe.choose) && m.kind !== 'unknown' && !(chk && chk.state === 'mismatch')) opts.push({ cover: mm.cover.url, label: tr('Thumbnail'), size: mm.cover.w ? `${mm.cover.w}×${mm.cover.h}` : '', sep: true });
     // 「发给 AI」：一条帖子几个视频时，操作栏的按钮管整条帖子，不知道发哪一个，不给（每个视频上的浮动按钮组有，只发那一个）；
     // 读回来是列表、又认不出是哪一个时也不给
     const aiOk = !mm.o.multi && !(mm.probe && mm.probe.choose && !(chk && chk.entry));
-    if (mm.o.native && m.kind !== 'unknown' && !(chk && chk.state === 'mismatch') && aiOk) opts.push({ ai: true, label: tr('发给 AI'), size: '', sep: true });
+    if (mm.o.native && m.kind !== 'unknown' && !(chk && chk.state === 'mismatch') && aiOk) opts.push({ ai: true, label: tr('Send to AI'), size: '', sep: true });
     mm.opts = opts;
     opts.forEach((o, k) => {
       if (o.sep) kids.push(h('div', { class: 'cx-sep', attrs: { role: 'separator' } }));
       if (o.head) { kids.push(h('div', { class: 'h' }, h('span', { class: 't', text: o.head }))); return; }
-      const l = h('span', { class: 'l' }, h('span', { text: o.label }), o.fmt ? h('small', { text: o.fmt }) : null, o.rec ? h('span', { class: 'rec', text: tr('推荐') }) : null);
+      const l = h('span', { class: 'l' }, h('span', { text: o.label }), o.fmt ? h('small', { text: o.fmt }) : null, o.rec ? h('span', { class: 'rec', text: tr('Recommended') }) : null);
       const body = o.sub ? h('span', null, l, h('span', { class: 'sub', text: o.sub })) : l;
       kids.push(h('button', { class: 'cx-item', attrs: { type: 'button', role: 'menuitem' }, data: { k } }, body, h('span', { class: 'size', text: o.size || '' })));
     });
@@ -1453,24 +1453,24 @@
     const { el, m } = mm;
     const n = m.list.length;
     const note = siteMod === 'xhs';
-    const kids = [h('div', { class: 'h' }, h('span', { class: 't', text: n ? (note ? tr('这篇笔记 · {n}张图', { n }) : tr('这条帖子 · {n}张图', { n })) : (note ? tr('这篇笔记') : tr('这条帖子')) }))];
+    const kids = [h('div', { class: 'h' }, h('span', { class: 't', text: n ? (note ? tr('This note · {n} images', { n }) : tr('This post · {n} images', { n })) : (note ? tr('This note') : tr('This post')) }))];
     let opts = [];
-    if (!m.own) kids.push(h('div', { class: 'cx-note', data: { tone: 'warn' }, style: 'margin:2px 4px 6px' }, icon('alert', 16), h('div', { class: 'grow', text: note ? tr('没认出这是哪篇笔记。打开这篇笔记，在笔记页上再下。') : tr('没认出这是哪条帖子。打开这条帖子，在帖子页上再下。') })));
-    else if (!n) kids.push(h('div', { class: 'cx-note', data: { tone: 'warn' }, style: 'margin:2px 4px 6px' }, icon('alert', 16), h('div', { class: 'grow', text: note ? tr('这篇笔记里没找到图片。') : tr('这条帖子里没找到图片。') })));
-    else if (n === 1) opts = [{ imgs: [0], label: tr('原图'), sub: m.list[0].live ? tr('连实况图的视频一起') : '', rec: true }];
+    if (!m.own) kids.push(h('div', { class: 'cx-note', data: { tone: 'warn' }, style: 'margin:2px 4px 6px' }, icon('alert', 16), h('div', { class: 'grow', text: note ? tr('Couldn\'t tell which note this is. Open the note and download from the note page.') : tr('Couldn\'t tell which post this is. Open the post and download from the post page.') })));
+    else if (!n) kids.push(h('div', { class: 'cx-note', data: { tone: 'warn' }, style: 'margin:2px 4px 6px' }, icon('alert', 16), h('div', { class: 'grow', text: note ? tr('No images found in this note.') : tr('No images found in this post.') })));
+    else if (n === 1) opts = [{ imgs: [0], label: tr('Original image'), sub: m.list[0].live ? tr('Includes the Live Photo video') : '', rec: true }];
     else if (m.active != null) opts = [
-      { imgs: m.list.map((_, i) => i), label: tr('全部{n}张原图', { n }), sub: tr('打成一个 .zip'), rec: true },
-      { imgs: [m.active], label: tr('只下这一张'), sub: tr('第{k}张，正在看的这张', { k: m.active + 1 }) },
+      { imgs: m.list.map((_, i) => i), label: tr('All {n} original images', { n }), sub: tr('As one .zip'), rec: true },
+      { imgs: [m.active], label: tr('Just this one'), sub: tr('Image {k}, the one you\'re viewing', { k: m.active + 1 }) },
     ];
     // 网页上看不出正在看哪一张（X 的信息流）：每一张列一行
     else opts = [
-      { imgs: m.list.map((_, i) => i), label: tr('全部{n}张原图', { n }), sub: tr('打成一个 .zip'), rec: true },
-      ...m.list.map((_, i) => ({ imgs: [i], label: tr('第{k}张§图片帖菜单里单独下其中一张', { k: i + 1 }), sep: i === 0 })),
+      { imgs: m.list.map((_, i) => i), label: tr('All {n} original images', { n }), sub: tr('As one .zip'), rec: true },
+      ...m.list.map((_, i) => ({ imgs: [i], label: tr('Image {k}', { k: i + 1 }), sep: i === 0 })),
     ];
     mm.opts = opts;
     opts.forEach((o, k) => {
       if (o.sep) kids.push(h('div', { class: 'cx-sep', attrs: { role: 'separator' } }));
-      const l = h('span', { class: 'l' }, h('span', { text: o.label }), o.rec ? h('span', { class: 'rec', text: tr('推荐') }) : null);
+      const l = h('span', { class: 'l' }, h('span', { text: o.label }), o.rec ? h('span', { class: 'rec', text: tr('Recommended') }) : null);
       kids.push(h('button', { class: 'cx-item', attrs: { type: 'button', role: 'menuitem' }, data: { k } }, o.sub ? h('span', null, l, h('span', { class: 'sub', text: o.sub })) : l, h('span', { class: 'size' })));
     });
     el.replaceChildren(...kids);
@@ -1506,7 +1506,7 @@
     let stop = false;
     const status = h('span');
     el.append(
-      topBar(tr('正在下载图片'), { mark: icon('image', 18), onX: () => { stop = true; dockOut(el); }, xLabel: tr('取消') }).el,
+      topBar(tr('Downloading images'), { mark: icon('image', 18), onX: () => { stop = true; dockOut(el); }, xLabel: tr('Cancel') }).el,
       mediaRow(m.name, [m.author, host(location.href)].filter(Boolean).join(' · '), pick[0].shown, 'image').el,
       h('div', { class: 'cx-wait' }, spinner(), status));
     el._busy = true;
@@ -1535,16 +1535,16 @@
         if (got) files.push(got);
         else if (!j.live) bad++;
         done++;
-        status.textContent = tr('正在下载图片 {done}/{n}', { done, n: jobs.length });
+        status.textContent = tr('Downloading images {done}/{n}', { done, n: jobs.length });
       }
     };
-    status.textContent = tr('正在下载图片 {done}/{n}', { done: 0, n: jobs.length });
+    status.textContent = tr('Downloading images {done}/{n}', { done: 0, n: jobs.length });
     try {
       await Promise.all([one(), one(), one(), one()]);
       if (stop) return;
       if (!files.length) {
         dockOut(el);
-        return noteCard(tr('图片没取到'), tr('小红书的图片服务器没有回应，过一会儿再试。'), { tone: 'warn', ico: 'alert', ms: 5200 });
+        return noteCard(tr('Couldn\'t get the images'), tr('RedNote\'s image server didn\'t respond. Try again in a moment.'), { tone: 'warn', ico: 'alert', ms: 5200 });
       }
       const A = await lib('article');
       // 从几张里只下一张：名字后面带上是第几张
@@ -1561,9 +1561,9 @@
       }
       el._busy = false;
       el.replaceChildren(
-        topBar(tr('图片下载好了'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) }).el,
-        note('ok', 'done', tr('「{file}」在浏览器的下载文件夹里。', { file })),
-        bad ? note('warn', 'alert', tr('有{n}张没取到，其余的已经存好。', { n: bad })) : null);
+        topBar(tr('Images downloaded'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) }).el,
+        note('ok', 'done', tr('“{file}” is in your browser\'s downloads folder.', { file })),
+        bad ? note('warn', 'alert', tr('{n} images couldn\'t be fetched. The rest are saved.', { n: bad })) : null);
       autoClose(el, 7000);
     } catch (e) {
       dockOut(el);
@@ -1606,20 +1606,20 @@
     for (const t of order) { if (top.length === 3) break; if (!top.includes(t)) top.push(t); }
     return top;
   }
-  const subItem = t => ({ track: t, label: subName(t), fmt: 'SRT', sub: t.auto ? tr('自动生成') : '' });
+  const subItem = t => ({ track: t, label: subName(t), fmt: 'SRT', sub: t.auto ? tr('Auto-generated') : '' });
   function subOptions(p, all) {
     const list = (p && p.subs) || [];
     if (!list.length) return [];
     const order = subOrder(list, p.lang);
     const out = [];
-    if (!all) out.push({ head: tr('字幕'), sep: true });
+    if (!all) out.push({ head: tr('Subtitles'), sep: true });
     out.push(...(all ? order : subTop(order)).map(subItem));
-    if (!all && order.length > 3) out.push({ more: true, label: tr('更多字幕（{n} 种）', { n: order.length - 3 }) });
+    if (!all && order.length > 3) out.push({ more: true, label: tr('More subtitles ({n} languages)', { n: order.length - 3 }) });
     const ui = langBase(lang());
     const from = order.find(t => p.lang && langBase(t.code) === langBase(p.lang)) || order[0];
     // 界面语言已经有人工字幕、或者要翻的那一条本来就是界面语言（只有中文的自动字幕、B 站的 AI 中文字幕）时不给
     if (p.canTranslate && !list.some(t => !t.auto && langBase(t.code) === ui) && langBase(from.code) !== ui) {
-      out.push({ track: from, translate: true, label: tr('翻译成中文§字幕翻译成界面语言：每种语言都写「翻译成这种语言」（英文 Translate to English）'), fmt: 'SRT', sub: tr('先下{name}，再用设置里的 AI 模型翻译', { name: subName(from) }) });
+      out.push({ track: from, translate: true, label: tr('Translate to English'), fmt: 'SRT', sub: tr('Downloads {name} first, then translates it with the AI model in Settings', { name: subName(from) }) });
     }
     return out;
   }
@@ -1627,7 +1627,7 @@
   function renderAllSubs(mm, had) {
     const { el } = mm;
     const n = mm.probe.subs.length;
-    const opts = [{ back: true, label: tr('返回') }, { head: tr('全部字幕（{n} 种）', { n }), sep: true }, ...subOptions(mm.probe, true)];
+    const opts = [{ back: true, label: tr('Back') }, { head: tr('All subtitles ({n} languages)', { n }), sep: true }, ...subOptions(mm.probe, true)];
     mm.opts = opts;
     const kids = [];
     opts.forEach((o, k) => {
@@ -1647,7 +1647,7 @@
     if (had != null) el.querySelector(`[data-k="${had}"]`)?.focus({ preventScroll: true });
   }
   /* 「在访达中显示」这一类按系统说（和桌面端 lib/os.ts 的 REVEAL 一样） */
-  const revealLabel = () => OS === 'mac' ? tr('在访达中显示') : OS === 'win' ? tr('在文件资源管理器中显示') : tr('在文件管理器中显示');
+  const revealLabel = () => OS === 'mac' ? tr('Show in Finder') : OS === 'win' ? tr('Show in File Explorer') : tr('Show in File Manager');
   /** 下一条字幕：交给 NexusVL 的后台任务（种类 subtitle），右下角卡片跟着任务进度，和「发给 AI」一样轮询 */
   async function startSubs(m, t, translate) {
     endIntro();
@@ -1661,12 +1661,12 @@
       dockOut(el);
     };
     const status = h('span');
-    const what = translate ? tr('翻译成中文§字幕翻译成界面语言：每种语言都写「翻译成这种语言」（英文 Translate to English）') : subName(t) + (t.auto ? ' · ' + tr('自动生成') : '');
+    const what = translate ? tr('Translate to English') : subName(t) + (t.auto ? ' · ' + tr('Auto-generated') : '');
     el.append(
-      topBar(tr('正在下载字幕'), { mark: icon('doc', 18), onX: cancel, xLabel: tr('取消') }).el,
-      mediaRow(m.name || tr('这条帖子的视频'), [what, 'SRT'].join(' · '), m.img).el,
+      topBar(tr('Downloading subtitles'), { mark: icon('doc', 18), onX: cancel, xLabel: tr('Cancel') }).el,
+      mediaRow(m.name || tr('Video from this post'), [what, 'SRT'].join(' · '), m.img).el,
       h('div', { class: 'cx-wait' }, spinner(), status));
-    status.textContent = tr('正在下载字幕…');
+    status.textContent = tr('Downloading subtitles…');
     el._busy = true;
     el._close = cancel;
     dockIn(el);
@@ -1686,7 +1686,7 @@
       if (st.st === 'run') {
         // 任务自己说现在在做什么（NexusVL 按界面语言写好的「正在下载字幕…」「正在翻译字幕…」）；老版本 NexusVL 不说，照原来按进度猜（下好原文字幕是 30）
         if (st.note) status.textContent = st.note;
-        else if (translate && st.pct >= 30) status.textContent = tr('正在翻译…');
+        else if (translate && st.pct >= 30) status.textContent = tr('Translating…');
         return;
       }
       over = true;
@@ -1695,16 +1695,16 @@
       if (st.st === 'cancel') return dockOut(el);
       if (st.st !== 'ok') {
         dockOut(el);
-        return noteCard(tr('字幕没下成'), st.err || tr('没办成'), { tone: 'warn', ico: 'alert', ms: 6500 });
+        return noteCard(tr('Couldn\'t download the subtitles'), st.err || tr('That didn\'t work'), { tone: 'warn', ico: 'alert', ms: 6500 });
       }
       const r = st.result || {};
-      const cp = btn(tr('复制文字'), () => copyText(r.text || '', cp), { ico: icon('copy', 14) });
+      const cp = btn(tr('Copy text'), () => copyText(r.text || '', cp), { ico: icon('copy', 14) });
       const see = btn(revealLabel(), () => open({ task }), { primary: true });
       el.replaceChildren(
-        topBar(tr('字幕下载好了'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) }).el,
+        topBar(tr('Subtitles downloaded'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) }).el,
         note('ok', 'done', r.assetId != null
-          ? tr('「{file}」放在视频旁边，文字也写进了 NexusVL 里的这条素材。', { file: r.file || '' })
-          : tr('「{file}」在 NexusVL 的保存位置里。', { file: r.file || '' })),
+          ? tr('“{file}” is saved next to the video, and the text was added to this item in NexusVL.', { file: r.file || '' })
+          : tr('“{file}” is in NexusVL\'s save location.', { file: r.file || '' })),
         h('div', { class: 'cx-foot' }, r.text ? cp : null, see));
       if (DEBUG) el.dataset.nexusvlSubs = JSON.stringify({ file: r.file, lang: r.lang, cues: r.cues, path: r.path });
       focusIfKey(see);
@@ -1734,11 +1734,11 @@
       if (o.track) { startSubs(m, o.track, !!o.translate); return; }
       if (o.imgs) { saveImages(m, o.imgs); return; }
       if (o.cover) {
-        startDownload({ url: o.cover }, {}, { name: tr('{name} · 封面图', { name: m.name }), img: o.cover, kind: 'image', label: tr('封面图'), size: o.size });
+        startDownload({ url: o.cover }, {}, { name: tr('{name} · Thumbnail', { name: m.name }), img: o.cover, kind: 'image', label: tr('Thumbnail'), size: o.size });
         return;
       }
       if (o.ch.q && o.ch.q !== 'audio') send({ t: 'settings', patch: { qpref: o.ch.q } }).catch(() => {});
-      const info = { post: m.own ? m.url : '', name: m.name || (m.own ? tr('这条帖子的视频') : ''), img: m.img, label: o.choose ? '' : o.ch.q === 'audio' ? tr('只要声音 · MP3') : [o.label, o.fmt].filter(Boolean).join(' '), size: o.size };
+      const info = { post: m.own ? m.url : '', name: m.name || (m.own ? tr('Video from this post') : ''), img: m.img, label: o.choose ? '' : o.ch.q === 'audio' ? tr('Audio only · MP3') : [o.label, o.fmt].filter(Boolean).join(' '), size: o.size };
       const target = m.item ? { itemId: m.item.id } : { url: o.ch.uri || m.url };
       // 菜单上已经说了「下载过了」，用户还是选了一档：就是要再下一次
       startDownload(target, o.ch, info, !!mm.o.got);
@@ -1944,8 +1944,8 @@ svg { display: block; flex: none; }
       }
       nb.st = st;
     } else if (st === 'dl') setRing(nb.ico.firstChild, job.p, job.busy);
-    if (nb.label) nb.label.textContent = st === 'dl' && !job.busy ? Math.round(job.p * 100) + '%' : st === 'got' ? tr('下载过了') : tr('下载');
-    const say = st === 'dl' ? tr('正在用 NexusVL 下载') : st === 'got' ? tr('下载过了 · 用 NexusVL 再下一次') : nb.image ? tr('用 NexusVL 下载图片') : tr('用 NexusVL 下载');
+    if (nb.label) nb.label.textContent = st === 'dl' && !job.busy ? Math.round(job.p * 100) + '%' : st === 'got' ? tr('Downloaded§legacy-1ff1584a') : tr('Download');
+    const say = st === 'dl' ? tr('Downloading with NexusVL') : st === 'got' ? tr('Downloaded · Download again with NexusVL') : nb.image ? tr('Download images with NexusVL') : tr('Download with NexusVL');
     nb.dl.setAttribute('aria-label', say);
     // 只有图标的（X、小红书、Instagram 帖子下面那一排）鼠标停上去有个提示，和网站自己的按钮一样
     if (!nb.label || nb.iconOnly) nb.dl.title = say;
@@ -1995,7 +1995,7 @@ svg { display: block; flex: none; }
   /** 浮动按钮组和原生按钮的「下载过了」 */
   function gotPaint(o) {
     if (o.native) nbPaint(o);
-    else o.label.textContent = o.got ? tr('下载过了') : tr('下载');
+    else o.label.textContent = o.got ? tr('Downloaded§legacy-1ff1584a') : tr('Download');
   }
 
   /* ---------------- 位置 ---------------- */
@@ -2150,7 +2150,7 @@ svg { display: block; flex: none; }
     if (location.href === href) return;
     href = location.href;
     closeMenu(false, true);
-    for (const o of overlays.values()) { o.key = ''; o.got = null; o.label.textContent = tr('下载'); }
+    for (const o of overlays.values()) { o.key = ''; o.got = null; o.label.textContent = tr('Download'); }
     for (const nb of natives.values()) { nb.key = ''; nb.got = null; nbPaint(nb); }
     setTimeout(reportPage, 1500);
     scan();
@@ -2242,7 +2242,7 @@ svg { display: block; flex: none; }
     const show = () => {
       if (tool.kind !== kind) {
         tool.kind = kind;
-        tool.btn.replaceChildren(icon(kind === 'ximg' ? 'image' : 'doc', 15), kind === 'ximg' ? tr('做成图片') : tr('存成 Markdown'));
+        tool.btn.replaceChildren(icon(kind === 'ximg' ? 'image' : 'doc', 15), kind === 'ximg' ? tr('Make image') : tr('Save as Markdown'));
       }
       tool.target = target;
       placeTool();
@@ -2292,14 +2292,14 @@ svg { display: block; flex: none; }
   async function xImage(target) {
     const id = typeof target === 'string' ? target : target ? postId(target) : '';
     const art = typeof target === 'string' ? [...document.querySelectorAll('article')].find(a => postId(a) === id) : target;
-    if (!id) return noteCard(tr('没找到帖子'), tr('在帖子上点右键，或者打开这条帖子再试。'), { tone: 'warn', ico: 'alert', ms: 5000 });
+    if (!id) return noteCard(tr('Couldn\'t find the post'), tr('Right-click the post, or open the post and try again.'), { tone: 'warn', ico: 'alert', ms: 5000 });
     // 同一条已经有卡片了：不再开一张
     const had = shots.get(id);
     if (had && had.isConnected && had.dataset.out == null) { focusIfKey(had.querySelector('.cx-b')); return; }
     const el = card('cx-shot');
     shots.set(id, el);
-    const tb = topBar(tr('帖子图片'), { mark: icon('image', 18), onX: () => dockOut(el) });
-    el.append(tb.el, h('div', { class: 'cx-wait' }, spinner(), tr('正在读取帖子…')));
+    const tb = topBar(tr('Post image'), { mark: icon('image', 18), onX: () => dockOut(el) });
+    el.append(tb.el, h('div', { class: 'cx-wait' }, spinner(), tr('Reading the post…')));
     el._busy = true;
     dockIn(el);
     let data, xc;
@@ -2326,7 +2326,7 @@ svg { display: block; flex: none; }
         png = out;
         if (url) URL.revokeObjectURL(url);
         url = URL.createObjectURL(out.blob);
-        prev.replaceChildren(h('img', { src: url, alt: tr('帖子图片预览') }));
+        prev.replaceChildren(h('img', { src: url, alt: tr('Post image preview') }));
       } finally {
         holder.remove();
       }
@@ -2335,32 +2335,32 @@ svg { display: block; flex: none; }
       await render();
     } catch (e) {
       el._busy = false;
-      el.replaceChildren(topBar(tr('没做出图片'), { mark: icon('alert', 18), tone: 'err', onX: () => dockOut(el) }).el, note('err', 'alert', tr('这条帖子没能画成图片。')), h('div', { class: 'cx-foot' }, btn(tr('好的'), () => dockOut(el))));
+      el.replaceChildren(topBar(tr('Couldn\'t make the image'), { mark: icon('alert', 18), tone: 'err', onX: () => dockOut(el) }).el, note('err', 'alert', tr('This post couldn\'t be drawn as an image.')), h('div', { class: 'cx-foot' }, btn(tr('OK'), () => dockOut(el))));
       return;
     }
     // 浅色 / 深色：两个按钮的单选组，换了马上重画预览（按钮本身不加动画，同桌面端分段控件用键盘时）
-    const seg = h('div', { class: 'cx-seg lead', attrs: { role: 'radiogroup', 'aria-label': tr('配色') } });
+    const seg = h('div', { class: 'cx-seg lead', attrs: { role: 'radiogroup', 'aria-label': tr('Colors') } });
     const pick = k => {
       if (theme === k) return;
       theme = k;
       for (const b of seg.children) b.setAttribute('aria-checked', String(b.dataset.k === k));
       render().catch(() => {});
     };
-    for (const [k, label] of [['light', tr('浅色')], ['dark', tr('深色')]]) {
+    for (const [k, label] of [['light', tr('Light')], ['dark', tr('Dark')]]) {
       seg.append(h('button', { attrs: { type: 'button', role: 'radio', 'aria-checked': String(theme === k) }, data: { k }, on: { click: () => pick(k) } }, label));
     }
-    const cp = btn(tr('复制图片'), async () => {
+    const cp = btn(tr('Copy image'), async () => {
       try {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': png.blob })]);
-        cp.replaceChildren(icon('tick', 14), tr('已复制'));
+        cp.replaceChildren(icon('tick', 14), tr('Copied'));
       } catch {
-        cp.textContent = tr('复制不了');
+        cp.textContent = tr('Can\'t copy');
       }
     }, { ico: icon('copy', 14) });
-    const dl = btn(tr('下载'), () => png && saveFile(png.blob, `x-${post.handle}-${post.id}.png`), { primary: true, ico: icon('download', 14) });
+    const dl = btn(tr('Download'), () => png && saveFile(png.blob, `x-${post.handle}-${post.id}.png`), { primary: true, ico: icon('download', 14) });
     el._busy = false;
     el.replaceChildren(
-      topBar(tr('帖子图片'), { mark: icon('image', 18), onX: () => { if (url) URL.revokeObjectURL(url); dockOut(el); } }).el,
+      topBar(tr('Post image'), { mark: icon('image', 18), onX: () => { if (url) URL.revokeObjectURL(url); dockOut(el); } }).el,
       prev,
       h('div', { class: 'cx-foot' }, seg, cp, dl));
     focusIfKey(dl);
@@ -2372,16 +2372,16 @@ svg { display: block; flex: none; }
     if (mdBusy) return;
     const A = await lib('article').catch(() => null);
     const a = A && A.readArticle();
-    if (!a) return noteCard(tr('这个网页上没找到文章'), tr('打开文章本身的网页再试：公众号文章、X 的长文章，或者正文在一块里的博客。'), { tone: 'warn', ico: 'alert', ms: 5000 });
+    if (!a) return noteCard(tr('No article found on this page'), tr('Open the article\'s own page and try again: a WeChat article, an X article, or a blog post.'), { tone: 'warn', ico: 'alert', ms: 5000 });
     mdBusy = true;
     const el = card();
     let stop = false;
     const status = h('span');
     el.append(
-      topBar(tr('正在存成 Markdown'), { mark: icon('doc', 18), onX: () => { stop = true; dockOut(el); }, xLabel: tr('取消') }).el,
+      topBar(tr('Saving as Markdown'), { mark: icon('doc', 18), onX: () => { stop = true; dockOut(el); }, xLabel: tr('Cancel') }).el,
       mediaRow(a.title, [a.author, host(location.href)].filter(Boolean).join(' · '), a.cover, 'doc').el,
       h('div', { class: 'cx-wait' }, spinner(), status));
-    status.textContent = tr('正在整理文字…');
+    status.textContent = tr('Converting the text…');
     el._busy = true;
     dockIn(el);
     try {
@@ -2401,10 +2401,10 @@ svg { display: block; flex: none; }
             if (ext) { local[k] = `images/${String(k + 1).padStart(2, '0')}.${ext}`; files.push({ name: local[k], data: bytesOf(d) }); }
           } catch { /* 这一张取不到：Markdown 里留网上的地址 */ }
           done++;
-          status.textContent = tr('正在下载图片 {done}/{n}', { done, n: images.length });
+          status.textContent = tr('Downloading images {done}/{n}', { done, n: images.length });
         }
       };
-      if (images.length) status.textContent = tr('正在下载图片 {done}/{n}', { done: 0, n: images.length });
+      if (images.length) status.textContent = tr('Downloading images {done}/{n}', { done: 0, n: images.length });
       await Promise.all([one(), one(), one(), one()]);
       if (stop) return;
       const head = A.frontMatter(a);
@@ -2419,14 +2419,14 @@ svg { display: block; flex: none; }
         saveFile(mdBlob(remote), `${name}.md`);
       }
       el._busy = false;
-      const cp = btn(tr('复制 Markdown'), () => copyText(remote, cp), { ico: icon('copy', 14) });
+      const cp = btn(tr('Copy Markdown'), () => copyText(remote, cp), { ico: icon('copy', 14) });
       el.replaceChildren(
-        topBar(tr('已存成 Markdown'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) }).el,
+        topBar(tr('Saved as Markdown'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) }).el,
         note('ok', 'done', files.length
-          ? tr('「{name}.zip」在浏览器的下载文件夹里，解压后 Markdown 和图片在一起。', { name })
-          : tr('「{name}.md」在浏览器的下载文件夹里。', { name })),
+          ? tr('"{name}.zip" is in your browser\'s downloads folder. Unzip it to get the Markdown file and its images.', { name })
+          : tr('"{name}.md" is in your browser\'s downloads folder.', { name })),
         h('div', { class: 'cx-foot' },
-          files.length ? btn(tr('只下载 .md'), () => saveFile(mdBlob(remote), `${name}.md`), { label: tr('只下载 .md（图片用网上的地址）') }) : null,
+          files.length ? btn(tr('Only .md'), () => saveFile(mdBlob(remote), `${name}.md`), { label: tr('Download only the .md file (images link to the web)') }) : null,
           cp));
       autoClose(el, 8000);
     } catch (e) {
@@ -2493,9 +2493,9 @@ svg { display: block; flex: none; }
     const thumb = toLib ? await shotNow() : '';
     const ac = new AbortController();
     const el = card();
-    const status = h('span', { text: tr('正在整理网页…') });
+    const status = h('span', { text: tr('Preparing the page…') });
     el.append(
-      topBar(tr('正在存网页'), { mark: icon('doc', 18), onX: () => { ac.abort(); dockOut(el); }, xLabel: tr('取消') }).el,
+      topBar(tr('Saving page'), { mark: icon('doc', 18), onX: () => { ac.abort(); dockOut(el); }, xLabel: tr('Cancel') }).el,
       mediaRow(title, host(location.href), pageImg(), 'doc').el,
       h('div', { class: 'cx-wait' }, spinner(), status));
     el._busy = true;
@@ -2509,16 +2509,16 @@ svg { display: block; flex: none; }
         shot: shotNow,
         signal: ac.signal,
         onProgress: p => {
-          status.textContent = p.step === 'warm' ? tr('正在滚动网页，让懒加载的内容出来…')
-            : p.step === 'files' ? tr('正在下载图片和字体 {done}/{n}', { done: p.done, n: p.total })
-            : tr('正在整理网页…');
+          status.textContent = p.step === 'warm' ? tr('Scrolling the page so lazy-loaded content shows up…')
+            : p.step === 'files' ? tr('Downloading images and fonts {done}/{n}', { done: p.done, n: p.total })
+            : tr('Preparing the page…');
         },
       });
       if (!r || ac.signal.aborted) return;
       const name = (await lib('article')).safeName(title);
       let saved = null;
       if (toLib) {
-        status.textContent = tr('正在放进素材库…');
+        status.textContent = tr('Adding to the Library…');
         const parts = [{ path: 'page.html', text: r.html }];
         if (thumb) parts.push({ path: 'thumb.jpg', dataUrl: thumb });
         saved = await toNexusVL('page', { title, url: location.href, desc: S2.excerpt(), image: pageImg(), name }, parts).catch(() => null);
@@ -2527,12 +2527,12 @@ svg { display: block; flex: none; }
       if (!saved) saveFile(new Blob([r.html], { type: 'text/html;charset=utf-8' }), `${name}.html`);
       el._busy = false;
       el.replaceChildren(...[
-        topBar(saved ? tr('已存到素材库') : tr('已存成网页'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) }).el,
+        topBar(saved ? tr('Saved to Library') : tr('Page saved'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) }).el,
         note('ok', 'done', saved
-          ? tr('在 NexusVL 的素材库里，断网也能打开。')
-          : tr('「{name}.html」在浏览器的下载文件夹里，断网也能打开。', { name })),
-        r.missed ? note('warn', 'alert', tr('有 {n} 个图片或字体太大、取不到，打开时联网才显示。', { n: r.missed })) : null,
-        saved ? h('div', { class: 'cx-foot' }, btn(tr('在 NexusVL 里查看'), () => open({ asset: saved.id }), { primary: true })) : null,
+          ? tr('It\'s in the NexusVL Library and opens even offline.')
+          : tr('"{name}.html" is in your browser\'s downloads folder and opens even offline.', { name })),
+        r.missed ? note('warn', 'alert', tr('{n} images or fonts were too large or unavailable; they show only when you\'re online.', { n: r.missed })) : null,
+        saved ? h('div', { class: 'cx-foot' }, btn(tr('View in NexusVL'), () => open({ asset: saved.id }), { primary: true })) : null,
       ].filter(Boolean));
       autoClose(el, 8000);
     } catch (e) {
@@ -2558,39 +2558,39 @@ svg { display: block; flex: none; }
     }
     const el = cloneEl = card();
     let scope = 'page';
-    const seg = h('div', { class: 'cx-seg lead', attrs: { role: 'radiogroup', 'aria-label': tr('录多少') } });
-    for (const [k, label] of [['page', tr('只这一页')], ['site', tr('也录链接到的同站网页')]]) {
+    const seg = h('div', { class: 'cx-seg lead', attrs: { role: 'radiogroup', 'aria-label': tr('How much to record') } });
+    for (const [k, label] of [['page', tr('Just this page')], ['site', tr('Linked pages too')]]) {
       seg.append(h('button', { attrs: { type: 'button', role: 'radio', 'aria-checked': String(scope === k) }, data: { k }, on: { click: () => {
         scope = k;
         for (const b of seg.children) b.setAttribute('aria-checked', String(b.dataset.k === k));
       } } }, label));
     }
-    const go = btn(tr('开始'), () => start(), { primary: true });
+    const go = btn(tr('Start'), () => start(), { primary: true });
     el.append(
-      topBar(tr('复刻整站'), { mark: icon('doc', 18), onX: () => dockOut(el) }).el,
+      topBar(tr('Clone site'), { mark: icon('doc', 18), onX: () => dockOut(el) }).el,
       mediaRow(cloneTitle(), host(location.href), pageImg(), 'doc').el,
       seg,
-      note('info', 'info', tr('会开一个新窗口，自动打开、滚动网页，把每个请求原样录下来，录完自己关掉。以后打开时由 NexusVL 在这台电脑上回放，原网站的代码照样运行。'),
-        h('small', { text: tr('录的时候浏览器顶上会出现「正在调试」的提示，录完就消失。同站网页最多录 30 页。') })),
-      h('div', { class: 'cx-foot' }, btn(tr('取消'), () => dockOut(el)), go));
+      note('info', 'info', tr('A new window opens, loads and scrolls the page by itself, records every request exactly as received, then closes. Later, NexusVL replays it on this computer with the site\'s own code still running.'),
+        h('small', { text: tr('While recording, the browser shows a “debugging” notice at the top; it goes away when done. Up to 30 pages of the same site are recorded.') })),
+      h('div', { class: 'cx-foot' }, btn(tr('Cancel'), () => dockOut(el)), go));
     dockIn(el);
     focusIfKey(go);
     async function start() {
       el._busy = true;
-      const status = h('span', { text: tr('正在打开录制窗口…') });
-      const stop = btn(tr('停止并保存'), () => {
+      const status = h('span', { text: tr('Opening the recording window…') });
+      const stop = btn(tr('Stop and save'), () => {
         stop.disabled = true;
-        status.textContent = tr('正在保存录到的…');
+        status.textContent = tr('Saving what was recorded…');
         send({ t: 'clone-stop', how: 'save' }).catch(() => {});
       });
-      const cancel = () => { status.textContent = tr('正在取消…'); send({ t: 'clone-stop', how: 'cancel' }).catch(() => {}); };
+      const cancel = () => { status.textContent = tr('Cancelling…'); send({ t: 'clone-stop', how: 'cancel' }).catch(() => {}); };
       el._status = status;
       el._stop = stop;
       el.replaceChildren(
-        topBar(tr('正在复刻整站'), { mark: icon('doc', 18), onX: cancel, xLabel: tr('取消') }).el,
+        topBar(tr('Cloning site'), { mark: icon('doc', 18), onX: cancel, xLabel: tr('Cancel') }).el,
         mediaRow(cloneTitle(), host(location.href), pageImg(), 'doc').el,
         h('div', { class: 'cx-wait' }, spinner(), status),
-        h('div', { class: 'cx-foot' }, btn(tr('取消'), cancel), stop));
+        h('div', { class: 'cx-foot' }, btn(tr('Cancel'), cancel), stop));
       try {
         await send({ t: 'clone-start', scope });
       } catch (e) {
@@ -2605,10 +2605,10 @@ svg { display: block; flex: none; }
     let el = cloneEl && cloneEl.isConnected ? cloneEl : null;
     if (m.t === 'clone-progress') {
       if (el && el._status && !(el._stop && el._stop.disabled)) {
-        el._status.textContent = m.verify ? tr('网站要人机验证：在录制窗口里完成验证，NexusVL 接着录（最多等 2 分钟）。')
+        el._status.textContent = m.verify ? tr('The site wants a human check. Complete it in the recording window and NexusVL will carry on (it waits up to 2 minutes).')
           : m.pages > 1
-          ? tr('正在录第 {page}/{n} 页 · {files} 个文件 · {size}', { page: m.page, n: m.pages, files: m.files, size: sizeOf(m.bytes) })
-          : tr('正在录这一页 · {files} 个文件 · {size}', { files: m.files, size: sizeOf(m.bytes) });
+          ? tr('Recording page {page} of {n} · {files} files · {size}', { page: m.page, n: m.pages, files: m.files, size: sizeOf(m.bytes) })
+          : tr('Recording this page · {files} files · {size}', { files: m.files, size: sizeOf(m.bytes) });
       }
       return;
     }
@@ -2616,24 +2616,24 @@ svg { display: block; flex: none; }
     if (m.t === 'clone-cancelled') { if (el) dockOut(el); return; }
     // 录完了、放进素材库没成：录到的留着，给重试
     if (m.t === 'clone-failed' && m.retry) return cloneKept(m, el);
-    if (m.t === 'clone-failed') { if (el) dockOut(el); problem(Object.assign(new Error(m.e || tr('没复刻成')), { code: m.code })); return; }
+    if (m.t === 'clone-failed') { if (el) dockOut(el); problem(Object.assign(new Error(m.e || tr('Couldn\'t clone the site')), { code: m.code })); return; }
     if (!el) { el = cloneEl = card(); dockIn(el); }
-    const openB = btn(tr('打开'), async () => {
+    const openB = btn(tr('Open§legacy-c771248e'), async () => {
       openB.disabled = true;
       try { await send({ t: 'web-open', id: m.id }); } catch (e) { problem(e); } finally { openB.disabled = false; }
-    }, { primary: true, label: tr('打开复刻的网站（由 NexusVL 在这台电脑上回放）') });
-    const foot = h('div', { class: 'cx-foot' }, btn(tr('在 NexusVL 里查看'), () => open({ asset: m.id })), openB);
+    }, { primary: true, label: tr('Open the cloned site (replayed by NexusVL on this computer)') });
+    const foot = h('div', { class: 'cx-foot' }, btn(tr('View in NexusVL'), () => open({ asset: m.id })), openB);
     el.replaceChildren(...[
-      topBar(tr('已复刻到素材库'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) }).el,
-      note('ok', 'done', tr('录了 {n} 页、{files} 个文件（{size}），断网也能打开。', { n: m.pages, files: m.files, size: sizeOf(m.bytes) })),
-      m.full ? note('warn', 'alert', tr('录到 1 GB 自动停下了，后面的没有录。')) : null,
+      topBar(tr('Cloned to Library'), { mark: doneMark(true, 18), tone: 'ok', onX: () => dockOut(el) }).el,
+      note('ok', 'done', tr('Recorded {n} pages and {files} files ({size}). It opens even offline.', { n: m.pages, files: m.files, size: sizeOf(m.bytes) })),
+      m.full ? note('warn', 'alert', tr('Recording stopped automatically at 1 GB; the rest wasn\'t recorded.')) : null,
       foot,
     ].filter(Boolean));
     autoClose(el, 15000);
     // 这台电脑上有 magpie：还能用 AI 把它重写成可改的工程（插件里的 popup/ai.html）
     send({ t: 'magpie' }).then(() => {
       if (!el.isConnected) return;
-      foot.prepend(btn(tr('用 AI 复刻…'), () => { dockOut(el); send({ t: 'ai-open', id: m.id }).catch(e => problem(e)); }, { ico: icon('ai', 14), label: tr('用 AI 把它重写成可改的 HTML / CSS 工程（经这台电脑上的 magpie）') }));
+      foot.prepend(btn(tr('Rebuild with AI…'), () => { dockOut(el); send({ t: 'ai-open', id: m.id }).catch(e => problem(e)); }, { ico: icon('ai', 14), label: tr('Have AI rewrite it as an editable HTML / CSS project (via magpie on this computer)') }));
     }, () => {});
   }
   /** 录完了、放进素材库没成（录的几分钟里 NexusVL 退出了、更新重启了，连不上宿主……）：录到的留在暂存里（一天内），
@@ -2642,9 +2642,9 @@ svg { display: block; flex: none; }
     if (!el) { el = cloneEl = card(); dockIn(el); }
     el._busy = false;
     const why = h('span', { text: keptWhy(m) });
-    const go = btn(tr('打开 NexusVL 并放进素材库'), async () => {
+    const go = btn(tr('Open NexusVL and add to Library'), async () => {
       go.disabled = drop.disabled = true;
-      go.replaceChildren(spinner(), tr('正在放进素材库…'));
+      go.replaceChildren(spinner(), tr('Adding to the Library…'));
       el._busy = true;
       try {
         const v = await send({ t: 'clone-retry', session: m.retry });
@@ -2652,24 +2652,24 @@ svg { display: block; flex: none; }
       } catch (e) {
         el._busy = false;
         go.disabled = drop.disabled = false;
-        go.textContent = tr('再试一次');
+        go.textContent = tr('Try again');
         why.textContent = keptWhy({ e: e.message, code: e.code });
       }
     }, { primary: true });
-    const drop = btn(tr('不要了'), () => { send({ t: 'clone-discard', session: m.retry }).catch(() => {}); dockOut(el); });
+    const drop = btn(tr('Discard'), () => { send({ t: 'clone-discard', session: m.retry }).catch(() => {}); dockOut(el); });
     el.replaceChildren(
-      topBar(tr('还没放进素材库'), { mark: icon('alert', 18), tone: 'warn', onX: () => dockOut(el) }).el,
+      topBar(tr('Not in the Library yet'), { mark: icon('alert', 18), tone: 'warn', onX: () => dockOut(el) }).el,
       mediaRow(cloneTitle(), host(location.href), pageImg(), 'doc').el,
-      note('warn', 'alert', why, h('small', { text: tr('录到的 {n} 页、{files} 个文件（{size}）先留在 NexusVL 的暂存文件夹里，一天内都能放进素材库。', { n: m.pages || 1, files: m.files || 0, size: sizeOf(m.bytes || 0) }) })),
+      note('warn', 'alert', why, h('small', { text: tr('The {n} pages and {files} files ({size}) you recorded are kept in NexusVL’s staging folder. You can add them to the Library within a day.', { n: m.pages || 1, files: m.files || 0, size: sizeOf(m.bytes || 0) }) })),
       h('div', { class: 'cx-foot' }, drop, go));
     focusIfKey(go);
   }
   function keptWhy(m) {
     const c = m.code || m.e || '';
-    if (/APP_NOT_RUNNING|HOST_GONE/.test(c)) return tr('NexusVL 在录的时候关掉了。');
-    if (/HOST_MISSING|HOST_BROKEN/.test(c)) return tr('连不上 NexusVL。');
-    if (/TIMEOUT/.test(c)) return tr('NexusVL 很久没把它放进素材库。');
-    return m.e || tr('出了点问题');
+    if (/APP_NOT_RUNNING|HOST_GONE/.test(c)) return tr('NexusVL was closed while recording.');
+    if (/HOST_MISSING|HOST_BROKEN/.test(c)) return tr('Can’t reach NexusVL.');
+    if (/TIMEOUT/.test(c)) return tr('NexusVL took too long to add it to the Library.');
+    return m.e || tr('Something went wrong');
   }
   /** 录制窗口里：这一页的定格版（lib/snapshot.js，已经滚过一遍了，不再滚）和网页大纲（lib/outline.js，AI 复刻用），写进后台给的暂存文件夹 */
   async function snapForClone(m) {
@@ -2698,9 +2698,9 @@ svg { display: block; flex: none; }
   function showIntro(o) {
     if (tip || S.intro) return;
     const el = h('div', { class: 'cx cx-tip cx-glass', attrs: { role: 'note' } },
-      h('b', { text: tr('NexusVL 加的按钮') }),
-      tr('点「下载」选清晰度，或者把视频发给 AI 帮你看。'),
-      h('div', { class: 'cx-foot' }, btn(tr('知道了'), () => { endIntro(); focusIfKey(o.dl); }, { primary: true })));
+      h('b', { text: tr('Buttons added by NexusVL') }),
+      tr('Click “Download” to choose a quality, or send the video to AI to watch it for you.'),
+      h('div', { class: 'cx-foot' }, btn(tr('Got it'), () => { endIntro(); focusIfKey(o.dl); }, { primary: true })));
     el.addEventListener('pointerdown', stopEv);
     tip = { el, o };
     root.append(el);
