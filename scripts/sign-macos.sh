@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# 用 Developer ID 给打好的 NexusCaptae.app 重新签名。公证要求每个可执行文件和库都用 Developer ID 签名、开 hardened runtime、带时间戳，
+# 用 Developer ID 给打好的 NexusVL.app 重新签名。公证要求每个可执行文件和库都用 Developer ID 签名、开 hardened runtime、带时间戳，
 # Tauri 只签 Contents/MacOS 里的程序，Resources 里 yt-dlp 目录版的 Python 库、aria2 的动态库它不管，所以这里由里到外全部重签：
 #   1. Resources 里的 .framework（yt-dlp 带的 Python.framework）先恢复成正常的 framework 结构（见 restore_framework），
 #      再整个当 framework 签
 #   2. Resources 里其余的 Mach-O 文件（yt-dlp 的引导程序和 .so、aria2 的动态库……），一个个签
-#   3. Contents/MacOS 里的附带程序（nexuscapta、deno、ffmpeg、ffprobe、aria2c）；apps/desktop/src-tauri/entitlements/<文件名>.plist 有的就带上
+#   3. Contents/MacOS 里的附带程序（nexusvl、deno、ffmpeg、ffprobe、aria2c）；apps/desktop/src-tauri/entitlements/<文件名>.plist 有的就带上
 #      （deno 要 JIT，不然开着 hardened runtime 跑不了 JS）
-#   4. 整个 NexusCaptae.app（主程序，封好资源）
+#   4. 整个 NexusVL.app（主程序，封好资源）
 #   5. 签完自检：在 hardened runtime 下、看不到 Homebrew 时把附带程序都跑一遍，跑不了就失败（不交给 Apple 公证）
 # 同一个团队签的库能过 hardened runtime 的库校验，所以 aria2c（连同随包带的 OpenSSL 模块）、yt-dlp 不用额外的授权。
-# 用法：scripts/sign-macos.sh <NexusCaptae.app> <证书名或 SHA-1>
+# 用法：scripts/sign-macos.sh <NexusVL.app> <证书名或 SHA-1>
 #   证书写 - 是本地签名（不带时间戳），只用来试这个脚本的结构；本地签名的程序开着 hardened runtime 时，库校验会失败（没有 Team ID），别拿去用。
 set -euo pipefail
 
-APP="${1:?用法：sign-macos.sh <NexusCaptae.app> <证书>}"
-ID="${2:?用法：sign-macos.sh <NexusCaptae.app> <证书>}"
+APP="${1:?用法：sign-macos.sh <NexusVL.app> <证书>}"
+ID="${2:?用法：sign-macos.sh <NexusVL.app> <证书>}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ENT="$ROOT/apps/desktop/src-tauri/entitlements"
 C="$APP/Contents"
@@ -111,7 +111,7 @@ if [[ "$ID" != "-" ]]; then
   try() { # 名字 输出要对上的正则 [环境变量=值 …] 程序 参数…
     local name="$1" want="$2" out
     shift 2
-    out="$(${nobrew[@]+"${nobrew[@]}"} env -i PATH=/usr/bin:/bin HOME="$home" CAPTAE_HOME="$home/nexuscapta" DENO_NO_UPDATE_CHECK=1 "$@" 2>&1)" || true
+    out="$(${nobrew[@]+"${nobrew[@]}"} env -i PATH=/usr/bin:/bin HOME="$home" CAPTAE_HOME="$home/nexusvl" DENO_NO_UPDATE_CHECK=1 "$@" 2>&1)" || true
     if [[ "$out" =~ $want ]]; then
       echo "  ✓ $name"
     else
@@ -120,13 +120,13 @@ if [[ "$ID" != "-" ]]; then
     fi
   }
   echo "签完自检（hardened runtime，看不到 Homebrew 的目录）："
-  try "nexuscapta" "NexusCaptae [0-9]" "$C/MacOS/nexuscapta" --help
+  try "nexusvl" "NexusVL [0-9]" "$C/MacOS/nexusvl" --help
   try "yt-dlp" "[0-9]{4}\.[0-9]{2}\.[0-9]{2}" "$C/Resources/yt-dlp/yt-dlp_macos" --version
   try "yt-dlp 的 curl_cffi（模拟浏览器）" "Chrome-[0-9]+ +[A-Za-z0-9.-]+ +curl_cffi" "$C/Resources/yt-dlp/yt-dlp_macos" --list-impersonate-targets
   try "deno 跑 JS" "^42$" "$C/MacOS/deno" eval 'console.log(6 * 7)'
   try "ffmpeg" "^ffmpeg version" "$C/MacOS/ffmpeg" -version
   try "ffprobe" "^ffprobe version" "$C/MacOS/ffprobe" -version
-  # 和 NexusCaptae 启动它时一样指过去（crates/nexuscapta-core/src/tools.rs 的 aria2_modules）
+  # 和 NexusVL 启动它时一样指过去（crates/nexusvl-core/src/tools.rs 的 aria2_modules）
   try "aria2c（带上随包的 OpenSSL 模块）" "^aria2 version" OPENSSL_MODULES="$C/Resources/aria2-libs/ossl-modules" "$C/MacOS/aria2c" --version
   if [[ $bad != 0 ]]; then
     echo "签完自检没过，不往下做" >&2

@@ -1,4 +1,4 @@
-// 演示后端：在浏览器里带 ?mock 打开界面时代替 NexusCaptae 的后台，给截图和检查界面用。
+// 演示后端：在浏览器里带 ?mock 打开界面时代替 NexusVL 的后台，给截图和检查界面用。
 // 只在 vite 开发服务器和 `npm run build:mock` 的产物里有，正式安装包里没有（见 lib/bridge.ts 的 setupMock）。
 //
 // 网址参数：
@@ -16,13 +16,13 @@
 //   &fails        多几种第三阶段的失败说法（41–45）：下载引擎读不了、图片帖、要登录的试看片段、地区限制、正在直播
 //   &bili=parts   B 站那个下载中的任务（23）是分 P 视频里的第 2 P（共 5 P）
 //   &tour         官网「桌面」演示用（src/site/desk.tsx）：下载快 10 倍（312 MB 约 5 秒）、读取 1.4 秒；YouTube 链接读到以后让人挑清晰度；
-//                 官网用 postMessage({ nexuscaptaDemo: "clipboard", url }) 告诉它「刚复制了链接」，它照真后端那样弹出剪贴板提示
+//                 官网用 postMessage({ nexusvlDemo: "clipboard", url }) 告诉它「刚复制了链接」，它照真后端那样弹出剪贴板提示
 //   &lang=en      界面换成这种语言（en、zh-TW、ja、ko、de、es、fr），演示数据也跟着换（mock-i18n.ts；不带就是中文，截图照旧）
 //   #/login-bar    登录窗口里的工具条（&bar=verify 人机验证、&bar=insecure 没加密的网页、&bar=other 没有登录规则的网站）
-// 带 &still 时先清掉界面偏好（localStorage 里 nexuscapta3: 开头的），每张截图都从同一个状态开始。
+// 带 &still 时先清掉界面偏好（localStorage 里 nexusvl3: 开头的），每张截图都从同一个状态开始。
 //
 // 素材库、AI 助手、浏览器插件三页的演示命令分别在 mock-library.ts、mock-agent.ts、mock-extension.ts；设置 › 手机在 mock-remote.ts（&phone=off|none|void|err）。
-import type { CallRecord, NexusCaptaeEvent, Entry, Job, Preset, SegState, Settings, Sniffed, TaskStatus } from "@/lib/types";
+import type { CallRecord, NexusVLEvent, Entry, Job, Preset, SegState, Settings, Sniffed, TaskStatus } from "@/lib/types";
 import { AGENT_TOOLS, agentHandlers, DEMO_PRESETS, demoCalls } from "./mock-agent";
 import { extensionHandlers } from "./mock-extension";
 import { libraryHandlers } from "./mock-library";
@@ -53,7 +53,7 @@ export type MockState = {
 };
 export type MockCtx = {
   state: MockState;
-  emit: (ev: NexusCaptaeEvent) => void;
+  emit: (ev: NexusVLEvent) => void;
   /** 计时都停住了（截图用） */
   still: boolean;
   img: typeof IMG;
@@ -68,10 +68,10 @@ let clipAsked = false;
 const EMPTY = q.get("mock") === "empty";
 const TOUR = q.has("tour");
 if (STILL) {
-  for (const k of Object.keys(localStorage)) if (k.startsWith("nexuscapta3:")) localStorage.removeItem(k);
-  localStorage.setItem("nexuscapta3:migrated", "1");
-  localStorage.setItem("nexuscapta3:onboarded", "true");
-  if (q.get("side") === "off") localStorage.setItem("nexuscapta3:sideOff", "true");
+  for (const k of Object.keys(localStorage)) if (k.startsWith("nexusvl3:")) localStorage.removeItem(k);
+  localStorage.setItem("nexusvl3:migrated", "1");
+  localStorage.setItem("nexusvl3:onboarded", "true");
+  if (q.get("side") === "off") localStorage.setItem("nexusvl3:sideOff", "true");
 }
 const T0 = Date.now();
 const MIN = 60_000;
@@ -106,7 +106,7 @@ const SETTINGS: Settings = {
   browser: "chrome",
   jsRuntimePath: "",
   autoUpdate: true,
-  // &upd=available：自动更新 NexusCaptae 关着（mock-update.ts）
+  // &upd=available：自动更新 NexusVL 关着（mock-update.ts）
   appAutoUpdate: q.get("upd") !== "available",
   proxyMode: "system",
   proxyUrl: "",
@@ -360,7 +360,7 @@ function demoJobs(): Job[] {
       state: "done",
       phase: "done",
       doneAt: t - 2 * MIN,
-      path: "/Users/demo/Movies/NexusCaptae/Big Buck Bunny 60fps 4K.mp4",
+      path: "/Users/demo/Movies/NexusVL/Big Buck Bunny 60fps 4K.mp4",
       assetId: 128,
       playlist: { id: "PL6B3937A5D230E335", url: "https://www.youtube.com/playlist?list=PL6B3937A5D230E335" },
     }),
@@ -377,7 +377,7 @@ function demoJobs(): Job[] {
       state: "done",
       phase: "done",
       doneAt: t - 41 * MIN,
-      path: "/Users/demo/Movies/NexusCaptae/sintel_trailer-1080p.mp4",
+      path: "/Users/demo/Movies/NexusVL/sintel_trailer-1080p.mp4",
       assetId: 127,
     }),
     job({
@@ -393,7 +393,7 @@ function demoJobs(): Job[] {
       state: "done",
       phase: "done",
       doneAt: t - 3 * 60 * MIN,
-      path: "/Users/demo/Movies/NexusCaptae/Tears of Steel 4K.mp4",
+      path: "/Users/demo/Movies/NexusVL/Tears of Steel 4K.mp4",
       assetId: 126,
     }),
     job({
@@ -410,7 +410,7 @@ function demoJobs(): Job[] {
       state: "done",
       phase: "done",
       doneAt: t - 26 * 60 * MIN,
-      path: "/Users/demo/Music/NexusCaptae/Elephants Dream.mp3",
+      path: "/Users/demo/Music/NexusVL/Elephants Dream.mp3",
       assetId: 125,
     }),
   ];
@@ -492,9 +492,9 @@ function recJobs(t: number): Job[] {
       state: "done",
       phase: "done",
       doneAt: t - 18 * MIN,
-      path: "/Users/demo/Music/NexusCaptae/fip-midfi.mp3",
+      path: "/Users/demo/Music/NexusVL/fip-midfi.mp3",
       assetId: 124,
-      log: [[t - 18 * MIN, mode === "interrupted" ? "录制被中断（NexusCaptae 退出时还在录），录到的 21 分 52 秒已经整理好，保存到 音乐 › NexusCaptae" : "录了 21 分 52 秒，已保存到 音乐 › NexusCaptae", ""]],
+      log: [[t - 18 * MIN, mode === "interrupted" ? "录制被中断（NexusVL 退出时还在录），录到的 21 分 52 秒已经整理好，保存到 音乐 › NexusVL" : "录了 21 分 52 秒，已保存到 音乐 › NexusVL", ""]],
     }),
   ];
 }
@@ -596,10 +596,10 @@ export function createMock() {
     libraryCount: EMPTY ? 0 : 130,
     nextId: 100,
   };
-  const subs = new Set<(ev: NexusCaptaeEvent) => void>();
+  const subs = new Set<(ev: NexusVLEvent) => void>();
   // 官网嵌演示版时带 &lang=en 之类：交给界面的数据（返回值、错误、事件）换成这种语言，中文原样（mock-i18n.ts）
   const loc = localizer(q.get("lang"));
-  const emit = (ev: NexusCaptaeEvent) =>
+  const emit = (ev: NexusVLEvent) =>
     queueMicrotask(() => {
       const e = loc(ev);
       subs.forEach((f) => f(e));
@@ -608,7 +608,7 @@ export function createMock() {
   // &tour：官网告诉演示版「刚复制了链接」（只认同一个网址下的页面发来的）
   if (TOUR)
     addEventListener("message", (e: MessageEvent) => {
-      if (e.origin !== location.origin || e.data?.nexuscaptaDemo !== "clipboard" || typeof e.data.url !== "string") return;
+      if (e.origin !== location.origin || e.data?.nexusvlDemo !== "clipboard" || typeof e.data.url !== "string") return;
       emit({ type: "clipboard", url: e.data.url });
     });
   // 登录窗口：现在开着的（演示后端里没有真窗口，只发事件）
@@ -661,7 +661,7 @@ export function createMock() {
     j.speed = 0;
     j.doneAt = Date.now();
     j.assetId = ++state.libraryCount;
-    j.path = `/Users/demo/Movies/NexusCaptae/${j.title}.mp4`;
+    j.path = `/Users/demo/Movies/NexusVL/${j.title}.mp4`;
     log(j, "已放进素材库");
     send(j);
     emit({ type: "finished", id: j.id, title: j.title, path: j.path, asset_id: j.assetId });
@@ -757,7 +757,7 @@ export function createMock() {
       libraryCount: state.libraryCount,
       tools: AGENT_TOOLS,
       calls: state.calls,
-      mcpCommand: "/Applications/NexusCaptae.app/Contents/MacOS/nexuscapta",
+      mcpCommand: "/Applications/NexusVL.app/Contents/MacOS/nexusvl",
     }),
     set_settings: ({ patch }) => {
       // 密钥和真的后端一样不回给界面，只留提示「…3f9a」；地址换成另一家（协议、主机、端口）时原来的密钥不跟过去（core queue.rs 的 patch_settings）
@@ -957,7 +957,7 @@ export function createMock() {
       lastResult: "已经是最新的",
       bad: [],
       log: [],
-      jsRuntime: { kind: "deno", path: "/Applications/NexusCaptae.app/Contents/MacOS/deno", source: "bundled" },
+      jsRuntime: { kind: "deno", path: "/Applications/NexusVL.app/Contents/MacOS/deno", source: "bundled" },
     }),
     engine_update: async () => {
       await sleep(STILL ? 0 : 1200);
@@ -1000,14 +1000,14 @@ export function createMock() {
       }
       return { model: state.settings.whisperModel };
     },
-    save_dir_label: () => state.settings.saveDir || "影片 › NexusCaptae",
+    save_dir_label: () => state.settings.saveDir || "影片 › NexusVL",
     choose_save_dir: () => {
-      state.settings.saveDir = "/Users/demo/Movies/NexusCaptae 素材";
+      state.settings.saveDir = "/Users/demo/Movies/NexusVL 素材";
       emit({ type: "settings", settings: { ...state.settings } });
       return state.settings.saveDir;
     },
     read_clipboard: () => "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
-    // 页面开始听事件以后问一次（真后端：复制后 1 分钟内把 NexusCaptae 拿到前面才问）。演示带 ?clip 时当作刚复制过，问一次
+    // 页面开始听事件以后问一次（真后端：复制后 1 分钟内把 NexusVL 拿到前面才问）。演示带 ?clip 时当作刚复制过，问一次
     clip_check: () => {
       if (!q.has("clip") || clipAsked) return;
       clipAsked = true;
@@ -1020,12 +1020,12 @@ export function createMock() {
     reveal: () => undefined,
     open_url: () => undefined,
     open_path: () => undefined,
-    site_open: () => "http://127.0.0.1:50000/__nexuscapta/enter?t=0&to=%2F",
+    site_open: () => "http://127.0.0.1:50000/__nexusvl/enter?t=0&to=%2F",
     // 演示数据里那条整站（130）有 AI 写的工程
-    site_project_dir: ({ id }) => (Number(id) === 130 ? "/Users/demo/Documents/NexusCaptae/Durian Open Movie 2026-11-25/project" : null),
+    site_project_dir: ({ id }) => (Number(id) === 130 ? "/Users/demo/Documents/NexusVL/Durian Open Movie 2026-11-25/project" : null),
     // 第一页的定格版；&nosnap 时当作没存成（详情里不出「打开定格版」）
-    site_snapshot: ({ id }) => (Number(id) === 130 && !q.has("nosnap") ? "/Users/demo/Documents/NexusCaptae/Durian Open Movie 2026-11-25/snapshots/p01.html" : null),
-    site_open_project: () => "http://127.0.0.1:50000/__nexuscapta/enter?t=0&to=%2F__nexuscapta%2Fproject%2F",
+    site_snapshot: ({ id }) => (Number(id) === 130 && !q.has("nosnap") ? "/Users/demo/Documents/NexusVL/Durian Open Movie 2026-11-25/snapshots/p01.html" : null),
+    site_open_project: () => "http://127.0.0.1:50000/__nexusvl/enter?t=0&to=%2F__nexusvl%2Fproject%2F",
     js_log: () => undefined,
     window_ctl: () => undefined,
   };
@@ -1040,7 +1040,7 @@ export function createMock() {
       const src = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
       const list: TaskStatus[] = [
         { id: 950, kind: "subs", title: "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film", pct: 5, st: "run", src },
-        { id: 951, kind: "subs", title: "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film", pct: 100, st: "ok", src, result: { path: "/Users/demo/Movies/NexusCaptae/Big Buck Bunny.en.srt", file: "Big Buck Bunny.en.srt", lang: "en", cues: 112, assetId: 3 } },
+        { id: 951, kind: "subs", title: "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film", pct: 100, st: "ok", src, result: { path: "/Users/demo/Movies/NexusVL/Big Buck Bunny.en.srt", file: "Big Buck Bunny.en.srt", lang: "en", cues: 112, assetId: 3 } },
         { id: 952, kind: "subs", title: "Sintel - Open Movie by Blender Foundation", pct: 5, st: "err", src: "https://www.youtube.com/watch?v=eRsGyueVLvQ", err: "网站一时不让下字幕（请求太多），过一会儿再试" },
       ];
       for (const t of list) {
@@ -1072,7 +1072,7 @@ export function createMock() {
         throw e instanceof Error ? Object.assign(new Error(loc(e.message)), loc({ ...e })) : loc(e);
       }
     },
-    listen(fn: (ev: NexusCaptaeEvent) => void) {
+    listen(fn: (ev: NexusVLEvent) => void) {
       subs.add(fn);
       return () => {
         subs.delete(fn);

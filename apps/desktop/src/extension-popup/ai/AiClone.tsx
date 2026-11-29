@@ -1,6 +1,6 @@
 // 用 AI 复刻成可改的工程（插件里的一个标签页，docs/DESIGN.md 第 8 节「用 AI 复刻」）。
 // 选一个复刻过的网站、哪一页、magpie 里的哪个模型，点「开始」：模型照录下的截图和网页大纲写一个静态工程，
-// NexusCaptae 写进复刻文件夹的 project/，在录制窗口那样的小窗口里截图，和原网页对照，差得多就把差别发回去再改，最多 3 轮，留下差得最少的那一轮。
+// NexusVL 写进复刻文件夹的 project/，在录制窗口那样的小窗口里截图，和原网页对照，差得多就把差别发回去再改，最多 3 轮，留下差得最少的那一轮。
 // 版式：上面一块选择（affectUI Select、Button），中间一行状态（ThinkingLoader）和步骤（StepTimeline，和下载页同一个），下面两张截图并排、一起滚动。
 // 动效只有组件自带的（ThinkingLoader 的转圈和换字、StepTimeline 的画勾），这一页不加别的。
 import { AiBrain01Icon, ArrowRight01Icon, Folder01Icon, RefreshIcon, SquareArrowUpRight02Icon, StopIcon } from "@hugeicons/core-free-icons";
@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/select";
 import { ThinkingLoader } from "@/components/ui/thinking-loader";
 import { decimal, N_, t } from "@/i18n";
-import { NexusCaptaeLogo, Icon, StepTimeline, type Step } from "@/parts";
+import { NexusVLLogo, Icon, StepTimeline, type Step } from "@/parts";
 import { send } from "../bridge";
 import {
   callModel,
@@ -37,21 +37,21 @@ type Phase = "idle" | "read" | "write" | "shot" | "done" | "stopped" | "err";
 const MAX_ROUNDS = 3;
 /** 差得比这少就不再改 */
 const GOOD_ENOUGH = 0.03;
-const MODEL_KEY = "nexuscapta:aiModel";
+const MODEL_KEY = "nexusvl:aiModel";
 
 const pct = (x: number) => `${decimal(x * 100, 1)}%`;
 const kTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
-/** 回放服务（site.rs）：地址和这次的访问令牌。读清单、截图、大纲时令牌放在 x-nexuscapta-token 头里；
- *  在浏览器里打开（工程预览、截工程的图）用入口地址 /__nexuscapta/enter，先换成 cookie 再跳过去 */
+/** 回放服务（site.rs）：地址和这次的访问令牌。读清单、截图、大纲时令牌放在 x-nexusvl-token 头里；
+ *  在浏览器里打开（工程预览、截工程的图）用入口地址 /__nexusvl/enter，先换成 cookie 再跳过去 */
 type Replay = { base: string; token: string };
-const replayGet = (r: Replay, path: string, signal?: AbortSignal) => fetch(`${r.base}${path}`, { headers: { "x-nexuscapta-token": r.token }, signal });
+const replayGet = (r: Replay, path: string, signal?: AbortSignal) => fetch(`${r.base}${path}`, { headers: { "x-nexusvl-token": r.token }, signal });
 const replayJson = async <T,>(r: Replay, path: string, signal?: AbortSignal): Promise<T> => {
   const x = await replayGet(r, path, signal);
   if (!x.ok) throw new Error(`HTTP ${x.status}`);
   return x.json();
 };
-const enterUrl = (r: Replay, to: string) => `${r.base}/__nexuscapta/enter?${new URLSearchParams({ t: r.token, to })}`;
+const enterUrl = (r: Replay, to: string) => `${r.base}/__nexusvl/enter?${new URLSearchParams({ t: r.token, to })}`;
 
 /** 网址 → 同一张图的 blob: 地址：从回放服务（127.0.0.1）读的图画到 canvas 上会被当成跨域、读不出像素，先取成 blob */
 async function blobUrl(r: Replay, path: string, signal?: AbortSignal): Promise<string> {
@@ -85,7 +85,7 @@ export function AiClone() {
   const [err, setErr] = useState("");
   const ac = useRef<AbortController | null>(null);
 
-  /* ---------- 开始前：magpie、NexusCaptae、复刻过的网站 ---------- */
+  /* ---------- 开始前：magpie、NexusVL、复刻过的网站 ---------- */
   const check = useCallback(async () => {
     setChecking(true);
     setProblem(null);
@@ -120,7 +120,7 @@ export function AiClone() {
     send<{ url: string; base: string; token: string }>({ t: "site-base", id: site })
       .then(async (r) => {
         const rp = { base: r.base, token: r.token };
-        const m = await replayJson<Manifest>(rp, "/__nexuscapta/manifest");
+        const m = await replayJson<Manifest>(rp, "/__nexusvl/manifest");
         if (!live) return;
         setReplay(rp);
         setManifest(m);
@@ -136,7 +136,7 @@ export function AiClone() {
     if (!replay || !cur) return;
     let live = true,
       made = "";
-    blobUrl(replay, `/__nexuscapta/${cur.shot}`)
+    blobUrl(replay, `/__nexusvl/${cur.shot}`)
       .then((u) => {
         made = u;
         if (live) setOriginal(u);
@@ -175,7 +175,7 @@ export function AiClone() {
     const done: Round[] = [];
     try {
       const o: Outline = cur.outline
-        ? await replayJson<Outline>(replay, `/__nexuscapta/${cur.outline}`, ctl.signal)
+        ? await replayJson<Outline>(replay, `/__nexusvl/${cur.outline}`, ctl.signal)
         : { url: cur.url, title: cur.title, width: 1280, height: 0, text: "(no outline recorded for this page)", assets: [], svgs: [], fonts: [] };
       const { urls, sliceH } = await slices(original, o.width);
       let messages: Message[] = firstMessages(o, urls, sliceH);
@@ -188,7 +188,7 @@ export function AiClone() {
         if (!files.some((f) => f.path === "index.html")) throw new Error(t("模型没有按要求交回 index.html，换一个模型再试试。"));
         setPhase("shot");
         await write(files, o, n === 1);
-        const shot: string = await send<string>({ t: "ai-shot", url: enterUrl(replay, "/__nexuscapta/project/index.html"), width: o.width });
+        const shot: string = await send<string>({ t: "ai-shot", url: enterUrl(replay, "/__nexusvl/project/index.html"), width: o.width });
         if (ctl.signal.aborted) break;
         const c = await compare(original, shot, o.width);
         const r: Round = { n, files, shot, diff: c.diff, regions: c.regions, tokens };
@@ -215,7 +215,7 @@ export function AiClone() {
     const b = done.reduce((x, y) => (y.diff < x.diff ? y : x));
     setBest(b.n);
     if (b.n !== done[done.length - 1].n && replay) {
-      const outline = o ?? (cur?.outline ? await replayJson<Outline>(replay, `/__nexuscapta/${cur.outline}`) : null);
+      const outline = o ?? (cur?.outline ? await replayJson<Outline>(replay, `/__nexusvl/${cur.outline}`) : null);
       if (outline) await write(b.files, outline, false);
     }
   };
@@ -278,13 +278,13 @@ export function AiClone() {
     return (
       <div className="ai ai-center">
         <EmptyState
-          icon={problem === "nosites" ? AiBrain01Icon : <NexusCaptaeLogo size={36} />}
-          title={problem === "magpie" ? t("没找到 magpie") : problem === "app" ? t("NexusCaptae 没有打开") : t("素材库里还没有复刻的网站")}
+          icon={problem === "nosites" ? AiBrain01Icon : <NexusVLLogo size={36} />}
+          title={problem === "magpie" ? t("没找到 magpie") : problem === "app" ? t("NexusVL 没有打开") : t("素材库里还没有复刻的网站")}
           text={
             problem === "magpie"
               ? t("用 AI 复刻要经过这台电脑上 magpie 的模型网关。打开 magpie 后再试。")
               : problem === "app"
-                ? t("复刻的网站在 NexusCaptae 的素材库里，打开 NexusCaptae 后再试。")
+                ? t("复刻的网站在 NexusVL 的素材库里，打开 NexusVL 后再试。")
                 : t("先在网页上点右键「复刻整站…」，录好以后再来。")
           }
           action={
@@ -302,7 +302,7 @@ export function AiClone() {
   return (
     <div className="ai">
       <header className="ai-head">
-        <NexusCaptaeLogo size={22} />
+        <NexusVLLogo size={22} />
         <h1>{t("用 AI 复刻成可改的工程")}</h1>
         <span className="ai-via">{t("经这台电脑上的 magpie")}</span>
       </header>
@@ -362,9 +362,9 @@ export function AiClone() {
               {shown && !running && (
                 <>
                   <Button variant="secondary" size="sm" icon={<Icon icon={Folder01Icon} size={14} />} onClick={() => send({ t: "open", target: { asset: site } }).catch(() => undefined)}>
-                    {t("在 NexusCaptae 里查看")}
+                    {t("在 NexusVL 里查看")}
                   </Button>
-                  <Button size="sm" className="cp-pill" icon={<Icon icon={SquareArrowUpRight02Icon} size={14} />} onClick={() => replay && window.open(enterUrl(replay, "/__nexuscapta/project/"), "_blank", "noopener")}>
+                  <Button size="sm" className="cp-pill" icon={<Icon icon={SquareArrowUpRight02Icon} size={14} />} onClick={() => replay && window.open(enterUrl(replay, "/__nexusvl/project/"), "_blank", "noopener")}>
                     {t("打开工程")}
                   </Button>
                 </>

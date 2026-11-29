@@ -44,7 +44,7 @@ jobs:
           for f in *.exe; do echo "CAPTAE-SHA256 $(sha256sum "$f" | cut -d' ' -f1)  $f"; done | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: nexuscapta-windows
+          name: nexusvl-windows
           path: target/release/bundle/nsis/*.exe
           if-no-files-found: error
       - name: 挂到 Release
@@ -73,7 +73,7 @@ jobs:
           for f in target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage; do echo "CAPTAE-SHA256 $(sha256sum "$f" | cut -d' ' -f1)  $(basename "$f")"; done | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: nexuscapta-linux
+          name: nexusvl-linux
           path: |
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage

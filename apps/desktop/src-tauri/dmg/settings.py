@@ -1,7 +1,7 @@
 # dmgbuild 的设置：打开安装包（dmg）时访达窗口里的样子。dmgbuild 直接写 .DS_Store，不用访达、不用 AppleScript，
 # 屏幕锁着、没人看着时也能打包，每次打出来都一样。scripts/build-release.sh 这样调用：
 #
-#   dmgbuild -s apps/desktop/src-tauri/dmg/settings.py -D app=<NexusCaptae.app> -D dir=<这个目录> NexusCaptae <输出的 .dmg>
+#   dmgbuild -s apps/desktop/src-tauri/dmg/settings.py -D app=<NexusVL.app> -D dir=<这个目录> NexusVL <输出的 .dmg>
 #
 # 窗口大小、两个图标的位置在同一目录的 layout.json：背景图那一页（apps/desktop/src/dmg-background/）也读它，图标才对得上背景。
 #   window：标题栏下面的内容区（背景图按它设计）；titleBar：访达窗口标题栏的高度（macOS 26 起 32 点）；
@@ -22,7 +22,7 @@ format = "ULFO"
 filesystem = "HFS+"
 
 files = [app]
-# 指向「应用程序」文件夹的快捷方式。名字用英文 Applications，和背景上那句「Drag NexusCaptae to Applications」一致：
+# 指向「应用程序」文件夹的快捷方式。名字用英文 Applications，和背景上那句「Drag NexusVL to Applications」一致：
 # 安装包窗口只有一种语言，用英文（docs/I18N.md 第 1 节）
 symlinks = {"Applications": "/Applications"}
 

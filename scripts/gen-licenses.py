@@ -3,12 +3,12 @@
 和 licenses/android-libraries.md。
 
 不联网、不装额外工具：
-  - Rust：`cargo tree --offline -e normal --target <目标>` 取 nexuscapta-desktop 和 nexuscapta-cli 在三个平台
+  - Rust：`cargo tree --offline -e normal --target <目标>` 取 nexusvl-desktop 和 nexusvl-cli 在三个平台
     （macOS aarch64、Windows x86_64 MSVC、Linux x86_64 GNU）上真正编进去的包，合成一张表、注明哪些平台才有
     （windows-sys、webview2-com、webkit2gtk 这类只在一个平台上编进去；不含只在编译时、测试时用的），
     `cargo metadata --offline` 取每个包的许可证、仓库、作者，
     再到本机 cargo 缓存里的源码目录读它自带的许可证文件，摘出版权行。
-  - 手机端：同样的做法，统计 nexuscapta-mobile 在 aarch64-apple-ios 和 aarch64-linux-android 上编进去的包
+  - 手机端：同样的做法，统计 nexusvl-mobile 在 aarch64-apple-ios 和 aarch64-linux-android 上编进去的包
     （UniFFI 是 MPL-2.0，自带的许可证文件原样附上），写进 licenses/rust-crates-mobile.md，标出每个包用在哪个平台。
   - npm：apps/desktop/package-lock.json 里不是开发依赖的包（就是 dependencies 连同它们带进来的），
     版权行从 apps/desktop/node_modules 里各包的许可证文件摘。
@@ -33,7 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "licenses")
 # 三个平台的安装包：(rustc 目标, 表里的叫法)。跑之前要 `cargo fetch --locked`，不然离线拿不到 Windows / Linux 专有 crate 的元数据
 DESKTOP_TARGETS = [("aarch64-apple-darwin", "macOS"), ("x86_64-pc-windows-msvc", "Windows"), ("x86_64-unknown-linux-gnu", "Linux")]
-OWN = {"nexuscapta-core", "nexuscapta-desktop", "nexuscapta-cli", "nexuscapta-mobile"}
+OWN = {"nexusvl-core", "nexusvl-desktop", "nexusvl-cli", "nexusvl-mobile"}
 # 手机端：iOS 真机和 Android arm64（模拟器的 aarch64-apple-ios-sim、x86_64-linux-android 编进去的包和它们一样）
 MOBILE_TARGETS = [("aarch64-apple-ios", "iOS"), ("aarch64-linux-android", "Android")]
 LICENSE_FILE = re.compile(r"(?i)^(licen[cs]e|copying|unlicense|notice)([-._].*)?$")
@@ -177,13 +177,13 @@ def rust(want=None, where=None):
 DESKTOP_HEAD = [
     "# 打进安装包的 Rust 依赖",
     "",
-    "由 `scripts/gen-licenses.py` 生成（不要手改）：`nexuscapta-desktop` 和 `nexuscapta-cli` 在 macOS（aarch64）、Windows（x86_64 MSVC）、",
+    "由 `scripts/gen-licenses.py` 生成（不要手改）：`nexusvl-desktop` 和 `nexusvl-cli` 在 macOS（aarch64）、Windows（x86_64 MSVC）、",
     "Linux（x86_64 GNU）上真正编进去的第三方 crate，合成一张表，「平台」一列写只在哪些平台上编进去（「全部」就是三个平台都有），",
 ]
 MOBILE_HEAD = [
     "# 打进手机 App 的 Rust 依赖",
     "",
-    "由 `scripts/gen-licenses.py` 生成（不要手改）：`nexuscapta-mobile`（iOS 的 xcframework、Android 的 libnexuscapta_mobile.so）",
+    "由 `scripts/gen-licenses.py` 生成（不要手改）：`nexusvl-mobile`（iOS 的 xcframework、Android 的 libnexusvl_mobile.so）",
     "在 iOS（aarch64-apple-ios）和 Android（aarch64-linux-android）上真正编进去的第三方 crate，「平台」一列写用在哪边。",
     "生成绑定的命令行（uniffi-bindgen，只在电脑上跑）不编进 App，不列。UniFFI（MPL-2.0）没有改过，源码见表里的仓库地址。",
 ]
@@ -195,7 +195,7 @@ def write_rust(rows, verbatim, std_texts, head=None, name="rust-crates.md"):
     c = Counter(r[2] for r in rows)
     mobile = any(r[6] for r in rows)
     lines = (head or DESKTOP_HEAD) + [
-        "不含只在编译时、测试时用的。许可证是「A OR B」的，NexusCaptae 有 MIT 就按 MIT、没有就按 Apache-2.0 用（「按」那一列）；",
+        "不含只在编译时、测试时用的。许可证是「A OR B」的，NexusVL 有 MIT 就按 MIT、没有就按 Apache-2.0 用（「按」那一列）；",
         "按这两种用的，版权行列在表里、许可证原文在文末；其余许可证（BSD、ISC、Zlib、MPL-2.0、Unicode-3.0、CDLA-Permissive-2.0……）",
         "把这个 crate 自带的许可证文件原样附在文末。所有 crate 都没有改过，源码在各自的仓库和 crates.io 上对应的版本里",
         "（MPL-2.0 的几个也一样：没有改动，源码见表里的仓库地址）。",
@@ -230,11 +230,11 @@ def per_target(pkgs, targets):
 
 
 def rust_desktop():
-    return rust(*per_target(["nexuscapta-desktop", "nexuscapta-cli"], DESKTOP_TARGETS))
+    return rust(*per_target(["nexusvl-desktop", "nexusvl-cli"], DESKTOP_TARGETS))
 
 
 def rust_mobile():
-    per = {label: tree(["nexuscapta-mobile"], t) for t, label in MOBILE_TARGETS}
+    per = {label: tree(["nexusvl-mobile"], t) for t, label in MOBILE_TARGETS}
     want = set().union(*per.values())
     where = {k: " + ".join(label for _, label in MOBILE_TARGETS if k in per[label]) for k in want}
     return rust(want, where)
@@ -275,7 +275,7 @@ def write_npm(rows, texts):
         "# 打进界面的 npm 依赖",
         "",
         "由 `scripts/gen-licenses.py` 生成（不要手改）：`apps/desktop/package-lock.json` 里不是开发依赖的包，",
-        "也就是 `package.json` 的 `dependencies` 连同它们带进来的。桌面端界面（嵌在 NexusCaptae 程序里）和插件的工具栏面板",
+        "也就是 `package.json` 的 `dependencies` 连同它们带进来的。桌面端界面（嵌在 NexusVL 程序里）和插件的工具栏面板",
         "（`extension/popup/`）都用这些。开发依赖（TypeScript、Vite、vite-plugin-singlefile 等）只在构建时用，不进安装包，不列。",
         "许可证是「A OR B」的按 MIT 用。",
         "",
@@ -364,7 +364,7 @@ def android():
     if not os.path.exists(gradlew):
         return None
     init = os.path.join(ROOT, "scripts", "android-license-poms.gradle")
-    p = subprocess.run([gradlew, "-q", "--no-configuration-cache", "--init-script", init, ":app:nexuscaptaLicensePoms"], cwd=ANDROID, capture_output=True, text=True)
+    p = subprocess.run([gradlew, "-q", "--no-configuration-cache", "--init-script", init, ":app:nexusvlLicensePoms"], cwd=ANDROID, capture_output=True, text=True)
     if p.returncode != 0:
         print(f"跳过 Android：Gradle 没跑通（没装 Android SDK？没联网？先在 apps/android 编一次 App）\n{p.stderr.strip()[-600:]}", file=sys.stderr)
         return None
@@ -405,7 +405,7 @@ def write_android(rows):
         "`scripts/android-license-poms.gradle` 列出，App、玻璃组件 `:glass`、下载引擎 `:engine` 带进来的都在里面），许可证和来源从各包的 POM（和父 POM）读。",
         "只有 POM、不带代码的 BOM 不列；只在编译时、测试时用的不列。版本以 Gradle 解析出来的为准。",
         "",
-        "- 引擎里打包的 Python、yt-dlp、QuickJS、FFmpeg 的许可证在 `licenses/python/`、`yt-dlp-android/`、`quickjs/`、`ffmpeg-android/`；Rust 核心（`libnexuscapta_mobile.so`）的在 `rust-crates-mobile.md`。",
+        "- 引擎里打包的 Python、yt-dlp、QuickJS、FFmpeg 的许可证在 `licenses/python/`、`yt-dlp-android/`、`quickjs/`、`ffmpeg-android/`；Rust 核心（`libnexusvl_mobile.so`）的在 `rust-crates-mobile.md`。",
         "- 「A OR B」是二选一：JNA 是 LGPL-2.1-or-later OR Apache-2.0，按 Apache-2.0 用。「A + B」是都适用：CameraX core 里带了 libyuv 的代码（BSD 许可）。",
         "- **iOS App 不用任何第三方 Swift 包**：只用系统框架（SwiftUI、VisionKit、Network、PhotosUI……），Rust 核心的依赖见 `rust-crates-mobile.md`。",
         "",

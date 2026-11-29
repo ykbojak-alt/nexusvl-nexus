@@ -22,7 +22,7 @@ import { native, platform, windowCtl } from "@/lib/bridge";
 import { shortcut } from "@/lib/os";
 import { go, useRoute, type Page } from "@/lib/route";
 import { isActive, useApp } from "@/lib/store";
-import { NexusCaptaeLogo, Icon, MiniRing, type HugeIcon } from "@/parts";
+import { NexusVLLogo, Icon, MiniRing, type HugeIcon } from "@/parts";
 import { Checklist } from "@/dialogs/Onboarding";
 import { downloadSniffed, openDialog } from "./actions";
 import { UpdateRow } from "./AppUpdate";
@@ -33,7 +33,7 @@ const SIDE_FOUND = 3;
 /** 侧栏「分类」最多放几个（其余在素材库的筛选里） */
 const SIDE_CATS = 8;
 
-/** macOS 的红绿灯：NexusCaptae 里用系统自己的（位置在 tauri.conf.json 里定），这里只留出位置；
+/** macOS 的红绿灯：NexusVL 里用系统自己的（位置在 tauri.conf.json 里定），这里只留出位置；
  *  在浏览器里看演示数据时没有系统的，画三个圆点，截图才和真窗口一样。
  *  Windows、Linux 不用红绿灯：窗口按钮在右上角，跟着系统的样子（WindowControls.tsx） */
 export function WindowDots() {
@@ -82,11 +82,11 @@ export function Sidebar({ onToggle }: { onToggle: () => void }) {
   // 「AI 助手」那一行的真实连接状态（mcp_status，30 秒看一次）
   const mcpOn = settings?.mcpOn ?? true;
   const live = clients ? clients.filter((c) => c.connected) : null;
-  // 右边只写状态，不写 AI 助手的名字（名字可能很长，比如 local-agent-mode-nexuscapta，挤在这里只剩半截）；
+  // 右边只写状态，不写 AI 助手的名字（名字可能很长，比如 local-agent-mode-nexusvl，挤在这里只剩半截）；
   // 名字在鼠标停上去的提示里，AI 助手页列着全部
   const mcpText = !mcpOn ? t("已关闭") : !live ? t("已开启") : live.length > 1 ? t("已连接{n}个", { n: live.length }) : live.length ? t("已连接") : t("未连接");
   // 客户端没报名字时后端存的是「AI 助手」（原文），显示时翻译
-  const mcpTip = !mcpOn ? t("AI 助手现在用不了 NexusCaptae") : !live ? "" : live.length ? t("已连接：{names}", { names: joinList(live.map((c) => tAny(c.name))) }) : t("现在没有 AI 助手连着");
+  const mcpTip = !mcpOn ? t("AI 助手现在用不了 NexusVL") : !live ? "" : live.length ? t("已连接：{names}", { names: joinList(live.map((c) => tAny(c.name))) }) : t("现在没有 AI 助手连着");
 
   return (
     <aside className="cp-side" aria-label={t("侧栏")}>
@@ -102,9 +102,9 @@ export function Sidebar({ onToggle }: { onToggle: () => void }) {
 
       <div className="cp-side-scroll">
         <div className="cp-brand">
-          <button className="cp-brand-home" onClick={() => go("downloads")} aria-label={t("NexusCaptae，回到下载")}>
-            <NexusCaptaeLogo size={22} />
-            NexusCaptae
+          <button className="cp-brand-home" onClick={() => go("downloads")} aria-label={t("NexusVL，回到下载")}>
+            <NexusVLLogo size={22} />
+            NexusVL
           </button>
           <span className="end">
             <IconButton icon={Search01Icon} label={t("搜索素材 {key}", { key: shortcut("K") })} size="sm" onClick={() => go("library", { search: true })} />

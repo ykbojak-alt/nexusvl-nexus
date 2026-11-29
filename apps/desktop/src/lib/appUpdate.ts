@@ -1,4 +1,4 @@
-// NexusCaptae 自己的更新：界面这边的操作（后端 src-tauri/src/app_update.rs，做法见 docs/DESIGN.md 第 15 节）。
+// NexusVL 自己的更新：界面这边的操作（后端 src-tauri/src/app_update.rs，做法见 docs/DESIGN.md 第 15 节）。
 // 状态在 store 的 appUpdate 里（启动时取一次，之后靠 app_update 事件）。
 // 「重新打开」：有正在下载、正在录的任务时先弹窗问一句（shell/AppUpdate.tsx 的 RestartDialog），没有就直接装、重新打开。
 import { useSyncExternalStore } from "react";
@@ -8,7 +8,7 @@ import { notify } from "./notify";
 import { getState, isActive, setState } from "./store";
 import type { AppUpdateStatus, Job } from "./types";
 
-const RELEASES = "https://github.com/ykbojak-alt/nexuscapta-nexus/releases";
+const RELEASES = "https://github.com/ykbojak-alt/nexusvl-nexus/releases";
 
 /** 「0.10.0」比「0.9.2」新：按点分开逐段比数字（和插件 background.js 的 newerVersion 一样） */
 export function newerVersion(a: string, b: string): boolean {
@@ -31,17 +31,17 @@ export function openRelease(version?: string | null) {
 export function blockedText(b: AppUpdateStatus["blocked"]): string {
   switch (b) {
     case "dmg":
-      return t("在磁盘映像里打开的 NexusCaptae 不能自动更新，先把它拖进「应用程序」文件夹");
+      return t("在磁盘映像里打开的 NexusVL 不能自动更新，先把它拖进「应用程序」文件夹");
     case "translocated":
-      return t("先把 NexusCaptae 拖进「应用程序」文件夹再打开，才能自动更新");
+      return t("先把 NexusVL 拖进「应用程序」文件夹再打开，才能自动更新");
     case "readonly":
-      return t("NexusCaptae 所在的文件夹不能写入，不能自动更新");
+      return t("NexusVL 所在的文件夹不能写入，不能自动更新");
     case "no_pkexec":
       return t("系统里没有输入密码用的 pkexec，不能自动更新");
     case "test":
       return t("测试数据目录下不自动更新");
     default:
-      return t("这个版本的 NexusCaptae 不能自动更新");
+      return t("这个版本的 NexusVL 不能自动更新");
   }
 }
 
@@ -55,7 +55,7 @@ export async function checkUpdate() {
   try {
     const st = apply(await invoke<AppUpdateStatus>("app_update_check"));
     if (st.error?.step === "check" && st.state !== "downloading") notify(t("没有检查成"), st.error.message);
-    else if (!st.latest && st.state === "idle") notify(t("已经是最新的"), `NexusCaptae ${st.current}`);
+    else if (!st.latest && st.state === "idle") notify(t("已经是最新的"), `NexusVL ${st.current}`);
     else if (st.state === "available") notify(t("有新版本 {version}", { version: st.latest ?? "" }), st.blocked ? blockedText(st.blocked) : undefined);
   } catch (e) {
     notify(t("没有检查成"), errText(e));
@@ -77,7 +77,7 @@ export async function downloadUpdate() {
       notify(t("没有下载成"), st.error.message);
     } else if (st.state === "idle") {
       restartWhenReady = false;
-      notify(t("已经是最新的"), `NexusCaptae ${st.current}`);
+      notify(t("已经是最新的"), `NexusVL ${st.current}`);
     }
   } catch (e) {
     restartWhenReady = false;

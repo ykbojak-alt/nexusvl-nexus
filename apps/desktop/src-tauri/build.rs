@@ -9,7 +9,7 @@ const KEYS: &[(&str, &str)] = &[("NSLocalNetworkUsageDescription", "让同一个
 const LANGS: &[(&str, &str)] = &[("en", "en"), ("zh-CN", "zh-Hans"), ("zh-TW", "zh-Hant"), ("ja", "ja"), ("ko", "ko"), ("es", "es"), ("fr", "fr"), ("de", "de")];
 
 fn catalog(lang: &str) -> serde_json::Value {
-    let p = format!("../../../crates/nexuscapta-core/locales/{lang}/app.json");
+    let p = format!("../../../crates/nexusvl-core/locales/{lang}/app.json");
     println!("cargo:rerun-if-changed={p}");
     std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }

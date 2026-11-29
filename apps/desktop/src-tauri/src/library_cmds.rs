@@ -2,8 +2,8 @@
 //! 网站字幕列表、选声音文件、拼接。
 
 use super::{asset_path, e, App, R};
-use nexuscapta_core::library::Asset;
-use nexuscapta_core::tr;
+use nexusvl_core::library::Asset;
+use nexusvl_core::tr;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -101,16 +101,16 @@ pub fn site_snapshot(app: State<App>, id: i64) -> R<Option<String>> {
     Ok(app.core.site_snapshot(id).map_err(e)?.map(|p| p.display().to_string()))
 }
 
-/// 预览 AI 写的工程：经回放服务打开（入口地址先换访问令牌的 cookie，再跳到 /__nexuscapta/project/），用默认浏览器
+/// 预览 AI 写的工程：经回放服务打开（入口地址先换访问令牌的 cookie，再跳到 /__nexusvl/project/），用默认浏览器
 #[tauri::command]
 pub async fn site_open_project(app: State<'_, App>, id: i64) -> R<String> {
     let o = app.core.serve_site(id).await.map_err(e)?;
-    let u = o.url("/__nexuscapta/project/");
+    let u = o.url("/__nexusvl/project/");
     tauri_plugin_opener::open_url(u.clone(), None::<&str>).map_err(e)?;
     Ok(u)
 }
 
-/// 打开复刻的整站：起回放服务（nexuscapta_core::site），用默认浏览器打开第一页（入口地址带访问令牌），返回地址
+/// 打开复刻的整站：起回放服务（nexusvl_core::site），用默认浏览器打开第一页（入口地址带访问令牌），返回地址
 #[tauri::command]
 pub async fn site_open(app: State<'_, App>, id: i64) -> R<String> {
     let url = app.core.open_site(id).await.map_err(e)?;
@@ -127,8 +127,8 @@ pub async fn library_share(app: State<'_, App>, id: i64) -> R<Value> {
     let title = tr!("把「{title}」发给 AI", title = a.title);
     let r = core
         .run_task("share", title, Some(id), |rep| async move {
-            let o = nexuscapta_core::share::ShareOpts { asset_id: Some(id), copy: true, ..Default::default() };
-            let b = nexuscapta_core::share::share(&c2, o, |p, _| rep.pct(p)).await?;
+            let o = nexusvl_core::share::ShareOpts { asset_id: Some(id), copy: true, ..Default::default() };
+            let b = nexusvl_core::share::share(&c2, o, |p, _| rep.pct(p)).await?;
             Ok(json!({"copied": b.copied, "dir": b.dir, "frames": b.frames.len(), "transcript": b.transcript_source}))
         })
         .await
@@ -147,7 +147,7 @@ pub async fn library_frames(app: State<'_, App>, id: i64, n: Option<usize>) -> R
     let d = a.duration.filter(|d| *d > 0.0).ok_or_else(|| tr!("不知道这个视频有多长"))?;
     let n = n.unwrap_or(10).clamp(1, 30);
     let dir = core.paths.thumbs.join("strip").join(format!("{id}-{}-{n}", stamp(&p)));
-    nexuscapta_core::ffmpeg::strip_frames(&core.toolbox(), &p, d, &dir, n).await.map_err(e)
+    nexusvl_core::ffmpeg::strip_frames(&core.toolbox(), &p, d, &dir, n).await.map_err(e)
 }
 
 /// 声音波形：`n` 个 0..1 的峰值，缓存成 JSON。
@@ -160,7 +160,7 @@ pub async fn library_waveform(app: State<'_, App>, id: i64, n: Option<usize>) ->
     if let Ok(v) = std::fs::read(&cache).map_err(e).and_then(|b| serde_json::from_slice::<Vec<f32>>(&b).map_err(e)) {
         return Ok(v);
     }
-    let v = nexuscapta_core::ffmpeg::peaks(&core.toolbox(), &p, n).await.map_err(e)?;
+    let v = nexusvl_core::ffmpeg::peaks(&core.toolbox(), &p, n).await.map_err(e)?;
     if let Some(d) = cache.parent() {
         let _ = std::fs::create_dir_all(d);
     }
@@ -168,7 +168,7 @@ pub async fn library_waveform(app: State<'_, App>, id: i64, n: Option<usize>) ->
     Ok(v)
 }
 
-/// 检查结果缓存一分钟：用户装好组件后不用重开 NexusCaptae
+/// 检查结果缓存一分钟：用户装好组件后不用重开 NexusVL
 static CAPS: Mutex<Option<(Instant, bool, bool)>> = Mutex::new(None);
 
 async fn capabilities(app: &App) -> (bool, bool) {
@@ -178,7 +178,7 @@ async fn capabilities(app: &App) -> (bool, bool) {
         }
     }
     let tools = app.core.toolbox();
-    let (w, b) = tokio::join!(nexuscapta_core::subtitle::whisper_available(&tools), nexuscapta_core::ffmpeg::has_filter(&tools, "subtitles"));
+    let (w, b) = tokio::join!(nexusvl_core::subtitle::whisper_available(&tools), nexusvl_core::ffmpeg::has_filter(&tools, "subtitles"));
     *CAPS.lock().unwrap() = Some((Instant::now(), w, b));
     (w, b)
 }
@@ -198,13 +198,13 @@ pub async fn subtitle_tracks(app: State<'_, App>, id: i64, refresh: Option<bool>
             let v: Value = serde_json::from_str(&v).ok()?;
             // 读成功的留一周；读失败的（网络问题等）一小时后再试
             let ttl: i64 = if v["err"].is_null() { 7 * 86_400_000 } else { 3_600_000 };
-            (nexuscapta_core::util::now_ms() - at < ttl).then_some(v)
+            (nexusvl_core::util::now_ms() - at < ttl).then_some(v)
         })
     };
     let site = match cached {
         Some(v) => v,
         None => {
-            let v = match nexuscapta_core::subtitle::tracks(&core, &url).await {
+            let v = match nexusvl_core::subtitle::tracks(&core, &url).await {
                 Ok(t) => json!({"tracks": t, "err": null}),
                 Err(x) => json!({"tracks": [], "err": x.to_string()}),
             };
@@ -212,7 +212,7 @@ pub async fn subtitle_tracks(app: State<'_, App>, id: i64, refresh: Option<bool>
             v
         }
     };
-    let has_audio = if a.exists { nexuscapta_core::ffmpeg::probe(&core.toolbox(), &a.path).await.map(|p| p.has_audio).unwrap_or(true) } else { false };
+    let has_audio = if a.exists { nexusvl_core::ffmpeg::probe(&core.toolbox(), &a.path).await.map(|p| p.has_audio).unwrap_or(true) } else { false };
     let (whisper, burn) = capabilities(&app).await;
     Ok(json!({"tracks": site["tracks"], "err": site["err"], "hasAudio": has_audio, "whisper": whisper, "canBurn": burn}))
 }
@@ -255,7 +255,7 @@ pub async fn task_concat(app: State<'_, App>, ids: Vec<i64>) -> R<Value> {
     let title = tr!("拼接 {n} 段视频", n = n);
     let out = core
         .run_task("concat", title, Some(first), |rep| async move {
-            let o = nexuscapta_core::ffmpeg::concat(&tools, &paths, None, |x| rep.pct(x)).await?;
+            let o = nexusvl_core::ffmpeg::concat(&tools, &paths, None, |x| rep.pct(x)).await?;
             Ok(json!(o))
         })
         .await

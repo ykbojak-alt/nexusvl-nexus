@@ -1,4 +1,4 @@
-# NexusCaptae 界面规范（第二版：轻玻璃）
+# NexusVL 界面规范（第二版：轻玻璃）
 
 现在的桌面端界面、插件的网页部件和工具栏面板都照这份做。2026-11-23 定稿，取代第一版设计稿的交接文件（第一版和它的交接文件已删，git 历史里有）。
 颜色、圆角、阴影都是 `apps/desktop/src/theme.css` 开头 `:root` 里的变量，改值改那里；动效的规矩和数值另见 `docs/MOTION.md`。
@@ -73,8 +73,8 @@
 
 ## 6. Logo
 
-黑色圆角方块（上 `#2e2e30` 到下 `#0e0e0f` 的竖向渐变，这是 logo 自己的质感，不算「渐变大头图」）里一个白色取景框和中间的圆点，旁边是粗体无衬线字标「NexusCaptae」。
-应用图标（`apps/desktop/src-tauri/icons/`）、插件图标（`extension/icons/`）、界面里的 logo（`apps/desktop/src/parts/index.tsx` 的 `NexusCaptaeLogo`）是同一个图形。
+黑色圆角方块（上 `#2e2e30` 到下 `#0e0e0f` 的竖向渐变，这是 logo 自己的质感，不算「渐变大头图」）里一个白色取景框和中间的圆点，旁边是粗体无衬线字标「NexusVL」。
+应用图标（`apps/desktop/src-tauri/icons/`）、插件图标（`extension/icons/`）、界面里的 logo（`apps/desktop/src/parts/index.tsx` 的 `NexusVLLogo`）是同一个图形。
 不要换成线条图标，不要配衬线字。
 
 ## 7. 版式
@@ -86,9 +86,9 @@
   右侧详情是一张浮卡，分节（进行到哪一步、清晰度、会保存为、下载记录）可以折叠。
 - **素材库**：网格卡片（封面、标题、来源、格式、时间），类型分段、搜索、筛选；右边是详情（预览、操作、信息、标签、处理：转换 / 字幕 / 剪辑）（`screenshots/library.jpg`）。
 - **设置**：系统设置式的分组，白卡里一行一项（`screenshots/settings.png`）。
-- **上手引导**：卡片式弹窗，上半是开放电影剧照 + NexusCaptae 真实界面的片段，下半是标题、导语、三条要点和一行操作（`screenshots/onboarding.jpg`）。
+- **上手引导**：卡片式弹窗，上半是开放电影剧照 + NexusVL 真实界面的片段，下半是标题、导语、三条要点和一行操作（`screenshots/onboarding.jpg`）。
 - **AI 助手页、浏览器插件页**：同一套顶栏、白卡分组、右列（`screenshots/agent.png`、`screenshots/extension.png`）。
-- **登录窗口**：单独的系统窗口，上面一条 NexusCaptae 自己的白色工具条（锁 + 网站那块当前的主机名 + 一句话 + 取消 / 完成），中间是网站自己的登录页，底下一行说明。
+- **登录窗口**：单独的系统窗口，上面一条 NexusVL 自己的白色工具条（锁 + 网站那块当前的主机名 + 一句话 + 取消 / 完成），中间是网站自己的登录页，底下一行说明。
   工具条不做成玻璃：网站是另一块原生 webview，工具条盖不到网页上。
 - **浏览器插件**：网页上的按钮组、清晰度菜单、进度卡片是浅色玻璃（纯 CSS，放在 Shadow DOM 里，不影响网页）；清晰度菜单只列分辨率、格式、大小和「推荐」。
   工具栏面板列出这一页找到的视频、声音和图片，每一条的下载进度、「下载过了」，下面是三个开关（`screenshots/popup.png`）。

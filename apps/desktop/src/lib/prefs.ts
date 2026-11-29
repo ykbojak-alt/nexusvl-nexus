@@ -1,6 +1,6 @@
 // 只跟界面有关的小偏好（侧栏收起、上手引导看过了……），存在 WebView 的 localStorage 里，不进 settings.json。
-// 旧界面（第二轮的原生 HTML 界面，已删除，git 历史里有）用的前缀是 nexuscapta2:，第一次打开新界面时把还有用的几项搬过来，老用户不会再看一遍上手引导。
-const PREFIX = "nexuscapta3:";
+// 旧界面（第二轮的原生 HTML 界面，已删除，git 历史里有）用的前缀是 nexusvl2:，第一次打开新界面时把还有用的几项搬过来，老用户不会再看一遍上手引导。
+const PREFIX = "nexusvl3:";
 const mem: Record<string, unknown> = {};
 
 /** 旧键 → 新键。ob 是上手清单 {items: {dl, convert, ext, agent}, hidden}，形状不变 */
@@ -14,7 +14,7 @@ function migrate() {
   try {
     if (localStorage.getItem(PREFIX + "migrated")) return;
     for (const [from, to] of FROM_V2) {
-      const v = localStorage.getItem("nexuscapta2:" + from);
+      const v = localStorage.getItem("nexusvl2:" + from);
       if (v != null && localStorage.getItem(PREFIX + to) == null) localStorage.setItem(PREFIX + to, v);
     }
     localStorage.setItem(PREFIX + "migrated", "1");

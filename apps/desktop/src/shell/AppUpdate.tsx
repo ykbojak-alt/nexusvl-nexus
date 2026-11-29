@@ -1,5 +1,5 @@
-// NexusCaptae 自己的更新在界面上的两处：侧栏的一行（下好了 / 有新版时才出现）、重新打开前的确认弹窗。
-// 设置里的「关于 NexusCaptae」在 dialogs/Settings.tsx。操作在 lib/appUpdate.ts，后端在 src-tauri/src/app_update.rs。
+// NexusVL 自己的更新在界面上的两处：侧栏的一行（下好了 / 有新版时才出现）、重新打开前的确认弹窗。
+// 设置里的「关于 NexusVL」在 dialogs/Settings.tsx。操作在 lib/appUpdate.ts，后端在 src-tauri/src/app_update.rs。
 // 侧栏这一行一个版本只出现一次（低频）：用 Collapse 展开（高度 270ms / 收起 200ms，减少动效时只淡入淡出，第一次挂载不播），
 // 和上面的上手清单同一种出场（docs/MOTION.md 第 1.2、1.5 节）。
 import { CircleArrowUp01Icon } from "@hugeicons/core-free-icons";
@@ -23,7 +23,7 @@ export function UpdateRow() {
             <Icon icon={CircleArrowUp01Icon} size={15} />
           </span>
           <span className="t">{ready ? t("更新到 {version}", { version: st?.latest ?? "" }) : t("有新版本 {version}", { version: st?.latest ?? "" })}</span>
-          <span className="trail">{ready ? t("重新打开§装上新版、重新打开 NexusCaptae 的按钮，要短") : t("更新§侧栏里有新版本时右边的按钮，要短")}</span>
+          <span className="trail">{ready ? t("重新打开§装上新版、重新打开 NexusVL 的按钮，要短") : t("更新§侧栏里有新版本时右边的按钮，要短")}</span>
         </button>
       </div>
     </Collapse>
@@ -46,8 +46,8 @@ export function AppUpdateHost() {
       className="cp"
       open={open}
       onOpenChange={(o) => !o && setRestartAsk(false)}
-      title={t("重新打开 NexusCaptae 并更新？")}
-      confirmLabel={t("重新打开§装上新版、重新打开 NexusCaptae 的按钮，要短")}
+      title={t("重新打开 NexusVL 并更新？")}
+      confirmLabel={t("重新打开§装上新版、重新打开 NexusVL 的按钮，要短")}
       cancelLabel={t("以后再说")}
       onConfirm={() => restartNow()}
     >

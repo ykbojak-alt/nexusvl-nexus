@@ -2,8 +2,8 @@
 # 给应用内更新的包签名（docs/DESIGN.md 第 15 节），输出 <文件>.sig，签完用 check-update-sig.py 核对一遍。
 #
 # 私钥：keys/updater.key（Tauri 生成的 minisign 私钥，keys/ 不进仓库；用 CAPTAE_UPDATER_KEY 指定别的位置）。
-# 私钥的密码：钥匙串里服务名「NexusCaptae updater signing key」、账户 nexuscapta 的那一条；也可以用 TAURI_SIGNING_PRIVATE_KEY_PASSWORD 给。
-# 签名里写上版本号（tauri-cli 2.12 起的 --app-version）：NexusCaptae 开着 requireSignedVersion，latest.json 说的版本和签名里的对不上就不装。
+# 私钥的密码：钥匙串里服务名「NexusVL updater signing key」、账户 nexusvl 的那一条；也可以用 TAURI_SIGNING_PRIVATE_KEY_PASSWORD 给。
+# 签名里写上版本号（tauri-cli 2.12 起的 --app-version）：NexusVL 开着 requireSignedVersion，latest.json 说的版本和签名里的对不上就不装。
 # 只在维护者这台 Mac 上签，GitHub 的机器上不放私钥（见 scripts/release-sign-updates.sh）。
 #
 # 用法：scripts/sign-update.sh <文件> <版本号>
@@ -19,8 +19,8 @@ key="${CAPTAE_UPDATER_KEY:-$ROOT/keys/updater.key}"
 
 pw="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
 if [[ -z "$pw" ]]; then
-  pw="$(security find-generic-password -a nexuscapta -s 'NexusCaptae updater signing key' -w 2>/dev/null)" || {
-    echo "钥匙串里没有更新签名私钥的密码（服务名「NexusCaptae updater signing key」），也没有设 TAURI_SIGNING_PRIVATE_KEY_PASSWORD" >&2
+  pw="$(security find-generic-password -a nexusvl -s 'NexusVL updater signing key' -w 2>/dev/null)" || {
+    echo "钥匙串里没有更新签名私钥的密码（服务名「NexusVL updater signing key」），也没有设 TAURI_SIGNING_PRIVATE_KEY_PASSWORD" >&2
     exit 1
   }
 fi

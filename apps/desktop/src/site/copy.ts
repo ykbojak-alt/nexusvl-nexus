@@ -2,15 +2,15 @@
 // 功能窗口下面的旁白小字（stack）也由 Gemini 4 Argon 写（work/site/stack/）。desk 是之前桌面版的，现在没用到。
 // 读屏软件用的短标签（a11y）也由 Gemini 4 Argon 写。其他语言的版本在 locales/<语言>.json，也由它写，结构和这里一样。
 // 维护者 2026-11-24 亲自改的（原样用）：「免费公开」都改成「免费开源」；免费开源那张卡片的正文；「安心使用」那张换成「未来可期」和四条计划。
-// 不算文案、照桌面端真实界面写的：演示画面里的按钮、状态和失败说法（reasons.examples 来自 crates/nexuscapta-core/src/errors.rs）。
+// 不算文案、照桌面端真实界面写的：演示画面里的按钮、状态和失败说法（reasons.examples 来自 crates/nexusvl-core/src/errors.rs）。
 
-export const GITHUB_REPO = "ykbojak-alt/nexuscapta-nexus";
+export const GITHUB_REPO = "ykbojak-alt/nexusvl-nexus";
 export const GITHUB = `https://github.com/${GITHUB_REPO}`;
 export const RELEASES = `${GITHUB}/releases/latest`;
 
 const written = {
   "meta": {
-    "title": "NexusCaptae · 把网上的视频存进你的设备",
+    "title": "NexusVL · 把网上的视频存进你的设备",
     "description": "贴个链接或在网页上点一下，把网课、素材和常看的视频存回自己的设备。能挑清晰度、搜视频里说过的话、转出字幕和剪辑。"
   },
   "nav": {
@@ -180,7 +180,7 @@ const written = {
     "sites": "支持的网站",
     "screens": "界面截图",
     "footer": "页脚",
-    "screenAlt": "NexusCaptae 的{page}页",
+    "screenAlt": "NexusVL 的{page}页",
     "qualityDemo": "清晰度选择示例",
     "lang": "切换语言"
   },
@@ -206,7 +206,7 @@ const written = {
       "在搜索框打 Sintel，点开找到的视频看详情",
       "切到「字幕」，选「语音转文字」，点「生成字幕」",
       "点「停止并保存」，把录到的直播存进「已完成」",
-      "在插件列表里点「下载」，直接交给 NexusCaptae",
+      "在插件列表里点「下载」，直接交给 NexusVL",
       "选 Cursor，点「一键写入」再确认就能用",
       "点「发给 AI」，复制好文字稿和关键画面去提问"
     ],
@@ -219,7 +219,7 @@ const examples: { text: string; tone: "warn" | "err"; action: string }[] = [
       { text: "这个视频要登录哔哩哔哩才能看", tone: "warn", action: "登录哔哩哔哩" },
       { text: "YouTube 要先在网页里确认一下（人机验证）", tone: "warn", action: "去验证" },
       { text: "这个视频在你所在的地区看不了", tone: "err", action: "重试" },
-      { text: "这个视频受版权保护（DRM），NexusCaptae 不能下载", tone: "err", action: "" },
+      { text: "这个视频受版权保护（DRM），NexusVL 不能下载", tone: "err", action: "" },
 ];
 
 /** 简体中文原版（其他语言在 locales/<语言>.json，结构和它一样） */

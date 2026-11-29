@@ -12,7 +12,7 @@
 # AppImage 一起给（上一版是 GitHub 的机器打的；0.2.0 那份带着 libwayland-client.so.0，Devin 那台 Ubuntu 打的没有，
 # 那台打的又多 5 个 GIO 模块），两边都盖住，发版时 GitHub 上的检查才过得去。多列了几个包里没有的库不要紧（多给了许可证）。
 #
-# 用法：scripts/gen-appimage-libs.sh <NexusCaptae_*.AppImage> [<另一个 AppImage> …]
+# 用法：scripts/gen-appimage-libs.sh <NexusVL_*.AppImage> [<另一个 AppImage> …]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,9 +21,9 @@ command -v dpkg >/dev/null || { echo "要在 Ubuntu / Debian 上运行（用 dpk
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/appimage-libs.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-# AppImage 里不是 NexusCaptae 自己的 ELF 文件（库、GTK / WebKit 的辅助程序和模块），路径相对 AppImage 的根
+# AppImage 里不是 NexusVL 自己的 ELF 文件（库、GTK / WebKit 的辅助程序和模块），路径相对 AppImage 的根
 list_bundled() {
-  (cd "$1" && find . -type f ! -path './usr/lib/NexusCaptae/*' ! -path './usr/bin/nexuscapta-desktop' ! -name 'AppRun*' -print0 |
+  (cd "$1" && find . -type f ! -path './usr/lib/NexusVL/*' ! -path './usr/bin/nexusvl-desktop' ! -name 'AppRun*' -print0 |
     while IFS= read -r -d '' f; do
       # 用 if 不用 &&：最后一个文件不是 ELF 时 && 让循环以非 0 结束，set -e 加 pipefail 下整个脚本就退出了
       if head -c 4 "$f" 2>/dev/null | grep -q $'\x7fELF'; then echo "${f#./}"; fi
@@ -43,14 +43,14 @@ done
 cat "$WORK"/files[0-9]* | LC_ALL=C sort -u >"$WORK/files"
 
 # 每个文件找回打包机器上的原件属于哪个包（按文件名找；找不到的列成「未知」）。
-# 不算 NexusCaptae 自己的 deb：打包机器上装过 NexusCaptae 时，yt-dlp 目录版自带的 libcrypto.so.3、libzstd.so.1 也叫这个名字，
-# 原来会排在前面被当成「nexuscapta 包里的库」（0.2.0 的清单第一行就是这样）
+# 不算 NexusVL 自己的 deb：打包机器上装过 NexusVL 时，yt-dlp 目录版自带的 libcrypto.so.3、libzstd.so.1 也叫这个名字，
+# 原来会排在前面被当成「nexusvl 包里的库」（0.2.0 的清单第一行就是这样）
 : >"$WORK/map"
 while read -r f; do
   name="$(basename "$f")"
-  pkg="$(dpkg -S "/$name" 2>/dev/null | grep -v -e '^diversion' -e '^nexuscapta[:,]' | head -1 | cut -d: -f1 || true)"
+  pkg="$(dpkg -S "/$name" 2>/dev/null | grep -v -e '^diversion' -e '^nexusvl[:,]' | head -1 | cut -d: -f1 || true)"
   if [[ -z "$pkg" ]]; then
-    pkg="$(dpkg -S "*/$name" 2>/dev/null | grep -v -e '^diversion' -e '^nexuscapta[:,]' | head -1 | cut -d: -f1 || true)"
+    pkg="$(dpkg -S "*/$name" 2>/dev/null | grep -v -e '^diversion' -e '^nexusvl[:,]' | head -1 | cut -d: -f1 || true)"
   fi
   printf '%s\t%s\n' "${pkg:-未知}" "$f" >>"$WORK/map"
 done <"$WORK/files"

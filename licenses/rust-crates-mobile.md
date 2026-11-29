@@ -1,9 +1,9 @@
 # 打进手机 App 的 Rust 依赖
 
-由 `scripts/gen-licenses.py` 生成（不要手改）：`nexuscapta-mobile`（iOS 的 xcframework、Android 的 libnexuscapta_mobile.so）
+由 `scripts/gen-licenses.py` 生成（不要手改）：`nexusvl-mobile`（iOS 的 xcframework、Android 的 libnexusvl_mobile.so）
 在 iOS（aarch64-apple-ios）和 Android（aarch64-linux-android）上真正编进去的第三方 crate，「平台」一列写用在哪边。
 生成绑定的命令行（uniffi-bindgen，只在电脑上跑）不编进 App，不列。UniFFI（MPL-2.0）没有改过，源码见表里的仓库地址。
-不含只在编译时、测试时用的。许可证是「A OR B」的，NexusCaptae 有 MIT 就按 MIT、没有就按 Apache-2.0 用（「按」那一列）；
+不含只在编译时、测试时用的。许可证是「A OR B」的，NexusVL 有 MIT 就按 MIT、没有就按 Apache-2.0 用（「按」那一列）；
 按这两种用的，版权行列在表里、许可证原文在文末；其余许可证（BSD、ISC、Zlib、MPL-2.0、Unicode-3.0、CDLA-Permissive-2.0……）
 把这个 crate 自带的许可证文件原样附在文末。所有 crate 都没有改过，源码在各自的仓库和 crates.io 上对应的版本里
 （MPL-2.0 的几个也一样：没有改动，源码见表里的仓库地址）。
@@ -60,7 +60,7 @@
 | bytes | 1.12.1 | iOS + Android | MIT | MIT | https://github.com/tokio-rs/bytes | Copyright (c) 2018 Carl Lerche |
 | camellia | 0.1.0 | iOS + Android | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/block-ciphers | Copyright (c) 2021 Shun Sakai |
 | camino | 1.2.6 | iOS + Android | MIT OR Apache-2.0 | MIT | https://github.com/camino-rs/camino | 作者：Without Boats、Ashley Williams、Steve Klabnik、Rain |
-| nexuscapta-remote | 0.3.0 | iOS + Android | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexuscapta-remote | — |
+| nexusvl-remote | 0.3.0 | iOS + Android | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-remote | — |
 | cargo-platform | 0.3.3 | iOS + Android | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/cargo | — |
 | cargo_metadata | 0.23.1 | iOS + Android | MIT | MIT | https://github.com/oli-obk/cargo_metadata | 作者：Oliver Schneider |
 | cast5 | 0.11.1 | iOS + Android | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/block-ciphers | Copyright (c) 2018-2019 Friedel Ziegelmayer；Copyright (c) 2018-2019 The RustCrypto Project Developers |
@@ -547,7 +547,7 @@ END OF TERMS AND CONDITIONS
 
 ## 其余许可证：各 crate 自带的许可证文件（原样）
 
-### nexuscapta-remote 0.3.0
+### nexusvl-remote 0.3.0
 
 ```
 这些包没有附许可证文件，许可证是 AGPL-3.0-or-later，标准文本见 https://spdx.org/licenses/AGPL-3.0-or-later.html ，版权归各自的作者（见上表）。

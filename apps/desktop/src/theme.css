@@ -1,4 +1,4 @@
-/* NexusCaptae 桌面端界面：轻玻璃（第二版设计稿，2026-11-23 定稿）。
+/* NexusVL 桌面端界面：轻玻璃（第二版设计稿，2026-11-23 定稿）。
  * 视觉数值来自参考录屏实测，
  * 动效数值来自 Emil Kowalski《Animations on the Web》课程（注释里的「配方 x」对应 docs/MOTION.md 的小节）。
  * 只用无衬线：Geist + 苹方。 */
@@ -35,7 +35,7 @@
   --ink-3: #8b8b8b;
   --ink-4: #b4b4b4;
 
-  /* 唯一的强调色（NexusCaptae 原来的蓝）：进度、焦点、选中的单选点、未读、链接 */
+  /* 唯一的强调色（NexusVL 原来的蓝）：进度、焦点、选中的单选点、未读、链接 */
   --accent: #007aff;
   --accent-ink: #0066d6;
   --accent-soft: rgba(0, 122, 255, 0.1);
@@ -1654,7 +1654,7 @@ button {
   overflow: hidden;
   position: relative;
 }
-/* 头图：真实的电影画面 + 浮在上面的 NexusCaptae 界面片段，底部渐隐进卡片（参考 m2 引导卡） */
+/* 头图：真实的电影画面 + 浮在上面的 NexusVL 界面片段，底部渐隐进卡片（参考 m2 引导卡） */
 .cp-ob-art {
   position: relative;
   height: 212px;

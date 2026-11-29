@@ -58,7 +58,7 @@ export function runTest(): Promise<ExtTest> {
 export function register(): Promise<HostStatus | null> {
   return invoke<HostStatus>("extension_register")
     .then((h) => {
-      notify(t("已经重新登记"), t("浏览器下次叫 NexusCaptae 就能找到了"));
+      notify(t("已经重新登记"), t("浏览器下次叫 NexusVL 就能找到了"));
       return h;
     })
     .catch((e) => {

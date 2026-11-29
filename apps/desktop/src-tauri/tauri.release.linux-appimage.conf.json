@@ -1,7 +1,7 @@
 {
   "bundle": {
     "resources": {
-      "binaries/linux/bin/nexuscapta": null,
+      "binaries/linux/bin/nexusvl": null,
       "binaries/linux/bin/ffmpeg": null,
       "binaries/linux/bin/ffprobe": null,
       "binaries/linux/bin/aria2c": null,

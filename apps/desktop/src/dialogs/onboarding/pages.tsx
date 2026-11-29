@@ -142,17 +142,17 @@ function SaveBody({ id, title }: { id: string; title: string }) {
     <Layout
       id={id}
       title={title}
-      lead={t("粘贴一个链接，NexusCaptae 挑好清晰度、下载、存成好用的文件。")}
+      lead={t("粘贴一个链接，NexusVL 挑好清晰度、下载、存成好用的文件。")}
       items={[
         { icon: Link01Icon, name: t("粘贴就能下"), d: t("YouTube、B 站、X 等上千个网站") },
-        { icon: SquareLock02Icon, name: t("要登录的也能下"), d: t("在 NexusCaptae 里登录一次，以后自动带上") },
+        { icon: SquareLock02Icon, name: t("要登录的也能下"), d: t("在 NexusVL 里登录一次，以后自动带上") },
         { icon: Album02Icon, name: t("自动整理"), d: t("下好的视频进素材库，能搜到字幕里的话") },
       ]}
       action={
         <SwitchAction
           icon={ClipboardIcon}
           title={t("复制链接时问我要不要下载")}
-          sub={t("复制了视频链接、1 分钟内回到 NexusCaptae 时，在输入框上方问一句")}
+          sub={t("复制了视频链接、1 分钟内回到 NexusVL 时，在输入框上方问一句")}
           id="cp-ob-clip"
           checked={clip}
           onChange={(on) => setSettings({ clipboard: on })}
@@ -162,7 +162,7 @@ function SaveBody({ id, title }: { id: string; title: string }) {
         missing.length ? (
           <p className="cp-ob-note" data-tone="warn">
             <Icon icon={AlertCircleIcon} size={14} />
-            <span>{t("有的组件没找到：{list}，对应的功能暂时用不了。重新安装 NexusCaptae 通常就能解决。", { list: joinList(missing.map((k) => t(TOOL_NAME[k]))) })}</span>
+            <span>{t("有的组件没找到：{list}，对应的功能暂时用不了。重新安装 NexusVL 通常就能解决。", { list: joinList(missing.map((k) => t(TOOL_NAME[k]))) })}</span>
           </p>
         ) : (
           t("下载的文件、登录状态和素材都只留在这台电脑上。")
@@ -212,7 +212,7 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
       action={
         <Action
           icon={PuzzleIcon}
-          title={t("装上 NexusCaptae 插件")}
+          title={t("装上 NexusVL 插件")}
           state={state}
           tone={state === "on" ? "ok" : state === "err" ? "warn" : undefined}
           sub={sub}
@@ -240,7 +240,7 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
           }
         />
       }
-      note={t("插件只在你点按钮时才把链接交给 NexusCaptae。")}
+      note={t("插件只在你点按钮时才把链接交给 NexusVL。")}
     />
   );
 }
@@ -315,10 +315,10 @@ function WhisperBody({ id, title }: { id: string; title: string }) {
 
 /* ---------------- 4 让 AI 助手也能用 ---------------- */
 
-/** 给 Claude 的设置：和旧界面、AI 助手页同一段（命令由桌面端算好：装在 PATH 上是 nexuscapta，否则是安装包里的完整路径） */
+/** 给 Claude 的设置：和旧界面、AI 助手页同一段（命令由桌面端算好：装在 PATH 上是 nexusvl，否则是安装包里的完整路径） */
 function claudeConfig(cmd: unknown): string {
-  const command = typeof cmd === "string" && cmd ? cmd : "nexuscapta";
-  return JSON.stringify({ mcpServers: { nexuscapta: { command, args: ["mcp", "--stdio"] } } }, null, 2);
+  const command = typeof cmd === "string" && cmd ? cmd : "nexusvl";
+  return JSON.stringify({ mcpServers: { nexusvl: { command, args: ["mcp", "--stdio"] } } }, null, 2);
 }
 
 function AgentBody({ id, title }: { id: string; title: string }) {
@@ -338,13 +338,13 @@ function AgentBody({ id, title }: { id: string; title: string }) {
   const state = !mcpOn ? "off" : live.length ? "on" : "idle";
   const sub =
     state === "off"
-      ? t("已经关掉，AI 助手现在用不了 NexusCaptae")
+      ? t("已经关掉，AI 助手现在用不了 NexusVL")
       : state === "on"
         ? // 客户端没报名字时后端存的是「AI 助手」，显示时翻译
           t("已连上：{names}", { names: joinList(live.map((c) => tAny(c.name))) })
         : written
           ? t("已经写好了，重启 Claude 以后就能用；Cursor 等在「AI 助手」页连接")
-          : t("点「连接」把 NexusCaptae 写进 Claude Desktop 的设置；Cursor 等在「AI 助手」页连接");
+          : t("点「连接」把 NexusVL 写进 Claude Desktop 的设置；Cursor 等在「AI 助手」页连接");
   const copy = () =>
     copyText(claudeConfig(cmd))
       .then(() => setCopied(true))
@@ -353,7 +353,7 @@ function AgentBody({ id, title }: { id: string; title: string }) {
     <Layout
       id={id}
       title={title}
-      lead={t("Claude、Cursor 这些 AI 助手可以直接让 NexusCaptae 下载、找素材、转文字。")}
+      lead={t("Claude、Cursor 这些 AI 助手可以直接让 NexusVL 下载、找素材、转文字。")}
       items={[
         { icon: FolderLibraryIcon, name: t("查素材库"), d: t("按标题、标签、字幕里的话找视频") },
         { icon: Mic01Icon, name: t("转成文字"), d: t("没有字幕的视频，在本机识别成文字") },
@@ -361,7 +361,7 @@ function AgentBody({ id, title }: { id: string; title: string }) {
           icon: Shield01Icon,
           name: t("你说了算"),
           d: t("随时可以关掉，或者只开放一部分"),
-          end: <Switch aria-label={t("让 AI 助手使用 NexusCaptae")} checked={mcpOn} onChange={(e) => setSettings({ mcpOn: e.target.checked })} />,
+          end: <Switch aria-label={t("让 AI 助手使用 NexusVL")} checked={mcpOn} onChange={(e) => setSettings({ mcpOn: e.target.checked })} />,
         },
       ]}
       action={
@@ -395,7 +395,7 @@ function AgentBody({ id, title }: { id: string; title: string }) {
           }
         />
       }
-      note={t("AI 助手看不到你的登录状态；它让 NexusCaptae 下载时，和你自己下载一样会带上。")}
+      note={t("AI 助手看不到你的登录状态；它让 NexusVL 下载时，和你自己下载一样会带上。")}
     />
   );
 }

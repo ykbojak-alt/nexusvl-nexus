@@ -1,4 +1,4 @@
-// NexusCaptae 桌面端界面：React 19 + Vite。
+// NexusVL 桌面端界面：React 19 + Vite。
 // 正式构建（npm run build）输出到 dist/，Tauri 打包时嵌进安装包；
 // 演示构建（npm run build:mock）输出到 dist-mock/，打成单个 HTML，带演示后端（src/dev/），
 // 用无界面 Chrome 从 file:// 打开截图检查（演示后端的参数见 docs/DESIGN.md 第 9 节）。演示后端不会进正式构建。

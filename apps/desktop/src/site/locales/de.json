@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "NexusCaptae · Videos aus dem Netz aufs Gerät speichern",
+    "title": "NexusVL · Videos aus dem Netz aufs Gerät speichern",
     "description": "Per Link oder Klick Kurse, Clips und Videos aufs Gerät laden. Qualität wählen, Gesagtes suchen, Untertitel erstellen und schneiden."
   },
   "nav": {
@@ -74,7 +74,7 @@
         "action": "Erneut versuchen"
       },
       {
-        "text": "Dieses Video ist kopiergeschützt (DRM). NexusCaptae kann es nicht herunterladen",
+        "text": "Dieses Video ist kopiergeschützt (DRM). NexusVL kann es nicht herunterladen",
         "tone": "err",
         "action": ""
       }
@@ -192,7 +192,7 @@
     "sites": "Unterstützte Websites",
     "screens": "Ansichten der Oberfläche",
     "footer": "Fußzeile",
-    "screenAlt": "Ansicht {page} in NexusCaptae",
+    "screenAlt": "Ansicht {page} in NexusVL",
     "qualityDemo": "Beispiel zur Qualitätswahl",
     "lang": "Sprache wählen"
   },
@@ -222,7 +222,7 @@
       "Im Suchfeld Sintel tippen, Video für Details öffnen",
       "„Untertitel“, „Sprache in Text“, „Untertitel erstellen“",
       "„Stoppen und speichern“, Stream in „Abgeschlossen“",
-      "Im Plugin „Herunterladen“ klicken, direkt an NexusCaptae",
+      "Im Plugin „Herunterladen“ klicken, direkt an NexusVL",
       "Cursor wählen, „Automatisch hinzufügen“, bestätigen",
       "„An KI senden“ kopiert Text und Bilder zum Fragen"
     ],

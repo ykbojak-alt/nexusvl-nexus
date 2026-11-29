@@ -1,11 +1,11 @@
 # 第三方许可证和源码地址
 
-这个目录会原样复制进安装包：macOS 在 `NexusCaptae.app/Contents/Resources/licenses/`，Windows 在安装目录（默认 `%LOCALAPPDATA%\NexusCaptae`）的 `licenses\`，
-Linux 在 `/usr/lib/NexusCaptae/licenses/`（AppImage 里在 `usr/lib/NexusCaptae/licenses/`）。总览见仓库根目录的 `THIRD_PARTY_NOTICES.md`。
+这个目录会原样复制进安装包：macOS 在 `NexusVL.app/Contents/Resources/licenses/`，Windows 在安装目录（默认 `%LOCALAPPDATA%\NexusVL`）的 `licenses\`，
+Linux 在 `/usr/lib/NexusVL/licenses/`（AppImage 里在 `usr/lib/NexusVL/licenses/`）。总览见仓库根目录的 `THIRD_PARTY_NOTICES.md`。
 
 ## 随安装包附带的独立程序
 
-下面这些程序作为**独立的可执行文件**随安装包分发，NexusCaptae 只以子进程方式调用它们，不链接它们的代码。
+下面这些程序作为**独立的可执行文件**随安装包分发，NexusVL 只以子进程方式调用它们，不链接它们的代码。
 每个程序保留自己的许可证，许可证全文和源码获取方式在对应的子目录里（`SOURCE.md` 按平台分节写明用的是哪一份构建）。
 
 | 程序 | 版本 | 许可证 | 各平台的构建 | 目录 |
@@ -15,13 +15,13 @@ Linux 在 `/usr/lib/NexusCaptae/licenses/`（AppImage 里在 `usr/lib/NexusCapta
 | yt-dlp | 2026.10.26 | 源码 Unlicense；官方打包的目录版含 GPL-3.0-or-later 组件 | 官方 `yt-dlp_macos.zip`、`yt-dlp_win.zip`、`yt-dlp_linux.zip` | `yt-dlp/` |
 | deno | 2.9.8 | MIT | 官方二进制 | `deno/` |
 
-源码：每个版本的 GitHub Release 页（https://github.com/ykbojak-alt/nexuscapta-nexus/releases ）和安装包放在一起，附上 FFmpeg、aria2、yt-dlp 对应版本的源码包；
+源码：每个版本的 GitHub Release 页（https://github.com/ykbojak-alt/nexusvl-nexus/releases ）和安装包放在一起，附上 FFmpeg、aria2、yt-dlp 对应版本的源码包；
 FFmpeg 静态链接的各个库的源码地址见 `ffmpeg/SOURCE.md` 里的构建脚本。
 
 书面承诺：自本版本发布起三年内，任何人都可以通过项目的 GitHub Issues 索取上面 GPL 程序
 对应版本的完整源码（包括 FFmpeg 静态链接的各个库），我们会免费提供（或提供各子目录里列出的原始源码包地址的存档副本）。
 
-## 打包进 NexusCaptae 程序和插件里的
+## 打包进 NexusVL 程序和插件里的
 
 | 什么 | 许可证 | 文件 |
 |---|---|---|
@@ -55,7 +55,7 @@ FFmpeg 静态链接的各个库的源码地址见 `ffmpeg/SOURCE.md` 里的构�
 
 ## Linux AppImage 里随带的系统库
 
-AppImage 要在不同的发行版上直接运行，打包时（linuxdeploy 和它的 GTK 插件）会把 NexusCaptae 用到的一部分系统库从打包机器
+AppImage 要在不同的发行版上直接运行，打包时（linuxdeploy 和它的 GTK 插件）会把 NexusVL 用到的一部分系统库从打包机器
 （Ubuntu 22.04）拷进 AppImage 的 `usr/lib/`：GTK 3、WebKitGTK 4.1 和它们依赖的 GLib、libsoup、HarfBuzz 等。
 这些库都是动态链接、没有改动，主要是 LGPL-2.1-or-later（GTK、GLib、WebKitGTK、libsoup 等），其余是 MIT、BSD、ISC 这类宽松许可证；
 清单、许可证和源码获取方式见 `linux-appimage-libs.md`。.deb 不带这些库，用系统自己的（deb 的依赖里写着）。

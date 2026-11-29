@@ -2,10 +2,10 @@
 # 准备附带程序（scripts\fetch-sidecars-windows.ps1）→ cargo tauri build --bundles nsis（MSVC）→ 检查（scripts\check-bundle-windows.ps1）。
 #
 # 安装程序（tauri.release.windows.conf.json）：
-#   - 装到当前用户（%LOCALAPPDATA%\NexusCaptae），不要管理员权限；开始菜单里有 NexusCaptae 文件夹
+#   - 装到当前用户（%LOCALAPPDATA%\NexusVL），不要管理员权限；开始菜单里有 NexusVL 文件夹
 #   - 没有 WebView2 运行时时由安装程序下载微软的引导程序装上（downloadBootstrapper）
 #   - 安装界面按系统语言用简体中文或英文
-#   - 卸载时问要不要「删除应用程序数据」（默认不勾）；勾了的话连 NexusCaptae 的数据目录一起删（windows\installer-hooks.nsh）
+#   - 卸载时问要不要「删除应用程序数据」（默认不勾）；勾了的话连 NexusVL 的数据目录一起删（windows\installer-hooks.nsh）
 #
 # 和直接运行 `cargo tauri build` 的区别（照 macOS 的 build-release.sh）：编译时把打包这台电脑上的路径从程序里去掉——
 #   rustc 的 --remap-path-prefix（主目录、cargo 缓存、仓库目录），MSVC 链接器写进 exe 的 PDB 路径只留文件名（/PDBALTPATH:%_PDB%），
@@ -17,7 +17,7 @@
 # 需要：Windows 10 / 11 / Server 2019 以上 x64；Rust 1.93 以上的 MSVC 工具链（rustup，stable-x86_64-pc-windows-msvc）；
 #       Visual Studio 2022 生成工具（「使用 C++ 的桌面开发」：MSVC 和 Windows SDK）；Node 20.19 / 22.12 以上；Git for Windows（gpg）。
 #       NSIS 不用自己装：tauri-cli 第一次打包时自己下载。
-# 产物：$env:CARGO_TARGET_DIR（默认 target）\release\bundle\nsis\NexusCaptae_<版本>_x64-setup.exe
+# 产物：$env:CARGO_TARGET_DIR（默认 target）\release\bundle\nsis\NexusVL_<版本>_x64-setup.exe
 # 这个文件要存成带 BOM 的 UTF-8（Windows PowerShell 5.1 不认没有 BOM 的 UTF-8）。
 param([switch]$InstallTauriCli)
 $ErrorActionPreference = 'Stop'
@@ -59,8 +59,8 @@ $remaps = @("$env:USERPROFILE=~")
 Get-ChildItem -Directory -ErrorAction SilentlyContinue (Join-Path $cargoHome 'registry\src') | ForEach-Object { $remaps += "$($_.FullName)=/cargo/registry" }
 $git = Join-Path $cargoHome 'git\checkouts'
 if (Test-Path -LiteralPath $git) { $remaps += "$git=/cargo/git" }
-$remaps += "$Root=/nexuscapta"
-if ($TargetDir -ne (Join-Path $Root 'target')) { $remaps += "$TargetDir=/nexuscapta/target" }
+$remaps += "$Root=/nexusvl"
+if ($TargetDir -ne (Join-Path $Root 'target')) { $remaps += "$TargetDir=/nexusvl/target" }
 $rustFlags = @($remaps | ForEach-Object { "--remap-path-prefix=$_" })
 # MSVC 链接器默认把 PDB 的完整路径（target\release\deps\…pdb）写进 exe，只留文件名
 $rustFlags += '-Clink-arg=/PDBALTPATH:%_PDB%'
@@ -96,7 +96,7 @@ try {
 } finally { Pop-Location }
 
 $ver = (Get-Content -Raw -LiteralPath (Join-Path $desktop 'src-tauri\tauri.conf.json') | ConvertFrom-Json).version
-$setup = Join-Path $TargetDir "release\bundle\nsis\NexusCaptae_${ver}_x64-setup.exe"
+$setup = Join-Path $TargetDir "release\bundle\nsis\NexusVL_${ver}_x64-setup.exe"
 if (-not (Test-Path -LiteralPath $setup)) { throw "没找到打出来的 $setup" }
 Write-Host ''
 Write-Host "打好了：$setup（$([math]::Round((Get-Item -LiteralPath $setup).Length / 1MB, 1)) MB）"

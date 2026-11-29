@@ -41,7 +41,7 @@ import "./library/library.css";
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 
-/** 回到素材库时还是上次的筛选和搜索（只在这次打开 NexusCaptae 期间记住） */
+/** 回到素材库时还是上次的筛选和搜索（只在这次打开 NexusVL 期间记住） */
 let lastFilters: Filters = NO_FILTERS;
 
 export function Library() {

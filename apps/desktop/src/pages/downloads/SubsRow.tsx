@@ -1,7 +1,7 @@
-// 浏览器插件菜单「字幕」那一节交给 NexusCaptae 的字幕任务（core 的 subs 后台任务，按网址只下一条字幕）在下载列表里的一行。
+// 浏览器插件菜单「字幕」那一节交给 NexusVL 的字幕任务（core 的 subs 后台任务，按网址只下一条字幕）在下载列表里的一行。
 // 和任务行同一套样子：网站图标、视频标题、「字幕 · SRT」，下面一块按状态：正在下（不知道进度的进度条）→ 好了（已完成 · 文件名 · 在访达中显示）/ 没下成（原因）。
 // 进场、退场、其余行让位和任务行一样（配方 c1，ROW_SPRING / ROW_EXIT）。不能选中（没有详情），上下键跳过它。
-// 任务只在这次打开 NexusCaptae 期间记着（core 的 tasks 最近 50 个），重开以后就没了；文件和素材库里的文字照样在。
+// 任务只在这次打开 NexusVL 期间记着（core 的 tasks 最近 50 个），重开以后就没了；文件和素材库里的文字照样在。
 import { AlertCircleIcon, Cancel01Icon, Copy01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 import { motion, useReducedMotion } from "motion/react";
 import { memo } from "react";

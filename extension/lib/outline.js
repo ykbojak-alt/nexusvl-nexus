@@ -4,12 +4,12 @@
  * 写成缩进的文本（比 JSON 省一半 token），一行一个看得见的元素：
  *   标签 [x,y,宽,高] 和父元素不一样的样式 「直接的文字」 src=assets/i3.png href=/about
  * 只套一层、自己没有样式和文字的包装元素跳过（孩子往上提一层）；藏起来的、零大小的不写。最多 2500 行，超过的截掉并注明。
- * 图片（img 和背景图）、内联 SVG、字体都编上本地名字（assets/…），AI 写的工程照这些名字引用，NexusCaptae 把录下的文件复制过去。 */
+ * 图片（img 和背景图）、内联 SVG、字体都编上本地名字（assets/…），AI 写的工程照这些名字引用，NexusVL 把录下的文件复制过去。 */
 
 const MAX_LINES = 2500;
 const MAX_TEXT = 300;
 const MAX_SVG = 30000;
-const SKIP = new Set(['script', 'style', 'noscript', 'template', 'link', 'meta', 'head', 'title', 'nexuscapta-ui', 'nexuscapta-nb', 'source', 'track', 'br', 'wbr']);
+const SKIP = new Set(['script', 'style', 'noscript', 'template', 'link', 'meta', 'head', 'title', 'nexusvl-ui', 'nexusvl-nb', 'source', 'track', 'br', 'wbr']);
 /* 记哪些样式：和父元素不一样时才写。值都是算好的（getComputedStyle） */
 const PROPS = [
   ['color', 'c'], ['background-color', 'bg'], ['font-family', 'ff'], ['font-size', 'fs'], ['font-weight', 'fw'], ['font-style', 'fst'],

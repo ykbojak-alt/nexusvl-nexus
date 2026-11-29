@@ -26,11 +26,11 @@ PY_SIGSTORE_IDENTITY="hugo@python.org"
 PY_SIGSTORE_ISSUER="https://github.com/login/oauth"
 
 # yt-dlp：官方 release 的 zipapp（文件名就叫 yt-dlp，纯 Python，Unlicense）。
-# 先用 crates/nexuscapta-core/assets/yt-dlp-public.key 验 SHA2-256SUMS.sig，再核对清单里的 SHA256，两个都要对上
+# 先用 crates/nexusvl-core/assets/yt-dlp-public.key 验 SHA2-256SUMS.sig，再核对清单里的 SHA256，两个都要对上
 YTDLP_VERSION="2026.11.23"
 YTDLP_URL_BASE="https://github.com/yt-dlp/yt-dlp/releases/download/$YTDLP_VERSION"
 YTDLP_SHA256="e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256"
-YTDLP_KEY="$ROOT/crates/nexuscapta-core/assets/yt-dlp-public.key"
+YTDLP_KEY="$ROOT/crates/nexusvl-core/assets/yt-dlp-public.key"
 YTDLP_KEY_FPR="AC0CBBE6848D6A873464AF4E57CF65933B5A7581"
 
 # QuickJS（Fabrice Bellard，MIT）。官网没有签名和校验值，这里写死第一次下载时算的 SHA256
@@ -110,7 +110,7 @@ use_abi() {
   STRIP="$TOOLCHAIN/bin/llvm-strip"
   READELF="$TOOLCHAIN/bin/llvm-readelf"
   # 去掉本机路径（和 scripts/mobile/common.sh 同一套）；16 KB 页对齐（Android 15 起的设备要求）
-  PREFIX_MAP="-ffile-prefix-map=$WORK=/build -ffile-prefix-map=$ROOT=/nexuscapta -ffile-prefix-map=$HOME=~"
+  PREFIX_MAP="-ffile-prefix-map=$WORK=/build -ffile-prefix-map=$ROOT=/nexusvl -ffile-prefix-map=$HOME=~"
   PAGE_LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
 }
 

@@ -1,14 +1,14 @@
-//! 剪贴板提示的桌面端这一半：复制了视频链接、1 分钟内把 NexusCaptae 拿到前面才问（规则和 AskGate 见 nexuscapta-core 的 clipboard.rs）。
+//! 剪贴板提示的桌面端这一半：复制了视频链接、1 分钟内把 NexusVL 拿到前面才问（规则和 AskGate 见 nexusvl-core 的 clipboard.rs）。
 //!
 //! - 后台线程每半秒看一眼系统剪贴板的变更次数：只看次数、不读内容。macOS 是 NSPasteboard.changeCount，
 //!   Windows 是 GetClipboardSequenceNumber，Linux 没有现成的次数，用 X11 的 XFixes 事件自己数（剪贴板换了主人就加一，
 //!   Wayland 下经 XWayland 也收得到）；连不上 X11（纯 Wayland、没有 XWayland）时退回按内容算：只在窗口拿到 / 失去焦点时读一次，后台不读；
-//! - 窗口拿到 / 失去焦点时记下 NexusCaptae 在不在前台。Windows 上不靠窗口的焦点事件：焦点平时在 WebView2 的子窗口里，
-//!   用户点回 NexusCaptae 时主窗口收不到 WM_SETFOCUS，tao 不发 Focused(true)（2026-11-24 Devin 实测剪贴板提示一次都没出来）；
-//!   改成后台线程每半秒看一次前台窗口（GetForegroundWindow）是不是 NexusCaptae 的主窗口、登录窗口，变了就当焦点变了；
+//! - 窗口拿到 / 失去焦点时记下 NexusVL 在不在前台。Windows 上不靠窗口的焦点事件：焦点平时在 WebView2 的子窗口里，
+//!   用户点回 NexusVL 时主窗口收不到 WM_SETFOCUS，tao 不发 Focused(true)（2026-11-24 Devin 实测剪贴板提示一次都没出来）；
+//!   改成后台线程每半秒看一次前台窗口（GetForegroundWindow）是不是 NexusVL 的主窗口、登录窗口，变了就当焦点变了；
 //! - 前面这些之后：主窗口拿到焦点时问一次：读剪贴板，是视频链接就发剪贴板事件（`Core::emit_clipboard`）
 //!   （下载页在输入框上方提示，别的页面弹提示条）；
-//! - 刚打开 NexusCaptae 时，主窗口拿到焦点那一刻页面多半还没在听事件：页面开始听以后调 `clip_check`，由它来问这一次。
+//! - 刚打开 NexusVL 时，主窗口拿到焦点那一刻页面多半还没在听事件：页面开始听以后调 `clip_check`，由它来问这一次。
 //!
 //! 调试版的测试开关（正式版编译不进去）：
 //! - `CAPTAE_TEST_CLIPBOARD=<文件>`：用这个文件代替系统剪贴板（内容就是剪贴板里的文字，改一次文件算复制一次），实测不碰用户的剪贴板；
@@ -20,11 +20,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use nexuscapta_core::clipboard::{is_media_link, Ask, AskGate, ASK_WITHIN};
+use nexusvl_core::clipboard::{is_media_link, Ask, AskGate, ASK_WITHIN};
 use tauri::{AppHandle, Manager};
 
 static GATE: Mutex<AskGate> = Mutex::new(AskGate::new());
-/// 现在有焦点的 NexusCaptae 窗口（主窗口、登录窗口）：有一个就算 NexusCaptae 在前台
+/// 现在有焦点的 NexusVL 窗口（主窗口、登录窗口）：有一个就算 NexusVL 在前台
 static FOCUSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// 页面已经在听事件了（调过 clip_check）
 static PAGE_READY: AtomicBool = AtomicBool::new(false);
@@ -41,9 +41,9 @@ fn within() -> Duration {
     ASK_WITHIN
 }
 
-/// 启动时：读走插件记下的复制（NexusCaptae 没开时在网页里复制的），开始看剪贴板的变更次数
+/// 启动时：读走插件记下的复制（NexusVL 没开时在网页里复制的），开始看剪贴板的变更次数
 pub fn start(app: AppHandle, data: &Path) {
-    if let Some((url, age)) = nexuscapta_core::clipboard::take_hint(data, within()) {
+    if let Some((url, age)) = nexusvl_core::clipboard::take_hint(data, within()) {
         if let Some(at) = Instant::now().checked_sub(age) {
             tracing::info!("剪贴板提示：插件记下 {:.0} 秒前在网页里复制过视频链接", age.as_secs_f64());
             GATE.lock().unwrap().hinted(url, at);
@@ -69,7 +69,7 @@ pub fn start(app: AppHandle, data: &Path) {
     let _ = app;
 }
 
-/// Windows：前台窗口是 NexusCaptae 的哪个窗口（主窗口、登录窗口），变了就照「焦点变了」处理（见文件开头）
+/// Windows：前台窗口是 NexusVL 的哪个窗口（主窗口、登录窗口），变了就照「焦点变了」处理（见文件开头）
 #[cfg(windows)]
 mod win_front {
     use std::sync::Mutex;
@@ -110,7 +110,7 @@ mod win_front {
 /// 窗口焦点变了（main.rs 的 on_window_event 调，Windows 上由 `win_front` 调；调试钩子也调）
 pub fn focus_changed(app: &AppHandle, label: &str, focused: bool) {
     if focused {
-        // 先把后台还没看到的变化记成「NexusCaptae 在后台时复制的」，再标成在前台
+        // 先把后台还没看到的变化记成「NexusVL 在后台时复制的」，再标成在前台
         if let Some(n) = count_now() {
             GATE.lock().unwrap().observe(n, Instant::now(), false);
         }
@@ -119,7 +119,7 @@ pub fn focus_changed(app: &AppHandle, label: &str, focused: bool) {
             f.push(label.to_string());
         }
     } else {
-        // 按内容算的时候后台没人看：失去焦点这一刻看一眼，在 NexusCaptae 里复制的（这时还算在前台）记成自己复制的，之后不问
+        // 按内容算的时候后台没人看：失去焦点这一刻看一眼，在 NexusVL 里复制的（这时还算在前台）记成自己复制的，之后不问
         if count().is_none() {
             if let Some(n) = count_now() {
                 GATE.lock().unwrap().observe(n, Instant::now(), true);
@@ -132,7 +132,7 @@ pub fn focus_changed(app: &AppHandle, label: &str, focused: bool) {
     }
 }
 
-/// 页面开始听事件以后调一次：刚打开 NexusCaptae、主窗口这时有焦点的那一下由这里来问
+/// 页面开始听事件以后调一次：刚打开 NexusVL、主窗口这时有焦点的那一下由这里来问
 #[tauri::command]
 pub fn clip_check(app: AppHandle) {
     PAGE_READY.store(true, Ordering::SeqCst);
@@ -141,7 +141,7 @@ pub fn clip_check(app: AppHandle) {
     }
 }
 
-/// 问一次：剪贴板 1 分钟内变过（不是在 NexusCaptae 里复制的）、现在是视频链接，就发 Event::Clipboard
+/// 问一次：剪贴板 1 分钟内变过（不是在 NexusVL 里复制的）、现在是视频链接，就发 Event::Clipboard
 fn ask(app: &AppHandle) {
     let Some(st) = app.try_state::<crate::App>() else { return };
     if !st.core.settings().clipboard {

@@ -11,7 +11,7 @@
 
 ## macOS（arm64）
 
-`NexusCaptae.app/Contents/MacOS/aria2c`，来自 Homebrew 的 aria2 1.37.0 构建，它依赖的动态库一并放在
+`NexusVL.app/Contents/MacOS/aria2c`，来自 Homebrew 的 aria2 1.37.0 构建，它依赖的动态库一并放在
 `Contents/Resources/aria2-libs/`（aria2 启动时要加载的 OpenSSL legacy 模块在其中的 `ossl-modules/`），由 `scripts/fetch-sidecars.sh` 准备：
 
 | 库 | 版本 | 许可证 | 源码 |
@@ -42,7 +42,7 @@ SHA256 `67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288`，原�
 
 ## Linux（x86_64）
 
-`/usr/lib/NexusCaptae/aria2c`（AppImage 里在 `usr/lib/NexusCaptae/`）：官方没有 Linux 二进制，由 `scripts/fetch-sidecars-linux.sh`
+`/usr/lib/NexusVL/aria2c`（AppImage 里在 `usr/lib/NexusVL/`）：官方没有 Linux 二进制，由 `scripts/fetch-sidecars-linux.sh`
 在 Ubuntu 22.04 上从下面的官方源码包编译（脚本里写死了每个源码包的校验值和全部编译参数，照着运行就能得到同样的程序）。
 依赖库都编成静态库链进 aria2c，只动态链接 glibc；aria2 本身没有改动。
 

@@ -2,7 +2,7 @@
 //!
 //! 原来在 tauri.conf.json 里写死整个主目录（`$HOME/**`），主窗口里的页面能读主目录下的任何文件（收尾清单第 15 项）。
 //! 现在配置里的范围是空的，启动以后按需放行：
-//! - 启动时：数据目录里的缩略图（封面、胶片条，`<数据目录>/thumbs`），和保存位置（设置里选的，以及影片 / 音乐 / 图片下的 NexusCaptae）；
+//! - 启动时：数据目录里的缩略图（封面、胶片条，`<数据目录>/thumbs`），和保存位置（设置里选的，以及影片 / 音乐 / 图片下的 NexusVL）；
 //! - 用到时：素材所在的文件夹（素材库加载列表、打开某一条素材、下载完入库、改了保存位置）。只放行那一层文件夹，不连子文件夹。
 //!
 //! 数据目录本身不放行：里面有素材库、设置、control.json（本地控制接口的令牌），页面用不着读它们。
@@ -45,7 +45,7 @@ pub fn allow_parent(app: &tauri::AppHandle, file: &Path) {
 }
 
 /// 启动时：缩略图（封面、胶片条）和保存位置
-pub fn init(app: &tauri::AppHandle, core: &nexuscapta_core::Core) {
+pub fn init(app: &tauri::AppHandle, core: &nexusvl_core::Core) {
     app.manage(Allowed::default());
     let p = &core.paths;
     allow_dir(app, &p.thumbs, true);
@@ -56,14 +56,14 @@ pub fn init(app: &tauri::AppHandle, core: &nexuscapta_core::Core) {
 }
 
 /// 设置里选的保存位置（改了保存位置以后新下的也能显示）
-pub fn allow_save_dir(app: &tauri::AppHandle, s: &nexuscapta_core::Settings) {
+pub fn allow_save_dir(app: &tauri::AppHandle, s: &nexusvl_core::Settings) {
     if !s.save_dir.trim().is_empty() {
         allow_dir(app, Path::new(s.save_dir.trim()), true);
     }
 }
 
 /// 素材库的一批素材：各自所在的文件夹（预览播放、图片素材的缩略图直接用原文件）；封面在缩略图目录里的启动时已经放行
-pub fn allow_assets<'a>(app: &tauri::AppHandle, items: impl IntoIterator<Item = &'a nexuscapta_core::library::Asset>) {
+pub fn allow_assets<'a>(app: &tauri::AppHandle, items: impl IntoIterator<Item = &'a nexusvl_core::library::Asset>) {
     for a in items {
         allow_parent(app, &a.path);
         if let Some(t) = &a.thumb {
@@ -73,10 +73,10 @@ pub fn allow_assets<'a>(app: &tauri::AppHandle, items: impl IntoIterator<Item = 
 }
 
 /// core 的事件里带着新文件的：下载完入库、改了保存位置
-pub fn on_event(app: &tauri::AppHandle, ev: &nexuscapta_core::Event) {
+pub fn on_event(app: &tauri::AppHandle, ev: &nexusvl_core::Event) {
     match ev {
-        nexuscapta_core::Event::Finished { path, .. } => allow_parent(app, path),
-        nexuscapta_core::Event::Settings { settings } => allow_save_dir(app, settings),
+        nexusvl_core::Event::Finished { path, .. } => allow_parent(app, path),
+        nexusvl_core::Event::Settings { settings } => allow_save_dir(app, settings),
         _ => {}
     }
 }

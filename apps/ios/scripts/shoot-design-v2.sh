@@ -1,5 +1,5 @@
 #!/bin/zsh
-# 第二版设计稿截图（BRIEF 5.1）：编译、装到 NexusCaptae 专用模拟器，按 `-nexuscaptaDemo <编号>-<状态>` 逐个打开、截图。
+# 第二版设计稿截图（BRIEF 5.1）：编译、装到 NexusVL 专用模拟器，按 `-nexusvlDemo <编号>-<状态>` 逐个打开、截图。
 # 用法：AD=<device_open 给的 agent-device 路径> scripts/shoot-design-v2.sh [状态 ...]
 #   不给状态时截全部；给了就只截这几张（如 01-list 09-menu）。SKIP_BUILD=1 跳过编译安装。
 # 点按、滑动、长按、改字号、截图都走设备面板的 agent-device（用户在面板里看着）；simctl 只用来安装。
@@ -9,12 +9,12 @@ cd "${0:A:h}/.."
 UDID=656022B7-F7E2-4289-A179-6108FFEB363F
 OUT=../../work/mobile/design/ios-v2
 DD=../../target/ios-dd
-: "${AD:?先用 device_open 打开 nexuscapta-iphone，把返回的 agent-device 路径放进 AD}"
+: "${AD:?先用 device_open 打开 nexusvl-iphone，把返回的 agent-device 路径放进 AD}"
 
 if [[ -z "${SKIP_BUILD:-}" ]]; then
   xcodegen generate >/dev/null
-  xcodebuild -project NexusCaptae.xcodeproj -scheme NexusCaptae -destination "id=$UDID" -derivedDataPath $DD build -quiet
-  xcrun simctl install $UDID $DD/Build/Products/Debug-iphonesimulator/NexusCaptae.app
+  xcodebuild -project NexusVL.xcodeproj -scheme NexusVL -destination "id=$UDID" -derivedDataPath $DD build -quiet
+  xcrun simctl install $UDID $DD/Build/Products/Debug-iphonesimulator/NexusVL.app
 fi
 
 ALL=(01-empty 01-list 01-list-mac 01-list-scrolled 01-errors 01-list-large
@@ -26,7 +26,7 @@ mkdir -p $OUT
 # 系统的「粘贴」按钮在剪贴板为空时是灰的，截出来就是灰的
 
 launch() {
-  $AD open app.nexuscapta.mobile --relaunch --launch-args -nexuscaptaDemo --launch-args $1 >/dev/null
+  $AD open app.nexusvl.mobile --relaunch --launch-args -nexusvlDemo --launch-args $1 >/dev/null
   # 等 sheet、全屏页弹出来停稳
   sleep 3
 }

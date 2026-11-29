@@ -23,4 +23,4 @@ Android 完整版的 APK 里带 python.org 官方的 Android 嵌入包（Android
 | mpdecimal、expat、HACL* 等 CPython 源码里自带的 | 随 CPython 3.14.10 | 见 https://docs.python.org/3.14/license.html | 编进 `libpython3.14.so` 和扩展模块 |
 
 这些库由 CPython 官方的构建脚本（`Android/android.py`，依赖来自 https://github.com/beeware/cpython-android-source-deps ）编译，
-NexusCaptae 没有重新编译它们。源码：https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz
+NexusVL 没有重新编译它们。源码：https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz

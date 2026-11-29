@@ -1,6 +1,6 @@
-/* NexusCaptae 插件后台：
+/* NexusVL 插件后台：
  * 1. 旁听网络请求，记下每个标签页里出现的视频、声音、大图和 M3U8（只看，不拦）
- * 2. 通过 Native Messaging 和电脑上的 NexusCaptae 说话（app.nexuscapta.bridge），每分钟打一次招呼
+ * 2. 通过 Native Messaging 和电脑上的 NexusVL 说话（app.nexusvl.bridge），每分钟打一次招呼
  * 3. 给工具栏面板（popup/，React 构建产物）和网页里的按钮提供数据
  * 4. 下载、读取信息时带上浏览器里这个网站的登录状态（cookies 和 User-Agent），见「登录状态」一节
  * 服务进程随时可能被浏览器停掉，标签页数据放在 storage.session 里。
@@ -13,9 +13,9 @@ import { tr, tAny, setLang, lang, parseLang, browserLang } from './lib/i18n.js';
 import { synToken, normalize, imageUrls, bigUrl } from './lib/xcard.js';
 import { createCloner } from './lib/clone.js';
 
-/* 界面语言：跟 NexusCaptae 实际用的语言（hello 回复的 lang：设置里选的，跟随系统时是系统语言）。插件里的错误说法、任务记录是 NexusCaptae 生成的，
- * 同一种语言才不混。电脑上没有 NexusCaptae、从没连上过时用浏览器的界面语言。
- * 记在 storage.local 的 lang 里：网页部件、面板打开时用（get-settings、lang），连不上 NexusCaptae 时沿用上次的 */
+/* 界面语言：跟 NexusVL 实际用的语言（hello 回复的 lang：设置里选的，跟随系统时是系统语言）。插件里的错误说法、任务记录是 NexusVL 生成的，
+ * 同一种语言才不混。电脑上没有 NexusVL、从没连上过时用浏览器的界面语言。
+ * 记在 storage.local 的 lang 里：网页部件、面板打开时用（get-settings、lang），连不上 NexusVL 时沿用上次的 */
 const langReady = (async () => {
   const { lang: l } = await chrome.storage.local.get('lang');
   await setLang(l || browserLang());
@@ -32,7 +32,7 @@ async function syncLang(code) {
   for (const tab of await chrome.tabs.query({})) badge(tab.id);
 }
 
-const HOST = 'app.nexuscapta.bridge';
+const HOST = 'app.nexusvl.bridge';
 const MAX_ITEMS = 60;
 const VERSION = chrome.runtime.getManifest().version;
 
@@ -52,12 +52,12 @@ function withTab(tabId, fn) {
     const r = await fn(t);
     await chrome.storage.session.set({ [key(tabId)]: t });
     return r;
-  }).catch(e => console.warn('nexuscapta', e));
+  }).catch(e => console.warn('nexusvl', e));
   locks.set(tabId, next);
   return next;
 }
 
-/* ---------------- 工具栏图标：数量角标；NexusCaptae 没开时灰掉并加一个橙点，不显示数量 ---------------- */
+/* ---------------- 工具栏图标：数量角标；NexusVL 没开时灰掉并加一个橙点，不显示数量 ---------------- */
 /* ok 连着 / off 装了没开 / nohost 没装（找不到宿主清单）/ broken 装了但宿主起不来（reason 说明原因）；
  * 服务进程刚醒来时还不知道（null），先按连着处理，打完招呼再改 */
 let conn = null, connReason = '';
@@ -70,7 +70,7 @@ async function badge(tabId, t) {
     await chrome.action.setBadgeText({ tabId, text: !offline() && n ? String(n) : '' });
     await chrome.action.setBadgeBackgroundColor({ tabId, color: '#007aff' });
     await chrome.action.setBadgeTextColor?.({ tabId, color: '#ffffff' });
-    await chrome.action.setTitle({ tabId, title: conn === 'nohost' ? tr('NexusCaptae：电脑上还没有 NexusCaptae') : conn === 'broken' ? tr('NexusCaptae：连不上，点开看看怎么修') : conn === 'off' ? tr('NexusCaptae：没有打开') : n ? tr('NexusCaptae：这个页面有{n}个可以下载', { n }) : tr('NexusCaptae：这个页面没有可下载的内容') });
+    await chrome.action.setTitle({ tabId, title: conn === 'nohost' ? tr('NexusVL：电脑上还没有 NexusVL') : conn === 'broken' ? tr('NexusVL：连不上，点开看看怎么修') : conn === 'off' ? tr('NexusVL：没有打开') : n ? tr('NexusVL：这个页面有{n}个可以下载', { n }) : tr('NexusVL：这个页面没有可下载的内容') });
   } catch { /* 标签页已经关了 */ }
 }
 
@@ -95,7 +95,7 @@ async function setConn(c) {
   try {
     if (c === 'ok') await chrome.action.setIcon({ path: { 16: 'icons/16.png', 32: 'icons/32.png' } });
     else await chrome.action.setIcon({ imageData: offIcon || (offIcon = await drawOffIcon()) });
-  } catch (e) { console.warn('nexuscapta icon', e); }
+  } catch (e) { console.warn('nexusvl icon', e); }
   for (const tab of await chrome.tabs.query({})) badge(tab.id);
 }
 
@@ -218,7 +218,7 @@ async function onMedia(tabId, url, c, length, contentType) {
   chrome.tabs.sendMessage(tabId, { t: 'items-changed' }).catch(() => {});
   // 告诉桌面端，侧栏「浏览器里发现的」会出现它（桌面端没开就算了）
   if (added.kind !== 'image') {
-    // 类型说明（「在线视频」「MP4 视频」）桌面端直接显示，按界面语言写（和 NexusCaptae 是同一种语言）
+    // 类型说明（「在线视频」「MP4 视频」）桌面端直接显示，按界面语言写（和 NexusVL 是同一种语言）
     await langReady;
     native('sniffed', { item: toSniffed(added, tab) }).catch(() => {});
   }
@@ -233,10 +233,10 @@ function toSniffed(it, tab) {
   };
 }
 
-/* ---------------- 和 NexusCaptae 说话 ---------------- */
+/* ---------------- 和 NexusVL 说话 ---------------- */
 let port = null, seq = 0;
 const pending = new Map();
-/* 上一次连接失败的原因：missing 没有宿主清单 / forbidden 清单里没有这个插件 / exited 宿主一启动就退出了（NexusCaptae 被挪走、删掉） */
+/* 上一次连接失败的原因：missing 没有宿主清单 / forbidden 清单里没有这个插件 / exited 宿主一启动就退出了（NexusVL 被挪走、删掉） */
 let hostFail = '';
 
 function hostError(code, reason) {
@@ -289,9 +289,9 @@ function native(type, payload = {}, timeout = 30000) {
   });
 }
 
-/** 存网页、复刻整站交完了，让 NexusCaptae 放进素材库。桌面端先回话、在后台挪文件（保存位置在另一块盘上时要复制，1 GB 的整站要好几分钟），
+/** 存网页、复刻整站交完了，让 NexusVL 放进素材库。桌面端先回话、在后台挪文件（保存位置在另一块盘上时要复制，1 GB 的整站要好几分钟），
  *  回 { pending } 时过一秒再问，直到给出素材编号；同一个会话问几次都行（web.rs 的 import_web_poll），不会因为等得久就当成失败。
- *  launch：NexusCaptae 没开就打开它（复刻整站卡片上的「打开 NexusCaptae 并放进素材库」）。最多等 30 分钟 */
+ *  launch：NexusVL 没开就打开它（复刻整站卡片上的「打开 NexusVL 并放进素材库」）。最多等 30 分钟 */
 async function webImport(session, kind, meta, launch = false) {
   const t0 = Date.now();
   for (let n = 0; ; n++) {
@@ -319,12 +319,12 @@ function browserName() {
   return 'chrome';
 }
 
-/* ok：NexusCaptae 开着；off：装了但没开；nohost：电脑上没装；broken：装了但连接程序起不来。顺便让桌面端知道插件在。 */
+/* ok：NexusVL 开着；off：装了但没开；nohost：电脑上没装；broken：装了但连接程序起不来。顺便让桌面端知道插件在。 */
 async function connState() {
   let r;
   try {
-    // 最多等 10 秒：NexusCaptae 开着但正忙时，宿主要问它几次（native_host.rs 的 connect_patient，最多约 7 秒）才回话。
-    // 原来只等 4 秒，机器很忙时开着的 NexusCaptae 会被当成「没有打开」，跟着换版本（followApp）也要拖到下一分钟。NexusCaptae 真没开时宿主马上就回
+    // 最多等 10 秒：NexusVL 开着但正忙时，宿主要问它几次（native_host.rs 的 connect_patient，最多约 7 秒）才回话。
+    // 原来只等 4 秒，机器很忙时开着的 NexusVL 会被当成「没有打开」，跟着换版本（followApp）也要拖到下一分钟。NexusVL 真没开时宿主马上就回
     const h = await native('hello', { version: VERSION, browser: browserName() }, 10000);
     r = { conn: h.app ? 'ok' : 'off', clipboardApp: !!h.clipboard, hostVersion: h.version || '', appVersion: h.appVersion || '' };
     syncLang(h.lang).catch(() => {});
@@ -346,12 +346,12 @@ function newerVersion(a, b) {
   return false;
 }
 
-/* NexusCaptae 更新以后插件跟着换（docs/DESIGN.md 第 15 节）：插件是「加载已解压」装的，文件夹在 NexusCaptae 的安装包里，
- * NexusCaptae 换成新版以后文件夹里已经是新文件，但浏览器里跑的还是旧代码。NexusCaptae 比插件新时从文件夹重新加载一次；
+/* NexusVL 更新以后插件跟着换（docs/DESIGN.md 第 15 节）：插件是「加载已解压」装的，文件夹在 NexusVL 的安装包里，
+ * NexusVL 换成新版以后文件夹里已经是新文件，但浏览器里跑的还是旧代码。NexusVL 比插件新时从文件夹重新加载一次；
  * 同一个版本只试一次：重新加载以后还是旧的（从别的文件夹装的），记下 stale，工具栏面板里说明怎么更新 */
 async function followApp(appVersion) {
   const { reloadedFor } = await chrome.storage.local.get('reloadedFor');
-  // 已经换到这一版（或更新的）了：记号不要了。不然装回旧版的 NexusCaptae 再更新一次，碰上同一个版本号就不再重新加载
+  // 已经换到这一版（或更新的）了：记号不要了。不然装回旧版的 NexusVL 再更新一次，碰上同一个版本号就不再重新加载
   if (reloadedFor && !newerVersion(reloadedFor, VERSION)) await chrome.storage.local.remove('reloadedFor');
   if (!appVersion || !newerVersion(appVersion, VERSION)) {
     await chrome.storage.local.remove('stale');
@@ -377,10 +377,10 @@ const DEF = { inj: true, intro: false, qpref: '' };
 async function settings() { await langReady; return { ...DEF, ...(await chrome.storage.local.get(Object.keys(DEF))), lang: lang() }; }
 
 /* ---------------- 登录状态（规则见 docs/DESIGN.md 第 5 节「浏览器插件带来的」） ----------------
- * 下载、读取信息时把浏览器里的 cookies 和 User-Agent 一起交给 NexusCaptae，要登录才能看的视频也能下。取两组再去重：
+ * 下载、读取信息时把浏览器里的 cookies 和 User-Agent 一起交给 NexusVL，要登录才能看的视频也能下。取两组再去重：
  *   - 标签页网址的主域名（www.bilibili.com → bilibili.com）
  *   - 要下载的媒体地址的主机名（M3U8、直链常在 CDN 上，比如 upos-sz-mirror.bilivideo.com）
- * 只在发消息那一刻读，发完就丢：不存进 chrome.storage、不写日志、不在界面上显示。YouTube 也照发，由 NexusCaptae 决定什么时候用。
+ * 只在发消息那一刻读，发完就丢：不存进 chrome.storage、不写日志、不在界面上显示。YouTube 也照发，由 NexusVL 决定什么时候用。
  * 面板里「带上这个网站的登录状态」按网站记：关掉的网站（主域名）记在 storage.local 的 loginOff 里，默认都开。 */
 
 /* 两级的公共后缀（co.uk、com.cn、ne.jp……）：最后一段是两个字母的国家代码、倒数第二段是这些通用词时，主域名取三段 */
@@ -432,7 +432,7 @@ async function storeOf(tabId) {
 }
 
 const COOKIE_KEYS = ['name', 'value', 'domain', 'path', 'secure', 'httpOnly', 'hostOnly', 'expirationDate'];
-/** 给要发给 NexusCaptae 的消息 msg 加上 cookies 和 user_agent（下载放在 req 里，读取信息放在顶层），返回这次的情况：
+/** 给要发给 NexusVL 的消息 msg 加上 cookies 和 user_agent（下载放在 req 里，读取信息放在顶层），返回这次的情况：
  *  sent 带上了 / off 面板里关了这个网站 / none 这个网站没有 cookies（或不是网页）。
  *  cookies 只放进这条消息，函数结束就没有别的引用了。 */
 async function withLogin(msg, tabId, tab, mediaUrl) {
@@ -510,8 +510,8 @@ async function tabInfo(tabId) {
   try { return await chrome.tabs.get(tabId); } catch { return { url: '', title: '' }; }
 }
 
-/* 交给 NexusCaptae 最多等多久：宿主在 NexusCaptae 一时忙得没回话时会多等一会儿，没开时先把它打开（最多十来秒）。
- * 原来是默认的 30 秒：有一次 NexusCaptae 过了 50 多秒才收下，面板那一行先因为「超时」悄悄回到了「可以下载」（第三轮插件回归 t4 的偶发问题） */
+/* 交给 NexusVL 最多等多久：宿主在 NexusVL 一时忙得没回话时会多等一会儿，没开时先把它打开（最多十来秒）。
+ * 原来是默认的 30 秒：有一次 NexusVL 过了 50 多秒才收下，面板那一行先因为「超时」悄悄回到了「可以下载」（第三轮插件回归 t4 的偶发问题） */
 const DL_WAIT = 120000;
 
 async function download(tabId, itemId, ch) {
@@ -628,7 +628,7 @@ async function tabMedia(tabId) {
     || null;
 }
 
-/* 发给 AI。item：多视频的帖子里只发第几个（content.js 比对过网页上的是哪一个），NexusCaptae 下载时带 --playlist-items */
+/* 发给 AI。item：多视频的帖子里只发第几个（content.js 比对过网页上的是哪一个），NexusVL 下载时带 --playlist-items */
 async function share(tabId, itemId, url, item) {
   const tab = await tabInfo(tabId);
   let target = url, title = tab.title;
@@ -638,13 +638,13 @@ async function share(tabId, itemId, url, item) {
   }
   const opts = { url: canonicalPage(target || tab.url), page_title: title, headers: tab.url ? { Referer: tab.url } : {} };
   if (Number.isInteger(item) && item > 0) opts.playlist_item = item;
-  // 带上这个网站的登录状态（和下载同一套取法、同一个开关，cookies 放在 opts 里）：NexusCaptae 交给按网址下载那一步，只用这一次
+  // 带上这个网站的登录状态（和下载同一套取法、同一个开关，cookies 放在 opts 里）：NexusVL 交给按网址下载那一步，只用这一次
   const login = await withLogin(opts, tabId, tab, opts.url);
   const r = await native('share', { opts }).catch(withState(login));
   return { ...r, login };
 }
 
-/* 菜单「字幕」那一节：按网址只下网站上的一条字幕（NexusCaptae 的后台任务，回 {task}，网页卡片用 task 轮询）。
+/* 菜单「字幕」那一节：按网址只下网站上的一条字幕（NexusVL 的后台任务，回 {task}，网页卡片用 task 轮询）。
  * 带上这个网站的登录状态（同一套取法、同一个开关）：B 站的 CC、AI 字幕要登录 */
 async function subs(tabId, url, code, title, translate) {
   const tab = await tabInfo(tabId);
@@ -700,7 +700,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
         if (media) { await withTab(tabId, t => addFromDom(t, media)); badge(tabId); }
         const [c, t, s] = await Promise.all([connState(), getTab(tabId), settings()]);
         const tab = await tabInfo(tabId);
-        // stale：NexusCaptae 比插件新、重新加载也没换过来（插件是从别的文件夹装的），面板里提示
+        // stale：NexusVL 比插件新、重新加载也没换过来（插件是从别的文件夹装的），面板里提示
         const { stale } = await chrome.storage.local.get('stale');
         return { ...c, stale: stale || '', version: VERSION, items: t.items, dl: t.dl, qual: t.qual, settings: s, login: await loginSetting(tabId), page: { title: tab.title || t.title, url: tab.url || t.url, favIconUrl: tab.favIconUrl || '' } };
       }
@@ -743,7 +743,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       case 'settings': await chrome.storage.local.set(m.patch || {}); broadcastSettings(); return settings();
       case 'get-settings': return settings();
       case 'lang': await langReady; return lang();
-      // 网页里复制了东西：是视频链接就让宿主记下来（不弹任何东西；1 分钟内打开 NexusCaptae 时它来问，见 content.js 末尾）
+      // 网页里复制了东西：是视频链接就让宿主记下来（不弹任何东西；1 分钟内打开 NexusVL 时它来问，见 content.js 末尾）
       // X 帖子做成图片：帖子数据和卡片里的图片（lib/xcard.js）
       case 'x-post': return xPost(m.id);
       // 文章存成 Markdown 时下载配图：后台取不受网页跨域的限制
@@ -753,10 +753,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       case 'conn': return connState();
       // 存网页的素材库缩略图：当前画面（网页部件先把自己藏起来再要）
       case 'shot': return chrome.tabs.captureVisibleTab(sender.tab.windowId, { format: 'jpeg', quality: 82 });
-      // 存网页、复刻整站的文件交给 NexusCaptae：经宿主一块一块地写进暂存文件夹，最后一次 import 交给桌面端放进素材库（宿主一条消息最多 8 MB）
+      // 存网页、复刻整站的文件交给 NexusVL：经宿主一块一块地写进暂存文件夹，最后一次 import 交给桌面端放进素材库（宿主一条消息最多 8 MB）
       case 'web-put': return native('web-put', { session: m.session, path: m.path, text: m.text, b64: m.b64, append: !!m.append }, 60000);
       case 'web-import': return webImport(m.session, m.kind, m.meta || {});
-      // 存网页交给 NexusCaptae 没成、改存到下载文件夹：暂存的也删掉
+      // 存网页交给 NexusVL 没成、改存到下载文件夹：暂存的也删掉
       case 'web-cancel': return native('web-cancel', { session: m.session }, 15000);
       // 复刻整站（lib/clone.js）：在录制窗口里录，进度和结果发回点开始的那个标签页的卡片
       case 'clone-start': {
@@ -766,7 +766,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
         return true;
       }
       case 'clone-stop': cloner.stop(m.how); return true;
-      // 录完了、放进素材库没成（NexusCaptae 中途退出了……）：卡片上的「打开 NexusCaptae 并放进素材库」「不要了」
+      // 录完了、放进素材库没成（NexusVL 中途退出了……）：卡片上的「打开 NexusVL 并放进素材库」「不要了」
       case 'clone-retry': return cloner.retry(m.session);
       case 'clone-discard': return cloner.discard(m.session);
       // 用 AI 复刻成可改的工程（popup/ai.html）：magpie 网关在哪、复刻过的网站、回放服务的地址、写工程、截工程的图
@@ -779,7 +779,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
         await chrome.tabs.create({ url: chrome.runtime.getURL('popup/ai.html') + (m.id ? `?asset=${encodeURIComponent(m.id)}` : ''), index: sender.tab ? sender.tab.index + 1 : undefined });
         return true;
       }
-      // 打开复刻的整站：NexusCaptae 起回放服务，在这个浏览器里开一个新标签页
+      // 打开复刻的整站：NexusVL 起回放服务，在这个浏览器里开一个新标签页
       case 'web-open': {
         // 字段不能叫 id：native() 自己的消息编号就叫 id，会被盖掉、回话对不上
         const r = await native('web-open', { asset: m.id }, 30000);
@@ -794,12 +794,12 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 });
 
 /* ---------------- 用 AI 复刻：截工程的整页图 ----------------
- * 开一个小窗口打开 AI 写的工程（回放服务的入口地址，换好访问令牌的 cookie 再跳到 /__nexuscapta/project/），用调试接口按录的时候的宽度截整页（最高 16000），截完关掉。
+ * 开一个小窗口打开 AI 写的工程（回放服务的入口地址，换好访问令牌的 cookie 再跳到 /__nexusvl/project/），用调试接口按录的时候的宽度截整页（最高 16000），截完关掉。
  * 和录制一样要连调试接口（浏览器顶上会闪一下「正在调试」），所以复刻整站正在录的时候不截。 */
 async function aiShot(url, width, back) {
   let to = '';
-  try { const x = new URL(url); if (x.origin.startsWith('http://127.0.0.1:') && x.pathname === '/__nexuscapta/enter') to = x.searchParams.get('to') || ''; } catch { /* 不是网址 */ }
-  if (!/^\/__nexuscapta\/project\//.test(to)) throw new Error('bad url');
+  try { const x = new URL(url); if (x.origin.startsWith('http://127.0.0.1:') && x.pathname === '/__nexusvl/enter') to = x.searchParams.get('to') || ''; } catch { /* 不是网址 */ }
+  if (!/^\/__nexusvl\/project\//.test(to)) throw new Error('bad url');
   if (cloner.busy()) throw new Error(tr('已经在复刻一个网站了，等它录完再开始新的。'));
   const w = Math.max(320, Math.min(2560, Math.round(width) || 1280));
   const win = await chrome.windows.create({ url: 'about:blank', focused: true, type: 'normal', width: Math.min(w + 16, 1600), height: 900 })
@@ -873,19 +873,19 @@ async function broadcastSettings() {
   for (const tab of await chrome.tabs.query({})) chrome.tabs.sendMessage(tab.id, { t: 'settings', s }).catch(() => {});
 }
 
-/* 右键菜单：链接、视频上都能直接交给 NexusCaptae。换语言时重建 */
+/* 右键菜单：链接、视频上都能直接交给 NexusVL。换语言时重建 */
 async function menus() {
   await langReady;
   await chrome.contextMenus.removeAll();
-  chrome.contextMenus.create({ id: 'nexuscapta-dl', title: tr('用 NexusCaptae 下载'), contexts: ['link', 'video', 'audio', 'image'] });
-  chrome.contextMenus.create({ id: 'nexuscapta-ai', title: tr('用 NexusCaptae 发给 AI'), contexts: ['link', 'video', 'page'] });
+  chrome.contextMenus.create({ id: 'nexusvl-dl', title: tr('用 NexusVL 下载'), contexts: ['link', 'video', 'audio', 'image'] });
+  chrome.contextMenus.create({ id: 'nexusvl-ai', title: tr('用 NexusVL 发给 AI'), contexts: ['link', 'video', 'page'] });
   // X 帖子：帖子的链接上、帖子页面上
   const X = ['*://x.com/*/status/*', '*://twitter.com/*/status/*', '*://mobile.x.com/*/status/*'];
-  chrome.contextMenus.create({ id: 'nexuscapta-ximg', title: tr('把这条帖子做成图片'), contexts: ['link'], targetUrlPatterns: X });
-  chrome.contextMenus.create({ id: 'nexuscapta-ximg-page', title: tr('把这条帖子做成图片'), contexts: ['page'], documentUrlPatterns: X });
-  chrome.contextMenus.create({ id: 'nexuscapta-md', title: tr('把这篇文章存成 Markdown'), contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
-  chrome.contextMenus.create({ id: 'nexuscapta-page', title: tr('把这个网页存下来'), contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
-  chrome.contextMenus.create({ id: 'nexuscapta-clone', title: tr('复刻整站…'), contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
+  chrome.contextMenus.create({ id: 'nexusvl-ximg', title: tr('把这条帖子做成图片'), contexts: ['link'], targetUrlPatterns: X });
+  chrome.contextMenus.create({ id: 'nexusvl-ximg-page', title: tr('把这条帖子做成图片'), contexts: ['page'], documentUrlPatterns: X });
+  chrome.contextMenus.create({ id: 'nexusvl-md', title: tr('把这篇文章存成 Markdown'), contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
+  chrome.contextMenus.create({ id: 'nexusvl-page', title: tr('把这个网页存下来'), contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
+  chrome.contextMenus.create({ id: 'nexusvl-clone', title: tr('复刻整站…'), contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
 }
 chrome.runtime.onInstalled.addListener(() => {
   menus();
@@ -893,13 +893,13 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (!tab) return;
-  if (info.menuItemId === 'nexuscapta-ximg' || info.menuItemId === 'nexuscapta-ximg-page') {
+  if (info.menuItemId === 'nexusvl-ximg' || info.menuItemId === 'nexusvl-ximg-page') {
     chrome.tabs.sendMessage(tab.id, { t: 'ctx-ximg', url: info.linkUrl || info.pageUrl }).catch(() => {});
     return;
   }
-  if (info.menuItemId === 'nexuscapta-md') { chrome.tabs.sendMessage(tab.id, { t: 'ctx-md' }).catch(() => {}); return; }
-  if (info.menuItemId === 'nexuscapta-page') { chrome.tabs.sendMessage(tab.id, { t: 'ctx-page' }).catch(() => {}); return; }
-  if (info.menuItemId === 'nexuscapta-clone') { chrome.tabs.sendMessage(tab.id, { t: 'ctx-clone' }).catch(() => {}); return; }
+  if (info.menuItemId === 'nexusvl-md') { chrome.tabs.sendMessage(tab.id, { t: 'ctx-md' }).catch(() => {}); return; }
+  if (info.menuItemId === 'nexusvl-page') { chrome.tabs.sendMessage(tab.id, { t: 'ctx-page' }).catch(() => {}); return; }
+  if (info.menuItemId === 'nexusvl-clone') { chrome.tabs.sendMessage(tab.id, { t: 'ctx-clone' }).catch(() => {}); return; }
   let url = info.srcUrl || info.linkUrl || info.pageUrl;
   if (!url || !tab) return;
   // 播放器里的 blob: 地址下载不了：换成这个页面嗅探到的视频，没有就交整页
@@ -907,8 +907,8 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     const m = await tabMedia(tab.id).catch(() => null);
     url = m ? m.url : tab.url;
   }
-  const act = info.menuItemId === 'nexuscapta-dl' ? { t: 'ctx-download', url } : { t: 'ctx-share', url };
+  const act = info.menuItemId === 'nexusvl-dl' ? { t: 'ctx-download', url } : { t: 'ctx-share', url };
   chrome.tabs.sendMessage(tab.id, act).catch(() => {
-    (info.menuItemId === 'nexuscapta-dl' ? downloadUrl(tab.id, url) : share(tab.id, null, url)).catch(() => {});
+    (info.menuItemId === 'nexusvl-dl' ? downloadUrl(tab.id, url) : share(tab.id, null, url)).catch(() => {});
   });
 });

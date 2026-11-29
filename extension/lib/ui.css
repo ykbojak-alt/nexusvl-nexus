@@ -1,5 +1,5 @@
-/* NexusCaptae 插件注入网页的部件（全部在 Shadow DOM 里，不受网页样式影响，也不影响网页）：
- * 视频右上角的按钮组、清晰度菜单、右下角的卡片（进度、下载过了、复制了链接、发给 AI、要打开 NexusCaptae……）、第一次的说明。
+/* NexusVL 插件注入网页的部件（全部在 Shadow DOM 里，不受网页样式影响，也不影响网页）：
+ * 视频右上角的按钮组、清晰度菜单、右下角的卡片（进度、下载过了、复制了链接、发给 AI、要打开 NexusVL……）、第一次的说明。
  *
  * 外观照第二版界面规范（轻玻璃，docs/design/README.md）：变量的数值和桌面端 apps/desktop/src/theme.css 同一套，
  * 插件不经过构建，所以手写在这里。改颜色、圆角时两边一起改。
@@ -37,8 +37,8 @@
   /* 按钮组浮在视频画面上，投影更实一点才分得开 */
   --pill-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 6px 18px -6px rgba(0, 0, 0, 0.35);
 
-  --font: "NexusCaptae Geist", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
-  --mono: "NexusCaptae Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font: "NexusVL Geist", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+  --mono: "NexusVL Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* 缓动：只用课程出现过的曲线（课 09/05） */
   --ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
@@ -63,15 +63,15 @@
   color-scheme: light;
 }
 
-/* 界面语言（content.js 写在 <nexuscapta-ui lang> 上，不跟网页自己的 lang）：汉字、假名、韩文用对应地区的字体 */
+/* 界面语言（content.js 写在 <nexusvl-ui lang> 上，不跟网页自己的 lang）：汉字、假名、韩文用对应地区的字体 */
 :host(:lang(zh-TW)) {
-  --font: "NexusCaptae Geist", "PingFang TC", "Hiragino Sans CNS", "Noto Sans TC", system-ui, sans-serif;
+  --font: "NexusVL Geist", "PingFang TC", "Hiragino Sans CNS", "Noto Sans TC", system-ui, sans-serif;
 }
 :host(:lang(ja)) {
-  --font: "NexusCaptae Geist", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
+  --font: "NexusVL Geist", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
 }
 :host(:lang(ko)) {
-  --font: "NexusCaptae Geist", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font: "NexusVL Geist", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
 }
 @media (prefers-reduced-motion: reduce) {
   :host {

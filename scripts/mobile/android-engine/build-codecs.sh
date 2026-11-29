@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 用 NDK 从源码编 FFmpeg 要链接的两个编解码库（静态库，-fPIC，链进 libavcodec_nexuscapta.so，不多出 .so）：
+# 用 NDK 从源码编 FFmpeg 要链接的两个编解码库（静态库，-fPIC，链进 libavcodec_nexusvl.so，不多出 .so）：
 #   LAME 3.100   MP3 编码（「只要声音」出 MP3），LGPL-2.0-or-later
 #   dav1d 1.5.5  AV1 解码（AV1 视频生成缩略图），BSD-2-Clause
 # 两个都不是 GPL，FFmpeg 整体还是 LGPL（build-ffmpeg.sh 最后核对 configure 报的许可证）。

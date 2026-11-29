@@ -33,7 +33,7 @@ export function pageSite(url) {
   return hit ? hit.site : null;
 }
 
-/* 交给 NexusCaptae 之前把网址理顺：带语言前缀的 B 站地址下载引擎不认（只读得到标题、没有清晰度），去掉前缀 */
+/* 交给 NexusVL 之前把网址理顺：带语言前缀的 B 站地址下载引擎不认（只读得到标题、没有清晰度），去掉前缀 */
 export function canonicalPage(url) {
   try {
     const u = new URL(url);

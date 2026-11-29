@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """量下载引擎让 APK 大多少（按 ABI 分包以后，每个 ABI 的包里只有自己那份 lib/<ABI>/）。
 
-APK 就是 zip：引擎在 APK 里占的 = lib/<ABI>/ 下引擎的文件（压缩后）+ assets/nexuscapta-engine/（engine.zip 原样存）。
+APK 就是 zip：引擎在 APK 里占的 = lib/<ABI>/ 下引擎的文件（压缩后）+ assets/nexusvl-engine/（engine.zip 原样存）。
 装到手机上以后另外占：原生库解压出来的大小（extractNativeLibs=true）+ 首次启动解压的数据。
 
 用法：python3 -I scripts/mobile/android-engine/size-report.py <APK> [<ABI>...]
@@ -10,7 +10,7 @@ import sys
 import zipfile
 
 # 不是引擎的（Rust 核心、JNA），不算
-NOT_ENGINE = ('libnexuscapta_mobile.so', 'libjnidispatch.so')
+NOT_ENGINE = ('libnexusvl_mobile.so', 'libjnidispatch.so')
 
 
 def mb(n):
@@ -22,10 +22,10 @@ def main():
     abis = sys.argv[2:] or ['arm64-v8a', 'x86_64']
     z = zipfile.ZipFile(apk)
     infos = z.infolist()
-    assets = [i for i in infos if i.filename.startswith('assets/nexuscapta-engine/')]
+    assets = [i for i in infos if i.filename.startswith('assets/nexusvl-engine/')]
     a_c = sum(i.compress_size for i in assets)
     a_u = sum(i.file_size for i in assets)
-    print(f'assets/nexuscapta-engine：APK 里 {mb(a_c)}（{len(assets)} 个文件）')
+    print(f'assets/nexusvl-engine：APK 里 {mb(a_c)}（{len(assets)} 个文件）')
     for abi in abis:
         libs = [i for i in infos if i.filename.startswith(f'lib/{abi}/') and i.filename.rsplit('/', 1)[1] not in NOT_ENGINE]
         c = sum(i.compress_size for i in libs)

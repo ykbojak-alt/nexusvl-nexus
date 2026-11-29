@@ -4,7 +4,7 @@ import { home } from "@/lib/format";
 import { decimal, lang, LANGS, N_, t, tAny, type Key } from "@/i18n";
 import { isMac } from "@/lib/os";
 
-/* ---------------- 后端的结构（crates/nexuscapta-core/src/library.rs 的 Asset，字段名照 serde 原样） ---------------- */
+/* ---------------- 后端的结构（crates/nexusvl-core/src/library.rs 的 Asset，字段名照 serde 原样） ---------------- */
 
 /** video / audio / image；page 是插件存下的网页（一个 .html），site 是插件复刻的整站（一个文件夹）；后端还可能有 subtitle、other（AI 助手、预设导入的文件） */
 export type AssetKind = "video" | "audio" | "image" | "page" | "site" | "subtitle" | "other";
@@ -149,7 +149,7 @@ export const isAudio = (a: Asset) => a.type === "audio";
 export const isImage = (a: Asset) => a.type === "image";
 /** 插件存下的网页、复刻的整站：没有时长、分辨率，不能转换、剪辑、发给 AI */
 export const isWeb = (a: Asset) => a.type === "page" || a.type === "site";
-/** 复刻的整站：一个文件夹，打开时由 NexusCaptae 在本机回放（site.rs）。fmt 存的是录了几页（表结构不改，见 web.rs） */
+/** 复刻的整站：一个文件夹，打开时由 NexusVL 在本机回放（site.rs）。fmt 存的是录了几页（表结构不改，见 web.rs） */
 export const isSite = (a: Asset) => a.type === "site";
 export const sitePages = (a: Asset) => Math.max(1, Number(a.fmt) || 1);
 /** 有声音、有时长的：能剪辑、能做字幕 */
@@ -202,9 +202,9 @@ export function fullTime(ms: number): string {
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${hm(d)}`;
 }
 
-/** 文件放在哪：~/Movies/NexusCaptae/a.mp4 → 影片 › NexusCaptae（和下载页「会保存为」同一个说法）。
+/** 文件放在哪：~/Movies/NexusVL/a.mp4 → 影片 › NexusVL（和下载页「会保存为」同一个说法）。
  *  文件夹名照系统在各语言里的叫法（docs/I18N.md 8.3），显示时 t()：macOS「影片」「文稿」，Windows、Linux「视频」「文档」。
- *  Windows 的路径是反斜杠（~\Videos\NexusCaptae），两种分隔符都认；Linux 中文界面下用户文件夹本身就叫「视频」，原样显示 */
+ *  Windows 的路径是反斜杠（~\Videos\NexusVL），两种分隔符都认；Linux 中文界面下用户文件夹本身就叫「视频」，原样显示 */
 const PLACES: [RegExp, Key][] = isMac
   ? [
       [/^~\/Movies\b/, N_("影片§访达里的文件夹")],
@@ -282,7 +282,7 @@ export function sameFormat(src: string, target: string): boolean {
 }
 
 /** 输出文件名，和 ffmpeg.rs 的 convert_out_path 一致：扩展名没变时加「 (转换)」（重名时后端还会再加编号）。
- *  后缀后端按语言写（tr!，同一句原文），这里的原文和译文要和后端词表（crates/nexuscapta-core/locales）保持一样 */
+ *  后缀后端按语言写（tr!，同一句原文），这里的原文和译文要和后端词表（crates/nexusvl-core/locales）保持一样 */
 export function outPath(a: Asset, fmt: string): string {
   const ext = extOf(fmt);
   const m = a.path.match(/^(.*?)(\.([^./\\]+))?$/);

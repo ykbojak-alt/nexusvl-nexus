@@ -3,11 +3,11 @@
 - 许可证：GPL-3.0-or-later（三个平台的构建参数都含 `--enable-gpl --enable-version3`），全文见 `COPYING.GPLv3`
 - 上游源码：https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
 - 三个平台的二进制都是静态构建（依赖库都链在 ffmpeg / ffprobe 里），带 libass（字幕烧录要用）、x264、x265 等 GPL 组件，整体按 GPL-3.0-or-later 分发。
-  NexusCaptae 只用子进程调用它（转换、剪辑、字幕烧录、读媒体信息），不链接它的代码。
+  NexusVL 只用子进程调用它（转换、剪辑、字幕烧录、读媒体信息），不链接它的代码。
 
 ## macOS（arm64）
 
-- `NexusCaptae.app/Contents/MacOS/ffmpeg`、`ffprobe`：https://ffmpeg.martin-riedl.de/ 的 arm64 静态构建
+- `NexusVL.app/Contents/MacOS/ffmpeg`、`ffprobe`：https://ffmpeg.martin-riedl.de/ 的 arm64 静态构建
   （构建编号 1789931890_9.0.2，下载时校验了 sha256，`scripts/fetch-sidecars.sh`）
 - 构建参数和所含依赖库的版本清单：
   https://ffmpeg.martin-riedl.de/download/macos/arm64/1789931890_9.0.2/versions.txt
@@ -17,7 +17,7 @@
 
 ## Windows（x64）和 Linux（x86_64）
 
-- Windows 安装目录里的 `ffmpeg.exe`、`ffprobe.exe`，Linux 的 `/usr/lib/NexusCaptae/ffmpeg`、`ffprobe`：
+- Windows 安装目录里的 `ffmpeg.exe`、`ffprobe.exe`，Linux 的 `/usr/lib/NexusVL/ffmpeg`、`ffprobe`：
   BtbN/FFmpeg-Builds 的 GPL 静态构建，n9.0 分支的 `n9.0.2-39-g7adfbe40dc`（9.0.2 之后 release/9.0 分支上的 39 个修复提交），
   2026-10-31 的月度自动构建（release 标签 `autobuild-2026-10-31-12-59`，对应构建脚本仓库的提交 `5031c6f1082414e53688d39e521849905071070d`）：
   - Windows：`ffmpeg-n9.0.2-39-g7adfbe40dc-win64-gpl-9.0.zip`，SHA256 `693f3e224bc184b40524a62ca47526cfebaf2504414021b92fe75f677ad868b9`

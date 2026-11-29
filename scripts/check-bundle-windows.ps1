@@ -1,7 +1,7 @@
 ﻿# 检查打好的 Windows 安装程序（NSIS）。项目照 macOS 的 scripts/check-bundle.sh 对应过来：
 #
 #   1. 安装程序大小、版本（和 tauri.conf.json 对照）；装好以后的大小
-#   2. 附带程序齐不齐：nexuscapta.exe、yt-dlp\yt-dlp.exe（目录版）、deno.exe、ffmpeg.exe、ffprobe.exe、aria2c.exe 都在安装目录里，
+#   2. 附带程序齐不齐：nexusvl.exe、yt-dlp\yt-dlp.exe（目录版）、deno.exe、ffmpeg.exe、ffprobe.exe、aria2c.exe 都在安装目录里，
 #      在干净的环境里（PATH 只有 Windows 的系统目录，CAPTAE_HOME 是临时目录）都跑得出版本；版本和 fetch-sidecars-windows.ps1 写的一致；
 #      deno 能跑 JS；ffmpeg 带 libass；aria2c 的 HTTPS（Windows 的 SChannel）能用（要联网，连不上只提醒）
 #   3. 签名：这一版不签名，只提醒一条（下载的人第一次打开会被 SmartScreen 拦）
@@ -14,10 +14,10 @@
 #   9. 只在 -Install 时：卸载干净（安装目录、开始菜单、卸载登记都没了）
 #
 # 拿到安装目录的三种办法：
-#   -InstallDir <目录>   检查已经装好的目录（例如 %LOCALAPPDATA%\NexusCaptae）
+#   -InstallDir <目录>   检查已经装好的目录（例如 %LOCALAPPDATA%\NexusVL）
 #   默认                 用 7-Zip（7z.exe）把安装程序解到临时目录，不安装、不改系统（choco install 7zip）
 #   -Install             静默安装到临时目录（安装程序 /S /D=…）、检查、再静默卸载。会写开始菜单和卸载登记（检查完删掉）；
-#                        这台电脑上已经装着 NexusCaptae 时拒绝（静默安装会把它换掉）
+#                        这台电脑上已经装着 NexusVL 时拒绝（静默安装会把它换掉）
 # 用法：powershell -ExecutionPolicy Bypass -File scripts\check-bundle-windows.ps1 [-Installer <setup.exe>] [-InstallDir <目录>] [-Install]
 #   不给 -Installer 时检查 target\release\bundle\nsis\ 里最新的 *-setup.exe。临时目录在 target\check-bundle 下，检查完删掉。
 # 退出码：0 全过；1 有没过的项；2 用法或环境不对。不运行桌面端主程序。
@@ -55,10 +55,10 @@ if (-not $InstallDir -and -not $Installer) {
 $tmpBase = if ($env:CHECK_BUNDLE_TMP) { $env:CHECK_BUNDLE_TMP } else { Join-Path $Root 'target\check-bundle' }
 $Work = Join-Path $tmpBase ('win-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $Work | Out-Null
-$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NexusCaptae'
+$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NexusVL'
 # Tauri 的安装程序把安装目录记在这里（默认值），卸载时只有勾了「删除应用程序数据」才删；下次安装（含 /S）默认装回这个目录。
 # -Install 装到临时目录，检查完要把它恢复成原来的样子，不然以后的静默安装会装进已经删掉的临时目录（2026-11-24 Devin 上碰到过）
-$dirKey = 'HKCU:\Software\NexusCaptae contributors\NexusCaptae'
+$dirKey = 'HKCU:\Software\NexusVL contributors\NexusVL'
 $dirKeyBefore = if (Test-Path $dirKey) { (Get-ItemProperty -Path $dirKey -ErrorAction SilentlyContinue).'(default)' } else { $null }
 $dirKeyExisted = Test-Path $dirKey
 $installedHere = $false
@@ -78,7 +78,7 @@ try {
     $D = (Resolve-Path -LiteralPath $InstallDir).Path
     Pass "检查已经装好的目录 $D"
   } elseif ($Install) {
-    if (Test-Path $uninstallKey) { Write-Host '这台电脑上已经装着 NexusCaptae，静默安装会把它换掉；改用 -InstallDir 检查装好的目录，或者先卸载'; exit 2 }
+    if (Test-Path $uninstallKey) { Write-Host '这台电脑上已经装着 NexusVL，静默安装会把它换掉；改用 -InstallDir 检查装好的目录，或者先卸载'; exit 2 }
     $D = Join-Path $Work 'install'
     # /D= 要放在最后，路径不加引号（NSIS 的规矩）
     $touchedDirKey = $true
@@ -94,8 +94,8 @@ try {
     $null = Capture $7z @('x', '-y', "-o$x", $Installer)
     if ($LASTEXITCODE -ne 0) { Fail "7-Zip 解不开安装程序"; exit 1 }
     # 7-Zip 解出来的布局：安装目录的文件在根上（或 $INSTDIR 下），另有 $PLUGINSDIR 等 NSIS 自己的目录
-    $main = Get-ChildItem -LiteralPath $x -Recurse -Filter 'nexuscapta-desktop.exe' | Select-Object -First 1
-    if (-not $main) { Fail '解出来的文件里没有 nexuscapta-desktop.exe'; exit 1 }
+    $main = Get-ChildItem -LiteralPath $x -Recurse -Filter 'nexusvl-desktop.exe' | Select-Object -First 1
+    if (-not $main) { Fail '解出来的文件里没有 nexusvl-desktop.exe'; exit 1 }
     $D = $main.DirectoryName
     Pass "用 7-Zip 解到临时目录（$($D.Substring($x.Length).TrimStart('\')) 下是安装目录的内容）"
   }
@@ -106,7 +106,7 @@ try {
   Section '2. 附带程序（PATH 只有 Windows 系统目录，CAPTAE_HOME 是临时目录）'
   $saved = @{ PATH = $env:PATH; CAPTAE_HOME = $env:CAPTAE_HOME; DENO_NO_UPDATE_CHECK = $env:DENO_NO_UPDATE_CHECK }
   $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
-  $env:CAPTAE_HOME = Join-Path $Work 'nexuscapta-home'
+  $env:CAPTAE_HOME = Join-Path $Work 'nexusvl-home'
   $env:DENO_NO_UPDATE_CHECK = '1'
   try {
     function Check-Tool([string]$name, [string]$path, [string]$arg, [string]$want) {
@@ -116,7 +116,7 @@ try {
       elseif ($want -and $out -notlike "*$want*") { Fail "${name}：$out（期望 $want）" }
       else { Pass "${name}：$out" }
     }
-    Check-Tool 'nexuscapta' (Join-Path $D 'nexuscapta.exe') '--help' "NexusCaptae $wantVer"
+    Check-Tool 'nexusvl' (Join-Path $D 'nexusvl.exe') '--help' "NexusVL $wantVer"
     Check-Tool 'yt-dlp' (Join-Path $D 'yt-dlp\yt-dlp.exe') '--version' $wantYtdlp
     Check-Tool 'deno' (Join-Path $D 'deno.exe') '--version' "deno $wantDeno"
     Check-Tool 'ffmpeg' (Join-Path $D 'ffmpeg.exe') '-version' "version n$wantFfmpeg"
@@ -138,8 +138,8 @@ try {
   } finally {
     $env:PATH = $saved.PATH; $env:CAPTAE_HOME = $saved.CAPTAE_HOME; $env:DENO_NO_UPDATE_CHECK = $saved.DENO_NO_UPDATE_CHECK
   }
-  $mainExe = Join-Path $D 'nexuscapta-desktop.exe'
-  if (Test-Path -LiteralPath $mainExe) { Pass '桌面端主程序 nexuscapta-desktop.exe 在（不运行它）' } else { Fail '桌面端主程序 nexuscapta-desktop.exe 不在' }
+  $mainExe = Join-Path $D 'nexusvl-desktop.exe'
+  if (Test-Path -LiteralPath $mainExe) { Pass '桌面端主程序 nexusvl-desktop.exe 在（不运行它）' } else { Fail '桌面端主程序 nexusvl-desktop.exe 不在' }
   $extra = Get-ChildItem -LiteralPath $D -File -Filter '*.dll' | Select-Object -ExpandProperty Name
   if ($extra) { Warn "安装目录根上有 DLL：$($extra -join ' ')（附带程序都是静态链接的，不该有）" } else { Pass '安装目录根上没有多出来的 DLL' }
 
@@ -172,7 +172,7 @@ try {
 
   # ---------- 5. 调试钩子和本机路径 ----------
   Section '5. 调试钩子和本机路径'
-  foreach ($b in @($mainExe, (Join-Path $D 'nexuscapta.exe'))) {
+  foreach ($b in @($mainExe, (Join-Path $D 'nexusvl.exe'))) {
     if (-not (Test-Path -LiteralPath $b)) { continue }
     $t = Bytes-Text $b
     $name = Split-Path -Leaf $b
@@ -204,7 +204,7 @@ try {
   # ---------- 7. 许可证 ----------
   Section '7. 许可证和第三方声明'
   if (Test-Path -LiteralPath (Join-Path $D 'THIRD_PARTY_NOTICES.md')) { Pass 'THIRD_PARTY_NOTICES.md 在' } else { Fail '没有 THIRD_PARTY_NOTICES.md' }
-  # NexusCaptae 自己是 AGPL-3.0：分发二进制要附许可证原文（比内容不比字节，git 可能换了行尾）
+  # NexusVL 自己是 AGPL-3.0：分发二进制要附许可证原文（比内容不比字节，git 可能换了行尾）
   $lic = Join-Path $D 'LICENSE'
   if ((Test-Path -LiteralPath $lic) -and ((Get-Content -LiteralPath $lic -Raw) -replace "`r", '') -eq ((Get-Content -LiteralPath (Join-Path $Root 'LICENSE') -Raw) -replace "`r", '')) { Pass 'LICENSE（AGPL-3.0）在' } else { Fail '没有 LICENSE，或者和仓库里的不一样' }
   $missing = @('yt-dlp', 'ffmpeg', 'aria2', 'deno') | Where-Object { -not (Test-Path -LiteralPath (Join-Path $D "licenses\$_")) }
@@ -222,7 +222,7 @@ try {
   if ($marks.Count -eq 1 -and $marks[0] -eq '__TAURI_BUNDLE_TYPE_VAR_NSS') { Pass '桌面端记着安装方式 NSIS，更新时找对的包' } else { Fail "桌面端里的安装方式标记是 $($marks -join ' ')，应该是 __TAURI_BUNDLE_TYPE_VAR_NSS（更新会找错包）" }
   $pub = (Get-Content -Raw -LiteralPath (Join-Path $Root 'apps\desktop\src-tauri\tauri.conf.json') | ConvertFrom-Json).plugins.updater.pubkey
   if ($pub -and $t.Contains($pub)) { Pass '桌面端里的更新公钥和 tauri.conf.json 一致' } else { Fail '桌面端里没有 tauri.conf.json 里的更新公钥' }
-  if ($t.Contains('https://github.com/ykbojak-alt/nexuscapta-nexus/releases/latest/download/latest.json')) { Pass '更新地址是 GitHub 上的正式地址' } else { Fail '桌面端里没有正式的更新地址' }
+  if ($t.Contains('https://github.com/ykbojak-alt/nexusvl-nexus/releases/latest/download/latest.json')) { Pass '更新地址是 GitHub 上的正式地址' } else { Fail '桌面端里没有正式的更新地址' }
   $ytv = Join-Path $D 'yt-dlp\version.txt'
   if ((Test-Path -LiteralPath $ytv) -and (Get-Content -Raw -LiteralPath $ytv).Trim() -eq $wantYtdlp) { Pass "自带的 yt-dlp 旁边记着版本 $wantYtdlp（version.txt）" } else { Fail "自带的 yt-dlp 旁边没有 version.txt，或者版本不是 $wantYtdlp" }
 
@@ -238,9 +238,9 @@ try {
       Start-Sleep -Seconds 2
       $left = @(Get-ChildItem -LiteralPath $D -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 5 | ForEach-Object { $_.FullName.Substring($D.Length) })
       if (-not (Test-Path -LiteralPath $D) -or $left.Count -eq 0) { Pass '安装目录删干净了' } else { Fail "卸载后安装目录里还有：$($left -join ' ')" }
-      if (Test-Path $uninstallKey) { Fail '卸载登记还在（HKCU\…\Uninstall\NexusCaptae）' } else { Pass '卸载登记删掉了' }
-      $sm = Join-Path ([Environment]::GetFolderPath('Programs')) 'NexusCaptae'
-      if (Test-Path -LiteralPath $sm) { Fail "开始菜单里的 NexusCaptae 还在（$sm）" } else { Pass '开始菜单里的 NexusCaptae 删掉了' }
+      if (Test-Path $uninstallKey) { Fail '卸载登记还在（HKCU\…\Uninstall\NexusVL）' } else { Pass '卸载登记删掉了' }
+      $sm = Join-Path ([Environment]::GetFolderPath('Programs')) 'NexusVL'
+      if (Test-Path -LiteralPath $sm) { Fail "开始菜单里的 NexusVL 还在（$sm）" } else { Pass '开始菜单里的 NexusVL 删掉了' }
       $installedHere = $false
     }
   }

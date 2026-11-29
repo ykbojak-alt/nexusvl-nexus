@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "NexusCaptae · 把網路上的影片存進你的裝置",
+    "title": "NexusVL · 把網路上的影片存進你的裝置",
     "description": "貼上連結或在網頁上點一下，把線上課程、素材和常看的影片存回自己的裝置。能挑畫質、搜尋影片裡說過的話、轉出字幕和剪輯。"
   },
   "nav": {
@@ -74,7 +74,7 @@
         "action": "重試"
       },
       {
-        "text": "這部影片受版權保護（DRM），NexusCaptae 無法下載",
+        "text": "這部影片受版權保護（DRM），NexusVL 無法下載",
         "tone": "err",
         "action": ""
       }
@@ -192,7 +192,7 @@
     "sites": "支援的網站列表",
     "screens": "介面截圖分頁",
     "footer": "頁尾",
-    "screenAlt": "NexusCaptae 的{page}頁",
+    "screenAlt": "NexusVL 的{page}頁",
     "qualityDemo": "畫質選擇範例",
     "lang": "切換語言"
   },
@@ -222,7 +222,7 @@
       "在搜尋框打 Sintel，點開找到的影片看詳情",
       "切到「字幕」，選「語音轉文字」，點「產生字幕」",
       "點「停止並儲存」，把錄到的直播存進「已完成」",
-      "在擴充功能列表裡點「下載」，直接交給 NexusCaptae",
+      "在擴充功能列表裡點「下載」，直接交給 NexusVL",
       "選 Cursor，點「一鍵寫入」再確認就能用",
       "點「傳給 AI」，複製好逐字稿和關鍵畫面去提問"
     ],

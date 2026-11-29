@@ -57,7 +57,7 @@ export function slots(doc = document) {
   const main = doc.querySelector('.video-toolbar-left-main');
   const v = doc.querySelector('#bilibili-player video');
   if (!main || !v) return [];
-  const items = [...main.querySelectorAll(':scope > .toolbar-left-item-wrap')].filter(e => e.localName !== 'nexuscapta-nb');
+  const items = [...main.querySelectorAll(':scope > .toolbar-left-item-wrap')].filter(e => e.localName !== 'nexusvl-nb');
   const last = items[items.length - 1];
   if (!last) return [];
   return [{ bar: main, parent: main, after: last, videos: [v], style: 'bili', ref: last.querySelector('.video-toolbar-left-item, div') || last, hostClass: 'toolbar-left-item-wrap', align: 'left' }];

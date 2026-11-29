@@ -33,7 +33,7 @@ export function owner(v, loc = location) {
     const id = new URLSearchParams(loc.search).get('v') || '';
     const now = document.querySelector('ytd-watch-flexy')?.getAttribute('video-id');
     if (!ID.test(id) || (now && now !== id)) return null;
-    // 网址原样交出去（带着 list=，NexusCaptae 默认只下这一个、记下它属于哪个播放列表）
+    // 网址原样交出去（带着 list=，NexusVL 默认只下这一个、记下它属于哪个播放列表）
     return mk(id, loc.href);
   }
   // 小窗播放（回到首页时继续播的那个）、别的地方：认不出
@@ -41,7 +41,7 @@ export function owner(v, loc = location) {
 }
 
 /* ---------------- 操作栏里的下载按钮（设计稿 work/native-buttons/design/youtube.jpg、youtube-shorts.jpg） ----------------
- * 看视频页：点赞左边（操作栏最前面），「[NexusCaptae 标] 下载 ⌄」，和分享同一种 40px 胶囊。带 NexusCaptae 的标：YouTube Premium 自己也有一个「下载」，要分得出来。
+ * 看视频页：点赞左边（操作栏最前面），「[NexusVL 标] 下载 ⌄」，和分享同一种 40px 胶囊。带 NexusVL 的标：YouTube Premium 自己也有一个「下载」，要分得出来。
  * Shorts：右边那一列，分享下面，48px 圆钮 + 一行小字，菜单往左开。首页、搜索页的悬停预览不加（浮动按钮组照旧）。 */
 const SHARE = /^(分享|分享到|共用|Share|Teilen|Compartir|Partager|共有|공유)$/;
 export function slots(doc = document) {
@@ -55,7 +55,7 @@ export function slots(doc = document) {
     const bar = reel.querySelector('reel-action-bar-view-model');
     const v = reel.querySelector('video');
     if (!bar || !v) continue;
-    const kids = [...bar.children].filter(k => k.localName !== 'nexuscapta-nb');
+    const kids = [...bar.children].filter(k => k.localName !== 'nexusvl-nb');
     const share = kids.find(k => SHARE.test((k.querySelector('button')?.getAttribute('aria-label') || '').trim()));
     // 找不到分享（换了语言、改版）：放在最后那个头像前面
     const after = share || null;

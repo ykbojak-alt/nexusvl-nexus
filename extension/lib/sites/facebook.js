@@ -117,7 +117,7 @@ export function slots(doc = document) {
 function horizontal(bar, item) {
   const r = item.getBoundingClientRect();
   return [...bar.children].some(c => {
-    if (c === item || c.localName === 'nexuscapta-nb') return false;
+    if (c === item || c.localName === 'nexusvl-nb') return false;
     const q = c.getBoundingClientRect();
     return q.width > 0 && Math.abs(q.left - r.left) > r.width / 2 && Math.abs(q.top + q.height / 2 - (r.top + r.height / 2)) < r.height / 2;
   });

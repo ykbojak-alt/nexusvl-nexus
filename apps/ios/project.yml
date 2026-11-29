@@ -1,16 +1,16 @@
-# NexusCaptae iPhone 版。工程由 XcodeGen 生成（.xcodeproj 不入库）：
+# NexusVL iPhone 版。工程由 XcodeGen 生成（.xcodeproj 不入库）：
 #   scripts/mobile/build-rust-ios.sh   # 先编 Rust 核心（target/mobile/ 下的 xcframework 和 Swift 绑定，生成物不入库）
 #   cd apps/ios && xcodegen generate
 # 计划见 work/mobile/PLAN.md 第 5.6 节；设计稿说明见 work/mobile/design/BRIEF.md；这一轮的记录在 work/mobile/M3-ios.md。
 # 三个目标：
-#   NexusCaptae       App 本体（上架版，平台 iosStore）
-#   NexusCaptaeKit    动态框架：UniFFI 生成的 Swift 绑定 + 链接 Rust 静态库，App 和分享扩展共用（只打进 App 一份）
-#   NexusCaptaeShare  分享扩展：在别的 App 里分享链接给 NexusCaptae，弹分享卡片（BRIEF 08），待发的任务经 App Group 交给 App
-# 演示数据只在 Debug 编进去，启动参数 `-nexuscaptaDemo <编号>-<状态>`（如 `-nexuscaptaDemo 01-list`）打开某一页的某个状态截设计稿；
+#   NexusVL       App 本体（上架版，平台 iosStore）
+#   NexusVLKit    动态框架：UniFFI 生成的 Swift 绑定 + 链接 Rust 静态库，App 和分享扩展共用（只打进 App 一份）
+#   NexusVLShare  分享扩展：在别的 App 里分享链接给 NexusVL，弹分享卡片（BRIEF 08），待发的任务经 App Group 交给 App
+# 演示数据只在 Debug 编进去，启动参数 `-nexusvlDemo <编号>-<状态>`（如 `-nexusvlDemo 01-list`）打开某一页的某个状态截设计稿；
 # 不带这个参数时（包括 Debug）走真数据。
-name: NexusCaptae
+name: NexusVL
 options:
-  bundleIdPrefix: app.nexuscapta
+  bundleIdPrefix: app.nexusvl
   deploymentTarget:
     iOS: "26.0"
   developmentLanguage: zh-Hans
@@ -20,7 +20,7 @@ settings:
     DEVELOPMENT_TEAM: ZA795Q8H86
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "6.0"
-    # Swift 6.2 起的默认做法：App 模块默认跑在主线程，async 不自己换线程（NexusCaptaeKit 改成 nonisolated，见下）
+    # Swift 6.2 起的默认做法：App 模块默认跑在主线程，async 不自己换线程（NexusVLKit 改成 nonisolated，见下）
     SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
     SWIFT_APPROACHABLE_CONCURRENCY: YES
     SWIFT_STRICT_CONCURRENCY: complete
@@ -31,18 +31,18 @@ settings:
     # 编译时导出字符串字面量（.stringsdata），scripts/sync-strings.sh 用它更新 Localizable.xcstrings
     SWIFT_EMIT_LOC_STRINGS: YES
 targets:
-  NexusCaptaeKit:
+  NexusVLKit:
     type: framework
     platform: iOS
     sources:
-      - path: NexusCaptaeKit
+      - path: NexusVLKit
       # UniFFI 生成的绑定（scripts/mobile/build-rust-ios.sh 产出）。缺了 xcodegen 照样生成工程，编译时由下面的检查提示先跑脚本
-      - path: ../../target/mobile/swift/nexuscapta_mobile.swift
+      - path: ../../target/mobile/swift/nexusvl_mobile.swift
         optional: true
-        group: NexusCaptaeKit/Generated
+        group: NexusVLKit/Generated
     dependencies:
-      # 真机和模拟器两份静态库 + C 头文件（模块名 nexuscapta_mobileFFI）；静态库链接进这个框架，不单独嵌入
-      - framework: ../../target/mobile/NexusCaptaeCore.xcframework
+      # 真机和模拟器两份静态库 + C 头文件（模块名 nexusvl_mobileFFI）；静态库链接进这个框架，不单独嵌入
+      - framework: ../../target/mobile/NexusVLCore.xcframework
         embed: false
       # rustls-platform-verifier 用系统的证书校验
       - sdk: Security.framework
@@ -52,16 +52,16 @@ targets:
         script: |
           root="${SRCROOT}/../.."
           missing=""
-          [ -d "$root/target/mobile/NexusCaptaeCore.xcframework" ] || missing="$missing target/mobile/NexusCaptaeCore.xcframework"
-          [ -f "$root/target/mobile/swift/nexuscapta_mobile.swift" ] || missing="$missing target/mobile/swift/nexuscapta_mobile.swift"
+          [ -d "$root/target/mobile/NexusVLCore.xcframework" ] || missing="$missing target/mobile/NexusVLCore.xcframework"
+          [ -f "$root/target/mobile/swift/nexusvl_mobile.swift" ] || missing="$missing target/mobile/swift/nexusvl_mobile.swift"
           if [ -n "$missing" ]; then
             echo "error: 缺少 Rust 核心的生成物：$missing。先在仓库根目录运行 scripts/mobile/build-rust-ios.sh，再 cd apps/ios && xcodegen generate"
             exit 1
           fi
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.nexuscapta.mobile.kit
-        PRODUCT_NAME: NexusCaptaeKit
+        PRODUCT_BUNDLE_IDENTIFIER: app.nexusvl.mobile.kit
+        PRODUCT_NAME: NexusVLKit
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
         DEFINES_MODULE: YES
@@ -74,36 +74,36 @@ targets:
         SWIFT_EMIT_LOC_STRINGS: NO
         TARGETED_DEVICE_FAMILY: "1"
 
-  NexusCaptae:
+  NexusVL:
     type: application
     platform: iOS
     sources:
-      - path: NexusCaptae
+      - path: NexusVL
         excludes:
           - "**/*.md"
           - "Resources/Fonts/OFL.txt"
       # 许可证文本随 App 发布（关于 › 开源许可读这几个文件）
-      - path: NexusCaptae/Resources/Fonts/OFL.txt
+      - path: NexusVL/Resources/Fonts/OFL.txt
         buildPhase: resources
-      - path: NexusCaptae/Resources/DEMO-CREDITS.md
+      - path: NexusVL/Resources/DEMO-CREDITS.md
         buildPhase: resources
-      - path: NexusCaptae/Resources/SITE-ICONS-CREDITS.md
+      - path: NexusVL/Resources/SITE-ICONS-CREDITS.md
         buildPhase: resources
     dependencies:
-      - target: NexusCaptaeKit
+      - target: NexusVLKit
         embed: true
-      - target: NexusCaptaeShare
+      - target: NexusVLShare
         embed: true
     entitlements:
-      path: NexusCaptae/NexusCaptae.entitlements
+      path: NexusVL/NexusVL.entitlements
       properties:
         # 和分享扩展共用待发任务（计划 5.6）
-        com.apple.security.application-groups: [group.app.nexuscapta.mobile]
+        com.apple.security.application-groups: [group.app.nexusvl.mobile]
     info:
-      path: NexusCaptae/Info.plist
+      path: NexusVL/Info.plist
       properties:
-        CFBundleDisplayName: NexusCaptae
-        CFBundleName: NexusCaptae
+        CFBundleDisplayName: NexusVL
+        CFBundleName: NexusVL
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -120,65 +120,65 @@ targets:
           - GeistMono-Medium.ttf
           - GeistMono-SemiBold.ttf
         # 配对：扫电脑上的二维码；同一个 Wi-Fi 里找电脑（计划 5.3「系统权限」）
-        NSCameraUsageDescription: 扫电脑上 NexusCaptae「设置 › 手机」里的二维码，和电脑配对。
-        NSLocalNetworkUsageDescription: 在同一个 Wi-Fi 里找到你电脑上的 NexusCaptae，把下载交给它、看它的素材库。
-        NSBonjourServices: [_nexuscapta._tcp]
-        # 保存（计划 5.4）：视频、图片存进相册只要「添加」权限；声音存「文件」› NexusCaptae（App 的 Documents 在「文件」里能看到）
+        NSCameraUsageDescription: 扫电脑上 NexusVL「设置 › 手机」里的二维码，和电脑配对。
+        NSLocalNetworkUsageDescription: 在同一个 Wi-Fi 里找到你电脑上的 NexusVL，把下载交给它、看它的素材库。
+        NSBonjourServices: [_nexusvl._tcp]
+        # 保存（计划 5.4）：视频、图片存进相册只要「添加」权限；声音存「文件」› NexusVL（App 的 Documents 在「文件」里能看到）
         NSPhotoLibraryAddUsageDescription: 把下载好的视频和图片存进相册。
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         # 后台：M3U8 和直链任务开始时申请继续运行（iOS 26 的 BGContinuedProcessingTask，系统在灵动岛 / 锁屏显示进度）
-        BGTaskSchedulerPermittedIdentifiers: [app.nexuscapta.mobile.download.*]
+        BGTaskSchedulerPermittedIdentifiers: [app.nexusvl.mobile.download.*]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.nexuscapta.mobile
-        PRODUCT_NAME: NexusCaptae
+        PRODUCT_BUNDLE_IDENTIFIER: app.nexusvl.mobile
+        PRODUCT_NAME: NexusVL
         # 这一轮只做 iPhone；iPad 分栏（计划 4.3）做的时候改成 "1,2"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: NO
-        # 分享扩展从 App 的 Frameworks 里找 NexusCaptaeKit
+        # 分享扩展从 App 的 Frameworks 里找 NexusVLKit
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
       configs:
         Release:
           # 演示用的开放电影剧照只在 Debug 里（演示路由也只在 Debug 编进去）
           EXCLUDED_SOURCE_FILE_NAMES: Demo.xcassets
 
-  NexusCaptaeShare:
+  NexusVLShare:
     type: app-extension
     platform: iOS
     sources:
-      - path: NexusCaptaeShare
+      - path: NexusVLShare
       # 和 App 共用的视图和小工具（同一份源码编进两个目标；分享卡片就是 App 设计稿里的那张）
-      - path: NexusCaptae/Design/Typography.swift
-      - path: NexusCaptae/Design/Palette.swift
-      - path: NexusCaptae/Design/Surfaces.swift
-      - path: NexusCaptae/Design/Buttons.swift
-      - path: NexusCaptae/Design/Media.swift
-      - path: NexusCaptae/Design/StatusRow.swift
-      - path: NexusCaptae/Design/Progress.swift
-      - path: NexusCaptae/Design/Motion.swift
-      - path: NexusCaptae/Design/RemoteImage.swift
-      - path: NexusCaptae/Model/Site.swift
-      - path: NexusCaptae/Model/Format.swift
-      - path: NexusCaptae/Share/ShareCard.swift
-      - path: NexusCaptae/Resources/Fonts
+      - path: NexusVL/Design/Typography.swift
+      - path: NexusVL/Design/Palette.swift
+      - path: NexusVL/Design/Surfaces.swift
+      - path: NexusVL/Design/Buttons.swift
+      - path: NexusVL/Design/Media.swift
+      - path: NexusVL/Design/StatusRow.swift
+      - path: NexusVL/Design/Progress.swift
+      - path: NexusVL/Design/Motion.swift
+      - path: NexusVL/Design/RemoteImage.swift
+      - path: NexusVL/Model/Site.swift
+      - path: NexusVL/Model/Format.swift
+      - path: NexusVL/Share/ShareCard.swift
+      - path: NexusVL/Resources/Fonts
         buildPhase: resources
-      - path: NexusCaptae/Resources/Assets.xcassets
-      - path: NexusCaptae/Resources/Localizable.xcstrings
+      - path: NexusVL/Resources/Assets.xcassets
+      - path: NexusVL/Resources/Localizable.xcstrings
     dependencies:
       # 读取视频信息用同一个 Rust 核心；框架嵌在 App 里，扩展不再带一份
-      - target: NexusCaptaeKit
+      - target: NexusVLKit
         embed: false
     entitlements:
-      path: NexusCaptaeShare/NexusCaptaeShare.entitlements
+      path: NexusVLShare/NexusVLShare.entitlements
       properties:
-        com.apple.security.application-groups: [group.app.nexuscapta.mobile]
+        com.apple.security.application-groups: [group.app.nexusvl.mobile]
     info:
-      path: NexusCaptaeShare/Info.plist
+      path: NexusVLShare/Info.plist
       properties:
-        CFBundleDisplayName: NexusCaptae
+        CFBundleDisplayName: NexusVL
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIAppFonts:
@@ -199,8 +199,8 @@ targets:
               NSExtensionActivationSupportsText: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.nexuscapta.mobile.share
-        PRODUCT_NAME: NexusCaptaeShare
+        PRODUCT_BUNDLE_IDENTIFIER: app.nexusvl.mobile.share
+        PRODUCT_NAME: NexusVLShare
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../../Frameworks"

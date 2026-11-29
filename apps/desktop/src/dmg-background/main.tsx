@@ -1,7 +1,7 @@
 // 安装包（dmg）窗口的背景图：在访达里打开 dmg 时看到的那一页。
 // 这一页不进程序：scripts/render-dmg-background.sh 用无界面 Chrome 把它截成 apps/desktop/src-tauri/dmg/background.png（1 倍）和 background@2x.png，
 // 打包时 dmgbuild 把两张合成一张带高清版的 TIFF 放进 dmg。颜色、字、图标、玻璃都和界面是同一套（theme.css 的变量和 .glass、Hugeicons）。
-// NexusCaptae 和 Applications（指向「应用程序」文件夹的快捷方式）两个图标、下面的名字是访达自己画的，位置写在 src-tauri/dmg/layout.json：这一页和 dmg/settings.py 读同一份，玻璃和箭头才对得上。
+// NexusVL 和 Applications（指向「应用程序」文件夹的快捷方式）两个图标、下面的名字是访达自己画的，位置写在 src-tauri/dmg/layout.json：这一页和 dmg/settings.py 读同一份，玻璃和箭头才对得上。
 // 安装包窗口只有一种语言，用英文（docs/I18N.md 第 1 节），所以这一页的字不走翻译。
 // 设计区（.dmg）是标题栏下面的内容区；截图比它高出 titleBar，多出的一截在最下面（为什么见 dmg/settings.py）。
 // 窗口有背景图时，访达在深色模式下也按浅色画图标的名字（深色字），所以背景只做浅色这一版。
@@ -48,7 +48,7 @@ function DmgBackground() {
   return (
     <div className="dmg" style={vars}>
       <header className="dmg-head">
-        <h1>Drag NexusCaptae to Applications</h1>
+        <h1>Drag NexusVL to Applications</h1>
         <p>Download, organize and transcribe, all on your own Mac</p>
       </header>
       <div className="dmg-strip" aria-hidden>

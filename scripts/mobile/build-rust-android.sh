@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 把 Rust 核心（crates/nexuscapta-mobile，里面是不开 desktop feature 的 nexuscapta-core）编成 Android 的 .so，并生成 Kotlin 绑定。
+# 把 Rust 核心（crates/nexusvl-mobile，里面是不开 desktop feature 的 nexusvl-core）编成 Android 的 .so，并生成 Kotlin 绑定。
 #
 # 产物：
-#   target/mobile/jniLibs/{arm64-v8a,x86_64}/libnexuscapta_mobile.so
-#   target/mobile/kotlin/uniffi/nexuscapta_mobile/nexuscapta_mobile.kt   UniFFI 生成的 Kotlin 绑定（运行时要 JNA：net.java.dev.jna:jna，aar）
-#   target/mobile/kotlin/app/nexuscapta/core/NexusCaptaeTls.kt           初始化系统证书校验（源文件 crates/nexuscapta-mobile/kotlin/），App 启动时
-#                                                                在建 MobileCore 之前调 `NexusCaptaeTls.init(applicationContext)`
+#   target/mobile/jniLibs/{arm64-v8a,x86_64}/libnexusvl_mobile.so
+#   target/mobile/kotlin/uniffi/nexusvl_mobile/nexusvl_mobile.kt   UniFFI 生成的 Kotlin 绑定（运行时要 JNA：net.java.dev.jna:jna，aar）
+#   target/mobile/kotlin/app/nexusvl/core/NexusVLTls.kt           初始化系统证书校验（源文件 crates/nexusvl-mobile/kotlin/），App 启动时
+#                                                                在建 MobileCore 之前调 `NexusVLTls.init(applicationContext)`
 #   target/mobile/maven/                                         rustls-platform-verifier 的 Kotlin 部分（本地 Maven 仓库，
 #                                                                Gradle 里加这个仓库和依赖 org.rustls:rustls-platform-verifier:<版本>，版本见脚本输出）
 #
@@ -56,22 +56,22 @@ mobile_remap_target x86_64-linux-android
 echo "==> 编 arm64-v8a、x86_64（${PROFILE}，API ${API}）"
 rm -rf "$OUT/jniLibs"
 cargo ndk -t arm64-v8a -t x86_64 --platform "$API" -o "$OUT/jniLibs" \
-  build -p nexuscapta-mobile --lib --profile "$PROFILE"
+  build -p nexusvl-mobile --lib --profile "$PROFILE"
 if [[ "$PROFILE" != dev ]]; then
   for abi in arm64-v8a x86_64; do
-    mobile_check_paths "$OUT/jniLibs/$abi/libnexuscapta_mobile.so"
+    mobile_check_paths "$OUT/jniLibs/$abi/libnexusvl_mobile.so"
   done
 fi
 
 echo "==> 生成 Kotlin 绑定"
 rm -rf "$OUT/kotlin"
-mkdir -p "$OUT/kotlin/app/nexuscapta/core"
+mkdir -p "$OUT/kotlin/app/nexusvl/core"
 # 绑定从库里读 UniFFI 的元数据（library 模式）。mobile 配置去了符号，.so 里读不到元数据，
 # 所以从这台电脑上编的同一份库（没去符号）里读：给 Swift / Kotlin 的接口和平台无关（android.rs 的 JNI 入口不经过 UniFFI）
-cargo build -q -p nexuscapta-mobile --lib
-cargo run -q -p nexuscapta-mobile --features bindgen --bin uniffi-bindgen -- \
-  generate --library "$ROOT/target/debug/libnexuscapta_mobile.dylib" --language kotlin --out-dir "$OUT/kotlin" --no-format
-cp "$ROOT/crates/nexuscapta-mobile/kotlin/NexusCaptaeTls.kt" "$OUT/kotlin/app/nexuscapta/core/"
+cargo build -q -p nexusvl-mobile --lib
+cargo run -q -p nexusvl-mobile --features bindgen --bin uniffi-bindgen -- \
+  generate --library "$ROOT/target/debug/libnexusvl_mobile.dylib" --language kotlin --out-dir "$OUT/kotlin" --no-format
+cp "$ROOT/crates/nexusvl-mobile/kotlin/NexusVLTls.kt" "$OUT/kotlin/app/nexusvl/core/"
 
 echo "==> rustls-platform-verifier 的 Kotlin 部分"
 # 0.7.1 起（Android 部分 0.2.0）crate 里不再带 Maven 仓库，官方放在 GitHub 的 maven-archive 分支上（见它的 README「Gradle setup」）。
@@ -107,5 +107,5 @@ find "$OUT/jniLibs" "$OUT/kotlin" -type f | sed 's|^|  |'
 echo "  $OUT/maven/（$(find "$OUT/maven" -name '*.aar' | sed "s|$OUT/maven/||" | head -1)）"
 echo "大小："
 for abi in arm64-v8a x86_64; do
-  mobile_size "$OUT/jniLibs/$abi/libnexuscapta_mobile.so"
+  mobile_size "$OUT/jniLibs/$abi/libnexusvl_mobile.so"
 done

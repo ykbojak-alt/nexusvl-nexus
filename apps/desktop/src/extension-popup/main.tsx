@@ -1,6 +1,6 @@
 // 工具栏面板的入口：先装好和后台说话的通道（演示构建在普通浏览器里用假后台），再画界面。
 // 面板是浏览器自己画的小窗口，打开时不加入场动画（配方 l4）。
-// 界面语言由插件后台定（NexusCaptae 里选的语言，或者浏览器的界面语言，见 extension/background.js 的 syncLang），词表加载好了再画。
+// 界面语言由插件后台定（NexusVL 里选的语言，或者浏览器的界面语言，见 extension/background.js 的 syncLang），词表加载好了再画。
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@/theme.css";

@@ -24,8 +24,8 @@ export function Icon({ icon, size = 16, stroke = 1.75, className }: { icon: Huge
 /** 取景框四角 + 中间一个圆：和应用图标、插件里的标是同一个 */
 const MARK = "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3";
 
-/** NexusCaptae 的 logo：黑色圆角方块 + 白色取景框和圆点 */
-export function NexusCaptaeLogo({ size = 22 }: { size?: number }) {
+/** NexusVL 的 logo：黑色圆角方块 + 白色取景框和圆点 */
+export function NexusVLLogo({ size = 22 }: { size?: number }) {
   // 页面上可能同时有好几个 logo（侧栏、空页面），渐变的 id 要各不相同；useId 的结果带特殊字符，去掉再用
   const gid = "cp-logo-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   return (

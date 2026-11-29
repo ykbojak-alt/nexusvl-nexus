@@ -68,7 +68,7 @@ function Body({ s, open }: { s: Settings; open: boolean }) {
           <Switch
             placement="end"
             label={t("复制链接时问我要不要下载")}
-            description={t("复制了视频链接、1 分钟内回到 NexusCaptae 时，在输入框上方问一句")}
+            description={t("复制了视频链接、1 分钟内回到 NexusVL 时，在输入框上方问一句")}
             checked={s.clipboard}
             onChange={(e) => setSettings({ clipboard: e.target.checked })}
           />
@@ -145,13 +145,13 @@ function Body({ s, open }: { s: Settings; open: boolean }) {
       <h3 className="cp-set-h">{t("AI 助手")}</h3>
       <div className="cp-group">
         <div className="cp-set-sw">
-          <Switch placement="end" label={t("让 AI 助手使用 NexusCaptae")} description={t("Claude、Cursor 等可以帮你下载和找素材")} checked={s.mcpOn} onChange={(e) => setSettings({ mcpOn: e.target.checked })} />
+          <Switch placement="end" label={t("让 AI 助手使用 NexusVL")} description={t("Claude、Cursor 等可以帮你下载和找素材")} checked={s.mcpOn} onChange={(e) => setSettings({ mcpOn: e.target.checked })} />
         </div>
       </div>
 
       <Phones open={open} />
 
-      <AboutNexusCaptae s={s} />
+      <AboutNexusVL s={s} />
 
       <h3 className="cp-set-h">{t("帮助")}</h3>
       <div className="cp-group">
@@ -228,7 +228,7 @@ function SaveDir({ s }: { s: Settings }) {
       .then((d) => d && notify(t("保存位置已更改"), home(d)))
       .catch((e) => notify(t("没有更改"), errText(e)));
   return (
-    <Row title={t("保存位置")} sub={s.saveDir ? home(s.saveDir) : platform === "mac" ? t("按类型存到 影片 / 音乐 / 图片 › NexusCaptae") : t("按类型存到 视频 / 音乐 / 图片 › NexusCaptae")}>
+    <Row title={t("保存位置")} sub={s.saveDir ? home(s.saveDir) : platform === "mac" ? t("按类型存到 影片 / 音乐 / 图片 › NexusVL") : t("按类型存到 视频 / 音乐 / 图片 › NexusVL")}>
       <div className="acts">
         {s.saveDir && (
           <Button variant="ghost" size="sm" onClick={() => setSettings({ saveDir: "" })}>
@@ -262,7 +262,7 @@ const SEALED = (b: string) => platform === "win" && (b === "chrome" || b === "ed
 
 /** 读这个浏览器的时候用户要做什么 */
 function browserHint(b: string): string {
-  if (b === "safari") return t("先在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里打开 NexusCaptae");
+  if (b === "safari") return t("先在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里打开 NexusVL");
   if (b === "firefox") return t("直接读，不用授权");
   if (SEALED(b)) return t("Windows 上读不了：它给登录信息加了只有它自己能解开的加密。建议改读 Firefox");
   if (platform === "win") return t("读的时候要先关掉这个浏览器，它开着时不让别的程序读");
@@ -273,10 +273,10 @@ function browserHint(b: string): string {
 /** 开关下面那句说明：各系统读浏览器登录状态时要注意的不一样 */
 const COOKIES_NOTE =
   platform === "mac"
-    ? N_("在 NexusCaptae 里没登录的网站，用浏览器里的登录状态下载。读 Chrome 会弹出钥匙串授权，读 Safari 要在系统设置里给「完全磁盘访问权限」。YouTube 也只在需要时才带")
+    ? N_("在 NexusVL 里没登录的网站，用浏览器里的登录状态下载。读 Chrome 会弹出钥匙串授权，读 Safari 要在系统设置里给「完全磁盘访问权限」。YouTube 也只在需要时才带")
     : platform === "win"
-      ? N_("在 NexusCaptae 里没登录的网站，用浏览器里的登录状态下载。Windows 上的 Chrome、Edge 读不了（加了只有它们自己能解开的加密），建议读 Firefox。YouTube 也只在需要时才带")
-      : N_("在 NexusCaptae 里没登录的网站，用浏览器里的登录状态下载。读 Chrome 这类浏览器要用系统的密钥环（GNOME Keyring / KWallet）。YouTube 也只在需要时才带");
+      ? N_("在 NexusVL 里没登录的网站，用浏览器里的登录状态下载。Windows 上的 Chrome、Edge 读不了（加了只有它们自己能解开的加密），建议读 Firefox。YouTube 也只在需要时才带")
+      : N_("在 NexusVL 里没登录的网站，用浏览器里的登录状态下载。读 Chrome 这类浏览器要用系统的密钥环（GNOME Keyring / KWallet）。YouTube 也只在需要时才带");
 
 /** 每一行的第二行字：什么时候登录的、登录以后有什么用（gain、note 是后端按当时的语言写好的） */
 function siteNote(x: LoginSite): string {
@@ -328,7 +328,7 @@ function LoginSites({ s, open }: { s: Settings; open: boolean }) {
   return (
     <>
       <h3 className="cp-set-h">{t("已登录的网站")}</h3>
-      <p className="cp-set-p">{t("在 NexusCaptae 里登录过的网站。登录状态只存在这台电脑上；AI 助手看不到，它让 NexusCaptae 下载时和你自己下载一样会带上。")}</p>
+      <p className="cp-set-p">{t("在 NexusVL 里登录过的网站。登录状态只存在这台电脑上；AI 助手看不到，它让 NexusVL 下载时和你自己下载一样会带上。")}</p>
       <div className="cp-group">
         {sites.map((x) => (
           <div className="cp-set-row cp-site" key={x.site}>
@@ -419,7 +419,7 @@ function Proxy({ s, open }: { s: Settings; open: boolean }) {
         : !net
           ? t("跟随系统设置")
           : sys?.pac
-            ? t("跟随系统：系统用的是自动代理配置（PAC），NexusCaptae 按直连处理")
+            ? t("跟随系统：系统用的是自动代理配置（PAC），NexusVL 按直连处理")
             : sysAddr
               ? t("跟随系统：{addr}", { addr: sysAddr })
               : t("跟随系统：系统里没有设代理");
@@ -454,9 +454,9 @@ function Proxy({ s, open }: { s: Settings; open: boolean }) {
   );
 }
 
-/* ---------------- 关于 NexusCaptae：版本和 NexusCaptae 自己的更新（lib/appUpdate.ts，后端 src-tauri/src/app_update.rs） ---------------- */
+/* ---------------- 关于 NexusVL：版本和 NexusVL 自己的更新（lib/appUpdate.ts，后端 src-tauri/src/app_update.rs） ---------------- */
 
-function AboutNexusCaptae({ s }: { s: Settings }) {
+function AboutNexusVL({ s }: { s: Settings }) {
   const st = useApp((x) => x.appUpdate);
   // 后端没有这个命令（演示数据没开、老版本）时整组不显示
   if (!st) return null;
@@ -478,7 +478,7 @@ function AboutNexusCaptae({ s }: { s: Settings }) {
     sub = t("正在安装 {version}…", { version: v });
   } else if (st.state === "ready") {
     sub = st.error?.step === "install" ? t("{version} 已下载好，上次没装成：{error}", { version: v, error: st.error.message }) : t("{version} 已下载好，重新打开就是新版", { version: v });
-    action = pill(t("重新打开§装上新版、重新打开 NexusCaptae 的按钮，要短"), requestRestart);
+    action = pill(t("重新打开§装上新版、重新打开 NexusVL 的按钮，要短"), requestRestart);
   } else if (st.blocked && st.blocked !== "unsupported" && st.state === "available") {
     sub = `${t("有新版本 {version}", { version: v })} · ${blockedText(st.blocked)}`;
     action = pill(t("去下载页"), () => openRelease(v));
@@ -500,11 +500,11 @@ function AboutNexusCaptae({ s }: { s: Settings }) {
   }
   return (
     <>
-      <h3 className="cp-set-h">{t("关于 NexusCaptae")}</h3>
+      <h3 className="cp-set-h">{t("关于 NexusVL")}</h3>
       <div className="cp-group">
         <div className="cp-set-row">
           <div>
-            <b>NexusCaptae {st.current}</b>
+            <b>NexusVL {st.current}</b>
             <small>{sub}</small>
             {st.state === "downloading" && (
               <div className="cp-tprog">
@@ -519,11 +519,11 @@ function AboutNexusCaptae({ s }: { s: Settings }) {
           <div className="cp-set-sw">
             <Switch
               placement="end"
-              label={t("自动更新 NexusCaptae")}
+              label={t("自动更新 NexusVL")}
               description={
                 st.kind === "deb"
                   ? t("有新版本时在后台下载好，点「重新打开」装上（要输入密码）。只连接 GitHub 查版本，不发送任何个人信息")
-                  : t("有新版本时在后台下载好，下次打开 NexusCaptae 就是新版。只连接 GitHub 查版本，不发送任何个人信息")
+                  : t("有新版本时在后台下载好，下次打开 NexusVL 就是新版。只连接 GitHub 查版本，不发送任何个人信息")
               }
               checked={s.appAutoUpdate ?? true}
               onChange={(e) => {
@@ -568,7 +568,7 @@ function Engines({ s, open }: { s: Settings; open: boolean }) {
   const custom = eng?.source === "custom";
   const sub = !version
     ? deps
-      ? t("没找到下载组件，重新安装 NexusCaptae 可以修好")
+      ? t("没找到下载组件，重新安装 NexusVL 可以修好")
       : t("正在检查…")
     : custom
       ? t("用的是你在设置里指定的 yt-dlp，不会自动更新")

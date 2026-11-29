@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 打正式安装包（macOS arm64 的 dmg）：准备附带程序 → 编译出 NexusCaptae.app → 用 dmgbuild 做成 dmg → 检查（scripts/check-bundle.sh）。
+# 打正式安装包（macOS arm64 的 dmg）：准备附带程序 → 编译出 NexusVL.app → 用 dmgbuild 做成 dmg → 检查（scripts/check-bundle.sh）。
 #
 # 和直接运行 `cargo tauri build` 的区别：
 # 1. 编译时把打包这台电脑上的路径从程序里去掉。
@@ -35,7 +35,7 @@ for d in "$CARGO_DIR"/registry/src/*/; do
   [[ -d "$d" ]] && remaps+=("${d%/}=/cargo/registry")
 done
 [[ -d "$CARGO_DIR/git/checkouts" ]] && remaps+=("$CARGO_DIR/git/checkouts=/cargo/git")
-remaps+=("$ROOT=/nexuscapta")
+remaps+=("$ROOT=/nexusvl")
 
 for r in "${remaps[@]}"; do
   if [[ "$r" == *" "* ]]; then
@@ -90,7 +90,7 @@ echo "编译时去掉本机路径：${#remaps[@]} 条规则"
 (cd "$ROOT/apps/desktop/src-tauri" && cargo tauri build --config tauri.release.conf.json --bundles app)
 
 DMG_SRC="$ROOT/apps/desktop/src-tauri/dmg"
-app="$ROOT/target/release/bundle/macos/NexusCaptae.app"
+app="$ROOT/target/release/bundle/macos/NexusVL.app"
 [[ -d "$app" ]] || { echo "没找到编译出来的 $app" >&2; exit 1; }
 work="$ROOT/target/release/notary"
 mkdir -p "$work"
@@ -133,9 +133,9 @@ staple() {
 if [[ "$identity" != "-" ]]; then
   "$ROOT/scripts/sign-macos.sh" "$app" "$identity"
   if [[ ${#notary[@]} -gt 0 ]]; then
-    rm -f "$work/NexusCaptae.zip"
-    ditto -c -k --keepParent "$app" "$work/NexusCaptae.zip"
-    notarize "$work/NexusCaptae.zip"
+    rm -f "$work/NexusVL.zip"
+    ditto -c -k --keepParent "$app" "$work/NexusVL.zip"
+    notarize "$work/NexusVL.zip"
     staple "$app"
   fi
 else
@@ -146,8 +146,8 @@ fi
 # ---------- dmg ----------
 ver="$(plutil -extract version raw -o - "$ROOT/apps/desktop/src-tauri/tauri.conf.json")"
 arch="$(uname -m)"
-[[ "$arch" == arm64 ]] && arch=aarch64   # 和 Tauri 原来的命名一样：NexusCaptae_<版本>_aarch64.dmg
-dmg="$ROOT/target/release/bundle/dmg/NexusCaptae_${ver}_${arch}.dmg"
+[[ "$arch" == arm64 ]] && arch=aarch64   # 和 Tauri 原来的命名一样：NexusVL_<版本>_aarch64.dmg
+dmg="$ROOT/target/release/bundle/dmg/NexusVL_${ver}_${arch}.dmg"
 
 # dmgbuild 装在 target/dmgbuild-venv；requirements.txt 变了（换版本）才重装
 venv="$ROOT/target/dmgbuild-venv"
@@ -161,8 +161,8 @@ fi
 
 mkdir -p "$(dirname "$dmg")"
 rm -f "$dmg"
-# 卷名 NexusCaptae 就是打开 dmg 时窗口的标题
-"$venv/bin/dmgbuild" -s "$DMG_SRC/settings.py" -D app="$app" -D dir="$DMG_SRC" NexusCaptae "$dmg"
+# 卷名 NexusVL 就是打开 dmg 时窗口的标题
+"$venv/bin/dmgbuild" -s "$DMG_SRC/settings.py" -D app="$app" -D dir="$DMG_SRC" NexusVL "$dmg"
 
 # dmg 本身也签名、公证、钉上结果（下载的人打开 dmg 时系统先查它）
 if [[ "$identity" != "-" ]]; then
@@ -175,14 +175,14 @@ fi
 
 # ---------- 应用内更新用的包（docs/DESIGN.md 第 15 节） ----------
 # 已经重签、公证、钉好的 app 原样打成 tar.gz（Tauri 打包时自己生成的那份在重签之前，不能用），用 keys/updater.key 签名。
-# NexusCaptae 的更新插件用 Rust 的 tar 包解开：符号链接（yt-dlp 的 Python.framework）照原样还原，硬链接解不开，所以先查有没有硬链接。
+# NexusVL 的更新插件用 Rust 的 tar 包解开：符号链接（yt-dlp 的 Python.framework）照原样还原，硬链接解不开，所以先查有没有硬链接。
 # COPYFILE_DISABLE、--no-mac-metadata：不打进 ._ 文件和扩展属性（签名、公证结果都在 app 里面的普通文件里，不靠扩展属性）。
 # 没有更新签名私钥（别人从源码打包）时跳过这一步，照样能打出 dmg。
 updater_dir="$ROOT/target/release/bundle/updater"
-tgz="$updater_dir/NexusCaptae_${ver}_${arch}.app.tar.gz"
+tgz="$updater_dir/NexusVL_${ver}_${arch}.app.tar.gz"
 if [[ -f "${CAPTAE_UPDATER_KEY:-$ROOT/keys/updater.key}" ]]; then
   if [[ -n "$(find "$app" -type f -links +1 -print -quit)" ]]; then
-    echo "NexusCaptae.app 里有硬链接，更新插件解不开：" >&2
+    echo "NexusVL.app 里有硬链接，更新插件解不开：" >&2
     find "$app" -type f -links +1 >&2
     exit 1
   fi

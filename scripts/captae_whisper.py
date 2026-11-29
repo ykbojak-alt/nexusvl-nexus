@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""NexusCaptae 语音识别 sidecar。
+"""NexusVL 语音识别 sidecar。
 
 用 faster-whisper（MIT）在本地把音频转成带时间轴的文字。
-NexusCaptae 通过子进程调用它，逐行读取 JSON：
+NexusVL 通过子进程调用它，逐行读取 JSON：
   {"type":"progress","value":0.42}
   {"type":"segment","start":1.2,"end":3.4,"text":"..."}
   {"type":"done","language":"en","duration":888.0}
   {"type":"error","message":"..."}
 
-用法：nexuscapta_whisper.py AUDIO --model small [--language zh] [--device auto]
-      nexuscapta_whisper.py --download --model small --models-dir DIR
+用法：nexusvl_whisper.py AUDIO --model small [--language zh] [--device auto]
+      nexusvl_whisper.py --download --model small --models-dir DIR
       只下载模型，逐行输出 {"type":"download","done":字节,"total":字节}，最后 {"type":"done"}
 """
 import argparse

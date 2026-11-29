@@ -1,12 +1,12 @@
 [package]
-name = "nexuscapta-desktop"
+name = "nexusvl-desktop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "NexusCaptae desktop app"
+description = "NexusVL desktop app"
 
 [[bin]]
-name = "nexuscapta-desktop"
+name = "nexusvl-desktop"
 path = "src/main.rs"
 
 [build-dependencies]
@@ -15,9 +15,9 @@ tauri-build = { version = "2", features = [] }
 serde_json.workspace = true
 
 [dependencies]
-nexuscapta-core = { path = "../../../crates/nexuscapta-core" }
+nexusvl-core = { path = "../../../crates/nexusvl-core" }
 # 让手机连接这台电脑：局域网服务、配对（只要电脑端，不要手机端的客户端）
-nexuscapta-remote = { path = "../../../crates/nexuscapta-remote", default-features = false, features = ["server"] }
+nexusvl-remote = { path = "../../../crates/nexusvl-remote", default-features = false, features = ["server"] }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -29,7 +29,7 @@ tauri = { version = "2", features = ["protocol-asset", "unstable"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
-# NexusCaptae 自己的更新（src/app_update.rs）：查 GitHub Release 上的 latest.json、minisign 验签、按安装方式装（macOS 换整个 .app、Windows 跑 NSIS 安装程序、
+# NexusVL 自己的更新（src/app_update.rs）：查 GitHub Release 上的 latest.json、minisign 验签、按安装方式装（macOS 换整个 .app、Windows 跑 NSIS 安装程序、
 # AppImage 换文件、deb 用 pkexec dpkg -i）。2.14 要 tauri 2.12 以上。MIT OR Apache-2.0
 tauri-plugin-updater = "2.14"
 # 更新插件用的是 reqwest 0.13：这里只为了给它打开 socks 特性（同一个版本的特性会合并），设置里手动填 socks5 代理时查更新、下载也走代理

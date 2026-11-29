@@ -1,7 +1,7 @@
-# NexusCaptae 设计说明
+# NexusVL 设计说明
 
-NexusCaptae 是 macOS 上的本地媒体获取和管理工具。它分成四块：桌面端负责下载、转换、整理；浏览器插件负责在网页上发现媒体、一键交给 NexusCaptae；
-命令行 `nexuscapta` 同时是浏览器插件的宿主和 AI 助手用的 MCP 服务器；`skills/nexuscapta/SKILL.md` 是写给 AI 助手看的说明。
+NexusVL 是 macOS 上的本地媒体获取和管理工具。它分成四块：桌面端负责下载、转换、整理；浏览器插件负责在网页上发现媒体、一键交给 NexusVL；
+命令行 `nexusvl` 同时是浏览器插件的宿主和 AI 助手用的 MCP 服务器；`skills/nexusvl/SKILL.md` 是写给 AI 助手看的说明。
 四块共用同一个 Rust 核心库，所以界面、插件、命令行、AI 助手做同一件事时走的是同一段代码。
 
 界面的视觉规范在 `docs/design/README.md`，动效规范在 `docs/MOTION.md`，多语言的写法、词表和术语在 `docs/I18N.md`，许可证在 `docs/LICENSING.md` 和 `THIRD_PARTY_NOTICES.md`。
@@ -9,13 +9,13 @@ NexusCaptae 是 macOS 上的本地媒体获取和管理工具。它分成四块�
 ## 1. 目录
 
 ```
-crates/nexuscapta-core        核心库：下载引擎、队列、素材库、转换、字幕、预设、登录状态、发给 AI、MCP、本地控制接口、插件宿主
-crates/nexuscapta-cli         命令行 nexuscapta：MCP stdio、Native Messaging 宿主、probe / download / update / engine / status 等
-apps/desktop/src-tauri    桌面端的 Rust 外壳（Tauri 2）：窗口、登录窗口、各页面用的命令、NexusCaptae 自己的更新（第 15 节）
+crates/nexusvl-core        核心库：下载引擎、队列、素材库、转换、字幕、预设、登录状态、发给 AI、MCP、本地控制接口、插件宿主
+crates/nexusvl-cli         命令行 nexusvl：MCP stdio、Native Messaging 宿主、probe / download / update / engine / status 等
+apps/desktop/src-tauri    桌面端的 Rust 外壳（Tauri 2）：窗口、登录窗口、各页面用的命令、NexusVL 自己的更新（第 15 节）
 apps/desktop/src          桌面端界面（React 19 + Vite），也是插件工具栏面板的源码（extension-popup/）
 extension                 Chrome 插件（Manifest V3）：网页里的部件是原生 JS + CSS，工具栏面板是 popup/ 里的构建产物
-skills/nexuscapta             给 AI 助手的 Skill
-scripts                   打包和维护脚本：build-release.sh、fetch-sidecars.sh、check-bundle.sh、gen-licenses.py，以及语音识别脚本 nexuscapta_whisper.py
+skills/nexusvl             给 AI 助手的 Skill
+scripts                   打包和维护脚本：build-release.sh、fetch-sidecars.sh、check-bundle.sh、gen-licenses.py，以及语音识别脚本 nexusvl_whisper.py
 licenses                  附带程序和第三方组件的许可证、源码地址（打进安装包）
 docs                      设计、动效、多语言、许可证说明；docs/design 是界面规范
 screenshots               新界面的演示版截图
@@ -36,13 +36,13 @@ screenshots               新界面的演示版截图
 | 多语言 | 三处各一个小模块（Rust `i18n.rs`、界面 `src/i18n/`、插件 `lib/i18n.js`），代码里写中文原文、按原文查译文 | 三处共用一套原文和词表格式，自己写的几百行够用；不给插件注入网页的部件多加依赖。见第 13 节和 `docs/I18N.md` |
 | 插件 | 网页部件原生 JS + CSS（放在 Shadow DOM 里）；工具栏面板 React + affectUI，构建产物提交进仓库 | 网页部件会注入用户打开的每一个网页，不给每个网页多加一个 React；面板和桌面端共用组件和样式，插件文件夹拿来就能加载，不用再构建 |
 
-外部工具一律作为独立程序通过子进程调用，NexusCaptae 不链接它们的代码。许可证上的意义见 `LICENSING.md`。
+外部工具一律作为独立程序通过子进程调用，NexusVL 不链接它们的代码。许可证上的意义见 `LICENSING.md`。
 
 ## 3. 进程和通信
 
 ```
-浏览器插件 ──Native Messaging──> nexuscapta native-host ──HTTP 127.0.0.1──> 桌面端（Core）
-AI 助手   ──MCP stdio────────> nexuscapta mcp --stdio ──HTTP 127.0.0.1──> 桌面端（Core）
+浏览器插件 ──Native Messaging──> nexusvl native-host ──HTTP 127.0.0.1──> 桌面端（Core）
+AI 助手   ──MCP stdio────────> nexusvl mcp --stdio ──HTTP 127.0.0.1──> 桌面端（Core）
                                         └── 桌面端没开时，在自己进程里起一个 Core
 ```
 
@@ -52,23 +52,23 @@ AI 助手   ──MCP stdio────────> nexuscapta mcp --stdio ─�
 自己起的 Core（命令行、桌面端没开时的 MCP）不恢复也不写 `queue.json`：不然它结束时会用自己的几个任务把桌面端保存的未完成任务覆盖掉。
 代价是桌面端关着时用命令行或 AI 助手下的东西，不会出现在之后打开的桌面端下载列表里（文件照样进素材库，AI 调用记录也在）。
 
-Native Messaging 宿主名是 `app.nexuscapta.bridge`，消息是 4 字节长度加 JSON，收发逻辑在 `nexuscapta-core/src/native_host.rs`。插件发的消息类型：
+Native Messaging 宿主名是 `app.nexusvl.bridge`，消息是 4 字节长度加 JSON，收发逻辑在 `nexusvl-core/src/native_host.rs`。插件发的消息类型：
 `hello`、`sniffed`、`download`、`share`、`open`（可带目的地：某条素材、某个任务、粘贴框）、`jobs`、`task`、`job`（暂停 / 继续 / 取消）、`check`（这个链接下载过没有）、
 `probe`（标题、时长、封面、各清晰度大小）、`task-cancel`（取消「发给 AI」）、`recopy`（再复制一次，含关键帧）。宿主每条消息单独处理，「发给 AI」这种要跑一会儿的请求不会挡住进度查询。
 失败的回复除了一句话的 `error`，还带错误码 `code` 和完整的 `fail`（见 4.2）。
 一帧完整读出来、只是用不了（JSON 解析不了、超过 8 MB）时宿主回一条错误（`code` 是 `BAD_MESSAGE` / `MESSAGE_TOO_LARGE`，编号从原文里认，认不准就是 null）、接着读下一条，
 不退出（原来整个宿主进程跟着退出，插件那边正在进行的事全断）；JSON 里孤立的代理项转义（`\ud83d` 后面没有低位）先换成 U+FFFD 再读。读帧本身出错、管道断了照旧退出（`read_frames`）。
 
-桌面端一时忙（几个下载同时收尾、入库截图）时不要误报「NexusCaptae 关掉了」：宿主发现 `control.json` 里的桌面端进程还活着、只是 800 毫秒没回话时，再等 2 秒、4 秒各问一次（`Client::connect_patient`），
-真没开（没有 `control.json`、进程不在）马上返回；插件交给 NexusCaptae 的请求最多等 120 秒（存网页、复刻整站放进素材库不受这个限制：桌面端先回话、后台挪文件，插件每秒再问，见第 8 节）。网页卡片连着 3 次、超过 3 秒连不上才说「NexusCaptae 关掉了」，之后放慢到 3 秒一次接着问、连上了自己接上，
-NexusCaptae 关掉又打开（任务编号变了）时说「NexusCaptae 重新打开了」；面板没交出去时那一行写清楚原因（「NexusCaptae 一直没回话，可能已经收下了」），不悄悄回到「可以下载」。轮询只更新这一轮问到的任务。
+桌面端一时忙（几个下载同时收尾、入库截图）时不要误报「NexusVL 关掉了」：宿主发现 `control.json` 里的桌面端进程还活着、只是 800 毫秒没回话时，再等 2 秒、4 秒各问一次（`Client::connect_patient`），
+真没开（没有 `control.json`、进程不在）马上返回；插件交给 NexusVL 的请求最多等 120 秒（存网页、复刻整站放进素材库不受这个限制：桌面端先回话、后台挪文件，插件每秒再问，见第 8 节）。网页卡片连着 3 次、超过 3 秒连不上才说「NexusVL 关掉了」，之后放慢到 3 秒一次接着问、连上了自己接上，
+NexusVL 关掉又打开（任务编号变了）时说「NexusVL 重新打开了」；面板没交出去时那一行写清楚原因（「NexusVL 一直没回话，可能已经收下了」），不悄悄回到「可以下载」。轮询只更新这一轮问到的任务。
 
-宿主由浏览器启动（包装脚本 `exec` nexuscapta），启动时看父进程是哪个 `.app`（`getppid` + `proc_pidpath`，往上最多找 4 层，只跳过 shell、env 这类启动器），
+宿主由浏览器启动（包装脚本 `exec` nexusvl），启动时看父进程是哪个 `.app`（`getppid` + `proc_pidpath`，往上最多找 4 层，只跳过 shell、env 这类启动器），
 认出是 16 家浏览器里的哪一家，`hello` 里带给桌面端，插件页和上手引导显示得准（Arc、Aside 不会被说成 Chrome）。
 16 家：Chrome、Chrome Beta / Dev / Canary、Chrome for Testing、Chromium、Edge、Edge Beta / Dev / Canary、Brave、Vivaldi、Opera、Opera GX、Arc、Aside。
 
-桌面端每次启动都会检查宿主清单，装了的浏览器（用户数据目录里有 `Local State`，或者 `/Applications`、`~/Applications` 里有这个 .app）才写，缺了或者指向的 `nexuscapta` 不对就重新写；
-Opera 另外写 Chrome 的目录，Chrome for Testing 另外写 Chromium 的目录，Arc 写 `Arc/User Data/NativeMessagingHosts`。也可以手动运行 `nexuscapta install-native-host`。不支持 Firefox。
+桌面端每次启动都会检查宿主清单，装了的浏览器（用户数据目录里有 `Local State`，或者 `/Applications`、`~/Applications` 里有这个 .app）才写，缺了或者指向的 `nexusvl` 不对就重新写；
+Opera 另外写 Chrome 的目录，Chrome for Testing 另外写 Chromium 的目录，Arc 写 `Arc/User Data/NativeMessagingHosts`。也可以手动运行 `nexusvl install-native-host`。不支持 Firefox。
 
 ## 4. 下载
 
@@ -80,7 +80,7 @@ Opera 另外写 Chrome 的目录，Chrome for Testing 另外写 Chromium 的目�
   读取前先把几种链接改成真正能下的：B 站带语言前缀的地址（`/zh-Hans/video/…`）去掉前缀、Dropbox 分享页 `?dl=0` 改成 `?dl=1`、Wikimedia Commons 文件页改成直接给文件的地址、
   YouTube `/redirect?q=`、lnkd.in 这类跳转包装展开。
 - **yt-dlp**：先用 `-J` 取信息（标题、时长、封面、可选格式），信息存成文件，下载时用 `--load-info-json` 免得再解析一次网页（存之前去掉里面带的 cookie 值）。
-  进度用 `--progress-template` 输出成固定格式，最终路径用 `--print after_move:` 拿。每个任务的中间文件在保存位置下的 `.nexuscapta-tmp/<链接算出的 12 位>/`，暂停后继续还是同一个目录。
+  进度用 `--progress-template` 输出成固定格式，最终路径用 `--print after_move:` 拿。每个任务的中间文件在保存位置下的 `.nexusvl-tmp/<链接算出的 12 位>/`，暂停后继续还是同一个目录。
   读不到公开的 YouTube 视频时（先用 oEmbed 确认是公开的），换一组 player_client（`tv_simply,web_embedded`）自动再试一次；下载时偶发的 403 也一样。
 - **播放列表和多视频帖子**：读到列表时用 `--flat-playlist` 拿条目，任务停在「等你选」（`choose: true` + `entries`），用户选好后每个条目一个任务（`choose_entries` 命令）。
   YouTube `watch?v=…&list=…` 默认只下这一个，详情里可以改成下整个列表；B 站分 P 视频也让用户选，`?p=` 的链接显示「第 2 P，共 5 P」。
@@ -90,7 +90,7 @@ Opera 另外写 Chrome 的目录，Chrome for Testing 另外写 Chromium 的目�
   网站给的带扩展名的文件名用 `util::safe_file_name`（太长时截前面、留住扩展名）。
 - **aria2**：先发 HEAD 拿文件名和大小，再多线程下载；每秒存一次进度（`--auto-save-interval=1`），暂停（结束进程）后能接着下。多路被网站拒绝（403 / 429）时换成一路接着下。
 - **M3U8 引擎**：解析主列表和分段列表，8 路并发下分片，每片最多试 3 次，支持 AES-128 解密和带字节范围的初始化分片，拼接后用 ffmpeg `-c copy` 封装成 MP4。
-  临时分片按分段列表地址的哈希命名，关掉 NexusCaptae 再打开，已经下好的分片会接着用。主列表有多个清晰度时进入「选清晰度」，默认 6 秒后自动选最高。认得出 Widevine 加密的流（报 DRM）。
+  临时分片按分段列表地址的哈希命名，关掉 NexusVL 再打开，已经下好的分片会接着用。主列表有多个清晰度时进入「选清晰度」，默认 6 秒后自动选最高。认得出 Widevine 加密的流（报 DRM）。
 - **队列**：设置里的「同时下载」控制后台任务。用户在界面上亲手开始的任务（粘贴链接、插件里点下载、点「马上开始」）不排队，临时多占一个名额；AI 助手、命令行、嗅探加进来的按顺序排。
   暂停、继续、上移、下移、取消都在 Core 里。未完成和最近完成的任务存在 `queue.json`（不存 cookie），重开后恢复：读取中的自动重读，下载中的变成暂停，等选条目的原样放回。
 
@@ -125,10 +125,10 @@ yt-dlp、aria2、ffmpeg、HTTP 状态码、io、网络库的报错都先归类�
   原因：从访达打开时 PATH 里只有系统目录，yt-dlp 找不到 JS 运行时，解不了 YouTube 的验证。找运行时的顺序：设置里指定的 → 安装包自带的 → PATH / Homebrew 的 deno、node、bun。
 - **yt-dlp 用官方目录版**（`Contents/Resources/yt-dlp/`）：单文件版每次启动都把自己解压成新文件，macOS 每次都要重新做安全检查；目录版只在第一次。
   桌面端启动时在后台把各个外部工具先跑一次（预热），用户第一次下载不用等安全检查。yt-dlp 的查找顺序：设置里指定的 → 自动更新装的 → 安装包自带的 → PATH。
-- **自动更新**（`updater.rs`，设置里可以关；这是 yt-dlp 的，NexusCaptae 自己的更新见第 15 节）：每天查一次 GitHub 官方 release（走 NexusCaptae 的代理设置）。有新版时：用编译进程序的 yt-dlp 官方公钥（钉死指纹）验证 `SHA2-256SUMS.sig` →
+- **自动更新**（`updater.rs`，设置里可以关；这是 yt-dlp 的，NexusVL 自己的更新见第 15 节）：每天查一次 GitHub 官方 release（走 NexusVL 的代理设置）。有新版时：用编译进程序的 yt-dlp 官方公钥（钉死指纹）验证 `SHA2-256SUMS.sig` →
   核对 `yt-dlp_macos.zip` 的 SHA256 和签过名的清单一致 → 版本号只许数字和点 → 解压到 `<数据目录>/engines/yt-dlp/<版本>/` → 检查代码签名（没有就加本地签名）→
   自检（`--version` 对得上，再读一个固定的公开视频）→ 通过了才切换，保留上一个版本。新版在使用中出「组件 / 未知」错误时当场体检，确认是新版的问题就退回并记下坏版本（每日检查不再装它）。
-  任何一步失败都只记进 `engines/yt-dlp/state.json`，继续用原来的版本。设置 › 关于里能看版本、上次检查时间，能手动「检查更新」。命令行 `nexuscapta update` / `nexuscapta engine` 也行。
+  任何一步失败都只记进 `engines/yt-dlp/state.json`，继续用原来的版本。设置 › 关于里能看版本、上次检查时间，能手动「检查更新」。命令行 `nexusvl update` / `nexusvl engine` 也行。
 - **根证书**：附带的 ffmpeg（静态构建，OpenSSL）找不到系统根证书，启动 ffmpeg、ffprobe、yt-dlp、aria2c 时设 `SSL_CERT_FILE=/etc/ssl/cert.pem`（macOS 自带的根证书包），照样校验证书。
 - **aria2c 从 Homebrew 拷来**（没有官方 arm64 构建）：`fetch-sidecars.sh` 把它依赖的动态库放进 `Contents/Resources/aria2-libs/`、改写加载路径。
   它带的 libcrypto 还把两样东西写死在打包那台电脑的 Homebrew 目录里，没装 Homebrew（或者 Homebrew 的 OpenSSL 升级过）的 Mac 上都会出问题，2026-11-24 挡住 Homebrew 目录实测才查出来：
@@ -136,13 +136,13 @@ yt-dlp、aria2、ffmpeg、HTTP 状态码、io、网络库的报错都先归类�
     模块随包带着（`aria2-libs/ossl-modules/legacy.dylib`，和带走的 libcrypto 同一个版本），启动安装包里的 aria2c 时用 `OPENSSL_MODULES` 指过去
     （`tools.rs` 的 `aria2_modules`；yt-dlp 把下载交给 aria2c 时也在 yt-dlp 上设，aria2c 继承）。Developer ID 签名的包开着库校验，也不许加载 Homebrew 签的模块，同一个团队签的随包模块可以。
   - 根证书：aria2 用 OpenSSL 校验 https，默认读 Homebrew 的 `cert.pem`，读不到就「unable to get local issuer certificate」。上一条的 `SSL_CERT_FILE` 也给 aria2c 设上。
-- **aria2 的 User-Agent**：请求头里没有 User-Agent 时用和 NexusCaptae 自己的请求一样的 `net::UA`（像 Chrome）。读取信息（`aria2::head`）用的就是它，
+- **aria2 的 User-Agent**：请求头里没有 User-Agent 时用和 NexusVL 自己的请求一样的 `net::UA`（像 Chrome）。读取信息（`aria2::head`）用的就是它，
   aria2 自己的 UA 有的网站直接 403，结果读取信息成功、下载却被拒（w3schools 的样片就是这样）。带了登录状态时用登录那边的 User-Agent。
 
 ### 4.4 代理（`net.rs`）
 
 设置里的代理模式：跟随系统（默认）/ 不用代理 / 手动填（`127.0.0.1:7890`、`http://…`、`socks5://…`）。跟随系统时自己读 `scutil --proxy`（缓存 30 秒），算出实际要用的代理，
-NexusCaptae 自己的 HTTP 请求、aria2c（`--all-proxy`）、ffmpeg 和 yt-dlp（`http_proxy` 等环境变量 / `--proxy`）共用一份，认「忽略这些主机」。
+NexusVL 自己的 HTTP 请求、aria2c（`--all-proxy`）、ffmpeg 和 yt-dlp（`http_proxy` 等环境变量 / `--proxy`）共用一份，认「忽略这些主机」。
 系统开了 PAC 自动代理时按直连处理；aria2 不支持 socks，手动填 socks5 时直链下载不走代理（`proxy_status` 会说）。代理地址不进日志。改了马上生效。
 
 ### 4.5 入库前核对和试看片段
@@ -156,20 +156,20 @@ NexusCaptae 自己的 HTTP 请求、aria2c（`--all-proxy`）、ffmpeg 和 yt-dl
 ### 4.6 直播
 
 读取时认出正在直播（含没有 `live_status` 的直播流和电台流）报 `live`，用户点「从现在开始录」才录。录制中不给暂停，点「停止并保存」把录到的部分整理成能播放的文件放进素材库：
-- yt-dlp：录直播交给 ffmpeg，停的时候只给 yt-dlp 发 SIGINT，让它自己收尾（ffmpeg 写完文件、yt-dlp 照常整理）；120 秒没收好尾就结束进程树，NexusCaptae 自己用 `ffmpeg -c copy` 整理中间目录里录到的文件。
+- yt-dlp：录直播交给 ffmpeg，停的时候只给 yt-dlp 发 SIGINT，让它自己收尾（ffmpeg 写完文件、yt-dlp 照常整理）；120 秒没收好尾就结束进程树，NexusVL 自己用 `ffmpeg -c copy` 整理中间目录里录到的文件。
   画面和声音分两路时 yt-dlp 不做「TS 转 MP4」，录完看一下容器，是 TS 就整理成同名的 MP4。
 - M3U8 引擎：每隔一段时长重读列表，新分段接在后面；只在两段之间停，写进文件的都是完整的分段。
 - aria2（电台流）：一个连接、不用磁盘缓存，停的时候发 SIGINT，整理成带文件头、时长准确的 `.mp3` / `.m4a`。
-- yt-dlp（ffmpeg）和 M3U8 引擎都从列表里最新的 3 段接起，文件比界面上的「已录」多两三段。录到东西以后网络断了，录到的照样整理入库；录制中 NexusCaptae 被退出，下次打开时整理好、提示一次。
+- yt-dlp（ffmpeg）和 M3U8 引擎都从列表里最新的 3 段接起，文件比界面上的「已录」多两三段。录到东西以后网络断了，录到的照样整理入库；录制中 NexusVL 被退出，下次打开时整理好、提示一次。
 - 「取消」会删掉录到的东西（要确认）。
 - **三处都能「停止并保存」**：桌面端下载页；插件网页上的卡片（录制中写「正在录制 · 已录 12:34」，主按钮「停止并保存」，「取消录制」先在卡片里问一句）；工具栏面板（那一行同样，按钮在第二行）。
-  从网页卡片开始录的直播（直播的 M3U8 本来不在嗅探列表里），面板里会补上一行。卡片上点「从现在开始录」时，先把 NexusCaptae 里那条「这是正在进行的直播」失败任务去掉（和桌面端一样，不留两条）。
+  从网页卡片开始录的直播（直播的 M3U8 本来不在嗅探列表里），面板里会补上一行。卡片上点「从现在开始录」时，先把 NexusVL 里那条「这是正在进行的直播」失败任务去掉（和桌面端一样，不留两条）。
 - **最多录多久**：`AddRequest.record_max_secs`，录满了自动「停止并保存」（调度器每秒看一次），任务记录写「录满设定的 10 分钟，自动停止」，桌面端录制行的小字写「录满 10 分钟自动停止」（没有对应的设置）。
   AI 助手 `download` 的 `max_minutes`：不填按 10 分钟，最多 180 分钟（超过报 `BAD_ARGS`），结果里多一个 `recording: {seconds, max_seconds, note}`。命令行 `--max-minutes N` 不套用这两个数，不写就一直录。
 - **命令行两段式 Ctrl-C**（`download --record-live`）：录制中第一次 Ctrl-C =「停止并保存」（本进程的 Core 直接停；交给了桌面端的，找到这次新加的、来自命令行、正在录的那条发 stop），保存完打印文件在哪、正常退出；
   第二次直接退出：结束外部程序，没整理的原始数据留在原处，打印在哪、说明 7 天后自动删。录制中被 SIGTERM、SIGHUP 结束也一样（留下、记下、说明）。
 - **没整理的原始数据保留 7 天**（`recordings.rs`）：桌面端、命令行、桌面端没开时 MCP 自己起的 Core，启动时都清一次，删「最后一次写入」在 7 天以前的：`<数据目录>/work/hls-rec-*`，
-  以及命令行退出时记进 `<数据目录>/work/recordings-left.json` 的 yt-dlp 中间目录（保存位置下的 `.nexuscapta-tmp/<…>`，保存位置可以是任何文件夹，所以要记下来）。
+  以及命令行退出时记进 `<数据目录>/work/recordings-left.json` 的 yt-dlp 中间目录（保存位置下的 `.nexusvl-tmp/<…>`，保存位置可以是任何文件夹，所以要记下来）。
   不删：queue.json 里记着的（桌面端等下次打开整理的录制，不管多旧）；queue.json 读不懂时（可能正写到一半）这次什么都不删；电台流（aria2 直接写在保存位置、名字就是最后的文件名、本身能播放）不删也不记。
 - **直播不算「下载过了」**：录下来的素材在素材库里标成直播录像（`assets.live = 1`，从它转换、剪辑出来的跟着），按链接查重（`Library::find_by_url`）时跳过：
   直播频道的链接每次录到的是不同的内容。插件按钮、清晰度菜单、工具栏面板、「发给 AI」找现成素材都走这一处；普通视频照旧。
@@ -192,13 +192,13 @@ cookies 多新、登没登录都一样（源码里写着 TODO）。网页自己�
 - **什么时候走这条路**：`ytdlp::probe_url` 开头先问 `douyin::probe`：桌面端（登记了看不见的网页）、链接是抖音的视频（`douyin.com/video/<id>`、`iesdouyin.com/share/video/<id>`、`?modal_id=<id>`）
   或分享短链（`v.douyin.com`，先跟一次跳转）。图集、直播、命令行、桌面端没开时 MCP 和插件宿主自己读、手机端，照旧交给 yt-dlp。读取任务、插件的清晰度菜单（`/v1/probe`）、AI 助手都走 `probe_url`，不用分别改。
 - **看不见的网页**（`page_reader.rs`）：单独一个从不显示的窗口，一块 webview，和登录窗口的网站那块同一份存储（登录过、验证过的状态都在）、同样的 User-Agent 和拦截规则，什么命令都不能调。
-  打开 `https://www.douyin.com/video/<id>`，页面一开始挂的脚本（`webpage::init_script`）包住 fetch 和 XHR，接住详情接口的回应，跳到 `https://nexuscapta-page.invalid/r?u=<接口地址>#<回应 base64url>`，
+  打开 `https://www.douyin.com/video/<id>`，页面一开始挂的脚本（`webpage::init_script`）包住 fetch 和 XHR，接住详情接口的回应，跳到 `https://nexusvl-page.invalid/r?u=<接口地址>#<回应 base64url>`，
   桌面端在导航检查里认出这个地址、拦下（网页不动），取出回应。页面不能调 Tauri 命令，所以用跳转把内容交出来；`.invalid` 永远不会真的打开。
 - **出不了声**：Tauri 不让关自动播放（wry 默认开着），这块 webview 两层静音：脚本把 `HTMLMediaElement` 的 `muted` 锁成 true、`AudioContext` 一建好就挂起；
   macOS 12 起再用 WKWebView 的 `setAllMediaPlaybackSuspended:` 把媒体播放整个停住，Windows 用 WebView2 的 `IsMuted`，Linux 用 WebKitGTK 的 `is-muted`，每次开始载入都再来一次。
   实测（本机测试页每秒都试着取消静音、重新播放）：媒体一直是静音、停住的，WebAudio 一直是 suspended。后台不限流（`background_throttling` Disabled，macOS 14 起生效），窗口从不显示网页也照常跑。
 - **一次只读一个网页**，读完先在页面里执行 `webpage::STOP_SCRIPT`（不再往外交）、换成空白页，等空白页载入完才读下一个：网页排着要交的回应也是跳转，会顶掉紧接着发的导航（实测过）。
-  窗口建好以后留到退出 NexusCaptae（macOS 上 wry 销毁 webview 会泄漏一块，见 5.1「关窗先卸掉网页」）。
+  窗口建好以后留到退出 NexusVL（macOS 上 wry 销毁 webview 会泄漏一块，见 5.1「关窗先卸掉网页」）。
 - **被抖音拦下**：网页自己的详情请求有时回 `Blocked by ArgusSecurityPlugin Sign Invalid`（网页改播推荐流）。同一个网页里被拦 3 次就不等了，重新打开，最多开 3 次，每次最多等 20 秒；
   都不行报 `need_verify`（在登录窗口里打开一次抖音网页，读取用的是同一份存储）。实测读一次一般 2–4 秒；离屏连开 8 次被拦 3 次，重开一次都拿到了。
 - **换成 yt-dlp 的信息 JSON**（`douyin::to_info`）：格式表照 yt-dlp `_parse_aweme_video_app`：每档 `bit_rate` 一个格式，h265 照标，字节自家的 bytevc2（h266）不要，
@@ -210,11 +210,11 @@ cookies 多新、登没登录都一样（源码里写着 TODO）。网页自己�
 
 ## 5. 登录和人机验证
 
-原则：用户自己登录、自己点验证，NexusCaptae 只是把登录状态交给下载引擎。不自动破解验证码，不绕过 DRM。登录状态有三个来源，按这个顺序用：
+原则：用户自己登录、自己点验证，NexusVL 只是把登录状态交给下载引擎。不自动破解验证码，不绕过 DRM。登录状态有三个来源，按这个顺序用：
 
 1. **浏览器插件带来的**：插件发下载、读取信息、发给 AI 时带上这个网站（标签页的主域名 + 媒体地址的主机名）的 cookies 和浏览器的 User-Agent。
    工具栏面板有「带上这个网站的登录状态」开关，按网站分别记，默认开。只给这一次用，不写进 `queue.json`、不进任务记录和错误原文、不给 AI 助手。
-2. **NexusCaptae 里登录过的网站**：登录窗口里登录过 / 验证过的网站，读登录窗口自己的存储。
+2. **NexusVL 里登录过的网站**：登录窗口里登录过 / 验证过的网站，读登录窗口自己的存储。
 3. **读浏览器的登录状态**：设置里「也读取浏览器里的登录状态」，默认关（读 Chrome 会弹钥匙串授权，读 Safari 要「完全磁盘访问」）。用 yt-dlp `--cookies-from-browser`，
    只有 yt-dlp 会用（直链、M3U8 用不上）。可选 Chrome、Safari、Edge、Brave、Firefox、Vivaldi、Opera、Chromium；没有 Arc（yt-dlp 读不了 Arc 的 cookies）。
 
@@ -226,21 +226,21 @@ cookies 多新、登没登录都一样（源码里写着 TODO）。网页自己�
 - 任务报 `need_login` / `need_verify` 时任务行上有「登录 X」「在网页里确认」；设置里有「已登录的网站」（YouTube、哔哩哔哩、X、Instagram、抖音、TikTok 默认列出，可以登录、退出、清除，
   也能「登录其他网站」）；AI 助手页调用记录里要登录的失败也有「登录 X」。
 - 单独的系统窗口（默认 1080×800，最小 560×520，系统标题栏「登录 YouTube」），同一时间只开一个，再要求登录别的网站时换内容。窗口里两块 webview：
-  - `login-bar`：NexusCaptae 自己的界面（`index.html#/login-bar`，铺满窗口），上面一条工具条（锁 + 网站那块**当前的主机名** + 一句话 + 取消 / 完成），下面一行说明。
+  - `login-bar`：NexusVL 自己的界面（`index.html#/login-bar`，铺满窗口），上面一条工具条（锁 + 网站那块**当前的主机名** + 一句话 + 取消 / 完成），下面一行说明。
     让用户看得到自己在哪个网站输密码；没加密的网页换成提醒色和「别在这里输密码」。状态由 Rust 用 `eval` 推过去，不需要事件权限。
   - `login-site`：网站自己的登录页，盖在中间。单独的数据存储（`data_store_identifier`，macOS 14 起生效，更低的系统用默认存储），Safari 的 User-Agent；
     只许跳 http / https，新窗口在同一个窗口里打开。
 - **命令白名单（默认拒绝）**：所有 Tauri 命令外面包一层：主窗口全部能调；工具条只能调 `login_bar_state`、`login_done`、`login_cancel`、`js_log`；其余一律拒绝。
   网站那块的来源是远程网址，又没有任何 capability，Tauri 本身也会拒绝它调用命令（实测 `invoke('boot')` 被拒）。
 - **拦截规则**：网站那块挂一条 WebKit 内容拦截规则（WKContentRuleList），`asset:`、`ipc:`、`tauri:`、`file:` 和 `asset.localhost` 一类地址一律不许加载（挂不上就不打开网站），
-  网站不能用 `<img src="asset://…">` 试探本机文件在不在。网站那块先用一个不存在的地址 `https://nexuscapta-login.invalid/` 创建、马上再跳到登录页，asset 协议的跨域头永远对不上真实网站。
+  网站不能用 `<img src="asset://…">` 试探本机文件在不在。网站那块先用一个不存在的地址 `https://nexusvl-login.invalid/` 创建、马上再跳到登录页，asset 协议的跨域头永远对不上真实网站。
 - **登录存储**：不用 Tauri 的 cookie 接口（它会去掉域名前面的点，删不掉 `.youtube.com`、也拿不到子域名的 cookie），桌面端用 objc2 直接读写 `WKWebsiteDataStore(forIdentifier:)`。
   测试版（设了 `CAPTAE_HOME`）的存储标识由数据目录算出来，碰不到正式版的登录状态。`<数据目录>/logins.json` 只记登录过哪些网站和时间，没有 cookie。
 - **判断登录成功**：每秒读一次，这个网站的登录 cookie（YouTube `SAPISID`、B 站 `SESSDATA`、X `auth_token`、Instagram `sessionid`、抖音 / TikTok `sid_tt`……）出现或变了 → 记下、重试等着的任务、关窗。
   打开前就登录着的不自动关，等用户点「完成」；人机验证没有固定的 cookie，也等「完成」。「取消」、红色关闭按钮 = 关窗，任务留在失败。
 - **关窗先卸掉网页**：macOS 上 wry 销毁 webview 时会多 retain 一次，WKWebView 永远不释放，网页在看不见的地方接着跑（抖音验证窗口关了视频还在出声）。
   所以关窗（完成、取消、红色按钮，红色按钮先 `prevent_close`）一律先藏起窗口、停掉页面里的声音和视频、两块 webview 跳到 `about:blank`，
-  等网站那块报告空白页载入完（实测十几毫秒，最多等 2 秒）再销毁。跳空白页和销毁紧挨着发不行：空白页没来得及载入，旧网页照样在跑。退出 NexusCaptae 时直接销毁。
+  等网站那块报告空白页载入完（实测十几毫秒，最多等 2 秒）再销毁。跳空白页和销毁紧挨着发不行：空白页没来得及载入，旧网页照样在跑。退出 NexusVL 时直接销毁。
 - **cookies 临时文件**：下载时把要用的 cookies 写成 Netscape 格式的临时文件（目录 700、文件建的时候就是 600），每个 yt-dlp / aria2 进程单独一份，进程结束就删；
   启动时删 10 分钟以前的残留。报错原文里的 cookie 值抹成 `***`。值里有制表符、换行的 cookie 跳过（yt-dlp 会把格式不对的整行打进报错）。
   登录窗口那条路给 yt-dlp 加 `--impersonate safari:macos`（这个 yt-dlp 支持时），插件那条路是 Chrome 一家的浏览器就只加 `--impersonate chrome:macos`、不另加 `--user-agent`（两个一起加 B 站会回空的格式列表）。
@@ -287,18 +287,18 @@ cookies 多新、登没登录都一样（源码里写着 TODO）。网页自己�
   有字幕的附上字幕开头 300 字（声音没有封面，靠它；整理前的说明里写着条数）。文件路径、cookie 不发。
 - 提示词只用英文；分类名、说明、标签按当时的界面语言写，存下来就是用户数据，换语言以后不翻（和标签一样）。
 - 真模型实测（DeepSeek `deepseek-flash`，维护者的 45 条素材的副本）：12 秒，输入约 1.6 万 token、输出约 2500，周末价约 0.004 美元，45 条都放进了 5 个分类。
-  `crates/nexuscapta-core/tests/categorize_live.rs` 是手动运行的测试（默认跳过，会花模型服务的钱），用法写在文件开头。
+  `crates/nexusvl-core/tests/categorize_live.rs` 是手动运行的测试（默认跳过，会花模型服务的钱），用法写在文件开头。
 
 ## 7. AI 助手（MCP）
 
 工具：`download`、`convert`、`subtitle`、`trim`、`concat`、`library_query`、`library_categories`、`library_set_category`、`library_add_tag`、`preset_run`、`preset_list`、`share_video`。
-AI 助手不用 NexusCaptae 里填的模型：它自己就是模型，可以用 `library_categories`、`library_set_category` 替用户整理（放进去的算用户亲手放的，见 6.1）。
+AI 助手不用 NexusVL 里填的模型：它自己就是模型，可以用 `library_categories`、`library_set_category` 替用户整理（放进去的算用户亲手放的，见 6.1）。
 AI 访问关掉时 `tools/list` 返回空列表，单独关掉的工具不出现；设置变化时发 `notifications/tools/list_changed`。每个 MCP 进程把客户端名称和心跳写进 `<数据目录>/mcp_clients/`，
-AI 助手页据此显示「已连接 · Claude Desktop · 2 分钟前用过」。工具名只用小写字母和下划线，界面上显示成 `nexuscapta.library.query` 这种样子。
+AI 助手页据此显示「已连接 · Claude Desktop · 2 分钟前用过」。工具名只用小写字母和下划线，界面上显示成 `nexusvl.library.query` 这种样子。
 
 - `download` 失败返回 `{"error": "DOWNLOAD_FAILED", "message", "code", "raw", "action", "next", "startsAt"?}`，AI 能据此告诉用户下一步。遇到列表、没给 `items` 时返回 `status: "choose"` 和 `entries`，
   AI 用同一个链接加 `items` 再调一次；`record_live: true` 从现在开始录直播。
-- 基础模式下 AI 只能用这些参数，NexusCaptae 自己决定编码细节；高级模式打开后才接受 `ytdlp_args`、`aria2_args`、`ffmpeg_args`、`overwrite`。用户可以整体关掉 AI 访问，也可以单独关某个工具。
+- 基础模式下 AI 只能用这些参数，NexusVL 自己决定编码细节；高级模式打开后才接受 `ytdlp_args`、`aria2_args`、`ffmpeg_args`、`overwrite`。用户可以整体关掉 AI 访问，也可以单独关某个工具。
   每次调用（包括被拒绝的）都记录。AI 助手看不到任何 cookie；它发起的下载交给桌面端时，和其他任务一样按第 5 节的规则用登录状态。
 
 ## 8. 浏览器插件（`extension/`）
@@ -306,16 +306,16 @@ AI 助手页据此显示「已连接 · Claude Desktop · 2 分钟前用过」�
 - 后台（`background.js`）只旁听网络请求的响应头（不拦截、不改写），按扩展名和 Content-Type 认出视频、声音、大于 120 KB 的图片和 M3U8，M3U8 会读列表拿清晰度。
   YouTube、B 站、抖音这类网站不列零碎的分段请求，整页交给 yt-dlp。每个标签页的发现存在 `storage.session`，工具栏图标上显示数量。网页本身打不开（证书错误、被拦截、4xx/5xx）时不算能下载。
 - 网页部件（`content.js`、`lib/kit.js`、`lib/ui.css`，第二版设计）：鼠标停在视频上出现按钮组，清晰度菜单（分辨率、格式、大小、「推荐」、下载过了），右下角进度卡片（可以收起成小胶囊）、
-  右键菜单。全部在封闭的 Shadow DOM 里、纯 CSS 动效，网页样式影响不到它。注入网页的字体叫 `NexusCaptae Geist`，不和网站自己的 Geist 混在一起。
+  右键菜单。全部在封闭的 Shadow DOM 里、纯 CSS 动效，网页样式影响不到它。注入网页的字体叫 `NexusVL Geist`，不和网站自己的 Geist 混在一起。
   网页变了就重新找 `<video>`：有变动时最多每 300ms 扫一次，视频开始播、读到尺寸时（捕获阶段的 `play`、`loadedmetadata`）马上扫。
   原来是「网页安静 400ms 才扫」，小红书、抖音的播放器每 250ms 左右改一次时间文字，弹窗里的视频一直没有按钮组。菜单开着时 Esc 只关菜单（window 捕获阶段拦下按下和紧跟着的松开，小红书松开 Esc 时关弹窗）。
-- 视频属于哪条帖子（站点模块 `lib/sites/<网站>.js`，2026-11-28 加，YouTube、X、小红书、B 站）：有模块的网站，网页上的视频一律按模块认出来的帖子交给 NexusCaptae，不用标签页的网址
+- 视频属于哪条帖子（站点模块 `lib/sites/<网站>.js`，2026-11-28 加，YouTube、X、小红书、B 站）：有模块的网站，网页上的视频一律按模块认出来的帖子交给 NexusVL，不用标签页的网址
   （信息流里标签页的网址是首页、搜索页；帖子页上回复里的视频也不是主帖的）。模块给出帖子地址和编号：X 取视频所在的 `<article>` 帖子头上的 `/用户名/status/编号`（引用帖外面那层盖满整块的链接不算），
   编号取封面地址里的媒体编号（GIF 取封面文件名）；YouTube 看视频页取网址的 `v=` 并和 `ytd-watch-flexy` 的 `video-id` 一致，Shorts 取这一格（`ytd-reel-video-renderer`，YouTube 同时在用的另一种版式叫 `ytd-reel-video-renderer-cow`）里的 `/shorts/编号`，首页悬停预览取预览里的链接；
   小红书取弹窗遮罩的 `note-id`（和网址一致），地址带上 `xsec_token`；B 站视频页取网址的 BV 号和 `p=`，卡片上的悬停预览取卡片的链接；老的 av 号地址（`/video/av170001`）下载引擎读回来的是 BV 号，按 B 站公开的换算（`bili.js` 的 `av2bv`）算出 BV 号再比，原来永远「没对上」。
   交出去之前比一次：菜单打开时读清晰度（`probe`）回来的 `id`（核心库 `ProbeInfo.id`，yt-dlp 的 `id`）、封面地址和网页上的编号比（`content.js` 的 `verify`）。
-  对不上就不下，菜单里说明、给「在新标签页打开这条帖子」；认不出是哪条帖子也不下（不退回标签页的网址）；读回来没有编号（老版本 NexusCaptae）照旧交出去。
-  多视频的帖子读回来是列表，对上的那一条带 `playlist_item` 只下它，另给「在 NexusCaptae 里选要下的」。「发给 AI」也先比，对不上不发。
+  对不上就不下，菜单里说明、给「在新标签页打开这条帖子」；认不出是哪条帖子也不下（不退回标签页的网址）；读回来没有编号（老版本 NexusVL）照旧交出去。
+  多视频的帖子读回来是列表，对上的那一条带 `playlist_item` 只下它，另给「在 NexusVL 里选要下的」。「发给 AI」也先比，对不上不发。
   **哪些网站真的在比编号、哪些靠认帖子**（2026-11-28 发版前审查第 2 项）：交出去的地址和比对用的是同一个编号时，`verify` 只能拦下读不出、读错的，拦不住认错了帖子，所以分两种：
   - 比对编号：X（编号取视频封面里的媒体编号，和帖子地址分开来源，帖子认错了比得出来）。
   - 靠认帖子，编号取自视频元素自己身上（认帖子这一步本身不会因为网址、滑动认错）：TikTok（播放器外层 `xgwrapper-…-<编号>`）、抖音（这一格的 `data-e2e-vid`）、
@@ -329,17 +329,17 @@ AI 助手页据此显示「已连接 · Claude Desktop · 2 分钟前用过」�
   Facebook 信息流那一排 Reels 改之前认错 1 个（取了帖子里第一个链接）、改之后 0 个；Instagram 原声页改之前认成「audio」、改之后认不出。
   多视频帖子的「发给 AI」：网页上认出是哪一个（`verify` 对上的条目）就带 `playlist_item` 交出去，只发那一个；认不出是哪一个不发、说明；
   操作栏的按钮管整条帖子，菜单里不给「发给 AI」（每个视频上的浮动按钮组有，只发那一个）。认出了帖子就先读一次清晰度再交出去（读过的不再读）：
-  网页上读不出编号时也要知道是不是多视频，不读就交出去的话，NexusCaptae 的素材库里已经有这条帖子的某一个视频时会直接拿它去发。
-  调试开关：插件后台 `chrome.storage.local` 设 `cxDebug: true`，认出来的帖子和比对结果写在 `<video>` 的 `data-nexuscapta-post`、`-key`、`-n`、`-check`、`-covered` 上，
-  原生按钮的状态写在 `<nexuscapta-nb>` 的 `data-nexuscapta-state`、`-say`、`-images` 上（测试脚本读），正式用的时候不写。
-- 放进网站操作栏的下载按钮（站点模块的 `slots` 和 `CSS`，2026-11-28 加）：YouTube 看视频页点赞左边「[NexusCaptae 的标] 下载 ⌄」（YouTube Premium 自己也有「下载」，带标才分得出来）；
+  网页上读不出编号时也要知道是不是多视频，不读就交出去的话，NexusVL 的素材库里已经有这条帖子的某一个视频时会直接拿它去发。
+  调试开关：插件后台 `chrome.storage.local` 设 `cxDebug: true`，认出来的帖子和比对结果写在 `<video>` 的 `data-nexusvl-post`、`-key`、`-n`、`-check`、`-covered` 上，
+  原生按钮的状态写在 `<nexusvl-nb>` 的 `data-nexusvl-state`、`-say`、`-images` 上（测试脚本读），正式用的时候不写。
+- 放进网站操作栏的下载按钮（站点模块的 `slots` 和 `CSS`，2026-11-28 加）：YouTube 看视频页点赞左边「[NexusVL 的标] 下载 ⌄」（YouTube Premium 自己也有「下载」，带标才分得出来）；
   Shorts 右边那一列分享下面，菜单往左开；X 带视频或 GIF 的帖子操作栏里书签和分享之间（操作栏取这条帖子自己的、不在视频播放器里的最后一个 `[role=group]`：
   鼠标停到视频上时播放器控制条也是 `[role=group]`，排在操作栏前面）；小红书笔记弹窗和笔记页互动栏评论和分享之间；B 站视频页「转发」后面。
-  按钮是网站 DOM 里的 `<nexuscapta-nb>`（封闭的 Shadow DOM），尺寸、颜色、悬停照旁边的按钮（颜色每次扫描时从旁边的按钮读，跟着浅色、深色变）；点开是同一个清晰度菜单，最下面多一项「发给 AI」
-  （有原生按钮的视频不再出浮动按钮组，那里原来有「发给 AI」）。一条帖子几个视频时，操作栏按钮的菜单交给 NexusCaptae 选，每个视频上的浮动按钮组只下那一个。
+  按钮是网站 DOM 里的 `<nexusvl-nb>`（封闭的 Shadow DOM），尺寸、颜色、悬停照旁边的按钮（颜色每次扫描时从旁边的按钮读，跟着浅色、深色变）；点开是同一个清晰度菜单，最下面多一项「发给 AI」
+  （有原生按钮的视频不再出浮动按钮组，那里原来有「发给 AI」）。一条帖子几个视频时，操作栏按钮的菜单交给 NexusVL 选，每个视频上的浮动按钮组只下那一个。
   按钮上显示状态：下载过了（图标换成带勾的，YouTube、B 站、Shorts 的字换成「下载过了」），正在下（进度环，按帖子地址记，信息流里几条同时下各显示各的）。
   进度环的底圈和「还不知道进度」时呼吸的点跟着按钮的字色（`NB_BASE` 里 `--ink-3: currentColor`、`.cx-ring .bg`），深色网页、盖在视频上的那一列（白字）上也看得见；
-  原来 `<nexuscapta-nb>` 里没有 `--ink-3`，点退回成黑色、底圈是 12% 的黑，深色底上看不见。浮动按钮组、卡片的进度环（`ui.css`）不变。
+  原来 `<nexusvl-nb>` 里没有 `--ink-3`，点退回成黑色、底圈是 12% 的黑，深色底上看不见。浮动按钮组、卡片的进度环（`ui.css`）不变。
   网站重绘、换内容后每次扫描都重新放回去；找不到操作栏时不加，浮动按钮组照旧。在网站的点击、快捷键上拦下按钮自己的事件（X 点帖子任何地方都会打开帖子页）。
 - 第二批（2026-11-28 加）：TikTok、抖音、Instagram、Facebook（站点模块 `tiktok.js`、`douyin.js`、`instagram.js`、`facebook.js`）和 X 图片帖。
   对应：TikTok 推荐流的网址一直是 /foryou，视频编号取播放器外层 `xgwrapper-<序号>-<编号>`，这一格里没有作者，交出去写 `tiktok.com/@/video/<编号>`（yt-dlp 认）；
@@ -362,24 +362,24 @@ AI 助手页据此显示「已连接 · Claude Desktop · 2 分钟前用过」�
   （`data-swiper-slide-index`，首尾复制出来的 `swiper-slide-duplicate` 不算），原图是 `sns-img-qc.xhscdn.com/<fileId>`（fileId 从显示的地址里取，`rednotecdn.com` 上的也一样），
   按文件头认格式（服务器常回 `application/octet-stream`）；原图是 HEIC 时换成加 `?imageView2/2/format/jpg/q/95` 的同尺寸 JPEG，都取不到用显示的那一档 webp。
   后台取图（`fetch-data`，不带 cookie 和来源），几张打成不压缩的 zip（`01.jpg`…），存到浏览器的下载文件夹（`<a download>`，不用 `downloads` 权限）。不交给下载引擎（引擎不下图片帖）。
-- 菜单里的「字幕」（2026-11-28 加）：读清晰度时 NexusCaptae 顺便带回字幕列表（`ProbeInfo.subs`，`subtitle::tracks_from_info`：人工字幕全列，自动字幕只列原始语言；
+- 菜单里的「字幕」（2026-11-28 加）：读清晰度时 NexusVL 顺便带回字幕列表（`ProbeInfo.subs`，`subtitle::tracks_from_info`：人工字幕全列，自动字幕只列原始语言；
   YouTube 机翻的语言常被 429 拦，不列）和视频语言（`ProbeInfo.lang`）。没有字幕的视频不出这一节。先放 3 条，一种语言一条（界面语言、视频原语言、英语的顺序，
   中文按界面的简繁挑），其余收进「更多字幕（N 种）」，点开在同一个菜单里换成完整列表，最上面「返回」；列表比窗口高时菜单放在按钮下面（或上面）空间大的一边、限高滚动，不盖住按钮。
   名字按界面语言写（浏览器的 `Intl.DisplayNames`，认不出的用 yt-dlp 给的名字）。设置里填了「AI 模型」（`/v1/probe` 回 `canTranslate`）、界面语言又没有人工字幕时，多一条「翻译成（界面语言）」：先下视频原语言的字幕再翻
   （要翻的那一条本来就是界面语言时不给）。语言代码先去掉 `-orig` 和 B 站 AI 字幕的 `ai-`（`lib/subs.js`）：B 站的 AI 字幕 yt-dlp 给的代码是 `ai-zh`、`ai-en`，
   原来语言取成「ai」，显示成「ai（ZH）」、排序和「翻译成」都错；现在显示「中文 · 自动生成」，和 YouTube 的自动字幕一样（核心库 `tracks_from_info` 把它算作自动生成）。
-  点了交给 NexusCaptae 一个后台任务（宿主 `subs` → 本机接口 `/v1/subs` → `subtitle::from_url`，种类 `subs`，不叫 `subtitle`：素材库按 `subtitle` 认自己「生成字幕」的进度），
+  点了交给 NexusVL 一个后台任务（宿主 `subs` → 本机接口 `/v1/subs` → `subtitle::from_url`，种类 `subs`，不叫 `subtitle`：素材库按 `subtitle` 认自己「生成字幕」的进度），
   只下这一条、转成 SRT：视频已经在素材库里时放在视频文件旁边、文字写进那条素材（全文检索搜得到），不在时放到保存位置，文件名「标题.语言.srt」。带这个网站的登录状态（B 站的 CC、AI 字幕要登录），YouTube 先不带、要登录才带。
   右下角卡片跟着任务（和「发给 AI」一样轮询 `task`），好了给「复制文字」和「在访达中显示」。任务自己说现在在做什么（`TaskStatus.note`：正在下载字幕… / 正在翻译字幕… / 正在保存字幕…，
   按界面语言写好，说法换了马上报、不和进度一起限频），卡片和桌面端下载页那一行照着显示；原来按进度猜（翻译时下好原文是 30%），不翻译的任务存文件时进度到 95%，闪一下「正在翻译字幕…」。「在访达中显示」经本机接口 `/v1/focus` 带任务编号，
-  只认 `subs` 任务写出来、还在的文件（插件不能传任意路径，别的编号回 404），桌面端只在文件管理器里选中、不把 NexusCaptae 拿到前面。
+  只认 `subs` 任务写出来、还在的文件（插件不能传任意路径，别的编号回 404），桌面端只在文件管理器里选中、不把 NexusVL 拿到前面。
   桌面端下载页把 `subs` 任务列在各页签最上面（`pages/downloads/SubsRow.tsx`：正在下 / 已完成 · 文件名 · 在访达中显示 / 没下成的原因；不能选中，没有详情；只记这次打开期间的）。
 - 网页里复制了视频链接：网页上什么都不弹（原来右下角会弹卡片问要不要下载，打扰人），后台判断是视频链接后经宿主（`copied`）记下什么链接、什么时候，
-  1 分钟内打开 NexusCaptae 时由 NexusCaptae 来问（见 9.1）。
+  1 分钟内打开 NexusVL 时由 NexusVL 来问（见 9.1）。
 - 工具栏面板（源码 `apps/desktop/src/extension-popup/`，`npm run build:popup` 构建到 `extension/popup/`）：这一页找到的东西、每一条的进度、「下载过了」、全部下载，
   两个开关（在网页上显示下载按钮：管浮动按钮组和放进网站操作栏的按钮两种；带上这个网站的登录状态）。
-- NexusCaptae 没打开或没装时，图标变灰加橙点，面板和卡片说清楚，并提供「打开 NexusCaptae」。插件 ID 由 manifest 里的 `key` 固定为 `docjnhebpmdchlahmhkjladmehlcfkcp`，和宿主清单里的一致。
-- 录直播：卡片和面板里的「正在录制 · 已录」「停止并保存」「取消录制」见 4.6；和 NexusCaptae 之间连不上、一时没回话时怎么说见第 3 节。
+- NexusVL 没打开或没装时，图标变灰加橙点，面板和卡片说清楚，并提供「打开 NexusVL」。插件 ID 由 manifest 里的 `key` 固定为 `docjnhebpmdchlahmhkjladmehlcfkcp`，和宿主清单里的一致。
+- 录直播：卡片和面板里的「正在录制 · 已录」「停止并保存」「取消录制」见 4.6；和 NexusVL 之间连不上、一时没回话时怎么说见第 3 节。
 - X 帖子做成图片（`lib/xcard.js`，2026-11-24 加）：鼠标停在 X 的帖子上，帖子右上角（X 自己的按钮左边）出「做成图片」，右键菜单里也有。
   数据取自 X 给网页嵌入帖子用的公开接口 `cdn.syndication.twimg.com/tweet-result`（不用登录，后台取，头像和配图也由后台取成 data URL）——X 网页 2026 年改版后没有稳定的标记可抓。
   卡片是一段内联样式的 HTML（样式都挂在 `.xc-root` 下，不会套到部件自己的元素上），放进 SVG `<foreignObject>` 按 3 倍画到 canvas，600 宽的卡片出约 2000 像素宽的 PNG。
@@ -388,12 +388,12 @@ AI 助手页据此显示「已连接 · Claude Desktop · 2 分钟前用过」�
   （取 `<article>`、`<main>` 里段落文字最多的一块）。读排好版的 DOM 转 Markdown（标题、加粗斜体、链接、列表、引用、代码块、表格、图片说明；藏起来的不要），文件头写 YAML（标题、作者、日期、来源）。
   有图片时后台把图片取下来（不带 cookie 和来源，微信的图片带了别的网站的来源会被换掉），和 Markdown 一起打成不压缩的 zip（`images/01.jpg`…）；没有图片就是一个 .md。
   完成卡片上还能「只下载 .md」（图片用网上的地址）和「复制 Markdown」。下载走网页上的 `<a download>`，存到浏览器的下载文件夹，不用 `downloads` 权限。
-- 存网页（`lib/snapshot.js`，2026-11-28 加）：右键菜单「把这个网页存下来」，工具栏面板「这个网页」卡片右边「存下 › 存成网页」（NexusCaptae 没开、没装时也有）。
+- 存网页（`lib/snapshot.js`，2026-11-28 加）：右键菜单「把这个网页存下来」，工具栏面板「这个网页」卡片右边「存下 › 存成网页」（NexusVL 没开、没装时也有）。
   整个网页定格成一个 .html：样式表、图片、字体、视频和 canvas 当时的画面都放在文件里（data URL），网页自己的脚本全部去掉，加 CSP `script-src 'none'`，断网用哪个浏览器都能打开。
-  NexusCaptae 开着就放进素材库（`kind` 是 `page`，文件放「文稿 › NexusCaptae」，改过保存位置就放那里，缩略图是当时的画面），没开就存到浏览器的下载文件夹。
-  交给 NexusCaptae 的路：插件经宿主一块一块地写进 `<数据目录>/incoming/<会话>/`（宿主一条消息最多 8 MB，按 100 万个字、6 MB base64 分块，不在代理对中间切开，每块 `toWellFormed`），
+  NexusVL 开着就放进素材库（`kind` 是 `page`，文件放「文稿 › NexusVL」，改过保存位置就放那里，缩略图是当时的画面），没开就存到浏览器的下载文件夹。
+  交给 NexusVL 的路：插件经宿主一块一块地写进 `<数据目录>/incoming/<会话>/`（宿主一条消息最多 8 MB，按 100 万个字、6 MB base64 分块，不在代理对中间切开，每块 `toWellFormed`），
   写完 `web-import`，宿主转给桌面端 `/v1/web/import`，桌面端挪文件、入库（`web.rs`，见下面「放进素材库」）；没交完的暂存放了一天以上，宿主启动时删。
-  交给 NexusCaptae 没成、改存到下载文件夹时发 `web-cancel` 删掉暂存。
+  交给 NexusVL 没成、改存到下载文件夹时发 `web-cancel` 删掉暂存。
   - 放进素材库（存网页、复刻整站共用，2026-11-28 改）：桌面端收到 `/v1/web/import` 先回话、在后台挪文件（保存位置在另一块盘上时要复制，1 GB、上千个文件的整站要好几分钟，
     原来插件 120 秒没等到回话就当失败、发 `web-cancel`，和桌面端的复制同时进行，留下半份或者「入库了但插件说失败」）。最多等 3 秒，挪完了回 `{id}`，没挪完回 `{pending: true}`，
     插件（`background.js` 的 `webImport`）每秒再问一次，最多 30 分钟。同一个会话问几次都行：开始挪时暂存先改名成 `<会话>.importing`，挪到一半失败删掉挪过去的半份、改回原名等插件重试；
@@ -412,13 +412,13 @@ AI 助手页据此显示「已连接 · Claude Desktop · 2 分钟前用过」�
     打开时由一小段脚本建成 `CSSStyleSheet` 挂回去。这是文件里唯一能运行的脚本，CSP 只放行它的 sha256。样式里出现两次以上的大图用 CSS 变量只存一份（aside.com 一张背景图写了 24 遍，47 MB 降到 4 MB）。
   - 视频的画面依次试：直接画；跨域没写 `crossorigin` 的，同一个地址开一个带 `crossorigin` 的视频跳到同一刻再画；后台把整个视频取回来（30 MB 以内）在本地播；
     再不行，整个在视野里的用截图里那一块。canvas 在网页画完的那一帧里读（WebGL 画布出了这一帧就清空），读出来是空的（不在视野里就不画）时用滚动时记下的那一帧，放成 canvas 的背景图。跨域 iframe 读不到里面，在视野里的同样用截图。
-  - 没注册的自定义元素加记号（`data-nexuscapta-undef`），样式里的 `:defined`、`:not(:defined)` 改成看记号：存下来的网页不运行脚本，组件全都没注册，不改的话 Reddit 这类网站的组件一直藏着。
+  - 没注册的自定义元素加记号（`data-nexusvl-undef`），样式里的 `:defined`、`:not(:defined)` 改成看记号：存下来的网页不运行脚本，组件全都没注册，不改的话 Reddit 这类网站的组件一直藏着。
   - 外部 SVG 图标文件（`<use href="sprite.svg#icon">`）取回来，用到的图标放进文件。不加 `<base>`：地址都换成了绝对地址，加了以后 SVG 的 `url(#id)` 遮罩、渐变会指到原网站，页内锚点也会跳走。
   - 大小：超过 800 KB 的 PNG 转成 WebP（小一半以上才换，动图 PNG 不转）；单个文件超过 15 MB 不放；总量超过 60 MB 先把大照片压成 WebP，还超就留网上地址。
   - 参考了 open-design 网页剪藏插件（`clipper/capture.js`，Apache-2.0）的思路，代码是照这一节重新写的，没有复制。
   - 已知做不到：还没滚到、无限滚动的下半截；关着的 Shadow DOM；不在视野里的跨域 iframe；动画、轮播、自动播放的演示只存保存那一刻；要带来源才给图的防盗链网站，图片留网上地址。
-- 复刻整站（`lib/clone.js`、核心库 `site.rs`，2026-11-28 加）：右键菜单「复刻整站…」，工具栏面板「存下 › 复刻整站…」（要 NexusCaptae 开着）。
-  和存网页不同，录下的是原网站本身：打开时 NexusCaptae 在这台电脑上回放，原网站的脚本照样运行，能点、能翻到录过的其他页，接口数据、POST 的返回也是录下的那一份。
+- 复刻整站（`lib/clone.js`、核心库 `site.rs`，2026-11-28 加）：右键菜单「复刻整站…」，工具栏面板「存下 › 复刻整站…」（要 NexusVL 开着）。
+  和存网页不同，录下的是原网站本身：打开时 NexusVL 在这台电脑上回放，原网站的脚本照样运行，能点、能翻到录过的其他页，接口数据、POST 的返回也是录下的那一份。
   - 卡片先问录多少：「只这一页」（默认）或「也录链接到的同站网页」（第一页上同源的链接，按出现的顺序，最多 30 页；不跟登录、退出、注销、退订、删除、购物车、账号设置、下载文件和图片。
     路径加参数、链接文字一起看（`clone.js` 的 `skipLink`）：退出写在参数里的也拦，MediaWiki 的 `Special:UserLogout`、phpBB 的 `ucp.php?mode=logout`、`?action=logout`；
     原来只看路径，录同站网页时会点到退出链接，把用户从原网站登出）。
@@ -433,12 +433,12 @@ AI 助手页据此显示「已连接 · Claude Desktop · 2 分钟前用过」�
     碰到人机验证页（Cloudflare 的「Just a moment…」「请稍候…」，看 `window._cf_chl_opt` 和 challenge-platform 的脚本）不录：断开调试接口、在录制窗口里重新打开，
     卡片说「在录制窗口里完成验证」，最多等 2 分钟，过了以后连上从头录这一页；没过就报「网站要人机验证，两分钟内没有完成」。
     （无界面的测试浏览器里 openai.com 对第二次访问一律给验证页、自动检查也过不去，这条路只能在真浏览器里由人走一遍。）
-  - 交给 NexusCaptae：边录边经宿主写进暂存文件夹（`files/<主机>/<路径>`，和存网页同一套分块），每页录完在录制窗口里跑一遍存网页做定格版（`snapshots/pNN.html`）、记网页大纲（`outline/pNN.json`，`lib/outline.js`，给「用 AI 复刻」用）、截整页图（`shots/pNN.jpg`），
-    最后写清单 `nexuscapta-site.json`（字符串都先 `toWellFormed`；核心库读清单时也把孤立的代理项转义换成 U+FFFD，旧版录的照样打得开），`web-import` 放进素材库：
-    `kind` 是 `site`，文件夹放「文稿 › NexusCaptae › <标题> <日期>」，`format` 存页数（表结构不改），缩略图是第一页的第一屏。
+  - 交给 NexusVL：边录边经宿主写进暂存文件夹（`files/<主机>/<路径>`，和存网页同一套分块），每页录完在录制窗口里跑一遍存网页做定格版（`snapshots/pNN.html`）、记网页大纲（`outline/pNN.json`，`lib/outline.js`，给「用 AI 复刻」用）、截整页图（`shots/pNN.jpg`），
+    最后写清单 `nexusvl-site.json`（字符串都先 `toWellFormed`；核心库读清单时也把孤立的代理项转义换成 U+FFFD，旧版录的照样打得开），`web-import` 放进素材库：
+    `kind` 是 `site`，文件夹放「文稿 › NexusVL › <标题> <日期>」，`format` 存页数（表结构不改），缩略图是第一页的第一屏。
     暂存只在用户点「取消」时删（先等还在写的块写完再 `web-cancel`）；录的时候就失败了（录制窗口打不开、第一页人机验证没过、什么都没录到）没有能放进去的，也删。
-    录完以后放进素材库没成（录的几分钟里 NexusCaptae 退出了、崩溃或者更新重启了，连不上宿主）暂存留着，卡片「还没放进素材库」说清楚原因，
-    「打开 NexusCaptae 并放进素材库」重交一次（`clone-retry`，宿主 `web-import` 带 `launch`，NexusCaptae 没开就打开它；清单还没写进去的先写）、「不要了」删掉暂存（`clone-discard`）；
+    录完以后放进素材库没成（录的几分钟里 NexusVL 退出了、崩溃或者更新重启了，连不上宿主）暂存留着，卡片「还没放进素材库」说清楚原因，
+    「打开 NexusVL 并放进素材库」重交一次（`clone-retry`，宿主 `web-import` 带 `launch`，NexusVL 没开就打开它；清单还没写进去的先写）、「不要了」删掉暂存（`clone-discard`）；
     没人管的一天以后由宿主删。清单写进去了的另记在 `chrome.storage.local` 的 `cloneKept`，插件后台被 Chrome 停掉再起来也能重交。
   - 回放（`site.rs`）：在 127.0.0.1 的随机端口起一个小服务（同一个复刻再打开用同一个端口，Service Worker 已经注册过）。第一次打开回引导页，注册 Service Worker、刷新一次；
     之后网页发出的所有请求（主站的、别的域名的）都由 Service Worker 按「方法 + 网址 + 请求体 hash」问回放服务要录下的那一份：网址一样的里面请求体一样的优先，
@@ -448,15 +448,15 @@ AI 助手页据此显示「已连接 · Claude Desktop · 2 分钟前用过」�
     脚本里面不动：Next.js 这类网站把页面数据写在脚本里、按字节数分段，改了长度整页报错（aside.com 回放出来是「This page couldn't load」）。
     回放的主站 HTML 加 `frame-src 'self' data: blob:`：别的网站的 iframe（统计、嵌入的视频）里的网页不经过 Service Worker，不挡就会直接联网。
     只认 `Host: 127.0.0.1:<端口>`（挡 DNS 重绑定），不加 CORS 头。网页自己注册 Service Worker 时也给它我们的。
-    访问令牌（2026-11-28 加）：每次起服务生成一个随机令牌，`open()` 给的是入口地址 `/__nexuscapta/enter?t=<令牌>&to=<第一页>`，服务端换成 `nexuscapta_site_<端口>` 这个 HttpOnly、SameSite=Strict 的 cookie
-    （cookie 不分端口，同时开着几个复刻时各用各的名字）再跳到 to（只许本机路径），之后每个请求都核对 cookie 或者 `x-nexuscapta-token` 头（插件的 AI 复刻页读清单、截图用）。
-    Service Worker 的同源请求、导航、SW 脚本本身都带 cookie。没带的回 403，打开网页时给一句「要从 NexusCaptae 打开」。原来只核对 Host，NexusCaptae 开着时这台电脑上别的程序、别的账号连端口就读得到
-    `/__nexuscapta/manifest`、`/__nexuscapta/r?u=…`（复刻时带着登录状态，私密页面也录下来了）。同一次运行里再打开同一个复刻，端口和令牌都不变。
+    访问令牌（2026-11-28 加）：每次起服务生成一个随机令牌，`open()` 给的是入口地址 `/__nexusvl/enter?t=<令牌>&to=<第一页>`，服务端换成 `nexusvl_site_<端口>` 这个 HttpOnly、SameSite=Strict 的 cookie
+    （cookie 不分端口，同时开着几个复刻时各用各的名字）再跳到 to（只许本机路径），之后每个请求都核对 cookie 或者 `x-nexusvl-token` 头（插件的 AI 复刻页读清单、截图用）。
+    Service Worker 的同源请求、导航、SW 脚本本身都带 cookie。没带的回 403，打开网页时给一句「要从 NexusVL 打开」。原来只核对 Host，NexusVL 开着时这台电脑上别的程序、别的账号连端口就读得到
+    `/__nexusvl/manifest`、`/__nexusvl/r?u=…`（复刻时带着登录状态，私密页面也录下来了）。同一次运行里再打开同一个复刻，端口和令牌都不变。
     视频（2026-11-28 加）：Chrome 放 `<video>` 先要 `Range: bytes=0-`，原来照录下的 206 回、没有 Content-Range，Chrome 当成放不了（mp4、webm 都是 MEDIA_ERR_SRC_NOT_SUPPORTED）。
-    现在 Service Worker 把网页请求的 Range 放在 `x-nexuscapta-range` 里转过去，也把回话的 Content-Range、Accept-Ranges、Content-Length 带回来；
+    现在 Service Worker 把网页请求的 Range 放在 `x-nexusvl-range` 里转过去，也把回话的 Content-Range、Accept-Ranges、Content-Length 带回来；
     录下的是完整文件（200，或者 206 但 `cr` 从头到尾；旧版没记 `cr` 的当完整的）时没要 Range 回 200 整个，要了按那一段回 206 + Content-Range，
     只录到一截的只回落在这一截里的，别的 416（和桌面端 `media_server.rs` 同一套 Range 解析）。
-    回放服务另外给 `/__nexuscapta/manifest`、`/__nexuscapta/snapshots/`、`/__nexuscapta/shots/`、`/__nexuscapta/outline/`（AI 复刻读这些）和 `/__nexuscapta/project/`（AI 写的工程，按普通网站给）。
+    回放服务另外给 `/__nexusvl/manifest`、`/__nexusvl/snapshots/`、`/__nexusvl/shots/`、`/__nexusvl/outline/`（AI 复刻读这些）和 `/__nexusvl/project/`（AI 写的工程，按普通网站给）。
   - 打开：素材库里「在浏览器中打开」（`site_open`，用默认浏览器），插件完成卡片上的「打开」（宿主 `web-open` → 本机接口 `/v1/web/open`，在这个浏览器里开新标签页），都用带令牌的入口地址；
     `/v1/web/open` 另回 `base`、`token` 给 AI 复刻页。详情里另有「打开定格版」，原网站的代码回放不了时看它：清单里各页第一个真存成了的定格版（`site_snapshot`），都没存成就不出这个按钮。
     浏览器不支持 Service Worker（Safari 的私密浏览）时引导页给定格版的链接。
@@ -469,11 +469,11 @@ AI 助手页据此显示「已连接 · Claude Desktop · 2 分钟前用过」�
     检查 `location.hostname` 的网页（只许在自己域名上运行）；没录到的交互（没点过的弹窗、没搜过的词）没有数据；开着开发者工具时 Chrome 不让录；
     录的时候没读完的视频（Chrome 边放边读，录完关窗时还没读完的那个请求不算录到）和超过 50 MB 的视频回放不了，只录到前面一截的只放得出那一截。
 - 用 AI 复刻成可改的工程（插件页 `popup/ai.html`，源码 `apps/desktop/src/extension-popup/ai/`，2026-11-28 加）：把复刻过的网站重写成干净、可改的静态工程
-  （`index.html` + `styles.css`，交互确实要时加 `script.js`），写进复刻文件夹的 `project/`。2026-11-28 用户选定的做法：NexusCaptae 经本机 magpie 的模型网关自己调模型，
+  （`index.html` + `styles.css`，交互确实要时加 `script.js`），写进复刻文件夹的 `project/`。2026-11-28 用户选定的做法：NexusVL 经本机 magpie 的模型网关自己调模型，
   不启动 coding agent、不执行命令，只写这个工程的文件夹。
   - 入口：复刻完成的卡片上「用 AI 复刻…」、工具栏面板「存下 › 用 AI 复刻成可改的工程…」，都只在找得到 magpie 时出现（宿主读 `~/.config/magpie/gateway.json` 的 `addr`，
     `MAGPIE_ADDR` 优先，`[::]`、`0.0.0.0`、只写端口（`3425`）换成 127.0.0.1，IPv6 地址加方括号（`[::1]:3425`）；插件页再请求 `/v1/models`）。
-    读回放服务的清单、截图、大纲时令牌放在 `x-nexuscapta-token` 头里，截工程的图、「打开工程」用入口地址 `/__nexuscapta/enter?…&to=/__nexuscapta/project/…`。素材库里有工程的整站，详情多「预览 AI 复刻的工程」「在访达中显示 AI 复刻的工程」。
+    读回放服务的清单、截图、大纲时令牌放在 `x-nexusvl-token` 头里，截工程的图、「打开工程」用入口地址 `/__nexusvl/enter?…&to=/__nexusvl/project/…`。素材库里有工程的整站，详情多「预览 AI 复刻的工程」「在访达中显示 AI 复刻的工程」。
   - 页面：选复刻过的网站、哪一页、magpie 里的哪个模型（只列能看图的，记住上次选的），点「开始」。上面一行状态（affectUI ThinkingLoader）和步骤（`StepTimeline`），
     下面原网页和 AI 复刻的两张整页截图并排、一起滚。写着「网页的截图和文字会发给 magpie 里选的模型，用的是 magpie 里的额度」。
   - 做法（`ai/engine.ts`）：整页截图切成最多 6 张（每张约 1600 CSS 像素高、宽缩到 1280 以内），连同网页大纲（缩进的文本：标签、位置大小、和父元素不一样的样式、文字、图片和链接，
@@ -504,12 +504,12 @@ assets/               字体（Geist）、上手引导的剧照、站点图标
 ```
 
 - **路由**：单页应用，用网址的 `#` 记当前页面（`#/downloads`、`#/library?asset=5`、`#/downloads?t=12`、`#/downloads?paste`）。
-  后端（插件、命令行要求打开某个页面）通过 `window.nexuscaptaGo("/library?asset=5")` 跳过来；桌面端 `--page library` 直接打开某一页。旧界面的地址（`app-library.html#asset=5` 这类）后端也认。
-- **和后端通信**：只用 `@tauri-apps/api` 的 `invoke` 和事件 `nexuscapta://event`（任务进度、设置、嗅探、剪贴板、登录……），`withGlobalTauri` 关着。
+  后端（插件、命令行要求打开某个页面）通过 `window.nexusvlGo("/library?asset=5")` 跳过来；桌面端 `--page library` 直接打开某一页。旧界面的地址（`app-library.html#asset=5` 这类）后端也认。
+- **和后端通信**：只用 `@tauri-apps/api` 的 `invoke` 和事件 `nexusvl://event`（任务进度、设置、嗅探、剪贴板、登录……），`withGlobalTauri` 关着。
   `@tauri-apps/api` 的小版本要和 Rust 的 `tauri` 一致（现在都是 2.11：前端 `~2.11.1`，Rust 2.11.6），`cargo tauri build` 会核对，对不上就不打包。
-- **asset 协议**（页面读本机的缩略图、预览视频）：`tauri.conf.json` 里范围是空的，`src-tauri/src/asset_scope.rs` 启动后按需放行：缩略图目录、各个保存位置（影片 / 音乐 / 图片下的 NexusCaptae、设置里选的），
+- **asset 协议**（页面读本机的缩略图、预览视频）：`tauri.conf.json` 里范围是空的，`src-tauri/src/asset_scope.rs` 启动后按需放行：缩略图目录、各个保存位置（影片 / 音乐 / 图片下的 NexusVL、设置里选的），
   素材所在的那一层文件夹在素材库列表加载、打开某条素材、下载完、改保存位置时放行。数据目录本身不放行（里面有 `control.json` 的令牌）。
-- **演示后端**：在浏览器里带 `?mock` 打开时代替 NexusCaptae 的后台，给截图和检查界面用，正式构建里没有（`lib/bridge.ts` 的 `setupMock` 只在开发服务器和演示构建里加载）。
+- **演示后端**：在浏览器里带 `?mock` 打开时代替 NexusVL 的后台，给截图和检查界面用，正式构建里没有（`lib/bridge.ts` 的 `setupMock` 只在开发服务器和演示构建里加载）。
   常用参数：`?mock`（下载页各种状态）、`?mock=empty`（第一次打开）、`&still`（停住计时，截图用）、`&open=settings|onboarding`、`&side=off`、`&clip`（打开时问一次剪贴板）、`&many`（插件找到一大堆）、`&wait`、`&notice`、`&browser=chrome`、
   `&rec`、`&fails`、`&bili=parts`；素材库 `&whisper`、`&fail`、`&ltask`；AI 助手 `&agent=new|idle`、`&calls=login`；插件页 `&ext=off|gone|fix|nohost|nohost-on`、`&extfrom=arc`；
   登录工具条 `#/login-bar&bar=verify|insecure|other`。完整的列在 `dev/mock.ts`、`mock-library.ts`、`mock-agent.ts`、`mock-extension.ts` 开头。
@@ -523,17 +523,17 @@ assets/               字体（Geist）、上手引导的剧照、站点图标
 - **macOS 上要注意**：Tauri 默认会往 CSP 的 style-src 里加哈希，WebKit 看到哈希就不再认 `'unsafe-inline'`，页面里所有内联样式都会失效，
   所以 `tauri.conf.json` 里用 `dangerousDisableAssetCspModification: ["style-src"]` 关掉了这一改写。界面在 WKWebView（Safari 内核）里跑，玻璃、模糊和动效要在真窗口里看。
 
-### 9.1 剪贴板提示（`crates/nexuscapta-core/src/clipboard.rs`、`apps/desktop/src-tauri/src/clip_ask.rs`）
+### 9.1 剪贴板提示（`crates/nexusvl-core/src/clipboard.rs`、`apps/desktop/src-tauri/src/clip_ask.rs`）
 
-复制了视频链接、**而且 1 分钟内把 NexusCaptae 拿到前面（或打开 NexusCaptae）**，才问一句要不要下载：下载页在输入框上方出一张提示卡，别的页面弹提示条。
+复制了视频链接、**而且 1 分钟内把 NexusVL 拿到前面（或打开 NexusVL）**，才问一句要不要下载：下载页在输入框上方出一张提示卡，别的页面弹提示条。
 复制的那一刻什么都不弹，插件在网页上也不弹（原来两边复制了就提示，复制链接多半是要发给别人，打扰）。设置里「复制链接时问我要不要下载」关掉就都不问。
 
-- NexusCaptae 开着时：后台线程每半秒看一眼系统剪贴板的变更次数（`NSPasteboard.changeCount`，只看次数、不读内容），记下最近一次变化的时间、那时 NexusCaptae 在不在前台（`AskGate`）。
-  主窗口拿到焦点时才读一次剪贴板，是视频链接（平台视频页、媒体直链、M3U8）才问。在 NexusCaptae 自己里面复制的（那时 NexusCaptae 在前台，登录窗口也算）不问；一次复制最多问一次。
+- NexusVL 开着时：后台线程每半秒看一眼系统剪贴板的变更次数（`NSPasteboard.changeCount`，只看次数、不读内容），记下最近一次变化的时间、那时 NexusVL 在不在前台（`AskGate`）。
+  主窗口拿到焦点时才读一次剪贴板，是视频链接（平台视频页、媒体直链、M3U8）才问。在 NexusVL 自己里面复制的（那时 NexusVL 在前台，登录窗口也算）不问；一次复制最多问一次。
   复制完马上切过来、后台还没看到这次变化的，拿到焦点那一刻先看一眼，算在切过来之前。
-- NexusCaptae 没开时没人看剪贴板：插件在网页里看到复制了视频链接，经宿主写 `<数据目录>/copied-link.json`（链接和时间）。打开 NexusCaptae 时读走它，
-  剪贴板里还是这个链接、又在 1 分钟内，就问。别的程序里复制、NexusCaptae 又没开的，不知道是什么时候复制的，不问。
-- 刚打开 NexusCaptae 时，主窗口拿到焦点那一刻页面多半还没在听事件：页面挂好监听以后调 `clip_check`，由它来问这一次；之后每次拿到焦点由 `on_window_event` 来问。
+- NexusVL 没开时没人看剪贴板：插件在网页里看到复制了视频链接，经宿主写 `<数据目录>/copied-link.json`（链接和时间）。打开 NexusVL 时读走它，
+  剪贴板里还是这个链接、又在 1 分钟内，就问。别的程序里复制、NexusVL 又没开的，不知道是什么时候复制的，不问。
+- 刚打开 NexusVL 时，主窗口拿到焦点那一刻页面多半还没在听事件：页面挂好监听以后调 `clip_check`，由它来问这一次；之后每次拿到焦点由 `on_window_event` 来问。
 - 侧栏「浏览器里发现的」只放最近 3 条视频和声音（开着很多网页时找到的东西很多，图片最多，全列出来太占地方），标题右边写「全部 N 个」，全部在「浏览器插件」页。
 
 ## 10. 动效
@@ -543,18 +543,18 @@ assets/               字体（Geist）、上手引导的剧照、站点图标
 
 ## 11. 测试和调试
 
-- `cargo test -p nexuscapta-core`：单元测试 + 端到端（本机有 ffmpeg、aria2c、yt-dlp 时真的跑下载、合并、入库、转换、剪辑、拼接、换音轨、字幕、预设）。
-  `cargo test -p nexuscapta-desktop`：命令白名单、登录窗口的地址和导航规则、旧地址的路由。
+- `cargo test -p nexusvl-core`：单元测试 + 端到端（本机有 ffmpeg、aria2c、yt-dlp 时真的跑下载、合并、入库、转换、剪辑、拼接、换音轨、字幕、预设）。
+  `cargo test -p nexusvl-desktop`：命令白名单、登录窗口的地址和导航规则、旧地址的路由。
   `node --test scripts/test-extension.mjs`：插件里不碰真网页也能测的部分（站点模块认帖子的规则、av 号换算、字幕语言代码），不用装任何包。真网站的 DOM 在测试浏览器和 Aside 里看。
 - **测试数据目录**：设 `CAPTAE_HOME=<目录>` 后所有数据放在这个目录下（`data/`、`Movies/`、`Music/`、`Pictures/`），测试版的登录存储也和正式版分开；
   这时桌面端不注册插件宿主（不然会把浏览器里的插件指到测试版上），要测插件时另设 `CAPTAE_REGISTER_HOST=1`。测试数据目录的 `data/settings.json` 写 `"autoUpdate": false`，免得每次都去下新版引擎。
-- **开发版要换一个标识编译**：`TAURI_CONFIG='{"identifier":"app.nexuscapta.dev"}' cargo build -p nexuscapta-desktop`，再 `CAPTAE_HOME=<目录> target/debug/nexuscapta-desktop` 运行。
-  原因：标识和正式版一样时，单实例插件会把新启动的这个直接交给正在运行的 NexusCaptae（测的其实是正式版），WebKit 的数据目录、登录存储也会和正式版共用。几个人同时测时各用各的标识。
+- **开发版要换一个标识编译**：`TAURI_CONFIG='{"identifier":"app.nexusvl.dev"}' cargo build -p nexusvl-desktop`，再 `CAPTAE_HOME=<目录> target/debug/nexusvl-desktop` 运行。
+  原因：标识和正式版一样时，单实例插件会把新启动的这个直接交给正在运行的 NexusVL（测的其实是正式版），WebKit 的数据目录、登录存储也会和正式版共用。几个人同时测时各用各的标识。
   不设 `CAPTAE_HOME` 不要运行任何桌面端（会读写正式版的数据、改浏览器里插件宿主的登记）。
 - **只在调试版里有的开关和钩子**（`cfg(debug_assertions)`，正式版不编译这些代码）：
   - `CAPTAE_TEST_ONTOP`：主窗口和登录窗口浮在最上面、被挡住也照常画。台前调度开着时，从终端启动的窗口抢不到前台、会被收进侧边条，WebKit 也不画。
     **别人正用着电脑时不要开**：窗口一旦被显示出来就盖在最上面。
-  - `CAPTAE_TEST_NO_SHOW`：插件、命令行要求打开窗口时（「在 NexusCaptae 里查看」「打开 NexusCaptae」、打开某条素材）只让页面跳过去，不把窗口拿到前面；
+  - `CAPTAE_TEST_NO_SHOW`：插件、命令行要求打开窗口时（「在 NexusVL 里查看」「打开 NexusVL」、打开某条素材）只让页面跳过去，不把窗口拿到前面；
     登录窗口照常建好、照常打开网页，只是不显示（测关窗以后网页停没停：打开一个本机测试页，不静音地播一段全是零的音频、每秒向本机服务器报到，关窗后数还报到几次）。
   - `CAPTAE_TEST_NO_CLIPBOARD`：不写系统剪贴板（「发给 AI」、复制文字改成记一行日志）。实测「发给 AI」一律先打开它。
   - `CAPTAE_TEST_CLIPBOARD=<文件>`：用这个文件代替系统剪贴板（剪贴板提示、「粘贴」读它；改一次文件算复制一次），实测剪贴板提示不碰用户的剪贴板。
@@ -563,30 +563,30 @@ assets/               字体（Geist）、上手引导的剧照、站点图标
   - `<数据目录>/login-test.json`：登录窗口的测试钩子（在网站那块或工具条里执行 JS、让网站那块跳到某个网址、往存储里放假的登录 cookie、列出 cookie 名字、改窗口大小、关窗……）。
     `{"pageRead": "网址", "secs": 8}` 让看不见的读取网页（4.8）打开一个网址、等满几秒，测它出不出声、读完停没停。
     `{"paint": true}` 只让 WebKit 不管窗口被不被挡住都照常画；**不要写 `{"top": true}`**，它会先藏再显示主窗口、浮在最上面。
-- **在别人正用着的电脑上实测**（测试版的窗口要是浮到屏幕上，会被当成自己的 NexusCaptae 来用）：
+- **在别人正用着的电脑上实测**（测试版的窗口要是浮到屏幕上，会被当成自己的 NexusVL 来用）：
   - 测试版放进自己的 .app 外壳（标识和编译时的一样），Info.plist 写 `LSUIElement`（不进程序坞，用户看不到也点不到）；入口脚本里设 `CAPTAE_HOME`、`CAPTAE_TEST_NO_SHOW`、`CAPTAE_TEST_NO_CLIPBOARD`，不设 `CAPTAE_TEST_ONTOP`。
     宿主在桌面端没开时会用 `open -a` 拉起这个外壳，那样启动拿不到调用方的环境变量，所以这些都写在入口脚本里。
   - 编译时让主窗口一开始就是隐藏的：`TAURI_CONFIG` 里除了标识，再把 `app.windows` 整个写一遍并加上 `"visible": false`（数组是整个替换的）。
-    Tauri 先按配置建窗口（默认可见）、再跑我们的 setup，`--background` 要到 setup 最后才把窗口藏起来，中间会显示一下。正式版不受影响（macOS 上宿主拉起 NexusCaptae 用 `open -g -a`，本来就要显示窗口）。
+    Tauri 先按配置建窗口（默认可见）、再跑我们的 setup，`--background` 要到 setup 最后才把窗口藏起来，中间会显示一下。正式版不受影响（macOS 上宿主拉起 NexusVL 用 `open -g -a`，本来就要显示窗口）。
   - 一律带 `--background` 启动（`open -n -g <外壳> --args --background`），核对一律用 `eval.js` 读页面、读日志和文件。窗口从没显示过时页面是「隐藏」状态：定时器会被限流，
     网格里 `loading="lazy"` 的缩略图不会加载，要核对图片和媒体能不能读，用 `new Image()`、`<video>` 直接按 asset 协议读。
   - 停测试版用 `osascript -e 'tell application id "<标识>" to quit'` 正常退出，停完 `pgrep -f <测试数据目录>` 确认没有残留。不要用 `kill -9`（退出流程一步都不走，yt-dlp、ffmpeg、aria2c 会留成孤儿）。
   - 重新装外壳时先把整个 .app 删掉再建：原地覆盖已经签过名的文件，内核还记着旧的签名，启动时会被当成「签名无效」直接结束。
 - **退出**：⌘Q、关主窗口、收到 SIGTERM（`kill`、关机）/ SIGHUP（启动它的终端关了）/ SIGINT（终端里 Ctrl-C）都走同一个退出流程（`RunEvent::Exit`）：删 `control.json`、
   结束还在跑的 yt-dlp、ffmpeg、aria2c 连同子进程；录直播的原始数据留着，下次打开整理好。收到信号 5 秒还没退完、或者又来一个信号，就自己做完这两件事直接退出（`main.rs` 的 `quit_on_signals`）。
-- 命令行：`nexuscapta probe <链接> [--json]`、`nexuscapta download <链接> [--sample <MB>] [--items 1,2|all] [--record-live [--max-minutes N]] [--json]`、`nexuscapta update [--force] [--json]`、
-  `nexuscapta engine [--health] [--json]`、`nexuscapta status`。`probe` 和 `--sample` 在本进程里跑、不经过桌面端；`--json` 输出一行。退出码 0 成功、1 失败、2 用法不对、3 播放列表要选条目。
+- 命令行：`nexusvl probe <链接> [--json]`、`nexusvl download <链接> [--sample <MB>] [--items 1,2|all] [--record-live [--max-minutes N]] [--json]`、`nexusvl update [--force] [--json]`、
+  `nexusvl engine [--health] [--json]`、`nexusvl status`。`probe` 和 `--sample` 在本进程里跑、不经过桌面端；`--json` 输出一行。退出码 0 成功、1 失败、2 用法不对、3 播放列表要选条目。
   样片默认放在 `<数据目录>/samples/`。几百个网站的批量实测就是用 `--sample` 跑的。录直播的 Ctrl-C 见 4.6。
-- 插件宿主的排查日志：`CAPTAE_LOG=nexuscapta_core::native_host=debug` 每条消息记用了多久；超过 3 秒的、连不上要重新打开 NexusCaptae 的，info 级别就会记。
+- 插件宿主的排查日志：`CAPTAE_LOG=nexusvl_core::native_host=debug` 每条消息记用了多久；超过 3 秒的、连不上要重新打开 NexusVL 的，info 级别就会记。
 
 ## 12. 打包
 
 ```
 scripts/build-release.sh         打正式安装包：依次运行下面几步，编译时去掉本机路径
-scripts/fetch-sidecars.sh        准备附带的 yt-dlp（目录版）、deno、ffmpeg / ffprobe、aria2c（含动态库和 OpenSSL 模块）、nexuscapta；已经有的跳过，下载的都要校验
+scripts/fetch-sidecars.sh        准备附带的 yt-dlp（目录版）、deno、ffmpeg / ffprobe、aria2c（含动态库和 OpenSSL 模块）、nexusvl；已经有的跳过，下载的都要校验
 cd apps/desktop/src-tauri && cargo tauri build --config tauri.release.conf.json --bundles app
 scripts/sign-macos.sh            钥匙串里有 Developer ID 证书时：整个 app 重签、签完自检，然后交给 Apple 公证、钉上结果（见下面）
-dmgbuild -s apps/desktop/src-tauri/dmg/settings.py …   把 NexusCaptae.app 做成 dmg（窗口的背景图、大小、图标位置；装在 target/dmgbuild-venv）；有证书时 dmg 也签名、公证、钉上
+dmgbuild -s apps/desktop/src-tauri/dmg/settings.py …   把 NexusVL.app 做成 dmg（窗口的背景图、大小、图标位置；装在 target/dmgbuild-venv）；有证书时 dmg 也签名、公证、钉上
 scripts/check-bundle.sh          检查打好的 dmg（只读挂载，不运行桌面端；附带程序在看不到 Homebrew 的环境里跑；程序里有本机主目录的路径也算不过；第 8 项核对安装包窗口）
 scripts/render-dmg-background.sh 改了安装包窗口的背景页或 layout.json 以后重新截背景图（两张 PNG 提交进仓库）
 python3 scripts/gen-licenses.py  依赖变了以后重新生成 licenses/rust-crates.md、npm-packages.md
@@ -594,8 +594,8 @@ python3 scripts/gen-licenses.py  依赖变了以后重新生成 licenses/rust-cr
 
 **安装包窗口**（在访达里打开 dmg 看到的那一页）：不用 Tauri 自带的 dmg 脚本（它靠 AppleScript 让访达排版，要有人看着屏幕、不能锁屏，排出来也只是默认的白窗口），
 用 dmgbuild（MIT，Python 3.11 以上；版本和校验值写死在 `src-tauri/dmg/requirements.txt`）直接写 `.DS_Store`，没人看着也能打，每次一样。
-- 版式：标题「Drag NexusCaptae to Applications」和一句副标题在上面（安装包窗口只能有一种语言，用英文）；一条五格的开放电影剧照「胶片」横穿窗口，从一块轻玻璃（和界面里浮在内容上的玻璃同一套变量）后面经过，
-  玻璃外面清楚、里面糊开；NexusCaptae 和「Applications」两个图标、中间的箭头在玻璃上。背景页源码 `apps/desktop/src/dmg-background/`（React，和界面同一套 theme.css、Hugeicons），
+- 版式：标题「Drag NexusVL to Applications」和一句副标题在上面（安装包窗口只能有一种语言，用英文）；一条五格的开放电影剧照「胶片」横穿窗口，从一块轻玻璃（和界面里浮在内容上的玻璃同一套变量）后面经过，
+  玻璃外面清楚、里面糊开；NexusVL 和「Applications」两个图标、中间的箭头在玻璃上。背景页源码 `apps/desktop/src/dmg-background/`（React，和界面同一套 theme.css、Hugeicons），
   `scripts/render-dmg-background.sh` 用无界面 Chrome 按 1 倍、2 倍各截一张，dmgbuild 合成带高清版的 TIFF。窗口大小、图标位置、玻璃的位置都在 `src-tauri/dmg/layout.json`，背景页和 `settings.py` 读同一份。
 - `.DS_Store` 里的窗口大小是**连标题栏一起算**的（macOS 26 的访达实测：写 660×400，内容区只有 660×368，背景图下面被切掉 32 点），
   所以写进去的高度是内容区加 `titleBar`（32），背景图也多画这一截底色（标题栏矮的旧系统上露出来的是同色）。
@@ -628,22 +628,22 @@ yt-dlp、deno 的版本另记在 `binaries/*.version`，改了版本号就重新
 界面、提示、命令行输出支持 8 种语言：简体中文（原文）、English、繁體中文、日本語、한국어、Deutsch、Español、Français。
 写法、词表、术语和检查脚本（`scripts/i18n.py`）见 `docs/I18N.md`，这里只记和架构有关的几件事。
 
-- 三处各有一个小模块，写法相同（代码里写中文原文，按原文查译文）：核心库 `crates/nexuscapta-core/src/i18n.rs`（`tr!`，词表编译时放进程序）、
+- 三处各有一个小模块，写法相同（代码里写中文原文，按原文查译文）：核心库 `crates/nexusvl-core/src/i18n.rs`（`tr!`，词表编译时放进程序）、
   界面 `apps/desktop/src/i18n/`（`t()`，词表按语言分块加载，插件工具栏面板只打进 `common`、`popup` 两个分册）、插件 `extension/lib/i18n.js`（`tr()`）。
 - 设置里的 `language`（空 = 跟随系统）由桌面端、命令行、MCP、插件宿主共用；跟随系统时按系统首选语言里第一个支持的，一个都不支持时用英文。
-  启动快照带 `systemLang`、`lang`；插件宿主的 `hello` 回复带 `lang`、`langSet`，插件跟 NexusCaptae 实际用的语言（插件里显示的错误说法、任务记录是 NexusCaptae 生成的），
-  电脑上没有 NexusCaptae 时跟浏览器。插件在 `chrome://extensions` 里的简介按浏览器语言（`extension/_locales/`）。
+  启动快照带 `systemLang`、`lang`；插件宿主的 `hello` 回复带 `lang`、`langSet`，插件跟 NexusVL 实际用的语言（插件里显示的错误说法、任务记录是 NexusVL 生成的），
+  电脑上没有 NexusVL 时跟浏览器。插件在 `chrome://extensions` 里的简介按浏览器语言（`extension/_locales/`）。
 - 后端生成的文字（任务记录、错误说法、通知、`fmt`、文件夹名）按生成那一刻的语言写，换语言以后已经生成的不变。
   界面、插件判断情况一律看固定字段，不看文字：`fail.code`、`fail.reason`、`fail.brief`、`job.untitled`（标题还是读取前的占位）、`job.probeAt`（这一次读取从什么时候开始）、
   固定代码的错误（`errors::coded`，比如「停止并保存」时任务已经不在录制的 `NOT_RECORDING`；经本机控制接口、插件宿主转发时带着 `code`）。
-- 给 AI 看的固定说明只用英文：MCP 的 `instructions`、工具和参数的说明、错误里的 `next`、`skills/nexuscapta/SKILL.md`。工具的显示名字（MCP 的 `title`）跟界面语言；
+- 给 AI 看的固定说明只用英文：MCP 的 `instructions`、工具和参数的说明、错误里的 `next`、`skills/nexusvl/SKILL.md`。工具的显示名字（MCP 的 `title`）跟界面语言；
   命令行打印给人看的「下一步」用 `ErrorCode::cli_hint`，跟界面语言。
 - 存下来的值不翻：预设的步骤（`presets.rs` 按中文解析，显示时用 `step_label` / `stepLabel` 翻）、协议值（「保持原格式」「最高可用」）、站点名和素材的来源（存中文原文，显示时翻）。
   字幕翻译的目标语言跟界面语言（简体中文照旧传「中文」）。
 - 换语言时界面整个按新语言重新挂一次（`main.tsx` 的 `Root`）。这一次挂载不播进场动画：Motion 的动画直接到终点，刚开始的 CSS 动画在画出来之前跳到结尾；
   设置弹窗还开着，焦点留在语言那一栏。macOS 菜单栏跟着重建（`src-tauri/src/menu.rs`）。
 - 只能有一种语言的地方用英文：安装包窗口（标题、Applications 快捷方式）、打包配置的 `shortDescription`。`src-tauri/Info.plist` 的 `CFBundleLocalizations` 列出 8 种语言，
-  系统的文件选择窗口、文本框右键菜单用对的语言，「系统设置 › 通用 › 语言与地区 › 应用程序」里也能单独给 NexusCaptae 选语言（NexusCaptae 选「跟随系统」时跟着它）。
+  系统的文件选择窗口、文本框右键菜单用对的语言，「系统设置 › 通用 › 语言与地区 › 应用程序」里也能单独给 NexusVL 选语言（NexusVL 选「跟随系统」时跟着它）。
 - 字体按 `lang` 换中日韩的字形（`theme.css`、插件的 `ui.css`）：同一个汉字简体、繁体、日文写法不同。
 
 
@@ -656,21 +656,21 @@ ARM 的 Windows、Linux 没有安装包（代码能编，附带程序没准备�
 
 | | macOS | Windows | Linux |
 |---|---|---|---|
-| 数据目录 | `~/Library/Application Support/app.NexusCaptae.NexusCaptae` | `%LOCALAPPDATA%\NexusCaptae\data`（不放漫游的 `%APPDATA%`：引擎、语音模型几百 MB 起） | `$XDG_DATA_HOME/nexuscapta`（`~/.local/share/nexuscapta`） |
-| 保存位置 | 影片 / 音乐 / 图片 › NexusCaptae | 视频 / 音乐 / 图片 › NexusCaptae | XDG 用户目录（没设退回 `~/Videos`） |
-| 安装位置 | `/Applications/NexusCaptae.app` | `%LOCALAPPDATA%\NexusCaptae`（NSIS，装给当前用户，不要管理员） | deb：`/usr/bin/nexuscapta-desktop` + `/usr/lib/NexusCaptae/`；AppImage 单个文件 |
-| 附带程序 | `Contents/MacOS/` + `Contents/Resources/yt-dlp/` | 安装目录（和 nexuscapta-desktop.exe 同一层）+ `yt-dlp\` | `/usr/lib/NexusCaptae/`（平铺，`tools::sidecar_dir_of`） |
+| 数据目录 | `~/Library/Application Support/app.NexusVL.NexusVL` | `%LOCALAPPDATA%\NexusVL\data`（不放漫游的 `%APPDATA%`：引擎、语音模型几百 MB 起） | `$XDG_DATA_HOME/nexusvl`（`~/.local/share/nexusvl`） |
+| 保存位置 | 影片 / 音乐 / 图片 › NexusVL | 视频 / 音乐 / 图片 › NexusVL | XDG 用户目录（没设退回 `~/Videos`） |
+| 安装位置 | `/Applications/NexusVL.app` | `%LOCALAPPDATA%\NexusVL`（NSIS，装给当前用户，不要管理员） | deb：`/usr/bin/nexusvl-desktop` + `/usr/lib/NexusVL/`；AppImage 单个文件 |
+| 附带程序 | `Contents/MacOS/` + `Contents/Resources/yt-dlp/` | 安装目录（和 nexusvl-desktop.exe 同一层）+ `yt-dlp\` | `/usr/lib/NexusVL/`（平铺，`tools::sidecar_dir_of`） |
 
 Linux 的附带程序不放 `/usr/bin`：会和系统的 ffmpeg、aria2c 冲突，dpkg 拒装（`scripts/build-release-linux.sh` 的说明）。
-桌面端、命令行、找插件宿主都用 `tools::sidecar_dir_of`：`<exe 目录>/../lib/NexusCaptae/nexuscapta` 在就用那里，不然用 exe 所在的目录。
+桌面端、命令行、找插件宿主都用 `tools::sidecar_dir_of`：`<exe 目录>/../lib/NexusVL/nexusvl` 在就用那里，不然用 exe 所在的目录。
 
 ### 14.2 进程（`tools.rs`，接 4.7）
 
 - Windows：每个外部工具起来后放进自己的 Job Object（`KILL_ON_JOB_CLOSE`）。`kill_tree` 先结束整个 Job，再按进程快照找漏掉的子孙（比创建时间，防进程号复用）；
-  NexusCaptae 崩了、被任务管理器结束时系统关掉句柄，工具也跟着结束。`alive` 用 `OpenProcess` + `GetExitCodeProcess`。
+  NexusVL 崩了、被任务管理器结束时系统关掉句柄，工具也跟着结束。`alive` 用 `OpenProcess` + `GetExitCodeProcess`。
 - 「停止并保存」在 Windows 上发 **Ctrl-C**（不是 Ctrl-Break：yt-dlp 里的 Python 收到 Ctrl-Break 直接退出，不收尾；aria2c 只认 Ctrl-C）。
-  外部工具带 `CREATE_NO_WINDOW` 起，各有一个看不见的控制台，Ctrl-C 只能从连着这个控制台的进程发，所以交给一次性的辅助进程 `nexuscapta __ctrl-c <pid>`
-  （命令行的隐藏子命令：连上那个控制台、发一次、退出），不在 NexusCaptae 自己的进程里换控制台。找不到 nexuscapta.exe 或发不出去时，马上结束进程树、整理录到的部分（原来的兜底）。
+  外部工具带 `CREATE_NO_WINDOW` 起，各有一个看不见的控制台，Ctrl-C 只能从连着这个控制台的进程发，所以交给一次性的辅助进程 `nexusvl __ctrl-c <pid>`
+  （命令行的隐藏子命令：连上那个控制台、发一次、退出），不在 NexusVL 自己的进程里换控制台。找不到 nexusvl.exe 或发不出去时，马上结束进程树、整理录到的部分（原来的兜底）。
 - 根证书：Linux 上按发行版找系统证书包设 `SSL_CERT_FILE`（附带的 ffmpeg、aria2c 用的 OpenSSL 编译时写的 `/etc/ssl`，Debian 系上没有 `cert.pem`）；
   Windows 不设（ffmpeg 用 schannel、aria2c 用 WinTLS，读系统证书库）。
 - `which`：Linux 补 `~/.local/bin`、`/usr/local/bin`（从应用菜单打开时 PATH 里常没有）。不经过 `Toolbox::command` 起的程序也加 `no_window`，Windows 上不闪黑窗。
@@ -678,12 +678,12 @@ Linux 的附带程序不放 `/usr/bin`：会和系统的 ffmpeg、aria2c 冲突�
 
 ### 14.3 插件宿主（`native_host.rs`，接第 8 节）
 
-- Windows：清单写在数据目录 `app.nexuscapta.bridge.json`，注册表 `HKCU\Software\{Google\Chrome,Chromium,Microsoft\Edge}\NativeMessagingHosts\app.nexuscapta.bridge` 的默认值指向它（用 winreg 写，`status()` 读回来核对）。
+- Windows：清单写在数据目录 `app.nexusvl.bridge.json`，注册表 `HKCU\Software\{Google\Chrome,Chromium,Microsoft\Edge}\NativeMessagingHosts\app.nexusvl.bridge` 的默认值指向它（用 winreg 写，`status()` 读回来核对）。
   Chrome 各渠道只读 Chrome 的键；Chromium、Brave、Vivaldi、Opera、Arc 先读 Chromium 的、再读 Chrome 的；Edge 先读自己的、再读这两个（Chromium 源码 `launch_context_win.cc`、微软文档）。
-  清单直接指向 `nexuscapta.exe`（浏览器直接启动它，第一个参数是 `chrome-extension://…/`，命令行据此当成 `native-host`）；只有便携模式（设了 `CAPTAE_HOME`）写 .bat。
+  清单直接指向 `nexusvl.exe`（浏览器直接启动它，第一个参数是 `chrome-extension://…/`，命令行据此当成 `native-host`）；只有便携模式（设了 `CAPTAE_HOME`）写 .bat。
 - Linux：各浏览器的 `~/.config/<浏览器>/NativeMessagingHosts/`，含 Beta / Dev 渠道；Flatpak 版浏览器写在 `~/.var/app/<id>/config/…`，清单指向沙盒里看得到的包装脚本
-  （`flatpak-spawn --host`），要用户自己跑一次「浏览器插件」页给出的 `flatpak override --user --talk-name=org.freedesktop.Flatpak <id>`（放宽浏览器沙盒，NexusCaptae 不替用户开）；Snap 版 Chromium 照样写，多半连不上。
-- AppImage：运行时挂在 `/tmp/.mount_xxx/`，退出就没了，清单不能指过去。AppImage 版启动时把 `nexuscapta` 拷到数据目录 `host/` 再登记（`ext_cmds.rs`）；
+  （`flatpak-spawn --host`），要用户自己跑一次「浏览器插件」页给出的 `flatpak override --user --talk-name=org.freedesktop.Flatpak <id>`（放宽浏览器沙盒，NexusVL 不替用户开）；Snap 版 Chromium 照样写，多半连不上。
+- AppImage：运行时挂在 `/tmp/.mount_xxx/`，退出就没了，清单不能指过去。AppImage 版启动时把 `nexusvl` 拷到数据目录 `host/` 再登记（`ext_cmds.rs`）；
   宿主拉起桌面端用 `app_path` 里记的 .AppImage 文件（`$APPIMAGE`）。这份宿主在桌面端没开时自己读视频信息，用的是自动更新下载的 yt-dlp（附带的它够不着）。
 - 认是哪家浏览器拉起的：Linux 读 `/proc/<父进程>/exe`，Windows 用进程快照 + `QueryFullProcessImageNameW`，按表里各浏览器程序路径的末尾几段比对。
 - 桌面端在 Linux 上一启动就去掉值为 `disabled:` 的 `DBUS_SESSION_BUS_ADDRESS`（Chrome 给插件宿主设的，单实例插件连会话总线时会 panic），宿主拉起时也不传下去。
@@ -725,7 +725,7 @@ Linux 的附带程序不放 `/usr/bin`：会和系统的 ffmpeg、aria2c 冲突�
   整条能拖，双击最大化。做不到的：Windows 11 悬停最大化按钮出贴靠布局（WebView2 盖满客户区，系统收不到 `WM_NCHITTEST`；Win+Z 照常能用）、
   标题条右键的系统菜单（Alt+Space 能出）、模态弹窗开着时标题条点不到；Linux 固定三个按钮在右边，不读 GNOME 的 `button-layout`。
 - 说法按系统换（`lib/os.ts`）：文件资源管理器 / 文件管理器、回收站、Ctrl+K、开始菜单 / 应用列表；快捷键在 Windows / Linux 只认 Ctrl。演示后端加 `&os=win`、`&os=linux` 看两种样子。
-- 剪贴板提示（接 9.1）：Windows 看 `GetClipboardSequenceNumber`，「NexusCaptae 在不在前台」不靠窗口的焦点事件（焦点在 WebView2 子窗口里，点回 NexusCaptae 时 tao 不发 `Focused(true)`），
+- 剪贴板提示（接 9.1）：Windows 看 `GetClipboardSequenceNumber`，「NexusVL 在不在前台」不靠窗口的焦点事件（焦点在 WebView2 子窗口里，点回 NexusVL 时 tao 不发 `Focused(true)`），
   改成每半秒看 `GetForegroundWindow` 是不是主窗口、登录窗口；Linux 用 X11 XFixes 的剪贴板事件计数（不读内容），连不上 X11（纯 Wayland）时只在窗口拿到 / 失去焦点时各读一次。
 - 退出：Windows 关机、注销时 tao 会让主窗口走正常的关闭流程，和关窗口一样收拾；调试版从控制台跑时接住 Ctrl-C、关控制台。Linux 的 SIGTERM / SIGHUP / SIGINT 和 macOS 一样。
 - 没有托盘（三个平台都没有），关主窗口就是退出。Linux 上玻璃的底色调实了一些，WebKitGTK 画不出模糊时字也不被下面的内容干扰。
@@ -735,10 +735,10 @@ Linux 的附带程序不放 `/usr/bin`：会和系统的 ffmpeg、aria2c 冲突�
 
 - Windows：`scripts/build-release-windows.ps1`（PowerShell 5.1 也能跑；三个 ps1 存成带 BOM 的 UTF-8）→ `fetch-sidecars-windows.ps1`（yt-dlp 目录版验签、deno、BtbN 的 GPL ffmpeg 9.0.2、aria2 官方 1.37.0，校验值写死）
   → `cargo tauri build --bundles nsis` → `check-bundle-windows.ps1`。NSIS：当前用户、WebView2 缺了静默下载、中英文；
-  安装钩子 `src-tauri/windows/installer-hooks.nsh`：装和卸之前结束安装目录里的附带程序（浏览器拉起的 nexuscapta.exe 不是桌面端的子进程；`stop-helpers.ps1`，
-  安装程序是 32 位的，要运行 Sysnative 下的 64 位 PowerShell、进程列表从 WMI 取，32 位的 PowerShell 读不到 64 位进程的路径），装的时候再把旧的 nexuscapta.exe 挪开
+  安装钩子 `src-tauri/windows/installer-hooks.nsh`：装和卸之前结束安装目录里的附带程序（浏览器拉起的 nexusvl.exe 不是桌面端的子进程；`stop-helpers.ps1`，
+  安装程序是 32 位的，要运行 Sysnative 下的 64 位 PowerShell、进程列表从 WMI 取，32 位的 PowerShell 读不到 64 位进程的路径），装的时候再把旧的 nexusvl.exe 挪开
   （结束以后到写新文件之间浏览器可能又拉起宿主），卸载删三个注册表键，勾了「删除应用程序数据」再删数据目录。
-  `nexuscapta.exe` 自己的版本资源（文件属性里的版本号）由 `crates/nexuscapta-cli/build.rs` 写（tauri-winres，和桌面端同一套），桌面端的由 tauri-build 写。
+  `nexusvl.exe` 自己的版本资源（文件属性里的版本号）由 `crates/nexusvl-cli/build.rs` 写（tauri-winres，和桌面端同一套），桌面端的由 tauri-build 写。
   安装程序不签名（2026-11-24 定：这一版是测试版），第一次打开会被 SmartScreen 拦，点「仍要运行」。
 - Linux：`scripts/build-release-linux.sh`（在 Ubuntu 22.04 上，glibc 2.35）→ deb 和 AppImage → `check-bundle-linux.sh`。aria2 官方没有 Linux 版，脚本从源码静态编（OpenSSL 3.5、c-ares、zlib、Expat、SQLite）；
   ffmpeg 用 BtbN 的静态版。素材库里播放靠 WebKitGTK 经 GStreamer 解码：deb 依赖 `gstreamer1.0-plugins-good`、`gstreamer1.0-libav`（Ubuntu 默认不装 libav，H.264 / AAC 播不了），
@@ -747,7 +747,7 @@ Linux 的附带程序不放 `/usr/bin`：会和系统的 ffmpeg、aria2c 冲突�
   （`media_server.rs`：只听 127.0.0.1、地址带每次启动随机的令牌、只给 asset 协议放行范围里页面要过的文件、支持 Range），
   `tauri.linux.conf.json` 的 CSP 为它在 `media-src` 里加了 `http://127.0.0.1:*`（改主配置的 CSP 时这里要跟着改）。AppImage 分两步打：先让 Tauri / linuxdeploy 打不带附带程序的（linuxdeploy 处理不了 yt-dlp 目录版里的库），再解开、放进附带程序、用原来的 runtime 重新拼。
   AppImage 随带的系统库清单在 `licenses/linux-appimage-libs.md`，换了打包机器的系统或 Tauri 版本要在 Ubuntu 22.04 上跑 `scripts/gen-appimage-libs.sh` 重新生成
-  （0.3.0 升 Tauri 2.12 时忘了，打包检查第 7 项没过；脚本找库属于哪个包时不算打包机上装着的 NexusCaptae 自己的 deb）。
+  （0.3.0 升 Tauri 2.12 时忘了，打包检查第 7 项没过；脚本找库属于哪个包时不算打包机上装着的 NexusVL 自己的 deb）。
   随带哪些看打包机器上装了什么，发版的包在 GitHub 的机器上打、和本机打的不一样（0.2.0 的 Release 包带 libwayland-client.so.0，Devin 那台打的不带、多 5 个 GIO 模块），
   所以把本机新打的和上一版 Release 上的 AppImage 一起给脚本，列两边的并集（`gen-appimage-libs.sh local.AppImage v<上一版>.AppImage`）。
 - 两边都和 macOS 一样去掉本机路径（`--remap-path-prefix`；Windows 另加 `/PDBALTPATH:%_PDB%`）。
@@ -757,10 +757,10 @@ Linux 的附带程序不放 `/usr/bin`：会和系统的 ffmpeg、aria2c 冲突�
 ### 14.8 测试
 
 - 本机：Windows 用 `cargo check --target x86_64-pc-windows-gnu`（mingw）只查编译；Linux 用 Docker 里的 Ubuntu 22.04 跑测试（arm64 也行）。
-  单元测试的假程序：unix 是 sh 脚本，Windows 是 `.cmd` 调同名 `.ps1`（`tools::testkit`）。录直播那几组、几个假 yt-dlp 写成大段 sh 的测试只在 unix 跑；Windows 的 Ctrl-C 送达由 `interrupt_lets_tool_finish` 测（要先 `cargo build -p nexuscapta-cli`）。
+  单元测试的假程序：unix 是 sh 脚本，Windows 是 `.cmd` 调同名 `.ps1`（`tools::testkit`）。录直播那几组、几个假 yt-dlp 写成大段 sh 的测试只在 unix 跑；Windows 的 Ctrl-C 送达由 `interrupt_lets_tool_finish` 测（要先 `cargo build -p nexusvl-cli`）。
 - 真机：在 Devin 的 Windows Server 2022、Ubuntu 22.04 虚拟机上打包、安装、逐项实测（脚本和记录只在维护者本机 `work/winlinux/`）。不在别人正用着的电脑上起测试版（第 11 节）的规矩一样适用。
 
-## 15. NexusCaptae 自己的更新（`apps/desktop/src-tauri/src/app_update.rs`）
+## 15. NexusVL 自己的更新（`apps/desktop/src-tauri/src/app_update.rs`）
 
 2026-11-28 加，0.3.0 起有（0.2.0 没有这个功能，0.2.0 的用户要手动下载一次新版）。下载引擎 yt-dlp 的每日更新是另一回事，见 4.3。
 手机端不在这里：iOS 走 App Store，Android 的 APK 版发布时另做。
@@ -772,38 +772,38 @@ Linux 的附带程序不放 `/usr/bin`：会和系统的 ffmpeg、aria2c 冲突�
   Windows 上直接调 WebView2 的 `webview2-com` 跟着到 0.39、`windows-core` 到 0.62，前端 `@tauri-apps/api` 到 2.12）。
   打包要 tauri-cli 2.12 以上（给更新包签名的 `signer sign --app-version` 是 2.12 才有）：Windows、Linux 的打包脚本装 2.12.6，已经装了旧版也会换掉（GitHub 的机器上 rust-cache 可能留着旧的）。
 - 插件只在 Rust 里用，页面不直接调它（没给 `updater:*` 权限）：页面调 `app_update_status` / `_check` / `_download` / `_restart` 四个命令，状态变了收 `{type: "app_update"}` 事件。
-- 更新地址只有一个：`https://github.com/ykbojak-alt/nexuscapta-nexus/releases/latest/download/latest.json`。草稿和预发布不算 latest，Release 点「发布」那一刻用户才查得到。
-- 走 NexusCaptae 的代理设置（`net::effective`），连「不走代理的主机」一起：插件自己的 `.proxy()` 用 `Proxy::all`、不认例外，所以先 `no_proxy()` 清空，
+- 更新地址只有一个：`https://github.com/ykbojak-alt/nexusvl-nexus/releases/latest/download/latest.json`。草稿和预发布不算 latest，Release 点「发布」那一刻用户才查得到。
+- 走 NexusVL 的代理设置（`net::effective`），连「不走代理的主机」一起：插件自己的 `.proxy()` 用 `Proxy::all`、不认例外，所以先 `no_proxy()` 清空，
   再用 `configure_client` 按算出来的代理加上（`app_update::with_proxy`，和 `net::build_with` 同一种写法）；读不出系统代理时什么都不设，交给插件自己读。
   插件用的是 reqwest 0.13，桌面端的 Cargo.toml 只为它打开 `socks` 特性（手动填 socks5 时也能用）。请求里没有任何标识用户的东西。
 - latest.json 用 Tauri 的静态格式，四个键。插件先找「系统-架构-安装方式」，所以不写不带安装方式的 `linux-x86_64`，免得 deb 版拿到 AppImage：
 
 | 安装方式 | 键 | 更新包 | 怎么装 |
 |---|---|---|---|
-| macOS | `darwin-aarch64-app` | `NexusCaptae_<版本>_aarch64.app.tar.gz` | 换掉 `/Applications/NexusCaptae.app`；没写权限时系统弹管理员密码框 |
-| Windows | `windows-x86_64-nsis` | 安装程序本身 `NexusCaptae_<版本>_x64-setup.exe` | passive 模式运行（只有进度条，不用点）；装之前 `installer-hooks.nsh` 结束安装目录里的附带程序（浏览器拉起的 nexuscapta.exe 也算）、把旧的 nexuscapta.exe 挪开（14.7） |
+| macOS | `darwin-aarch64-app` | `NexusVL_<版本>_aarch64.app.tar.gz` | 换掉 `/Applications/NexusVL.app`；没写权限时系统弹管理员密码框 |
+| Windows | `windows-x86_64-nsis` | 安装程序本身 `NexusVL_<版本>_x64-setup.exe` | passive 模式运行（只有进度条，不用点）；装之前 `installer-hooks.nsh` 结束安装目录里的附带程序（浏览器拉起的 nexusvl.exe 也算）、把旧的 nexusvl.exe 挪开（14.7） |
 | Linux AppImage | `linux-x86_64-appimage` | `.AppImage` 本身 | 换掉 `$APPIMAGE` 那个文件 |
-| Linux deb | `linux-x86_64-deb` | `.deb` | NexusCaptae 自己装（`app_update.rs` 的 `deb::install`）：`pkexec dpkg -i`，系统弹密码框；没有认证代理时退回 zenity / kdialog 问密码交给 `sudo -S`；用户取消就不装 |
+| Linux deb | `linux-x86_64-deb` | `.deb` | NexusVL 自己装（`app_update.rs` 的 `deb::install`）：`pkexec dpkg -i`，系统弹密码框；没有认证代理时退回 zenity / kdialog 问密码交给 `sudo -S`；用户取消就不装 |
 
 - 安装方式靠 Tauri 打包时写进程序的标记（`__TAURI_BUNDLE_TYPE_VAR_DEB` / `_APP` / `_NSS`），三个平台的检查脚本都核对。
   不是打包出来的程序（开发时直接运行的、macOS 上不在 .app 里的）不更新。
 - Tauri 读 latest.json 时先整体校验：一个平台的条目不完整，所有平台都查不到。生成它的脚本（15.6）缺一个就停。
 
 **签名钥匙**：minisign 私钥 `keys/updater.key`（`cargo tauri signer generate` 生成，`keys/` 不进仓库），私钥的密码在维护者的钥匙串里
-（服务名「NexusCaptae updater signing key」，账户 nexuscapta）；公钥写在 `tauri.conf.json` 的 `plugins.updater.pubkey`。
-签名里写上版本号（tauri-cli 2.12 起的 `--app-version`），NexusCaptae 开着 `requireSignedVersion`：latest.json 说的版本和签名里的对不上就不装，
+（服务名「NexusVL updater signing key」，账户 nexusvl）；公钥写在 `tauri.conf.json` 的 `plugins.updater.pubkey`。
+签名里写上版本号（tauri-cli 2.12 起的 `--app-version`），NexusVL 开着 `requireSignedVersion`：latest.json 说的版本和签名里的对不上就不装，
 别人拿旧版本的包配一个新版本号骗不过去。只在维护者这台 Mac 上签，GitHub 的机器上不放私钥：GitHub 账号或某个 workflow 出了问题，别人也发不出能被装上的更新。
-**私钥丢了，已经装上的 NexusCaptae 再也收不到更新**（只能请用户手动下载），私钥和密码各在维护者自己的密码管理器里备份一份。
+**私钥丢了，已经装上的 NexusVL 再也收不到更新**（只能请用户手动下载），私钥和密码各在维护者自己的密码管理器里备份一份。
 
 ### 15.2 什么时候查、下、装
 
 - 打开 1 分钟后查一次，之后每 10 分钟看一眼离上次检查满没满 24 小时（电脑睡眠醒来也赶得上）。调试版可以用 `CAPTAE_TEST_UPDATE_DELAY=<秒>` 改第一次的等待。
-- 「自动更新 NexusCaptae」（设置里的 `appAutoUpdate`，默认开）开着：查到新版就下载，插件下完先验签，存进 `<数据目录>/app-update/NexusCaptae_<版本>.<扩展名>`，
-  latest.json 原文记在 `app-update/state.json` 的 `ready` 里：重新打开 NexusCaptae 后用 `Updater::restore_update` 不联网也能装，装之前 `Update::install` 再验一次签。
+- 「自动更新 NexusVL」（设置里的 `appAutoUpdate`，默认开）开着：查到新版就下载，插件下完先验签，存进 `<数据目录>/app-update/NexusVL_<版本>.<扩展名>`，
+  latest.json 原文记在 `app-update/state.json` 的 `ready` 里：重新打开 NexusVL 后用 `Updater::restore_update` 不联网也能装，装之前 `Update::install` 再验一次签。
   关着：照样每天查，只在侧栏和设置里说有新版，用户点「下载并更新」才下（下好接着走「重新打开」）。
 - 装有两个时机：
   - 点「重新打开」（`app_update_restart`）：有正在下载、正在录的任务时界面先问一句（重新打开后任务接着下，录到的直播下次打开时整理好）；装好后重新打开。
-    NexusCaptae 重新打开时，下到一半的任务平时恢复成「暂停」（4.1、`queue.rs` 的 restore），所以装之前先把正在下载、排队的任务停下来记成「暂停」、
+    NexusVL 重新打开时，下到一半的任务平时恢复成「暂停」（4.1、`queue.rs` 的 restore），所以装之前先把正在下载、排队的任务停下来记成「暂停」、
     在 queue.json 那一条上做记号 `held`（核心库 `hold_for_update`，马上写盘），新版打开、确认真的更新过以后把有记号、还暂停着的接着下（`release_held(true)`）；
     没装成就在这个进程里接着下，版本没变的重新打开只去掉记号。记号跟着任务走、不记任务号：任务号每次打开都重新排（原来记任务号，
     新版里对不上，Devin 的 Linux D5）。不先停下来的话，Windows 上更新插件先收拾（结束附带程序）再运行安装程序，中间被结束的 aria2c 会被记成下载失败（Windows U4）；
@@ -811,16 +811,16 @@ Linux 的附带程序不放 `/usr/bin`：会和系统的 ffmpeg、aria2c 冲突�
     录直播的不停（重新打开后整理录到的部分）。退出时装的不停，下次打开照平时一样暂停着。
     macOS 要输管理员密码时，插件把系统的密码框交给主线程弹，所以装的那一步放在 `spawn_blocking` 里，不占着主线程。
     装好后不用 Tauri 的 `restart`，自己重新打开（`relaunch_after_exit`：一个 sh 等这个进程号没了再 exec，报错输出写进 `<数据目录>/relaunch.log`）：
-    macOS 正式版 exec `open -n NexusCaptae.app`（Tauri 用 `open -n -g`，-g 不到前台，新进程自己去抢也抢不到：macOS 14 起不许从别的程序手里抢前台，Devin 的 macOS M2；
+    macOS 正式版 exec `open -n NexusVL.app`（Tauri 用 `open -n -g`，-g 不到前台，新进程自己去抢也抢不到：macOS 14 起不许从别的程序手里抢前台，Devin 的 macOS M2；
     本机实测用的测试版窗口一直藏着，没看出来）；设了 `CAPTAE_HOME`（测试数据目录）时直接运行程序，环境变量、参数原样（经 LaunchServices 打开的新进程拿不到 `CAPTAE_HOME`，
     测试版会去读写正式的数据、改浏览器里插件宿主的登记）。Windows 是安装程序装完自己打开；其余用 Tauri 的 `restart`。
   - 正常退出时（`RunEvent::Exit`，退出时的收拾做完以后）装上，装完不打开，下次打开就是新版。这些情况退出时不装：收到结束信号（退出流程只有 5 秒）、
     Windows 正在关机或注销（`GetSystemMetrics(SM_SHUTTINGDOWN)`）、deb（要输密码）、macOS 要输管理员密码的（主线程正在退出，弹不了密码框）、同一个版本已经失败 3 次。
   - deb 不交给更新插件装：插件在 pkexec 失败（包括用户在系统的认证窗口里点了「取消」）以后还会弹 zenity / kdialog 的密码框，那个也取消了就直接 `sudo dpkg -i`，
-    sudo 不要密码的电脑上用户取消了照样装上（Devin 的 Linux D4）。NexusCaptae 自己装：pkexec 退出码 126（用户关了认证窗口）就不装；127（没有认证代理、没能认证）
-    退回 zenity / kdialog 问密码交给 `sudo -S`，在那里点取消也不装；都弹不出来算失败。取消不算这个版本的失败（不影响自动下载），NexusCaptae 不关，
+    sudo 不要密码的电脑上用户取消了照样装上（Devin 的 Linux D4）。NexusVL 自己装：pkexec 退出码 126（用户关了认证窗口）就不装；127（没有认证代理、没能认证）
+    退回 zenity / kdialog 问密码交给 `sudo -S`，在那里点取消也不装；都弹不出来算失败。取消不算这个版本的失败（不影响自动下载），NexusVL 不关，
     设置里说「已下载好，上次没装成：取消了输入密码」。
-    macOS 算「要输管理员密码」的：「应用程序」文件夹不能写，或者 NexusCaptae.app 本身不是这个账号的、没有写权限（另一个管理员拖进去的；换掉 .app 要把它挪到别的父目录下，只有父目录能写不够）。
+    macOS 算「要输管理员密码」的：「应用程序」文件夹不能写，或者 NexusVL.app 本身不是这个账号的、没有写权限（另一个管理员拖进去的；换掉 .app 要把它挪到别的父目录下，只有父目录能写不够）。
 - Windows：插件运行安装程序后直接结束进程，结束之前 `on_before_exit` 做退出时的收拾（`main.rs` 的 `cleanup_on_exit`：删 control.json、关给手机的服务、结束附带程序）。
 - 失败：记在 `state.json` 的 `error`（查 / 下载 / 装哪一步出的错）和 `fails`（每个版本连着失败几次，用户取消输密码的不算），继续用现在的版本；同一个版本失败 3 次后不再自动下载、退出时不再自动装，等用户自己点。
   下载的包验签不对就删掉，下次重新下。
@@ -833,31 +833,31 @@ Linux 的附带程序不放 `/usr/bin`：会和系统的 ffmpeg、aria2c 冲突�
 
 ### 15.3 界面
 
-- 设置 › 关于 NexusCaptae（`dialogs/Settings.tsx` 的 `AboutNexusCaptae`）：版本和状态（已是最新 · 上次检查、正在下载和进度条、已下载好、有新版、装不了的原因、上次没更新成），
-  右边一个按钮（检查更新 / 重新打开 / 下载并更新 / 再试一次 / 去下载页），下面「自动更新 NexusCaptae」开关（deb 版的说明写明要输密码）。
+- 设置 › 关于 NexusVL（`dialogs/Settings.tsx` 的 `AboutNexusVL`）：版本和状态（已是最新 · 上次检查、正在下载和进度条、已下载好、有新版、装不了的原因、上次没更新成），
+  右边一个按钮（检查更新 / 重新打开 / 下载并更新 / 再试一次 / 去下载页），下面「自动更新 NexusVL」开关（deb 版的说明写明要输密码）。
 - 侧栏上手清单下面一行（`shell/AppUpdate.tsx`）：下好了是「更新到 x.y.z · 重新打开」，自动更新关着时是「有新版本 x.y.z · 更新」；装不了的不在这里出现。
   和上手清单同一种白底小卡片，出现和消失用 `Collapse`（高度 270ms / 200ms，减少动效时只淡入淡出，第一次挂载不播；一个版本只出现一次，属于偶尔出现的东西）。
 - 重新打开前的确认用 affectUI 的 AlertDialog；更新后的提示用 Sonner。演示后端带 `&upd=idle|available|downloading|ready|failed|dmg|deb|updated` 看各种样子（`dev/mock-update.ts`）。
 
 ### 15.4 浏览器插件和宿主跟着换
 
-插件是「加载已解压」装的，文件夹在安装包里。NexusCaptae 换成新版以后，文件夹里已经是新文件，但浏览器里跑的还是旧代码；浏览器先前拉起的宿主进程也还是旧程序。
+插件是「加载已解压」装的，文件夹在安装包里。NexusVL 换成新版以后，文件夹里已经是新文件，但浏览器里跑的还是旧代码；浏览器先前拉起的宿主进程也还是旧程序。
 - 宿主：桌面端的 `/v1/hello` 回复带上自己的版本，宿主的 `hello` 回复里给插件 `appVersion`。宿主发现桌面端比自己新时，回完手头的消息就退出（`native_host.rs` 的 `stale`），
   插件下次连接时浏览器起的是新程序。只在桌面端比宿主新时退出，不会来回重启。
-- 插件（`background.js` 的 `followApp`）：NexusCaptae 比插件新、插件又是「加载已解压」装的（`management.getSelf().installType === "development"`）时，`chrome.runtime.reload()` 从文件夹重新读一次；
-  同一个版本只试一次（`storage.local` 的 `reloadedFor`；换到这一版以后记号清掉，装回旧版再更新一次照样跟）。插件等 hello 的回话最多 10 秒（原来 4 秒：NexusCaptae 正忙时宿主要问几次、最多约 7 秒才回，机器很忙时开着的 NexusCaptae 会被当成没开，换版本也跟着晚一分钟）。重新加载后还是旧的（用户是从别的文件夹装的），记下 `stale`，工具栏面板里说「插件比 NexusCaptae 旧，到扩展程序页面点「重新加载」」并能打开那个页面，
+- 插件（`background.js` 的 `followApp`）：NexusVL 比插件新、插件又是「加载已解压」装的（`management.getSelf().installType === "development"`）时，`chrome.runtime.reload()` 从文件夹重新读一次；
+  同一个版本只试一次（`storage.local` 的 `reloadedFor`；换到这一版以后记号清掉，装回旧版再更新一次照样跟）。插件等 hello 的回话最多 10 秒（原来 4 秒：NexusVL 正忙时宿主要问几次、最多约 7 秒才回，机器很忙时开着的 NexusVL 会被当成没开，换版本也跟着晚一分钟）。重新加载后还是旧的（用户是从别的文件夹装的），记下 `stale`，工具栏面板里说「插件比 NexusVL 旧，到扩展程序页面点「重新加载」」并能打开那个页面，
   桌面端「浏览器插件」页也这么说。网页里的旧部件在插件重新加载后自己拆掉（`content.js` 的 teardown，原来就有）。
-- Linux 的 AppImage：给用户「加载已解压」的插件文件夹原来在 AppImage 的临时挂载点里（`/tmp/.mount_xxx/…`），NexusCaptae 一退出就没了。
+- Linux 的 AppImage：给用户「加载已解压」的插件文件夹原来在 AppImage 的临时挂载点里（`/tmp/.mount_xxx/…`），NexusVL 一退出就没了。
   改成和宿主一样拷一份到数据目录的 `extension/`（`ext_cmds::stable_extension_dir`），内容变了才重拷，插件从这里重新加载自己。
 
 ### 15.5 yt-dlp 跟着换
 
 打包时在自带的 yt-dlp 旁边写一个 `version.txt`（三个 fetch-sidecars 脚本）。自动更新装的 yt-dlp 比自带的旧时用自带的（`tools.rs` 的 `managed_ytdlp_in_use`）：
-NexusCaptae 更新带来了更新的 yt-dlp、而 yt-dlp 的自动更新关着（或者还没来得及查）时，不再一直用旧的。老的安装包没有 `version.txt`，照旧用自动更新装的。
+NexusVL 更新带来了更新的 yt-dlp、而 yt-dlp 的自动更新关着（或者还没来得及查）时，不再一直用旧的。老的安装包没有 `version.txt`，照旧用自动更新装的。
 
 ### 15.6 发版（接第 12 节、14.7）
 
-- macOS：`scripts/build-release.sh` 在钉好公证结果以后，把 NexusCaptae.app 原样打成 `target/release/bundle/updater/NexusCaptae_<版本>_aarch64.app.tar.gz`
+- macOS：`scripts/build-release.sh` 在钉好公证结果以后，把 NexusVL.app 原样打成 `target/release/bundle/updater/NexusVL_<版本>_aarch64.app.tar.gz`
   （Tauri 打包时自己生成的那份在重签之前，不能用；先查没有硬链接，插件用 Rust 的 tar 包解不开硬链接；`COPYFILE_DISABLE`、`--no-mac-metadata` 不打进 ._ 文件和扩展属性），
   用 `scripts/sign-update.sh` 签名，`scripts/check-update-package.sh` 检查（签名；照插件的做法解开以后 codesign、Gatekeeper、公证结果、版本、符号链接数）。
 - Windows、Linux：`release-winlinux.yml` 照旧在 GitHub 的机器上打包、检查、挂到草稿 Release，只多在日志里打印每个安装包的 SHA256（`CAPTAE-SHA256` 开头）。
@@ -869,6 +869,6 @@ NexusCaptae 更新带来了更新的 yt-dlp、而 yt-dlp 的自动更新关着�
 ### 15.7 测试
 
 - 单元测试：`app_update.rs`（文件名、版本比较、装不了的判断、记录的读写）、`ext_cmds.rs`（AppImage 插件文件夹拷贝，只在 Linux 跑）、
-  `tools.rs`（自带的和自动更新装的 yt-dlp 哪个新）、`native_host.rs`（hello 带上 NexusCaptae 的版本）。
+  `tools.rs`（自带的和自动更新装的 yt-dlp 哪个新）、`native_host.rs`（hello 带上 NexusVL 的版本）。
 - 实测用的程序：测试标识、`LSUIElement`、窗口一开始就藏着，更新地址在编译配置里换成本机的 http 测试服务（`dangerousInsecureTransportProtocol` 只在测试编译里开），
   维护者本机的脚本在 `work/updater/`。不在别人正用着的电脑上起会显示窗口的测试版（第 11 节）的规矩一样适用。

@@ -1,4 +1,4 @@
-/* 插件网页部件用的小工具：图标、NexusCaptae 的标、建 DOM 的帮手、格式化。
+/* 插件网页部件用的小工具：图标、NexusVL 的标、建 DOM 的帮手、格式化。
  * 网页部件不用 React（会注入每一个网页，计划 5.6），这里的东西都很小，原生 JS 就够。
  *
  * 图标来自 Hugeicons Free（MIT，https://hugeicons.com，版权 2025 Hugeicons），
@@ -69,7 +69,7 @@ export function icon(name, size = 16, stroke = 1.75) {
   return tpl.content.firstElementChild;
 }
 
-/** NexusCaptae 的标：黑色圆角方块 + 白色取景框和圆点（和应用图标、桌面端侧栏是同一个） */
+/** NexusVL 的标：黑色圆角方块 + 白色取景框和圆点（和应用图标、桌面端侧栏是同一个） */
 let logoSeq = 0;
 export function logo(size = 20) {
   const id = 'cx-logo-' + (++logoSeq);

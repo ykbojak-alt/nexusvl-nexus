@@ -15,7 +15,7 @@
 #   aac_adtstoasc 等全部比特流过滤器（都很小）
 # 不开：视频编码器（转换、剪辑手机上不做）、MediaCodec（要 JVM，子进程里用不了）。
 #
-# 产物：target/android-engine/build/<ABI>/ffmpeg/prefix/{bin/ffmpeg,bin/ffprobe,lib/lib*_nexuscapta.so}
+# 产物：target/android-engine/build/<ABI>/ffmpeg/prefix/{bin/ffmpeg,bin/ffprobe,lib/lib*_nexusvl.so}
 # 用法：scripts/mobile/android-engine/build-ffmpeg.sh   编过、配置没变的跳过；--force 重编
 source "$(dirname "$0")/env.sh"
 
@@ -28,11 +28,11 @@ fi
 
 join() { local IFS=,; echo "$*"; }
 
-# 把文件里这台电脑上的路径换成占位（NDK → <ndk>，工作目录 → /build，仓库 → /nexuscapta，主目录 → ~）
+# 把文件里这台电脑上的路径换成占位（NDK → <ndk>，工作目录 → /build，仓库 → /nexusvl，主目录 → ~）
 sanitize() {
   local f="$1"
-  LC_ALL=C sed -i '' -e "s#$TOOLCHAIN/bin/#<ndk>/#g" -e "s#$WORK#/build#g" -e "s#$ROOT#/nexuscapta#g" -e "s#$HOME#~#g" "$f" 2>/dev/null ||
-    LC_ALL=C sed -i -e "s#$TOOLCHAIN/bin/#<ndk>/#g" -e "s#$WORK#/build#g" -e "s#$ROOT#/nexuscapta#g" -e "s#$HOME#~#g" "$f"
+  LC_ALL=C sed -i '' -e "s#$TOOLCHAIN/bin/#<ndk>/#g" -e "s#$WORK#/build#g" -e "s#$ROOT#/nexusvl#g" -e "s#$HOME#~#g" "$f" 2>/dev/null ||
+    LC_ALL=C sed -i -e "s#$TOOLCHAIN/bin/#<ndk>/#g" -e "s#$WORK#/build#g" -e "s#$ROOT#/nexusvl#g" -e "s#$HOME#~#g" "$f"
 }
 
 PROTOCOLS=(file pipe http https httpproxy tls tcp crypto data concat subfile)
@@ -41,7 +41,7 @@ DEMUXERS=(mov matroska mpegts hls dash flv aac mp3 ogg wav flac webvtt srt ass c
 MUXERS=(mp4 mov ipod matroska webm mpegts adts mp3 ogg opus flac wav webvtt srt ass ffmetadata image2 mjpeg null s16le f32le)
 DECODERS=(h264 hevc vp8 vp9 mpeg4 mpeg2video mjpeg png webp gif aac aac_latm mp3float mp3 opus vorbis flac alac ac3 eac3
   pcm_s16le pcm_s16be pcm_s24le pcm_f32le pcm_u8 webvtt subrip ass ssa mov_text libdav1d)
-# wrapped_avframe：-f null 要它（nexuscapta-core 扫场景挑缩略图、完整解码检查都用 -f null -）
+# wrapped_avframe：-f null 要它（nexusvl-core 扫场景挑缩略图、完整解码检查都用 -f null -）
 ENCODERS=(aac libmp3lame mjpeg png pcm_s16le pcm_f32le flac webvtt subrip ass ssa mov_text wrapped_avframe)
 PARSERS=(h264 hevc aac aac_latm mpegaudio opus vorbis vp8 vp9 av1 mjpeg png webp flac ac3 mpeg4video mpegvideo)
 FILTERS=(scale format fps select signalstats metadata null anull aresample aformat apad atrim trim setpts asetpts concat anullsrc
@@ -49,7 +49,7 @@ FILTERS=(scale format fps select signalstats metadata null anull aresample aform
 
 CONF=(
   --target-os=android --enable-cross-compile
-  --enable-shared --disable-static --build-suffix=_nexuscapta
+  --enable-shared --disable-static --build-suffix=_nexusvl
   --enable-version3
   --disable-autodetect --enable-zlib --enable-openssl --enable-libmp3lame --enable-libdav1d
   --disable-doc --disable-ffplay --disable-avdevice --disable-debug
@@ -124,7 +124,7 @@ LDSOFLAGS += -Wl,-rpath,\$$$$ORIGIN'
     make install >install.log 2>&1
   )
   "$STRIP" --strip-unneeded "$OUT"/prefix/bin/ffmpeg "$OUT"/prefix/bin/ffprobe "$OUT"/prefix/lib/*.so
-  for f in "$OUT"/prefix/bin/ffmpeg "$OUT"/prefix/lib/libavformat_nexuscapta.so; do
+  for f in "$OUT"/prefix/bin/ffmpeg "$OUT"/prefix/lib/libavformat_nexusvl.so; do
     if ! "$READELF" -d "$f" | grep -q 'RUNPATH.*\[\$ORIGIN\]'; then
       echo "$(basename "$f") 的 RUNPATH 不是 \${ORIGIN}：" >&2
       "$READELF" -d "$f" | grep -E 'RUNPATH|RPATH' >&2

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "NexusCaptae · Gardez les vidéos du web sur l’appareil",
+    "title": "NexusVL · Gardez les vidéos du web sur l’appareil",
     "description": "Collez un lien ou cliquez pour sauver cours, rushs et vidéos sur l’appareil. Qualité, recherche de paroles, sous-titres et montage."
   },
   "nav": {
@@ -74,7 +74,7 @@
         "action": "Réessayer"
       },
       {
-        "text": "Cette vidéo est protégée contre la copie (DRM). NexusCaptae ne peut pas la télécharger",
+        "text": "Cette vidéo est protégée contre la copie (DRM). NexusVL ne peut pas la télécharger",
         "tone": "err",
         "action": ""
       }
@@ -192,7 +192,7 @@
     "sites": "Sites pris en charge",
     "screens": "Captures d’écran",
     "footer": "Pied de page",
-    "screenAlt": "Page {page} de NexusCaptae",
+    "screenAlt": "Page {page} de NexusVL",
     "qualityDemo": "Choix de la qualité",
     "lang": "Choisir la langue"
   },
@@ -222,7 +222,7 @@
       "Tapez Sintel et ouvrez la vidéo pour voir les détails",
       "«Sous-titres», «Transcription», «Créer des sous-titres»",
       "«Arrêter et enregistrer», live sauvé dans «Terminé»",
-      "Dans l’extension, «Télécharger» l’envoie à NexusCaptae",
+      "Dans l’extension, «Télécharger» l’envoie à NexusVL",
       "Prenez Cursor, «Ajouter automatiquement» et validez",
       "«Envoyer à l’IA» pour copier texte et images clés"
     ],

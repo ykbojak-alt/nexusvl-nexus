@@ -1,6 +1,6 @@
 # FFmpeg 9.1，LGPL 构建（Android 完整版）
 
-Android 完整版带的 `ffmpeg`、`ffprobe` 和它们的动态库是 NexusCaptae 自己从 FFmpeg 官方源码编译的 **LGPL 构建**：
+Android 完整版带的 `ffmpeg`、`ffprobe` 和它们的动态库是 NexusVL 自己从 FFmpeg 官方源码编译的 **LGPL 构建**：
 没有 `--enable-gpl`、没有 `--enable-nonfree`，不带 x264、x265 等 GPL 库。整个构建按 **GNU LGPL 3.0 或更新版本（LGPL-3.0-or-later）** 授权，
 `ffmpeg -L` 也这样显示。许可证全文：`COPYING.LGPLv3`，以及它引用的 `COPYING.GPLv3`。
 
@@ -9,9 +9,9 @@ Apache-2.0 和 GPL / LGPL 2.x 不兼容，只和 3.0 版兼容，所以照 FFmpe
 这份构建只用在 Android 完整版（F-Droid、GitHub Releases）；iOS 版不带 ffmpeg。
 
 APK 里的文件：`libffmpeg.so`（= ffmpeg 程序）、`libffprobe.so`（= ffprobe 程序）、
-`libavcodec_nexuscapta.so`、`libavformat_nexuscapta.so`、`libavfilter_nexuscapta.so`、`libavutil_nexuscapta.so`、`libswscale_nexuscapta.so`、`libswresample_nexuscapta.so`（动态库）。
-`libavcodec_nexuscapta.so` 里静态链接了 LAME 和 dav1d（见下一节）。
-NexusCaptae 只以子进程方式调用 ffmpeg、ffprobe，不链接这些库。
+`libavcodec_nexusvl.so`、`libavformat_nexusvl.so`、`libavfilter_nexusvl.so`、`libavutil_nexusvl.so`、`libswscale_nexusvl.so`、`libswresample_nexusvl.so`（动态库）。
+`libavcodec_nexusvl.so` 里静态链接了 LAME 和 dav1d（见下一节）。
+NexusVL 只以子进程方式调用 ffmpeg、ffprobe，不链接这些库。
 
 ## 对应源码和编译方法（LGPL 第 4、6 条）
 
@@ -19,11 +19,11 @@ NexusCaptae 只以子进程方式调用 ffmpeg、ffprobe，不链接这些库。
   - SHA256 `1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433`
   - 官方签名 `ffmpeg-9.1.tar.xz.asc`，FFmpeg release signing key（指纹 `FCF986EA15E6E293A5644F10B4322F04D67658D8`）
 - 没有改动源码
-- 编译脚本：NexusCaptae 仓库的 `scripts/mobile/android-engine/build-ffmpeg.sh`（版本、校验值在同目录 `env.sh`），用 Android NDK 28.2.13676358、API 26。
+- 编译脚本：NexusVL 仓库的 `scripts/mobile/android-engine/build-ffmpeg.sh`（版本、校验值在同目录 `env.sh`），用 Android NDK 28.2.13676358、API 26。
   `ffmpeg -version` 打印的 `configuration:` 就是完整的 configure 参数
 - 链接的其它库：OpenSSL 3.5.9（Apache-2.0，就是 Python 官方包里那份，见 `../python/`）、系统的 zlib（Android 自带的 `libz.so`，不打包）
-- 动态库是独立的 `.so` 文件，换成自己编译的同名库就能替换（库名带 `_nexuscapta` 后缀，用上面的脚本或同样的 configure 参数编出来就是同样的名字）。
-  想换 LAME 或 dav1d：改 `build-codecs.sh` 用自己的源码，重跑 `build-codecs.sh` 和 `build-ffmpeg.sh`，换掉 `libavcodec_nexuscapta.so`
+- 动态库是独立的 `.so` 文件，换成自己编译的同名库就能替换（库名带 `_nexusvl` 后缀，用上面的脚本或同样的 configure 参数编出来就是同样的名字）。
+  想换 LAME 或 dav1d：改 `build-codecs.sh` 用自己的源码，重跑 `build-codecs.sh` 和 `build-ffmpeg.sh`，换掉 `libavcodec_nexusvl.so`
 
 ## 链进 libavcodec 的编解码库
 

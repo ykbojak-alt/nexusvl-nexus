@@ -18,7 +18,7 @@ body {
   min-height: 140px;
 }
 
-/* 顶上：logo + NexusCaptae + 连接状态 + 设置 */
+/* 顶上：logo + NexusVL + 连接状态 + 设置 */
 .xp-head {
   display: flex;
   align-items: center;
@@ -97,7 +97,7 @@ body {
 .xp-hello svg {
   color: var(--ok);
 }
-/* 插件比 NexusCaptae 旧（background.js 的 followApp 没能换过来）：同一种小卡片，图标用提醒色，右边一个「打开」 */
+/* 插件比 NexusVL 旧（background.js 的 followApp 没能换过来）：同一种小卡片，图标用提醒色，右边一个「打开」 */
 .xp-stale svg {
   color: var(--warn);
   flex: none;
@@ -347,7 +347,7 @@ body {
 .xp-off.ui-est {
   padding-top: 18px;
 }
-/* 空状态的图标位放的是 NexusCaptae 的标本身：去掉 affectUI 给图标垫的白色小卡片，不然是方块套方块 */
+/* 空状态的图标位放的是 NexusVL 的标本身：去掉 affectUI 给图标垫的白色小卡片，不然是方块套方块 */
 .xp-off .ui-est__icon {
   width: auto;
   height: auto;

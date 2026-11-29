@@ -1,7 +1,7 @@
 # 打进界面的 npm 依赖
 
 由 `scripts/gen-licenses.py` 生成（不要手改）：`apps/desktop/package-lock.json` 里不是开发依赖的包，
-也就是 `package.json` 的 `dependencies` 连同它们带进来的。桌面端界面（嵌在 NexusCaptae 程序里）和插件的工具栏面板
+也就是 `package.json` 的 `dependencies` 连同它们带进来的。桌面端界面（嵌在 NexusVL 程序里）和插件的工具栏面板
 （`extension/popup/`）都用这些。开发依赖（TypeScript、Vite、vite-plugin-singlefile 等）只在构建时用，不进安装包，不列。
 许可证是「A OR B」的按 MIT 用。
 

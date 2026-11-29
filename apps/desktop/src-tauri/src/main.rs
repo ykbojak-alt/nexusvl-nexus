@@ -1,18 +1,18 @@
-//! NexusCaptae 桌面端（Tauri 2）。
+//! NexusVL 桌面端（Tauri 2）。
 //!
 //! 界面是 React 单页应用（apps/desktop/src，`npm run build` 输出到 apps/desktop/dist，打包时嵌进来），这里只做三件事：
-//! 1. 启动 nexuscapta-core（下载队列、素材库、剪贴板监听）和本地控制接口（给 CLI / MCP / 浏览器插件用）
-//! 2. 把 core 的事件转发给页面（`nexuscapta://event`）
+//! 1. 启动 nexusvl-core（下载队列、素材库、剪贴板监听）和本地控制接口（给 CLI / MCP / 浏览器插件用）
+//! 2. 把 core 的事件转发给页面（`nexusvl://event`）
 //! 3. 提供页面调用的命令
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use nexuscapta_core::ffmpeg::{ConvertOpts, Quality, TrimOpts};
-use nexuscapta_core::library::Query;
-use nexuscapta_core::presets::{Preset, Step};
-use nexuscapta_core::subtitle::SubOpts;
-use nexuscapta_core::tr;
-use nexuscapta_core::{AddRequest, Core, Job, JobAction, Options, Paths, Settings};
+use nexusvl_core::ffmpeg::{ConvertOpts, Quality, TrimOpts};
+use nexusvl_core::library::Query;
+use nexusvl_core::presets::{Preset, Step};
+use nexusvl_core::subtitle::SubOpts;
+use nexusvl_core::tr;
+use nexusvl_core::{AddRequest, Core, Job, JobAction, Options, Paths, Settings};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use tauri::{Emitter, Manager, State};
@@ -44,26 +44,26 @@ struct App {
 }
 
 fn mcp_command() -> String {
-    // 装在 PATH 上就写 nexuscapta，否则给出安装包里的完整路径
-    if nexuscapta_core::tools::which("nexuscapta").is_some() {
-        return "nexuscapta".into();
+    // 装在 PATH 上就写 nexusvl，否则给出安装包里的完整路径
+    if nexusvl_core::tools::which("nexusvl").is_some() {
+        return "nexusvl".into();
     }
     std::env::current_exe()
         .ok()
-        .and_then(|p| nexuscapta_core::native_host::cli_next_to(&p))
+        .and_then(|p| nexusvl_core::native_host::cli_next_to(&p))
         .map(|p| p.display().to_string())
-        .unwrap_or_else(|| "nexuscapta".into())
+        .unwrap_or_else(|| "nexusvl".into())
 }
 
 #[tauri::command]
 fn boot(app: State<App>) -> R<Value> {
     let c = &app.core;
-    let tools: Vec<Value> = nexuscapta_core::agent::TOOLS.iter().map(|t| json!({"name": nexuscapta_core::agent::display_name(t.name), "label": t.label})).collect();
+    let tools: Vec<Value> = nexusvl_core::agent::TOOLS.iter().map(|t| json!({"name": nexusvl_core::agent::display_name(t.name), "label": t.label})).collect();
     let sniffed: Vec<Value> = c.sniffed().into_iter().map(|s| serde_json::to_value(s).unwrap()).collect();
     Ok(json!({
         // 界面语言：settings.language 为空（跟随系统）时用 systemLang；lang 是现在实际用的（i18n.rs）
-        "systemLang": nexuscapta_core::i18n::system().code(),
-        "lang": nexuscapta_core::i18n::current().code(),
+        "systemLang": nexusvl_core::i18n::system().code(),
+        "lang": nexusvl_core::i18n::current().code(),
         "settings": c.settings(),
         "jobs": c.jobs(),
         "sniffed": sniffed,
@@ -151,7 +151,7 @@ fn extension_install_help(app: tauri::AppHandle, browser: Option<String>) -> R<P
     let dir = extension_dir(&app).ok_or_else(|| tr!("没有找到插件文件夹"))?;
     let _ = reveal_path(&dir);
     let id = browser.unwrap_or_else(|| "chrome".into());
-    let list = nexuscapta_core::native_host::browsers(&nexuscapta_core::native_host::home_dir());
+    let list = nexusvl_core::native_host::browsers(&nexusvl_core::native_host::home_dir());
     // macOS 上表里没有这一家时退回 Chrome（和原来一样）；Windows / Linux 照样按 id 去找
     let b = list.iter().find(|b| b.id == id).or_else(|| if cfg!(target_os = "macos") { list.iter().find(|b| b.id == "chrome") } else { None });
     let id = b.map(|b| b.id).unwrap_or(&id);
@@ -256,7 +256,7 @@ fn open_path(path: PathBuf) -> R<()> {
 #[tauri::command]
 fn copy_text(text: String) -> R<()> {
     // 调试版的测试开关 CAPTAE_TEST_NO_CLIPBOARD：不写系统剪贴板，只记一行（不记内容）
-    if nexuscapta_core::clipboard::writes_disabled() {
+    if nexusvl_core::clipboard::writes_disabled() {
         tracing::info!("测试开关 CAPTAE_TEST_NO_CLIPBOARD 开着：没有写系统剪贴板（{} 字）", text.chars().count());
         return Ok(());
     }
@@ -294,9 +294,9 @@ fn save_dir_label(app: State<App>) -> String {
     if s.save_dir.is_empty() {
         // 系统里那个文件夹的叫法：macOS「影片」，Windows、Linux（GNOME、KDE 的中文界面）「视频」
         if cfg!(target_os = "macos") {
-            tr!("影片 › NexusCaptae")
+            tr!("影片 › NexusVL")
         } else {
-            tr!("视频 › NexusCaptae")
+            tr!("视频 › NexusVL")
         }
     } else {
         s.save_dir
@@ -339,7 +339,7 @@ fn library_tags(app: State<App>, id: i64, add: Option<String>, remove: Option<St
     Ok(tags)
 }
 
-fn asset_path(core: &Core, id: i64) -> R<(nexuscapta_core::library::Asset, PathBuf)> {
+fn asset_path(core: &Core, id: i64) -> R<(nexusvl_core::library::Asset, PathBuf)> {
     let a = core.lib.get(id).map_err(e)?.ok_or_else(|| tr!("素材不存在"))?;
     if !a.exists {
         return Err(tr!("文件已经不在了：{path}", path = a.path.display()));
@@ -357,7 +357,7 @@ async fn task_convert(st: State<'_, App>, id: i64, format: String, height: Optio
     let f2 = format.clone();
     let out = core
         .run_task("convert", format!("{} → {format}", a.title), Some(id), |rep| async move {
-            let o = nexuscapta_core::ffmpeg::convert_with(&tools, &p, &f2, None, &opts, vec![], |x| rep.pct(x)).await?;
+            let o = nexusvl_core::ffmpeg::convert_with(&tools, &p, &f2, None, &opts, vec![], |x| rep.pct(x)).await?;
             Ok(json!(o))
         })
         .await
@@ -378,12 +378,12 @@ async fn task_subtitle(st: State<'_, App>, id: i64, opts: SubOpts, burn: bool) -
     let title = tr!("{title} 的字幕", title = a.title);
     let r = core
         .run_task("subtitle", title, Some(id), |rep| async move {
-            let r = nexuscapta_core::subtitle::run(&c2, id, &url, &p2, &opts, |x| rep.pct(x * if burn { 0.6 } else { 1.0 })).await?;
+            let r = nexusvl_core::subtitle::run(&c2, id, &url, &p2, &opts, |x| rep.pct(x * if burn { 0.6 } else { 1.0 })).await?;
             let mut v = serde_json::to_value(&r)?;
-            v["preview"] = json!(r.list.iter().take(6).map(|c| (nexuscapta_core::util::clock(c.start).max("0:00".into()), c.text.clone())).collect::<Vec<_>>());
+            v["preview"] = json!(r.list.iter().take(6).map(|c| (nexusvl_core::util::clock(c.start).max("0:00".into()), c.text.clone())).collect::<Vec<_>>());
             if burn {
                 // 导出的格式可能是 TXT（没有时间轴），烧录一律用字幕内容另写的 SRT
-                let b = nexuscapta_core::subtitle::burn(&c2, &p2, &r.list, |x| rep.pct(0.6 + x * 0.4)).await?;
+                let b = nexusvl_core::subtitle::burn(&c2, &p2, &r.list, |x| rep.pct(0.6 + x * 0.4)).await?;
                 v["burnedId"] = json!(c2.import_file(&b, Some(id), None).await?);
                 v["burned"] = json!(b);
             }
@@ -403,7 +403,7 @@ async fn task_trim(st: State<'_, App>, id: i64, opts: TrimOpts) -> R<Value> {
     let title = tr!("{title} 片段", title = a.title);
     let out = core
         .run_task("trim", title, Some(id), |rep| async move {
-            let o = nexuscapta_core::ffmpeg::trim(&tools, &p, &opts, None, vec![], |x| rep.pct(x)).await?;
+            let o = nexusvl_core::ffmpeg::trim(&tools, &p, &opts, None, vec![], |x| rep.pct(x)).await?;
             Ok(json!(o))
         })
         .await
@@ -414,8 +414,8 @@ async fn task_trim(st: State<'_, App>, id: i64, opts: TrimOpts) -> R<Value> {
 }
 
 fn show_main(app: &tauri::AppHandle) {
-    // 开发调试：测试版不把窗口拿到前面（插件实测时点「在 NexusCaptae 里查看」「打开 NexusCaptae」会让测试版弹到屏幕最上面、抢走焦点，
-    // 用户在用电脑时会被打扰、甚至当成自己的 NexusCaptae 来用）。页面照样跳到要去的地方，用调试入口读页面核对。正式版不包含
+    // 开发调试：测试版不把窗口拿到前面（插件实测时点「在 NexusVL 里查看」「打开 NexusVL」会让测试版弹到屏幕最上面、抢走焦点，
+    // 用户在用电脑时会被打扰、甚至当成自己的 NexusVL 来用）。页面照样跳到要去的地方，用调试入口读页面核对。正式版不包含
     #[cfg(debug_assertions)]
     if std::env::var_os("CAPTAE_TEST_NO_SHOW").is_some() {
         tracing::info!("测试开关 CAPTAE_TEST_NO_SHOW 开着：没有把窗口拿到前面");
@@ -445,10 +445,10 @@ fn fit_to_screen(w: &tauri::WebviewWindow) {
 }
 
 /// 插件、命令行要求打开窗口时带的目的地（core 的 `FocusTarget::href`，比如 /library?asset=5），
-/// 交给页面自己跳（`window.nexuscaptaGo`，见 src/lib/route.ts），不重新加载页面。
+/// 交给页面自己跳（`window.nexusvlGo`，见 src/lib/route.ts），不重新加载页面。
 fn go_to(app: &tauri::AppHandle, href: &str) {
     let Some(w) = app.get_webview_window("main") else { return };
-    let js = format!("window.nexuscaptaGo && window.nexuscaptaGo({})", serde_json::to_string(&route_of(href)).unwrap_or_default());
+    let js = format!("window.nexusvlGo && window.nexusvlGo({})", serde_json::to_string(&route_of(href)).unwrap_or_default());
     let _ = w.eval(&js);
 }
 
@@ -483,7 +483,7 @@ fn app_path() -> Option<PathBuf> {
             return Some(app.to_path_buf());
         }
     }
-    // Windows：安装目录里的 nexuscapta-desktop.exe；Linux 的 deb：/usr/bin/nexuscapta-desktop（current_exe 已经解开了符号链接）
+    // Windows：安装目录里的 nexusvl-desktop.exe；Linux 的 deb：/usr/bin/nexusvl-desktop（current_exe 已经解开了符号链接）
     Some(exe)
 }
 
@@ -503,13 +503,13 @@ fn js_log(level: String, msg: String) {
 #[tauri::command]
 async fn engine_status(st: State<'_, App>) -> R<Value> {
     let c = &st.core;
-    Ok(nexuscapta_core::updater::status(&c.toolbox(), &c.paths.data, c.settings().auto_update).await)
+    Ok(nexusvl_core::updater::status(&c.toolbox(), &c.paths.data, c.settings().auto_update).await)
 }
 
 /// 「检查更新」：查 GitHub 上 yt-dlp 的最新版，有就下载、验签、自检后换上。`force` 为真时同一版本也重装一遍。
 #[tauri::command]
-async fn engine_update(st: State<'_, App>, force: Option<bool>) -> R<nexuscapta_core::updater::Report> {
-    use nexuscapta_core::updater::{check, How};
+async fn engine_update(st: State<'_, App>, force: Option<bool>) -> R<nexusvl_core::updater::Report> {
+    use nexusvl_core::updater::{check, How};
     let c = st.core.clone();
     let how = if force.unwrap_or(false) { How::Reinstall } else { How::Manual };
     Ok(check(&c.toolbox(), &c.http(), &c.paths.data, how).await)
@@ -518,7 +518,7 @@ async fn engine_update(st: State<'_, App>, force: Option<bool>) -> R<nexuscapta_
 /// 现在走的代理：{mode, http, https, noProxy, pac, system, aria2}。
 #[tauri::command]
 async fn proxy_status(st: State<'_, App>) -> R<Value> {
-    Ok(nexuscapta_core::net::status(&st.core.settings()))
+    Ok(nexusvl_core::net::status(&st.core.settings()))
 }
 
 /// 播放列表 / 多视频帖子选好了条目：每个条目单独成一个下载任务，原来等选择的那个任务去掉。
@@ -537,7 +537,7 @@ fn data_paths() -> anyhow::Result<Paths> {
 }
 
 fn main() {
-    // Linux：Chrome 给它启动的程序（插件宿主，宿主再拉起 NexusCaptae）设 DBUS_SESSION_BUS_ADDRESS=disabled:，
+    // Linux：Chrome 给它启动的程序（插件宿主，宿主再拉起 NexusVL）设 DBUS_SESSION_BUS_ADDRESS=disabled:，
     // 单实例插件连会话总线时认不得这个写法，一启动就 panic（2026-11-25 Devin 上插件拉起 AppImage 实测）。
     // 去掉它，按默认位置（$XDG_RUNTIME_DIR/bus）找会话总线。要在起任何线程之前做
     #[cfg(target_os = "linux")]
@@ -551,7 +551,7 @@ fn main() {
     // --page library|agent：直接打开某一页（托盘菜单、系统通知点进来用）
     let start_page = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).cloned();
     // 界面语言：macOS 的菜单栏在 setup 之前就建好装上（menu.rs），先按设置定下来（Core::open 里会按同一份设置再定一次）
-    nexuscapta_core::i18n::apply(&data_paths().map(|p| Settings::load(&p.settings()).language).unwrap_or_default());
+    nexusvl_core::i18n::apply(&data_paths().map(|p| Settings::load(&p.settings()).language).unwrap_or_default());
     let builder = tauri::Builder::default();
     // macOS：菜单栏换成自己建的、跟着界面语言走的（Tauri 默认的那份是写死的英文）；其他平台没有菜单栏，保持现状
     #[cfg(target_os = "macos")]
@@ -560,11 +560,11 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        // NexusCaptae 自己的更新（app_update.rs）：只在 Rust 里用，页面不直接调插件（没给 updater:* 权限）
+        // NexusVL 自己的更新（app_update.rs）：只在 Rust 里用，页面不直接调插件（没给 updater:* 权限）
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let paths = data_paths()?;
-            let sidecar = std::env::current_exe().ok().and_then(|p| nexuscapta_core::tools::sidecar_dir_of(&p));
+            let sidecar = std::env::current_exe().ok().and_then(|p| nexusvl_core::tools::sidecar_dir_of(&p));
             let core = tauri::async_runtime::block_on(Core::open(Options { paths: paths.clone(), sidecar_dir: sidecar, restore: true }))?;
             let _ = core.lib.interrupt_running_calls();
             // 页面能用 asset 协议读的地方：缩略图和保存位置，素材所在的文件夹用到时再放行（asset_scope.rs）
@@ -577,18 +577,18 @@ fn main() {
             login::prepare(app.handle());
             core.set_login_store(std::sync::Arc::new(login::DesktopStore(app.handle().clone())));
             // 看不见的网页（抖音这种下载引擎读不了、网页自己拿得到的网站，见 page_reader.rs）
-            nexuscapta_core::webpage::set_reader(std::sync::Arc::new(page_reader::Reader::new(app.handle().clone())));
+            nexusvl_core::webpage::set_reader(std::sync::Arc::new(page_reader::Reader::new(app.handle().clone())));
             // 再跑一次「用 AI 复刻」时已有的工程移进废纸篓（核心库没有 trash，见 web.rs 的 set_trasher）
-            nexuscapta_core::web::set_trasher(std::sync::Arc::new(|p: &std::path::Path| library_cmds::move_to_trash(p).map_err(library_cmds::trash_error)));
+            nexusvl_core::web::set_trasher(std::sync::Arc::new(|p: &std::path::Path| library_cmds::move_to_trash(p).map_err(library_cmds::trash_error)));
             if !login::separate_store() {
-                tracing::info!("macOS 14 以下没有单独的网页数据存储：登录窗口用默认存储（和 NexusCaptae 界面共用）");
+                tracing::info!("macOS 14 以下没有单独的网页数据存储：登录窗口用默认存储（和 NexusVL 界面共用）");
             }
             // 本地控制接口：CLI、MCP、浏览器插件通过它找到这个窗口
             let h = app.handle().clone();
-            let on_focus: nexuscapta_core::api::OnFocus = std::sync::Arc::new(move |t: nexuscapta_core::api::FocusTarget| {
+            let on_focus: nexusvl_core::api::OnFocus = std::sync::Arc::new(move |t: nexusvl_core::api::FocusTarget| {
                 let h2 = h.clone();
                 let _ = h.run_on_main_thread(move || {
-                    // 插件「在访达中显示」下好的字幕：只在文件管理器里选中，不把 NexusCaptae 拿到前面
+                    // 插件「在访达中显示」下好的字幕：只在文件管理器里选中，不把 NexusVL 拿到前面
                     if let Some(p) = &t.reveal {
                         if let Err(err) = reveal_path(p) {
                             tracing::info!("没能在文件管理器里显示 {}：{err}", p.display());
@@ -601,18 +601,18 @@ fn main() {
                     }
                 });
             });
-            tauri::async_runtime::block_on(nexuscapta_core::api::serve(core.clone(), on_focus))?;
+            tauri::async_runtime::block_on(nexusvl_core::api::serve(core.clone(), on_focus))?;
             // 让手机连接这台电脑（局域网，和上面的本机控制接口分开）：上次开着就接着开（remote_cmds.rs）
             remote_cmds::init(app.handle(), &core);
             if let Some(p) = app_path() {
                 let _ = std::fs::write(paths.data.join("app_path"), p.display().to_string());
             }
-            // 浏览器插件的宿主：没注册或指向别的 nexuscapta 就重新注册。
+            // 浏览器插件的宿主：没注册或指向别的 nexusvl 就重新注册。
             // 用 CAPTAE_HOME 跑的测试版不注册（不然会把浏览器里的插件指到测试版上），要测插件时设 CAPTAE_REGISTER_HOST=1
             if std::env::var_os("CAPTAE_HOME").is_none() || std::env::var_os("CAPTAE_REGISTER_HOST").is_some() {
                 ext_cmds::register_native_host(&paths.data);
             }
-            // 剪贴板提示：复制了视频链接、1 分钟内把 NexusCaptae 拿到前面才问（clip_ask.rs）
+            // 剪贴板提示：复制了视频链接、1 分钟内把 NexusVL 拿到前面才问（clip_ask.rs）
             clip_ask::start(app.handle().clone(), &paths.data);
             // 预热外部工具：macOS 第一次运行一个陌生程序要做安全检查（yt-dlp 要 10 秒左右），
             // 启动时在后台先各跑一次，用户第一次下载就不用等
@@ -624,12 +624,12 @@ fn main() {
                     tracing::info!("外部工具预热用了 {:.1}s", t.elapsed().as_secs_f64());
                 });
             }
-            // 素材库整理过、开着自动归类：补上还没归类的（上次没分成的、NexusCaptae 关着时命令行下的）。等启动忙完再做
+            // 素材库整理过、开着自动归类：补上还没归类的（上次没分成的、NexusVL 关着时命令行下的）。等启动忙完再做
             {
                 let c = core.clone();
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(std::time::Duration::from_secs(20)).await;
-                    nexuscapta_core::categorize::sweep(&c).await;
+                    nexusvl_core::categorize::sweep(&c).await;
                 });
             }
             // core 事件 → 页面
@@ -641,7 +641,7 @@ fn main() {
                         Ok(ev) => {
                             // 新下载好的文件、换了的保存位置：先放行，页面收到事件去读的时候就能显示
                             asset_scope::on_event(&h, &ev);
-                            let _ = h.emit("nexuscapta://event", &ev);
+                            let _ = h.emit("nexusvl://event", &ev);
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                         Err(_) => break,
@@ -652,7 +652,7 @@ fn main() {
             // AppImage：启动时就把插件文件夹拷到数据目录（换了新版的 AppImage 时更新它），插件从这里重新加载自己
             #[cfg(target_os = "linux")]
             let _ = extension_dir(app.handle());
-            // NexusCaptae 自己的更新：读记录、算装不装得了，打开 1 分钟后查一次，之后每 24 小时一次（app_update.rs）
+            // NexusVL 自己的更新：读记录、算装不装得了，打开 1 分钟后查一次，之后每 24 小时一次（app_update.rs）
             app_update::init(app.handle(), &paths.data);
             // 被 kill（SIGTERM）、终端关掉（SIGHUP）、终端里按 Ctrl-C（SIGINT）时也和 ⌘Q 一样收拾再退出
             quit_on_signals(app.handle().clone());
@@ -722,7 +722,7 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, ev| {
-            // 剪贴板提示要知道 NexusCaptae 在不在前台、主窗口什么时候被拿到前面（登录窗口里复制的也算在 NexusCaptae 里复制的）。
+            // 剪贴板提示要知道 NexusVL 在不在前台、主窗口什么时候被拿到前面（登录窗口里复制的也算在 NexusVL 里复制的）。
             // Windows 上焦点在 WebView2 的子窗口里，这个事件不可靠，由 clip_ask 自己看前台窗口
             #[cfg(not(windows))]
             if let tauri::WindowEvent::Focused(f) = ev {
@@ -735,18 +735,18 @@ fn main() {
             // 只有主窗口关了才算退出：删掉 control.json（命令行、MCP、插件靠它找桌面端），登录窗口也一起关
             if let (tauri::WindowEvent::Destroyed, "main") = (ev, w.label()) {
                 if let Some(a) = w.app_handle().try_state::<App>() {
-                    nexuscapta_core::api::clear(&a.core);
+                    nexusvl_core::api::clear(&a.core);
                 }
                 login::close_all(w.app_handle());
                 page_reader::close(w.app_handle());
                 remote_cmds::shutdown(w.app_handle());
                 // 退出时还在下载、转换：把 yt-dlp、ffmpeg、aria2c 连同它们的子进程结束，不留在后台继续跑
-                nexuscapta_core::tools::kill_all();
+                nexusvl_core::tools::kill_all();
             }
         })
         .invoke_handler(invoke_handler())
         .build(tauri::generate_context!())
-        .expect("NexusCaptae 启动失败")
+        .expect("NexusVL 启动失败")
         .run(|app, ev| {
             // ⌘Q（菜单里的「退出」）走的是 NSApp terminate：主窗口来不及收到 Destroyed，进程就结束了。
             // 这里同样删掉 control.json，把还在跑的 yt-dlp、ffmpeg、aria2c、Python 连同子进程结束。
@@ -766,10 +766,10 @@ fn main() {
 /// Windows 上装更新时插件会直接结束进程，运行安装程序之前也调它（app_update.rs 的 on_before_exit）
 fn cleanup_on_exit(app: &tauri::AppHandle) {
     if let Some(a) = app.try_state::<App>() {
-        nexuscapta_core::api::clear(&a.core);
+        nexusvl_core::api::clear(&a.core);
     }
     remote_cmds::shutdown(app);
-    nexuscapta_core::tools::kill_all();
+    nexusvl_core::tools::kill_all();
 }
 
 /// 已经开始退出了（收到过一个结束信号）
@@ -852,9 +852,9 @@ fn quit_on(app: &tauri::AppHandle, name: &str) {
 #[cfg(any(unix, windows))]
 fn force_quit(app: &tauri::AppHandle) -> ! {
     if let Some(a) = app.try_state::<App>() {
-        nexuscapta_core::api::clear(&a.core);
+        nexusvl_core::api::clear(&a.core);
     }
-    nexuscapta_core::tools::kill_all();
+    nexusvl_core::tools::kill_all();
     std::process::exit(0);
 }
 
@@ -906,8 +906,8 @@ mod tests {
         assert_eq!(route_of("/library?asset=5"), "/library?asset=5");
         assert_eq!(route_of("/downloads?paste"), "/downloads?paste");
         assert_eq!(route_of("/extension"), "/extension");
-        // 插件「在 NexusCaptae 里查看」某个任务（core FocusTarget::job）：下载页认 ?t=
-        let job = nexuscapta_core::api::FocusTarget { page: Some("downloads".into()), job: Some(12), ..Default::default() };
+        // 插件「在 NexusVL 里查看」某个任务（core FocusTarget::job）：下载页认 ?t=
+        let job = nexusvl_core::api::FocusTarget { page: Some("downloads".into()), job: Some(12), ..Default::default() };
         assert_eq!(route_of(&job.href().unwrap()), "/downloads?t=12");
         assert_eq!(route_of("/downloads?t=12"), "/downloads?t=12");
         // 旧界面的写法也认

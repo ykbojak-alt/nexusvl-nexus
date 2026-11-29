@@ -35,7 +35,7 @@ import { getPref, setPref } from "@/lib/prefs";
 import { clearParams, useRoute } from "@/lib/route";
 import { addJob, getState, isActive, jobAction, onEvent, setSettings, useApp } from "@/lib/store";
 import type { Job } from "@/lib/types";
-import { NexusCaptaeLogo, Icon, IconSwap, SiteIcon } from "@/parts";
+import { NexusVLLogo, Icon, IconSwap, SiteIcon } from "@/parts";
 import { openDialog, queueAhead, useLoginWait } from "@/shell/actions";
 import { Topbar } from "@/shell/Topbar";
 import { AT, Composer } from "./downloads/Composer";
@@ -181,7 +181,7 @@ export function Downloads() {
     }
   };
 
-  // 复制了视频链接、1 分钟内回到 NexusCaptae：在输入框上方提示（别的页面由窗口骨架弹提示条；什么时候问由后端定，见 clip_ask.rs）
+  // 复制了视频链接、1 分钟内回到 NexusVL：在输入框上方提示（别的页面由窗口骨架弹提示条；什么时候问由后端定，见 clip_ask.rs）
   useEffect(() => onEvent("clipboard", (ev) => setClip(ev.url)), []);
 
   // 跳转参数：?t=任务（侧栏、插件、通知点进来）、?paste（插件要求粘贴）、?tab=done|fail（直接看某个页签）；
@@ -306,7 +306,7 @@ export function Downloads() {
       <motion.main key="empty" ref={mainRef} className="cp-main solo" initial={fadeIn} animate={{ opacity: 1 }} transition={{ duration: 0.2, ease: EASE }}>
         <div className="cp-empty" data-tauri-drag-region>
           <div className="cp-empty-in">
-            <NexusCaptaeLogo size={44} />
+            <NexusVLLogo size={44} />
             <h2>{t("粘贴链接，开始下载")}</h2>
             <p>{t("YouTube、B 站、X、抖音等上千个网站都可以，M3U8 和直链也行")}</p>
             <div className="cp-empty-clip">{clipCard}</div>

@@ -1,5 +1,5 @@
 // 演示后端：素材库的命令。返回结构照真实后端写（apps/desktop/src-tauri/src/main.rs、library_cmds.rs，
-// 素材字段见 crates/nexuscapta-core/src/library.rs 的 Asset），界面拿到的东西和在 NexusCaptae 里一样。
+// 素材字段见 crates/nexusvl-core/src/library.rs 的 Asset），界面拿到的东西和在 NexusVL 里一样。
 //
 // 演示数据：一共 130 条（和侧栏的数一致），最新的十几条是手写的：视频、音频、图片、存下的网页、复刻的整站都有，
 // YouTube 和哔哩哔哩的带网站字幕，X 和 blender.org 的没有；「Big Buck Bunny · 预告片」「Sintel_poster」两条的文件已经不在了。
@@ -94,10 +94,10 @@ function make(s: Seed): Asset {
   };
 }
 
-const MOV = "/Users/demo/Movies/NexusCaptae/";
-const MUS = "/Users/demo/Music/NexusCaptae/";
-const PIC = "/Users/demo/Pictures/NexusCaptae/";
-const DOC = "/Users/demo/Documents/NexusCaptae/";
+const MOV = "/Users/demo/Movies/NexusVL/";
+const MUS = "/Users/demo/Music/NexusVL/";
+const PIC = "/Users/demo/Pictures/NexusVL/";
+const DOC = "/Users/demo/Documents/NexusVL/";
 
 /** 手写的那十几条（最新的在前）。128–125 和下载页里已完成的四个任务一一对应 */
 function handmade(img: Img): Seed[] {
@@ -723,7 +723,7 @@ export const libraryHandlers: Record<string, MockHandler> = {
   library_share: async ({ id }, ctx) => {
     const a = needFile(ctx, id);
     await runTask(ctx, "share", `把「${a.title}」发给 AI`, a.id, 2400, "没能整理好文字稿");
-    return { copied: true, dir: `/Users/demo/Library/Caches/NexusCaptae/share/${a.id}`, frames: 12, transcript: transcripts.has(a.id) ? "subtitles" : "whisper" };
+    return { copied: true, dir: `/Users/demo/Library/Caches/NexusVL/share/${a.id}`, frames: 12, transcript: transcripts.has(a.id) ? "subtitles" : "whisper" };
   },
   library_frames: async ({ id, n = 10 }, ctx) => {
     const a = needFile(ctx, id);

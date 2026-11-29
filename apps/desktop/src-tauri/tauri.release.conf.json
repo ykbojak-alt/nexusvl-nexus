@@ -1,7 +1,7 @@
 {
   "bundle": {
     "externalBin": [
-      "binaries/nexuscapta",
+      "binaries/nexusvl",
       "binaries/ffmpeg",
       "binaries/ffprobe",
       "binaries/aria2c",

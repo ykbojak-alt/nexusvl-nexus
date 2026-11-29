@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# 把 Rust 核心（crates/nexuscapta-mobile，里面是不开 desktop feature 的 nexuscapta-core）编成 iOS 用的 xcframework，并生成 Swift 绑定。
+# 把 Rust 核心（crates/nexusvl-mobile，里面是不开 desktop feature 的 nexusvl-core）编成 iOS 用的 xcframework，并生成 Swift 绑定。
 #
 # 产物：
-#   target/mobile/NexusCaptaeCore.xcframework   真机（aarch64-apple-ios）和 Apple 芯片模拟器（aarch64-apple-ios-sim）两份静态库 + C 头文件和 modulemap
-#   target/mobile/swift/nexuscapta_mobile.swift  UniFFI 生成的 Swift 绑定，放进 Xcode 工程一起编
+#   target/mobile/NexusVLCore.xcframework   真机（aarch64-apple-ios）和 Apple 芯片模拟器（aarch64-apple-ios-sim）两份静态库 + C 头文件和 modulemap
+#   target/mobile/swift/nexusvl_mobile.swift  UniFFI 生成的 Swift 绑定，放进 Xcode 工程一起编
 #
 # 用法：scripts/mobile/build-rust-ios.sh [--debug]
 #   默认用 Cargo.toml 里的 mobile 配置（LTO、去符号、按大小优化），编译时去掉本机路径（common.sh）
@@ -36,11 +36,11 @@ for t in "${TARGETS[@]}"; do
   fi
   mobile_remap_target "$t"
   echo "==> 编 ${t}（${PROFILE}）"
-  cargo build -p nexuscapta-mobile --lib --target "$t" --profile "$PROFILE"
+  cargo build -p nexusvl-mobile --lib --target "$t" --profile "$PROFILE"
 done
 
-LIB_DEVICE="$ROOT/target/aarch64-apple-ios/$DIR/libnexuscapta_mobile.a"
-LIB_SIM="$ROOT/target/aarch64-apple-ios-sim/$DIR/libnexuscapta_mobile.a"
+LIB_DEVICE="$ROOT/target/aarch64-apple-ios/$DIR/libnexusvl_mobile.a"
+LIB_SIM="$ROOT/target/aarch64-apple-ios-sim/$DIR/libnexusvl_mobile.a"
 if [[ "$PROFILE" != dev ]]; then
   mobile_check_paths "$LIB_DEVICE"
   mobile_check_paths "$LIB_SIM"
@@ -50,22 +50,22 @@ echo "==> 生成 Swift 绑定"
 rm -rf "$OUT/swift" "$OUT/ios-headers"
 mkdir -p "$OUT/swift" "$OUT/ios-headers"
 # 绑定从编好的库里读 UniFFI 的元数据（library 模式），生成器本身在这台电脑上编
-cargo run -q -p nexuscapta-mobile --features bindgen --bin uniffi-bindgen -- \
+cargo run -q -p nexusvl-mobile --features bindgen --bin uniffi-bindgen -- \
   generate --library "$LIB_SIM" --language swift --out-dir "$OUT/swift"
 
 # xcframework 的头文件目录：C 头文件 + 名字必须叫 module.modulemap 的模块说明
 mv "$OUT/swift/"*.h "$OUT/ios-headers/"
 mv "$OUT/swift/"*.modulemap "$OUT/ios-headers/module.modulemap"
 
-echo "==> 打包 NexusCaptaeCore.xcframework"
-rm -rf "$OUT/NexusCaptaeCore.xcframework"
+echo "==> 打包 NexusVLCore.xcframework"
+rm -rf "$OUT/NexusVLCore.xcframework"
 xcodebuild -create-xcframework \
   -library "$LIB_DEVICE" -headers "$OUT/ios-headers" \
   -library "$LIB_SIM" -headers "$OUT/ios-headers" \
-  -output "$OUT/NexusCaptaeCore.xcframework" >/dev/null
+  -output "$OUT/NexusVLCore.xcframework" >/dev/null
 
 echo "完成："
-echo "  $OUT/NexusCaptaeCore.xcframework"
+echo "  $OUT/NexusVLCore.xcframework"
 ls "$OUT/swift/" | sed "s|^|  $OUT/swift/|"
 echo "静态库大小（链接进 App 时没用到的会被去掉，App 里实际占的小得多）："
 mobile_size "$LIB_DEVICE"

@@ -22,7 +22,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # 端到端测试真的调用这几个程序（下载、转换、剪辑、拼接、嵌字幕）
       - run: brew install ffmpeg aria2 yt-dlp
-      - run: cargo test -p nexuscapta-core -p nexuscapta-cli
+      - run: cargo test -p nexusvl-core -p nexusvl-cli
 
   ui:
     runs-on: ubuntu-22.04

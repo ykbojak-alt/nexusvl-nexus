@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { loadLang, parseLang, setLang, loadAndSetLang, t, type Lang } from "@/i18n";
 import { errText, invoke, listenEvents } from "./bridge";
-import type { AddRequest, AppUpdateStatus, Boot, CallRecord, NexusCaptaeEvent, Category, DepStatus, Job, McpClient, Preset, Settings, Sniffed, TaskStatus } from "./types";
+import type { AddRequest, AppUpdateStatus, Boot, CallRecord, NexusVLEvent, Category, DepStatus, Job, McpClient, Preset, Settings, Sniffed, TaskStatus } from "./types";
 import { notify } from "./notify";
 
 export type AppState = {
@@ -35,7 +35,7 @@ export type AppState = {
   tasks: Record<number, TaskStatus>;
   /** 界面语言（词表已经加载好的）。变了以后整个界面重新挂一次（main.tsx） */
   lang: Lang;
-  /** NexusCaptae 自己的更新；null = 还不知道（后端没有这个命令时一直是 null，界面不显示） */
+  /** NexusVL 自己的更新；null = 还不知道（后端没有这个命令时一直是 null，界面不显示） */
   appUpdate: AppUpdateStatus | null;
 };
 
@@ -101,10 +101,10 @@ export function useApp<T>(sel: (s: AppState) => T): T {
 
 /* ---------------- 一次性事件（剪贴板、下载完成……） ---------------- */
 
-type Handler = (ev: NexusCaptaeEvent) => void;
+type Handler = (ev: NexusVLEvent) => void;
 const bus = new Map<string, Set<Handler>>();
 
-export function onEvent<K extends NexusCaptaeEvent["type"]>(type: K, fn: (ev: Extract<NexusCaptaeEvent, { type: K }>) => void): () => void {
+export function onEvent<K extends NexusVLEvent["type"]>(type: K, fn: (ev: Extract<NexusVLEvent, { type: K }>) => void): () => void {
   const set = bus.get(type) ?? new Set<Handler>();
   bus.set(type, set);
   set.add(fn as Handler);
@@ -113,7 +113,7 @@ export function onEvent<K extends NexusCaptaeEvent["type"]>(type: K, fn: (ev: Ex
   };
 }
 
-function handle(ev: NexusCaptaeEvent) {
+function handle(ev: NexusVLEvent) {
   switch (ev.type) {
     case "job":
       setState((s) => ({ jobs: { ...s.jobs, [ev.job.id]: ev.job } }));

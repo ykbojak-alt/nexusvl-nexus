@@ -74,7 +74,7 @@ export function StatusCard({ st, setSt, reload }: { st: ExtStatus | null; setSt:
         <Collapse open={slow || (!testing && !!view)}>
           <div className="cp-extcard-b">
             <Swap k={slow ? "testing" : "done-" + (test ? JSON.stringify(steps.map((s) => s.s)) : "")}>
-              {slow ? <StepTimeline steps={[{ label: t("正在测试…"), sub: t("像浏览器一样叫一次 NexusCaptae"), s: "now" }]} /> : <StepTimeline steps={steps} />}
+              {slow ? <StepTimeline steps={[{ label: t("正在测试…"), sub: t("像浏览器一样叫一次 NexusVL"), s: "now" }]} /> : <StepTimeline steps={steps} />}
             </Swap>
           </div>
         </Collapse>
@@ -106,16 +106,16 @@ export function Browsers({ st, reload }: { st: ExtStatus | null; reload: () => v
     <section className="cp-sec">
       <div className="cp-sec-h">
         <h2>{t("各家浏览器")}</h2>
-        <p className="wide">{t("每个装了的浏览器都要登记一次，插件才叫得到 NexusCaptae")}</p>
+        <p className="wide">{t("每个装了的浏览器都要登记一次，插件才叫得到 NexusVL")}</p>
       </div>
       {host?.missing ? (
         <div className="cp-pane cp-pane-pad">
           <div className="cp-note" data-tone="warn">
             <Icon icon={PuzzleIcon} size={16} />
             <div className="grow">
-              {t("没找到 NexusCaptae 自带的 nexuscapta 程序")}
+              {t("没找到 NexusVL 自带的 nexusvl 程序")}
               {/* 插件连着时（之前登记好的还能用），不说「连不上」，免得和上面的「已连上」打架 */}
-              <small>{st?.connected ? t("已经连着的浏览器照常能用；要给别的浏览器登记，得先重新安装 NexusCaptae") : t("插件暂时连不上 NexusCaptae。重新安装 NexusCaptae 试试")}</small>
+              <small>{st?.connected ? t("已经连着的浏览器照常能用；要给别的浏览器登记，得先重新安装 NexusVL") : t("插件暂时连不上 NexusVL。重新安装 NexusVL 试试")}</small>
             </div>
           </div>
         </div>
@@ -142,8 +142,8 @@ export function Browsers({ st, reload }: { st: ExtStatus | null; reload: () => v
           {needFix && (
             <div className="cp-set-row">
               <div>
-                <b>{host?.wrapperOk === false ? t("登记的不是现在这个 NexusCaptae") : t("有浏览器还没登记")}</b>
-                <small>{t("新装的浏览器，NexusCaptae 下次打开时会自动登记，也可以现在就登记")}</small>
+                <b>{host?.wrapperOk === false ? t("登记的不是现在这个 NexusVL") : t("有浏览器还没登记")}</b>
+                <small>{t("新装的浏览器，NexusVL 下次打开时会自动登记，也可以现在就登记")}</small>
               </div>
               <Button size="sm" variant="secondary" className="cp-pill" loading={busySlow} onClick={fix}>
                 {t("重新登记")}
@@ -167,7 +167,7 @@ export function Browsers({ st, reload }: { st: ExtStatus | null; reload: () => v
                   </span>
                 ))}
               </p>
-              <p className="cp-browsers-note">{t("装好以后，NexusCaptae 下次打开时会自动登记")}</p>
+              <p className="cp-browsers-note">{t("装好以后，NexusVL 下次打开时会自动登记")}</p>
             </Collapse>
           )}
         </div>

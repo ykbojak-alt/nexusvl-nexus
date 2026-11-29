@@ -10,7 +10,7 @@
 #      Tauri 读 latest.json 时先整体校验，少一个、坏一个，所有平台都查不到更新
 #   5. 上传 macOS 的更新包、四个 .sig、latest.json，下载 Release 上其余的文件，重新生成 SHA256SUMS.txt 一起上传
 #
-# 草稿和预发布不算 latest：Release 点「发布」那一刻，用户的 NexusCaptae 才查得到这个版本。
+# 草稿和预发布不算 latest：Release 点「发布」那一刻，用户的 NexusVL 才查得到这个版本。
 #
 # 用法：scripts/release-sign-updates.sh <标签，比如 v0.3.0> [--run <release-winlinux.yml 的运行编号>] [--no-upload] [--base-url <地址>]
 #   --run       用哪一次 release-winlinux.yml 的日志对照 SHA256（不给就从最近几次成功的里面找）
@@ -20,7 +20,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-REPO="${CAPTAE_REPO:-ykbojak-alt/nexuscapta-nexus}"
+REPO="${CAPTAE_REPO:-ykbojak-alt/nexusvl-nexus}"
 TAG="${1:?用法：release-sign-updates.sh <标签> [--run <编号>] [--no-upload] [--base-url <地址>]}"
 shift
 RUN=""
@@ -44,10 +44,10 @@ fi
 [[ -n "$BASE" ]] || BASE="https://github.com/$REPO/releases/download/$TAG"
 BASE="${BASE%/}"
 
-MAC_PKG="NexusCaptae_${VER}_aarch64.app.tar.gz"
-WIN_PKG="NexusCaptae_${VER}_x64-setup.exe"
-DEB_PKG="NexusCaptae_${VER}_amd64.deb"
-APPIMAGE_PKG="NexusCaptae_${VER}_amd64.AppImage"
+MAC_PKG="NexusVL_${VER}_aarch64.app.tar.gz"
+WIN_PKG="NexusVL_${VER}_x64-setup.exe"
+DEB_PKG="NexusVL_${VER}_amd64.deb"
+APPIMAGE_PKG="NexusVL_${VER}_amd64.AppImage"
 DIR="$ROOT/target/release/updater-$VER"
 mkdir -p "$DIR"
 
@@ -116,7 +116,7 @@ plats = {
 }
 out = {
     "version": ver,
-    "notes": f"NexusCaptae {ver}: https://github.com/ykbojak-alt/nexuscapta-nexus/releases/tag/{tag}",
+    "notes": f"NexusVL {ver}: https://github.com/ykbojak-alt/nexusvl-nexus/releases/tag/{tag}",
     "pub_date": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
     "platforms": {},
 }
@@ -151,4 +151,4 @@ rm -f "$all/SHA256SUMS.txt"
 (cd "$all" && shasum -a 256 -- * >"$DIR/SHA256SUMS.txt")
 gh release upload "$TAG" --repo "$REPO" --clobber "$DIR/SHA256SUMS.txt"
 echo
-echo "好了：草稿 $TAG 上已经有 latest.json 和四个平台的更新包、签名。发布以后用户的 NexusCaptae 才查得到"
+echo "好了：草稿 $TAG 上已经有 latest.json 和四个平台的更新包、签名。发布以后用户的 NexusVL 才查得到"
