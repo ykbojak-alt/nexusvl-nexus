@@ -20,7 +20,7 @@
 - Новый crate `crates/nexusvl-recorder` (sidecar-протокол, mock backend для `?mock&rec`).
 - `nexusvl-core`: `recorder.rs`, таблица `screen_recordings` в SQLite, `burn_filters()` в ffmpeg.
 - 12+ Tauri-команд `recorder_*`, страница `Record.tsx`, пункт Sidebar под флагом.
-- i18n: recorder-строки на всех 7 языках (en/ru/de/es/fr/ja/ko).
+- i18n: recorder-строки локализованы — Rust-строки на всех 7 языках (en/ru/de/es/fr/ja/ko), UI-строки на en/ru (остальные локали откатываются на английский).
 
 ### Лицензии
 - Capptivo (MIT) добавлен в `THIRD_PARTY_NOTICES.md` — пользовательская установка, не bundled.
