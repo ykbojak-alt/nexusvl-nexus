@@ -91,6 +91,7 @@ function make(s: Seed): Asset {
     when: when(created),
     day: Math.floor((T0 - created) / DAY),
     exists: s.exists ?? true,
+    isRecording: s.isRecording,
   };
 }
 
@@ -427,6 +428,52 @@ function handmade(img: Img): Seed[] {
       ago: 7 * DAY,
       hasAudio: false,
     },
+    // M4: screen recordings — stay type "video" with the backend's isRecording flag.
+    {
+      id: 110,
+      type: "video",
+      title: "Capptivo Demo",
+      src: "Capptivo",
+      path: MOV + "Capptivo Demo.mp4",
+      fmt: "MP4",
+      width: 1920,
+      height: 1080,
+      durS: 84,
+      bytes: 18_400_000,
+      thumb: img.sintel1,
+      ago: 3 * HOUR,
+      isRecording: true,
+    },
+    {
+      id: 109,
+      type: "video",
+      title: "Bug report walkthrough",
+      src: "Capptivo",
+      path: MOV + "Bug report walkthrough.mp4",
+      fmt: "MP4",
+      width: 2560,
+      height: 1440,
+      durS: 212,
+      bytes: 45_800_000,
+      thumb: img.tos1,
+      ago: 2 * DAY,
+      isRecording: true,
+    },
+    {
+      id: 108,
+      type: "video",
+      title: "Sprint demo",
+      src: "Capptivo",
+      path: MOV + "Sprint demo.mp4",
+      fmt: "MP4",
+      width: 1920,
+      height: 1080,
+      durS: 631,
+      bytes: 132_000_000,
+      thumb: img.bbb,
+      ago: 6 * DAY,
+      isRecording: true,
+    },
   ];
 }
 
@@ -677,7 +724,7 @@ export const libraryHandlers: Record<string, MockHandler> = {
     const all = [...lib(ctx).values()];
     let L = all;
 
-    if (q.kind) L = L.filter((a) => (q.kind === "web" ? a.type === "page" || a.type === "site" : a.type === q.kind));
+    if (q.kind) L = L.filter((a) => (q.kind === "web" ? a.type === "page" || a.type === "site" : q.kind === "recording" ? a.isRecording === true : a.type === q.kind));
     if (q.site) L = L.filter((a) => a.src.toLowerCase() === String(q.site).toLowerCase());
     if (q.format) L = L.filter((a) => a.fmt.toUpperCase() === String(q.format).toUpperCase());
     if (q.days) L = L.filter((a) => a.created_at >= Date.now() - Number(q.days) * DAY);

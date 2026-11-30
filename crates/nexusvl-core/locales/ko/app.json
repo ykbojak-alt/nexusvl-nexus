@@ -190,5 +190,22 @@
   "{cmd} isn't allowed here": "{cmd} 명령은 여기에서 호출할 수 없습니다",
   "{n} items": "총 {n}개",
   "“{title}” isn't a video. Only videos can be combined": "‘{title}’ 항목은 동영상이 아닙니다. 동영상만 합칠 수 있습니다",
-  "“{url}” doesn't look like a full link (it should start with http:// or https://)": "‘{url}’ 주소는 완전한 링크가 아닌 것 같습니다(http:// 또는 https://로 시작해야 합니다)"
+  "“{url}” doesn't look like a full link (it should start with http:// or https://)": "‘{url}’ 주소는 완전한 링크가 아닌 것 같습니다(http:// 또는 https://로 시작해야 합니다)",
+  "Annotations§file type in the annotations file picker": "주석",
+  "Choose a recording": "녹화 선택",
+  "Choose an annotations file": "주석 파일 선택",
+  "Export annotations": "주석 내보내기",
+  "Importing recordings…": "녹화 가져오는 중…",
+  "No annotations to burn in": "굽기할 주석 없음",
+  "No annotations yet": "아직 주석 없음",
+  "No recording import folder configured": "녹화 가져오기 폴더가 설정되지 않음",
+  "No subtitles next to the video — run Transcribe first": "비디오 옆에 자막 없음 — 먼저 전사 실행",
+  "Nothing is recording": "녹화 중인 것 없음",
+  "Screen recording is turned off in Settings": "화면 녹화가 설정에서 꺼짐",
+  "Speech recognition found no speech in this recording": "이 녹화에서 음성 인식이 음성을 찾지 못함",
+  "The file is no longer there: {path}": "파일이 더 이상 없음: {path}",
+  "The import folder isn't there: {path}": "가져오기 폴더가 없음: {path}",
+  "Transcribing recording…": "녹화 전사 중…",
+  "Video with annotations": "주석이 있는 비디오",
+  "Video with subtitles": "자막이 있는 비디오"
 }

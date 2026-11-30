@@ -30,6 +30,7 @@ mod remote_cmds;
 #[cfg(target_os = "macos")]
 mod menu;
 mod open_browser;
+mod recorder_cmds;
 mod task_cmds;
 
 type R<T> = Result<T, String>;
@@ -651,6 +652,19 @@ fn main() {
                 }
             });
             app.manage(App { core });
+            // Screen recorder session slot (Capptivo sidecar; created lazily on first start)
+            app.manage(recorder_cmds::RecorderSlot::default());
+            // M4 auto-import: a configured recordings folder is scanned once at launch,
+            // in the background as a tracked task (progress shows in Downloads; the UI never blocks)
+            {
+                let scan_core = app.state::<App>().core.clone();
+                tauri::async_runtime::spawn(async move {
+                    let s = scan_core.settings();
+                    if s.recorder_enabled && !s.recorder_import_dir.trim().is_empty() {
+                        let _ = recorder_cmds::run_import_scan(scan_core, None).await;
+                    }
+                });
+            }
             // AppImage: copy the extension folder to the data directory at startup (updating it when the AppImage moves to a new version); the extension reloads itself from there
             #[cfg(target_os = "linux")]
             let _ = extension_dir(app.handle());
@@ -885,6 +899,13 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             login::login_bar_state, login::login_done, login::login_cancel,
             task_cmds::task_cancel,
             remote_cmds::remote_status, remote_cmds::remote_enable, remote_cmds::remote_pairing, remote_cmds::remote_revoke,
+            recorder_cmds::recorder_status, recorder_cmds::recorder_launch, recorder_cmds::recorder_start,
+            recorder_cmds::recorder_stop, recorder_cmds::recorder_list, recorder_cmds::recorder_pick, recorder_cmds::recorder_import,
+            recorder_cmds::recorder_annotations_list, recorder_cmds::recorder_annotations_write,
+            recorder_cmds::recorder_annotations_export, recorder_cmds::recorder_annotations_import,
+            recorder_cmds::recorder_export_annotated,
+            recorder_cmds::recorder_transcribe, recorder_cmds::recorder_export_subtitled,
+            recorder_cmds::recorder_import_scan,
             app_update::app_update_status, app_update::app_update_check, app_update::app_update_download, app_update::app_update_restart
         ]);
     move |invoke| {

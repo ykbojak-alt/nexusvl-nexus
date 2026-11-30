@@ -155,6 +155,11 @@ function Body({ s, open }: { s: Settings; open: boolean }) {
         <WanGP s={s} open={open} />
       </div>
 
+      <h3 className="cp-set-h">{t("Screen recording")}</h3>
+      <div className="cp-group">
+        <Recording s={s} />
+      </div>
+
       <Phones open={open} />
 
       <AboutNexusVL s={s} />
@@ -851,7 +856,7 @@ function LazyField({
   type,
   check,
 }: {
-  k: "llmBaseUrl" | "llmModel" | "proxyUrl" | "wangpRoot" | "wangpModel";
+  k: "llmBaseUrl" | "llmModel" | "proxyUrl" | "wangpRoot" | "wangpModel" | "recorderBin" | "recorderImportDir";
   value: string;
   label: string;
   placeholder?: string;
@@ -945,6 +950,44 @@ function WanGP({ s, open }: { s: Settings; open: boolean }) {
                 ? test.msg
                 : t("Generates videos on this computer with WanGP, no cloud service needed")}
           </span>
+        </div>
+      </div>
+    </>
+  );
+}
+
+
+/// Screen recording through the external Capptivo app (experimental `recorderEnabled`).
+/// Capptivo is user-installed (never bundled): the fields point NexusVL at its binary
+/// and its recordings folder; the egress note discloses that the sidecar app does its
+/// own network activity (updates, model downloads) which NexusVL neither bundles nor proxies.
+function Recording({ s }: { s: Settings }) {
+  return (
+    <>
+      <div className="cp-set-sw">
+        <Switch
+          placement="end"
+          label={t("Record the screen with Capptivo")}
+          description={t("Adds a Record page: open Capptivo, record the screen, then import the videos into your Library")}
+          checked={s.recorderEnabled ?? false}
+          onChange={(e) => setSettings({ recorderEnabled: e.target.checked })}
+        />
+      </div>
+      <div className="cp-set-fields">
+        <LazyField
+          k="recorderBin"
+          value={s.recorderBin ?? ""}
+          label={t("Capptivo binary")}
+          placeholder={t("capptivo (looked up on PATH)")}
+        />
+        <LazyField
+          k="recorderImportDir"
+          value={s.recorderImportDir ?? ""}
+          label={t("Recordings folder")}
+          placeholder={t("Capptivo's recordings folder — new videos are imported automatically")}
+        />
+        <div className="cp-gen-meta">
+          {t("Capptivo is a separate app you install yourself. When it runs, it may send its own data (update checks, model downloads). NexusVL doesn't bundle or proxy that traffic — see THIRD_PARTY_NOTICES.md")}
         </div>
       </div>
     </>

@@ -11,6 +11,7 @@ import {
   MusicNote01Icon,
   PlayListIcon,
   PuzzleIcon,
+  RecordIcon,
   Search01Icon,
   Settings02Icon,
   SidebarLeftIcon,
@@ -80,6 +81,8 @@ export function Sidebar({ onToggle }: { onToggle: () => void }) {
     ["extension", PuzzleIcon, t("Browser extension"), ""],
     ["generate", MagicWand01Icon, t("Generate video"), ""],
   ];
+  // Experimental screen recording (Capptivo sidecar): hidden unless recorderEnabled is on
+  if (settings?.recorderEnabled) nav.push(["record", RecordIcon, t("Record"), ""]);
 
 
   const mcpOn = settings?.mcpOn ?? true;

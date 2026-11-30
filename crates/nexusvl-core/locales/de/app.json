@@ -205,5 +205,22 @@
     "other": "{n} Objekte"
   },
   "“{title}” isn't a video. Only videos can be combined": "„{title}“ ist kein Video. Nur Videos können zusammengefügt werden",
-  "“{url}” doesn't look like a full link (it should start with http:// or https://)": "„{url}“ sieht nicht wie ein vollständiger Link aus (er muss mit http:// oder https:// beginnen)"
+  "“{url}” doesn't look like a full link (it should start with http:// or https://)": "„{url}“ sieht nicht wie ein vollständiger Link aus (er muss mit http:// oder https:// beginnen)",
+  "Annotations§file type in the annotations file picker": "Anmerkungen",
+  "Choose a recording": "Eine Aufnahme auswählen",
+  "Choose an annotations file": "Eine Anmerkungsdatei auswählen",
+  "Export annotations": "Anmerkungen exportieren",
+  "Importing recordings…": "Aufnahmen werden importiert…",
+  "No annotations to burn in": "Keine Anmerkungen zum Einbrennen",
+  "No annotations yet": "Noch keine Anmerkungen",
+  "No recording import folder configured": "Kein Importordner für Aufnahmen konfiguriert",
+  "No subtitles next to the video — run Transcribe first": "Keine Untertitel beim Video — zuerst Transkribieren ausführen",
+  "Nothing is recording": "Nichts wird aufgenommen",
+  "Screen recording is turned off in Settings": "Bildschirmaufnahme ist in den Einstellungen deaktiviert",
+  "Speech recognition found no speech in this recording": "Spracherkennung fand keine Sprache in dieser Aufnahme",
+  "The file is no longer there: {path}": "Die Datei ist nicht mehr da: {path}",
+  "The import folder isn't there: {path}": "Der Importordner ist nicht da: {path}",
+  "Transcribing recording…": "Aufnahme wird transkribiert…",
+  "Video with annotations": "Video mit Anmerkungen",
+  "Video with subtitles": "Video mit Untertiteln"
 }

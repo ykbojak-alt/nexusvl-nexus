@@ -3533,6 +3533,7 @@ dependencies = [
  "block2",
  "clipboard-rs",
  "nexusvl-core",
+ "nexusvl-recorder",
  "nexusvl-remote",
  "objc2",
  "objc2-app-kit",
@@ -3585,6 +3586,18 @@ dependencies = [
  "tracing",
  "uniffi",
  "url",
+]
+
+[[package]]
+name = "nexusvl-recorder"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

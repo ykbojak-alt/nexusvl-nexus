@@ -140,6 +140,55 @@ export type Settings = {
   wangpRoot?: string;
 
   wangpModel?: string;
+
+  recorderEnabled?: boolean;
+
+  recorderBin?: string;
+
+  /** Folder the recorder app saves into; recorder_import_scan pulls new videos from it. Empty = off. */
+  recorderImportDir?: string;
+};
+
+/// One screen recording made through the external recorder app (Capptivo), as stored by the backend.
+export type ScreenRecording = {
+  id: number;
+  path: string;
+  assetId?: number | null;
+  title: string;
+  startedAt: number;
+  durationMs: number;
+  bytes: number;
+  /** A .srt/.vtt subtitle file sits next to the video (transcription ran). */
+  hasSubtitles: boolean;
+  /** M4: true if this recording has been imported into the library (assetId set). */
+  imported?: boolean;
+};
+
+/// recorder_status payload.
+export type RecorderStatus = {
+  enabled: boolean;
+  bin: string;
+  resolved?: string | null;
+  status?: { state: "idle" | "recording" | "unavailable"; started_at?: number; reason?: string };
+  /** M3: local speech-recognition readiness (faster-whisper component + model). */
+  whisper?: { available: boolean; model: string; modelReady: boolean };
+};
+
+/// One timed mark on a recording (text label or highlight box), stored in
+/// `<name>.annotations.json` next to the video. Times are ms; endMs null = until the end.
+export type Annotation = {
+  id: string;
+  kind: "text" | "box";
+  startMs: number;
+  endMs: number | null;
+  text: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  size: number;
+  color: string;
+  filled: boolean;
 };
 
 

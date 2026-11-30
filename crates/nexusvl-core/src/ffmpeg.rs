@@ -499,6 +499,17 @@ pub async fn burn_subtitles(tools: &Toolbox, video: &Path, subs: &Path, on: impl
     Ok(out)
 }
 
+/// Burn a ready-made video filtergraph into the video (re-encodes to H.264 + AAC MP4).
+/// Used by the recorder's annotation overlay (drawtext/drawbox chain built in
+/// nexusvl-recorder); `vf` must be a complete, already-escaped filtergraph string.
+pub async fn burn_filters(tools: &Toolbox, src: &Path, vf: &str, on: impl FnMut(f64)) -> Result<PathBuf> {
+    let info = probe(tools, src).await?;
+    let out = out_path(src, None, &format!(" {}", tr!("(annotated)§file name suffix of a video with annotations burned in: “Demo (annotated).mp4”")), "mp4");
+    let mid: Vec<String> = ["-vf", vf, "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"].iter().map(|s| s.to_string()).collect();
+    Job { tools, duration: info.duration, extra: vec![] }.run(&["-i".into(), src.display().to_string()], &mid, &out, on).await?;
+    Ok(out)
+}
+
 /// The trim panel's filmstrip: take `n` small frames evenly, stored in `dir` (ones already there aren't re-taken).
 pub async fn strip_frames(tools: &Toolbox, src: &Path, duration: f64, dir: &Path, n: usize) -> Result<Vec<PathBuf>> {
     tokio::fs::create_dir_all(dir).await?;

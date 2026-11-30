@@ -16,6 +16,8 @@ serde_json.workspace = true
 
 [dependencies]
 nexusvl-core = { path = "../../../crates/nexusvl-core" }
+# Screen recorder bridge (Capptivo sidecar; experimental, gated by settings.recorderEnabled)
+nexusvl-recorder = { path = "../../../crates/nexusvl-recorder" }
 # Let phones connect to this computer: LAN service, pairing (desktop side only, not the phone-side client)
 nexusvl-remote = { path = "../../../crates/nexusvl-remote", default-features = false, features = ["server"] }
 anyhow.workspace = true

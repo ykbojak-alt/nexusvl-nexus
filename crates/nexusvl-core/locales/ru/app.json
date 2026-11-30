@@ -121,7 +121,7 @@
   "The connector returned an error": "Коннектор вернул ошибку",
   "The downloaded version isn't newer than this one": "Скачанная версия не новее этой",
   "The file hasn't been created yet": "Файл ещё не создан",
-  "The file is no longer there: {path}": "Файла больше нет: {path}",
+  "The file is no longer there: {path}": "Файл больше не существует: {path}",
   "The new version in use had a problem and was rolled back to the previous version": "У используемой новой версии возникла проблема, выполнен откат к предыдущей",
   "The recording has been processed and added to your library: {path} ({how})": "Запись обработана и добавлена в библиотеку: {path} ({how})",
   "The recording has been processed and added to your library: {path} ({how}, length {len})": "Запись обработана и добавлена в библиотеку: {path} ({how}, длительность {len})",
@@ -186,5 +186,21 @@
     "other": "{n} элементов"
   },
   "“{title}” isn't a video. Only videos can be combined": "«{title}» — не видео. Объединять можно только видео",
-  "“{url}” doesn't look like a full link (it should start with http:// or https://)": "«{url}» не похоже на полную ссылку (должна начинаться с http:// или https://)"
+  "“{url}” doesn't look like a full link (it should start with http:// or https://)": "«{url}» не похоже на полную ссылку (должна начинаться с http:// или https://)",
+  "Annotations§file type in the annotations file picker": "Аннотации§file type in the annotations file picker",
+  "Choose an annotations file": "Выберите файл аннотаций",
+  "Export annotations": "Экспорт аннотаций",
+  "No annotations to burn in": "Нет аннотаций для наложения",
+  "No annotations yet": "Аннотаций пока нет",
+  "Video with annotations": "Видео с аннотациями",
+  "Transcribing recording…": "Распознавание записи…",
+  "Speech recognition found no speech in this recording": "В этой записи речь не найдена",
+  "No subtitles next to the video — run Transcribe first": "Рядом с видео нет субтитров — сначала запустите распознавание",
+  "Video with subtitles": "Видео с субтитрами",
+  "No recording import folder configured": "Папка импорта записей не настроена",
+  "The import folder isn't there: {path}": "Папка импорта не существует: {path}",
+  "Importing recordings…": "Импорт записей…",
+  "Choose a recording": "Выберите запись",
+  "Nothing is recording": "Сейчас ничего не записывается",
+  "Screen recording is turned off in Settings": "Запись экрана выключена в настройках"
 }

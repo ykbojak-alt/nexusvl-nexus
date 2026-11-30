@@ -257,7 +257,6 @@
   "Can't find deno. Choose a JS runtime in Settings or reinstall NexusVL": "deno를 찾을 수 없습니다. 설정에서 JS 런타임을 지정하거나 NexusVL를 다시 설치하세요",
   "Can't find {name}. Set its path in Settings or reinstall NexusVL": "{name} 프로그램을 찾을 수 없습니다. 설정에서 경로를 지정하거나 NexusVL를 다시 설치하세요",
   "Something's wrong with a download component ({tool} won't start)": "다운로드 구성 요소에 문제가 있습니다({tool} 실행 불가)",
-  "Couldn't start an external tool: {tool}: {error}": "외부 도구를 실행하지 못했습니다: {tool}: {error}",
   "Sign in to this site in NexusVL (or sign in with your browser and download with the extension), then try again": "NexusVL에서 이 사이트에 로그인하고(또는 브라우저에서 로그인한 후 확장 프로그램으로 다운로드) 다시 시도하세요",
   "Complete the verification on the page NexusVL opens (or open this video once in your browser), then try again": "NexusVL가 여는 웹 페이지에서 인증을 마치고(또는 브라우저에서 이 동영상을 한 번 열고) 다시 시도하세요",
   "This content is DRM-protected and can't be downloaded": "이 콘텐츠는 DRM으로 보호되어 다운로드할 수 없습니다",
