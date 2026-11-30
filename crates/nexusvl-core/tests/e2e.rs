@@ -99,7 +99,7 @@ async fn end_to_end() {
     let paths = Paths::portable(&tmp.path().join("home"));
     paths.ensure().unwrap();
  // : , (i18n.rs)
-    Settings { pick_seconds: 1, threads: 4, language: "zh-CN".into(), ..Default::default() }.save(&paths.settings()).unwrap();
+    Settings { pick_seconds: 1, threads: 4, language: "en".into(), ..Default::default() }.save(&paths.settings()).unwrap();
     let core = Core::open(Options { paths: paths.clone(), sidecar_dir: None, restore: false }).await.unwrap();
     let mut events = core.subscribe();
 
@@ -183,7 +183,7 @@ async fn end_to_end() {
  // 5b. : , (agent , id, )
     let r = agent::call(&core, "Test Agent", "concat", json!({"inputs": [id, a.path.display().to_string()]})).await.unwrap();
     let cp = PathBuf::from(r["path"].as_str().unwrap());
- assert!(cp.file_name().unwrap().to_string_lossy().contains("()"));
+ assert!(cp.file_name().unwrap().to_string_lossy().contains("(combined)"));
     let pr = ffmpeg::probe(&core.toolbox(), &cp).await.unwrap();
     assert!((pr.duration.unwrap() - 12.0).abs() < 0.6, "{:?}", pr.duration);
     assert_eq!((pr.width, pr.height, pr.has_audio), (Some(640), Some(360), true));
