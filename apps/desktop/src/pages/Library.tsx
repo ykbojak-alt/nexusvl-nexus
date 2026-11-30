@@ -41,6 +41,9 @@ import "./library/library.css";
 
 const EASE = [0.23, 1, 0.32, 1] as const;
 
+// Deep-link kinds accepted in `#/library?kind=…`; anything else falls back to "All".
+const KIND_PARAMS: string[] = ["video", "audio", "image", "web", "recording"];
+
 
 let lastFilters: Filters = NO_FILTERS;
 
@@ -216,6 +219,12 @@ export function Library() {
       used = true;
       const c = p.get("cat") ?? "";
       setFilters((f) => (f.cat === c ? f : { ...f, cat: c }));
+    }
+    if (p.has("kind")) {
+      used = true;
+      const raw = p.get("kind") ?? "";
+      const k = (KIND_PARAMS.includes(raw) ? raw : "") as KindFilter;
+      setFilters((f) => (f.kind === k ? f : { ...f, kind: k }));
     }
     if (p.has("search")) {
       used = true;
