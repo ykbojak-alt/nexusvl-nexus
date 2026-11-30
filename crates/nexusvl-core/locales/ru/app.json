@@ -199,5 +199,8 @@
   "Transcribing recording…": "Распознавание записи…",
   "Speech recognition found no speech in this recording": "В этой записи речь не найдена",
   "No subtitles next to the video — run Transcribe first": "Рядом с видео нет субтитров — сначала запустите распознавание",
-  "Video with subtitles": "Видео с субтитрами"
+  "Video with subtitles": "Видео с субтитрами",
+  "No recording import folder configured": "Папка для импорта записей не настроена",
+  "The import folder isn't there: {path}": "Папки импорта нет: {path}",
+  "Importing recordings…": "Импорт записей…"
 }

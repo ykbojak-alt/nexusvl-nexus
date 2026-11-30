@@ -144,6 +144,9 @@ export type Settings = {
   recorderEnabled?: boolean;
 
   recorderBin?: string;
+
+  /** Folder the recorder app saves into; recorder_import_scan pulls new videos from it. Empty = off. */
+  recorderImportDir?: string;
 };
 
 /// One screen recording made through the external recorder app (Capptivo), as stored by the backend.
@@ -157,6 +160,8 @@ export type ScreenRecording = {
   bytes: number;
   /** A .srt/.vtt subtitle file sits next to the video (transcription ran). */
   hasSubtitles: boolean;
+  /** M4: true if this recording has been imported into the library (assetId set). */
+  imported?: boolean;
 };
 
 /// recorder_status payload.

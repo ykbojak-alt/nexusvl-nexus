@@ -201,6 +201,9 @@ pub struct Settings {
     pub recorder_enabled: bool,
     /// Path/name of the recorder binary; empty = look up `capptivo` on PATH
     pub recorder_bin: String,
+    /// Folder the recorder app saves into; `recorder_import_scan` pulls new videos
+    /// from it into the library. Empty = auto-import off (manual "Import recording" still works)
+    pub recorder_import_dir: String,
 }
 
 impl Default for Settings {
@@ -241,6 +244,7 @@ impl Default for Settings {
             wangp_on: true,
             recorder_enabled: false,
             recorder_bin: String::new(),
+            recorder_import_dir: String::new(),
         }
     }
 }

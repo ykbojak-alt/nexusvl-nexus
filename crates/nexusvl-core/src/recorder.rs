@@ -75,6 +75,48 @@ pub fn has_subtitles(video: &std::path::Path) -> bool {
     srt.is_file() || vtt.is_file()
 }
 
+/// Extensions the import scan treats as recordings (matched case-insensitively).
+const VIDEO_EXTS: &[&str] = &["mp4", "mov", "m4v", "mkv", "webm", "avi"];
+
+/// Video files directly inside `dir` (non-recursive), newest modification first.
+/// Non-video files and subfolders are skipped; a missing/unreadable dir yields an
+/// empty list — the caller checks `dir.is_dir()` for the error message.
+pub fn video_files(dir: &std::path::Path) -> Vec<PathBuf> {
+    let mut out: Vec<(i64, PathBuf)> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
+                .filter(|e| {
+                    e.path()
+                        .extension()
+                        .map(|x| VIDEO_EXTS.contains(&x.to_string_lossy().to_ascii_lowercase().as_str()))
+                        .unwrap_or(false)
+                })
+                .map(|e| {
+                    let mt = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64).unwrap_or(0);
+                    (mt, e.path())
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.into_iter().map(|(_, p)| p).collect()
+}
+
+/// Whether `path` is already known to the library — a `screen_recordings` row or an
+/// `assets` row with the same path. Used by the import scan to dedup.
+pub fn is_known(lib: &Library, path: &std::path::Path) -> Result<bool> {
+    let db = lib.db.lock().unwrap();
+    let p = path.display().to_string();
+    let n: i64 = db.query_row(
+        "SELECT (SELECT COUNT(*) FROM screen_recordings WHERE path = ?1) +
+                (SELECT COUNT(*) FROM assets WHERE path = ?1)",
+        [&p],
+        |r| r.get(0),
+    )?;
+    Ok(n > 0)
+}
+
 /// Newest recordings first.
 pub fn list_recordings(lib: &Library, limit: u32) -> Result<Vec<ScreenRecording>> {
     let db = lib.db.lock().unwrap();
@@ -145,5 +187,30 @@ mod tests {
         assert_eq!(list[0].asset_id, Some(3), "re-remember updates the link");
         assert_eq!(list[1].path.to_string_lossy(), "/tmp/b.mp4");
         assert_eq!(list[1].asset_id, Some(7));
+    }
+
+    #[test]
+    fn video_files_filters_and_sorts() {
+        let dir = tempfile::tempdir().unwrap();
+        for n in ["a.mp4", "b.MOV", "c.txt", "d.webm"] {
+            std::fs::write(dir.path().join(n), b"x").unwrap();
+        }
+        std::fs::create_dir(dir.path().join("sub.mp4")).unwrap(); // a dir named like a video is skipped
+        let files = video_files(dir.path());
+        let names: Vec<String> = files.iter().map(|p| p.file_name().unwrap().to_string_lossy().to_lowercase()).collect();
+        assert_eq!(names.len(), 3, "{names:?}");
+        assert!(names.contains(&"a.mp4".to_string()) && names.contains(&"b.mov".to_string()) && names.contains(&"d.webm".to_string()));
+        assert!(!names.iter().any(|n| n == "sub.mp4" || n == "c.txt"));
+        assert!(video_files(&dir.path().join("missing")).is_empty());
+    }
+
+    #[test]
+    fn is_known_dedups() {
+        let lib = Library::memory().unwrap();
+        let p = PathBuf::from("/tmp/rec.mp4");
+        assert!(!is_known(&lib, &p).unwrap());
+        remember_recording(&lib, &rec("/tmp/rec.mp4", None, 1)).unwrap();
+        assert!(is_known(&lib, &p).unwrap(), "screen_recordings row counts");
+        assert!(!is_known(&lib, &PathBuf::from("/tmp/other.mp4")).unwrap());
     }
 }

@@ -8,6 +8,7 @@
 
 use nexusvl_core::recorder::{self, ScreenRecording};
 use nexusvl_core::tr;
+use nexusvl_core::Core;
 use nexusvl_recorder::annotations::{self, Annotation};
 use nexusvl_recorder::{Recorder, RecordingSpec};
 use serde_json::{json, Value};
@@ -135,23 +136,82 @@ pub async fn recorder_import(app: State<'_, App>, path: String) -> R<i64> {
     if !p.is_file() {
         return Err(tr!("The file is no longer there: {path}", path = p.display()));
     }
+    import_and_remember(&app.core, &p).await.map_err(e)
+}
+
+/// Shared tail of `recorder_import` / `recorder_import_scan`: probe + library insert +
+/// recording row. Returns the new asset id.
+async fn import_and_remember(core: &Core, p: &std::path::Path) -> anyhow::Result<i64> {
     let title = p.file_stem().map(|s| s.to_string_lossy().to_string());
-    let id = app.core.import_file(&p, None, title.clone()).await.map_err(e)?;
+    let id = core.import_file(p, None, title.clone()).await?;
     // Fill in the recording row with whatever the probe found (duration/size come from the asset).
-    if let Ok(Some(a)) = app.core.lib.get(id) {
-        let rec = ScreenRecording {
-            id: 0,
-            path: p.clone(),
-            asset_id: Some(id),
-            title: title.unwrap_or_else(|| a.title.clone()),
-            started_at: nexusvl_core::util::now_ms(),
-            duration_ms: (a.duration.unwrap_or(0.0) * 1000.0) as i64,
-            bytes: a.bytes as i64,
-            has_subtitles: recorder::has_subtitles(&p),
-        };
-        let _ = recorder::remember_recording(&app.core.lib, &rec);
+    if let Ok(Some(a)) = core.lib.get(id) {
+        let _ = recorder::remember_recording(
+            &core.lib,
+            &ScreenRecording {
+                id: 0,
+                path: p.to_path_buf(),
+                asset_id: Some(id),
+                title: title.unwrap_or_else(|| a.title.clone()),
+                started_at: nexusvl_core::util::now_ms(),
+                duration_ms: (a.duration.unwrap_or(0.0) * 1000.0) as i64,
+                bytes: a.bytes as i64,
+                has_subtitles: recorder::has_subtitles(p),
+            },
+        );
     }
     Ok(id)
+}
+
+/// Scan the recorder's save folder for new videos and import them (M4 auto-import).
+/// `dir` overrides `settings.recorder_import_dir`; with neither set the command errors
+/// (auto-import is opt-in). Already-known files (a `screen_recordings` or `assets` row
+/// with the same path) are skipped; per-file failures don't abort the scan.
+/// Returns `{imported, skipped, errors:[{path,error}]}`.
+#[tauri::command]
+pub async fn recorder_import_scan(app: State<'_, App>, dir: Option<String>) -> R<Value> {
+    enabled(&app)?;
+    let d = dir
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| app.core.settings().recorder_import_dir.clone());
+    if d.is_empty() {
+        return Err(tr!("No recording import folder configured"));
+    }
+    let dir = PathBuf::from(&d);
+    if !dir.is_dir() {
+        return Err(tr!("The import folder isn't there: {path}", path = dir.display()));
+    }
+    // Dedup is cheap (two indexed lookups per file) — do it before the tracked task so
+    // the progress bar only covers real imports.
+    let mut todo = Vec::new();
+    let mut skipped = 0usize;
+    for f in recorder::video_files(&dir) {
+        match recorder::is_known(&app.core.lib, &f) {
+            Ok(true) => skipped += 1,
+            _ => todo.push(f),
+        }
+    }
+    let total = todo.len();
+    let core = app.core.clone();
+    let c2 = core.clone();
+    let title = tr!("Importing recordings…");
+    let out = core
+        .run_task("rec-import", title, None, |rep| async move {
+            let mut imported = 0usize;
+            let mut errors = Vec::new();
+            for (i, f) in todo.iter().enumerate() {
+                match import_and_remember(&c2, f).await {
+                    Ok(_) => imported += 1,
+                    Err(err) => errors.push(json!({"path": f, "error": err.to_string()})),
+                }
+                rep.pct((i + 1) as f64 / total.max(1) as f64);
+            }
+            Ok(json!({"imported": imported, "skipped": skipped, "errors": errors}))
+        })
+        .await
+        .map_err(e)?;
+    Ok(out)
 }
 
 // ---------- Annotations (M2) ----------
