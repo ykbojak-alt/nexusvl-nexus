@@ -14,6 +14,11 @@ Captured 2026-11-30, window 1440x900 (extension panel 372 wide), rendered with "
 | `agent.png` | AI assistant page: connection status, one-click config write, call history, presets | `index.html?mock&still#/agent` |
 | `extension.png` | Browser extension page: browser registration and connection status | `index.html?mock&still#/extension` |
 | `popup.png` | Browser extension toolbar panel | Popup demo `index.html?mock&still&scene=design` |
+| `record-idle.png` | Screen recording (0.4.0): Record page idle state | `index.html?mock&rec&still#/record` |
+| `record-recording.png` | Screen recording: recording in progress with timer | `index.html?mock&rec&still#/record` |
+| `record-annotations.png` | Screen recording: annotations panel (layers/subtitles, export) | `index.html?mock&rec&still#/record` |
+| `library-recordings.png` | Library: Recordings segment with demo recordings | `index.html?mock&rec&still#/library?kind=recording` |
+| `settings-recording.png` | Settings: Screen recording section (toggle, paths, disclosure) | `index.html?mock&rec&still&open=settings` |
 
 How to recapture: in `apps/desktop`, the desktop UI uses `npx vite build --mode mock --outDir <dir>`, the toolbar panel uses `npx vite build -c vite.popup.config.ts --mode mock` (`dist-popup-mock/`).
 Open the URLs above in headless Chrome and screenshot (`--force-prefers-reduced-motion`, wait 3-4s for demo data). URL params are documented at top of `apps/desktop/src/dev/mock.ts`.
