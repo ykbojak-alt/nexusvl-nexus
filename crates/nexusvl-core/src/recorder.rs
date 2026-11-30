@@ -213,4 +213,22 @@ mod tests {
         assert!(is_known(&lib, &p).unwrap(), "screen_recordings row counts");
         assert!(!is_known(&lib, &PathBuf::from("/tmp/other.mp4")).unwrap());
     }
+
+    /// The dedup also catches files already in the library under the same path —
+    /// e.g. imported by hand before the recording row existed, or via library add.
+    #[test]
+    fn is_known_assets_path_fallback() {
+        let lib = Library::memory().unwrap();
+        let p = PathBuf::from("/tmp/plain.mp4");
+        lib.add(&crate::library::NewAsset {
+            kind: "video".into(),
+            title: "plain".into(),
+            path: p.clone(),
+            ..Default::default()
+        })
+        .unwrap();
+        assert!(is_known(&lib, &p).unwrap(), "assets.path row counts as known");
+        // …but a different path with the same title is not a duplicate
+        assert!(!is_known(&lib, &PathBuf::from("/tmp/plain (1).mp4")).unwrap());
+    }
 }

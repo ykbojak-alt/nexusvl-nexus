@@ -66,3 +66,37 @@ pub enum RecorderCommand {
     Start { spec: RecordingSpec },
     Stop,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The wire contract with the sidecar: `{"cmd":"start","spec":{…}}` /
+    /// `{"cmd":"stop"}`, events tagged `{"event":"…"}`. A drift here breaks IPC silently.
+    #[test]
+    fn command_wire_format() {
+        let start = RecorderCommand::Start {
+            spec: RecordingSpec { audio: true, fps: 30, face_cam: true, ..Default::default() },
+        };
+        let v = serde_json::to_value(&start).unwrap();
+        assert_eq!(v["cmd"], "start");
+        assert_eq!(v["spec"]["audio"], true);
+        assert_eq!(v["spec"]["faceCam"], true, "camelCase on the wire");
+        assert_eq!(v["spec"]["fps"], 30);
+        assert!(v["spec"].get("display").is_some(), "defaulted fields still serialize");
+
+        let stop = serde_json::to_value(&RecorderCommand::Stop).unwrap();
+        assert_eq!(stop, serde_json::json!({"cmd": "stop"}));
+    }
+
+    #[test]
+    fn event_deserialize_rejects_unknown_and_partial() {
+        // An event tag the protocol doesn't know must not silently parse.
+        assert!(serde_json::from_value::<RecorderEvent>(serde_json::json!({"event": "paused"})).is_err());
+        // A known tag with missing fields is just as invalid.
+        assert!(serde_json::from_value::<RecorderEvent>(serde_json::json!({"event": "started"})).is_err());
+        // …and the happy path still works.
+        let ev: RecorderEvent = serde_json::from_value(serde_json::json!({"event": "started", "at": 42})).unwrap();
+        assert!(matches!(ev, RecorderEvent::Started { at: 42 }));
+    }
+}

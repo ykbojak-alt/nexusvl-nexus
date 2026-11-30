@@ -244,4 +244,51 @@ mod tests {
         assert_eq!(back.len(), 1);
         assert_eq!(back[0].text, "hi");
     }
+
+    #[tokio::test]
+    async fn corrupt_truncated_and_wrong_shape_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = dir.path().join("demo.mp4");
+        std::fs::write(&video, b"x").unwrap();
+        let p = file_path(&video);
+        for bad in [
+            &b"{not json"[..],                    // garbage
+            b"[{\"id\":\"a1\"",                    // truncated mid-object
+            b"{\"kind\":\"text\"}",                // valid JSON, not an array
+            b"",                                  // empty file
+            b"null",                              // JSON null, not an array
+        ] {
+            tokio::fs::write(&p, bad).await.unwrap();
+            assert!(load(&video).await.is_err(), "load should fail on {bad:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn sparse_entries_fall_back_to_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = dir.path().join("demo.mp4");
+        std::fs::write(&video, b"x").unwrap();
+        let p = file_path(&video);
+        // `#[serde(default)]` on the struct: missing fields get Annotation::default().
+        tokio::fs::write(&p, br#"[{"kind":"box","w":10,"h":20},{"text":"hi"}]"#).await.unwrap();
+        let anns = load(&video).await.unwrap();
+        assert_eq!(anns.len(), 2);
+        assert_eq!(anns[0].kind, AnnotationKind::Box);
+        assert_eq!((anns[0].w, anns[0].h), (10.0, 20.0));
+        assert_eq!(anns[1].text, "hi");
+        assert_eq!(anns[1].kind, AnnotationKind::Text, "missing kind defaults to text");
+    }
+
+    #[tokio::test]
+    async fn parse_file_validates_picked_json() {
+        let dir = tempfile::tempdir().unwrap();
+        let good = dir.path().join("good.json");
+        tokio::fs::write(&good, br#"[{"kind":"text","text":"yo"}]"#).await.unwrap();
+        assert_eq!(parse_file(&good).await.unwrap().len(), 1);
+
+        let bad = dir.path().join("bad.json");
+        tokio::fs::write(&bad, b"[{").await.unwrap();
+        assert!(parse_file(&bad).await.is_err(), "truncated import file rejected");
+        assert!(parse_file(&dir.path().join("missing.json")).await.is_err(), "missing file rejected");
+    }
 }

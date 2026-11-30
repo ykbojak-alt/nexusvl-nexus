@@ -463,3 +463,74 @@ pub async fn recorder_export_subtitled(app: State<'_, App>, path: String) -> R<V
     let nid = app.core.import_file(&out, None, None).await.map_err(e)?;
     Ok(json!({"path": out, "assetId": nid}))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nexusvl_core::{Options, Paths};
+
+    /// Unique temp dir per test (no tempfile dep in this crate).
+    fn tmpdir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("nexusvl-recscan-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    async fn test_core(root: &std::path::Path) -> Core {
+        Core::open(Options { paths: Paths::portable(&root.join("home")), sidecar_dir: None, restore: false })
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn import_scan_needs_a_folder() {
+        let root = tmpdir("nodir");
+        let core = test_core(&root).await;
+        // No dir argument and recorder_import_dir unset (default "") → error.
+        assert!(run_import_scan(core.clone(), None).await.is_err());
+        // A configured-but-missing folder → error, not a panic or empty success.
+        let missing = root.join("missing").to_string_lossy().to_string();
+        assert!(run_import_scan(core, Some(missing)).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn import_scan_skips_known_and_collects_errors() {
+        let root = tmpdir("scan");
+        let core = test_core(&root).await;
+        let dir = root.join("in");
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // Already known via a screen_recordings row → skipped before any import.
+        let known = dir.join("known.mp4");
+        std::fs::write(&known, b"not a real video").unwrap();
+        recorder::remember_recording(
+            &core.lib,
+            &ScreenRecording {
+                id: 0,
+                path: known.clone(),
+                asset_id: None,
+                title: "known".into(),
+                started_at: 1,
+                duration_ms: 0,
+                bytes: 4,
+                has_subtitles: false,
+            },
+        )
+        .unwrap();
+        // Unknown garbage .mp4 → probe fails inside import_file → errors[], scan continues.
+        let bad = dir.join("bad.mp4");
+        std::fs::write(&bad, b"garbage").unwrap();
+        // Non-video extension → not even a candidate.
+        std::fs::write(dir.join("notes.txt"), b"x").unwrap();
+
+        let out = run_import_scan(core, Some(dir.to_string_lossy().to_string())).await.unwrap();
+        assert_eq!(out["skipped"], 1, "{out}");
+        let imported = out["imported"].as_u64().unwrap();
+        let errors = out["errors"].as_array().unwrap();
+        assert_eq!(imported + errors.len() as u64, 1, "bad.mp4 accounted exactly once: {out}");
+        if let Some(e) = errors.first() {
+            assert!(e["path"].to_string().contains("bad.mp4"), "{e}");
+        }
+    }
+}
