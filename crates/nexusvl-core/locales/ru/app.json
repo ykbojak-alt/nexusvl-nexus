@@ -199,5 +199,8 @@
   "Video with subtitles": "Видео с субтитрами",
   "No recording import folder configured": "Папка для импорта записей не настроена",
   "The import folder isn't there: {path}": "Папки импорта нет: {path}",
-  "Importing recordings…": "Импорт записей…"
+  "Importing recordings…": "Импорт записей…",
+  "Choose a recording": "Выберите запись",
+  "Nothing is recording": "Сейчас ничего не записывается",
+  "Screen recording is turned off in Settings": "Запись экрана выключена в настройках"
 }
