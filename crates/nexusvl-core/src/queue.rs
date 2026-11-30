@@ -2455,11 +2455,11 @@ mod tests {
  // AI 
         let v = crate::agent::job_result(&core, &done);
  assert!(v["recording"]["note"].as_str().is_some_and(|n| n.contains(" 2 ")), "{v}");
- assert_eq!(limit_label(600), "10 ");
- assert_eq!(limit_label(10800), "3 ");
- assert_eq!(limit_label(5400), "1 30 ");
- assert_eq!(limit_label(6), "6 ");
- assert_eq!(limit_label(90), "1 30 ");
+ assert_eq!(limit_label(600), "10 minutes");
+ assert_eq!(limit_label(10800), "3 hours");
+ assert_eq!(limit_label(5400), "1 hr 30 min");
+ assert_eq!(limit_label(6), "6 seconds");
+ assert_eq!(limit_label(90), "1 min 30 sec");
     }
 
  /// = : , , 

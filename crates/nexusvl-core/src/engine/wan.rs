@@ -936,16 +936,18 @@ mod tests {
 
     #[test]
     fn resolves_outputs_prefix() {
-        let root = Path::new(r"Z:\wangp");
-        assert_eq!(resolve_wangp_path("@outputs/a.mp4", root), PathBuf::from(r"Z:\wangp\outputs\a.mp4"));
-        assert_eq!(resolve_wangp_path(r"C:\abs\x.mp4", root), PathBuf::from(r"C:\abs\x.mp4"));
+        // Compare with root.join(...) so the assertion matches the platform separator (CI runs on macOS).
+        let root = Path::new("wangp-root");
+        assert_eq!(resolve_wangp_path("@outputs/a.mp4", root), root.join("outputs/a.mp4"));
+        // An absolute path (no "@") is passed through verbatim.
+        assert_eq!(resolve_wangp_path("abs/x.mp4", root), PathBuf::from("abs/x.mp4"));
     }
 
     #[test]
     fn media_reference_reads_real_http_shape() {
         // Shape observed from WanGP over streamable-http (SPARK, 2026-11-30):
         // result.result.gallery_items[0] carries media_id + "@outputs/..." path.
-        let root = Path::new(r"Z:\wangp");
+        let root = Path::new("wangp-root");
         let payload = json!({
             "done": true,
             "result": {
@@ -960,7 +962,8 @@ mod tests {
         let r = media_reference(&payload, root).expect("reference");
         assert_eq!(r.file_id, "visual:eaaa2673946e");
         assert_eq!(r.source, "visual:eaaa2673946e");
-        assert_eq!(r.path, Some(PathBuf::from(r"Z:\wangp\outputs\2026-11-30-14h37m51s_seed693601079_a red fox in snow.mp4")));
+        // root.join(...) so the expected path uses the platform separator (CI runs on macOS).
+        assert_eq!(r.path, Some(root.join("outputs/2026-11-30-14h37m51s_seed693601079_a red fox in snow.mp4")));
     }
 
     /// Live reference run against a real WanGP server (ignored by default). Run with a
