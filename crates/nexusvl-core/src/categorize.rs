@@ -749,10 +749,13 @@ mod tests {
             if sys.starts_with("You organize") {
                 return (200, json!({"categories": [{"key": "n1", "name": "Tech", "desc": "Software and hardware"}, {"key": "n2", "name": "Music", "desc": "Music videos and performances"}]}).to_string());
             }
-            // Filing: titles starting with Music go to Music, the rest to Tech; in each batch the item with the largest id gets a very low confidence
+            // Filing: titles starting with Music go to Music, the rest to the other category; in each batch the item with the largest id gets a very low confidence.
+            // The user renames the non-Music category before this run (Tech → Gadgets), so pick it by "not Music" rather than by its old name.
             let re = regex::Regex::new(r"^- ([a-z]\d+): (.+)$").unwrap();
             let key_of = |word: &str| sys.lines().filter_map(|l| re.captures(l)).find(|c| c[2].contains(word)).map(|c| c[1].to_string()).unwrap_or_default();
-            let (tech, music) = (key_of("Tech"), key_of("Music"));
+            let music = key_of("Music");
+            let tech = sys.lines().filter_map(|l| re.captures(l)).map(|c| c[1].to_string()).find(|k| *k != music).unwrap_or_default();
+            let (tech, music) = (tech, music);
             let max = ids.iter().copied().max().unwrap_or(0);
             let out: Vec<Value> = items
                 .iter()

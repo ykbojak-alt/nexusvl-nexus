@@ -1685,7 +1685,7 @@ mod tests {
             .add(&crate::library::NewAsset { kind: "video".into(), title: "V".into(), source_url: "https://a.com/720.m3u8".into(), page_url: "https://a.com/watch/1".into(), path: file, ..Default::default() })
             .unwrap();
         let r = check(&lib, &paths, &CheckReq { urls: vec!["https://a.com/1080.m3u8".into(), "https://a.com/720.m3u8".into()], page_url: None }).unwrap();
- let movies = if cfg!(target_os = "macos") { "Videos › NexusVL" } else { "Videos › NexusVL" };
+ let movies = if cfg!(target_os = "macos") { "Movies › NexusVL" } else { "Videos › NexusVL" };
         assert_eq!((r["found"].as_bool(), r["assetId"].as_i64(), r["where"].as_str()), (Some(true), Some(id), Some(movies)));
         let r = check(&lib, &paths, &CheckReq { urls: vec!["https://a.com/other.mp4".into()], page_url: Some("https://a.com/watch/1".into()) }).unwrap();
         assert_eq!(r["assetId"].as_i64(), Some(id));

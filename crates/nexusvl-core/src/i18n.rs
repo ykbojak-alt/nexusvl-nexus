@@ -250,10 +250,12 @@ fn source(key: &str) -> &str {
 /// Return the translation template (placeholders not yet filled) and the language it is written in
 /// (which decides whether to add spaces between CJK characters and letters).
 fn lookup(l: Lang, key: &str, n: Option<f64>) -> (String, Lang) {
+    // English's own catalog holds only entries whose display text differs from the source (plural forms, overrides),
+    // so it must be consulted for En too; otherwise counted sentences fall back to the source's "other" form (always plural).
+    if let Some(e) = catalog(l).get(key) {
+        return (e.form(l, n).to_string(), l);
+    }
     if l != Lang::En {
-        if let Some(e) = catalog(l).get(key) {
-            return (e.form(l, n).to_string(), l);
-        }
         if let Some(e) = catalog(Lang::En).get(key) {
             return (e.form(Lang::En, n).to_string(), Lang::En);
         }
