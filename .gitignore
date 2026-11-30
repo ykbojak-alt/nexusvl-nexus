@@ -41,3 +41,6 @@ apps/desktop/src-tauri/gen/infoplist/
 # Python 运行时生成的缓存
 __pycache__/
 out*.txt
+
+# impeccable design-hook cache
+.impeccable/
