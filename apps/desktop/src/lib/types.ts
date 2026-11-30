@@ -155,6 +155,8 @@ export type ScreenRecording = {
   startedAt: number;
   durationMs: number;
   bytes: number;
+  /** A .srt/.vtt subtitle file sits next to the video (transcription ran). */
+  hasSubtitles: boolean;
 };
 
 /// recorder_status payload.
@@ -163,6 +165,8 @@ export type RecorderStatus = {
   bin: string;
   resolved?: string | null;
   status?: { state: "idle" | "recording" | "unavailable"; started_at?: number; reason?: string };
+  /** M3: local speech-recognition readiness (faster-whisper component + model). */
+  whisper?: { available: boolean; model: string; modelReady: boolean };
 };
 
 /// One timed mark on a recording (text label or highlight box), stored in

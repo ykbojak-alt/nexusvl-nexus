@@ -40,9 +40,9 @@ fn enabled(app: &App) -> R<()> {
     }
 }
 
-/// `{"enabled":bool,"bin":path|null,"status":{...}}` for the Record page.
+/// `{"enabled":bool,"bin":path|null,"status":{...},"whisper":{...}}` for the Record page.
 #[tauri::command]
-pub fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>) -> R<Value> {
+pub async fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>) -> R<Value> {
     let s = app.core.settings();
     let rec = Recorder::from_setting(&s.recorder_bin);
     let status = match slot.rec.try_lock() {
@@ -50,11 +50,18 @@ pub fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>) -> R<
         Err(_) => None,
     }
     .unwrap_or_else(|| serde_json::to_value(rec.status()).unwrap_or(Value::Null));
+    // M3: speech-to-text readiness — faster-whisper component + the configured model.
+    let whisper = json!({
+        "available": nexusvl_core::subtitle::whisper_available(&app.core.toolbox()).await,
+        "model": s.whisper_model,
+        "modelReady": app.core.whisper_model_ready(&s.whisper_model),
+    });
     Ok(json!({
         "enabled": s.recorder_enabled,
         "bin": s.recorder_bin,
         "resolved": rec.bin_path().map(|p| p.display().to_string()),
         "status": status,
+        "whisper": whisper,
     }))
 }
 
@@ -140,6 +147,7 @@ pub async fn recorder_import(app: State<'_, App>, path: String) -> R<i64> {
             started_at: nexusvl_core::util::now_ms(),
             duration_ms: (a.duration.unwrap_or(0.0) * 1000.0) as i64,
             bytes: a.bytes as i64,
+            has_subtitles: recorder::has_subtitles(&p),
         };
         let _ = recorder::remember_recording(&app.core.lib, &rec);
     }
@@ -286,6 +294,7 @@ async fn import_recording(app: &App, path: &std::path::Path, rec_id: &str) -> (O
                         started_at: nexusvl_core::util::now_ms(),
                         duration_ms: (a.duration.unwrap_or(0.0) * 1000.0) as i64,
                         bytes: a.bytes as i64,
+                        has_subtitles: recorder::has_subtitles(path),
                     },
                 );
             }
@@ -303,9 +312,88 @@ async fn import_recording(app: &App, path: &std::path::Path, rec_id: &str) -> (O
                     started_at: nexusvl_core::util::now_ms(),
                     duration_ms: 0,
                     bytes: std::fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0),
+                    has_subtitles: recorder::has_subtitles(path),
                 },
             );
             (None, Some(err.to_string()))
         }
     }
+}
+
+// ---------- Subtitles (M3) ----------
+
+/// Transcribe a recording with the local speech-recognition component
+/// (faster-whisper — the same pipeline the library's subtitle flow uses; the model
+/// downloads on first use). Writes `<name>.srt` and `<name>.vtt` next to the video
+/// and stores the plain text in the library item's `transcript` field, which is
+/// already part of full-text search (`assets_fts`). Runs as a tracked task so
+/// progress shows in Downloads. `lang`: optional language code ("" / None = auto).
+#[tauri::command]
+pub async fn recorder_transcribe(app: State<'_, App>, path: String, lang: Option<String>) -> R<Value> {
+    enabled(&app)?;
+    let p = video_path(&path)?;
+    let asset_id = recorder::asset_id_for_path(&app.core.lib, &p).map_err(e)?;
+    let model = app.core.settings().whisper_model;
+    let lang = lang.map(|l| l.trim().to_string()).filter(|l| !l.is_empty());
+    let core = app.core.clone();
+    let c2 = core.clone();
+    let p2 = p.clone();
+    let lang2 = lang.clone();
+    let model2 = model.clone();
+    let title = tr!("Transcribing recording…");
+    let out = core
+        .run_task("transcribe", title, None, |rep| async move {
+            let (cues, language) = nexusvl_core::subtitle::whisper(&c2, &p2, lang2.as_deref(), &model2, |x| rep.pct(x)).await?;
+            if cues.is_empty() {
+                anyhow::bail!(tr!("Speech recognition found no speech in this recording"));
+            }
+            // Both common formats next to the video; unique_path keeps a re-run from clobbering.
+            let (srt, _) = nexusvl_core::subtitle::render(&cues, "srt")?;
+            let srt_path = nexusvl_core::util::unique_path(nexusvl_core::recorder::subtitle_paths(&p2).0);
+            tokio::fs::write(&srt_path, srt).await?;
+            let vtt_path = nexusvl_core::util::unique_path(nexusvl_core::recorder::subtitle_paths(&p2).1);
+            tokio::fs::write(&vtt_path, nexusvl_core::subtitle::to_vtt(&cues)).await?;
+            if let Some(id) = asset_id {
+                c2.lib.set_transcript(id, &nexusvl_core::subtitle::to_txt(&cues))?;
+                c2.emit_library();
+            }
+            Ok(json!({
+                "srt": srt_path, "vtt": vtt_path, "lang": language,
+                "cues": cues.len(), "assetId": asset_id,
+            }))
+        })
+        .await
+        .map_err(e)?;
+    Ok(out)
+}
+
+/// Burn the recording's subtitles into the video (SRT preferred, VTT fallback) and
+/// import the result into the library — same tracked-task flow as the annotation
+/// export. Errors clearly when transcription hasn't run yet.
+#[tauri::command]
+pub async fn recorder_export_subtitled(app: State<'_, App>, path: String) -> R<Value> {
+    enabled(&app)?;
+    let p = video_path(&path)?;
+    let (srt, vtt) = recorder::subtitle_paths(&p);
+    let subs = if srt.is_file() {
+        srt
+    } else if vtt.is_file() {
+        vtt
+    } else {
+        return Err(tr!("No subtitles next to the video — run Transcribe first"));
+    };
+    let core = app.core.clone();
+    let c2 = core.clone();
+    let title = tr!("Video with subtitles");
+    let out = core
+        .run_task("burn-subs", title, None, |rep| async move {
+            let tools = c2.toolbox();
+            let o = nexusvl_core::ffmpeg::burn_subtitles(&tools, &p, &subs, |x| rep.pct(x)).await?;
+            Ok(json!(o))
+        })
+        .await
+        .map_err(e)?;
+    let out: PathBuf = serde_json::from_value(out).map_err(e)?;
+    let nid = app.core.import_file(&out, None, None).await.map_err(e)?;
+    Ok(json!({"path": out, "assetId": nid}))
 }

@@ -34,6 +34,7 @@ export function Record() {
   const [anns, setAnns] = useState<Annotation[]>([]);
   const [selAnn, setSelAnn] = useState<string | null>(null);
   const [annBusy, setAnnBusy] = useState<"" | "load" | "save" | "exp" | "imp" | "vid">("");
+  const [subBusy, setSubBusy] = useState<"" | "tr" | "vid">("");
 
   // Annotation form (seconds in the UI, ms on the wire).
   const [kind, setKind] = useState<"text" | "box">("text");
@@ -206,6 +207,36 @@ export function Record() {
       notify(t("Recording failed"), errText(e));
     } finally {
       setAnnBusy("");
+    }
+  };
+
+  // ---------- Subtitles (M3) ----------
+
+  const transcribe = async () => {
+    if (!sel || subBusy) return;
+    setSubBusy("tr");
+    try {
+      const r = await invoke<{ cues?: number; lang?: string }>("recorder_transcribe", { path: sel.path, lang: null });
+      notify(t("Subtitles saved"), r?.lang ? `${r.cues ?? 0} · ${r.lang}` : undefined);
+      await refresh();
+    } catch (e) {
+      notify(t("Recording failed"), errText(e));
+    } finally {
+      setSubBusy("");
+    }
+  };
+
+  const exportSubtitled = async () => {
+    if (!sel || subBusy) return;
+    setSubBusy("vid");
+    try {
+      const r = await invoke<{ assetId?: number | null }>("recorder_export_subtitled", { path: sel.path });
+      notify(t("Added to Library"));
+      if (r?.assetId != null) void refresh();
+    } catch (e) {
+      notify(t("Recording failed"), errText(e));
+    } finally {
+      setSubBusy("");
     }
   };
 
@@ -397,6 +428,31 @@ export function Record() {
                       {t("Add annotation")}
                     </Button>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {sel && (
+              <div className="cp-pane">
+                <div className="cp-gen-row" style={{ justifyContent: "space-between" }}>
+                  <b>{t("Subtitles")}</b>
+                  <span className="cp-gen-meta" style={{ display: "inline-flex", gap: 8 }}>
+                    <Button size="sm" variant="secondary" onClick={transcribe} loading={subBusy === "tr"} disabled={!!subBusy}>
+                      {sel.hasSubtitles ? t("Transcribe again") : t("Transcribe speech")}
+                    </Button>
+                    <Button size="sm" onClick={exportSubtitled} loading={subBusy === "vid"} disabled={!!subBusy || !sel.hasSubtitles}>
+                      {t("Export video with subtitles")}
+                    </Button>
+                  </span>
+                </div>
+                <div className="cp-gen-meta" style={{ margin: "4px 0 0" }}>
+                  {status?.whisper && !status.whisper.available
+                    ? t("Speech recognition isn't installed — set it up in Settings")
+                    : status?.whisper && !status.whisper.modelReady
+                      ? t("The recognition model isn't downloaded yet — it downloads on first use")
+                      : sel.hasSubtitles
+                        ? t("Subtitles are saved next to the video (.srt and .vtt) and searchable in Library")
+                        : t("Transcription writes .srt/.vtt next to the video and makes the text searchable")}
                 </div>
               </div>
             )}

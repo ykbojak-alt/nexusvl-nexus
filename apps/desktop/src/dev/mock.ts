@@ -118,7 +118,7 @@ const SETTINGS: Settings = {
 // Demo state for the Record page (?mock&rec): one seeded recording plus live start/stop.
 const recState = { state: "idle" as "idle" | "recording", since: 0 };
 const recList: ScreenRecording[] = [
-  { id: 1, path: "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4", title: "Capptivo Demo", startedAt: T0 - 3 * 3600e3, durationMs: 84_000, bytes: 18_400_000 },
+  { id: 1, path: "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4", title: "Capptivo Demo", startedAt: T0 - 3 * 3600e3, durationMs: 84_000, bytes: 18_400_000, hasSubtitles: true },
 ];
 
 
@@ -803,6 +803,7 @@ export function createMock() {
       bin: state.settings.recorderBin ?? "",
       resolved: "/Applications/Capptivo.app/Contents/MacOS/capptivo",
       status: recState.state === "recording" ? { state: "recording", started_at: recState.since } : { state: "idle" },
+      whisper: { available: true, model: "small", modelReady: true },
     }),
     recorder_launch: async () => {
       await sleep(200);
@@ -824,7 +825,7 @@ export function createMock() {
         durationMs: 5000,
         bytes: 18_400_000,
       };
-      recList.unshift({ id: recList.length + 1, path: r.path, title: "Capptivo Demo", startedAt: r.startedAt, durationMs: r.durationMs, bytes: r.bytes });
+      recList.unshift({ id: recList.length + 1, path: r.path, title: "Capptivo Demo", startedAt: r.startedAt, durationMs: r.durationMs, bytes: r.bytes, hasSubtitles: false });
       return { recording: r, assetId: null, importError: null };
     },
     recorder_list: () => recList.map((r) => ({ ...r })),
@@ -833,7 +834,7 @@ export function createMock() {
       await sleep(400);
       const p = String(path ?? "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4");
       const title = p.split("/").pop()?.replace(/\.\w+$/, "") ?? "recording";
-      recList.unshift({ id: recList.length + 1, path: p, title, startedAt: Date.now(), durationMs: 0, bytes: 0 });
+      recList.unshift({ id: recList.length + 1, path: p, title, startedAt: Date.now(), durationMs: 0, bytes: 0, hasSubtitles: false });
       return state.libraryCount++;
     },
     recorder_annotations_list: ({ path }: { path?: string }) => {
@@ -854,6 +855,17 @@ export function createMock() {
     recorder_export_annotated: async () => {
       await sleep(STILL ? 0 : 2000);
       return { path: "/Users/demo/Movies/NexusVL/Capptivo Demo (annotated).mp4", assetId: state.libraryCount++ };
+    },
+    recorder_transcribe: async ({ path }: { path?: string }) => {
+      await sleep(STILL ? 0 : 2500);
+      const p = String(path ?? "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4");
+      const item = recList.find((r) => r.path === p);
+      if (item) item.hasSubtitles = true;
+      return { srt: p.replace(/\.\w+$/, ".srt"), vtt: p.replace(/\.\w+$/, ".vtt"), lang: "en", cues: 12, assetId: item?.assetId ?? null };
+    },
+    recorder_export_subtitled: async () => {
+      await sleep(STILL ? 0 : 2000);
+      return { path: "/Users/demo/Movies/NexusVL/Capptivo Demo (subtitled).mp4", assetId: state.libraryCount++ };
     },
     add_job: ({ req }) => {
       const id = state.nextId++;

@@ -195,5 +195,9 @@
   "Export annotations": "Экспорт аннотаций",
   "No annotations to burn in": "Нет аннотаций для наложения",
   "No annotations yet": "Аннотаций пока нет",
-  "Video with annotations": "Видео с аннотациями"
+  "Video with annotations": "Видео с аннотациями",
+  "Transcribing recording…": "Распознавание записи…",
+  "Speech recognition found no speech in this recording": "В этой записи речь не найдена",
+  "No subtitles next to the video — run Transcribe first": "Рядом с видео нет субтитров — сначала запустите распознавание",
+  "Video with subtitles": "Видео с субтитрами"
 }

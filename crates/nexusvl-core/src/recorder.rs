@@ -8,7 +8,7 @@
 
 use crate::library::Library;
 use anyhow::Result;
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -25,6 +25,9 @@ pub struct ScreenRecording {
     pub started_at: i64,
     pub duration_ms: i64,
     pub bytes: i64,
+    /// A `<name>.srt` or `<name>.vtt` sits next to the video (transcription ran).
+    /// Derived at list time, not stored.
+    pub has_subtitles: bool,
 }
 
 /// Record (or refresh) a produced file. Idempotent on `path`: importing the same file
@@ -41,6 +44,37 @@ pub fn remember_recording(lib: &Library, r: &ScreenRecording) -> Result<()> {
     Ok(())
 }
 
+/// The library asset a recording file was imported as: the link kept in
+/// `screen_recordings`, falling back to a direct `assets.path` match (covers files
+/// imported before the recording row existed, or rows whose import failed).
+pub fn asset_id_for_path(lib: &Library, path: &std::path::Path) -> Result<Option<i64>> {
+    let db = lib.db.lock().unwrap();
+    let p = path.display().to_string();
+    let linked: Option<i64> = db
+        .query_row("SELECT asset_id FROM screen_recordings WHERE path = ?1", [&p], |r| r.get(0))
+        .optional()?
+        .flatten();
+    if linked.is_some() {
+        return Ok(linked);
+    }
+    Ok(db
+        .query_row("SELECT id FROM assets WHERE path = ?1", [&p], |r| r.get(0))
+        .optional()?)
+}
+
+/// `<video>.srt` / `<video>.vtt` next to the recording (transcription output, M3).
+pub fn subtitle_paths(video: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    let stem = video.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "recording".into());
+    let dir = video.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+    (dir.join(format!("{stem}.srt")), dir.join(format!("{stem}.vtt")))
+}
+
+/// Whether a subtitle file (SRT or VTT) exists next to `video`.
+pub fn has_subtitles(video: &std::path::Path) -> bool {
+    let (srt, vtt) = subtitle_paths(video);
+    srt.is_file() || vtt.is_file()
+}
+
 /// Newest recordings first.
 pub fn list_recordings(lib: &Library, limit: u32) -> Result<Vec<ScreenRecording>> {
     let db = lib.db.lock().unwrap();
@@ -50,18 +84,33 @@ pub fn list_recordings(lib: &Library, limit: u32) -> Result<Vec<ScreenRecording>
     )?;
     let rows = st
         .query_map([limit], |r| {
-            Ok(ScreenRecording {
-                id: r.get(0)?,
-                path: PathBuf::from(r.get::<_, String>(1)?),
-                asset_id: r.get(2)?,
-                title: r.get(3)?,
-                started_at: r.get(4)?,
-                duration_ms: r.get(5)?,
-                bytes: r.get(6)?,
-            })
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<i64>>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, i64>(4)?,
+                r.get::<_, i64>(5)?,
+                r.get::<_, i64>(6)?,
+            ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(rows)
+    Ok(rows
+        .into_iter()
+        .map(|(id, path, asset_id, title, started_at, duration_ms, bytes)| {
+            let path = PathBuf::from(path);
+            ScreenRecording {
+                id,
+                has_subtitles: has_subtitles(&path),
+                path,
+                asset_id,
+                title,
+                started_at,
+                duration_ms,
+                bytes,
+            }
+        })
+        .collect())
 }
 
 #[cfg(test)]
@@ -77,6 +126,7 @@ mod tests {
             started_at: at,
             duration_ms: 1000,
             bytes: 10,
+            has_subtitles: false,
         }
     }
 
