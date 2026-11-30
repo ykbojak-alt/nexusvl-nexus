@@ -1,5 +1,5 @@
-/* 「用 AI 复刻成可改的工程」这一页（界面规范见 docs/design/README.md）。颜色、字体、圆角都用 theme.css 的变量。
- * 一整个浏览器标签页：主区的灰白底，内容居中，最宽 1240。选择那一块是白卡片；两张截图并排、各自在白卡片里滚动。 */
+/* The "replicate with AI into an editable project" page (UI spec in docs/design/README.md). Colours, fonts and radii all use theme.css variables.
+ * A whole browser tab: grey-white background in the main area, content centred, at most 1240 wide. The selection block is a white card; two screenshots sit side by side, each scrolling inside its own white card. */
 html,
 body {
   height: 100%;
@@ -38,7 +38,7 @@ body {
   color: var(--ink-3);
 }
 
-/* 选择：三个下拉 + 开始，下面一行说明 */
+/* Selection: three dropdowns + Start, with one caption line below */
 .ai-pick {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -60,7 +60,7 @@ body {
   color: var(--ink-3);
 }
 
-/* 进行中、结果：一行状态和按钮，下面步骤 */
+/* In progress, results: a status line and buttons, with steps below */
 .ai-run {
   display: flex;
   flex-direction: column;
@@ -102,11 +102,11 @@ body {
   gap: 4px 22px;
 }
 
-/* 两张截图并排，各自滚动（一起滚） */
+/* Two screenshots side by side, each scrolling (together) */
 .ai-compare {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  /* 一行占满剩下的高度，两张卡片在里面各自滚动（不跟着截图长高） */
+  /* One row takes the remaining height, with the two cards scrolling inside it (not growing with the screenshots) */
   grid-template-rows: minmax(0, 1fr);
   gap: 14px;
   flex: 1 1 0;

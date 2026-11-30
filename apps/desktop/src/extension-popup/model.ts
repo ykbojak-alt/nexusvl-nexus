@@ -200,7 +200,7 @@ export function plainSize(it: Item): string {
 
 
 export function cleanTitle(title: string): string {
-  return (title || "").replace(/\s*[-|–_]\s*(YouTube|Bilibili.*|bilibili.*)$/i, "").trim();
+  return (title || "").replace(/\s*[-|–_]\s*(YouTube|Instagram|VK|X)$/i, "").trim();
 }
 
 

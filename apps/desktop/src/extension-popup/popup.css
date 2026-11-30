@@ -1,6 +1,6 @@
-/* 工具栏面板（界面规范见 docs/design/README.md）。
- * 颜色、字体、圆角、投影都用 theme.css 的变量；这里只写面板自己的版式。
- * 面板是浏览器画的窗口、不透明（第二版：玻璃只给浮在内容上的东西）；打开不加动画（配方 l4）。 */
+/* Toolbar panel (UI spec in docs/design/README.md).
+ * Colours, fonts, radii and shadows all use theme.css variables; only the panel's own layout is written here.
+ * The panel is a window drawn by the browser and is opaque (second version: glass only for surfaces floating over content); no animation on open (recipe l4). */
 
 html,
 body {
@@ -18,7 +18,7 @@ body {
   min-height: 140px;
 }
 
-/* 顶上：logo + NexusVL + 连接状态 + 设置 */
+/* Top: logo + NexusVL + connection status + settings */
 .xp-head {
   display: flex;
   align-items: center;
@@ -40,7 +40,7 @@ body {
 .xp-head .cp-live {
   margin: 0;
 }
-/* 没开、没装、连不上：小圆点用状态色（和工具栏图标上的橙点一样） */
+/* Off, not installed, cannot connect: small dot in the status colour (same as the orange dot on the toolbar icon) */
 .xp .cp-live[data-tone="warn"] {
   background: var(--warn);
 }
@@ -48,7 +48,7 @@ body {
   margin-left: 2px;
 }
 
-/* 这个网页 */
+/* This page */
 .xp-page {
   display: flex;
   align-items: center;
@@ -97,7 +97,7 @@ body {
 .xp-hello svg {
   color: var(--ok);
 }
-/* 插件比 NexusVL 旧（background.js 的 followApp 没能换过来）：同一种小卡片，图标用提醒色，右边一个「打开」 */
+/* Extension older than NexusVL (background.js followApp could not swap it over): the same small card, warning-coloured icon, and an "Open" on the right */
 .xp-stale svg {
   color: var(--warn);
   flex: none;
@@ -111,12 +111,12 @@ body {
   padding: 12px 10px 6px;
 }
 
-/* 一条条：照桌面端列表行的感觉。悬停底色即时，不过渡（高频，配方 1.10） */
+/* Rows: shaped like the desktop list rows. Hover background is instant, no transition (high frequency, recipe 1.10) */
 .xp-rows {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  /* 露出半行，让人知道下面还有 */
+  /* Show half a row so it is clear there is more below */
   max-height: 258px;
   margin: 0;
   padding: 0 6px;
@@ -213,26 +213,26 @@ body {
   align-items: center;
   gap: 2px;
 }
-/* 录直播的那一行：两个按钮放到第二行（面板窄，和名字、「已录 12:34」挤在一行会被截断）；红点静止，同桌面端 .cp-rec-dot */
+/* The live-recording row: the two buttons go on a second line (the panel is narrow; sharing one line with the name and "recorded 12:34" would truncate them); the red dot is static, like .cp-rec-dot on the desktop */
 .xp-row[data-v="rec"] {
   grid-template-columns: 60px minmax(0, 1fr);
   align-items: start;
-  /* 这一行比别的行高：列表放不下时别的行会被压到 46px（max-height 258 露出半行就是按这个算的），这一行不跟着压，
-     不然问「取消这次录制？」时按钮折到第二行（英文等）会叠到下一行上 */
+  /* This row is taller than others: when the list overflows, other rows are squeezed to 46px (max-height 258 showing half a row is computed from this), but this row does not squeeze with them,
+     otherwise the buttons would fold onto a second line when asking "cancel this recording?" (in English) and overlap the next row */
   flex: none;
 }
 .xp-row[data-v="rec"] .xp-th {
   margin-top: 2px;
 }
-/* 按钮那一行占满整行（靠右，左边是缩略图下面的空白）：问「取消这次录制？」时有三个按钮，英文等译文长的语言放得下；
-   还放不下（德文）就折到下一行，不把按钮挤扁、不截断字。中文和原来一样在一行里、位置不变 */
+/* The button row spans the full width (right-aligned, left side is the gap below the thumbnail): when asking "cancel this recording?" there are three buttons, which fit in English and other long-winded languages;
+   if still too long (German) they wrap to the next line, without squashing the buttons or truncating text. Chinese stays on one line in the same place, unchanged */
 .xp-row[data-v="rec"] .act {
   grid-column: 1 / -1;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
 }
-/* 「已录 12:34」和这一行别的字同一个颜色、字号（同桌面端 .cp-rec .grow .cp-elapsed） */
+/* "recorded 12:34" uses the same colour and size as the rest of the row (like .cp-rec .grow .cp-elapsed on the desktop) */
 .xp-row[data-v="rec"] .m .cp-elapsed {
   color: inherit;
   font-size: inherit;
@@ -244,7 +244,7 @@ body {
   margin: 0 5px 1px 1px;
   vertical-align: middle;
 }
-/* 「发给 AI」平时不占眼睛：鼠标移到这一行或键盘聚焦时出现（150ms 淡入） */
+/* "Send to AI" stays out of the way normally: it appears on row hover or keyboard focus (150ms fade in) */
 .xp-ai {
   opacity: 0;
   transition: opacity var(--t-hover) ease;
@@ -259,7 +259,7 @@ body {
   }
 }
 
-/* 清晰度：一个小灰块，点开是 affectUI 的下拉菜单 */
+/* Quality: a small grey block that opens an affectUI dropdown menu */
 .xp-q {
   display: inline-flex;
   flex: none;
@@ -286,7 +286,7 @@ body {
   outline-offset: 2px;
 }
 
-/* 下载中：进度环，点一下停止；悬停时环里出现一个小方块（停止的样子） */
+/* Downloading: a progress ring; click to stop. On hover a small square (the stop glyph) appears inside the ring */
 .xp-ring {
   display: grid;
   place-items: center;
@@ -321,7 +321,7 @@ body {
   animation: none;
 }
 
-/* 全部下载：近黑胶囊，占满一行 */
+/* Download all: a near-black pill spanning a full line */
 .xp-all {
   padding: 10px 12px 4px;
 }
@@ -329,14 +329,14 @@ body {
   width: 100%;
 }
 
-/* 两个开关：白卡片里的设置行（同桌面端设置的 .cp-group，底换成白） */
+/* Two toggles: settings rows inside a white card (like the desktop settings .cp-group, with a white background) */
 .xp-opts {
   margin: 8px 10px 0;
   background: var(--card);
   box-shadow: var(--sh-card);
 }
 
-/* 空的、没开、没装 */
+/* Empty, off, not installed */
 .xp-empty {
   margin: 14px 10px 4px;
 }
@@ -347,7 +347,7 @@ body {
 .xp-off.ui-est {
   padding-top: 18px;
 }
-/* 空状态的图标位放的是 NexusVL 的标本身：去掉 affectUI 给图标垫的白色小卡片，不然是方块套方块 */
+/* The empty state's icon slot holds the NexusVL logo itself: remove the small white card affectUI puts behind an icon, otherwise it is a square inside a square */
 .xp-off .ui-est__icon {
   width: auto;
   height: auto;
@@ -373,7 +373,7 @@ body {
   margin-top: 4px;
 }
 
-/* 底部 */
+/* Bottom */
 .xp-foot {
   display: flex;
   align-items: center;
