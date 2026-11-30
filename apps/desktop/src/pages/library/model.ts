@@ -73,7 +73,7 @@ export type NewFile = { path: string; assetId: number };
 
 
 
-export type KindFilter = "" | "video" | "audio" | "image" | "web";
+export type KindFilter = "" | "video" | "audio" | "image" | "web" | "recording";
 
 export type Filters = { kind: KindFilter; site: string; days: 0 | 1 | 7 | 30; tag: string; q: string; cat: string };
 export const NO_FILTERS: Filters = { kind: "", site: "", days: 0, tag: "", q: "", cat: "" };
@@ -121,6 +121,7 @@ const NO_MATCH: Record<KindFilter, Key> = {
   audio: N_("No matching audio"),
   image: N_("No matching images"),
   web: N_("No matching web pages"),
+  recording: N_("No matching recordings"),
 };
 
 
@@ -147,13 +148,14 @@ export const kindName = (a: Asset) => t(KIND_NAME[a.type as AssetKind] ?? KIND_N
 export const isVideo = (a: Asset) => a.type === "video";
 export const isAudio = (a: Asset) => a.type === "audio";
 export const isImage = (a: Asset) => a.type === "image";
+export const isRecording = (a: Asset) => a.type === "recording";
 
 export const isWeb = (a: Asset) => a.type === "page" || a.type === "site";
 
 export const isSite = (a: Asset) => a.type === "site";
 export const sitePages = (a: Asset) => Math.max(1, Number(a.fmt) || 1);
 
-export const isMedia = (a: Asset) => a.type === "video" || a.type === "audio";
+export const isMedia = (a: Asset) => isVideo(a) || isAudio(a) || isRecording(a);
 
 
 const SITE_KEYS: Record<string, string> = { YouTube: "youtube", X: "x", Instagram: "instagram", VK: "vk" };
