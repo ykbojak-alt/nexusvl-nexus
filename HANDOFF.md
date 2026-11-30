@@ -7,8 +7,12 @@
 
 - NexusVL is a local media download/management desktop app (Tauri 2 + Rust core + React UI) with CLI, MCP server, browser extension, and mobile/remote crates.
 - Core capabilities: download via yt-dlp/aria2/HLS/direct, library (SQLite), convert/trim/subtitles/speech-to-text, browser extension integration, AI assistant/MCP tools.
+- Generate page (W28): local video generation via WanGP bridge — `wangp_generate` tool/MCP command, prompt + model + resolution + duration + steps parameters.
+- Dark theme (W27): light/dark system via `data-theme="light"/"dark"` on `<html>`, theme switcher in Settings.
 - Fork identity: `NexusVL`/`nexusvl`, Tauri id `app.nexusvl.desktop`, data dirs and native host IDs renamed from Captae.
 - Localization model: **English source strings + `ru` and `en` dictionaries only**. Chinese locales are removed from product scope; docs/UI should not contain CJK.
+- CJK cleanup: removed from 30 desktop UI files (729 lines); only en/ru product locales remain.
+- Screenshots recaptured 2026-11-30 (dark theme, settled motion): `downloads.png`, `generate.png`, `library.jpg`, `settings.png`, `agent.png`, `extension.png`, `popup.png`, `empty.png`, `onboarding.jpg`.
 
 ## Recent rounds (historical summary)
 
@@ -39,6 +43,17 @@
 
 ### Library categories (2026-11-28, branch `library-categories`)
 - AI-assisted categorization/organization, category rename/merge, auto-file new downloads.
+
+### W27 — Cleanup and theme (2026-11-30)
+- Dark theme: light/dark/system via `data-theme` on `<html>`, theme switcher in Settings.
+- CJK removal: Chinese comments cleaned from 30 files (729 lines, 445 in 17 desktop UI files).
+- i18n: UI complete en/ru (1520/1520); Rust (814/814) and extension (339/339) also complete for de/es/fr/ja/ko.
+
+### W28 — Generation (2026-11-30)
+- Generate tab in the UI for local WanGP video generation via MCP.
+- `wangp_generate` command: direct HTTP-MCP `tools/call wangp_generate` without prior `initialize`.
+- t2v 1.3B recommended path via streamable-HTTP on port 7870; stdio transport hangs on 8 GB VRAM.
+- Platform cleanup: Bilibili/Douyin/TikTok/Facebook/Xiaohongshu removed from site-recognition modules (direct links still work through yt-dlp).
 
 ## Directory map
 
