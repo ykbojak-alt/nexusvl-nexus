@@ -25,7 +25,11 @@ JSON-lines sidecar protocol in `nexusvl-recorder` is ready for any recorder CLI.
 
 Capptivo sidecar carries its own network egress (see `reports/ARCH-capptivo-privacy.md`):
 GitHub updater check, Google Fonts, HuggingFace whisper model download.
-Mitigation analysis: `reports/ARCH-capptivo-egress.md` (in progress).
+Egress analysis (`reports/ARCH-capptivo-egress.md`): capptivo has NO disable flags/env —
+clean options are per-process network blocking or a fork/patch. Decision for 0.4.0:
+capptivo stays a user-installed sidecar; NexusVL discloses its independent network
+behavior in recording settings/onboarding (see THIRD_PARTY_NOTICES draft) and does
+not bundle/proxy its traffic. Fork-level hardening is post-0.4.0.
 
 ## Known gaps
 
