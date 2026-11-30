@@ -1,16 +1,16 @@
-/* 素材库页的样式。网格卡片、波形、播放按钮、信息表、转换框的底子在 theme.css 的「素材库」一段（.cp-grid、.cp-tile……），
- * 这里补页面自己的：卡片上的多选圈和进度、文件不在了、详情的预览和播放、标签、处理面板、多选工具条、拼接弹窗。
- * 动效数值来自课程（配方 j、e、f、g、m），只动 transform、opacity、clip-path；减少动效的写在每段后面。 */
+/* Styles for the Library page. The base of grid cards, waveforms, play button, info table and convert box lives in the "Library" section of theme.css (.cp-grid, .cp-tile, ...);
+ * this file adds the page's own pieces: the multi-select circle and progress on cards, missing files, the detail preview and playback, tags, the processing panel, the multi-select toolbar and the join dialog.
+ * Motion values come from the course (recipes j, e, f, g, m); only transform, opacity and clip-path animate, and reduced-motion rules follow each block. */
 
-/* ---------------- 页面 ---------------- */
-/* 右键菜单、小弹层的磨砂玻璃在 theme.css（全应用一样） */
+/* ---------------- Page ---------------- */
+/* Context menus and small popovers use the frosted glass from theme.css (the same across the app) */
 .cp-lib .cp-listwrap {
   container: libcol / inline-size;
 }
 .lib-col {
   padding-bottom: 36px;
 }
-/* 多选工具条浮在底部时，网格底下多留出它的高度，最后一行不会被挡住 */
+/* While the multi-select toolbar floats at the bottom, reserve its height below the grid so the last row isn't covered */
 .lib-col[data-batch] {
   padding-bottom: 96px;
 }
@@ -23,13 +23,13 @@
   justify-content: center;
   gap: 8px;
   padding: 20px 0 4px;
-  /* 文字等 300ms 才出现（配方 m）：先把一行的高度留着，出现时列表不跳 */
+  /* Text appears only after 300ms (recipe m): keep the row height now so the list doesn't jump when it shows */
   min-height: calc(24px + 1.45em);
   font-size: 12.5px;
   color: var(--ink-3);
 }
 
-/* 顶栏：标题、数量、分段控件不缩；右边一组可以缩，先缩搜索框（最窄 110px） */
+/* Top bar: title, count and segmented control don't shrink; the right-hand group can shrink, and the search box shrinks first (110px minimum) */
 .cp-lib .cp-topbar h1,
 .cp-lib .cp-topbar .sub,
 .cp-lib .cp-topbar .mid {
@@ -58,7 +58,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 筛了东西：字变实，一眼看得出现在不是全部 */
+/* Something is filtered: text turns solid so you can see at a glance it isn't showing everything */
 .lib-filter[data-on] {
   color: var(--ink);
   font-weight: 580;
@@ -73,7 +73,7 @@
     color: #fff;
   }
 }
-/* 再窄：藏起数量（侧栏收起时顶栏左边还要给红绿灯让出 116px，所以早一点藏） */
+/* Narrower still: hide the count (when the sidebar is collapsed the top bar still has to leave 116px for the traffic lights, so hide it earlier) */
 @container libcol (max-width: 780px) {
   .cp-window[data-side="off"] .cp-lib .cp-topbar .sub {
     display: none;
@@ -85,7 +85,7 @@
   }
 }
 
-/* ---------------- 卡片 ---------------- */
+/* ---------------- Cards ---------------- */
 .lib-tile {
   user-select: none;
   -webkit-user-select: none;
@@ -95,18 +95,18 @@
   outline: 2px solid var(--aui-focus);
   outline-offset: 2px;
 }
-/* 第二行放不下时先截站点名，时间和格式保持完整 */
+/* When the second row doesn't fit, truncate the site name first; keep time and format intact */
 .lib-tile .cp-meta > :not(.u) {
   flex: none;
 }
-/* 网页、整站的缩略图是整屏截图：从顶上裁，标题和导航留在画面里 */
+/* Thumbnails of pages and whole sites are full-screen shots: crop from the top so the title and nav stay in frame */
 .cp-tile-media[data-kind="page"] img,
 .cp-tile-media[data-kind="site"] img,
 .lib-preview[data-kind="page"] img,
 .lib-preview[data-kind="site"] img {
   object-position: top center;
 }
-/* 缩略图读到以后淡入（0.3s ease-out，配方 j3）；网格里图多，只做透明度，不加模糊 */
+/* Fade the thumbnail in once loaded (0.3s ease-out, recipe j3); the grid holds many images, so animate opacity only, no blur */
 .cp-tile-media img {
   opacity: 0;
   transition: opacity 300ms var(--ease-out-quint);
@@ -125,7 +125,7 @@
     transition: none;
   }
 }
-/* 字幕、其他文件：没有封面，放一张纸张图标 */
+/* Subtitles and other files: no cover, so show a paper icon */
 .lib-cover-file {
   position: absolute;
   inset: 0;
@@ -133,7 +133,7 @@
   place-items: center;
   background: var(--well);
 }
-/* 文件不在了：封面变淡，第二行写原因（状态色只上小字） */
+/* File is missing: dim the cover and write the reason on the second row (status colour on the small text only) */
 .lib-tile[data-gone] .cp-tile-media > :not(.dur):not(.lib-pick) {
   opacity: 0.35;
 }
@@ -144,7 +144,7 @@
   color: var(--err);
 }
 
-/* 多选的圈：悬停、键盘聚焦、在多选状态时出现（150ms ease，配方 j1：悬停里的东西键盘也要看得到） */
+/* Multi-select circle: appears on hover, keyboard focus, or while in multi-select (150ms ease, recipe j1: anything shown on hover must also be visible to the keyboard) */
 .lib-pick {
   position: absolute;
   top: 8px;
@@ -161,7 +161,7 @@
   transition: opacity var(--t-hover) ease, background-color var(--t-hover) ease;
 }
 .lib-pick::before {
-  /* 点的范围比看到的圈大（配方 1.9：热区 44px，用 ::before 扩，不改版面） */
+  /* The hit area is larger than the visible circle (recipe 1.9: 44px target, expanded via ::before without changing the layout) */
   content: "";
   position: absolute;
   inset: -11px;
@@ -176,12 +176,12 @@
 .lib-pick[data-on] {
   opacity: 1;
 }
-/* 选上了：系统蓝底白勾（和「选中的单选点」同一个用法） */
+/* Selected: system-blue fill with a white check (the same treatment as the selected radio dot) */
 .lib-pick[data-on] {
   background: var(--accent);
   box-shadow: 0 0 0 1.5px #fff, 0 1px 4px rgba(0, 0, 0, 0.25);
 }
-/* 勾和数字从 .5 放大到 1 + 淡入，120ms（配方 j1：不从 0 开始） */
+/* Check and number scale from .5 to 1 + fade in, 120ms (recipe j1: do not start from 0) */
 .lib-pick > * {
   animation: lib-pop 120ms var(--ease-out-quint);
 }
@@ -197,7 +197,7 @@
 .lib-tile[data-picked] {
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.16), 0 8px 24px -12px rgba(0, 0, 0, 0.18);
 }
-/* 键盘选上的（空格、⌘A、Shift+方向键）：勾和底色直接到位，不做动画（配方 1.10：键盘触发的动作不动画） */
+/* Keyboard-selected (Space, Cmd-A, Shift+arrow): check and background go straight into place with no animation (recipe 1.10: keyboard-triggered actions do not animate) */
 .lib-grid[data-kbd] .lib-pick[data-on],
 .lib-grid[data-kbd] .lib-pick > * {
   animation: none;
@@ -209,7 +209,7 @@
   }
 }
 
-/* 在跑的处理：封面底边一条细进度（clip-path、linear，过渡时长 = 后端发进度的间隔，配方 c5） */
+/* Running processing: a thin progress line along the bottom edge of the cover (clip-path, linear, duration = the backend progress interval, recipe c5) */
 .lib-tprog {
   position: absolute;
   left: 0;
@@ -225,7 +225,7 @@
   background: var(--accent);
   transition: clip-path 250ms linear;
 }
-/* 排队等着：只有底，没有填充 */
+/* Queued: base line only, no fill */
 .lib-tprog[data-queued] > i {
   clip-path: inset(0 100% 0 0) !important;
 }
@@ -235,9 +235,9 @@
   }
 }
 
-/* ---------------- 波形（真实的声音峰值） ---------------- */
-/* 每根条子满高，用 scaleY 画高低：只动 transform；第一次拿到峰值时长到真实高度 300ms ease-out-quint（配方 j3），
- * 拿过的直接画终态，不重播 */
+/* ---------------- Waveform (real audio peaks) ---------------- */
+/* Each bar is full height and drawn with scaleY: only transform animates; the first time peaks arrive it eases to the real height over 300ms ease-out-quint (recipe j3),
+ * and bars that already got peaks are drawn at their final state instead of replaying */
 .lib-wave {
   position: absolute;
   inset: 0;
@@ -266,7 +266,7 @@
   }
 }
 
-/* ---------------- 骨架屏（affectUI 的 Skeleton） ---------------- */
+/* ---------------- Skeleton (affectUI Skeleton) ---------------- */
 .lib-skel {
   --ui-skl-delay: 300ms;
 }
@@ -286,7 +286,7 @@
   margin: 0 4px;
 }
 
-/* ---------------- 详情：预览 ---------------- */
+/* ---------------- Details: preview ---------------- */
 .lib-preview[data-kind="audio"] {
   background: #262628;
 }
@@ -312,7 +312,7 @@
   width: calc(100% - 16px);
   height: 34px;
 }
-/* 播放按钮（原型的 .cp-play）：按下 scale(.95)，160ms（配方 a 的按压） */
+/* Play button (the prototype's .cp-play): scale(.95) on press, 160ms (recipe a's press) */
 .lib-play {
   border: 0;
   padding: 0;
@@ -363,8 +363,8 @@
 .lib-missing {
   margin: 10px 2px 0;
 }
-/* 操作行：放不下时右边那个按钮（移到废纸篓、从素材库移除）换到下一行，不挤扁左边的按钮。
- * 中文一行放得下，不会换行；英文、德文的按钮长（Remove from Library） */
+/* Action row: when it doesn't fit, the right-hand button (move to Trash, remove from Library) wraps to the next line instead of squeezing the left buttons.
+ * Chinese fits on one line and does not wrap; English and German buttons are long (Remove from Library) */
 .lib-dcard .cp-dactions {
   flex-wrap: wrap;
   row-gap: 8px;
@@ -377,9 +377,9 @@
   overflow-wrap: anywhere;
 }
 
-/* ---------------- 详情：信息 ---------------- */
-/* 左列（来源、格式、分辨率……）theme.css 里固定 52px，只够中文；别的语言（Dimensions、Downloaded）按最长的那个撑开。
- * 中文最长三个字，还是 52px，版面不变 */
+/* ---------------- Details: info ---------------- */
+/* Left column (source, format, resolution, ...) is fixed at 52px in theme.css, enough for Chinese only; other languages (Dimensions, Downloaded) size to their longest label.
+ * The longest Chinese label is three characters, still 52px, so the layout does not change */
 .lib-kv {
   grid-template-columns: minmax(52px, max-content) minmax(0, 1fr);
 }
@@ -426,7 +426,7 @@
   color: var(--ink-3);
 }
 
-/* 标签：灰色小胶囊 + 去掉的 ×；「+ 标签」点开变成输入框 */
+/* Tags: small grey pill + a remove cross; "+ Tag" turns into an input when clicked */
 .lib-tags {
   margin-top: 14px;
   min-height: 32px;
@@ -440,7 +440,7 @@
   gap: 1px;
 }
 .lib-tag .x::before {
-  /* 小 × 的热区扩到 28px */
+  /* Expand the small cross hit area to 28px */
   content: "";
   position: absolute;
   inset: -6px;
@@ -474,19 +474,19 @@
 .lib-tagin {
   width: 160px;
 }
-/* 用拉丁字母的语言，提示字（Tag name, press Return to add）比中文长，输入框放宽；中文、日文、韩文不变 */
+/* In Latin-script languages the placeholder (Tag name, press Return to add) is longer than in Chinese, so widen the input; Chinese, Japanese and Korean stay the same */
 :root:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) .lib-tagin {
   width: 220px;
 }
 .lib-tagadd {
   color: var(--ink-3);
 }
-/* 还没有标签时，「+ 标签」的加号和上面的字对齐 */
+/* With no tags yet, align the plus in "+ Tag" with the text above */
 .lib-tags > .lib-tagadd:first-child {
   margin-left: -10px;
 }
 
-/* ---------------- 详情：处理 ---------------- */
+/* ---------------- Details: processing ---------------- */
 .lib-tools {
   margin-bottom: 12px;
 }
@@ -528,7 +528,7 @@
   color: var(--err);
 }
 
-/* 转换：两张纸中间的线。平时是箭头，转换时换成进度条（透明度交叉 150ms ease）；进度 clip-path、linear */
+/* Convert: the line between the two sheets. Normally an arrow; during conversion it becomes a progress bar (opacity crossfade 150ms ease); progress uses clip-path and linear */
 .lib-xfer {
   flex-wrap: wrap;
   row-gap: 10px;
@@ -590,7 +590,7 @@
   }
 }
 
-/* 处理面板里的小说明、等待、空状态、自写字段的标题（和 affectUI 字段标题同一个字号、字重） */
+/* Small notes, waiting and empty states, and custom-field headings in the processing panel (same size and weight as affectUI field headings) */
 .lib-hint {
   margin: -4px 2px 0;
   font-size: 12px;
@@ -603,7 +603,7 @@
   gap: 8px;
   margin: 2px 0;
   padding: 18px 4px;
-  /* 文字等 300ms 才出现（配方 m）：高度先留着 */
+  /* Text appears only after 300ms (recipe m): keep the height now */
   min-height: calc(36px + 1.45em);
   font-size: 12.5px;
   color: var(--ink-3);
@@ -643,7 +643,7 @@
 .lib-steps {
   padding: 2px 2px 0;
 }
-/* 拼接的进度（第一段详情「处理」最上面）：一行说法 + 「取消」，下面一条进度 */
+/* Join progress (at the top of the first detail's "Processing"): one caption line + "Cancel", with a progress bar below */
 .lib-catop {
   display: flex;
   flex-direction: column;
@@ -663,7 +663,7 @@
   width: 100%;
   margin-top: 0;
 }
-/* 字幕的前几句：和下载记录同一个样式 */
+/* The first few lines of subtitles: same style as the download log */
 .lib-srt {
   max-height: 180px;
 }
@@ -672,7 +672,7 @@
   font-size: 11.5px;
   color: var(--ink-4);
 }
-/* 语音识别还没装：灰底一块，说明 + 安装按钮 / 进度 */
+/* Speech recognition not installed: a grey block with a note + install button / progress */
 .lib-setup {
   display: flex;
   flex-direction: column;
@@ -699,7 +699,7 @@
   width: 100%;
 }
 
-/* 剪辑：胶片条 / 波形 + 两个把手 */
+/* Trim: film strip / waveform + two handles */
 .lib-strip {
   position: relative;
   height: 56px;
@@ -725,7 +725,7 @@
   inset: 0;
   display: flex;
 }
-/* 帧刚取到时从封面淡入 300ms（只动透明度，减少动效时也保留）；这条素材淡入过一次以后不再重播（Trim.tsx 的 Strip） */
+/* Fade in from the cover over 300ms when a frame first arrives (opacity only, kept even with reduced motion); once this clip has faded in, it does not replay (Strip in Trim.tsx) */
 .lib-frames[data-fade] {
   animation: cp-fade-in 300ms var(--ease-out-quint);
 }
@@ -745,7 +745,7 @@
   flex-basis: 2px;
   height: 76%;
 }
-/* 选区外的盖板：满宽，用 scaleX 缩到选区边上（只动 transform） */
+/* The cover outside the selection: full width, shrunk to the selection edge with scaleX (transform only) */
 .lib-dim {
   position: absolute;
   top: 0;
@@ -773,7 +773,7 @@
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.25);
   pointer-events: none;
 }
-/* 两个原生滑块叠在胶片条上：轨道透明、不接鼠标，只有把手能拖；左右各伸出半个把手宽，把手中心正好对准时间 */
+/* Two native sliders stacked on the film strip: transparent track, no mouse input, only the handle is draggable; each extends half a handle-width past the side so the handle centre lines up with the time */
 .lib-handle {
   position: absolute;
   top: -4px;
@@ -843,7 +843,7 @@
   color: var(--ink);
 }
 
-/* ---------------- 多选工具条（磨砂玻璃，浮在网格底部） ---------------- */
+/* ---------------- Multi-select toolbar (frosted glass, floating at the bottom of the grid) ---------------- */
 .lib-batch-wrap {
   position: absolute;
   left: 22px;
@@ -854,7 +854,7 @@
   justify-content: center;
   pointer-events: none;
 }
-/* 外框不接鼠标（让网格能点到），工具条和它带的弹窗、弹层要接：顶层（top layer）里的元素也会继承 pointer-events */
+/* The outer frame takes no mouse input (so clicks reach the grid), while the toolbar and the popovers/layers it carries do: elements in the top layer also inherit pointer-events */
 .lib-batch-wrap dialog,
 .lib-batch-wrap [popover] {
   pointer-events: auto;
@@ -899,7 +899,7 @@
   }
 }
 
-/* 给几项加标签的小弹层 */
+/* Small popover for tagging several items at once */
 .lib-tagpop .lib-sugg {
   display: flex;
   flex-wrap: wrap;
@@ -937,7 +937,7 @@
   outline-offset: 1px;
 }
 
-/* ---------------- 拼接弹窗 ---------------- */
+/* ---------------- Join dialog ---------------- */
 .lib-cat {
   display: flex;
   flex-direction: column;
@@ -989,7 +989,7 @@
   margin-top: 12px;
 }
 
-/* 移到废纸篓的确认：写出文件在哪 */
+/* Move-to-Trash confirmation: states where the file goes */
 .lib-dlg-path {
   display: block;
   margin-top: 8px;

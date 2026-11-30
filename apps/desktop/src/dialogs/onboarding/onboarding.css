@@ -1,8 +1,8 @@
-/* 上手引导和侧栏上手清单。卡片外壳、标题、要点、页码点的基础样式在 theme.css「弹窗遮罩、上手引导」一段（.cp-ob*、.cp-dots、.cp-frag），
- * 这里补：遮罩层、四页叠放和翻页、每页那一行操作、头图里的界面片段、窄窗口和矮窗口、侧栏清单。
- * 动效数值的出处写在各段注释里（「配方 x」= docs/MOTION.md 第 3 节对应的小节，「m2 A」= docs/MOTION.md 里写的参考应用逐帧实测值）。 */
+/* Onboarding and the sidebar onboarding checklist. The base of the card shell, title, bullets and page dots lives in the "Dialog backdrop, onboarding" section of theme.css (.cp-ob*, .cp-dots, .cp-frag);
+ * this file adds: the backdrop, the four stacked pages and paging, the per-page action row, the UI snippets in the hero, narrow and short windows, and the sidebar checklist.
+ * Where the motion values come from is noted in each block ("recipe x" = the matching subsection of section 3 in docs/MOTION.md, "m2 A" = frame-by-frame measurements of the reference app recorded in docs/MOTION.md). */
 
-/* ---------------- 遮罩层和卡片 ---------------- */
+/* ---------------- Backdrop and card ---------------- */
 .cp-ob-layer {
   position: fixed;
   inset: 0;
@@ -11,12 +11,12 @@
   place-items: center;
   padding: 16px;
 }
-/* 退场时不再接点击（连点「跳过」不会关两次） */
+/* No more clicks during exit (double-clicking "Skip" does not close twice) */
 .cp-ob-layer[data-leaving] {
   pointer-events: none;
 }
-/* 遮罩：中灰洗白（BRIEF-v2：#f7f7f7 压到约 #c1c1c1），不是压黑；只淡入淡出，不做模糊 */
-/* 进场动画不留填充（fill none）：动完以后透明度和变换交回给元素自己，退场时 Motion 写的值才生效 */
+/* Backdrop: mid-grey whitened (BRIEF-v2: #f7f7f7 pressed to about #c1c1c1), not darkened; fade in and out only, no blur */
+/* The entrance animation leaves no fill (fill none): afterwards opacity and transform return to the element, so the values Motion writes on exit take effect */
 .cp-ob-scrim {
   position: absolute;
   inset: 0;
@@ -28,10 +28,10 @@
   max-height: calc(100vh - 32px);
   display: flex;
   flex-direction: column;
-  /* 卡片进场：opacity + scale .98→1，200ms ease-out-quint，从中心出现（配方 g1；大元素从 .98 起，课 07/02） */
+  /* Card entrance: opacity + scale .98 to 1, 200ms ease-out-quint, appearing from the centre (recipe g1; large elements start at .98, course 07/02) */
   animation: cp-ob-in 200ms var(--ease-out-quint);
 }
-/* 打开时焦点在卡片本身（tabIndex -1），不画焦点环 */
+/* When open, focus is on the card itself (tabIndex -1) without drawing a focus ring */
 .cp-ob:focus {
   outline: none;
 }
@@ -51,7 +51,7 @@
     animation-name: cp-ob-fade;
   }
 }
-/* 只给读屏看的字 */
+/* Text for screen readers only */
 .cp-ob-sr {
   position: absolute;
   width: 1px;
@@ -64,11 +64,11 @@
   border: 0;
 }
 
-/* ---------------- 头图：剧照 + 界面片段 ---------------- */
+/* ---------------- Hero: still shot + UI snippets ---------------- */
 .cp-ob-art {
   flex: none;
 }
-/* 剧照：新的盖在旧的上面淡入 430ms ease（m2 A：插画区约 430ms，比文字慢）；旧的等新的盖满了再藏起来，中间不会发白 */
+/* Still shot: the new one fades in over the old over 430ms ease (m2 A: the illustration area takes about 430ms, slower than the text); the old one hides only once the new one fully covers it, so nothing flashes white in between */
 .cp-ob-art > img {
   opacity: 0;
   z-index: 0;
@@ -82,8 +82,8 @@
   transition: opacity 430ms ease;
   transition-delay: 0s;
 }
-/* 界面片段：旧的先走（200ms），新的晚 120ms 再来（300ms），m2 A：前景小物件先走后到。
-   片段带毛玻璃，只动透明度，不给它们加模糊或位移（毛玻璃底下的内容一动就要重算模糊，WKWebView 里容易卡，课 04/02） */
+/* UI snippets: the old one leaves first (200ms), the new one arrives 120ms later (300ms); m2 A: small foreground objects leave first and arrive last.
+   The snippets use frosted glass, so only opacity animates and no blur or movement is added (moving content under frosted glass forces a blur recompute and tends to stutter in WKWebView, course 04/02) */
 .cp-ob-art > .cp-ob-scene {
   opacity: 0;
   visibility: hidden;
@@ -101,12 +101,12 @@
   transition-delay: 120ms, 0s;
 }
 @media (prefers-reduced-motion: reduce) {
-  /* 减少动效：不再错开，和文字一起淡入 */
+  /* Reduced motion: no more stagger, fade in together with the text */
   .cp-ob-art > .cp-ob-scene[data-on] {
     transition-delay: 0s;
   }
 }
-/* 「跳过」：玻璃胶囊（theme.css），补上悬停和按下（按下 scale .97，160ms，配方 1.9） */
+/* "Skip": a glass pill (theme.css), plus hover and press (press scale .97, 160ms, recipe 1.9) */
 .cp-ob-skip {
   transition: transform var(--t-press) var(--ease-out-quad), background-color var(--t-hover) ease;
 }
@@ -128,7 +128,7 @@
   }
 }
 
-/* 第 1 页：输入框 + 正在下载的一行 */
+/* Page 1: input field + a row showing an active download */
 .cp-ob-f-input {
   left: 64px;
   top: 46px;
@@ -181,8 +181,8 @@
   margin-top: 8px;
 }
 
-/* 第 2 页：插件放在视频右上角的按钮组和清晰度菜单（照插件注入网页的部件：浅色毛玻璃胶囊、16px 圆角菜单）。
-   往下让开「跳过」，不叠在一起 */
+/* Page 2: the extension's button group in the top-right corner of a video and its quality menu (mirroring the parts the extension injects: light frosted-glass pills, 16px-radius menu).
+   Lowered to clear "Skip" so they do not overlap */
 .cp-ob-f-xbar {
   position: absolute;
   right: 26px;
@@ -239,7 +239,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 第 3 页：转文字的进度 + 两句字幕。两张都放在左边暗的帘子上，中间两个人的脸露出来 */
+/* Page 3: transcription progress + two subtitle lines. Both sit on the dark curtain on the left, with the two faces showing through in the middle */
 .cp-ob-f-task {
   left: 34px;
   top: 40px;
@@ -273,7 +273,7 @@
   color: var(--ink-3);
 }
 
-/* 第 4 页：整理好的结果（居中） */
+/* Page 4: the organized result (centred) */
 .cp-ob-f-ready {
   left: 50%;
   top: 44px;
@@ -292,7 +292,7 @@
   color: var(--ink-3);
 }
 
-/* 系统打开「减少透明度」：头图里的玻璃片段和「跳过」换成不透明白（BRIEF-v2） */
+/* System "reduce transparency" is on: the glass snippets in the hero and "Skip" become opaque white (BRIEF-v2) */
 @media (prefers-reduced-transparency: reduce) {
   .cp-ob .cp-frag,
   .cp-ob-f-xbtn,
@@ -303,7 +303,7 @@
   }
 }
 
-/* ---------------- 四页叠在同一个格子里，高度取最高那页 ---------------- */
+/* ---------------- Four pages stacked in the same cell, height taken from the tallest page ---------------- */
 .cp-ob-body {
   display: grid;
   flex: 1 1 auto;
@@ -311,15 +311,15 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* 翻页：交叉淡化 + 方向 8px + 模糊 4px，300ms ease（m2 A 实测 300ms ease、模糊 4–7pt；配方 i1 加方向位移、模糊收到 4px）。
-   新旧同时动；离开的页面等动完再藏起来（visibility 延后），进来的立刻可见。前进时旧页往左、新页从右来，返回相反（课 03/05） */
+/* Paging: crossfade + 8px direction + 4px blur, 300ms ease (m2 A measured 300ms ease, blur 4-7pt; recipe i1 adds directional movement, with blur reduced to 4px).
+   Old and new animate at the same time; the leaving page hides only once done (visibility delayed), the arriving one is visible immediately. Going forward the old page goes left and the new one comes from the right; going back, the opposite (course 03/05) */
 .cp-ob-page {
   grid-area: 1 / 1;
   min-width: 0;
   transition: 300ms ease;
   transition-property: opacity, transform, filter, visibility;
 }
-/* 离开的页：visibility 等 300ms 动完再变成 hidden（visibility 是离散的，过渡里只在结尾跳一次） */
+/* Leaving page: visibility becomes hidden only after the 300ms animation (visibility is discrete, so it flips once at the end of the transition) */
 .cp-ob-page[data-at] {
   opacity: 0;
   visibility: hidden;
@@ -332,27 +332,27 @@
   transform: translateX(8px);
 }
 @media (prefers-reduced-motion: reduce) {
-  /* 减少动效：不位移、不模糊，只留透明度（课 04/03） */
+  /* Reduced motion: no movement, no blur, opacity only (course 04/03) */
   .cp-ob-page[data-at] {
     transform: none;
     filter: none;
   }
 }
 
-/* 要点：右边可以带一个开关（第 4 页「你说了算」） */
+/* Bullet: can carry a toggle on the right (page 4, "you are in charge") */
 .cp-ob-item[data-end] {
   grid-template-columns: 40px minmax(0, 1fr) auto;
 }
 
-/* ---------------- 每页那一行操作 ---------------- */
-/* 浅灰凹面里的一行（参考录屏「下载本地模型」那一行）。左右各往外让 10px，里面的图标和上面要点的图标对齐。
-   各种状态（没装、等它连上、安装进度两行字）都放得下，高度固定，状态变了卡片不会变高 */
+/* ---------------- The per-page action row ---------------- */
+/* One row inside a light-grey inset (the "download a local model" row from the reference recording). It extends 10px out on each side so the icons inside line up with the bullet icons above.
+   Every state (not installed, waiting for it to connect, two lines of install progress) fits within a fixed height, so the card does not grow when the state changes */
 .cp-ob-do {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 14px;
-  /* 标题一行 + 说明最多两行正好放下；说明只有一行时上下居中 */
+  /* One title line + a note of at most two lines fits exactly; with a one-line note everything is centred vertically */
   height: 76px;
   margin: 18px -10px 0;
   padding: 9px 12px 9px 10px;
@@ -394,7 +394,7 @@
   flex: none;
   margin-top: 1.5px;
 }
-/* 说明最多两行（完整的放在悬停提示里） */
+/* The note is at most two lines (the full text is in the hover tooltip) */
 .cp-ob-do .sub .line {
   flex: 1;
   min-width: 0;
@@ -403,7 +403,7 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-/* 安装进度：一行字 + 一行进度条（和设置里的进度条同一个部件） */
+/* Install progress: one text line + one progress bar (the same component as the progress bar in settings) */
 .cp-ob-do .sub .rich {
   flex: 1;
   min-width: 0;
@@ -411,7 +411,7 @@
 .cp-ob-do .sub .rich .cp-progress {
   margin-top: 7px;
 }
-/* 状态色只上在小图标上（BRIEF-v2） */
+/* Status colour goes on the small icon only (BRIEF-v2) */
 .cp-ob-do .sub[data-tone="ok"] > svg {
   color: var(--ok);
 }
@@ -433,7 +433,7 @@
   width: 96px;
 }
 
-/* 注脚：外部工具缺了时换成提醒，警示色只上小图标 */
+/* Footnote: becomes a warning when an external tool is missing, with the warning colour on the small icon only */
 .cp-ob-note {
   margin-top: 14px;
 }
@@ -449,12 +449,12 @@
   color: var(--warn);
 }
 
-/* ---------------- 底栏 ---------------- */
+/* ---------------- Footer ---------------- */
 .cp-ob-foot {
   flex: none;
 }
-/* 「返回」：第一页没有；第二页带模糊淡入（m2 A：返回按钮带模糊淡入，约 290ms 的不回弹弹簧，属于 ease-out），
-   这里 200ms ease-out-quint 进、150ms 出。动外面这层，不碰按钮自己的按下动效 */
+/* "Back": absent on page 1; on page 2 it fades in with a blur (m2 A: the back button fades in with a blur, a non-bouncing spring of about 290ms, i.e. ease-out),
+   so here 200ms ease-out-quint in and 150ms out. Animate this outer layer, not the button's own press animation */
 .cp-ob-back {
   justify-self: start;
   transition: 200ms var(--ease-out-quint);
@@ -471,13 +471,13 @@
     filter: none;
   }
 }
-/* 「继续」和「开始用」一样宽，最后一页换字时按钮不变宽 */
+/* "Continue" and "Get started" are the same width, so the button does not resize when the label changes on the last page */
 .cp-ob-next {
   min-width: 96px;
 }
 
-/* ---------------- 窄窗口、矮窗口 ---------------- */
-/* 窗口最小 640×560（tauri.conf.json）：先压头图，再让内容在卡片里滚动，底栏一直看得见 */
+/* ---------------- Narrow and short windows ---------------- */
+/* Minimum window 640x560 (tauri.conf.json): compress the hero first, then let the content scroll inside the card while the footer stays visible */
 @media (max-height: 780px) {
   .cp-ob-art {
     height: 168px;
@@ -487,7 +487,7 @@
   .cp-ob-art {
     height: 128px;
   }
-  /* 头图矮了，界面片段跟着缩小，从上沿对齐，不被裁掉 */
+  /* The hero is shorter, so the UI snippets shrink with it, aligned to the top edge, not cropped */
   .cp-ob-scene {
     transform: scale(0.72);
     transform-origin: 50% 0;
@@ -507,8 +507,8 @@
   }
 }
 
-/* ---------------- 侧栏上手清单 ---------------- */
-/* 浅白小卡：和侧栏的灰底分开，看得出是一块可以关掉的东西；里面的行和侧栏其他行对齐（左边 9px） */
+/* ---------------- Sidebar onboarding checklist ---------------- */
+/* A light-white card: distinct from the sidebar's grey so it reads as something dismissible; its rows align with the sidebar's other rows (9px on the left) */
 .cp-ck {
   margin: 8px 0 2px;
   padding: 2px 4px 6px;
@@ -516,7 +516,7 @@
   background: rgba(255, 255, 255, 0.52);
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06);
 }
-/* 进度环 14px 放在 16px 的图标列正中（卡片 4px + 这里 5px + 环 1px 外边距 = 10px） */
+/* A 14px progress ring centred in the 16px icon column (card 4px + 5px here + the ring's 1px outer margin = 10px) */
 .cp-ck-head {
   display: flex;
   align-items: center;
@@ -537,7 +537,7 @@
 .cp-ck-head .ui-icon-button {
   color: var(--ink-3);
 }
-/* 进度环：完成一项时沿着圆走过去（已经在屏幕上的东西变化，ease-in-out，配方 1.1） */
+/* Progress ring: travels around the circle as an item completes (a change to something already on screen, ease-in-out, recipe 1.1) */
 .cp-ck-ring {
   flex: none;
   margin: 0 1px;
@@ -588,7 +588,7 @@
   color: var(--ink-3);
   transition: color 150ms ease;
 }
-/* 悬停和侧栏其他行一样即时，不过渡（侧栏是高频操作，配方 a） */
+/* Hover is instant like the sidebar's other rows, no transition (the sidebar is a high-frequency surface, recipe a) */
 @media (hover: hover) and (pointer: fine) {
   .cp-ck-row:hover {
     background: var(--hover);

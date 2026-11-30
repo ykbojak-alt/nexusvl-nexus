@@ -17,5 +17,5 @@ The same stills used by the demo backend are in `src/dev/img/` (not included in 
 
 ## Site icons (`*.svg`)
 
-YouTube, Bilibili, Douyin/TikTok, X, Instagram marks are from [Simple Icons](https://simpleicons.org/) (CC0 1.0).
+YouTube, VK, X, Instagram marks are from [Simple Icons](https://simpleicons.org/) (CC0 1.0).
 Marks belong to their respective owners; used in UI only to identify source sites.

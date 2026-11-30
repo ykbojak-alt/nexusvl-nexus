@@ -156,7 +156,7 @@ export const sitePages = (a: Asset) => Math.max(1, Number(a.fmt) || 1);
 export const isMedia = (a: Asset) => a.type === "video" || a.type === "audio";
 
 
-const SITE_KEYS: Record<string, string> = { YouTube: "youtube", Bilibili: "bilibili", Douyin: "douyin", TikTok: "tiktok", X: "x", Instagram: "instagram" };
+const SITE_KEYS: Record<string, string> = { YouTube: "youtube", X: "x", Instagram: "instagram", VK: "vk" };
 export const siteKey = (a: Asset) => SITE_KEYS[sourceName(a.src)] ?? (a.page || a.url || null);
 export const siteKeyOf = (site: string) => SITE_KEYS[sourceName(site)] ?? site;
 

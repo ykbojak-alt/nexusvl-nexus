@@ -6,6 +6,20 @@ import { errText, invoke, listenEvents } from "./bridge";
 import type { AddRequest, AppUpdateStatus, Boot, CallRecord, NexusVLEvent, Category, DepStatus, Job, McpClient, Preset, Settings, Sniffed, TaskStatus } from "./types";
 import { notify } from "./notify";
 
+export type GenResult = { job_id: string; path?: string; media_id?: string; credit?: string };
+export type GenState = {
+  prompt: string;
+  model: string;
+  busy: boolean;
+  error: string | null;
+  result: GenResult | null;
+  startedAt: number | null;
+  resolution: string;
+  videoLength: number;
+  numInferenceSteps: number;
+  seed: number;
+};
+
 export type AppState = {
 
   deps: DepStatus[] | null;
@@ -37,6 +51,8 @@ export type AppState = {
   lang: Lang;
 
   appUpdate: AppUpdateStatus | null;
+
+  gen: GenState;
 };
 
 let state: AppState = {
@@ -59,6 +75,7 @@ let state: AppState = {
   tasks: {},
   lang: "en",
   appUpdate: null,
+  gen: { prompt: "", model: "t2v_1.3B", busy: false, error: null, result: null, startedAt: null, resolution: "480x272", videoLength: 33, numInferenceSteps: 12, seed: -1 },
 };
 
 const subs = new Set<() => void>();
@@ -191,7 +208,7 @@ export function effectiveLang(s: Settings | null): Lang {
   return parseLang(s?.language) ?? systemLang ?? parseLang(navigator.language) ?? "en";
 }
 
-/** Применяет тему к <html>: "light"/"dark" явно, пусто =跟随系统 (снимаем атрибут) */
+/** Applies the theme to <html>: "light"/"dark" explicitly, empty = follow the system (remove the attribute) */
 export function applyTheme(s: Settings | null): void {
   const t = s?.theme ?? "";
   const el = document.documentElement;
@@ -295,6 +312,10 @@ export function setSettings(patch: Partial<Settings>): Promise<void> {
 export function setPresets(presets: Preset[]): Promise<void> {
   setState({ presets }, true);
   return invoke<void>("set_presets", { presets }).catch((e) => void notify(t("Presets weren't saved"), errText(e)));
+}
+
+export function setGen(patch: Partial<GenState>) {
+  setState((s) => ({ gen: { ...s.gen, ...patch } }));
 }
 
 

@@ -1,5 +1,5 @@
-/* 设置 › 手机（SettingsPhones.tsx）。行、灰块沿用 theme.css 的 .cp-group / .cp-set-row / .cp-site；
-   二维码放在白卡上（--card，圆角 --r-md），旁边是说明、6 位数和倒计时。动效的取值写在 SettingsPhones.tsx 开头。 */
+/* Settings › Phone (SettingsPhones.tsx). Rows and grey blocks reuse .cp-group / .cp-set-row / .cp-site from theme.css;
+   the QR code sits on a white card (--card, radius --r-md), next to it the caption, the 6-digit code and the countdown. Animation values are at the top of SettingsPhones.tsx. */
 
 .cp-pair {
   display: grid;
@@ -16,7 +16,7 @@
   color: var(--err);
 }
 
-/* 二维码：白底四周留出静区（扫码要求至少 4 个模块宽，这里 12px ≈ 4.5 个模块） */
+/* QR code: a quiet zone is kept around the white background (scanning needs at least 4 modules wide; 12px here ≈ 4.5 modules) */
 .cp-qr {
   box-sizing: border-box;
   width: 148px;
@@ -32,7 +32,7 @@
   width: 100%;
   height: 100%;
 }
-/* 换了新码：原地淡入 + 3px 模糊，200ms（课程 150–250ms 区间；和封面读到时同一种做法，只动透明度和小模糊） */
+/* A new code arrived: fade in place + 3px blur, 200ms (within the course's 150–250ms range; same approach as when the cover photo loads, only opacity and a slight blur) */
 .cp-qr[data-fresh] svg {
   animation: cp-qr-in 200ms var(--ease-out-quint) both;
 }
@@ -111,7 +111,7 @@
   color: var(--ink-2);
 }
 
-/* 开关下面那行防火墙的说明：和开关的说明同一种小字，接在它下面 */
+/* The firewall note under the toggle: same small type as the toggle's note, attached below it */
 .cp-phone-fw {
   margin: 6px 0 0;
   font-size: 12.5px;
@@ -119,19 +119,19 @@
   color: var(--ink-3);
 }
 
-/* 开关打开出错（端口被占……）：说明那一行换成提醒色 */
+/* Toggle failed to turn on (port taken, ...): the note line switches to a warning colour */
 .cp-phone-err {
   color: var(--err);
 }
 
-/* 已配对的手机：图标块和「已登录的网站」的站点图标同一个样子 */
+/* Paired phones: the icon block looks the same as the site icon for "signed-in websites" */
 .cp-phone .who .ico {
   display: grid;
   place-items: center;
   color: var(--ink-2);
 }
 
-/* 窄的弹窗：二维码放上面 */
+/* Narrow popup: QR code on top */
 @media (max-width: 560px) {
   .cp-pair {
     grid-template-columns: minmax(0, 1fr);

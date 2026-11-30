@@ -149,13 +149,13 @@ const written = {
 };
 
 const examples: { text: string; tone: "warn" | "err"; action: string }[] = [
-  { text: "Sign in to Bilibili to watch this video", tone: "warn", action: "Sign in to Bilibili" },
+  { text: "Sign in to Instagram to watch this video", tone: "warn", action: "Sign in to Instagram" },
   { text: "YouTube needs a quick verification in your browser", tone: "warn", action: "Verify" },
   { text: "This video isn't available in your region", tone: "err", action: "Retry" },
   { text: "This video is copy-protected (DRM); NexusVL can't download it", tone: "err", action: "" },
 ];
 
-const ui = { live: "This is a live stream in progress", biliGain: "Download 1080p and higher, including Premium videos" };
+const ui = { live: "This is a live stream in progress", biliGain: "Download 1080p and higher, including private videos" };
 
 export const en = { ...written, reasons: { ...written.reasons, examples }, ui };
 export type Copy = typeof en;

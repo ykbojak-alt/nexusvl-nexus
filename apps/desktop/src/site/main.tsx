@@ -154,11 +154,9 @@ function Nav({ onLang }: { onLang: (l: Lang) => void }) {
 function Sites() {
   const list = [
     ["youtube", "YouTube"],
-    ["bilibili", t("Bilibili")],
-    ["x", "X"],
-    ["douyin", t("Douyin")],
-    ["tiktok", "TikTok"],
     ["instagram", "Instagram"],
+    ["x", "X"],
+    ["vk", "VK"],
   ];
   return (
     <section className="site-sites" aria-label={copy.a11y.sites}>

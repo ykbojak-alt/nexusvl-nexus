@@ -1,8 +1,8 @@
-// 浏览器插件的工具栏面板和「用 AI 复刻成可改的工程」页（ai.html）：React 19 + affectUI 免费组件，和桌面端共用组件、theme.css 的变量和 parts。
-// 正式构建（npm run build:popup）输出到 extension/popup/，构建产物提交进仓库：插件文件夹拿来就能加载，不用再构建。
-//   - base 用相对路径（chrome-extension://<id>/popup/…）；文件名不带哈希，每次构建只有真正改了的文件会变
-//   - 插件页面的 CSP 不许内联脚本：关掉 modulepreload 的内联补丁
-// 演示构建（--mode mock）打成单个 HTML，带演示数据（src/extension-popup/mock.ts），在普通浏览器里带 ?mock 打开截图用；演示数据不进正式构建。
+// The browser extension's toolbar panel and the "replicate with AI into an editable project" page (ai.html): React 19 + free affectUI components, sharing components, theme.css variables and parts with the desktop app.
+// The release build (npm run build:popup) outputs to extension/popup/, and the build output is committed: the extension folder can be loaded as is, with no build step.
+//   - base uses a relative path (chrome-extension://<id>/popup/...); filenames are not hashed, so each build only changes files that actually changed
+//   - the extension page CSP forbids inline scripts: disable the modulepreload inline patch
+// The demo build (--mode mock) is bundled into a single HTML file with demo data (src/extension-popup/mock.ts), opened with ?mock in an ordinary browser for screenshots; demo data never enters the release build.
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { viteSingleFile } from "vite-plugin-singlefile";
@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => ({
   clearScreen: false,
   build:
     mode === "mock"
-      ? // 演示构建放在 apps/desktop/dist-popup-mock/（不进仓库，.gitignore 里写着，和 dist-mock/ 一样）
+      ? // The demo build goes to apps/desktop/dist-popup-mock/ (not in the repo; listed in .gitignore, like dist-mock/)
         { outDir: fileURLToPath(new URL("./dist-popup-mock", import.meta.url)), emptyOutDir: true, target: "es2022", assetsInlineLimit: 100_000_000, chunkSizeWarningLimit: 100_000 }
       : {
           outDir: fileURLToPath(new URL("../../extension/popup", import.meta.url)),
@@ -27,11 +27,11 @@ export default defineConfig(({ mode }) => ({
           modulePreload: { polyfill: false },
           chunkSizeWarningLimit: 1000,
           rollupOptions: {
-            // 两个页面：工具栏面板（index.html）、「用 AI 复刻成可改的工程」（ai.html，插件里的标签页）
+            // Two pages: the toolbar panel (index.html) and "replicate with AI into an editable project" (ai.html, a tab inside the extension)
             input: { popup: fileURLToPath(new URL("./src/extension-popup/index.html", import.meta.url)), ai: fileURLToPath(new URL("./src/extension-popup/ai.html", import.meta.url)) },
             output: {
               entryFileNames: (c) => (c.name === "ai" ? "assets/ai.js" : "assets/popup.js"),
-              // 词表（src/i18n/locales/<语言>/<分册>.json）每个一块，按语言和分册起名，文件名每次构建都一样
+              // Vocabulary (src/i18n/locales/<language>/<volume>.json) gets one chunk each, named by language and volume, with the same filename on every build
               chunkFileNames: (c) => {
                 const m = c.facadeModuleId?.match(/locales\/([^/]+)\/([^/]+)\.json$/);
                 return m ? `assets/i18n/${m[1]}-${m[2]}.js` : "assets/[name].js";

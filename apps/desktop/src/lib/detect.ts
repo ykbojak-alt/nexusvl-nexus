@@ -22,17 +22,11 @@ export type Detected = {
 const SITES: [string, string, string][] = [
   ["youtube.com", "YouTube", "youtube"],
   ["youtu.be", "YouTube", "youtube"],
-  ["bilibili.com", "Bilibili", "bilibili"],
-  ["b23.tv", "Bilibili", "bilibili"],
-  ["douyin.com", "Douyin", "douyin"],
-  ["tiktok.com", "TikTok", "tiktok"],
   ["x.com", "X", "x"],
   ["twitter.com", "X", "x"],
   ["instagram.com", "Instagram", "instagram"],
-  ["vimeo.com", "Vimeo", "vimeo"],
-  ["xiaohongshu.com", "RedNote", "xiaohongshu"],
-  ["rednote.com", "RedNote", "xiaohongshu"],
-  ["weibo.com", "Weibo", "weibo"],
+  ["vk.com", "VK", "vk"],
+  ["vkvideo.ru", "VK", "vk"],
 ];
 
 const NAMES: Record<string, string> = Object.fromEntries(SITES.map(([, n, k]) => [k, n]));

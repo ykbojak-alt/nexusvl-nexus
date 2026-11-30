@@ -144,7 +144,7 @@ function SaveBody({ id, title }: { id: string; title: string }) {
       title={title}
       lead={t("Paste a link, and NexusVL picks the quality, downloads it and saves a file that just works.")}
       items={[
-        { icon: Link01Icon, name: t("Just paste"), d: t("YouTube, Bilibili, X and thousands of other sites") },
+        { icon: Link01Icon, name: t("Just paste"), d: t("YouTube, Instagram, VK, X and thousands of other sites") },
         { icon: SquareLock02Icon, name: t("Works with sign-in too"), d: t("Sign in once in NexusVL and it's used from then on") },
         { icon: Album02Icon, name: t("Organized for you"), d: t("Downloads go to your Library, searchable by what's said in the subtitles") },
       ]}

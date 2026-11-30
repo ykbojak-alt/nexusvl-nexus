@@ -111,6 +111,8 @@ pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model:
         .arg("1")
         .arg("--mcp-transport")
         .arg("stdio")
+        // wgp.py loads models/_settings.json and ckpts relative to its working directory.
+        .current_dir(root_path)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -152,8 +154,15 @@ pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model:
     let _ = child.start_kill();
 
     let ms = start.elapsed().as_millis() as u64;
-    // Each tool appears as "name":"wangp_..."; count those entries
-    let tools_count = list_resp.matches("\"name\":\"wangp_").count();
+    // Count tools from tools/list result; tolerate whitespace variants in JSON.
+    let tools_count = serde_json::from_str::<serde_json::Value>(&list_resp)
+        .ok()
+        .and_then(|v| v.get("result").and_then(|r| r.get("tools")).and_then(|t| t.as_array()).map(|a| {
+            a.iter().filter(|t| {
+                t.get("name").and_then(|n| n.as_str()).is_some_and(|n| n.starts_with("wangp_"))
+            }).count()
+        }))
+        .unwrap_or_else(|| list_resp.matches("wangp_").count());
 
     Ok(json!({
         "ok": true,
@@ -166,11 +175,20 @@ pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model:
     }))
 }
 
-/// Generate a video through the WanGP bridge (WAN2): runs wangp_generate over an MCP stdio session and
-/// returns the job id, the output path, the media id and the attribution credit. Blocking, so the UI
-/// calls it from an async task and shows a progress state.
+/// Generate a video through the WanGP bridge (WAN2): runs wangp_generate over the MCP streamable-http
+/// transport (default; stdio only via WAN_TRANSPORT=stdio) and returns the job id, the output path,
+/// the media id and the attribution credit. Blocking, so the UI calls it from an async task.
 #[tauri::command]
-pub async fn wangp_generate(st: State<'_, App>, prompt: String, model: String) -> R<Value> {
+pub async fn wangp_generate(
+    handle: AppHandle,
+    st: State<'_, App>,
+    prompt: String,
+    model: String,
+    resolution: Option<String>,
+    video_length: Option<u32>,
+    num_inference_steps: Option<u32>,
+    seed: Option<i64>,
+) -> R<Value> {
     let prompt = prompt.trim().to_string();
     if prompt.is_empty() {
         return Err(tr!("Describe what to generate"));
@@ -181,11 +199,21 @@ pub async fn wangp_generate(st: State<'_, App>, prompt: String, model: String) -
         model_type: model,
         prompt,
         wait: true,
-        timeout_s: None,
+        timeout_s: Some(900),
         event_limit: 40,
+        resolution: resolution.unwrap_or_else(|| "480x272".into()),
+        video_length: video_length.unwrap_or(33),
+        num_inference_steps: num_inference_steps.unwrap_or(12),
+        seed: seed.unwrap_or(-1),
     };
     let tools = st.core.toolbox();
-    let r = nexusvl_core::engine::wan::wan_generate(&gen, &cfg, &tools).await.map_err(|x| x.to_string())?;
+    let r = tokio::time::timeout(
+        std::time::Duration::from_secs(900),
+        nexusvl_core::engine::wan::wan_generate(&gen, &cfg, &tools),
+    )
+    .await
+    .map_err(|_| tr!("Generation exceeded 15 minutes"))?
+    .map_err(|x| x.to_string())?;
     let mut v = json!({ "job_id": r.job_id });
     if let Some(o) = &r.output {
         v["path"] = json!(o.path.display().to_string());
@@ -194,6 +222,12 @@ pub async fn wangp_generate(st: State<'_, App>, prompt: String, model: String) -
         }
         // credit (WanGP Community License 2.0, §6): output may be sold only with attribution
         v["credit"] = json!("Made with WanGP");
+        // The page plays the result via <video src={convertFileSrc(path)}>; the asset protocol scope is
+        // empty in tauri.conf.json, so the file's folder must be allowed at runtime or playback is blocked.
+        crate::asset_scope::allow_parent(&handle, &o.path);
+        // WanGP writes each job into outputs/mcp_workspaces/<id>/ — also allow the whole outputs tree so a
+        // file path we could not resolve (folder returned instead of the file) still plays.
+        crate::asset_scope::allow_dir(&handle, &cfg.root.join("outputs"), true);
     }
     Ok(v)
 }

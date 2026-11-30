@@ -1,11 +1,11 @@
-/* 浏览器插件页自己的样式。页面骨架（两列、分节、白卡、状态点）和 AI 助手页共用，在 ../agent/agent.css。
- * 只用 theme.css 的变量，不新造视觉元素。 */
+/* Styles for the browser-extension page. The page skeleton (two columns, sections, white cards, status dots) is shared with the AI assistant page and lives in ../agent/agent.css.
+ * Only theme.css variables are used; no new visual elements are introduced. */
 
 .cp-pane-pad {
   padding: 10px;
 }
 
-/* 连接状态卡片：左边一个小图标块（设置里「已登录的网站」那种白底细边方块），标题、说明，右边「测试连接」 */
+/* Connection-status card: a small icon block on the left (the white square with a thin border used for "signed-in websites" in settings), title and caption, and "Test connection" on the right */
 .cp-extcard-h {
   display: flex;
   align-items: center;
@@ -50,7 +50,7 @@
   align-self: center;
 }
 
-/* 各家浏览器：设置式的行，单行的矮一点 */
+/* Each browser: a settings-style row, with the single-line ones a little shorter */
 .cp-browser {
   min-height: 40px;
 }
@@ -88,7 +88,7 @@
 .cp-browsers-more[aria-expanded="true"] .chev {
   transform: rotate(180deg);
 }
-/* 没装的浏览器：一段文字，不占一排排的行 */
+/* Browsers that aren't installed: one paragraph, not rows of rows */
 .cp-browsers-rest {
   margin: 0;
   padding: 10px 0 2px;
@@ -107,7 +107,7 @@
   color: var(--ink-4);
 }
 
-/* 安装插件 */
+/* Install extension */
 .cp-brsel {
   width: 168px;
 }
@@ -153,7 +153,7 @@
   grid-template-columns: 22px minmax(0, 1fr);
   gap: 12px;
 }
-/* 步骤号：灰底小圆，和详情里的计数小胶囊同一种 */
+/* Step number: small grey circle, same kind as the count pill in the details */
 .cp-how .n {
   width: 22px;
   height: 22px;
@@ -207,7 +207,7 @@
   white-space: nowrap;
 }
 
-/* 浏览器里发现的：一张白卡里的行（和调用记录同一种） */
+/* Found in the browser: rows inside a white card (same kind as the call log) */
 .cp-found {
   list-style: none;
   margin: 0;
@@ -263,7 +263,7 @@
   gap: 2px;
 }
 
-/* 插件能做什么 */
+/* What the extension can do */
 .cp-feats {
   list-style: none;
   margin: 0;

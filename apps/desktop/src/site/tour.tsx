@@ -77,7 +77,7 @@ function PickArt({ on, instant }: ArtProps) {
       <div className="site-frag tour-pick">
         <b>Sintel</b>
         <span className="meta">
-          <SiteIcon site="bilibili" size={12} /> {t("Bilibili")} · 14:48
+          <SiteIcon site="instagram" size={12} /> {"Instagram"} · 14:48
         </span>
         <SegmentedControl
           size="sm"
@@ -103,16 +103,16 @@ function LoginArt({ on }: ArtProps) {
       <div className="tour-login" data-on={on || undefined}>
         <div className="site-frag bar">
           <Icon icon={LockIcon} size={14} />
-          <span className="host mono">passport.bilibili.com</span>
+          <span className="host mono">www.instagram.com</span>
           <span className="say">{t("Sign in, then click “Done”")}</span>
           <span className="done" data-cue="">
             {t("Done§legacy-c0b3fbff")}
           </span>
         </div>
         <div className="site-frag row">
-          <SiteIcon site="bilibili" size={16} />
+          <SiteIcon site="instagram" size={16} />
           <span className="who">
-            <b>{t("Bilibili")}</b>
+            <b>{"Instagram"}</b>
             <small>{copy.ui.biliGain}</small>
           </span>
           <span className="ok">

@@ -889,8 +889,8 @@ function LazyField({
 
 type WanTest = { st: "idle" | "run" } | { st: "ok"; ms: number; tools: number } | { st: "err"; msg: string };
 
-const WAN_DEFAULT_ROOT = "F:\\WAN2";
-const WAN_DEFAULT_MODEL = "t2v_nexus_1.3B";
+const WAN_DEFAULT_ROOT = "";
+const WAN_DEFAULT_MODEL = "t2v_1.3B";
 
 function WanGP({ s, open }: { s: Settings; open: boolean }) {
   const [test, setTest] = useState<WanTest>({ st: "idle" });
@@ -935,7 +935,7 @@ function WanGP({ s, open }: { s: Settings; open: boolean }) {
           placeholder={WAN_DEFAULT_MODEL}
         />
         <div className="cp-set-test">
-          <Button variant="secondary" size="sm" className="cp-pill" disabled={test.st === "run"} onClick={runTest}>
+          <Button variant="secondary" size="sm" className="cp-pill" disabled={test.st === "run" || !root} onClick={runTest}>
             {test.st === "run" ? t("Testing…§legacy-c8f30600") : t("Test connection")}
           </Button>
           <span className="cp-set-test-r" data-tone={test.st === "err" ? "err" : undefined} aria-live="polite">

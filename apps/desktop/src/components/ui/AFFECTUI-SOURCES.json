@@ -7,7 +7,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "icon-button": {
     "title": "Icon Button",
@@ -17,7 +17,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "card": {
     "title": "Card",
@@ -27,7 +27,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "badge": {
     "title": "Badge",
@@ -37,7 +37,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "segmented-control": {
     "title": "Segmented Control",
@@ -47,7 +47,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "toggle-group": {
     "title": "Toggle Group",
@@ -57,7 +57,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "text-field": {
     "title": "Text Field",
@@ -67,7 +67,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "text-area": {
     "title": "Text Area",
@@ -77,7 +77,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "dialog": {
     "title": "Dialog",
@@ -87,7 +87,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "dropdown-menu": {
     "title": "Dropdown Menu",
@@ -97,7 +97,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "context-menu": {
     "title": "Context Menu",
@@ -107,7 +107,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "tooltip": {
     "title": "Tooltip",
@@ -117,7 +117,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "popover": {
     "title": "Popover",
@@ -127,7 +127,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "hover-card": {
     "title": "Hover Card",
@@ -137,7 +137,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "skeleton": {
     "title": "Skeleton",
@@ -147,7 +147,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "spinner": {
     "title": "Spinner",
@@ -157,7 +157,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "empty-state": {
     "title": "Empty State",
@@ -167,7 +167,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "kbd": {
     "title": "Kbd",
@@ -177,7 +177,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "switch": {
     "title": "Switch",
@@ -187,7 +187,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "checkbox": {
     "title": "Checkbox",
@@ -197,7 +197,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "separator": {
     "title": "Separator",
@@ -207,7 +207,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "scroll-area": {
     "title": "Scroll Area",
@@ -217,7 +217,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "thinking-loader": {
     "title": "Thinking Loader",
@@ -227,7 +227,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "shimmer-loader": {
     "title": "Shimmer Loader",
@@ -237,7 +237,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "number-ticker": {
     "title": "Number Ticker",
@@ -247,7 +247,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "notification-stack": {
     "title": "Notification Stack",
@@ -257,7 +257,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "progress-tracker": {
     "title": "Progress Tracker",
@@ -267,7 +267,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "select": {
     "title": "Select",
@@ -277,7 +277,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "avatar": {
     "title": "Avatar",
@@ -287,7 +287,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "form-field": {
     "title": "Form Field",
@@ -297,7 +297,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "tag-input": {
     "title": "Tag Input",
@@ -307,7 +307,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "code-block": {
     "title": "Code Block",
@@ -317,7 +317,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "number-input": {
     "title": "Number Input",
@@ -327,7 +327,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "tool-call-card": {
     "title": "Tool Call Card",
@@ -337,7 +337,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "filter-menu": {
     "title": "Filter Menu",
@@ -347,7 +347,7 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   },
   "tree-view": {
     "title": "Tree View",
@@ -357,6 +357,6 @@
     ],
     "npmDependencies": [],
     "fetchedAt": "2026-11-23",
-    "license": "MIT（affectUI 官网：74 items are free and open source (MIT)）"
+    "license": "MIT (affectUI: 74 items are free and open source under MIT)"
   }
 }

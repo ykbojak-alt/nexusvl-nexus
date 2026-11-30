@@ -1,11 +1,11 @@
-// 官网落地页（src/site/）：和桌面端共用 theme.css 的变量、affectUI 免费组件、parts 和 App 的词表，不进程序。
-// npm run dev:site 本地看；npm run build:site 输出到 apps/desktop/dist-site/（不进仓库，.gitignore 里写着），整个文件夹放到静态托管上就能用。
-// 两件额外的事（下面两个小插件）：
-// - 多语言：根地址和每种语言（/zh-cn/、/en/……）各出一个页面，标题、摘要、<html lang> 各用各的，互相标出其他语言的地址，方便搜索引擎收录；
-//   页面内容一样，打开以后按网址里的语言画（src/site/i18n.ts）。
-// - 演示版：「界面一览」嵌的是 App 的演示版（npm run build:mock 的产物 dist-mock/index.html），发布在 /demo/；本地看时开发服务器也在 /demo/ 给它。
-// 另外，构建和起开发服务器时先问一次 GitHub 最新一版的安装包，写进页面（__CAPTAE_RELEASE__，页尾的下载列表用，见 src/site/download.tsx）。
-// 环境变量里有 GITHUB_TOKEN 就带上（不登录每个 IP 每小时只能问 60 次）；没问到只提醒，不中断构建，页面打开后浏览器里还会再问。
+// The marketing landing page (src/site/): shares theme.css variables, free affectUI components, parts and the App vocabulary with the desktop app; not shipped in the app.
+// npm run dev:site to preview locally; npm run build:site outputs to apps/desktop/dist-site/ (not in the repo, listed in .gitignore), and the whole folder can be dropped onto static hosting as is.
+// Two extra things (the two small plugins below):
+// - Multi-language: one page each for the root address and every language (/zh-cn/, /en/, ...), each with its own title, description and <html lang>, cross-linking the other languages for search engines;
+//   the page content is the same and is rendered after opening according to the language in the URL (src/site/i18n.ts).
+// - Demo: "interface overview" embeds the App demo build (the dist-mock/index.html produced by npm run build:mock), published at /demo/; the dev server also serves it at /demo/ locally.
+// In addition, the build and dev-server start ask GitHub once for the latest installer and write it into the page (__CAPTAE_RELEASE__, used by the download list at the bottom, see src/site/download.tsx).
+// A GITHUB_TOKEN in the environment is used if present (unauthenticated requests are limited to 60 per hour per IP); if it fails it only warns, the build is not interrupted, and the browser asks again after the page opens.
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
@@ -18,7 +18,7 @@ const src = fileURLToPath(new URL("./src", import.meta.url));
 const out = fileURLToPath(new URL("./dist-site", import.meta.url));
 const demoHtml = fileURLToPath(new URL("./dist-mock/index.html", import.meta.url));
 const SITE = "https://nexusvl.app";
-// 和 App 的语言一样（src/i18n/index.ts 的 LANGS）
+// Same as the App languages (LANGS in src/i18n/index.ts)
 const LANGS = ["zh-CN", "zh-TW", "en", "ja", "ko", "de", "es", "fr"];
 const slug = (l: string) => l.toLowerCase();
 
@@ -45,7 +45,7 @@ function localized(): Plugin {
         mkdirSync(join(out, slug(l)), { recursive: true });
         writeFileSync(join(out, slug(l), "index.html"), page(l, `${SITE}/${slug(l)}/`));
       }
-      // 根地址：打开以后按浏览器语言换到 /<语言>/；静态的标题和摘要用英文
+      // Root address: after opening, switch to /<language>/ based on the browser language; the static title and description use English
       writeFileSync(join(out, "index.html"), page("en", `${SITE}/`));
     },
   };
@@ -53,7 +53,7 @@ function localized(): Plugin {
 
 function demo(): Plugin {
   const need = () => {
-    if (!existsSync(demoHtml)) throw new Error("没有演示版：先在 apps/desktop 里 npm run build:mock");
+    if (!existsSync(demoHtml)) throw new Error("No demo build: run npm run build:mock in apps/desktop first");
   };
   return {
     name: "nexusvl-site-demo",
@@ -73,12 +73,12 @@ function demo(): Plugin {
   };
 }
 
-/** 构建时问一次最新一版；没问到返回 null，并在终端里说一声 */
+/** Ask once at build time for the latest release; returns null and says so in the terminal if it fails */
 async function latestRelease() {
   const token = process.env.GITHUB_TOKEN;
   const r = await fetchLatestRelease({ headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(15_000) });
-  if (r) console.log(`[nexusvl-site] 下载列表用 ${r.tag}：${installersOf(r).map((x) => x.name).join("、")}`);
-  else console.warn(`[nexusvl-site] 没问到 GitHub 最新一版（${LATEST_API}），页面里的下载列表要等浏览器自己问到`);
+  if (r) console.log(`[nexusvl-site] download list uses ${r.tag}: ${installersOf(r).map((x) => x.name).join(", ")}`);
+  else console.warn(`[nexusvl-site] could not fetch the latest GitHub release (${LATEST_API}); the download list in the page will have to wait for the browser to fetch it`);
   return r;
 }
 
@@ -89,7 +89,7 @@ export default defineConfig(async () => ({
   define: { __CAPTAE_RELEASE__: JSON.stringify(await latestRelease()) },
   resolve: { alias: { "@": src } },
   clearScreen: false,
-  // 本机装依赖时 fsevents 的安装脚本被跳过了，开发服务器收不到文件改动的通知（改了代码页面还是旧的）：改成每 0.3 秒查一次
+  // fsevents install scripts are skipped when dependencies are installed locally, so the dev server never sees file changes (the page stays stale after a code change): poll every 0.3s instead
   server: { port: 5181, watch: { usePolling: true, interval: 300 } },
   build: {
     outDir: out,

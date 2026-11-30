@@ -1,5 +1,5 @@
-// 安装包（dmg）窗口背景图的源码页（src/dmg-background/）：打成单个 HTML，给 scripts/render-dmg-background.sh 截图用，不进程序。
-// 输出到 apps/desktop/dist-dmg/（不进仓库，.gitignore 里写着）。
+// Source page for the installer (dmg) window background (src/dmg-background/): built as a single HTML file for scripts/render-dmg-background.sh to screenshot; not shipped in the app.
+// Outputs to apps/desktop/dist-dmg/ (not in the repo, listed in .gitignore).
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { viteSingleFile } from "vite-plugin-singlefile";

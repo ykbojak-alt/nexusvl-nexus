@@ -8,11 +8,10 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
 import { fileSrc } from "@/lib/bridge";
 import { clock, since } from "@/lib/format";
-import bilibili from "@/assets/img/bilibili.svg";
 import instagram from "@/assets/img/instagram.svg";
-import tiktok from "@/assets/img/tiktok.svg";
 import x from "@/assets/img/x.svg";
 import youtube from "@/assets/img/youtube.svg";
+import vk from "@/assets/img/vk.svg";
 
 
 export type HugeIcon = readonly (readonly [string, { readonly [key: string]: string | number }])[];
@@ -49,11 +48,9 @@ export function NexusVLLogo({ size = 22 }: { size?: number }) {
 
 const SITE: [RegExp, string][] = [
   [/youtube|youtu\.be/, youtube],
-  [/bilibili|b23\.tv/, bilibili],
-  [/douyin|tiktok/, tiktok],
-
   [/^x$|(^|[/.])x\.com|twitter/, x],
   [/instagram/, instagram],
+  [/vk\.com|vkvideo\.ru|(^|[/.])vk$/, vk],
 ];
 
 

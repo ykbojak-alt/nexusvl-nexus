@@ -1,7 +1,7 @@
-// NexusVL 桌面端界面：React 19 + Vite。
-// 正式构建（npm run build）输出到 dist/，Tauri 打包时嵌进安装包；
-// 演示构建（npm run build:mock）输出到 dist-mock/，打成单个 HTML，带演示后端（src/dev/），
-// 用无界面 Chrome 从 file:// 打开截图检查（演示后端的参数见 docs/DESIGN.md 第 9 节）。演示后端不会进正式构建。
+// NexusVL desktop UI: React 19 + Vite.
+// The release build (npm run build) outputs to dist/, which Tauri embeds into the installer;
+// the demo build (npm run build:mock) outputs to dist-mock/ as a single HTML file with a demo backend (src/dev/),
+// opened from file:// in headless Chrome for screenshot checks (demo backend options in section 9 of docs/DESIGN.md). The demo backend never enters the release build.
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { viteSingleFile } from "vite-plugin-singlefile";

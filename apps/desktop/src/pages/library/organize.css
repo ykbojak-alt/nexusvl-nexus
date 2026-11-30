@@ -1,4 +1,4 @@
-/* 「用 AI 整理」弹窗、「管理分类」（Organize.tsx）。颜色、圆角都是 theme.css 的变量；弹窗里的内容不透明，不用玻璃（docs/design/README.md 第 1 节第 2 条） */
+/* The "organize with AI" dialog and "Manage categories" (Organize.tsx). Colours and radii are theme.css variables; the content inside the dialog is opaque, no glass (docs/design/README.md section 1, item 2) */
 
 .org-body {
   display: grid;
@@ -12,8 +12,8 @@
   margin: 0;
 }
 
-/* 说明那一步：发给谁、发什么、大约多少 */
-/* 左边一栏按最长的名字定宽（德文「Was gesendet wird」），最宽 120px；右边的说明要换行，不跟详情里的 .cp-kv 一样省略 */
+/* The caption step: who it goes to, what is sent, roughly how much */
+/* The left column sizes to its longest label (German "Was gesendet wird"), at most 120px; the caption on the right wraps instead of being ellipsised like .cp-kv in the details */
 .org-kv {
   grid-template-columns: fit-content(120px) minmax(0, 1fr);
   column-gap: 20px;
@@ -40,7 +40,7 @@
   font-size: 12px;
 }
 
-/* 整理中 */
+/* Organizing */
 .org-run {
   padding: 18px 0 6px;
   gap: 10px;
@@ -56,8 +56,8 @@
   color: var(--ink-3);
 }
 
-/* 结果、管理：一类一行 */
-/* position: relative：popLayout 退场的那一行按它来定位 */
+/* Results, manage: one row per category */
+/* position: relative: the row that popLayout animates out is positioned relative to it */
 .org-list {
   position: relative;
   display: grid;
@@ -110,7 +110,7 @@
   color: var(--ink-3);
   padding-right: 6px;
 }
-/* 「…」：弹窗里的普通圆按钮（不是玻璃，玻璃只给浮在内容上的东西） */
+/* "...": an ordinary round button inside the dialog (not glass; glass is only for surfaces floating over content) */
 .org-more {
   width: 28px;
   height: 28px;
@@ -135,7 +135,7 @@
   color: var(--ink-3);
 }
 
-/* 几张封面叠在一起，看一眼就知道这一类大概是什么 */
+/* Several covers stacked together so you can tell at a glance roughly what is in this category */
 .org-covers {
   flex: none;
   display: flex;
@@ -151,7 +151,7 @@
   background: var(--line);
   box-shadow: 0 0 0 1.5px var(--well);
 }
-/* 后一张压在前一张上，露出 22px */
+/* Each next one overlaps the previous, showing 22px */
 .org-covers > * + * {
   margin-left: -18px;
 }
@@ -160,7 +160,7 @@
   margin: 4px 0;
 }
 
-/* 素材库顶上「用 AI 整理」的提示（还没整理过、素材又不少时） */
+/* The "organize with AI" prompt at the top of the Library (when nothing has been organized and there is a fair amount of media) */
 .lib-orghint {
   margin: 0 0 12px;
 }
@@ -172,11 +172,11 @@
   flex: none;
 }
 
-/* 详情里 AI 加的标签：前面一个小星号，颜色淡一点 */
+/* Tags the AI added in the details: a small star prefix, in a lighter colour */
 .lib-tag[data-ai] {
   color: var(--ink-2);
 }
-/* 详情「信息」里的分类：选择框比一行字高。上下各收进 5px，这一行不比别的行高太多；左边的「分类」和选择框按中线对齐 */
+/* The category in the details "Info": the select box is taller than a line of text. Trim 5px top and bottom so the row is not much taller than others; the "Category" label and the box align on the centre line */
 .lib-cat-dd {
   margin: -5px 0;
 }

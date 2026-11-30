@@ -7,11 +7,9 @@ import {
   CheckmarkCircle02Icon,
   Delete02Icon,
   Download04Icon,
-  FileVideoIcon,
   MoreHorizontalIcon,
   PauseIcon,
   PlayIcon,
-  PlayListIcon,
   Settings02Icon,
   AlertCircleIcon,
   Cancel01Icon,
@@ -25,7 +23,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Tooltip } from "@/components/ui/tooltip";
-import { decimal, N_, t, tAny } from "@/i18n";
+import { decimal, t } from "@/i18n";
 import { errText, invoke } from "@/lib/bridge";
 import { detect, normalizeUrl } from "@/lib/detect";
 import { bare, mb } from "@/lib/format";
@@ -47,12 +45,6 @@ import { FMT, inTab, recBusy, viewOf, type FmtChoice, type Tab } from "./downloa
 const EASE = [0.23, 1, 0.32, 1] as const;
 
 
-
-const TRIES = [
-  { label: "Big Buck Bunny", site: "youtube", url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ" },
-  { label: N_("Sintel trailer"), icon: FileVideoIcon, url: "https://download.blender.org/durian/trailer/sintel_trailer-1080p.mp4" },
-  { label: N_("M3U8 test stream"), icon: PlayListIcon, url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
-];
 
 export function Downloads() {
   const jobs = useApp((s) => s.jobs);
@@ -308,25 +300,9 @@ export function Downloads() {
           <div className="cp-empty-in">
             <NexusVLLogo size={44} />
             <h2>{t("Paste a link to start downloading")}</h2>
-            <p>{t("Works with thousands of sites like YouTube, Bilibili, X, and Douyin, plus M3U8 and direct links")}</p>
+            <p>{t("Works with thousands of sites like YouTube, Instagram and X, plus M3U8 and direct links")}</p>
             <div className="cp-empty-clip">{clipCard}</div>
             {composer}
-            <div className="cp-tries" aria-label={t("Try these links")}>
-              {TRIES.map((x) => (
-                <button
-                  key={x.url}
-                  className="cp-try"
-                  title={x.url}
-                  onClick={() => {
-                    setUrl(x.url);
-                    requestAnimationFrame(() => inputRef.current?.focus());
-                  }}
-                >
-                  {x.site ? <SiteIcon site={x.site} size={13} /> : x.icon ? <Icon icon={x.icon} size={14} /> : null}
-                  {tAny(x.label)}
-                </button>
-              ))}
-            </div>
             <div className="foot">{t("With the browser extension, you can also click “Download” on videos right on the web page")}</div>
           </div>
         </div>

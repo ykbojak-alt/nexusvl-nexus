@@ -403,10 +403,16 @@ pub fn init(app: &AppHandle, data: &Path) {
 /// Check once 1 minute after launch, then every 10 minutes see whether 24 hours have passed since the last check (so it catches up after the computer wakes from sleep)
 async fn daily(app: AppHandle) {
     let mut first = Duration::from_secs(60);
-    // Debug build: bring the first check forward (seconds) when testing
+    // Debug builds never hit the production update endpoint on their own: the release repo
+    // behind it does not serve dev builds, so every launch just logs "endpoint did not respond
+    // with a successful status code". Run the check only when explicitly testing, via
+    // CAPTAE_TEST_UPDATE_DELAY (seconds). Manual "Check for updates" still works in debug.
     #[cfg(debug_assertions)]
-    if let Some(s) = std::env::var("CAPTAE_TEST_UPDATE_DELAY").ok().and_then(|v| v.parse().ok()) {
-        first = Duration::from_secs(s);
+    {
+        match std::env::var("CAPTAE_TEST_UPDATE_DELAY").ok().and_then(|v| v.parse().ok()) {
+            Some(s) => first = Duration::from_secs(s),
+            None => return,
+        }
     }
     tokio::time::sleep(first).await;
     let mut initial = true;

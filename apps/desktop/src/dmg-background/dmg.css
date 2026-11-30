@@ -1,7 +1,7 @@
-/* 安装包窗口的背景（见 main.tsx）。尺寸、位置来自 src-tauri/dmg/layout.json，经 CSS 变量传进来：
- * --w / --h 窗口内容区，--bleed 标题栏那截（截图最下面多出的底色），--icon-y 两个图标中心的高度，--arrow-x 两个图标中间，
- * --dock-x / -y / -w / -h 玻璃那块（两个图标在它上面）。
- * 一条胶片横穿窗口、从玻璃后面经过（玻璃外面清楚、里面糊开），标题在玻璃上方的浅底上。 */
+/* Background of the installer window (see main.tsx). Size and position come from src-tauri/dmg/layout.json and are passed in as CSS variables:
+ * --w / --h content area of the window, --bleed the title-bar strip (the extra background at the bottom of the screenshot), --icon-y the height of the two icon centres, --arrow-x between the two icons,
+ * --dock-x / -y / -w / -h the glass panel (the two icons sit on top of it).
+ * A film strip runs across the window, passing behind the glass (sharp outside the glass, blurred inside it), with the title on the light background above the glass. */
 html,
 body {
   height: auto;
@@ -36,7 +36,7 @@ body {
   color: var(--ink-3);
 }
 
-/* 胶片：五格 16:9 的剧照，和图标中心一样高，以窗口中线居中、两头伸出窗口；两头那两格的里边压在玻璃下面一点 */
+/* Film strip: five 16:9 frames, as tall as the icon centres, centred on the window midline and sticking out at both ends; the inner two frames are tucked slightly under the glass */
 .dmg-strip {
   position: absolute;
   left: 50%;
@@ -53,7 +53,7 @@ body {
   border-radius: 10px;
 }
 
-/* 玻璃：和界面里浮在内容上的东西同一套（白 68% + 模糊 24px、饱和 1.8 + 亮边 + 阴影），圆角大一些，像程序坞 */
+/* Glass: the same treatment as floating surfaces over content elsewhere (white 68% + 24px blur, 1.8 saturation + light edge + shadow), with larger radius, like a dock */
 .dmg-dock {
   position: absolute;
   left: var(--dock-x);
@@ -63,7 +63,7 @@ body {
   border-radius: 30px;
 }
 
-/* 箭头：两个图标正中间，和图标中心一样高 */
+/* Arrow: exactly between the two icons, at the same height as their centres */
 .dmg-arrow {
   position: absolute;
   left: var(--arrow-x);

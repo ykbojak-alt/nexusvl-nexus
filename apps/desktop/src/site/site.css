@@ -1,15 +1,15 @@
-/* NexusVL 官网落地页。颜色、圆角、玻璃、曲线全部用 theme.css 的变量（docs/design/README.md），这里只写版式。
- * 底层是「素材」（剧照墙、真实截图，不透明），上层是浮在上面的轻玻璃界面片段；正文和卡片不透明。
- * 动效（docs/MOTION.md + 课程营销页的几节）：
- * - 首屏一次性错峰进场：opacity + 12px，600ms --ease-out-quint，延迟手挑、间隔不等（课 04/01 Orchestration）
- * - 滚动进场只有三处，都只播一次：截图 clip-path 揭开、插件进度卡片上来、AI 调用记录淡入
- * - 素材墙匀速横移（linear），不在视口、切到后台、减少动态效果时停
- * - 不给 backdrop-filter 做动画；只动 transform、opacity、clip-path */
+/* NexusVL landing page. Colors, corner radius, glass, curves all use theme.css variables (docs/design/README.md), here only layout.
+ * Base layer is "assets" (footage screenshots, real screenshots, opaque). Upper layer is floating light glass UI fragments; body and cards are opaque.
+ * Motion (docs/MOTION.md + course marketing page sections):
+ * - First-screen staggered entrance: opacity + 12px, 600ms --ease-out-quint, custom hand-picked delays, uneven spacing (lesson 04/01 Orchestration)
+ * - Scroll entrance only three spots, each plays once only: screenshot clip-path reveals, plugin progress card comes up, AI call record fades in
+ * - Material wall uniform horizontal move (linear), stops when out of viewport, in background, or reduce-reduce-motion
+ * - No backdrop-filter animation; only transform, opacity, clip-path animate */
 
 html {
   background: var(--main);
 }
-/* 平滑滚动交给 Lenis（smooth.ts）；它开着的时候不能再叠浏览器的 smooth（Lenis 官方要求的几条） */
+/* Smooth scrolling handled by Lenis (smooth.ts); when it's on, browser smooth must not be layered (Lenis official requirements) */
 html.lenis,
 html.lenis body {
   height: auto;
@@ -45,7 +45,7 @@ main {
   outline-offset: 2px;
 }
 
-/* ---------------- 按钮（affectUI Button 的样式，链接版） ---------------- */
+/* Buttons (affectUI Button styles, link version) */
 a.ui-button {
   text-decoration: none;
 }
@@ -67,7 +67,7 @@ a.ui-button {
   text-decoration: underline;
 }
 
-/* ---------------- 导航：浮在内容上，玻璃 ---------------- */
+/* Navigation: floats above content, glass */
 .site-nav {
   position: fixed;
   z-index: 20;
@@ -126,7 +126,7 @@ a.ui-button {
   }
 }
 
-/* 换语言：地球图标 + 这种语言的名字（手机上只留图标） */
+/* Language switch: globe icon + name of this language (on mobile only show icon) */
 .site-lang {
   height: 36px;
   display: inline-flex;
@@ -151,7 +151,7 @@ a.ui-button {
   scale: 0.97;
 }
 
-/* ---------------- 首屏 ---------------- */
+/* Initial screen */
 .site-hero {
   padding: 150px 20px 0;
   text-align: center;
@@ -195,7 +195,7 @@ a.ui-button {
   color: var(--ink-3);
 }
 
-/* 首屏一次性进场 */
+/* Initial screen one-time entrance */
 @keyframes site-in {
   from {
     opacity: 0;
@@ -217,9 +217,9 @@ a.ui-button {
   }
 }
 
-/* ---------------- 功能：一串 NexusVL 真实窗口（stack.tsx），鼠标跟着滚动往下走、在每个窗口里点一遍 ----------------
- * 窗口和字左右交替（data-side 是字在哪边）。窗口里的演示版按 1200×750 排好，再整体缩到窗口宽（--k，stack.tsx 量好传进来）。
- * 鼠标是浮在整段上的一个箭头，位置由弹簧带着走；窗口是内容，不透明；「自己操作试试」是浮着的玻璃胶囊。 */
+/* Features: string of real NexusVL windows (stack.tsx), mouse follows scroll down, click once in each window.
+ * Window and text alternate left/right (data-side indicates text side). Window demo screens are laid out at 1200×750, then whole scaled to window width (--k, measured and passed from stack.tsx).
+ * Mouse is a floating arrow over the whole section, position driven by spring; window is content, opaque; "try operating yourself" is floating glass capsule. */
 .stack {
   position: relative;
   max-width: 1400px;
@@ -266,7 +266,7 @@ a.ui-button {
   box-shadow: var(--sh-dialog);
   transition: box-shadow var(--t-hover) ease;
 }
-/* 访客在里面操作时：一圈蓝色焦点环 */
+/* When visitor interacts inside: blue focus ring */
 .stack-win[data-live] {
   box-shadow: var(--sh-dialog), 0 0 0 2px rgba(0, 122, 255, 0.45);
 }
@@ -321,7 +321,7 @@ a.ui-button {
   outline: 2px solid var(--aui-focus);
   outline-offset: 3px;
 }
-/* 窗口下面那行：鼠标在做什么。轮到之前是浅灰，轮到了变深 */
+/* Line under window: what the mouse is doing. Light grey before turn, darker when it's your turn */
 .stack-caption {
   margin-top: 14px;
   min-height: 22px;
@@ -332,7 +332,7 @@ a.ui-button {
 .stack-caption [data-on] {
   color: var(--ink);
 }
-/* 鼠标：和首屏以前的演示同一个箭头（bits.tsx），斜 32°；尖端对准 (x, y)，30px 的图形尖在 (15, 2.8125) */
+/* Mouse: same arrow as previous hero demo (bits.tsx), tilted 32°. Tip aligned at (x, y), 30px graphic tip at (15, 2.8125) */
 .stack-cursor {
   position: absolute;
   left: 0;
@@ -349,7 +349,7 @@ a.ui-button {
   filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.3));
 }
 
-/* 窄屏、矮屏：标题下面一张这种语言的下载页截图 */
+/* Narrow/short screen: one screenshot of this language's download page under the title */
 .desk-narrow-shot {
   max-width: 1180px;
   margin: 40px auto 0;
@@ -362,7 +362,7 @@ a.ui-button {
   height: auto;
 }
 
-/* 素材墙：一行行 16:9 的封面，同一行排两遍，平移一半后接上 */
+/* Material wall: rows of 16:9 covers, each row repeats twice, then shifts half and continues */
 .site-wall-row {
   display: flex;
   gap: 14px;
@@ -421,7 +421,7 @@ a.ui-button {
   }
 }
 
-/* 界面片段：和桌面端浮在内容上的东西同一套玻璃 */
+/* UI fragments: same glass as desktop elements floating above content */
 .site-frag {
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.72);
@@ -438,7 +438,7 @@ a.ui-button {
   }
 }
 
-/* ---------------- 支持的网站 ---------------- */
+/* Supported websites */
 .site-sites {
   max-width: 1120px;
   margin: 64px auto 0;
@@ -472,7 +472,7 @@ a.ui-button {
   color: var(--ink-3);
 }
 
-/* ---------------- 通用区块 ---------------- */
+/* General section */
 .site-section {
   max-width: 1120px;
   margin: 0 auto;
@@ -491,7 +491,7 @@ a.ui-button {
   font-weight: 550;
   color: var(--ink-3);
 }
-/* 中文标题只在标点和空格处换行（「要登录才能看的视频，/ 登一次就能下」），放不下时才在任意处断 */
+/* Chinese headings only break at punctuation and spaces ("video requires login / log in once to download"); break anywhere only when it doesn't fit */
 h1,
 h2,
 h3 {
@@ -513,7 +513,7 @@ h3 {
   text-wrap: pretty;
 }
 
-/* ---------------- 功能卡片 ---------------- */
+/* Feature cards */
 .site-card {
   display: flex;
   flex-direction: column;
@@ -554,7 +554,7 @@ h3 {
   object-fit: cover;
 }
 
-/* 说清楚为什么：浅灰凹面 + 上了色的小图标 + 下一步按钮 */
+/* Explain why: shallow grey concave surface + colored small icons + next step button */
 .site-reasons {
   margin: 0;
   padding: 16px;
@@ -601,7 +601,7 @@ h3 {
   font-weight: 550;
 }
 
-/* 素材库：封面网格 + 搜索 */
+/* Library: cover grid + search */
 .site-art-grid {
   position: absolute;
   inset: 12px;
@@ -666,7 +666,7 @@ h3 {
   color: var(--ink-2);
 }
 
-/* 录直播 */
+/* Live recording */
 .site-art-live {
   position: absolute;
   left: 16px;
@@ -704,7 +704,7 @@ h3 {
   white-space: nowrap;
 }
 
-/* ---------------- 要点、插件部件、AI 调用记录（导览里各站的画面用） ---------------- */
+/* Highlights, plugin parts, AI call record (screenshots from each stop in tour) */
 .site-points {
   margin: 22px 0 0;
   padding: 0;
@@ -729,7 +729,7 @@ h3 {
   font-size: 14px;
 }
 
-/* 浏览器窗口 + 插件部件 */
+/* Browser window + plugin part */
 .site-browser-bar {
   display: flex;
   align-items: center;
@@ -848,7 +848,7 @@ h3 {
 .site-xcard .num {
   color: var(--ink-3);
 }
-/* AI 助手 */
+/* AI Assistant */
 .site-cmd {
   margin-top: 24px;
   display: flex;
@@ -924,7 +924,7 @@ h3 {
 .site-log-row .ok svg {
   color: var(--ok);
 }
-/* 调用记录只淡入，不位移（配方 k）；滚到这里时播一次，间隔手挑 */
+/* Call records only fade in, no movement (recipe k); plays once when scrolled into view, hand-picked intervals */
 .site-log-row {
   opacity: 0;
   transition: opacity 500ms ease var(--d, 0ms);
@@ -933,8 +933,8 @@ h3 {
   opacity: 1;
 }
 
-/* ---------------- 功能卡片的画面（tour.tsx，窄屏和「减少动态效果」时用） ---------------- */
-/* 画面里的小按钮：近黑小胶囊（主按钮的样子） */
+/* Feature card screenshots (tour.tsx, used for narrow screen and "reduce motion effect") */
+/* Small button inside screenshots: near-black small pill (main button look) */
 .tour-btn {
   flex: none;
   display: inline-flex;
@@ -949,7 +949,7 @@ h3 {
   white-space: nowrap;
 }
 
-/* 挑清晰度 */
+/* Pick quality */
 .tour-pick {
   position: absolute;
   left: 50%;
@@ -985,7 +985,7 @@ h3 {
   color: var(--ink-3);
 }
 
-/* 登录窗口的工具条 + 设置里「已登录的网站」那一行 */
+/* Login window toolbar + "Logged-in websites" row in settings */
 .tour-login .bar {
   position: absolute;
   left: 16px;
@@ -1062,7 +1062,7 @@ h3 {
   white-space: nowrap;
 }
 
-/* 说清楚为什么：白底的一组状态行，浮在剧照上 */
+/* Explain why: white group of status rows, floating on footage */
 .site-reasons.tour-reasons {
   position: absolute;
   left: 18px;
@@ -1080,7 +1080,7 @@ h3 {
   color: var(--ok);
 }
 
-/* 素材库：九宫格封面 + 搜索；搜到以后别的封面压暗 */
+/* Library: 3x3 cover grid + search; after hitting search, other covers dim */
 .site-art-grid.tour-grid {
   bottom: 74px;
   grid-template-rows: repeat(3, minmax(0, 1fr));
@@ -1095,7 +1095,7 @@ h3 {
   color: var(--ink-3);
 }
 
-/* 转文字：玻璃面板浮在剧照上，字幕贴着底部往上顶，上沿渐隐 */
+/* Subtitles: glass panel floating on footage, subtitles pinned to bottom pushing up, top edge fades out */
 .tour-subs {
   position: absolute;
   left: 16px;
@@ -1148,12 +1148,12 @@ h3 {
   font-size: 11.5px;
 }
 
-/* 录直播：认出是直播时圆点是灰的，开始录才变红（静止，不闪） */
+/* Live recording: dot is grey when just detected, turns red when recording starts (static, no blink) */
 .tour-live:not([data-rec]) .dot {
   background: var(--ink-3);
 }
 
-/* 浏览器插件：浏览器窗口铺满画面；点了 1080p 菜单收起，进度卡片从下边上来（配方 l：出 150ms，进 300ms --ease-out-quart） */
+/* Browser extension: browser window fills screen; clicking 1080p menu collapses, progress card comes up from bottom (recipe l: out 150ms, in 300ms --ease-out-quart) */
 .tour-browser {
   position: absolute;
   inset: 0;
@@ -1196,13 +1196,13 @@ h3 {
   border-radius: 12px;
   box-shadow: var(--sh-dialog);
 }
-/* 盖过 .site-browser-page > img 的「铺满」：面板截图是一张小图，不铺满 */
+/* Covers .site-browser-page > img "fill": panel screenshot is a small image, doesn't fill */
 .tour-browser .site-browser-page > .tour-popup {
   width: 150px;
   height: auto;
 }
 
-/* AI 助手：连接那一行 + 调用记录 */
+/* AI Assistant: connection row + call records */
 .tour-ai-link {
   position: absolute;
   left: 16px;
@@ -1233,7 +1233,7 @@ h3 {
 .tour-ai-link .tour-btn {
   margin-left: auto;
 }
-/* 导览里的调用记录只有两栏：做了什么、结果（不显示工具名） */
+/* Tour call records only have two columns: what was done, result (no tool name shown) */
 .tour-log .site-log-row {
   grid-template-columns: minmax(0, 1fr) auto;
 }
@@ -1244,7 +1244,7 @@ h3 {
   bottom: 16px;
 }
 
-/* 发给 AI：三张关键画面 + 文字稿，点了出来深色的提示 */
+/* Send to AI: three key screenshots + transcript, dark toast appears on click */
 .tour-send {
   position: absolute;
   inset: 16px;
@@ -1327,7 +1327,7 @@ h3 {
   transform: none;
 }
 
-/* 窄屏、减少动态效果：排成两列普通卡片，画面直接是演示完的样子 */
+/* Narrow screen, reduce motion: arrange as two columns of plain cards, screenshots show final state */
 .tour-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1337,8 +1337,8 @@ h3 {
   height: 320px;
 }
 
-/* ---------------- 本地、免费开源、未来可期 ---------------- */
-/* 「未来可期」：还没做的计划用小圆点，不用打勾（打勾看起来像已经有了） */
+/* Local, free open source, promising future */
+/* "Promising future": plans not yet done use small round dots, no checkmarks (checkmarks look like it's already there) */
 .site-bullets {
   margin: 14px 0 0;
   padding: 0;
@@ -1380,7 +1380,7 @@ h3 {
   text-decoration: underline;
 }
 
-/* ---------------- 结尾：胶片从玻璃后面经过 ---------------- */
+/* Ending: film strip passes behind glass */
 .site-final {
   max-width: 1180px;
   margin: 0 auto;
@@ -1388,7 +1388,7 @@ h3 {
 }
 .site-final-strip {
   position: relative;
-  /* 玻璃里放了下载列表，比原来高；问不到版本时只有一个按钮，还是原来的 420px */
+  /* The glass holds the download list and is taller than before; when the version cannot be fetched there is only one button, so it stays at the original 420px */
   min-height: 420px;
   padding: 44px 0;
   border-radius: 28px;
@@ -1419,7 +1419,7 @@ h3 {
   margin-bottom: 22px;
 }
 
-/* 下载列表（download.tsx）：玻璃里一张不透明的白卡，一个安装包一行，行间细线；下面一行版本、日期和去 GitHub 的链接 */
+/* Download list (download.tsx): an opaque white card inside the glass, one installer per row with thin dividers; below it a line with version, date and a link to GitHub */
 .site-dl {
   text-align: left;
 }
@@ -1476,7 +1476,7 @@ h3 {
   font-size: 13px;
 }
 
-/* ---------------- 页脚 ---------------- */
+/* ---------------- Footer ---------------- */
 .site-foot {
   max-width: 1120px;
   margin: 0 auto;
@@ -1518,7 +1518,7 @@ h3 {
   margin: 6px 0 0;
 }
 
-/* ---------------- 窄屏 ---------------- */
+/* ---------------- Narrow screens ---------------- */
 @media (max-width: 960px) {
   .site-trust {
     grid-template-columns: 1fr;
@@ -1555,7 +1555,7 @@ h3 {
   .site-foot-top nav {
     margin-left: 0;
   }
-  /* 手机上玻璃两边收一点，给下载列表多留宽度 */
+  /* On phones the glass is inset on both sides to leave more width for the download list */
   .site-final-glass {
     width: calc(100% - 24px);
     padding: 28px 16px 20px;
