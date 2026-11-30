@@ -53,6 +53,10 @@ export type Asset = {
   category_by?: string;
 
   ai_tags?: string[];
+
+  /** Screen recording managed by the recorder. Recordings stay `type: "video"`; the
+   * backend computes this flag from the `screen_recordings` link (asset_id or path). */
+  isRecording?: boolean;
 };
 
 
@@ -148,7 +152,7 @@ export const kindName = (a: Asset) => t(KIND_NAME[a.type as AssetKind] ?? KIND_N
 export const isVideo = (a: Asset) => a.type === "video";
 export const isAudio = (a: Asset) => a.type === "audio";
 export const isImage = (a: Asset) => a.type === "image";
-export const isRecording = (a: Asset) => a.type === "recording";
+export const isRecording = (a: Asset) => a.isRecording === true || a.type === "recording";
 
 export const isWeb = (a: Asset) => a.type === "page" || a.type === "site";
 

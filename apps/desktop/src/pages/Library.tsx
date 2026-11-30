@@ -36,9 +36,7 @@ import { assetMenu, type Tool } from "./library/menu";
 import { clearAiTags, fileRest } from "./library/categories";
 import { OrganizeDialog, type OrganizeMode } from "./library/Organize";
 import { openSettingsAt } from "@/shell/actions";
-import { anyFilter, DAYS, dayLabel, emptyText, extraFilters, filterLabel, gridColumns, isMedia, isRecording, NO_FILTERS, siteKeyOf, type Asset, type Filters, type KindFilter } from "./library/model";
-import { invoke } from "@/lib/bridge";
-import type { RecorderStatus, ScreenRecording } from "@/lib/types";
+import { anyFilter, DAYS, emptyText, extraFilters, filterLabel, gridColumns, isMedia, NO_FILTERS, siteKeyOf, type Asset, type Filters, type KindFilter } from "./library/model";
 import "./library/library.css";
 
 const EASE = [0.23, 1, 0.32, 1] as const;
@@ -57,21 +55,9 @@ export function Library() {
   const [qText, setQText] = useState(lastFilters.q);
   const lib = useLibrary(filters);
 
-  // M4: screen recordings. The backend keeps them in the screen_recordings table;
-  // recorder_list returns the newest 50. When the Recordings filter is active we
-  // show them as their own grid (they may not be imported into assets yet).
-  const [recordings, setRecordings] = useState<ScreenRecording[] | null>(null);
-  const recordingMode = filters.kind === "recording";
-  useEffect(() => {
-    if (!recordingMode) return;
-    let live = true;
-    invoke<ScreenRecording[]>("recorder_list")
-      .then((L) => live && setRecordings(L ?? []))
-      .catch(() => live && setRecordings([]));
-    return () => {
-      live = false;
-    };
-  }, [recordingMode, lib.loaded]);
+  // M4: screen recordings come through the normal library_query path with
+  // kind="recording" (backend links assets via screen_recordings and flags each
+  // with `isRecording`). Same items/grid as every other filter — no second fetch.
 
   const [selId, setSelId] = useState<number | null>(() => getPref<number | null>("libSel", null));
 
@@ -126,52 +112,12 @@ export function Library() {
 
   const items = useMemo(() => lib.items.filter((a) => !hidden.has(a.id)), [lib.items, hidden]);
 
-  // M4: when in recording mode, merge recordings into the items list
-  const recordingItems = useMemo(() => {
-    if (!recordingMode || !recordings) return [];
-    return recordings.map((r) => ({
-      id: -r.id, // negative ids to avoid collision with library assets
-      type: "recording" as const,
-      title: r.title,
-      desc: "",
-      url: "",
-      page: "",
-      src: "Capptivo",
-      uploader: "",
-      path: r.path,
-      fmt: "MP4",
-      width: 1920,
-      height: 1080,
-      durS: r.durationMs / 1000,
-      bytes: r.bytes,
-      thumb: null,
-      tags: [],
-      created_at: r.startedAt,
-      parent_id: null,
-      has_transcript: r.hasSubtitles,
-      res: "1920×1080",
-      dur: r.durationMs > 0 ? `${Math.floor(r.durationMs / 60000)}:${String(Math.floor((r.durationMs % 60000) / 1000)).padStart(2, "0")}` : "—",
-      size: r.bytes > 1e6 ? `${(r.bytes / 1e6).toFixed(1)} MB` : `${Math.round(r.bytes / 1e3)} KB`,
-      when: dayLabel(r.startedAt),
-      day: Math.floor((Date.now() - r.startedAt) / 864e5),
-      exists: true,
-      category_id: null,
-      category_by: "",
-      ai_tags: [],
-    }));
-  }, [recordingMode, recordings]);
-
-  const displayItems = useMemo(() => {
-    if (recordingMode) return recordingItems;
-    return items;
-  }, [recordingMode, items, recordingItems]);
-
   const hasMore = lib.loaded && !lib.done && items.length > 0;
   const moreSlow = useDelayed(hasMore, 300);
 
   const hiddenInList = lib.items.length - items.length;
-  const total = recordingMode ? recordingItems.length : Math.max(0, lib.total - hiddenInList);
-  const all = recordingMode ? recordingItems.length : Math.max(0, lib.all - hiddenInList);
+  const total = Math.max(0, lib.total - hiddenInList);
+  const all = Math.max(0, lib.all - hiddenInList);
 
 
   const [fetching, setFetching] = useState<number | null>(null);
