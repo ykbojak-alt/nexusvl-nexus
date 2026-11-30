@@ -170,8 +170,8 @@ async fn end_to_end() {
     let pr = ffmpeg::probe(&core.toolbox(), &tp).await.unwrap();
     assert!(!pr.has_audio);
     assert!((pr.duration.unwrap() - 2.0).abs() < 1.2);
- let r = agent::call(&core, "Test Agent", "library_add_tag", json!({"asset_id": id, "tags": [""]})).await.unwrap();
- assert_eq!(r["tags"], json!([""]));
+    let r = agent::call(&core, "Test Agent", "library_add_tag", json!({"asset_id": id, "tags": ["Reference"]})).await.unwrap();
+    assert_eq!(r["tags"], json!(["Reference"]));
  // 
     let e = agent::call(&core, "Test Agent", "convert", json!({"asset_id": id, "format": "MP4", "ffmpeg_args": ["-crf", "30"]})).await.unwrap_err();
     assert!(e.to_string().starts_with("ADVANCED_MODE_OFF"));
@@ -234,13 +234,13 @@ async fn end_to_end() {
     std::fs::write(&txt, "hello").unwrap();
     assert!(ffmpeg::burn_subtitles(&core.toolbox(), &a.path, &txt, |_| {}).await.is_err());
     if ffmpeg::has_filter(&core.toolbox(), "subtitles").await {
- let cues = vec![subtitle::Cue { start: 0.5, end: 2.0, text: "".into() }];
+ let cues = vec![subtitle::Cue { start: 0.5, end: 2.0, text: "Hello".into() }];
         let b = subtitle::burn(&core, &a.path, &cues, |_| {}).await.unwrap();
         assert!(b.exists());
     }
 
  // 6. "": 1080p → 30 → → WebM()
- let p = core.preset("").unwrap();
+ let p = core.preset("Reference clip").unwrap();
     let outs = presets::run_post(&core, &p, id, None).await.unwrap();
     assert!(outs.last().unwrap().extension().unwrap() == "webm");
 

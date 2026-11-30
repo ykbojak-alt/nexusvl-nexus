@@ -1,50 +1,51 @@
 {
-  "on§setting state in CLI output": "on",
-  "off§setting state in CLI output": "off",
-  "There are {n} videos here:": {
-    "one": "There's {n} video here:",
-    "other": "There are {n} videos here:"
-  },
-  "Recording the live stream for up to {n} minutes, then stopping and saving automatically (press Ctrl-C to stop and save sooner)…": {
-    "one": "Recording the live stream for up to {n} minute, then stopping and saving automatically (press Ctrl-C to stop and save sooner)…",
-    "other": "Recording the live stream for up to {n} minutes, then stopping and saving automatically (press Ctrl-C to stop and save sooner)…"
-  },
-  "{n} items": {
-    "one": "{n} item",
-    "other": "{n} items"
-  },
-  "not running§desktop state in CLI status": "not running",
-  "running§desktop state in CLI status": "running",
-  "not found§tool not installed, in CLI status": "not found",
-  "direct§no proxy in use, in CLI status": "direct",
+  "About NexusVL§macOS menu bar": "About NexusVL",
+  "Audio§file type in the audio file picker": "Audio",
+  "Close Window§macOS menu bar": "Close Window",
+  "Copy§macOS menu bar": "Copy",
+  "Cut§macOS menu bar": "Cut",
+  "Edit§macOS menu bar": "Edit",
+  "Enter Full Screen§macOS menu bar": "Enter Full Screen",
   "Exited before the recording was processed. The raw data is in {path} and will be deleted automatically after {n} days (move it somewhere else to keep it)": {
     "one": "Exited before the recording was processed. The raw data is in {path} and will be deleted automatically after {n} day (move it somewhere else to keep it)",
     "other": "Exited before the recording was processed. The raw data is in {path} and will be deleted automatically after {n} days (move it somewhere else to keep it)"
   },
-  "Audio§file type in the audio file picker": "Audio",
-  "About NexusVL§macOS menu bar": "About NexusVL",
-  "Services§macOS menu bar": "Services",
+  "File§macOS menu bar": "File",
+  "Generation exceeded 15 minutes": "Generation exceeded 15 minutes",
+  "Help§macOS menu bar": "Help",
   "Hide NexusVL§macOS menu bar": "Hide NexusVL",
   "Hide Others§macOS menu bar": "Hide Others",
-  "Show All§macOS menu bar": "Show All",
-  "Quit NexusVL§macOS menu bar": "Quit NexusVL",
-  "File§macOS menu bar": "File",
-  "Close Window§macOS menu bar": "Close Window",
-  "Edit§macOS menu bar": "Edit",
-  "Undo§macOS menu bar": "Undo",
-  "Redo§macOS menu bar": "Redo",
-  "Cut§macOS menu bar": "Cut",
-  "Copy§macOS menu bar": "Copy",
-  "Paste§macOS menu bar": "Paste",
-  "Select All§macOS menu bar": "Select All",
-  "View§macOS menu bar": "View",
-  "Enter Full Screen§macOS menu bar": "Enter Full Screen",
-  "Window§macOS menu bar": "Window",
   "Minimize§macOS menu bar": "Minimize",
-  "Zoom§macOS menu bar": "Zoom",
-  "Help§macOS menu bar": "Help",
+  "Paste§macOS menu bar": "Paste",
+  "Quit NexusVL§macOS menu bar": "Quit NexusVL",
+  "Recording the live stream for up to {n} minutes, then stopping and saving automatically (press Ctrl-C to stop and save sooner)…": {
+    "one": "Recording the live stream for up to {n} minute, then stopping and saving automatically (press Ctrl-C to stop and save sooner)…",
+    "other": "Recording the live stream for up to {n} minutes, then stopping and saving automatically (press Ctrl-C to stop and save sooner)…"
+  },
+  "Redo§macOS menu bar": "Redo",
+  "Select All§macOS menu bar": "Select All",
+  "Services§macOS menu bar": "Services",
+  "Show All§macOS menu bar": "Show All",
+  "There are {n} videos here:": {
+    "one": "There's {n} video here:",
+    "other": "There are {n} videos here:"
+  },
+  "Undo§macOS menu bar": "Undo",
+  "View§macOS menu bar": "View",
+  "Window§macOS menu bar": "Window",
   "Wrong pairing code. {n} tries left": {
     "one": "Wrong pairing code. {n} try left",
     "other": "Wrong pairing code. {n} tries left"
+  },
+  "Zoom§macOS menu bar": "Zoom",
+  "direct§no proxy in use, in CLI status": "direct",
+  "not found§tool not installed, in CLI status": "not found",
+  "not running§desktop state in CLI status": "not running",
+  "off§setting state in CLI output": "off",
+  "on§setting state in CLI output": "on",
+  "running§desktop state in CLI status": "running",
+  "{n} items": {
+    "one": "{n} item",
+    "other": "{n} items"
   }
 }

@@ -223,6 +223,58 @@ impl Core {
         self.wake.notify_one();
         Ok(())
     }
+fn normalize_save_dir(raw: &str) -> String {
+    let mut s = raw.trim().to_string();
+    if s.is_empty() { return String::new(); }
+    // Expand ~
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from);
+    if s == "~" {
+        if let Some(h) = &home { s = h.to_string_lossy().to_string(); }
+    } else if let Some(rest) = s.strip_prefix("~/").or_else(|| s.strip_prefix("~\\")) {
+        if let Some(h) = &home { s = h.join(rest).to_string_lossy().to_string(); }
+    }
+    // Expand %VAR% on Windows
+    if cfg!(windows) && s.contains('%') {
+        let mut out = String::with_capacity(s.len());
+        let mut chars = s.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '%' {
+                let mut name = String::new();
+                let mut closed = false;
+                while let Some(&nc) = chars.peek() {
+                    chars.next();
+                    if nc == '%' { closed = true; break; }
+                    name.push(nc);
+                }
+                if closed && !name.is_empty() {
+                    if let Ok(val) = std::env::var(&name) { out.push_str(&val); }
+                    else { out.push('%'); out.push_str(&name); out.push('%'); }
+                } else {
+                    out.push('%'); out.push_str(&name);
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        s = out;
+    }
+    // Normalize separators to native for consistency, trim trailing separators (keep root like C:\)
+    let p = PathBuf::from(&s);
+    let mut s = p.to_string_lossy().to_string();
+    if cfg!(windows) {
+        s = s.replace('/', "\\");
+    }
+    // Trim trailing separators but preserve drive root "C:\"
+    let trimmed = s.trim_end_matches(|c| c == '/' || c == '\\');
+    if trimmed.len() == 2 && trimmed.as_bytes().get(1) == Some(&b':') {
+        format!("{}\\", trimmed)
+    } else if trimmed.is_empty() {
+        String::new()
+    } else {
+        trimmed.to_string()
+    }
+}
+
  /// (, ). 
     pub fn patch_settings(&self, patch: &serde_json::Value) -> Result<Settings> {
         let old = self.settings();
@@ -233,6 +285,10 @@ impl Core {
             }
         }
         let mut s: Settings = serde_json::from_value(cur)?;
+        // Normalize saveDir: expand ~/%VAR%, trim, make absolute-ish for Windows paths like D:/downloads.
+        if patch.get("saveDir").is_some() {
+            s.save_dir = Self::normalize_save_dir(&s.save_dir);
+        }
  // (config.rs):. 
  // (, , , DeepSeek OpenAI ): 
  // , ,. , 
@@ -1244,8 +1300,21 @@ impl Core {
  /// (): , (FIXES 7, 8, 9 ), , 
  /// ,. ffprobe 
     async fn check_and_ingest(&self, h: &JobHandle, tools: &Toolbox, path: &Path) -> Result<(i64, Option<crate::ffmpeg::Probe>)> {
- // : , HTML.mp4 , 5 
+ // : , HTML.mp4 , 5
         let snap = h.snapshot();
+        // A path that doesn't exist must never reach the library as "done". yt-dlp can name the expected final
+        // file even when merging (separate video+audio streams need ffmpeg) didn't produce it, and a failed
+        // convert/postprocess can leave the path dangling. Fail here with a clear status instead of ingesting a broken asset.
+        if tokio::fs::metadata(path).await.is_err() {
+            let msg = if tools.path(crate::tools::Tool::Ffmpeg).is_err() {
+                tr!("The video and audio couldn't be combined into one file because ffmpeg wasn't found. Check NexusVL's settings or reinstall NexusVL, then try again")
+            } else {
+                tr!("The download finished, but the final file wasn't created. Check NexusVL's settings or reinstall NexusVL, then try again")
+            };
+            let mut f = crate::errors::Failure::new(crate::errors::ErrorCode::Tool, msg, format!("final file is missing: {}", path.display()));
+            f.site = crate::errors::site_name(&snap.url).map(str::to_string);
+            return Err(f.into());
+        }
         let media = match crate::ffmpeg::probe(tools, path).await {
             Ok(p) => Some(p),
  // ffprobe , : , 
@@ -1670,7 +1739,7 @@ impl Core {
                 self.handle(j.id).update(|j| {
                     j.boost = false;
                     if let Some(t) = title {
- j.untitled = saved["untitled"].as_bool().unwrap_or_else(|| t.contains(""));
+ j.untitled = saved["untitled"].as_bool().unwrap_or_else(|| t.contains("Reading"));
                         j.title = t;
                     }
  // ()
@@ -1878,8 +1947,8 @@ pub fn site_label(url: &str, page: Option<&str>, extractor: Option<&str>) -> Str
         if let Some(p) = d.plat {
             return match p {
                 "youtube" => "YouTube",
- "bilibili" => "",
- "tiktok" => if d.host.contains("douyin") { "" } else { "TikTok" },
+ "bilibili" => "Bilibili",
+ "tiktok" => if d.host.contains("douyin") { "Douyin" } else { "TikTok" },
                 "x" => "X",
                 "instagram" => "Instagram",
                 _ => p,
@@ -1902,7 +1971,7 @@ mod tests {
     fn sites() {
         assert_eq!(site_label("https://www.youtube.com/watch?v=1", None, None), "YouTube");
         assert_eq!(site_label("https://download.blender.org/a.mp4", None, None), "blender.org");
- assert_eq!(site_label("https://cdn.x.com/a.m3u8", Some("https://www.bilibili.com/video/1"), None), "");
+ assert_eq!(site_label("https://cdn.x.com/a.m3u8", Some("https://www.bilibili.com/video/1"), None), "Bilibili");
     }
 
     struct FakeStore(Vec<login::Cookie>);
@@ -1954,8 +2023,8 @@ mod tests {
                 notices += 1;
             }
         }
- assert_eq!(notices, 1, "");
- assert!(core.job(yt.id).unwrap().log.iter().any(|l| l.1.contains("") && !l.1.contains("yt-123456")));
+ assert_eq!(notices, 1, "The YouTube sign-in notice should appear only once");
+ assert!(core.job(yt.id).unwrap().log.iter().any(|l| l.1.contains("signed in through NexusVL") && !l.1.contains("yt-123456")));
  // cookies( Cookie): , queue.json
         let chrome_ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
         let ext = core
@@ -1986,7 +2055,7 @@ mod tests {
         core.handle(yt.id).update(|j| fail_job(j, crate::errors::classify("ERROR: [youtube] mC73amqYFpQ: Sign in to confirm your age. This video may be inappropriate for some users.", &j.url)));
         core.handle(bili.id).update(|j| fail_job(j, crate::errors::classify("ERROR: [BiliBili] 1: Unable to download webpage: HTTP Error 500", &j.url)));
         assert_eq!(core.login_waiting("youtube"), vec![yt.id]);
- assert!(core.login_waiting("bilibili").is_empty(), "");
+ assert!(core.login_waiting("bilibili").is_empty(), "A non-login failure should not wait for sign-in");
         assert!(core.job(yt.id).unwrap().needs_login);
  // : , YouTube 
         assert_eq!(core.login_retry(&[yt.id]), 1);
@@ -2078,7 +2147,7 @@ mod tests {
         let j = core.add(AddRequest { url: "https://www.youtube.com/watch?v=jNQXAC9IVRw".into(), output_dir: Some(out.clone()), ..Default::default() }).unwrap();
  let done = tokio::time::timeout(std::time::Duration::from_secs(30), core.wait(j.id)).await.expect(" 30 ").unwrap();
         assert_eq!(done.state, JobState::Done, "{:?}", done.fail);
- assert!(done.log.iter().any(|l| l.1.contains("")), "");
+ assert!(done.log.iter().any(|l| l.1.contains("other clients")), "The log should mention the client retry");
         let calls = std::fs::read_to_string(&calls).unwrap();
         let lines: Vec<&str> = calls.lines().collect();
  // → (403)→ → 
@@ -2165,28 +2234,28 @@ mod tests {
  // : , , , ; 
  // (, phase probe): , ()
         let saved = serde_json::json!([
- {"req": {"url": "https://example.invalid/a"}, "title": "", "job": {"state": "run", "phase": "probe", "log": []}},
- {"req": {"url": "https://example.invalid/b.mp4"}, "title": "", "job": {"state": "run", "phase": "dl", "log": []}},
- {"req": {"url": "https://example.invalid/p.mp4"}, "title": "", "job": {"state": "pause", "phase": "probe", "log": []}},
- {"req": {"url": "https://x.com/a/status/1"}, "title": "", "job": {"state": "pause", "phase": "probe", "choose": true, "log": [],
+ {"req": {"url": "https://example.invalid/a"}, "title": "Reading info", "job": {"state": "run", "phase": "probe", "log": []}},
+ {"req": {"url": "https://example.invalid/b.mp4"}, "title": "Downloading", "job": {"state": "run", "phase": "dl", "log": []}},
+ {"req": {"url": "https://example.invalid/p.mp4"}, "title": "Paused after restore", "job": {"state": "pause", "phase": "probe", "log": []}},
+ {"req": {"url": "https://x.com/a/status/1"}, "title": "Two videos", "job": {"state": "pause", "phase": "probe", "choose": true, "log": [],
                 "entries": [{"id": "1", "title": "#1", "dur": 3.0, "thumb": null, "url": "https://x.com/a/status/1", "n": 1, "item": 1}]}},
- {"req": {"url": "https://vimeo.com/1"}, "title": "", "job": {"state": "failed", "phase": "probe", "err": ", ", "log": [],
- "fail": {"code": "blocked", "message": ", ", "raw": "certificate verify failed", "action": "retry", "next": ""}}}
+ {"req": {"url": "https://vimeo.com/1"}, "title": "Failed", "job": {"state": "failed", "phase": "probe", "err": "Your network blocked the connection. Check your proxy settings", "log": [],
+ "fail": {"code": "blocked", "message": "Your network blocked the connection. Check your proxy settings", "raw": "certificate verify failed", "action": "retry", "next": "Check your proxy settings"}}}
         ]);
         std::fs::write(paths.data.join("queue.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
  // , 
         let core = Core::open(Options { paths: paths.clone(), sidecar_dir: None, restore: true }).await.unwrap();
         let jobs = core.jobs();
         let by = |t: &str| jobs.iter().find(|j| j.title == t).cloned().unwrap();
- assert_eq!(by("").state, JobState::Queue, "");
- assert_eq!(by("").state, JobState::Pause, ", ");
- assert_eq!(by("").state, JobState::Pause, ", ");
- let c = by("");
+ assert_eq!(by("Reading info").state, JobState::Queue, "Info lookup restarts after reopening");
+ assert_eq!(by("Downloading").state, JobState::Pause, "An active download is restored paused");
+ assert_eq!(by("Paused after restore").state, JobState::Pause, "A previously paused job stays paused");
+ let c = by("Two videos");
         assert!(c.choose && c.state == JobState::Pause && c.entries.len() == 1);
- let f = by("");
+ let f = by("Failed");
         assert_eq!((f.state, f.fail.as_ref().map(|x| x.code)), (JobState::Failed, Some(crate::errors::ErrorCode::Blocked)));
         let v = serde_json::to_value(&f).unwrap();
- assert_eq!((v["err"].as_str(), v["fail"]["action"].as_str()), (Some(", "), Some("retry")));
+ assert_eq!((v["err"].as_str(), v["fail"]["action"].as_str()), (Some("Your network blocked the connection. Check your proxy settings"), Some("retry")));
         drop(core);
 
  // , (), : yt-dlp ()
@@ -2206,21 +2275,21 @@ mod tests {
         let kept = p3.movies.join("kept.mp4");
         std::fs::write(&kept, b"in library").unwrap();
         let saved = serde_json::json!([
- {"req": {"url": "https://example.invalid/half.mp4"}, "title": "", "job": {"state": "run", "phase": "dl", "path": half, "size": 10.0, "got": 4.0, "log": []}},
- {"req": {"url": page}, "title": "", "job": {"state": "run", "phase": "dl", "log": []}},
- {"req": {"url": "https://example.invalid/kept.mp4"}, "title": "", "job": {"state": "run", "phase": "post", "path": kept, "assetId": 1, "log": []}}
+ {"req": {"url": "https://example.invalid/half.mp4"}, "title": "Partial direct download", "job": {"state": "run", "phase": "dl", "path": half, "size": 10.0, "got": 4.0, "log": []}},
+ {"req": {"url": page}, "title": "Partial webpage download", "job": {"state": "run", "phase": "dl", "log": []}},
+ {"req": {"url": "https://example.invalid/kept.mp4"}, "title": "Preset in progress", "job": {"state": "run", "phase": "post", "path": kept, "assetId": 1, "log": []}}
         ]);
         std::fs::write(p3.data.join("queue.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
         let core = Core::open(Options { paths: p3.clone(), sidecar_dir: None, restore: true }).await.unwrap();
         let by = |t: &str| core.jobs().into_iter().find(|j| j.title == t).unwrap();
- let a = by("");
+ let a = by("Partial direct download");
         assert_eq!((a.state, a.path.as_deref()), (JobState::Pause, Some(half.as_path())));
         core.act(a.id, JobAction::Cancel).unwrap();
- core.act(by("").id, JobAction::Cancel).unwrap();
- assert!(!half.exists() && !p3.movies.join("half.mp4.aria2").exists(), "");
+ core.act(by("Partial webpage download").id, JobAction::Cancel).unwrap();
+ assert!(!half.exists() && !p3.movies.join("half.mp4.aria2").exists(), "The partial direct download and aria2 marker should be removed");
  assert!(!ytmp.exists() && !p3.movies.join(".nexusvl-tmp").exists(), "yt-dlp ");
- let k = by("");
- assert_eq!(k.asset_id, Some(1), "");
+ let k = by("Preset in progress");
+ assert_eq!(k.asset_id, Some(1), "The restored job should keep its library asset id");
         core.act(k.id, JobAction::Cancel).unwrap();
  assert!(kept.exists(), ", ");
 
@@ -2254,22 +2323,22 @@ mod tests {
         std::fs::write(&done, b"in library").unwrap();
         let fail = serde_json::json!({"code": "blocked", "message": "x", "raw": "", "action": "retry", "next": ""});
         let saved = serde_json::json!([
- {"req": {"url": "https://example.invalid/half.mp4"}, "title": "", "job": {"state": "failed", "phase": "dl", "path": half, "log": [], "fail": fail}},
- {"req": {"url": page}, "title": "", "job": {"state": "failed", "phase": "dl", "log": [], "fail": fail}},
- {"req": {"url": page}, "title": "", "job": {"state": "pause", "phase": "dl", "log": []}},
- {"req": {"url": "https://example.invalid/done.mp4"}, "title": "", "job": {"state": "done", "phase": "done", "path": done, "assetId": 1, "log": []}}
+ {"req": {"url": "https://example.invalid/half.mp4"}, "title": "Direct download failed", "job": {"state": "failed", "phase": "dl", "path": half, "log": [], "fail": fail}},
+ {"req": {"url": page}, "title": "Webpage download failed", "job": {"state": "failed", "phase": "dl", "log": [], "fail": fail}},
+ {"req": {"url": page}, "title": "Another paused job for this page", "job": {"state": "pause", "phase": "dl", "log": []}},
+ {"req": {"url": "https://example.invalid/done.mp4"}, "title": "Downloaded", "job": {"state": "done", "phase": "done", "path": done, "assetId": 1, "log": []}}
         ]);
         std::fs::write(p.data.join("queue.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
         let core = Core::open(Options { paths: p.clone(), sidecar_dir: None, restore: true }).await.unwrap();
         let by = |t: &str| core.jobs().into_iter().find(|j| j.title == t).unwrap();
- assert_eq!(by("").state, JobState::Failed);
- core.act(by("").id, JobAction::Remove).unwrap();
- assert!(!half.exists() && !p.movies.join("half.mp4.aria2").exists(), ", ");
- core.act(by("").id, JobAction::Remove).unwrap();
- assert!(ytmp.exists(), ": , ");
- core.act(by("").id, JobAction::Remove).unwrap();
- assert!(done.exists(), "");
- core.act(by("").id, JobAction::Remove).unwrap();
+ assert_eq!(by("Direct download failed").state, JobState::Failed);
+ core.act(by("Direct download failed").id, JobAction::Remove).unwrap();
+ assert!(!half.exists() && !p.movies.join("half.mp4.aria2").exists(), "Removing a failed direct download should delete its partial file");
+ core.act(by("Webpage download failed").id, JobAction::Remove).unwrap();
+ assert!(ytmp.exists(), "Keep the temp directory while another job uses the same URL");
+ core.act(by("Downloaded").id, JobAction::Remove).unwrap();
+ assert!(done.exists(), "Removing a completed job should leave its library file");
+ core.act(by("Another paused job for this page").id, JobAction::Remove).unwrap();
  assert!(!ytmp.exists() && !p.movies.join(".nexusvl-tmp").exists(), ": ");
     }
 
@@ -2281,7 +2350,7 @@ mod tests {
     fn fake_live_ytdlp(dir: &Path, on_int: &str) -> (PathBuf, PathBuf) {
         let pidf = dir.join("ytdlp.pid");
         let fake = dir.join("yt-dlp");
- let info = r#"{"id":"live1","title":"","live_status":"is_live","is_live":true,"ext":"mp4","protocol":"m3u8_native","url":"https://example.invalid/live.m3u8","formats":[{"format_id":"hls-1","url":"https://example.invalid/live.m3u8","ext":"mp4","protocol":"m3u8_native","vcodec":"avc1","acodec":"mp4a","width":640,"height":360}]}"#;
+ let info = r#"{"id":"live1","title":"Live test","live_status":"is_live","is_live":true,"ext":"mp4","protocol":"m3u8_native","url":"https://example.invalid/live.m3u8","formats":[{"format_id":"hls-1","url":"https://example.invalid/live.m3u8","ext":"mp4","protocol":"m3u8_native","vcodec":"avc1","acodec":"mp4a","width":640,"height":360}]}"#;
         let script = format!(
             "#!/bin/sh\nfor a; do if [ \"$a\" = \"-J\" ]; then echo '{info}'; exit 0; fi; done\nhome=\"\"; tmp=\"\"; prev=\"\"\nfor a; do\n  if [ \"$prev\" = \"-P\" ]; then case \"$a\" in temp:*) tmp=\"${{a#temp:}}\";; *) home=\"$a\";; esac; fi\n  prev=\"$a\"\ndone\nmkdir -p \"$tmp\"\necho $$ > '{pid}'\ntrap '{on_int}' INT\nwhile :; do printf '0123456789abcdef' >> \"$tmp/live.mp4.part\"; sleep 0.1; done\n",
             pid = pidf.display()
@@ -2324,7 +2393,7 @@ mod tests {
  assert!(until(15, || core.job(j.id).is_some_and(|x| x.recording() && x.got > 0.0)).await, ": {:?}", core.job(j.id).map(|x| x.log));
         let rec = core.job(j.id).unwrap();
         assert!(rec.live && rec.size == 0.0 && rec.rec.as_ref().is_some_and(|r| r.since > 0 && r.raw.as_ref().is_some_and(|p| p.starts_with(&out))), "{:?}", rec.rec);
- assert!(core.act(j.id, JobAction::Pause).is_err(), "");
+ assert!(core.act(j.id, JobAction::Pause).is_err(), "A live recording cannot be paused");
  assert!(core.act(j.id, JobAction::Toggle).is_err(), "()");
         core.pause_all();
  assert!(core.job(j.id).unwrap().recording(), "“pause all” doesn't touch a live recording");
@@ -2332,7 +2401,7 @@ mod tests {
  // "", (, )
         let s = core.job(j.id).unwrap();
         assert!(s.phase == Phase::Merge && s.rec.as_ref().is_some_and(|r| r.stopping && r.until.is_some()) && !s.recording(), "{:?}", s.rec);
- assert!(core.act(j.id, JobAction::Pause).is_err(), "");
+ assert!(core.act(j.id, JobAction::Pause).is_err(), "A recording being saved cannot be paused");
         core.act(j.id, JobAction::Stop).unwrap();
  let done = tokio::time::timeout(std::time::Duration::from_secs(30), core.wait(j.id)).await.expect(" 30 ").unwrap();
         assert_eq!(done.state, JobState::Done, "{:?}", done.fail);
@@ -2341,19 +2410,19 @@ mod tests {
         assert_eq!(path, out.join("live.mp4"));
         assert!(path.exists() && std::fs::metadata(&path).unwrap().len() > 0);
         let a = core.lib.get(done.asset_id.unwrap()).unwrap().unwrap();
- assert_eq!(a.path, path, "");
+ assert_eq!(a.path, path, "The recording should be added to the library");
  // 2 : , ""
  assert!(a.live, " live");
  // (desktop feature); 
         #[cfg(feature = "desktop")]
         {
             let chk = crate::native_host::check(&core.lib, &core.paths, &crate::native_host::CheckReq { urls: vec!["https://example.com/live/1".into()], page_url: Some("https://example.com/live/1".into()) }).unwrap();
- assert_eq!(chk["found"], false, "");
+ assert_eq!(chk["found"], false, "A recorded live link should not count as downloaded");
         }
         let r = done.rec.clone().unwrap();
         assert!(r.until.is_some_and(|u| u >= r.since) && !r.stopping && !r.interrupted);
- assert!(done.log.iter().any(|l| l.1.contains("")) && done.log.iter().any(|l| l.1.starts_with("")), "{:?}", done.log);
- assert!(!out.join(".nexusvl-tmp").exists(), "");
+ assert!(done.log.iter().any(|l| l.1.contains("Recording stopped")) && done.log.iter().any(|l| l.1.starts_with("Recording saved")), "{:?}", done.log);
+ assert!(!out.join(".nexusvl-tmp").exists(), "The temporary directory should be removed");
  // 
         assert!(core.act(j.id, JobAction::Stop).is_err());
     }
@@ -2373,15 +2442,15 @@ mod tests {
         let j = core.add(AddRequest { url: "https://example.com/live/2".into(), record_live: true, record_max_secs: Some(2), output_dir: Some(out.clone()), ..Default::default() }).unwrap();
  assert!(until(15, || core.job(j.id).is_some_and(|x| x.recording())).await, ": {:?}", core.job(j.id).map(|x| x.log));
         let rec = core.job(j.id).unwrap();
- assert_eq!(rec.rec.as_ref().and_then(|r| r.max), Some(2), "");
+ assert_eq!(rec.rec.as_ref().and_then(|r| r.max), Some(2), "The maximum recording time should be available to the UI");
         assert_eq!(serde_json::to_value(&rec).unwrap()["rec"]["max"], 2);
- assert!(rec.log.iter().any(|l| l.1.contains(" 2 ")), "{:?}", rec.log);
+ assert!(rec.log.iter().any(|l| l.1.contains("2 seconds")), "{:?}", rec.log);
  let done = tokio::time::timeout(std::time::Duration::from_secs(30), core.wait(j.id)).await.expect(", 30 ").unwrap();
         assert_eq!(done.state, JobState::Done, "{:?}", done.fail);
         let r = done.rec.clone().unwrap();
         let took = r.until.unwrap() - r.since;
  assert!(r.full && (2000..4000).contains(&took), " 2 (): {took}ms {r:?}");
- assert!(done.log.iter().any(|l| l.1.contains(" 2 , ")), "{:?}", done.log);
+ assert!(done.log.iter().any(|l| l.1.contains("Recorded the full 2 seconds")), "{:?}", done.log);
  assert!(done.path.as_ref().is_some_and(|p| p.exists()) && done.asset_id.is_some(), ", ");
  // AI 
         let v = crate::agent::job_result(&core, &done);
@@ -2412,8 +2481,8 @@ mod tests {
         core.act(j.id, JobAction::Cancel).unwrap();
         assert!(core.job(j.id).is_none());
  assert!(until(5, || !crate::tools::test_alive(pid)).await, " {pid} ");
- assert!(!tmp.exists() && !out.join(".nexusvl-tmp").exists(), "");
- assert_eq!(core.lib.count().unwrap(), 0, "");
+ assert!(!tmp.exists() && !out.join(".nexusvl-tmp").exists(), "Cancelling should remove the unfinished recording data");
+ assert_eq!(core.lib.count().unwrap(), 0, "A cancelled recording should not enter the library");
     }
 
  /// ffmpeg ( ffmpeg )
@@ -2486,11 +2555,11 @@ mod tests {
         let done = tokio::time::timeout(std::time::Duration::from_secs(60), core.wait(j.id)).await.unwrap().unwrap();
         assert_eq!(done.state, JobState::Done, "{:?} {:?}", done.fail, done.log);
         let path = done.path.clone().unwrap();
- assert_eq!(path, out.join("live.mp4"), "");
+ assert_eq!(path, out.join("live.mp4"), "The processed recording should keep the live.mp4 filename");
         let c = crate::ffmpeg::container(&core.toolbox(), &path).await.unwrap();
         assert!(c.contains("mp4") && !c.contains("mpegts"), "{c}");
         assert!(done.rec.as_ref().and_then(|r| r.secs).is_some_and(|s| (s - 4.0).abs() < 0.6));
- assert!(std::fs::read_dir(&out).unwrap().flatten().filter(|e| e.path().is_file()).count() == 1, "");
+ assert!(std::fs::read_dir(&out).unwrap().flatten().filter(|e| e.path().is_file()).count() == 1, "Only the processed output file should remain");
     }
 
  /// NexusVL : , (M3U8 , ), 
@@ -2516,37 +2585,37 @@ mod tests {
         std::fs::write(paths.settings(), serde_json::to_vec(&serde_json::json!({"ffmpegPath": ff.display().to_string(), "ytdlpPath": "/nonexistent/nexusvl-test/yt-dlp", "aria2Path": "/nonexistent/nexusvl-test/aria2c", "autoUpdate": false, "proxyMode": "none"})).unwrap()).unwrap();
         let since = now_ms() - 60_000;
         let saved = serde_json::json!([
- {"req": {"url": "https://example.invalid/live/index.m3u8", "record_live": true}, "title": " A", "job": {"state": "run", "phase": "dl", "fmt": "MP4", "log": [], "live": true,
+ {"req": {"url": "https://example.invalid/live/index.m3u8", "record_live": true}, "title": "Live A", "job": {"state": "run", "phase": "dl", "fmt": "MP4", "log": [], "live": true,
                 "rec": {"since": since, "raw": hls_raw, "out": out}}},
- {"req": {"url": "https://radio.example.invalid/stream.mp3", "record_live": true}, "title": " B", "job": {"state": "run", "phase": "dl", "fmt": "MP3", "log": [], "live": true,
+ {"req": {"url": "https://radio.example.invalid/stream.mp3", "record_live": true}, "title": "Radio B", "job": {"state": "run", "phase": "dl", "fmt": "MP3", "log": [], "live": true,
                 "rec": {"since": since, "raw": radio, "out": out}}}
         ]);
         std::fs::write(paths.data.join("queue.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
         let core = Core::open(Options { paths: paths.clone(), sidecar_dir: None, restore: true }).await.unwrap();
         let mut rx = core.subscribe();
         let by = |t: &str| core.jobs().into_iter().find(|j| j.title == t);
- assert!(until(60, || [" A", " B"].iter().all(|t| by(t).is_some_and(|j| !j.state.is_active()))).await, "{:?}", core.jobs().iter().map(|j| (j.title.clone(), j.state, j.log.clone())).collect::<Vec<_>>());
- for t in [" A", " B"] {
+ assert!(until(60, || ["Live A", "Radio B"].iter().all(|t| by(t).is_some_and(|j| !j.state.is_active()))).await, "{:?}", core.jobs().iter().map(|j| (j.title.clone(), j.state, j.log.clone())).collect::<Vec<_>>());
+ for t in ["Live A", "Radio B"] {
             let j = by(t).unwrap();
             assert_eq!(j.state, JobState::Done, "{t}: {:?} {:?}", j.fail, j.log);
             let r = j.rec.clone().unwrap();
             assert!(r.interrupted && r.until.is_some() && r.secs.is_some_and(|s| (s - 4.0).abs() < 0.6), "{t}: {r:?}");
- assert!(j.log.iter().any(|l| l.1.contains("")), "{t}: {:?}", j.log);
+            assert!(j.log.iter().any(|l| l.1.contains("Recording was interrupted")), "{t}: {:?}", j.log);
             assert!(j.asset_id.is_some() && j.path.as_ref().is_some_and(|p| p.starts_with(&out) && p.exists()));
         }
- assert_eq!(by(" A").unwrap().path.unwrap().extension().unwrap(), "mp4");
- assert_eq!(by(" B").unwrap().path.unwrap(), radio, "");
+ assert_eq!(by("Live A").unwrap().path.unwrap().extension().unwrap(), "mp4");
+ assert_eq!(by("Radio B").unwrap().path.unwrap(), radio, "The radio stream should keep its original filename");
         assert!(!hls_raw.exists() && !out.join("radio-stream.mp3.aria2").exists() && !out.join(".nexusvl-tmp").exists());
         assert_eq!(core.lib.count().unwrap(), 2);
  // 2 : ; , ()
- let a = core.lib.get(by(" A").unwrap().asset_id.unwrap()).unwrap().unwrap();
- assert!(a.live && core.lib.get(by(" B").unwrap().asset_id.unwrap()).unwrap().unwrap().live);
- let copy = out.join(" A.mp4");
+ let a = core.lib.get(by("Live A").unwrap().asset_id.unwrap()).unwrap().unwrap();
+ assert!(a.live && core.lib.get(by("Radio B").unwrap().asset_id.unwrap()).unwrap().unwrap().live);
+ let copy = out.join("Live A clip.mp4");
         std::fs::copy(&a.path, &copy).unwrap();
         let cid = core.import_file(&copy, Some(a.id), None).await.unwrap();
         let c = core.lib.get(cid).unwrap().unwrap();
- assert!(c.live && c.url == a.url, ": {c:?}");
- assert!(core.lib.find_by_url("https://example.invalid/live/index.m3u8", true).unwrap().is_none(), "");
+ assert!(c.live && c.url == a.url, "A converted live recording should retain its live flag and source URL: {c:?}");
+ assert!(core.lib.find_by_url("https://example.invalid/live/index.m3u8", true).unwrap().is_none(), "A previously recorded live link should not count as already downloaded");
         assert!(core.lib.find_by_url("https://radio.example.invalid/stream.mp3", true).unwrap().is_none());
         let mut notices = 0;
         while let Ok(ev) = rx.try_recv() {
@@ -2554,6 +2623,6 @@ mod tests {
                 notices += 1;
             }
         }
- assert_eq!(notices, 2, "");
+ assert_eq!(notices, 2, "Each interrupted recording should produce one location notice");
     }
 }

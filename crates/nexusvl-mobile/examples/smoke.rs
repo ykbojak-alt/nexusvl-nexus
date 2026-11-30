@@ -105,7 +105,7 @@ fn main() {
     };
     let direct = arg(&mut args, "--direct").unwrap_or_else(|| DEFAULT_DIRECT.to_string());
     let pause_at: f64 = arg(&mut args, "--pause-at").and_then(|s| s.parse().ok()).unwrap_or(0.3);
- let root = std::path::PathBuf::from(args.first().cloned().unwrap_or_else(|| fail("")));
+        let root = std::path::PathBuf::from(args.first().cloned().unwrap_or_else(|| fail("Provide a test directory")));
     if !root.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("nexusvl-smoke")) {
  fail(" nexusvl-smoke");
     }
@@ -156,9 +156,9 @@ fn main() {
     let size = std::fs::metadata(&path).unwrap().len();
     let len = block(async { reqwest::Client::new().head(&direct).send().await.ok().and_then(|r| r.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok())) });
  println!(": {size} ; Content-Length: {len:?}; MP4 : {}; : {paused}", is_mp4(&path));
- check(Some(size) == len && is_mp4(&path) && paused, "");
- check(!std::path::Path::new(&format!("{path}.aria2")).exists(), "");
- check(m.job_log(j.id).iter().any(|l| l.text.contains("")), "");
+    check(Some(size) == len && is_mp4(&path) && paused, "Direct download validation failed");
+    check(!std::path::Path::new(&format!("{path}.aria2")).exists(), "The resume marker should be removed");
+    check(m.job_log(j.id).iter().any(|l| l.text.contains("Resumed")), "The download log should mention resuming");
     println!("OUTPUT direct {path}");
 
  // ---------------------------------------------------------------- 2. M3U8(TS, , )
@@ -223,7 +223,7 @@ fn main() {
  Err(e) => println!(", 1 : {:.2} {}({})", waited, e.detail().code, e.detail().message),
  Ok(p) => fail(&format!(": {p:?}")),
     }
- check(r.as_ref().is_err_and(|e| e.detail().code == "cancelled") && waited < 2.5, "");
+    check(r.as_ref().is_err_and(|e| e.detail().code == "cancelled") && waited < 2.5, "Cancellation should return promptly");
  let p = block(m.probe(ts.clone(), None)).unwrap_or_else(|e| fail(&format!(" M3U8 : {e}")));
  println!(" M3U8: {} , {:?}", p.qualities.len(), p.duration);
     if platform == Platform::IosStore {
@@ -245,7 +245,7 @@ fn main() {
     let page2 = m.library(LibraryQuery { kind: Some("video".into()), limit: 2, offset: 2, ..Default::default() }).unwrap();
     let search = m.library(LibraryQuery { search: Some("fMP4".into()), ..Default::default() }).unwrap();
  println!(" {} ; {} ( {} , {} ); "fMP4"{} ", all.total, videos.total, videos.items.len(), page2.items.len(), search.items.len());
- check(all.total == 3 && videos.total == 3 && videos.items.len() == 2 && page2.items.len() == 1 && search.items.len() == 1, "");
+    check(all.total == 3 && videos.total == 3 && videos.items.len() == 2 && page2.items.len() == 1 && search.items.len() == 1, "Library filters and pagination returned unexpected results");
 
  println!(" {:.2} ", t0.elapsed().as_secs_f64());
     println!("SMOKE OK");

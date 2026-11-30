@@ -302,5 +302,7 @@
   "Couldn't find sign-in data for {browser}: it isn't installed, or it's installed where yt-dlp can't find it (Flatpak or Snap)": "{browser}のサインイン情報が見つかりません：{browser}がインストールされていないか、yt-dlp が見つけられない場所（Flatpak 版、Snap 版）にインストールされています",
   "{reason}. Trying again this time without that browser's sign-in": "{reason}。今回はそのブラウザのサインイン情報を使わずに、もう一度読み込みます",
   "The Douyin page didn't give the video info this time. Opening it again": "今回は Douyin のページから動画情報を取得できませんでした。もう一度開き直します",
-  "Paused to relaunch NexusVL for the update. It continues once the new version opens": "アップデートのため NexusVL を再起動します。いったん停止し、新しいバージョンが開いたら続きをダウンロードします"
+  "Paused to relaunch NexusVL for the update. It continues once the new version opens": "アップデートのため NexusVL を再起動します。いったん停止し、新しいバージョンが開いたら続きをダウンロードします",
+  "The video and audio couldn't be combined into one file because ffmpeg wasn't found. Check NexusVL's settings or reinstall NexusVL, then try again": "ffmpeg が見つからないため、映像と音声を 1 つのファイルにまとめられませんでした。NexusVL の設定を確認するか再インストールしてから、もう一度お試しください",
+  "The download finished, but the final file wasn't created. Check NexusVL's settings or reinstall NexusVL, then try again": "ダウンロードは完了しましたが、最終的なファイルが作成されませんでした。NexusVL の設定を確認するか再インストールしてから、もう一度お試しください"
 }

@@ -259,11 +259,15 @@ pub const TOOLS: &[ToolDef] = &[
         description: "Generate a local video with WanGP (WAN-bridge): submit a generation job with model_type and prompt, then poll its progress until completion. Returns the job id, progress events, and the generated file path once done.",
         read_only: false,
         schema: || json!({"type": "object", "properties": {
-            "model_type": {"type": "string", "description": "WanGP model type, such as t2v_nexus_1.3B", "default": "t2v_nexus_1.3B"},
+            "model_type": {"type": "string", "description": "WanGP model type: t2v_1.3B (fast, ~9 s per clip) or t2v (14B, ~500 s on an 8 GB card)", "default": "t2v_1.3B"},
             "prompt": {"type": "string", "description": "Generation prompt describing the video to produce"},
             "wait": {"type": "boolean", "default": true, "description": "Wait for the job to finish before returning"},
             "timeout_s": {"type": "number", "minimum": 1, "maximum": 7200, "description": "Maximum seconds to wait when wait=true"},
-            "event_limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20, "description": "Number of progress events to retrieve during polling"}
+            "event_limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20, "description": "Number of progress events to retrieve during polling"},
+            "resolution": {"type": "string", "default": "480x272", "description": "Output resolution, WIDTHxHEIGHT (fast demo default 480x272 for 8 GB VRAM)"},
+            "video_length": {"type": "integer", "minimum": 1, "default": 33, "description": "Number of output frames (fast demo: 9)"},
+            "num_inference_steps": {"type": "integer", "minimum": 1, "default": 12, "description": "Diffusion steps (fast demo: 4)"},
+            "seed": {"type": "integer", "default": -1, "description": "Random seed; -1 picks one"}
         }, "required": ["prompt"]}),
     },
 ];
@@ -826,6 +830,10 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
                 wait: a.get("wait").and_then(Value::as_bool).unwrap_or(true),
                 timeout_s: a.get("timeout_s").and_then(Value::as_u64),
                 event_limit: a.get("event_limit").and_then(Value::as_u64).map(|x| x as u32).unwrap_or(20),
+                resolution: s(a, "resolution").unwrap_or_else(|| "480x272".into()),
+                video_length: a.get("video_length").and_then(Value::as_u64).map(|x| x as u32).unwrap_or(33),
+                num_inference_steps: a.get("num_inference_steps").and_then(Value::as_u64).map(|x| x as u32).unwrap_or(12),
+                seed: a.get("seed").and_then(Value::as_i64).unwrap_or(-1),
             };
             let config = crate::engine::wan::wan_config_from_settings(&core.settings());
             let tools = core.toolbox();

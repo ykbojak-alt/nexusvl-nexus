@@ -59,5 +59,5 @@ async fn organize_real_library() {
     if let Some(out) = env("CAPTAE_LIVE_OUT") {
         std::fs::write(out, &md).unwrap();
     }
- assert!(r.categories >= 2, "");
+    assert!(r.categories >= 2, "The live organizer should create at least two categories");
 }

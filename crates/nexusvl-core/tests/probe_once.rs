@@ -77,7 +77,7 @@ async fn phone_reads_once_desktop_unchanged() {
         let r = ProbeReq { url: "https://www.youtube.com/watch?v=probeOnce001", headers: &headers, item: None, record_live: false, note: &note, auth: Some(&auth), extra: vec![] };
         probe_url(&core.toolbox(), &core.http(), &r).await.unwrap();
     }
- assert_eq!(count(&calls).0, 3, "");
+    assert_eq!(count(&calls).0, 3, "Authenticated probes are not cached");
  // (YouTube )
     let r = ProbeReq { url: "https://www.youtube.com/watch?v=probeOnce001", headers: &headers, item: None, record_live: false, note: &note, auth: None, extra: vec!["--extractor-args".into(), "youtube:player_client=tv".into()] };
     probe_url(&core.toolbox(), &core.http(), &r).await.unwrap();

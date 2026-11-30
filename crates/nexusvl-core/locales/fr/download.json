@@ -362,5 +362,7 @@
   "Couldn't find sign-in data for {browser}: it isn't installed, or it's installed where yt-dlp can't find it (Flatpak or Snap)": "Données de connexion de {browser} introuvables : {browser} n’est pas installé, ou il est installé à un endroit où yt-dlp ne le trouve pas (version Flatpak ou Snap)",
   "{reason}. Trying again this time without that browser's sign-in": "{reason}. Nouvel essai, cette fois sans la connexion de ce navigateur",
   "The Douyin page didn't give the video info this time. Opening it again": "La page Douyin n’a pas fourni les infos de la vidéo cette fois. Nouvelle ouverture",
-  "Paused to relaunch NexusVL for the update. It continues once the new version opens": "Mis en pause pour relancer NexusVL et le mettre à jour. Le téléchargement reprendra à l’ouverture de la nouvelle version"
+  "Paused to relaunch NexusVL for the update. It continues once the new version opens": "Mis en pause pour relancer NexusVL et le mettre à jour. Le téléchargement reprendra à l’ouverture de la nouvelle version",
+  "The video and audio couldn't be combined into one file because ffmpeg wasn't found. Check NexusVL's settings or reinstall NexusVL, then try again": "La vidéo et l’audio n’ont pas pu être réunis en un seul fichier car ffmpeg est introuvable. Vérifiez les réglages de NexusVL ou réinstallez-le, puis réessayez",
+  "The download finished, but the final file wasn't created. Check NexusVL's settings or reinstall NexusVL, then try again": "Le téléchargement est terminé, mais le fichier final n’a pas été créé. Vérifiez les réglages de NexusVL ou réinstallez-le, puis réessayez"
 }

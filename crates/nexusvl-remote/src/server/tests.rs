@@ -17,7 +17,7 @@ struct T {
 async fn setup() -> T {
     let dir = tempfile::tempdir().unwrap();
     let core = Core::open(Options { paths: Paths::portable(dir.path()), sidecar_dir: None, restore: false }).await.unwrap();
- let remote = Remote::new(core.clone(), Opts { name: "".into(), on_change: None, bind: Some(IpAddr::V4(Ipv4Addr::LOCALHOST)), bonjour: false });
+ let remote = Remote::new(core.clone(), Opts { name: "Test computer".into(), on_change: None, bind: Some(IpAddr::V4(Ipv4Addr::LOCALHOST)), bonjour: false });
     let st = remote.set_enabled(true).await.unwrap();
     assert!(st.enabled && st.running);
     assert_eq!(st.hosts, vec!["127.0.0.1".to_string()]);
@@ -41,10 +41,10 @@ async fn qr_pairing_is_one_time_and_revoke_locks_out() {
     let view = t.remote.pairing(false).unwrap();
     let link = PairLink::parse(&view.uri).unwrap();
     assert_eq!(link.fp, t.remote.fingerprint().unwrap());
- assert_eq!(link.name, "");
+ assert_eq!(link.name, "Test computer");
     let creds = pair_qr(&link, &phone()).await.unwrap();
- assert_eq!(creds.name, "");
- assert_eq!(creds.token.len(), 43, "256 ");
+ assert_eq!(creds.name, "Test computer");
+ assert_eq!(creds.token.len(), 43, "The token should contain 256 bits");
     // Scanning the same QR code again: voided
     let e = pair_qr(&link, &phone()).await.unwrap_err();
     assert_eq!(error_code(&e), Some(code::PAIR_CLOSED));
@@ -63,7 +63,7 @@ async fn qr_pairing_is_one_time_and_revoke_locks_out() {
     }
 
     let c = Client::connect(creds.clone()).await.unwrap();
- assert_eq!(c.me().await.unwrap()["computer"], "");
+ assert_eq!(c.me().await.unwrap()["computer"], "Test computer");
     let st = t.remote.status();
     assert_eq!(st.devices.len(), 1);
     assert_eq!((st.devices[0].name.as_str(), st.devices[0].platform.as_str()), ("iPhone", "ios"));
@@ -224,20 +224,20 @@ async fn range_download() {
     let t = setup().await;
     let (_, c) = paired(&t).await;
     // Put a file with known content into the library
- let src = t.core.paths.movies.join(" 1.mp4");
+ let src = t.core.paths.movies.join("clip-1.mp4");
     std::fs::create_dir_all(src.parent().unwrap()).unwrap();
     let data: Vec<u8> = (0..300_000u32).map(|i| (i * 7 % 251) as u8).collect();
     std::fs::write(&src, &data).unwrap();
     let id = t
         .core
         .lib
-.add(&nexusvl_core::library::NewAsset { kind: "video".into(), title: " 1".into(), path: src.clone(), format: "MP4".into(), size: data.len() as u64,..Default::default() })
+.add(&nexusvl_core::library::NewAsset { kind: "video".into(), title: "Clip 1".into(), path: src.clone(), format: "MP4".into(), size: data.len() as u64,..Default::default() })
         .unwrap();
     let lib = c.library(&LibQuery::default()).await.unwrap();
     assert_eq!(lib["total"], 1);
     let item = &lib["items"][0];
- assert_eq!(item["title"], " 1");
- assert!(item.get("path").is_none(), "");
+ assert_eq!(item["title"], "Clip 1");
+ assert!(item.get("path").is_none(), "The computer's local path should not be exposed to the phone");
     assert_eq!(item["hasThumb"], false);
     assert_eq!(error_code(&c.thumb(id).await.unwrap_err()), Some(code::NOT_FOUND));
     assert_eq!(error_code(&c.asset(id + 99).await.unwrap_err()), Some(code::NOT_FOUND));
@@ -270,7 +270,7 @@ async fn range_download() {
         })
         .await
         .unwrap();
- assert_eq!(first, Some(100_000), "");
+ assert_eq!(first, Some(100_000), "The download should resume from the saved byte offset");
     assert_eq!((n, std::fs::read(&out).unwrap()), (data.len() as u64, data.clone()));
  // (etag ): 
     std::fs::write(&out, b"stale").unwrap();
@@ -283,14 +283,14 @@ async fn range_download() {
 async fn next_where(s: &mut client::Subscription, f: impl Fn(&RemoteEvent) -> bool) -> RemoteEvent {
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
- let e = s.recv().await.expect("");
+            let e = s.recv().await.expect("The event subscription ended unexpectedly");
             if f(&e) {
                 return e;
             }
         }
     })
     .await
-.expect("10 ")
+    .expect("Timed out while waiting for the next remote event")
 }
 
 #[tokio::test]
@@ -343,5 +343,5 @@ fn ranges() {
 fn names_are_cleaned() {
     assert_eq!(clean_name("  iPhone\n\u{7}  ").as_deref(), Some("iPhone"));
     assert_eq!(clean_name("   "), None);
- assert_eq!(clean_name(&"".repeat(80)).unwrap().chars().count(), 40);
+ assert_eq!(clean_name(&"x".repeat(80)).unwrap().chars().count(), 40);
 }

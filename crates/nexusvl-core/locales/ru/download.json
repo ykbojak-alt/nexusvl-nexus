@@ -435,5 +435,7 @@
   "There's no watermark-free version of this video, so the watermarked one is downloaded": "У этого видео нет версии без водяного знака, поэтому скачивается версия с водяным знаком",
   "Download complete. Creating the file": "Загрузка завершена. Создаю файл",
   "The recording is MPEG-TS. Converting it to MP4": "Запись в формате MPEG-TS. Конвертирую в MP4",
-  "High quality": "Высокое качество"
+  "High quality": "Высокое качество",
+  "The video and audio couldn't be combined into one file because ffmpeg wasn't found. Check NexusVL's settings or reinstall NexusVL, then try again": "Видео и звук не удалось объединить в один файл: не найден ffmpeg. Проверьте настройки NexusVL или переустановите его, затем повторите попытку",
+  "The download finished, but the final file wasn't created. Check NexusVL's settings or reinstall NexusVL, then try again": "Загрузка завершена, но итоговый файл не создан. Проверьте настройки NexusVL или переустановите его, затем повторите попытку"
 }

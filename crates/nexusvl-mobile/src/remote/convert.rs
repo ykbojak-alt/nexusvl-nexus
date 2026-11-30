@@ -301,8 +301,8 @@ mod tests {
             "id": 7, "title": "Sintel", "src": "example.com/a.mp4", "url": "https://example.com/a.mp4", "eng": "aria2", "fmt": "MP4", "dur": "0:52",
             "audio": false, "size": 4.5, "got": 1.25, "speed": 2.0, "state": "run", "phase": "dl", "pri": 0, "boost": false,
             "vars": [{"r": "1920×1080", "p": "1080p", "b": 5.0, "mb": 120.5}], "vIdx": 0, "merge": 0.0, "segs": [2, 1, 0],
- "from": "iPhone", "log": [[1700000000000i64, " iPhone: https://example.com/a.mp4", ""]],
- "fail": {"code": "network", "message": "", "raw": "x", "action": "retry", "next": "...", "site": ""}
+ "from": "iPhone", "log": [[1700000000000i64, "From iPhone: https://example.com/a.mp4", ""]],
+ "fail": {"code": "network", "message": "Network connection lost", "raw": "x", "action": "retry", "next": "...", "site": "Bilibili"}
         });
         let j = job(&v).unwrap();
         assert_eq!((j.id, j.state, j.total_bytes, j.got_bytes, j.speed), (7, MobileJobState::Running, 4_500_000, 1_250_000, 2_000_000));
@@ -310,9 +310,9 @@ mod tests {
         assert_eq!(j.segments, vec![2, 1, 0]);
         assert!(j.path.is_none() && !j.recording);
         let f = j.failure.unwrap();
- assert_eq!((f.code.as_str(), f.action.as_str(), f.site.as_deref()), ("network", "retry", Some("")));
+ assert_eq!((f.code.as_str(), f.action.as_str(), f.site.as_deref()), ("network", "retry", Some("Bilibili")));
         assert_eq!(job_from(&v).as_deref(), Some("iPhone"));
- assert_eq!(job_log(&v)[0].text, " iPhone: https://example.com/a.mp4");
+ assert_eq!(job_log(&v)[0].text, "From iPhone: https://example.com/a.mp4");
  assert!(job(&json!({"id": 1, "state": ""})).is_none());
         // Live recording: running, downloading, hasn't stopped
         let rec = json!({"id": 2, "state": "run", "phase": "dl", "rec": {"since": 5, "max": 600}});
@@ -330,8 +330,8 @@ mod tests {
         let e = anyhow::Error::new(RemoteError { status: 401, code: proto::code::UNAUTHORIZED.into(), message: "x".into(), fail: None, left: None });
         assert_eq!((code_of(&remote(&e)), remote(&e).detail().action.as_str()), (code::UNAUTHORIZED, "pair"));
  // fail: 
- let e = anyhow::Error::new(RemoteError { status: 400, code: proto::code::FAILED.into(), message: "x".into(), fail: Some(json!({"code": "need_login", "message": "", "raw": ""})), left: None });
+        let e = anyhow::Error::new(RemoteError { status: 400, code: proto::code::FAILED.into(), message: "x".into(), fail: Some(json!({"code": "need_login", "message": "Sign in required", "raw": ""})), left: None });
         assert_eq!(code_of(&remote(&e)), "need_login");
- assert_eq!(code_of(&remote(&anyhow::anyhow!(""))), code::FAILED);
+ assert_eq!(code_of(&remote(&anyhow::anyhow!("Other error"))), code::FAILED);
     }
 }

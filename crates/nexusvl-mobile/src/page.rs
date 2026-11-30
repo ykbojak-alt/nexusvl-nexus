@@ -110,8 +110,7 @@ mod tests {
 
     #[test]
     fn finds_media() {
- let html = r#"<html><head><title> 
- &amp; </title>
+ let html = r#"<html><head><title>A demo &amp; test</title>
             <meta property="og:video" content="https://cdn.example.com/v/clip.mp4?x=1&amp;y=2">
             <meta property="og:video:url" content="https://player.example.com/embed/42">
             </head><body>
@@ -121,7 +120,7 @@ mod tests {
             <img src="poster.jpg"><a href="mailto:a@b.mp4">x</a>
             </body></html>"#;
         let f = extract(html, &Url::parse("https://example.com/watch/page.html").unwrap());
- assert_eq!(f.title.as_deref(), Some(" & "));
+ assert_eq!(f.title.as_deref(), Some("A demo & test"));
         assert_eq!(
             f.media,
             vec![
@@ -135,7 +134,7 @@ mod tests {
 
     #[test]
     fn nothing_found() {
- let f = extract("<html><title></title><img src=a.png></html>", &Url::parse("https://example.com/").unwrap());
- assert_eq!(f, Found { title: Some("".into()), media: vec![] });
+ let f = extract("<html><title>Empty</title><img src=a.png></html>", &Url::parse("https://example.com/").unwrap());
+ assert_eq!(f, Found { title: Some("Empty".into()), media: vec![] });
     }
 }

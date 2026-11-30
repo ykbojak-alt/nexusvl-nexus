@@ -112,20 +112,20 @@ fn finished_jobs_stay_finished_after_reopening() {
             let _g = rt.enter();
             core.add(AddRequest { url: direct.clone(), origin: Some("ui".into()), ..Default::default() }).unwrap()
         };
- wait("", 30, || core.job(j.id).is_some_and(|j| j.state == JobState::Done && j.asset_id.is_some()));
+        wait("Direct download finishes", 30, || core.job(j.id).is_some_and(|j| j.state == JobState::Done && j.asset_id.is_some()));
  // " › NexusVL"
         let log: Vec<String> = core.job(j.id).unwrap().log.iter().map(|l| l.1.clone()).collect();
- assert!(log.iter().any(|l| l == ", ") && !log.iter().any(|l| l.contains("")), "{log:?}");
+        assert!(log.iter().any(|l| l == "Done, saved to your library") && !log.iter().any(|l| l.contains("Videos › NexusVL")), "{log:?}");
  // 
  wait("queue.json done", 5, || saved_states(dir).iter().any(|(u, s)| *u == direct && s == "done"));
         let real = saved(dir).into_iter().find(|x| x["req"]["url"] == direct.as_str()).unwrap();
- let hls = clone_done(&core, &real, &format!("http://127.0.0.1:{port}/hls/master.m3u8"), "M3U8", "M3U8 ");
- let ytdlp = clone_done(&core, &real, "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "yt-dlp", "yt-dlp ");
+        let hls = clone_done(&core, &real, &format!("http://127.0.0.1:{port}/hls/master.m3u8"), "M3U8", "M3U8 finished");
+        let ytdlp = clone_done(&core, &real, "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "yt-dlp", "yt-dlp finished");
         let mut failed = real.clone();
         failed["req"]["url"] = format!("http://127.0.0.1:{port}/broken.mp4").into();
         failed["job"]["state"] = "failed".into();
         failed["job"]["assetId"] = Value::Null;
- failed["job"]["fail"] = serde_json::json!({"code": "network", "message": "", "raw": ""});
+        failed["job"]["fail"] = serde_json::json!({"code": "network", "message": "Network connection lost", "raw": ""});
         vec![real, hls, ytdlp, failed]
     };
     let assets = {
@@ -151,7 +151,7 @@ fn finished_jobs_stay_finished_after_reopening() {
  // , , : restore_queue
             let desktop = round == 2;
             let core = if desktop { open_desktop(&rt, dir) } else { open(&rt, dir) };
- let what = format!(" {last} , {round} ({})", if desktop { "" } else { "" });
+            let what = format!("Last entry {last}, reopen {round} ({})", if desktop { "desktop" } else { "mobile" });
  // (): 
             std::thread::sleep(Duration::from_millis(1500));
             let jobs = core.jobs();

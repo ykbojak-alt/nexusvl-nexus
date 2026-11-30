@@ -37,6 +37,9 @@ const PLAT: &[(&str, &str, Option<&str>)] = &[
     ("x.com", "X", Some("x")),
     ("twitter.com", "X", Some("x")),
     ("instagram.com", "Instagram", Some("instagram")),
+    ("vk.com", "VK", Some("vk")),
+    ("vk.ru", "VK", Some("vk")),
+    ("vkvideo.ru", "VK", Some("vk")),
     ("vimeo.com", "Vimeo", None),
 ];
 
@@ -299,6 +302,10 @@ mod tests {
         assert_eq!(detect("https://www.youtube.com/watch?v=aqz-KE-bpKQ").unwrap().eng, Engine::YtDlp);
         assert_eq!(detect("https://www.youtube.com/watch?v=x").unwrap().plat, Some("youtube"));
         assert_eq!(detect("https://m.bilibili.com/video/BV1").unwrap().plat, Some("bilibili"));
+        // VK goes through yt-dlp like the other known sites (no in-page site module)
+        assert_eq!(detect("https://vk.com/video-123_456").unwrap().plat, Some("vk"));
+        assert_eq!(detect("https://vkvideo.ru/video-123_456").unwrap().eng, Engine::YtDlp);
+        assert_eq!(known_site("https://m.vk.com/video-1_2"), Some("VK"));
         assert_eq!(detect("https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8").unwrap().kind, Kind::Hls);
         let f = detect("https://download.blender.org/durian/trailer/sintel_trailer-1080p.mp4").unwrap();
         assert_eq!((f.eng, f.kind, f.ext.as_deref()), (Engine::Aria2, Kind::File, Some("mp4")));

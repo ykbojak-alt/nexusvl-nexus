@@ -1,13 +1,12 @@
-# NexusVL - private fork of Captae 0.3.0 for NEXUS
+# NexusVL - fork of Captae 0.3.0
 
-**FROM: A.L.I.C.E. (t1) -> TO: owner**
-Date: 2026-11-29. Fork: `D:\nexus\captae-nexus`, base commit `f7dd6ac` + this.
+Date: 2026-11-29, updated 2026-11-30 for the public release. Base commit `f7dd6ac` + the work below.
 
 ## What this is
 
-Private fork of [sol1560/Captae](https://github.com/sol1560/Captae) (AGPL-3.0, v0.3.0, HEAD `aa60a59`) - local media manager: video/audio download (yt-dlp + aria2 + HLS + direct links), SQLite library, conversion/trim/subtitles, transcripts via faster-whisper, MCP server for AI assistants, browser extension, CLI.
+Fork of [sol1560/Captae](https://github.com/sol1560/Captae) (AGPL-3.0, v0.3.0, HEAD `aa60a59`) - local media manager: video/audio download (yt-dlp + aria2 + HLS + direct links), SQLite library, conversion/trim/subtitles, transcripts via faster-whisper, MCP server for AI assistants, browser extension, CLI.
 
-The project is **private, for owner use**: AGPL compatibility/upstream compatibility is not required. It can diverge, remove, or rename as needed.
+NexusVL is a fork of [sol1560/Captae](https://github.com/sol1560/Captae) at v0.3.0, distributed under AGPL-3.0-or-later, the same license as upstream. Under AGPL the source stays open and upstream attribution is kept (LICENSE, this file, THIRD_PARTY_NOTICES.md). The fork renames the project and adds features; it diverges from upstream as needed.
 
 ## Renames (from original)
 

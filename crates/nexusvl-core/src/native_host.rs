@@ -1593,7 +1593,7 @@ mod tests {
     #[cfg(any(unix, windows))]
     #[test]
     fn proc_info_of_self() {
- let (path, parent) = proc_info(std::process::id()).expect("");
+        let (path, parent) = proc_info(std::process::id()).expect("Should read information for the current process");
         assert_eq!(path.canonicalize().unwrap(), std::env::current_exe().unwrap().canonicalize().unwrap());
         #[cfg(unix)]
         assert_eq!(parent, std::os::unix::process::parent_id());

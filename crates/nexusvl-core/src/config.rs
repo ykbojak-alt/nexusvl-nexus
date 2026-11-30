@@ -189,9 +189,11 @@ pub struct Settings {
     pub language: String,
     /// UI theme: empty = follow system / light / dark
     pub theme: String,
-    /// WAN-мост (WanGP): корень репозитория, где лежит wgp.py. По умолчанию F:\WAN2
+    /// WAN-мост (WanGP): корень репозитория, где лежит wgp.py. По умолчанию пусто — пользователь задаёт
+    /// свой каталог в настройках (WanGP устанавливается отдельно, см. THIRD_PARTY_NOTICES.md)
     pub wangp_root: String,
-    /// WAN-мост (WanGP): модель генерации по умолчанию. По умолчанию t2v_nexus_1.3B
+    /// WAN-bridge (WanGP): default generation model. t2v_1.3B by default — the 14B `t2v` does fit an 8 GB card
+    /// but only by offloading, measured at ~500 s per 9-frame clip versus ~9 s for 1.3B
     pub wangp_model: String,
     /// WAN-мост (WanGP): разрешена ли локальная генерация видео через WanGP
     pub wangp_on: bool,
@@ -230,8 +232,8 @@ impl Default for Settings {
             cookies_from_browser: String::new(),
             language: String::new(),
             theme: String::new(),
-            wangp_root: r"F:\WAN2".into(),
-            wangp_model: "t2v_nexus_1.3B".into(),
+            wangp_root: String::new(),
+            wangp_model: "t2v_1.3B".into(),
             wangp_on: true,
         }
     }

@@ -121,22 +121,22 @@ mod tests {
         let cover = d.path().join("cover.jpg");
         std::fs::write(&cover, b"jpeg").unwrap();
         let info = ImportInfo {
- title: Some("Sintel ".into()),
+ title: Some("Sintel trailer".into()),
             source_url: "https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4".into(),
             page_url: "https://durian.blender.org/".into(),
- site: "".into(),
+ site: "Local".into(),
             uploader: "Blender".into(),
             format: Some("MP4".into()),
             width: Some(854),
             height: Some(480),
             duration: Some(52.2),
- tags: vec!["".into()],
+ tags: vec!["Open movie".into()],
             thumb_path: Some(cover.display().to_string()),
             ..Default::default()
         };
         let a = core.import_file(f.display().to_string(), info.clone()).unwrap();
- assert_eq!((a.kind.as_str(), a.title.as_str(), a.bytes, a.width, a.duration), ("video", "Sintel ", 1234, Some(854), Some(52.2)));
- assert_eq!((a.url.as_str(), a.uploader.as_str(), a.tags.clone()), (info.source_url.as_str(), "Blender", vec!["".to_string()]));
+ assert_eq!((a.kind.as_str(), a.title.as_str(), a.bytes, a.width, a.duration), ("video", "Sintel trailer", 1234, Some(854), Some(52.2)));
+ assert_eq!((a.url.as_str(), a.uploader.as_str(), a.tags.clone()), (info.source_url.as_str(), "Blender", vec!["Open movie".to_string()]));
         assert_eq!(a.path, f.display().to_string());
         // The cover was copied into the library's own directory, so it's still there if the original is deleted
         let t = PathBuf::from(a.thumb.clone().unwrap());
@@ -147,10 +147,10 @@ mod tests {
         assert_eq!(again.id, a.id);
         assert_eq!(core.library(LibraryQuery::default()).unwrap().total, 1);
         // Nothing given: the title uses the file name and the kind comes from the extension
- let mp3 = d.path().join("saved/.mp3");
+ let mp3 = d.path().join("saved/song.mp3");
         std::fs::write(&mp3, b"x").unwrap();
         let b = core.import_file(mp3.display().to_string(), ImportInfo::default()).unwrap();
- assert_eq!((b.kind.as_str(), b.title.as_str(), b.format.as_str()), ("audio", "", "MP3"));
+ assert_eq!((b.kind.as_str(), b.title.as_str(), b.format.as_str()), ("audio", "song", "MP3"));
         // The file isn't there
         let e = core.import_file(d.path().join("nope.mp4").display().to_string(), ImportInfo::default()).unwrap_err();
         assert_eq!(e.detail().code, "import");

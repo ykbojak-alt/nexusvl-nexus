@@ -13,13 +13,13 @@ NexusVL invokes them as subprocesses (CLI args, reads output) and does not link 
 | FFmpeg / ffprobe (static build) | 9.0.2 | GPL-3.0-or-later (`--enable-gpl --enable-version3`, includes libass, x264, x265, etc.) | macOS: martin-riedl.de arm64 build; Windows/Linux: BtbN/FFmpeg-Builds GPL build (n9.0.2-39-g7adfbe40dc) | https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz | `licenses/ffmpeg/` |
 | aria2 | 1.37.0 | GPL-2.0-or-later with OpenSSL exception; macOS/Linux builds linked with OpenSSL 3 (Apache-2.0) distributed as GPL-3.0-or-later; bundled libs have their own licenses in details | macOS: Homebrew build with OpenSSL, libssh2, c-ares, SQLite, libintl dynamic libs; Windows: official build (static GMP, Expat, SQLite, zlib, c-ares, libssh2); Linux: `scripts/fetch-sidecars-linux.sh` builds from source (static OpenSSL 3.5, c-ares, zlib, Expat, SQLite) | https://github.com/aria2/aria2 | `licenses/aria2/` |
 | deno (used by yt-dlp for YouTube JS challenge) | 2.9.8 | MIT | Official binary | https://github.com/denoland/deno | `licenses/deno/` |
-| WanGP (wgp.py) - local generative media server | 1.30.0+ | WanGP Community License 2.0 (UI/documentation credit required) | User installs separately in `F:\WAN2` (Python venv + wgp.py) | https://github.com/deepbeepmeep/WanGP | `licenses/wangp/` |
+| WanGP (wgp.py) - local generative media server | 1.30.0+ | WanGP Community License 2.0 (UI/documentation credit required) | User installs separately (Python venv + wgp.py) and points Settings -> WanGP -> "WAN2 folder" at that directory | https://github.com/deepbeepmeep/WanGP | Not bundled: installed by the user, license text in that repository's `LICENSE.txt` |
 
 GPL program source acquisition and written offer: see `licenses/README.md`.
 
 ### WanGP notice (required when integrated)
 
-This product integrates WanGP for local generative media. WanGP is available at F:\WAN2 (or https://github.com/deepbeepmeep/WanGP); see its LICENSE.txt for terms.
+This product integrates WanGP for local generative media. WanGP is available at https://github.com/deepbeepmeep/WanGP; install it separately and point Settings -> WanGP -> "WAN2 folder" at it. See its LICENSE.txt for terms.
 
 ## 2. Bundled into NexusVL app and browser extension
 

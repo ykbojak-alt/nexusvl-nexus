@@ -1397,9 +1397,9 @@ mod tests {
         let pids = testkit::read_pids(&pidf).await;
  //. unix: (root) sleep; Windows: cmd(root) PowerShell, PowerShell ping
         #[cfg(unix)]
- assert_eq!(sys::children(root as i32), vec![pids[1] as i32], "");
+ assert_eq!(sys::children(root as i32), vec![pids[1] as i32], "Should list direct child processes");
         #[cfg(windows)]
- assert!(win::children(root).contains(&pids[0]) && win::children(pids[0]).contains(&pids[1]), "");
+ assert!(win::children(root).contains(&pids[0]) && win::children(pids[0]).contains(&pids[1]), "Should list direct child processes");
         drop(p);
  assert!(testkit::gone(root).await, " {root} ");
         for p in pids {
@@ -1622,13 +1622,13 @@ mod tests {
         let mut p = spawn(&mut c).unwrap();
         let t0 = std::time::Instant::now();
         while !ready.exists() {
- assert!(t0.elapsed() < Duration::from_secs(20), "");
+ assert!(t0.elapsed() < Duration::from_secs(20), "The fake process did not start");
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
- assert!(interrupt(p.id().unwrap()), "Ctrl-C ");
+ assert!(interrupt(p.id().unwrap()), "Ctrl-C should be delivered to the child process");
         let t0 = std::time::Instant::now();
         while !saved.exists() {
- assert!(t0.elapsed() < Duration::from_secs(15), " Ctrl-C ");
+ assert!(t0.elapsed() < Duration::from_secs(15), "The child process did not clean up after Ctrl-C");
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         let _ = tokio::time::timeout(Duration::from_secs(10), p.wait()).await;
@@ -1702,7 +1702,7 @@ pub(crate) mod testkit {
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
- panic!("");
+        panic!("Child process did not start");
     }
 
  /// ( 3 ). unix launchd / init 

@@ -47,8 +47,8 @@ fn serve() -> u16 {
                 let req = String::from_utf8_lossy(&buf[..n]).to_string();
                 let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
                 let (status, ct, body) = match path.as_str() {
- "/page.html" => ("200 OK", "text/html; charset=utf-8", r#"<html><head><title></title></head><body><video src="/v/index.m3u8"></video></body></html>"#.to_string()),
- "/empty.html" => ("200 OK", "text/html", "<html><title></title></html>".to_string()),
+                    "/page.html" => ("200 OK", "text/html; charset=utf-8", r#"<html><head><title>Demo page</title></head><body><video src="/v/index.m3u8"></video></body></html>"#.to_string()),
+                    "/empty.html" => ("200 OK", "text/html", "<html><title>Empty</title></html>".to_string()),
                     "/v/index.m3u8" => ("200 OK", "application/vnd.apple.mpegurl", "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.0,\nseg0.ts\n#EXTINF:2.0,\nseg1.ts\n#EXT-X-ENDLIST\n".to_string()),
                     p if p.starts_with("/slow") => {
                         std::thread::sleep(Duration::from_secs(30));
@@ -75,7 +75,7 @@ fn init_settings_and_info() {
     assert_eq!((i.platform.as_str(), i.runner.as_str()), ("ios-store", "in-process"));
     let s = m.settings();
     // First open: no proxy, no auto-update; the default quality and format are protocol values
- assert_eq!((s.proxy_mode.as_str(), s.auto_update, s.default_quality.as_str(), s.default_format.as_str()), ("none", false, "", "MP4"));
+ assert_eq!((s.proxy_mode.as_str(), s.auto_update, s.default_quality.as_str(), s.default_format.as_str()), ("none", false, "Best available", "MP4"));
  // iOS ; 
     let s2 = m.set_settings(MobileSettings { concurrency: 99, auto_update: true, proxy_mode: "bogus".into(), default_quality: "720p".into(), ..s.clone() }).unwrap();
     assert_eq!((s2.concurrency, s2.auto_update, s2.proxy_mode.as_str(), s2.default_quality.as_str()), (10, false, "none", "720p"));
@@ -147,7 +147,7 @@ fn ios_store_probe_finds_media_in_page() {
     let m = open(d.path(), Platform::IosStore, "");
     let p = block(m.probe(format!("http://127.0.0.1:{port}/page.html"), None)).unwrap();
     assert_eq!(p.resolved_url.as_deref(), Some(format!("http://127.0.0.1:{port}/v/index.m3u8").as_str()));
- assert_eq!(p.title.as_deref(), Some(""));
+ assert_eq!(p.title.as_deref(), Some("Demo page"));
     assert_eq!(p.kind, "page");
     assert_eq!(p.duration, Some(4.0));
     let e = block(m.probe(format!("http://127.0.0.1:{port}/empty.html"), None)).unwrap_err();
@@ -230,14 +230,14 @@ fn library_query_delete() {
     let d = tempfile::tempdir().unwrap();
     let m = open(d.path(), Platform::IosStore, "");
     let dl = d.path().join("dl");
- for (i, (kind, title)) in [("video", "Sintel "), ("video", "Big Buck Bunny"), ("audio", "")].iter().enumerate() {
+ for (i, (kind, title)) in [("video", "Sintel trailer"), ("video", "Big Buck Bunny"), ("audio", "Test audio")].iter().enumerate() {
         let p = dl.join(format!("f{i}.bin"));
         std::fs::write(&p, b"x").unwrap();
         let thumb = d.path().join(format!("t{i}.jpg"));
         std::fs::write(&thumb, b"j").unwrap();
         m.core
             .lib
-.add(&nexusvl_core::library::NewAsset { kind: kind.to_string(), title: title.to_string(), path: p, site: "".into(), format: "MP4".into(), size: 1, thumb: Some(thumb),..Default::default() })
+.add(&nexusvl_core::library::NewAsset { kind: kind.to_string(), title: title.to_string(), path: p, site: "Local".into(), format: "MP4".into(), size: 1, thumb: Some(thumb),..Default::default() })
             .unwrap();
     }
     let all = m.library(LibraryQuery::default()).unwrap();
@@ -250,7 +250,7 @@ fn library_query_delete() {
     assert_eq!(s.items.len(), 1);
     let a = &s.items[0];
     assert!(a.exists);
- assert_eq!(m.asset(a.id).unwrap().unwrap().title, "Sintel ");
+ assert_eq!(m.asset(a.id).unwrap().unwrap().title, "Sintel trailer");
     let thumb = m.thumbnail_path(a.id).unwrap();
     m.delete_asset(a.id, true).unwrap();
     assert!(!Path::new(&a.path).exists() && !Path::new(&thumb).exists());

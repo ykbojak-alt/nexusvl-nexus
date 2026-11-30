@@ -965,7 +965,7 @@ mod tests {
             s.previous = Some("2026.08.19".into());
         });
         assert_eq!(active_engine(data).map(|x| x.0).as_deref(), Some("2026.10.26"));
- rollback(data, "");
+        rollback(data, "test");
         let s = load(data);
         assert_eq!(s.active.as_deref(), Some("2026.08.19"));
         assert_eq!(s.previous, None);
@@ -973,7 +973,7 @@ mod tests {
         assert!(!engine_dir(data).join("2026.10.26").exists());
  assert!(s.log.last().unwrap().1.contains(" 2026.08.19"));
         // Roll back once more: no previous version left, back to the installer-bundled one
- rollback(data, "");
+        rollback(data, "test");
         assert!(load(data).active.is_none() && active_engine(data).is_none());
     }
 
@@ -988,7 +988,7 @@ mod tests {
         // The version number doesn't match
         let exe = fake(dir.path(), "old-ytdlp", "echo 2026.01.01", "Write-Output 2026.01.01");
         match selftest(&tb, &exe, "2026.10.26", None, dir.path()).await {
- Verdict::Fail(why) => assert!(why.contains(""), "{why}"),
+            Verdict::Fail(why) => assert!(why.contains("Version mismatch"), "{why}"),
             v => panic!("{v:?}"),
         }
     }
@@ -1011,10 +1011,10 @@ mod tests {
         assert!(active_engine(data).is_none());
         let (v, p) = active_engine_as(data, Flavor::ANDROID).unwrap();
         assert_eq!((v.as_str(), p), ("2026.11.23", engine_dir(data).join("2026.11.23/yt-dlp")));
- rollback(data, "");
+        rollback(data, "test");
         let s = load(data);
         assert_eq!((s.active.as_deref(), s.bad.clone()), (Some("2026.10.26"), vec!["2026.11.23".to_string()]));
- rollback(data, "");
+        rollback(data, "test");
         assert!(active_engine_as(data, Flavor::ANDROID).is_none());
     }
 
@@ -1038,7 +1038,7 @@ mod tests {
         .unwrap();
         let tb = Toolbox::default().with_runner(std::sync::Arc::new(crate::tools::AndroidRunner::new(&lib)));
         match selftest(&tb, &zipapp, "2026.11.23", None, dir.path()).await {
- Verdict::Pass(why) => assert!(why.contains(""), "{why}"),
+            Verdict::Pass(why) => assert!(why.contains("offline self-test"), "{why}"),
             v => panic!("{v:?}"),
         }
  // zipapp(, )

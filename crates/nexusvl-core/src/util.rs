@@ -222,7 +222,7 @@ mod tests {
     /// Lone surrogate escapes become U+FFFD; paired ones, escaped backslashes and other escapes are untouched
     #[test]
     fn lone_surrogates() {
-        let bad = r#"{"t":"title\ud83d","d":"\ude00end","ok":"\ud83d\ude00","esc":"\\ud83d","q":"\"\u4e2d"}"#;
+        let bad = r#"{"t":"title\ud83d","d":"\ude00end","ok":"\ud83d\ude00","esc":"\\ud83d","q":"\"A"}"#;
         assert!(serde_json::from_str::<serde_json::Value>(bad).is_err());
         let fixed = fix_lone_surrogates(bad);
         let v: serde_json::Value = serde_json::from_str(&fixed).unwrap();
@@ -230,7 +230,7 @@ mod tests {
         assert_eq!(v["d"], "\u{fffd}end");
         assert_eq!(v["ok"], "😀");
         assert_eq!(v["esc"], "\\ud83d");
- assert_eq!(v["q"], "\"");
+ assert_eq!(v["q"], "\"A");
         // The end is exactly half of one
         assert_eq!(fix_lone_surrogates(r#""\ud83d""#), r#""\ufffd""#);
         // Nothing to change: borrowed as is

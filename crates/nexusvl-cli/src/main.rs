@@ -353,7 +353,7 @@ async fn download(args: &[String]) -> Result<i32> {
         if let Some(p) = v["path"].as_str() {
             let rec = &v["recording"];
  // , : full(). ()"": 
- let full = rec["full"].as_bool().unwrap_or_else(|| rec["note"].as_str().is_some_and(|n| n.starts_with("")));
+ let full = rec["full"].as_bool().unwrap_or_else(|| rec["note"].as_str().is_some_and(|n| n.starts_with("Full")));
             let how = if CTRL_C_SAVED.load(std::sync::atomic::Ordering::SeqCst) {
                 tr!("stopped with Ctrl-C")
             } else if full {

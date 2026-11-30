@@ -1315,6 +1315,20 @@ async fn run_download(ctx: &Ctx, url: &str, info_json: Option<&Path>, out_dir: &
         return Err(errors::classify(&stderr, url).into());
     }
     let path = file.ok_or_else(|| anyhow!(tr!("yt-dlp didn't return a file path")))?;
+    // yt-dlp prints the expected final path (after_move) even when the last step didn't produce the file:
+    // most often video and audio were downloaded as separate streams and the merge needs ffmpeg, which wasn't found.
+    // Never report a non-existent file as success — that lands a broken path in the library marked "done".
+    if !path.exists() {
+        let msg = if ffmpeg.is_none() {
+            tr!("The video and audio couldn't be combined into one file because ffmpeg wasn't found. Check NexusVL's settings or reinstall NexusVL, then try again")
+        } else {
+            tr!("The download finished, but the final file wasn't created. Check NexusVL's settings or reinstall NexusVL, then try again")
+        };
+        let detail = format!("expected final file not found: {} (ffmpeg {})", path.display(), if ffmpeg.is_some() { "found" } else { "missing" });
+        let mut f = Failure::new(ErrorCode::Tool, msg, detail);
+        f.site = errors::site_name(url).map(str::to_string);
+        return Err(f.into());
+    }
     Ok(Output { path, format_done: true })
 }
 

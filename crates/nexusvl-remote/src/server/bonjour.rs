@@ -131,9 +131,9 @@ mod tests {
  let long = "".repeat(100);
         let t = txt_record(&[("name", &long)]);
         assert!(t[0] as usize == t.len() - 1 && t.len() - 1 <= 255);
- assert!(std::str::from_utf8(&t[1..]).is_ok(), "");
+        assert!(std::str::from_utf8(&t[1..]).is_ok(), "The TXT record should be truncated at a UTF-8 character boundary");
         assert_eq!(instance_name("  "), "NexusVL");
- assert!(instance_name(&"".repeat(40)).len() <= 63);
+        assert!(instance_name(&"é".repeat(40)).len() <= 63, "Instance names should stay within the DNS-SD length limit");
  assert_eq!(instance_name("Sol MacBook Pro"), "Sol MacBook Pro");
     }
 
