@@ -465,5 +465,7 @@
   "Everything is filed": "Все зарегистрировано",
   "No uncategorized items": "Нет товаров без категорий",
   "Nothing in this category yet": "В этой категории пока ничего нет",
-  "You can move items here from their details": "Сюда можно переместить элементы из их сведений."
+  "You can move items here from their details": "Сюда можно переместить элементы из их сведений.",
+  "Recordings": "Записи",
+  "No matching recordings": "Нет подходящих записей"
 }

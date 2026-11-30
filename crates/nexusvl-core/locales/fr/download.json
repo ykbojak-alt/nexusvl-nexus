@@ -317,7 +317,6 @@
   "Can't find deno. Choose a JS runtime in Settings or reinstall NexusVL": "deno est introuvable. Choisissez un environnement d’exécution JS dans les Réglages ou réinstallez NexusVL",
   "Can't find {name}. Set its path in Settings or reinstall NexusVL": "{name} est introuvable. Indiquez son chemin dans les Réglages ou réinstallez NexusVL",
   "Something's wrong with a download component ({tool} won't start)": "Problème de composant de téléchargement ({tool} ne démarre pas)",
-  "Couldn't start an external tool: {tool}: {error}": "Impossible de lancer un outil externe : {tool} : {error}",
   "Sign in to this site in NexusVL (or sign in with your browser and download with the extension), then try again": "Connectez-vous à ce site dans NexusVL (ou connectez-vous dans votre navigateur et téléchargez avec l’extension), puis réessayez",
   "Complete the verification on the page NexusVL opens (or open this video once in your browser), then try again": "Effectuez la vérification sur la page ouverte par NexusVL (ou ouvrez une fois cette vidéo dans votre navigateur), puis réessayez",
   "This content is DRM-protected and can't be downloaded": "Ce contenu est protégé par DRM et ne peut pas être téléchargé",
