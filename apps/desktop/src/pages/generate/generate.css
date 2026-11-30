@@ -22,6 +22,16 @@
   gap: 12px;
 }
 
+/* Grid of advanced parameters: model / resolution / duration / steps in one wrap row. */
+.cp-gen-params {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .cp-gen-params { grid-template-columns: repeat(2, 1fr); }
+}
+
 /* Status card (generating / error / done): one line, small quiet icon, no big color blocks. */
 .cp-gen-status {
   flex-direction: row;
@@ -34,6 +44,14 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+}
+.cp-gen-status[data-tone="warn"] {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.cp-gen-status[data-tone="warn"] .cp-gen-meta:last-child {
+  color: var(--warn);
 }
 .cp-gen-status[data-tone="err"] .cp-gen-label {
   color: var(--err);
@@ -70,4 +88,15 @@
 .cp-gen-meta {
   font-size: 12.5px;
   color: var(--ink-3);
+}
+
+/* Result video preview: full width of the card, small radius, black stage for letterboxing. */
+.cp-gen-video {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: var(--r-sm);
+  background: #000;
 }
