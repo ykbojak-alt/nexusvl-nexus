@@ -36,7 +36,7 @@ import { assetMenu, type Tool } from "./library/menu";
 import { clearAiTags, fileRest } from "./library/categories";
 import { OrganizeDialog, type OrganizeMode } from "./library/Organize";
 import { openSettingsAt } from "@/shell/actions";
-import { anyFilter, DAYS, emptyText, extraFilters, filterLabel, gridColumns, isMedia, isRecording, NO_FILTERS, siteKeyOf, type Asset, type Filters, type KindFilter } from "./library/model";
+import { anyFilter, DAYS, dayLabel, emptyText, extraFilters, filterLabel, gridColumns, isMedia, isRecording, NO_FILTERS, siteKeyOf, type Asset, type Filters, type KindFilter } from "./library/model";
 import { invoke } from "@/lib/bridge";
 import type { RecorderStatus, ScreenRecording } from "@/lib/types";
 import "./library/library.css";
