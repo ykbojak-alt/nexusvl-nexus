@@ -654,6 +654,17 @@ fn main() {
             app.manage(App { core });
             // Screen recorder session slot (Capptivo sidecar; created lazily on first start)
             app.manage(recorder_cmds::RecorderSlot::default());
+            // M4 auto-import: a configured recordings folder is scanned once at launch,
+            // in the background as a tracked task (progress shows in Downloads; the UI never blocks)
+            {
+                let scan_core = app.state::<App>().core.clone();
+                tauri::async_runtime::spawn(async move {
+                    let s = scan_core.settings();
+                    if s.recorder_enabled && !s.recorder_import_dir.trim().is_empty() {
+                        let _ = recorder_cmds::run_import_scan(scan_core, None).await;
+                    }
+                });
+            }
             // AppImage: copy the extension folder to the data directory at startup (updating it when the AppImage moves to a new version); the extension reloads itself from there
             #[cfg(target_os = "linux")]
             let _ = extension_dir(app.handle());

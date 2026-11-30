@@ -171,10 +171,17 @@ async fn import_and_remember(core: &Core, p: &std::path::Path) -> anyhow::Result
 #[tauri::command]
 pub async fn recorder_import_scan(app: State<'_, App>, dir: Option<String>) -> R<Value> {
     enabled(&app)?;
+    run_import_scan(app.core.clone(), dir).await
+}
+
+/// The scan itself, shared by the command and the launch-time auto-import (main.rs
+/// calls this in a background task when `recorder_import_dir` is set). `dir: None`
+/// means "use the configured folder".
+pub async fn run_import_scan(core: Core, dir: Option<String>) -> R<Value> {
     let d = dir
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| app.core.settings().recorder_import_dir.clone());
+        .unwrap_or_else(|| core.settings().recorder_import_dir.clone());
     if d.is_empty() {
         return Err(tr!("No recording import folder configured"));
     }
@@ -187,13 +194,12 @@ pub async fn recorder_import_scan(app: State<'_, App>, dir: Option<String>) -> R
     let mut todo = Vec::new();
     let mut skipped = 0usize;
     for f in recorder::video_files(&dir) {
-        match recorder::is_known(&app.core.lib, &f) {
+        match recorder::is_known(&core.lib, &f) {
             Ok(true) => skipped += 1,
             _ => todo.push(f),
         }
     }
     let total = todo.len();
-    let core = app.core.clone();
     let c2 = core.clone();
     let title = tr!("Importing recordings…");
     let out = core

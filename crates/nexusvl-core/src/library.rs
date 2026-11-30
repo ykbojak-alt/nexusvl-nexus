@@ -122,6 +122,11 @@ pub struct Asset {
     pub category_by: String,
     /// Which of `tags` were added by the AI (shown differently in the app, can be cleared together)
     pub ai_tags: Vec<String>,
+    /// The file is a screen recording managed by the recorder (a `screen_recordings`
+    /// row links to it by asset_id or by path). Computed in `row`, not a column.
+    /// Serialized as `isRecording` to match the camelCase fields the UI already reads.
+    #[serde(rename = "isRecording", skip_deserializing, default)]
+    pub is_recording: bool,
     // ---- Derived fields for display ----
     pub res: String,
     pub dur: String,
@@ -405,6 +410,13 @@ impl Library {
             category_id: r.get::<_, Option<i64>>("category_id").ok().flatten(),
             category_by: r.get::<_, Option<String>>("category_by").ok().flatten().unwrap_or_default(),
             ai_tags: Self::ai_tags_of(db, id).unwrap_or_default(),
+            is_recording: db
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM screen_recordings WHERE asset_id = ?1 OR path = ?2)",
+                    rusqlite::params![id, path.display().to_string()],
+                    |r| r.get::<_, bool>(0),
+                )
+                .unwrap_or(false),
             res: match (w, h) {
                 (Some(w), Some(h)) => format!("{w}×{h}"),
                 _ => "—".into(),
@@ -459,6 +471,10 @@ impl Library {
         if let Some(k) = &q.kind {
             if k == "web" {
                 sql.push_str(" AND a.kind IN ('page', 'site')");
+            } else if k == "recording" {
+                // M4: screen recordings stay kind='video' in assets; the link lives in
+                // screen_recordings (asset_id, with path as the fallback for unlinked rows)
+                sql.push_str(" AND (a.id IN (SELECT asset_id FROM screen_recordings WHERE asset_id IS NOT NULL) OR a.path IN (SELECT path FROM screen_recordings))");
             } else {
                 sql.push_str(" AND a.kind = ?");
                 args.push(Box::new(k.clone()));
@@ -901,6 +917,54 @@ mod tests {
         assert_eq!(l.query(&Query { q: Some("sintel".into()), ..Default::default() }).unwrap().1, 2);
         // Two-letter words go through LIKE, and tag search works too
         assert_eq!(l.query(&Query { q: Some("Fantasy".into()), ..Default::default() }).unwrap().1, 1);
+    }
+    /// M4: kind="recording" filters to assets linked from screen_recordings, and each
+    /// Asset carries `is_recording` (serialized `isRecording`) for the UI badge.
+    #[test]
+    fn recording_kind_and_flag() {
+        let l = lib();
+        let (v, _) = l.query(&Query::default()).unwrap();
+        let rec_asset = v.iter().find(|a| a.title == "Sintel · Open Movie").unwrap().id;
+        let other = v.iter().find(|a| a.title == "Tears of Steel").unwrap().id;
+        crate::recorder::remember_recording(
+            &l,
+            &crate::recorder::ScreenRecording {
+                id: 0,
+                path: std::path::PathBuf::from("/m/Sintel.mp4"),
+                asset_id: Some(rec_asset),
+                title: "Sintel · Open Movie".into(),
+                started_at: 1,
+                duration_ms: 1000,
+                bytes: 1,
+                has_subtitles: false,
+            },
+        )
+        .unwrap();
+        let (recs, total) = l.query(&Query { kind: Some("recording".into()), ..Default::default() }).unwrap();
+        assert_eq!(total, 1);
+        assert_eq!(recs[0].id, rec_asset);
+        assert!(recs[0].is_recording);
+        // Path-fallback link (asset_id NULL in the row) still counts
+        crate::recorder::remember_recording(
+            &l,
+            &crate::recorder::ScreenRecording {
+                id: 0,
+                path: std::path::PathBuf::from("/m/tos.mp4"),
+                asset_id: None,
+                title: "Tears of Steel".into(),
+                started_at: 2,
+                duration_ms: 1000,
+                bytes: 1,
+                has_subtitles: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(l.query(&Query { kind: Some("recording".into()), ..Default::default() }).unwrap().1, 2);
+        let got = l.get(other).unwrap().unwrap();
+        assert!(got.is_recording, "path-linked recording flagged");
+        // A plain video stays unflagged
+        let audio = l.query(&Query { kind: Some("audio".into()), ..Default::default() }).unwrap().0;
+        assert!(!audio[0].is_recording);
     }
     #[test]
     fn tags_and_fts() {
