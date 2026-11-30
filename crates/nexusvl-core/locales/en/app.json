@@ -47,5 +47,6 @@
   "{n} items": {
     "one": "{n} item",
     "other": "{n} items"
-  }
+  },
+  "Annotations§file type in the annotations file picker": "Annotations"
 }

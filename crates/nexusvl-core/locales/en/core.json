@@ -64,5 +64,6 @@
   "This post has {n} videos, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library": {
     "one": "This post has {n} video, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library",
     "other": "This post has {n} videos, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library"
-  }
+  },
+  "(annotated)§file name suffix of a video with annotations burned in: “Demo (annotated).mp4”": "(annotated)"
 }

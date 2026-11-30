@@ -77,6 +77,17 @@ CREATE TABLE IF NOT EXISTS agent_calls (
   result    TEXT,
   ms        INTEGER
 );
+-- Screen recordings made through the external recorder app (Capptivo sidecar, recorder.rs):
+-- metadata about the file plus a link to the library asset it was imported as
+CREATE TABLE IF NOT EXISTS screen_recordings (
+  id           INTEGER PRIMARY KEY,
+  path         TEXT NOT NULL UNIQUE,
+  asset_id     INTEGER,                     -- assets.id after import; NULL until imported
+  title        TEXT NOT NULL DEFAULT '',
+  started_at   INTEGER NOT NULL,
+  duration_ms  INTEGER NOT NULL DEFAULT 0,
+  bytes        INTEGER NOT NULL DEFAULT 0
+);
 "#;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -210,7 +221,8 @@ pub fn human_size(b: u64) -> String {
 }
 
 pub struct Library {
-    db: Mutex<Connection>,
+    /// pub(crate): recorder.rs keeps its own table (screen_recordings) on the same connection
+    pub(crate) db: Mutex<Connection>,
 }
 
 impl Library {

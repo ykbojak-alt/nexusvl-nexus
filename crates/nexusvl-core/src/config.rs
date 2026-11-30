@@ -197,6 +197,10 @@ pub struct Settings {
     pub wangp_model: String,
     /// WAN-мост (WanGP): разрешена ли локальная генерация видео через WanGP
     pub wangp_on: bool,
+    /// Screen recording through the external Capptivo app (experimental; off by default)
+    pub recorder_enabled: bool,
+    /// Path/name of the recorder binary; empty = look up `capptivo` on PATH
+    pub recorder_bin: String,
 }
 
 impl Default for Settings {
@@ -235,6 +239,8 @@ impl Default for Settings {
             wangp_root: String::new(),
             wangp_model: "t2v_1.3B".into(),
             wangp_on: true,
+            recorder_enabled: false,
+            recorder_bin: String::new(),
         }
     }
 }

@@ -22,7 +22,7 @@
 
 //
 
-import type { CallRecord, NexusVLEvent, Entry, Job, Preset, SegState, Settings, Sniffed, TaskStatus } from "@/lib/types";
+import type { CallRecord, NexusVLEvent, Entry, Job, Preset, ScreenRecording, SegState, Settings, Sniffed, TaskStatus } from "@/lib/types";
 import { AGENT_TOOLS, agentHandlers, DEMO_PRESETS, demoCalls } from "./mock-agent";
 import { extensionHandlers } from "./mock-extension";
 import { libraryHandlers } from "./mock-library";
@@ -111,7 +111,15 @@ const SETTINGS: Settings = {
   proxyMode: "system",
   proxyUrl: "",
   cookiesFromBrowser: "",
+  recorderEnabled: q.has("rec"),
+  recorderBin: "",
 };
+
+// Demo state for the Record page (?mock&rec): one seeded recording plus live start/stop.
+const recState = { state: "idle" as "idle" | "recording", since: 0 };
+const recList: ScreenRecording[] = [
+  { id: 1, path: "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4", title: "Capptivo Demo", startedAt: T0 - 3 * 3600e3, durationMs: 84_000, bytes: 18_400_000 },
+];
 
 
 
@@ -787,6 +795,65 @@ export function createMock() {
       await sleep(1500);
       const name = (prompt || "video").replace(/[^\w]+/g, "_").slice(0, 24) || "clip";
       return { job_id: `mock-${Date.now()}`, path: `/Users/demo/Movies/NexusVL/${name}.mp4`, media_id: `mock-${name}`, credit: "Made with WanGP" };
+    },
+
+    // Screen recorder (Capptivo sidecar): demo data so the Record page renders under ?mock&rec
+    recorder_status: () => ({
+      enabled: state.settings.recorderEnabled ?? false,
+      bin: state.settings.recorderBin ?? "",
+      resolved: "/Applications/Capptivo.app/Contents/MacOS/capptivo",
+      status: recState.state === "recording" ? { state: "recording", started_at: recState.since } : { state: "idle" },
+    }),
+    recorder_launch: async () => {
+      await sleep(200);
+      return "/Applications/Capptivo.app/Contents/MacOS/capptivo";
+    },
+    recorder_start: async () => {
+      await sleep(300);
+      recState.state = "recording";
+      recState.since = Date.now();
+      return null;
+    },
+    recorder_stop: async () => {
+      await sleep(STILL ? 0 : 1200);
+      recState.state = "idle";
+      const r = {
+        id: `mock-${Date.now()}`,
+        path: "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4",
+        startedAt: recState.since,
+        durationMs: 5000,
+        bytes: 18_400_000,
+      };
+      recList.unshift({ id: recList.length + 1, path: r.path, title: "Capptivo Demo", startedAt: r.startedAt, durationMs: r.durationMs, bytes: r.bytes });
+      return { recording: r, assetId: null, importError: null };
+    },
+    recorder_list: () => recList.map((r) => ({ ...r })),
+    recorder_pick: async () => "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4",
+    recorder_import: async ({ path }: { path?: string }) => {
+      await sleep(400);
+      const p = String(path ?? "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4");
+      const title = p.split("/").pop()?.replace(/\.\w+$/, "") ?? "recording";
+      recList.unshift({ id: recList.length + 1, path: p, title, startedAt: Date.now(), durationMs: 0, bytes: 0 });
+      return state.libraryCount++;
+    },
+    recorder_annotations_list: ({ path }: { path?: string }) => {
+      if (path !== "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4") return [];
+      return [
+        { id: "a1", kind: "text", startMs: 0, endMs: null, text: "Demo annotation", x: 40, y: 40, w: 0, h: 0, size: 36, color: "#FFFFFF", filled: true },
+        { id: "a2", kind: "box", startMs: 1000, endMs: 4000, text: "", x: 200, y: 120, w: 300, h: 80, size: 0, color: "#FF3B30", filled: true },
+      ];
+    },
+    recorder_annotations_write: async ({ anns }: { anns?: unknown[] }) => {
+      await sleep(150);
+      return (anns ?? []).map((a, i) => ({ id: `a${i}`, ...(a as object) }));
+    },
+    recorder_annotations_export: async () => "/Users/demo/Desktop/Capptivo Demo.annotations.json",
+    recorder_annotations_import: async () => [
+      { id: "a1", kind: "text", startMs: 0, endMs: null, text: "Imported", x: 40, y: 40, w: 0, h: 0, size: 36, color: "#FFFFFF", filled: true },
+    ],
+    recorder_export_annotated: async () => {
+      await sleep(STILL ? 0 : 2000);
+      return { path: "/Users/demo/Movies/NexusVL/Capptivo Demo (annotated).mp4", assetId: state.libraryCount++ };
     },
     add_job: ({ req }) => {
       const id = state.nextId++;

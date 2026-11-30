@@ -1,0 +1,311 @@
+//! Screen-recording commands (experimental `recorderEnabled` feature).
+//!
+//! Capptivo is an external GUI app with no non-interactive CLI (see the M1 recon): the
+//! primary flow is `recorder_launch` (open Capptivo) → user records there →
+//! `recorder_import` pulls the finished file into the library. `recorder_start`/`stop`
+//! drive the JSON-lines sidecar protocol for recorders that do support it (and the mock
+//! backend in tests).
+
+use nexusvl_core::recorder::{self, ScreenRecording};
+use nexusvl_core::tr;
+use nexusvl_recorder::annotations::{self, Annotation};
+use nexusvl_recorder::{Recorder, RecordingSpec};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use tauri::State;
+
+use crate::{e, App, R};
+
+/// The live recorder session (sidecar process), created lazily on the first `start`.
+/// tokio::Mutex (not std): the guard must stay Send across the `.await` in start/stop.
+pub struct RecorderSlot {
+    rec: tokio::sync::Mutex<Option<Recorder>>,
+}
+
+impl Default for RecorderSlot {
+    fn default() -> Self {
+        RecorderSlot { rec: tokio::sync::Mutex::new(None) }
+    }
+}
+
+fn settings_bin(app: &App) -> String {
+    app.core.settings().recorder_bin
+}
+
+fn enabled(app: &App) -> R<()> {
+    if app.core.settings().recorder_enabled {
+        Ok(())
+    } else {
+        Err(tr!("Screen recording is turned off in Settings"))
+    }
+}
+
+/// `{"enabled":bool,"bin":path|null,"status":{...}}` for the Record page.
+#[tauri::command]
+pub fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>) -> R<Value> {
+    let s = app.core.settings();
+    let rec = Recorder::from_setting(&s.recorder_bin);
+    let status = match slot.rec.try_lock() {
+        Ok(g) => g.as_ref().map(|r| serde_json::to_value(r.status()).unwrap_or(Value::Null)),
+        Err(_) => None,
+    }
+    .unwrap_or_else(|| serde_json::to_value(rec.status()).unwrap_or(Value::Null));
+    Ok(json!({
+        "enabled": s.recorder_enabled,
+        "bin": s.recorder_bin,
+        "resolved": rec.bin_path().map(|p| p.display().to_string()),
+        "status": status,
+    }))
+}
+
+/// Open the Capptivo app itself (detached — NexusVL doesn't wait on it).
+/// Returns the resolved binary path.
+#[tauri::command]
+pub fn recorder_launch(app: State<'_, App>) -> R<String> {
+    enabled(&app)?;
+    let rec = Recorder::from_setting(&settings_bin(&app));
+    let bin = rec.launch().map_err(e)?;
+    Ok(bin.display().to_string())
+}
+
+/// Start recording through the sidecar protocol. `spec` may be omitted (sidecar defaults).
+#[tauri::command]
+pub async fn recorder_start(app: State<'_, App>, slot: State<'_, RecorderSlot>, spec: Option<RecordingSpec>) -> R<()> {
+    enabled(&app)?;
+    let mut g = slot.rec.lock().await;
+    if g.is_none() {
+        *g = Some(Recorder::from_setting(&settings_bin(&app)));
+    }
+    let rec = g.as_mut().unwrap();
+    rec.start(spec.unwrap_or_default()).await.map_err(e)
+}
+
+/// Stop the sidecar recording and import the produced file into the library.
+/// Best-effort import: the recording row is kept even when probing fails (e.g. a mock file).
+#[tauri::command]
+pub async fn recorder_stop(app: State<'_, App>, slot: State<'_, RecorderSlot>) -> R<Value> {
+    enabled(&app)?;
+    let recording = {
+        let mut g = slot.rec.lock().await;
+        let Some(rec) = g.as_mut() else {
+            return Err(tr!("Nothing is recording"));
+        };
+        rec.stop().await.map_err(e)?
+    };
+    let (asset_id, import_error) = import_recording(&app, &recording.path, &recording.id).await;
+    Ok(json!({
+        "recording": recording,
+        "assetId": asset_id,
+        "importError": import_error,
+    }))
+}
+
+/// Recent recordings (newest first) for the Record page.
+#[tauri::command]
+pub fn recorder_list(app: State<'_, App>) -> R<Vec<ScreenRecording>> {
+    enabled(&app)?;
+    recorder::list_recordings(&app.core.lib, 50).map_err(e)
+}
+
+/// File picker for `recorder_import` (the Capptivo output the user wants in the library).
+#[tauri::command]
+pub async fn recorder_pick(app: tauri::AppHandle) -> R<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().set_title(tr!("Choose a recording")).pick_file(move |f| {
+        let _ = tx.send(f);
+    });
+    let Some(file) = rx.await.map_err(e)? else { return Ok(None) };
+    Ok(file.into_path().ok().map(|p| p.display().to_string()))
+}
+
+/// Import an already-recorded file (typically saved by Capptivo) into the library and
+/// remember it on the Record page. Returns the new asset id.
+#[tauri::command]
+pub async fn recorder_import(app: State<'_, App>, path: String) -> R<i64> {
+    enabled(&app)?;
+    let p = PathBuf::from(&path);
+    if !p.is_file() {
+        return Err(tr!("The file is no longer there: {path}", path = p.display()));
+    }
+    let title = p.file_stem().map(|s| s.to_string_lossy().to_string());
+    let id = app.core.import_file(&p, None, title.clone()).await.map_err(e)?;
+    // Fill in the recording row with whatever the probe found (duration/size come from the asset).
+    if let Ok(Some(a)) = app.core.lib.get(id) {
+        let rec = ScreenRecording {
+            id: 0,
+            path: p.clone(),
+            asset_id: Some(id),
+            title: title.unwrap_or_else(|| a.title.clone()),
+            started_at: nexusvl_core::util::now_ms(),
+            duration_ms: (a.duration.unwrap_or(0.0) * 1000.0) as i64,
+            bytes: a.bytes as i64,
+        };
+        let _ = recorder::remember_recording(&app.core.lib, &rec);
+    }
+    Ok(id)
+}
+
+// ---------- Annotations (M2) ----------
+
+fn video_path(path: &str) -> R<PathBuf> {
+    let p = PathBuf::from(path);
+    if !p.is_file() {
+        return Err(tr!("The file is no longer there: {path}", path = p.display()));
+    }
+    Ok(p)
+}
+
+/// The annotation list stored next to the video (`<name>.annotations.json`).
+#[tauri::command]
+pub async fn recorder_annotations_list(app: State<'_, App>, path: String) -> R<Vec<Annotation>> {
+    enabled(&app)?;
+    let p = video_path(&path)?;
+    annotations::load(&p).await.map_err(e)
+}
+
+/// Replace the whole list (the UI edits locally, then writes back once).
+/// Empty ids get a fresh one; the list comes back sorted by start time.
+#[tauri::command]
+pub async fn recorder_annotations_write(app: State<'_, App>, path: String, anns: Vec<Annotation>) -> R<Vec<Annotation>> {
+    enabled(&app)?;
+    let p = video_path(&path)?;
+    let mut anns = anns;
+    for a in &mut anns {
+        if a.id.trim().is_empty() {
+            a.id = annotations::new_id();
+        }
+        a.start_ms = a.start_ms.max(0);
+    }
+    anns.sort_by_key(|a| a.start_ms);
+    annotations::save(&p, &anns).await.map_err(e)?;
+    Ok(anns)
+}
+
+/// Copy the annotations JSON to a user-picked location (share/backup).
+#[tauri::command]
+pub async fn recorder_annotations_export(app: State<'_, App>, handle: tauri::AppHandle, path: String) -> R<Option<String>> {
+    enabled(&app)?;
+    let p = video_path(&path)?;
+    let anns = annotations::load(&p).await.map_err(e)?;
+    if anns.is_empty() {
+        return Err(tr!("No annotations yet"));
+    }
+    let src = annotations::file_path(&p);
+    let suggested = src.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "annotations.json".into());
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    handle
+        .dialog()
+        .file()
+        .set_title(tr!("Export annotations"))
+        .set_file_name(suggested)
+        .add_filter(tr!("Annotations§file type in the annotations file picker"), &["json"])
+        .save_file(move |f| {
+            let _ = tx.send(f);
+        });
+    let Some(f) = rx.await.map_err(e)? else { return Ok(None) };
+    let dst = f.into_path().map_err(e)?;
+    tokio::fs::copy(&src, &dst).await.map_err(e)?;
+    Ok(Some(dst.display().to_string()))
+}
+
+/// Import an annotations JSON picked by the user; replaces the video's list.
+#[tauri::command]
+pub async fn recorder_annotations_import(app: State<'_, App>, handle: tauri::AppHandle, path: String) -> R<Vec<Annotation>> {
+    enabled(&app)?;
+    let p = video_path(&path)?;
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    handle
+        .dialog()
+        .file()
+        .set_title(tr!("Choose an annotations file"))
+        .add_filter(tr!("Annotations§file type in the annotations file picker"), &["json"])
+        .pick_file(move |f| {
+            let _ = tx.send(f);
+        });
+    let Some(f) = rx.await.map_err(e)? else { return Ok(Vec::new()) };
+    let src = f.into_path().map_err(e)?;
+    let mut anns = annotations::parse_file(&src).await.map_err(e)?;
+    for a in &mut anns {
+        if a.id.trim().is_empty() {
+            a.id = annotations::new_id();
+        }
+        a.start_ms = a.start_ms.max(0);
+    }
+    anns.sort_by_key(|a| a.start_ms);
+    annotations::save(&p, &anns).await.map_err(e)?;
+    Ok(anns)
+}
+
+/// Re-encode the video with its annotations burned in (drawtext/drawbox), then import
+/// the result into the library. Runs as a tracked task so progress shows in Downloads.
+#[tauri::command]
+pub async fn recorder_export_annotated(app: State<'_, App>, path: String) -> R<Value> {
+    enabled(&app)?;
+    let p = video_path(&path)?;
+    let anns = annotations::load(&p).await.map_err(e)?;
+    let vf = nexusvl_recorder::annotation_filter_chain(&anns);
+    if vf.is_empty() {
+        return Err(tr!("No annotations to burn in"));
+    }
+    let core = app.core.clone();
+    let c2 = core.clone();
+    let title = tr!("Video with annotations");
+    let out = core
+        .run_task("annotate", title, None, |rep| async move {
+            let tools = c2.toolbox();
+            let o = nexusvl_core::ffmpeg::burn_filters(&tools, &p, &vf, |x| rep.pct(x)).await?;
+            Ok(json!(o))
+        })
+        .await
+        .map_err(e)?;
+    let out: PathBuf = serde_json::from_value(out).map_err(e)?;
+    let nid = app.core.import_file(&out, None, None).await.map_err(e)?;
+    Ok(json!({"path": out, "assetId": nid}))
+}
+
+/// Shared tail of `recorder_stop` and a future auto-import: probe + library insert + row.
+/// Returns (asset_id, error_text) — never fails hard so the recording isn't lost.
+async fn import_recording(app: &App, path: &std::path::Path, rec_id: &str) -> (Option<i64>, Option<String>) {
+    if !path.is_file() {
+        return (None, Some(tr!("The file is no longer there: {path}", path = path.display())));
+    }
+    let title = path.file_stem().map(|s| s.to_string_lossy().to_string());
+    match app.core.import_file(path, None, title.clone()).await {
+        Ok(id) => {
+            if let Ok(Some(a)) = app.core.lib.get(id) {
+                let _ = recorder::remember_recording(
+                    &app.core.lib,
+                    &ScreenRecording {
+                        id: 0,
+                        path: path.to_path_buf(),
+                        asset_id: Some(id),
+                        title: title.unwrap_or_else(|| a.title.clone()),
+                        started_at: nexusvl_core::util::now_ms(),
+                        duration_ms: (a.duration.unwrap_or(0.0) * 1000.0) as i64,
+                        bytes: a.bytes as i64,
+                    },
+                );
+            }
+            (Some(id), None)
+        }
+        Err(err) => {
+            // Keep the row anyway (asset_id NULL) so the file shows up on the Record page.
+            let _ = recorder::remember_recording(
+                &app.core.lib,
+                &ScreenRecording {
+                    id: 0,
+                    path: path.to_path_buf(),
+                    asset_id: None,
+                    title: title.unwrap_or_else(|| rec_id.to_string()),
+                    started_at: nexusvl_core::util::now_ms(),
+                    duration_ms: 0,
+                    bytes: std::fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0),
+                },
+            );
+            (None, Some(err.to_string()))
+        }
+    }
+}

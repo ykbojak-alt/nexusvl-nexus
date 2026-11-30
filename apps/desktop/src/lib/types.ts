@@ -140,6 +140,46 @@ export type Settings = {
   wangpRoot?: string;
 
   wangpModel?: string;
+
+  recorderEnabled?: boolean;
+
+  recorderBin?: string;
+};
+
+/// One screen recording made through the external recorder app (Capptivo), as stored by the backend.
+export type ScreenRecording = {
+  id: number;
+  path: string;
+  assetId?: number | null;
+  title: string;
+  startedAt: number;
+  durationMs: number;
+  bytes: number;
+};
+
+/// recorder_status payload.
+export type RecorderStatus = {
+  enabled: boolean;
+  bin: string;
+  resolved?: string | null;
+  status?: { state: "idle" | "recording" | "unavailable"; started_at?: number; reason?: string };
+};
+
+/// One timed mark on a recording (text label or highlight box), stored in
+/// `<name>.annotations.json` next to the video. Times are ms; endMs null = until the end.
+export type Annotation = {
+  id: string;
+  kind: "text" | "box";
+  startMs: number;
+  endMs: number | null;
+  text: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  size: number;
+  color: string;
+  filled: boolean;
 };
 
 

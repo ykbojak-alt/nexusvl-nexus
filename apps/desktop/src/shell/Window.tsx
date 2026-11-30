@@ -16,6 +16,7 @@ import { Library } from "@/pages/Library";
 import { Agent } from "@/pages/Agent";
 import { Extension } from "@/pages/Extension";
 import { Generate } from "@/pages/Generate";
+import { Record } from "@/pages/Record";
 import { SettingsDialog } from "@/dialogs/Settings";
 import { OnboardingHost } from "@/dialogs/Onboarding";
 import { getDialog, openDialog, subscribeDialog } from "./actions";
@@ -28,6 +29,7 @@ const narrowQuery = matchMedia("(max-width: 760px)");
 export function Window() {
   const { page } = useRoute();
   const offline = useApp((s) => s.offline);
+  const recorderOn = useApp((s) => s.settings?.recorderEnabled ?? false);
 
   const dockBelow = useApp((s) => page === "downloads" && !s.offline && Object.keys(s.jobs).length > 0);
   const dialog = useSyncExternalStore(subscribeDialog, getDialog);
@@ -136,6 +138,8 @@ export function Window() {
           <Extension />
         ) : page === "generate" ? (
           <Generate />
+        ) : page === "record" && recorderOn ? (
+          <Record />
         ) : (
           <Downloads />
         )}
