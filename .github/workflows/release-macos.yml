@@ -1,0 +1,80 @@
+name: Release (macOS)
+
+# Сборка macOS .dmg на GitHub-hosted раннере. Без подписи и без нотаризации:
+# на hosted-раннере нет ни сертификата Apple Developer, ни provisioning — установить
+# такой .dmg можно, но система один раз спросит «открыть?» (или придётся разрешить
+# в «Системные настройки › Конфиденциальность и безопасность»).
+#
+# Для подписанного и нотаризованного .dmg нужен self-hosted macOS-раннер с
+# сертификатом и App Store Connect API-ключом (docs/DESIGN.md §15, scripts/sign-macos.sh).
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v0.3.0), leave empty to build only
+        required: false
+        default: ''
+      upload:
+        description: Attach the DMG to this tag's Release
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macos-dmg-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    runs-on: macos-14          # Apple Silicon (arm64)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install desktop dependencies
+        working-directory: apps/desktop
+        run: npm ci --no-audit --no-fund
+
+      - name: Install tauri-cli
+        run: cargo install tauri-cli --version 2.12.6 --locked
+
+      # build-release.sh сам вызывает scripts/fetch-sidecars.sh, собирает .app
+      # через `cargo tauri build --bundles app` и упаковывает .dmg через dmgbuild.
+      # CAPTAE_SIGN_IDENTITY=- — только локальная (adhoc) подпись, без нотаризации.
+      - name: Build DMG (unsigned)
+        env:
+          CAPTAE_SIGN_IDENTITY: "-"
+        run: scripts/build-release.sh
+
+      - name: SHA256 of DMG
+        run: |
+          for f in target/release/bundle/dmg/*.dmg; do echo "NEXUSVL-SHA256 $(shasum -a 256 "$f" | cut -d' ' -f1)  $(basename "$f")"; done | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexusvl-macos-dmg
+          path: target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+      - name: Attach to Release
+        if: inputs.upload && inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ inputs.tag }}" target/release/bundle/dmg/*.dmg --clobber
+          echo "::notice::DMG не подписан и не нотаризован — пользователи увидят предупреждение при первом запуске."
