@@ -76,8 +76,7 @@
 
   /* 站点模块（lib/sites/）：网页上的视频属于哪条帖子。有模块的网站，视频一律按模块认出来的帖子交给 NexusVL，
    * 不用标签页的网址（信息流里标签页的网址是首页、搜索页，帖子页上回复和引用里的视频也不是主帖的）。见 docs/DESIGN.md 第 8 节 */
-  const SITE_MODS = [[/(^|\.)youtube\.com$/, 'youtube'], [/(^|\.)(x|twitter)\.com$/, 'x'], [/(^|\.)(xiaohongshu|rednote)\.com$/, 'xhs'], [/(^|\.)bilibili\.com$/, 'bili'],
-    [/(^|\.)tiktok\.com$/, 'tiktok'], [/(^|\.)douyin\.com$/, 'douyin'], [/(^|\.)instagram\.com$/, 'instagram'], [/(^|\.)facebook\.com$/, 'facebook']];
+  const SITE_MODS = [[/(^|\.)youtube\.com$/, 'youtube'], [/(^|\.)(x|twitter)\.com$/, 'x'], [/(^|\.)instagram\.com$/, 'instagram']];
   const siteMod = (SITE_MODS.find(([re]) => re.test(location.hostname)) || [])[1];
   let site = null;
   if (siteMod) {
@@ -116,7 +115,7 @@
   const firstHref = location.href;
   const fresh = () => location.href === firstHref;
   const pageImg = () => (fresh() ? og('og:image') || og('twitter:image') : '');
-  const tidy = t => (t || '').replace(/\s*[-|–_]\s*(YouTube|哔哩哔哩.*|bilibili.*)$/i, '').trim();
+  const tidy = t => (t || '').replace(/\s*[-|–_]\s*(YouTube)$/i, '').trim();
   const pageTitle = () => tidy(fresh() && og('og:title')) || tidy(document.title) || host(location.href);
   /* 右键菜单下载时，NexusVL 读到标题之前卡片上先用地址当名字：去掉协议和 www，最多 60 个字 */
   const shortUrl = u => String(u || '').replace(/^https?:\/\/(www\.)?/, '').slice(0, 60);
@@ -1447,16 +1446,15 @@
     }
   }
 
-  /* 小红书图文笔记的菜单：「全部 N 张原图」「只下这一张」（只有一张时就是「原图」）。图片不交给 NexusVL 的下载引擎（引擎不下图片帖），
+  /* 图文帖的菜单：「全部 N 张原图」「只下这一张」（只有一张时就是「原图」）。图片不交给 NexusVL 的下载引擎（引擎不下图片帖），
    * 后台取原图（不带 cookie 和来源，和存成 Markdown 取图一样），几张打成一个不压缩的 zip，存到浏览器的下载文件夹 */
   function renderImages(mm, first) {
     const { el, m } = mm;
     const n = m.list.length;
-    const note = siteMod === 'xhs';
-    const kids = [h('div', { class: 'h' }, h('span', { class: 't', text: n ? (note ? tr('This note · {n} images', { n }) : tr('This post · {n} images', { n })) : (note ? tr('This note') : tr('This post')) }))];
+    const kids = [h('div', { class: 'h' }, h('span', { class: 't', text: n ? tr('This post · {n} images', { n }) : tr('This post') }))];
     let opts = [];
-    if (!m.own) kids.push(h('div', { class: 'cx-note', data: { tone: 'warn' }, style: 'margin:2px 4px 6px' }, icon('alert', 16), h('div', { class: 'grow', text: note ? tr('Couldn\'t tell which note this is. Open the note and download from the note page.') : tr('Couldn\'t tell which post this is. Open the post and download from the post page.') })));
-    else if (!n) kids.push(h('div', { class: 'cx-note', data: { tone: 'warn' }, style: 'margin:2px 4px 6px' }, icon('alert', 16), h('div', { class: 'grow', text: note ? tr('No images found in this note.') : tr('No images found in this post.') })));
+    if (!m.own) kids.push(h('div', { class: 'cx-note', data: { tone: 'warn' }, style: 'margin:2px 4px 6px' }, icon('alert', 16), h('div', { class: 'grow', text: tr('Couldn\'t tell which post this is. Open the post and download from the post page.') })));
+    else if (!n) kids.push(h('div', { class: 'cx-note', data: { tone: 'warn' }, style: 'margin:2px 4px 6px' }, icon('alert', 16), h('div', { class: 'grow', text: tr('No images found in this post.') })));
     else if (n === 1) opts = [{ imgs: [0], label: tr('Original image'), sub: m.list[0].live ? tr('Includes the Live Photo video') : '', rec: true }];
     else if (m.active != null) opts = [
       { imgs: m.list.map((_, i) => i), label: tr('All {n} original images', { n }), sub: tr('As one .zip'), rec: true },
@@ -1839,7 +1837,7 @@ svg { display: block; flex: none; }
 `;
   function nbIcon(style, done, fill) {
     if (style === 'yt') return logo(20);
-    if (style === 'bili' || fill) return icon(done ? 'dlFillDone' : 'dlFill', 28);
+    if (fill) return icon(done ? 'dlFillDone' : 'dlFill', 28);
     return icon(done ? 'dlDone' : 'dlLine', style === 'x' ? 19 : 24, style === 'x' ? 2 : 1.8);
   }
   function nbMake(s) {
@@ -1849,7 +1847,7 @@ svg { display: block; flex: none; }
     const st = document.createElement('style');
     st.textContent = NB_BASE + (site.CSS || '');
     const ico = h('span', { class: 'ico' });
-    const label = ['yt', 'shorts', 'bili', 'col', 'row'].includes(s.style) ? h('span', { class: 't' }) : null;
+    const label = ['yt', 'shorts', 'col', 'row'].includes(s.style) ? h('span', { class: 't' }) : null;
     const kids = s.style === 'yt' ? [ico, label, h('span', { class: 'chev' }, icon('chevron', 16))]
       : s.style === 'shorts' || s.style === 'col' || s.style === 'row' ? [h('span', { class: 'c' }, ico), label]
       : label ? [ico, label] : [ico];
@@ -1886,10 +1884,6 @@ svg { display: block; flex: none; }
         nb.host.style.setProperty('--c', c);
         nb.host.style.setProperty('--ch', lum > 0.5 ? '#fff' : '#000');
       }
-    }
-    if (s.style === 'xhs' && s.before) {
-      const g = getComputedStyle(s.before).marginLeft;
-      if (g && g !== '0px' && g !== nb.gap) { nb.gap = g; nb.host.style.setProperty('--gap', g); }
     }
     if (s.height && Math.round(s.height) + 'px' !== nb.host.style.height) nb.host.style.height = Math.round(s.height) + 'px';
     if ((s.style === 'col' || s.style === 'row') && s.ref && s.ref.isConnected) nbCopy(nb, s.ref, s.style);

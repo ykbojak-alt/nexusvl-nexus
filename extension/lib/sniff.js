@@ -10,22 +10,16 @@ const HLS_EXT = ['m3u8'];
 /* 分片和分段清单：单独下载没有意义，由 M3U8 或整页下载负责 */
 const SKIP_EXT = ['ts', 'm4s', 'mpd', 'key', 'vtt', 'srt'];
 /* 这些站点的视频是切成很多段的直链，交给 yt-dlp 按整页下载更稳，嗅探到的分段不列出来 */
-const SEGMENT_HOSTS = [/googlevideo\.com$/, /bilivideo\.(com|cn)$/, /akamaized\.net$/, /douyinvod\.com$/, /tiktokcdn/, /twimg\.com$/, /cdninstagram\.com$/, /fbcdn\.net$/, /vimeocdn\.com$/];
+const SEGMENT_HOSTS = [/googlevideo\.com$/, /akamaized\.net$/, /twimg\.com$/, /cdninstagram\.com$/, /vimeocdn\.com$/];
 
 /* 这些网站整页交给 yt-dlp（和桌面端 detect.rs 的规则一致） */
 export const PAGE_SITES = [
   { re: /^https?:\/\/(www\.|m\.)?youtube\.com\/(watch|shorts\/)|^https?:\/\/youtu\.be\//, site: 'YouTube' },
-  // B 站从海外访问会跳到带语言前缀的地址：bilibili.com/zh-Hans/video/…（2026-11-24 实测）
-  { re: /^https?:\/\/(www\.|m\.)?bilibili\.com\/([a-z]{2}(-[A-Za-z]{2,4})?\/)?(video|bangumi)\/|^https?:\/\/b23\.tv\//, site: 'Bilibili' },
-  { re: /^https?:\/\/(www\.)?douyin\.com\/(video|note)\/|^https?:\/\/v\.douyin\.com\//, site: 'Douyin' },
-  // 作者可以空着（插件在推荐流里只知道视频编号：tiktok.com/@/video/<编号>，yt-dlp 认）
-  { re: /^https?:\/\/(www\.)?tiktok\.com\/@[^/]*\/video\//, site: 'TikTok' },
   { re: /^https?:\/\/(www\.)?(x|twitter)\.com\/[^/]+\/status\//, site: 'X' },
   { re: /^https?:\/\/(www\.)?instagram\.com\/(p|reel|reels)\//, site: 'Instagram' },
   { re: /^https?:\/\/(www\.)?vimeo\.com\/\d+/, site: 'Vimeo' },
-  { re: /^https?:\/\/(www\.|web\.|m\.)?facebook\.com\/(reel\/\d|watch\/?\?v=\d|[^/]+\/videos\/\d)/, site: 'Facebook' },
-  /* 大陆以外 xiaohongshu.com 会跳到 rednote.com；桌面端 detect.rs 的 canonical 会把链接换回 xiaohongshu.com 再交给 yt-dlp */
-  { re: /^https?:\/\/(www\.)?(xiaohongshu|rednote)\.com\/(explore|discovery\/item)\//, site: 'RedNote' },
+  /* VK 按整页交给 yt-dlp（桌面端 detect.rs 的 PLAT 表里也是 vk.com/vk.ru/vkvideo.ru） */
+  { re: /^https?:\/\/(www\.|m\.)?vk\.com\/video|^https?:\/\/(www\.)?vkvideo\.ru\/|^https?:\/\/(www\.)?vk\.ru\/video/, site: 'VK' },
 ];
 
 export function pageSite(url) {
@@ -33,18 +27,8 @@ export function pageSite(url) {
   return hit ? hit.site : null;
 }
 
-/* 交给 NexusVL 之前把网址理顺：带语言前缀的 B 站地址下载引擎不认（只读得到标题、没有清晰度），去掉前缀 */
+/* 交给 NexusVL 之前把网址理顺（目前没有需要改写的前缀，保留入口给以后用） */
 export function canonicalPage(url) {
-  try {
-    const u = new URL(url);
-    if (/(^|\.)bilibili\.com$/.test(u.hostname)) {
-      const p = u.pathname.replace(/^\/[a-z]{2}(?:-[A-Za-z]{2,4})?(?=\/(?:video|bangumi)\/)/, '');
-      if (p !== u.pathname) {
-        u.pathname = p;
-        return u.href;
-      }
-    }
-  } catch { /* 不是网址，原样返回 */ }
   return url;
 }
 

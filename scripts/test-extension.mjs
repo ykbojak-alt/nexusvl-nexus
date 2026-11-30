@@ -9,34 +9,10 @@ globalThis.Node = { DOCUMENT_POSITION_FOLLOWING: 4 };
 globalThis.innerHeight = 800;
 globalThis.location = { href: 'https://www.instagram.com/reels/DAbcdEf1234/' };
 
-const bili = await import('../extension/lib/sites/bili.js');
 const ig = await import('../extension/lib/sites/instagram.js');
-const fb = await import('../extension/lib/sites/facebook.js');
-const tt = await import('../extension/lib/sites/tiktok.js');
 const subs = await import('../extension/lib/subs.js');
 
 const loc = href => { const u = new URL(href); return { href: u.href, pathname: u.pathname, search: u.search, origin: u.origin, hostname: u.hostname }; };
-
-test('B 站：av 号换算成 BV 号再比（原来 key 是 av 号，下载引擎读回 BV 号，永远「没对上」）', () => {
-  // 已知的对照：av170001、av2 是 B 站公布 BV 号时的例子，av80433022 是常被引用的那个视频，后一个是 2^47 以上的大 av 号
-  for (const [av, bv] of [[170001, 'BV17x411w7KC'], [2, 'BV1xx411c7mD'], [80433022, 'BV1GJ411x7h7'], [111298867365120, 'BV1L9Uoa9EUx']]) {
-    assert.equal(bili.av2bv(av), bv, `av${av}`);
-    assert.equal(bili.av2bv(`av${av}`), bv);
-    assert.equal(bili.bvOf(`av${av}`), bv);
-  }
-  assert.equal(bili.bvOf('bv17x411w7KC'), 'BV17x411w7KC');
-  assert.equal(bili.av2bv(0), '');
-  assert.equal(bili.av2bv(2n ** 51n), '', '超出范围的 av 号认不出');
-  // 视频页的播放器：网址是 av 号，交出去的编号是 BV 号，下载引擎读回 BV 号算对上
-  const v = { closest: sel => (sel.includes('#bilibili-player') ? {} : null) };
-  const o = bili.owner(v, loc('https://www.bilibili.com/video/av170001/'));
-  assert.equal(o.key, 'BV17x411w7KC');
-  assert.equal(o.match('BV17x411w7KC'), true);
-  assert.equal(o.match('BV1xx411c7mD'), false);
-  const p2 = bili.owner(v, loc('https://www.bilibili.com/video/av170001?p=2'));
-  assert.equal(p2.key, 'BV17x411w7KC_p2');
-  assert.equal(p2.match('BV17x411w7KC_p2'), true);
-});
 
 test('Instagram：原声页 /reels/audio/<编号>/ 不是帖子（原来认成编号「audio」），编号后面不能再跟一段路径', () => {
   assert.equal(ig.codeOf('/reels/audio/1234567890123456/'), null);
@@ -82,37 +58,6 @@ test('Instagram 信息流：帖子里的帖子链接都是同一个编号才认�
   // 视频就在一个 Reel 的链接里（原声页、个人主页的格子）：用它
   const a = { getAttribute: () => '/reel/CCCCC33333/' };
   assert.equal(ig.owner({ closest: sel => (sel === 'a[href]' ? a : null) }, here).key, 'CCCCC33333');
-});
-
-test('Facebook 信息流：只认帖子头上的链接，评论区里别人贴的 Reel 不算；时间链接还是「#」时认不出', () => {
-  const POST = '[aria-posinset], [role=article]';
-  const post = { querySelectorAll: () => list };
-  const comment = {};
-  const v = { closest: sel => (sel === POST ? post : null) };
-  const here = loc('https://www.facebook.com/');
-  let list = [link('https://www.facebook.com/page/videos/111111111/', post), link('https://www.facebook.com/reel/222222222/', comment, false)];
-  assert.equal(fb.owner(v, here).key, '111111111');
-  // 原来取帖子里第一个这样的链接：时间链接是「#」时取到评论区的 Reel
-  list = [link('#', post), link('https://www.facebook.com/reel/222222222/', comment, false)];
-  assert.equal(fb.owner(v, here), null);
-  // 视频后面、属于帖子本身的链接也不算（分享出来的别的视频）
-  list = [link('#', post), link('https://www.facebook.com/reel/333333333/', post, false)];
-  assert.equal(fb.owner(v, here), null);
-  // 帖子头上两个不同的编号：认不出
-  list = [link('/reel/111111111/', post), link('/watch/?v=444444444', post)];
-  assert.equal(fb.owner(v, here), null);
-  assert.equal(fb.idOfUrl('/watch/?v=444444444'), '444444444');
-  assert.equal(fb.idOfUrl('https://www.facebook.com/somepage/videos/555555555/'), '555555555');
-  assert.equal(fb.idOfUrl('#'), '');
-});
-
-test('TikTok：编号从播放器外层的 xgwrapper 取', () => {
-  const wrap = { id: 'xgwrapper-3-7312345678901234567', parentElement: document.body };
-  const v = { id: '', parentElement: { id: '', parentElement: wrap }, closest: () => null };
-  assert.equal(tt.xgIdOf(v), '7312345678901234567');
-  const o = tt.owner(v, loc('https://www.tiktok.com/foryou'));
-  assert.equal(o.url, 'https://www.tiktok.com/@/video/7312345678901234567');
-  assert.equal(o.match('7312345678901234567'), true);
 });
 
 test('字幕语言代码：B 站 AI 字幕 ai-zh 的语言是 zh（原来取成 ai，显示成「ai（ZH）」）', () => {

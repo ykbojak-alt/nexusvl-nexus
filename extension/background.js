@@ -122,8 +122,8 @@ chrome.tabs.onRemoved.addListener(tabId => chrome.storage.session.remove(key(tab
 function sameDoc(a, b) {
   try { const x = new URL(a), y = new URL(b); return x.origin + x.pathname + x.search === y.origin + y.pathname + y.search; } catch { return a === b; }
 }
-/* 网页标题去掉网站名的尾巴：「… - YouTube」「…_哔哩哔哩_bilibili」 */
-function cleanTitle(t) { return (t || '').replace(/\s*[-|–_]\s*(YouTube|哔哩哔哩.*|bilibili.*)$/i, '').trim(); }
+/* 网页标题去掉网站名的尾巴：「… - YouTube」 */
+function cleanTitle(t) { return (t || '').replace(/\s*[-|–_]\s*(YouTube)$/i, '').trim(); }
 /* 还不知道网页标题时，名字先用网站名（lib/sniff.js 的 PAGE_SITES，「哔哩哔哩」「抖音」「小红书」是中文原文）：按界面语言显示，
  * 词表里有它们（content.js 的 SITE_NAMES）。site 字段照旧存原文 */
 function pageItem(url, title, site) {
