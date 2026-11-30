@@ -1,6 +1,6 @@
 # NexusVL Handoff
 
-> Status: NexusVL fork (private, for NEXUS). Original base Captae 0.3.0.
+> Status: NexusVL, a fork of Captae 0.3.0 (AGPL-3.0-or-later).
 > This handoff records project state, decisions, and working rules. Read together with `docs/DESIGN.md`, `docs/design/README.md`, `docs/MOTION.md`, and `docs/I18N.md`.
 
 ## Current state

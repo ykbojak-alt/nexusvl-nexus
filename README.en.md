@@ -2,35 +2,31 @@
 
 [Русский](README.md) | English
 
-A local media downloader and manager for macOS, Windows and Linux. Paste a link, or click "Download" next to a video in your browser: NexusVL picks the quality, downloads it, saves it as a file that's easy to use, and adds it to a library you can search by subtitles.
-AI assistants such as Claude and Cursor can also have it download, find items and transcribe through MCP. All files, items and sign-ins stay on your own computer. Open source under AGPL-3.0.
+A local media downloader and manager for **Windows, macOS, Linux, Android and iOS**. Paste a link, or click "Download" next to a video in your browser: NexusVL picks the quality, downloads it, saves it as a file that's easy to use, and adds it to a library you can search by subtitles. It also does **local video generation** with WanGP on your own graphics card — no cloud, no subscription. All files, items and sign-ins stay on your own computer. Open source under AGPL-3.0.
 
 ![Downloads](screenshots/downloads.png)
 
 ## What it does
 
-- **Download**: video and audio from YouTube, Bilibili, X, Douyin / TikTok, Instagram and other sites (web pages go to yt-dlp), M3U8 (HLS) streams and direct media links.
-  See how big each quality is before you download; pick what you want from playlists, multi-video posts and Bilibili parts; for a stream that's live, "Record from now", then "Stop and save" when you have enough.
-- **Sites that need sign-in work too**: sign in once in NexusVL's own sign-in window, or let the browser extension bring along your browser's sign-in (see "Signing in" below).
+- **Download**: YouTube, Instagram, X and VK — and **any other link through yt-dlp** (over a thousand sites), plus M3U8 (HLS) streams and direct media links. See how big each quality is before you download; pick what you want from playlists and multi-video posts; for a stream that's live, "Record from now", then "Stop and save" when you have enough.
+- **Sites that need sign-in work too**: sign in once in NexusVL's own sign-in window; NexusVL keeps that sign-in in its data folder and uses it when downloading. The browser extension can bring along your browser's sign-in when it's enabled (see "Signing in" below).
 - **Says why a download failed**: needs sign-in, needs verification, region-locked, blocked by the network, video removed, DRM-protected... Each case has its own explanation and a button for the next step, not a generic "failed".
-- **Library**: downloads are added automatically; search by title, tag and what's said in the subtitles. Convert formats (MP4, WebM, MOV, ProRes, MP3, FLAC...), trim precisely, combine, swap audio tracks, generate and burn in subtitles, Show in Finder.
-  You can have your own AI model (DeepSeek, OpenAI, a local Ollama..., with your own key) sort items into categories by content and tag them. Rename or merge the categories as you like, and new downloads are filed automatically. Only titles, descriptions and sources are sent, plus the thumbnail and the first part of the subtitles (up to 300 characters) when the text says too little.
+- **Library**: downloads are added automatically; search by title, tag and what's said in the subtitles. Convert formats (MP4, WebM, MOV, ProRes, MP3, FLAC...), trim precisely, combine, swap audio tracks, generate and burn in subtitles, Show in Finder/Explorer.
+  You can have your own AI model (DeepSeek, OpenAI, a local Ollama..., with your own key) sort items into categories by content and tag them. Rename or merge the categories as you like, and new downloads are filed automatically.
+- **Local video generation (WanGP)**: the "Generate" tab makes short clips on your own graphics card through WanGP (WAN 2.1), from a text description, with no cloud. Choose model, resolution, duration and steps, with a rough time estimate; the 1.3B model runs on an 8 GB card.
 - **Speech to text**: videos without subtitles are transcribed on your computer into subtitles and a transcript (faster-whisper; audio is never uploaded).
 - **Send to AI**: turns a video into a transcript plus key frames on your clipboard. Paste it into an AI chat and the AI can understand the video.
-- **Copy a link, then download**: if you copy a video link and open NexusVL within a minute, it asks on the Downloads page whether to download it (nothing pops up at the moment you copy). You can also paste straight into NexusVL.
-- **Browser extension**: a download button and a quality menu appear next to videos on web pages, with progress in the bottom-right corner. The toolbar panel lists the videos, audio and images you can download from the page, and recent finds also show up in NexusVL's sidebar.
-  On YouTube, X, RedNote, Bilibili, TikTok, Douyin, Instagram and Facebook, the "Download" button sits right in the site's own row of buttons (next to Like and Share), and in a feed each post's button downloads that post's video.
-  RedNote image posts and X image posts download as original images, and for videos with subtitles you can download just the subtitles (SRT) from the menu.
-- **Save web pages**: right-click a page and choose "Save this page", or use Save › Save as web page in the extension panel. The whole page becomes one .html file with its images, fonts, styles and the current frame of each video inside, so it opens even offline. When NexusVL is open, it goes into the Library.
-- **Clone sites**: right-click and choose "Clone site..." to record every request a page makes (optionally with up to 30 linked pages on the same site) into the Library. Later, NexusVL replays it on your computer with the site's own scripts still running, so you can click around and move between pages, even offline.
-- **Rebuild with AI as an editable project**: if [magpie](https://github.com/yetone/magpie) is installed, a model you pick in magpie can rewrite a cloned page as a clean HTML / CSS project. NexusVL compares it with the original by screenshot and has it revised if it's far off (up to 3 rounds). This uses your model quota in magpie.
+- **Browser extension**: a download button and a quality menu appear next to videos on web pages, with progress in the corner. The toolbar panel lists the videos, audio and images you can download from the page, and recent finds also show up in NexusVL's sidebar.
+- **Save web pages and replay sites**: right-click and choose "Save this page" to keep it as one .html file with its images, fonts and the current video frame; choose "Clone site..." to record a page's requests so NexusVL can replay it on your computer, even offline.
 - **AI assistants**: the MCP server offers tools for downloading, converting, subtitles, trimming, combining, searching and filing the library, presets, Send to AI and more. You can turn it off entirely or allow only some tools, and every call is logged.
 - **Languages**: the interface, messages, and command line support English and Русский. It follows your system by default and can be changed in Settings.
 
 | | |
 |---|---|
-| ![Library](screenshots/library.jpg) | ![Welcome tour](screenshots/onboarding.jpg) |
+| ![Library](screenshots/library.jpg) | ![Generate](screenshots/generate.png) |
 | ![Settings: Signed-in sites](screenshots/settings.png) | ![AI assistant](screenshots/agent.png) |
+| ![Browser extension](screenshots/extension.png) | ![Extension panel](screenshots/popup.png) |
+| ![First open](screenshots/empty.png) | ![Welcome tour](screenshots/onboarding.jpg) |
 
 ## Recording live streams
 
@@ -56,7 +52,7 @@ On that page you can turn off AI access entirely or turn off individual tools. O
 
 - Web videos go through the bundled [yt-dlp](https://github.com/yt-dlp/yt-dlp) (included in the installer and checked for updates every day), which covers over a thousand sites. After a site changes, yt-dlp may not be able to read it for a while;
   NexusVL then says "The download engine can't read this site right now" and points you to downloading it on the web page with the browser extension (the extension takes the address of the media playing on the page).
-- Sites yt-dlp doesn't support, and image posts (RedNote image posts, Douyin photo albums, Flickr...), also go to the extension. WeChat Channels isn't supported yet.
+- Sites yt-dlp doesn't support, and image posts (image boards, Flickr...), also go to the extension. WeChat Channels isn't supported yet.
 - **No DRM**: for content protected by digital rights management, such as Netflix, Disney+, Spotify, Apple Music and VIP content on video sites, NexusVL says right away that it can't be downloaded and never tries to get around the protection. When members-only content only gives a preview clip without sign-in, that also counts as failed and isn't added to the library.
 - No automatic CAPTCHA solving or filling: when a site asks for verification, NexusVL opens the page so you can complete it yourself.
 
@@ -66,6 +62,8 @@ On that page you can turn off AI access entirely or turn off individual tools. O
 
 Get the latest version from [Releases](https://github.com/ykbojak-alt/nexusvl-nexus/releases/latest): the `.dmg` for macOS (Apple Silicon), the `-setup.exe` for Windows 10 / 11 (x64), and the `.deb` and `.AppImage` for Linux (x86_64).
 The same page lists the SHA256 of each file and has the source archives of the bundled GPL programs (FFmpeg, aria2, yt-dlp).
+
+Android and iOS: native apps live in `apps/android` and `apps/ios` of this repository.
 
 The interface supports English and Russian. Translations are maintained in locale dictionaries; if a string is missing, it falls back to English source.
 If something reads awkwardly, Issues and PRs are welcome (how to write translations: `docs/I18N.md`, in Chinese).

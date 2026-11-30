@@ -1,45 +1,45 @@
 # NexusVL
 
-English | [README.en.md](README.en.md)
+[Русский](README.md) | [English](README.en.md)
 
-A local media download and management tool for macOS, Windows, and Linux. Paste a link, or click "Download" next to a video in your browser - NexusVL picks a quality, downloads, saves a usable file, and puts it into a searchable library.
-AI assistants like Claude and Cursor can also use it through MCP to download, find media, and transcribe. Files, library, and sign-in state stay on your computer. Open source, AGPL-3.0.
+Локальный загрузчик и менеджер медиа для **Windows, macOS, Linux, Android и iOS**. Вставьте ссылку или нажмите «Скачать» рядом с видео в браузере — NexusVL выберет качество, скачает файл и положит его в библиотеку с поиском по субтитрам. Здесь же — **локальная генерация видео** через WanGP на вашей видеокарте: без облака и подписок. Все файлы, библиотека и входы на сайты остаются на вашем компьютере. Открытый исходный код, AGPL-3.0.
 
 ![Downloads](screenshots/downloads.png)
 
-## What it can do
+## Возможности
 
-- **Download**: videos and audio from YouTube, Bilibili, X, Douyin/TikTok, Instagram and other sites (web pages via yt-dlp), M3U8 (HLS) streams and direct media links.
-  Before downloading you can see size for each quality; playlists, multi-video posts, Bilibili parts can be selected; live streams can be recorded with "Record from now" and finished with "Stop and save".
-- **Signed-in content**: sign in once in NexusVL's sign-in window, or use browser extension to pass browser sign-in state (see "Sign-in" below).
-- **Clear failure reasons**: needs sign-in, needs verification, region restricted, blocked by network, video removed, DRM protected, etc. Each has a clear message and next action, not a generic "failed".
-- **Library**: downloaded files are added automatically; search by title, tags, and subtitle text; convert formats (MP4, WebM, MOV, ProRes, MP3, FLAC...), trim precisely, combine, change audio track, generate and burn subtitles, show in Finder/Explorer.
-  You can organize with your own AI model (DeepSeek, OpenAI, local Ollama..., your key) by content, add tags; generated categories can be renamed/merged and new downloads can be filed automatically. Only title, description, and source are sent; if content is unclear, cover and start of subtitles (up to 300 chars) may be attached.
-- **Speech to text**: videos without subtitles can be transcribed locally into subtitles and transcript (faster-whisper, audio not uploaded).
-- **Send to AI**: package a video as transcript + key frames into clipboard, paste into AI chat so it can understand video content.
-- **Copied link download**: copy a video link and open NexusVL within 1 minute - it asks once on Downloads page whether to download (nothing pops up at copy time); you can also paste directly in NexusVL.
-- **Browser extension**: download button and quality menu appear next to videos on web pages, progress shown in corner; toolbar panel lists videos/audio/images found on page, recent finds also appear in NexusVL sidebar.
-  On YouTube, X, Xiaohongshu, Bilibili, TikTok, Douyin, Instagram, Facebook, "Download" button is placed in site action row (next to like/share), and in feeds each post gets its own video button;
-  Xiaohongshu image posts and X image posts can download original images; videos with subtitles can download subtitles (SRT) from menu.
-- **Save webpage**: right-click "Save this webpage", or extension panel "Save > Save as webpage" - saves whole page as .html with images, fonts, styles and current video frame inside file, can open offline; if NexusVL is open it goes to library.
-- **Site replay**: right-click "Replay site..." to record requests when opening page (optionally same-site linked pages, up to 30 pages) into library; later NexusVL replays locally, original site scripts run, clickable/pageable, works offline.
-- **AI rebuild as editable project**: when [magpie](https://github.com/yetone/magpie) is installed, magpie model can write a clean HTML/CSS project from replayed page, compare with original screenshot and revise (up to 3 rounds). Uses magpie model quota.
-- **AI assistant**: MCP server provides download, convert, subtitles, trim, combine, library search, organize, presets, send-to-AI tools; you can disable all or part of them, each call is logged.
-- **Languages**: UI, messages, and CLI support English and Русский. Follows system by default, can be changed in Settings.
+- **Скачивание**: YouTube, Instagram, X и VK — и **любая другая ссылка через yt-dlp** (более тысячи сайтов), плюс M3U8 (HLS) потоки и прямые ссылки на медиа. Размер каждого качества виден до скачивания; из плейлистов и мультивидео-постов выбирается нужное; прямые эфиры записываются кнопками «Записать с этого момента» и «Остановить и сохранить».
+- **Вход на защищённые сайты**: войдите один раз во встроенном окне входа — NexusVL хранит состояние входа у себя и применяет при скачивании. Браузерное расширение при включении тоже передаёт вход из браузера.
+- **Понятные причины ошибок**: нужен вход, нужна проверка, региональная блокировка, заблокировано сетью, видео удалено, защищено DRM — у каждого случая своё сообщение и следующее действие, а не безликое «failed».
+- **Библиотека с поиском**: скачанное добавляется автоматически; поиск по названию, тегам и **тексту субтитров**. Конвертация форматов (MP4, WebM, MOV, ProRes, MP3, FLAC...), точная обрезка, склейка, смена аудиодорожки, генерация и вшивание субтитров, показ в Проводнике/Finder. Организация по содержимому с вашей моделью AI (DeepSeek, OpenAI, локальная Ollama — свой ключ), категории можно переименовывать и объединять.
+- **Локальная генерация видео (WanGP)**: вкладка «Генерация» создаёт короткие клипы на вашей видеокарте через WanGP (модель WAN 2.1) — по текстовому описанию, без облака. Выбор модели, разрешения, длительности и числа шагов с оценкой времени; 1.3B-модель работает на 8 ГБ видеопамяти.
+- **Расширение для браузера**: кнопка «Скачать» и меню качества появляются рядом с видео на страницах, прогресс — в углу; панель показывает найденные на странице видео, аудио и картинки, недавние находки видны в сайдбаре NexusVL.
+- **Речь в текст**: видео без субтитров транскрибируются локально в субтитры и транскрипт (faster-whisper, аудио никуда не отправляется).
+- **Отправка в AI**: видео упаковывается в транскрипт + ключевые кадры в буфер обмена — вставьте в AI-чат, и он поймёт содержимое видео.
+- **Сохранение страниц и повтор сайтов**: правая кнопка «Сохранить страницу» кладёт её в один .html с картинками, шрифтами и кадром видео; «Повторить сайт…» записывает запросы страницы, чтобы NexusVL потом воспроизвёл её локально и офлайн.
+- **MCP для AI-ассистентов**: Claude Desktop, Cursor и Claude Code через локальный MCP-сервер получают инструменты для скачивания, конвертации, субтитров, обрезки, поиска и организации библиотеки. Любой инструмент можно отключить, каждый вызов логируется.
+- **Языки**: интерфейс, сообщения и командная строка — English и Русский; по умолчанию — как в системе, меняется в Настройках.
 
-## Installation
+| | |
+|---|---|
+| ![Библиотека](screenshots/library.jpg) | ![Генерация](screenshots/generate.png) |
+| ![Настройки: входы на сайты](screenshots/settings.png) | ![AI-ассистент](screenshots/agent.png) |
+| ![Расширение для браузера](screenshots/extension.png) | ![Панель расширения](screenshots/popup.png) |
+| ![Первый запуск](screenshots/empty.png) | ![Знакомство](screenshots/onboarding.jpg) |
 
-Download from [Releases](https://github.com/ykbojak-alt/nexusvl-nexus/releases). macOS 12+, Windows 10+ (x64), Linux (x64; .deb or AppImage). yt-dlp, ffmpeg, aria2, deno are bundled; ready to use.
+## Установка
 
-## Sign-in
+Скачайте последнюю версию из [Releases](https://github.com/ykbojak-alt/nexusvl-nexus/releases/latest): `.dmg` для macOS (Apple Silicon), `-setup.exe` для Windows 10/11 (x64), `.deb` или `.AppImage` для Linux (x86_64). yt-dlp, ffmpeg, aria2 и deno идут в комплекте — готово к работе.
 
-NexusVL does not read browser cookies/passwords directly. Sign in in NexusVL's built-in sign-in window once; NexusVL stores site sign-in state in its own data dir and uses it when downloading. You can clear per-site or all sign-ins in Settings.
+Android и iOS — нативные приложения в `apps/android` и `apps/ios` этого репозитория.
 
-Browser extension can also pass browser sign-in for supported flows when enabled.
+## Вход на сайты
 
-## AI assistant / MCP
+NexusVL не читает cookies и пароли браузера напрямую. Войдите один раз во встроенном окне входа — NexusVL хранит состояние входа в своём каталоге данных и использует его при скачивании. Стереть вход для отдельного сайта или весь — в Настройках. Браузерное расширение при включении тоже может передавать вход из браузера.
 
-NexusVL provides local MCP server (`nexusvl mcp --stdio`) and CLI. In AI Assistant page you can configure Claude Desktop/Cursor/Claude Code. You can disable AI access entirely or per tool; advanced mode allows AI to pass yt-dlp/aria2/ffmpeg args. AI assistant cannot see your sign-in cookies; when it asks NexusVL to download, it uses same NexusVL sign-in state as you. Every action is recorded in "What AI did recently".
+## AI-ассистент / MCP
+
+NexusVL предоставляет локальный MCP-сервер (`nexusvl mcp --stdio`) и CLI. На странице «AI-ассистент» настраивается Claude Desktop/Cursor/Claude Code. Доступ AI можно отключить полностью или по инструментам; продвинутый режим разрешает AI передавать свои аргументы yt-dlp/aria2/ffmpeg. Ассистент не видит ваши cookies; когда он просит NexusVL что-то скачать, используется тот же вход, что и у вас. Каждое действие — в «Что AI делал недавно».
 
 ## Development
 
