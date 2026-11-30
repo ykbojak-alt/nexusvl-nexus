@@ -99,7 +99,7 @@ fn finished_jobs_stay_finished_after_reopening() {
     let d = tempfile::tempdir().unwrap();
     let dir = d.path();
     std::fs::create_dir_all(dir.join("data")).unwrap();
-    std::fs::write(dir.join("data/settings.json"), r#"{"autoUpdate": false, "language": "zh-CN", "proxyMode": "none"}"#).unwrap();
+    std::fs::write(dir.join("data/settings.json"), r#"{"autoUpdate": false, "language": "en", "proxyMode": "none"}"#).unwrap();
     let hits = Arc::new(AtomicUsize::new(0));
     let port = serve(hits.clone());
 
