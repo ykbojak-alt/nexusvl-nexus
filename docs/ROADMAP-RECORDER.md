@@ -4,8 +4,7 @@ Status: planning. Owner decision 2026-12-01: **own recorder module inside
 NexusVL, native platform backends, full Capptivo parity** — the Capptivo
 sidecar model is replaced, not extended.
 
-Source of truth for decomposition: `reports/FORGE-wrecdecomp.md` (farm copy;
-canonical milestone detail lives there until promoted into this repo).
+Source of truth for decomposition: `docs/recorder/FORGE-wrecdecomp.md`.
 Capptivo reference source: v1.0.4 MIT (`SECHAK-AG/capptivo`) — porting/adapting
 code is license-compatible; requires attribution in `THIRD_PARTY_NOTICES.md`
 and per-file headers where code is derived.
@@ -39,20 +38,20 @@ Each milestone starts on the mock backend; real backends land per-platform.
 
 ## Spike results (2026-12-01, Windows host)
 
-- `windows-capture 2.0.1` (WGC): compiles + API verified — `D:\nexus\reports\CODEX-wrecfeas.md`
+- `windows-capture 2.0.1` (WGC): compiles + API verified — `docs/recorder/CODEX-wrecfeas.md`
 - `cpal 0.17.3`: mic devices enumerated + capture works — same report
-- System audio loopback: **works via cpal `build_input_stream` on default OUTPUT device** (Capptivo uses the same trick); 12s PoC captured real mix — `D:\nexus\reports\CODEX-wrecaudio.md`
+- System audio loopback: **works via cpal `build_input_stream` on default OUTPUT device** (Capptivo uses the same trick); 12s PoC captured real mix — `docs/recorder/CODEX-wrecaudio.md`
 - ffmpeg audit: our pipeline is libx264-only, no hw encoders; system ffmpeg has nvenc/qsv/amf — encoder strategy TBD (ARCH report)
 - Remaining R1 risks: A/V sync (shared epoch), WGC DPI/multi-monitor, no hw encode yet, Linux/Wayland matrix, macOS SCK/scap pin
-- R1 design (draft): `ARCH-wrecr1design.md` in farm reports — Tauri-free CaptureBackend trait, Idle→Preparing→Recording→Finalizing state machine, shared-epoch A/V sync, libx264+fragmented-MP4 encoder now, hw-encode probe interface later
+- R1 design (draft): `docs/recorder/ARCH-wrecr1design.md` — Tauri-free CaptureBackend trait, Idle→Preparing→Recording→Finalizing state machine, shared-epoch A/V sync, libx264+fragmented-MP4 encoder now, hw-encode probe interface later
 
 ## Design docs (all delivered 2026-12-01)
 
-- R1 recorder-core: `ARCH-wrecr1design.md` — CaptureBackend trait, state machine, shared-epoch A/V sync, libx264+frag-MP4
-- R2 region/mic/permissions: `ARCH-wrecr2design.md`
-- R3 camera/cursor/FX MVP: `ARCH-wrecr3design.md`
-- R4 timeline/project/editor MVP (ASS-overlay, no wgpu): `ARCH-wrecr4design.md`
-- Acceptance matrix: pending `FORGE-wrecaccept.md`
+- R1 recorder-core: `docs/recorder/ARCH-wrecr1design.md` — CaptureBackend trait, state machine, shared-epoch A/V sync, libx264+frag-MP4
+- R2 region/mic/permissions: `docs/recorder/ARCH-wrecr2design.md`
+- R3 camera/cursor/FX MVP: `docs/recorder/ARCH-wrecr3design.md`
+- R4 timeline/project/editor MVP (ASS-overlay, no wgpu): `docs/recorder/ARCH-wrecr4design.md`
+- Acceptance matrix: pending `FORGE-wrecaccept.md` (will land in `docs/recorder/`)
 
 ## Effort estimate (ARCH)
 
