@@ -44,6 +44,7 @@ Each milestone starts on the mock backend; real backends land per-platform.
 - System audio loopback: **works via cpal `build_input_stream` on default OUTPUT device** (Capptivo uses the same trick); 12s PoC captured real mix — `D:\nexus\reports\CODEX-wrecaudio.md`
 - ffmpeg audit: our pipeline is libx264-only, no hw encoders; system ffmpeg has nvenc/qsv/amf — encoder strategy TBD (ARCH report)
 - Remaining R1 risks: A/V sync (shared epoch), WGC DPI/multi-monitor, no hw encode yet, Linux/Wayland matrix, macOS SCK/scap pin
+- R1 design (draft): `ARCH-wrecr1design.md` in farm reports — Tauri-free CaptureBackend trait, Idle→Preparing→Recording→Finalizing state machine, shared-epoch A/V sync, libx264+fragmented-MP4 encoder now, hw-encode probe interface later
 
 ## Effort estimate (ARCH)
 
