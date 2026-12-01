@@ -36,6 +36,7 @@ A/V sync через общий `epoch` + per-chunk timestamps (доказано:
 - **WGC не работает headless** (нужен interactive desktop session). Real-test =
   только manual на Windows, не CI.
 - **HW-encode** (nvenc/qsv/amf) — opt-in; дефолт = `libx264 veryfast` (CPU).
+- **Руководство:** [docs/RECORDER-GUIDE.md](docs/RECORDER-GUIDE.md) — полный гайд (источники, звук/камера, разрешения, проекты, troubleshooting).
 - **Ограничения:** [docs/RECORDER-LIMITATIONS.md](docs/RECORDER-LIMITATIONS.md).
 - **Roadmap:** [docs/ROADMAP-RECORDER.md](docs/ROADMAP-RECORDER.md).
 - **Языки**: интерфейс, сообщения и командная строка — English и Русский; по умолчанию — как в системе, меняется в Настройках.

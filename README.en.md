@@ -45,6 +45,7 @@ recordings).
 - **WGC does not work headless** (needs an interactive desktop session).
   Real-test = manual on Windows only, not CI.
 - **HW-encode** (nvenc/qsv/amf) — opt-in; default = `libx264 veryfast` (CPU).
+- **Guide:** [docs/RECORDER-GUIDE.en.md](docs/RECORDER-GUIDE.en.md) — full guide (sources, audio/camera, permissions, projects, troubleshooting).
 - **Limitations:** [docs/RECORDER-LIMITATIONS.md](docs/RECORDER-LIMITATIONS.md).
 - **Roadmap:** [docs/ROADMAP-RECORDER.md](docs/ROADMAP-RECORDER.md).
 
