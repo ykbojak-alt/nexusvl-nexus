@@ -4,17 +4,17 @@ Status: **in implementation** (2026-12-01). Owner decision: **own recorder
 module inside NexusVL, native platform backends, full Capptivo parity** —
 the Capptivo sidecar model is replaced, not extended.
 
-## Implementation status (master @ 37484f0)
+## Implementation status (master @ a64cb9b)
 
 | R | Status |
 |---|---|
 | R0 contract | ✅ `ebaf4ac` — CaptureBackend trait, types, MockBackend, contract doc |
-| R1 Windows | ✅ `bbc26a0`+`9d62255`+`5f334e9` — WGC+cpal loopback/mic→ffmpeg frag-MP4, desktop wiring, encoder probe (libx264 default, hw auto-pick); A/V sync proven 3–23ms |
+| R1 Windows | ✅ `bbc26a0`+`9d62255`+`5f334e9`+`801d8aa` — WGC+cpal loopback/mic→ffmpeg frag-MP4, desktop wiring, encoder probe (libx264 default, hw auto-pick); A/V sync proven 3–23ms; CODEX review fixes (ffmpeg kill, A/V rebase, StopGuard) verified PASS; **real-WGC smoke 3/3 on roy1** |
 | R1 macOS/Linux | 📐 designs done (`ARCH-wrecmac.md`, `ARCH-wreclinux.md`), impl pending (needs Mac/Linux hardware) |
-| R2 region/mic | ✅ crop in WgcBackend `693c19d` (live-verified), AreaPicker real `d803818`; mic via cpal in R1; permission UX design only |
-| R3 camera/cursor | ✅ cursor 60Hz→cursor.json `41d591a`; camera normalize+ingest `37484f0`; camera UI in flight (SPARK) |
-| R4 project/annotations | ✅ project store v1+atomic `4b6f9ad`, desktop wire `aa65a49`, timed annotations→ASS burn `fc77d39`; editor UI pending |
-| Flip gate | ❌ NO-GO (`FORGE-wrecgate.md`): needs real-WGC manual run, picker+mic, permissions, docs/licenses |
+| R2 region/mic/permissions | ✅ crop `693c19d`, AreaPicker real `d803818`, mic via cpal; permission model impl `ba1de0c`+`8d9f2b3` (snapshot schemaVersion=1, request/open-settings/relaunch commands, structured start errors); permission UI in flight (SPARK); manual picker+mic test pending |
+| R3 camera/cursor | ✅ cursor 60Hz→cursor.json `41d591a`; camera normalize+ingest `37484f0`; camera UI `07db737` (getUserMedia PiP, camera flag) |
+| R4 project/annotations | ✅ project store v1+atomic `4b6f9ad`, desktop wire `aa65a49`, project index `6956ecf`, timed annotations→ASS burn `fc77d39`; R4 review fixes in flight (DEVIN); editor UI pending (post-flip, E0/E1 spec `ARCH-wrece0spec.md`) |
+| Flip gate | ❌ NO-GO 7/9 (`FORGE-wrecgate.md` §7): i18n/docs/licenses/R1-real-WGC closed; remaining = picker+mic manual, permissions UI+manual |
 
 Source of truth for decomposition: `docs/recorder/FORGE-wrecdecomp.md`.
 Capptivo reference source: v1.0.4 MIT (`SECHAK-AG/capptivo`) — porting/adapting
