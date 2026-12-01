@@ -28,6 +28,17 @@ This product can integrate Capptivo for local screen recording. Capptivo is avai
 
 Privacy note: the Capptivo sidecar is an independent app — when the user runs it, it may perform its own network activity (update checks, model downloads). NexusVL does not bundle or proxy that traffic; the disclosure is shown in Settings -> Recording.
 
+### Capptivo-derived recorder module (MIT)
+
+Parts of the native screen-recorder module in `crates/nexusvl-recorder`
+(capture backends, encoder/session pipeline, project model) are derived from
+**Capptivo** (https://github.com/SECHAK-AG/capptivo), Copyright its authors,
+licensed under the MIT License. Derived files carry a Capptivo attribution
+header; the MIT license text is in that repository's `LICENSE.txt`.
+NexusVL incorporates this code into an AGPL-3.0-or-later project, which the
+MIT License permits. Once the native module ships, the Capptivo sidecar is no
+longer required.
+
 ## 2. Bundled into NexusVL app and browser extension
 
 | Component | License | Copyright | Used in | Details |
