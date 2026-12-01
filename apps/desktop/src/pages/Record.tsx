@@ -134,15 +134,12 @@ export function Record() {
           notify(t("Source unavailable"), t("The selected source is no longer available."));
         } else if (err.code === 'device_unavailable') {
           notify(t("Device unavailable"), t("The selected device is no longer available."));
-        } else if (err.code === 'internal' || err.code === 'unsupported') {
-          // Native capture backend (WGC) failed; sidecar fallback exists only on
-          // non-native builds. On native Windows builds sidecar path is unreachable.
-          const sidecarAvailable = native && status?.enabled && !!status?.resolved;
-          if (sidecarAvailable) {
-            notify(t("Native capture failed"), t("Capptivo sidecar fallback available in Settings"));
-          } else {
-            notify(t("Native capture failed"), t("No fallback available."));
-          }
+        } else if (err.code === 'internal') {
+          // Native capture backend failed (e.g. WGC). On native builds sidecar
+          // path is unreachable; user sees recovery hint, no false promises.
+          notify(t("Native capture failed"), t("Recording unavailable on this build"));
+        } else if (err.code === 'unsupported') {
+          notify(t("Unsupported"), t("The selected configuration is not supported."));
         } else if (err.code === 'busy') {
           notify(t("Recorder busy"), t("The recorder is currently busy. Try again later."));
         } else if (err.code === 'invalid_spec') {
@@ -175,14 +172,10 @@ export function Record() {
         } else if (maybeErr.code === 'busy') {
           notify(t("Recorder busy"), t("The recorder is currently busy. Try again later."));
         } else if (maybeErr.code === 'internal') {
-          // Native capture backend (WGC) failed; sidecar fallback exists only on
-          // non-native builds. On native Windows builds sidecar path is unreachable.
-          const sidecarAvailable = native && status?.enabled && !!status?.resolved;
-          if (sidecarAvailable) {
-            notify(t("Native capture failed"), t("Capptivo sidecar fallback available in Settings"));
-          } else {
-            notify(t("Native capture failed"), t("No fallback available."));
-          }
+          // Native capture backend failed (e.g. WGC on Windows). On native builds
+          // the sidecar path is unreachable; show a recovery hint and fall back
+          // to "no fallback" so the user knows what to expect.
+          notify(t("Native capture failed"), t("Recording unavailable on this build"));
         } else if (maybeErr.code === 'invalid_spec') {
           notify(t("Invalid spec"), t("The recording specification is invalid."));
         } else {

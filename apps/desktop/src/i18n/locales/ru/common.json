@@ -375,6 +375,5 @@
   "Request permission?": "Запросить разрешение?",
   "Relaunch NexusVL.": "Перезапустить NexusVL.",
   "Native capture failed": "Нативная запись не удалась",
-  "Capptivo sidecar fallback available in Settings": "Откат на Capptivo sidecar доступен в настройках",
-  "No fallback available.": "Откат невозможен."
+  "Recording unavailable on this build": "Запись недоступна на этом сборке"
 }

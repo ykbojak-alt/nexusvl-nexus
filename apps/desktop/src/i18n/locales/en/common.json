@@ -372,6 +372,5 @@
   "Request permission?": "Request permission?",
   "Relaunch NexusVL.": "Relaunch NexusVL.",
   "Native capture failed": "Native capture failed",
-  "Capptivo sidecar fallback available in Settings": "Capptivo sidecar fallback available in Settings",
-  "No fallback available.": "No fallback available."
+  "Recording unavailable on this build": "Recording unavailable on this build"
 }
