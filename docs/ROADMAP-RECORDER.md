@@ -1,8 +1,20 @@
 # Native screen recorder — epic roadmap (post-0.5.0)
 
-Status: planning. Owner decision 2026-12-01: **own recorder module inside
-NexusVL, native platform backends, full Capptivo parity** — the Capptivo
-sidecar model is replaced, not extended.
+Status: **in implementation** (2026-12-01). Owner decision: **own recorder
+module inside NexusVL, native platform backends, full Capptivo parity** —
+the Capptivo sidecar model is replaced, not extended.
+
+## Implementation status (master @ 37484f0)
+
+| R | Status |
+|---|---|
+| R0 contract | ✅ `ebaf4ac` — CaptureBackend trait, types, MockBackend, contract doc |
+| R1 Windows | ✅ `bbc26a0`+`9d62255`+`5f334e9` — WGC+cpal loopback/mic→ffmpeg frag-MP4, desktop wiring, encoder probe (libx264 default, hw auto-pick); A/V sync proven 3–23ms |
+| R1 macOS/Linux | 📐 designs done (`ARCH-wrecmac.md`, `ARCH-wreclinux.md`), impl pending (needs Mac/Linux hardware) |
+| R2 region/mic | ✅ crop in WgcBackend `693c19d` (live-verified), AreaPicker real `d803818`; mic via cpal in R1; permission UX design only |
+| R3 camera/cursor | ✅ cursor 60Hz→cursor.json `41d591a`; camera normalize+ingest `37484f0`; camera UI in flight (SPARK) |
+| R4 project/annotations | ✅ project store v1+atomic `4b6f9ad`, desktop wire `aa65a49`, timed annotations→ASS burn `fc77d39`; editor UI pending |
+| Flip gate | ❌ NO-GO (`FORGE-wrecgate.md`): needs real-WGC manual run, picker+mic, permissions, docs/licenses |
 
 Source of truth for decomposition: `docs/recorder/FORGE-wrecdecomp.md`.
 Capptivo reference source: v1.0.4 MIT (`SECHAK-AG/capptivo`) — porting/adapting
