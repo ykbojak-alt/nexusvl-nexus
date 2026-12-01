@@ -1060,6 +1060,7 @@ pub fn recorder_sources(app: State<'_, App>) -> R<Value> {
     Ok(json!({
         "supported": false,
         "native": false,
+        "hasPermission": false,
         "permissions": crate::recorder_native::permission_snapshot(),
         "sources": [],
         "devices": [],
