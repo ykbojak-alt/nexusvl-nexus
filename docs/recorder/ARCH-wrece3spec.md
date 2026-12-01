@@ -51,7 +51,7 @@
 
 Rules:
 - `version==1`; unknown >1 hard error.
-- Coords normalized 0..1 relative to output canvas/screen layout space defined by document.
+- Coords normalized 0..1 in **screen-content space** (нарисованный прямоугольник экрана), не output canvas. Пересчёт через `CanvasLayoutTransform` (E0 §E0.9).
 - `endMs == null` means until end of effective timeline.
 - Kinds: `text, box, highlight, arrow`. R4 ASS path supported text/box; E3 adds GPU rendering for supported kinds and keeps ASS fallback.
 
@@ -108,8 +108,8 @@ Imported captions normalize into `CaptionDocument v1`:
 ```
 
 Rules:
-- Additive/defaulted fields; old documents parse.
-- `mode`: `gpu_compositor | ass_overlay | none`.
+- Additive/defaulted fields; old documents parse. Поля уже в E0 §E0.2, эта фаза добавляет только impl-tasks.
+- `mode`: канон `gpu_compositor | ass_overlay | none` (`tracks.annotations.render.mode`); `burnMode` — legacy-алиас (E0 §E0.2/§E0.10).
 - `fallback`: used when GPU path unavailable or kind unsupported. `ass_overlay` retains E1 behavior.
 - For captions, `ass_overlay` may use ffmpeg subtitles/ass filter directly from original ASS or generated ASS.
 
@@ -148,7 +148,7 @@ Cargo features:
 |---|---:|---|
 | `wgpu` | no | GPU compositor/export |
 | `glyphon` | no | text/caption rendering |
-| `captions-import` | yes (or no, TBD) | SRT/ASS import parsers, no GPU dep |
+| `captions-import` | yes | SRT/ASS import parsers, no GPU dep |
 
 E3 default headless export remains possible without wgpu by selecting `ass_overlay` fallback.
 

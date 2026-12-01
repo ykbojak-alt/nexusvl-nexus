@@ -87,10 +87,11 @@ E0 document already has `tracks.cursor { enabled, file }`. E2 adds optional conf
 ```
 
 Schema rules:
-- All E2 fields `#[serde(default)]` / optional in JSON.
-- `zoom.keyframes` allows manual override later: `{tMs, scale, centerX, centerY, ease}`.
+- All E2 fields `#[serde(default)]` / optional in JSON. Поля уже в E0 §E0.2, эта фаза добавляет только impl-tasks.
+- `zoom.keyframes` allows manual override later: `{tMs, scale, centerX, centerY, easeMs}`.
+- Zoom validation ranges: `deadzone` 0..0.45, `maxScale` 1.0..4.0, `minScale` 1.0..maxScale, `easeMs` 0..2000, `speedLimit.* >= 0`; clamp on load + warning.
 - `shapeSprites` is an id; actual assets resolved by engine asset pack.
-- `burnMode` is irrelevant to cursor/zoom in E1/E2 ffmpeg path; export engine decides renderer.
+- `burnMode` — legacy-алиас, см. E0 §E0.2; рендерер выбирает `tracks.annotations.render.mode`, курсор/zoom он не затрагивает.
 
 ## 3. Crate/file layout additions
 
@@ -135,6 +136,8 @@ Feature flags: keep `headless` default. `wgpu` remains optional; E2 default impl
 | E2-T11 | Tests/fixtures | `tests/*` | unit + ffmpeg-gated smoke tests |
 
 ## 5. Headless rendering strategy (MVP)
+
+**Renderer backend (HIGH-1):** E2 headless export uses `RendererBackend::FfmpegFilter`, `ParityGrade::Approximate`. Same-compositor GPU parity is E3/E4 concern.
 
 ### 5.1 Cursor overlay
 
@@ -236,7 +239,7 @@ No new required flags for MVP; cursor/zoom controlled by RenderDocument. Optiona
 - **Desync at cuts:** solve in output timeline after E1 segment mapping.
 - **Shape asset licensing:** use original/CC0/MIT-compatible sprites; record attribution if adapted.
 - **Click events absent in R3 MVP:** treat as normal; click pulse disabled unless events exist.
-- **Coordinate spaces:** be explicit: cursor normalized in captureRect, zoom in output canvas; document conversions.
+- **Coordinate spaces:** курсор нормирован в `captureRect`; zoom — в screen-content; обе через `CanvasLayoutTransform` (E0 §E0.9).
 
 ## 10. Definition of done (E2)
 

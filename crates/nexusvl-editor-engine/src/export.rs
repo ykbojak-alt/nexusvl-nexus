@@ -1,0 +1,514 @@
+//! Headless export MVP (E1): RenderDocument/project → MP4 via ffmpeg.
+//!
+//! Pipeline: resolve artifacts → effective segments → optional ASS remap →
+//! one `filter_complex` (trim/concat → fit/pad → subtitles burn → camera
+//! PiP) → libx264 + AAC → faststart MP4 + [`ExportReport`].
+//!
+//! Deliberately ffmpeg-only: no wgpu/glyphon deps (ADR-E0-002/003). All
+//! paths are argv elements — never shell strings (spec §4 guard).
+
+pub mod annotations;
+
+use crate::contract::{build_render_document, load_project, validate_document};
+use crate::document::{RenderDocument, RenderMode};
+use crate::error::{EngineError, Result};
+use crate::media::{self, MediaInfo, Tools};
+use crate::scene::{self, build_scene};
+use crate::timeline::{output_duration, resolve_segments, SegmentPlan};
+use nexusvl_recorder::project::AnnotationDocument;
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// What the caller asks for.
+#[derive(Debug, Clone)]
+pub struct ExportRequest {
+    /// Project dir (R4 layout). Required unless `document.source.projectDir`
+    /// is set and the document is fully self-describing.
+    pub project_dir: Option<PathBuf>,
+    /// Explicit RenderDocument; `None` = build from the project manifest.
+    pub document: Option<RenderDocument>,
+    pub output_path: PathBuf,
+    pub overwrite: bool,
+    pub ffmpeg_path: Option<PathBuf>,
+    pub ffprobe_path: Option<PathBuf>,
+}
+
+/// One renderer fallback recorded in the report — never silent (E3 contract,
+/// unified per CODEX C4: this is the ONLY report shape for export AND preview).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FallbackEntry {
+    /// Track/layer that fell back, e.g. `"annotations"`, `"captions"`.
+    pub layer: String,
+    /// Requested mode that couldn't be honored, e.g. `"gpu_compositor"`.
+    pub requested: String,
+    /// Mode actually used, e.g. `"ass_overlay"`.
+    pub used: String,
+    /// Human-readable reason.
+    pub reason: String,
+}
+
+/// Structured outcome — success or the reason it didn't happen.
+/// This is the single report type for the whole editor epic: E1 export,
+/// E4 preview diagnostics and E5 jobs all report through
+/// [`ExportReport`]; `RenderReport` is a type alias (CODEX C4).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportReport {
+    pub ok: bool,
+    /// [`RenderDocument::revision`] of the document that produced this
+    /// report — E4 cache keys and E5 job equality key off this (C5).
+    pub document_rev: String,
+    /// Pixel backend that produced the output ([`RendererBackend`]).
+    pub backend: crate::compositor::RendererBackend,
+    pub output_path: PathBuf,
+    pub duration_ms: i64,
+    pub warnings: Vec<String>,
+    /// Structured fallback decisions (requested → used + reason).
+    pub fallbacks: Vec<FallbackEntry>,
+    pub encoder: String,
+    /// Full ffmpeg argv (E1-T1 "ffmpeg_cmd_summary" — argv is the summary;
+    /// no shell was involved so nothing is lost).
+    pub command: Vec<String>,
+}
+
+/// Export timeout — generous for long recordings; ffmpeg is killed past it.
+const EXPORT_TIMEOUT: Duration = Duration::from_secs(3600);
+
+/// E1.4 `export_headless`: produce `req.output_path` MP4.
+pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
+    let tools = Tools::resolve(req.ffmpeg_path.as_deref(), req.ffprobe_path.as_deref())?;
+
+    // --- document -----------------------------------------------------------
+    let (doc, base_dir) = match &req.document {
+        Some(d) => {
+            let base = d
+                .source
+                .project_dir
+                .as_deref()
+                .map(PathBuf::from)
+                .or_else(|| req.project_dir.clone())
+                .ok_or_else(|| EngineError::Export(
+                    "document has no source.projectDir and request has no project_dir".into(),
+                ))?;
+            (d.clone(), base)
+        }
+        None => {
+            let dir = req.project_dir.clone().ok_or_else(|| {
+                EngineError::Export("export requires project_dir or document".into())
+            })?;
+            let resolved = load_project(&dir)?;
+            (build_render_document(&resolved), dir)
+        }
+    };
+    doc.validate().map_err(EngineError::Export)?;
+
+    let mut warnings = Vec::new();
+    let mut fallbacks: Vec<FallbackEntry> = Vec::new();
+    // Contract check on the *effective* document (artifact presence etc.).
+    let check = validate_document(&base_dir, &doc);
+    if !check.ok {
+        return Err(EngineError::Export(format!(
+            "document validation failed: {}",
+            check.errors.join("; ")
+        )));
+    }
+    warnings.extend(check.warnings);
+
+    // C1: `render.mode` is canonical; `burnMode` is the legacy alias —
+    // effective_mode() applies the documented precedence. `gpu_compositor`
+    // falls back per `render.fallback` (E3 contract): ass_overlay proceeds
+    // with a recorded FallbackEntry; no/unsupported fallback is an error.
+    match doc.tracks.annotations.effective_mode() {
+        RenderMode::GpuCompositor => {
+            let fb = doc.tracks.annotations.effective_fallback();
+            match fb {
+                RenderMode::AssOverlay => {
+                    fallbacks.push(FallbackEntry {
+                        layer: "annotations".into(),
+                        requested: "gpu_compositor".into(),
+                        used: "ass_overlay".into(),
+                        reason: "E1 headless export has no GPU compositor (E3)".into(),
+                    });
+                    warnings.push(
+                        "annotations requested gpu_compositor — fell back to ass_overlay (E1)".into(),
+                    );
+                }
+                RenderMode::None => {
+                    return Err(EngineError::Unsupported(
+                        "annotations render.mode gpu_compositor without ass_overlay fallback — E3 required".into(),
+                    ));
+                }
+                RenderMode::GpuCompositor => unreachable!(),
+            }
+        }
+        RenderMode::None => {
+            // mode:none = annotations explicitly disabled regardless of `enabled`.
+        }
+        RenderMode::AssOverlay => {}
+    }
+    if !doc.tracks.screen.enabled {
+        return Err(EngineError::Unsupported("screen track disabled — E1 requires screen".into()));
+    }
+    if req.output_path.exists() && !req.overwrite {
+        return Err(EngineError::Export(format!(
+            "output exists (pass overwrite): {}",
+            req.output_path.display()
+        )));
+    }
+    if let Some(parent) = req.output_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    // --- media ---------------------------------------------------------------
+    let screen_path = base_dir.join(&doc.source.screen);
+    if !screen_path.is_file() {
+        return Err(EngineError::Media(format!("screen missing: {}", screen_path.display())));
+    }
+    let screen_info = probe_or_warn(&tools, &screen_path, &mut warnings)?;
+    let src_duration = if screen_info.duration_ms > 0 {
+        screen_info.duration_ms
+    } else {
+        doc.timeline.duration_ms
+    };
+    // Clamp segment ends to the probed duration when known.
+    let clamp_ms = if screen_info.duration_ms > 0 { screen_info.duration_ms } else { doc.timeline.duration_ms };
+
+    let camera_path = camera_file(&doc, &base_dir);
+    let camera_info = match (doc.tracks.camera.enabled, &camera_path) {
+        (true, Some(p)) if p.is_file() => {
+            match tools.ffprobe.as_deref().map(|f| media::probe(f, p)) {
+                Some(Ok(i)) => Some(i),
+                Some(Err(e)) => {
+                    warnings.push(format!("camera probe failed, overlay skipped: {e}"));
+                    None
+                }
+                None => {
+                    warnings.push("ffprobe missing — camera overlay skipped".into());
+                    None
+                }
+            }
+        }
+        (true, _) => {
+            warnings.push("camera track enabled but file missing — camera disabled".into());
+            None
+        }
+        _ => None,
+    };
+    let camera_enabled = doc.tracks.camera.enabled && camera_info.is_some();
+
+    // --- timeline ------------------------------------------------------------
+    let plans = resolve_segments(&doc.timeline.segments, clamp_ms);
+    if plans.is_empty() {
+        return Err(EngineError::Export("no enabled timeline segments".into()));
+    }
+    let out_ms = output_duration(&plans);
+    if out_ms <= 0 {
+        return Err(EngineError::Export("effective timeline is empty".into()));
+    }
+
+    // --- annotations → ASS ----------------------------------------------------
+    let tmp = tempfile::tempdir()?;
+    let mut ass_path: Option<PathBuf> = None;
+    // render.mode:none disables the burn even when `enabled` is set.
+    if doc.tracks.annotations.enabled && doc.tracks.annotations.effective_mode() == RenderMode::AssOverlay {
+        if let Some(name) = doc.tracks.annotations.file.as_ref().or(doc.source.annotations.as_ref()) {
+            let p = base_dir.join(name);
+            if p.is_file() {
+                let ann_doc: AnnotationDocument = serde_json::from_str(
+                    &std::fs::read_to_string(&p)
+                        .map_err(|e| EngineError::Media(format!("annotations read: {e}")))?,
+                )?;
+                let (ass, skipped) = annotations::write_ass(
+                    &ann_doc, &plans, src_duration, doc.canvas.width, doc.canvas.height, tmp.path(),
+                )?;
+                if skipped > 0 {
+                    warnings.push(format!(
+                        "{skipped} annotation item(s) skipped (unsupported kind or outside kept segments)"
+                    ));
+                }
+                ass_path = Some(ass);
+            } else {
+                warnings.push(format!("annotations file missing: {}", p.display()));
+            }
+        }
+    }
+
+    // --- scene ----------------------------------------------------------------
+    let mut scene = build_scene(
+        &doc,
+        plans.clone(),
+        (screen_info.width, screen_info.height),
+        camera_info.map(|i| (i.width, i.height)),
+        ass_path.map(|p| p.display().to_string()),
+    );
+    // Explicit screen transform wins over fit-to-canvas.
+    let t = doc.tracks.screen.transform;
+    if t.w > 0 && t.h > 0 {
+        scene.screen_rect = (t.x, t.y, t.w, t.h);
+    }
+    if doc.tracks.screen.opacity < 1.0 {
+        warnings.push("screen opacity < 1.0 not composited in E1 — rendered opaque".into());
+    }
+    if doc.tracks.cursor.enabled {
+        warnings.push("cursor track enabled — cursor FX is E2, ignored".into());
+    }
+
+    // --- ffmpeg argv ------------------------------------------------------------
+    let argv = build_argv(
+        &doc, &scene, &plans, &screen_path,
+        if camera_enabled { camera_path.as_deref() } else { None },
+        screen_info.has_audio, &req.output_path, out_ms, &mut warnings,
+    );
+
+    tracing::debug!(?argv, "editor export ffmpeg");
+    media::run_ffmpeg(&tools.ffmpeg, &argv, EXPORT_TIMEOUT)?;
+
+    if !req.output_path.is_file() {
+        return Err(EngineError::Export("ffmpeg exited 0 but output missing".into()));
+    }
+
+    Ok(ExportReport {
+        ok: true,
+        document_rev: doc.revision(),
+        backend: crate::compositor::RendererBackend::FfmpegFilter,
+        output_path: req.output_path.clone(),
+        duration_ms: out_ms,
+        warnings,
+        fallbacks,
+        encoder: format!("libx264-{}", doc.export.speed),
+        command: argv,
+    })
+}
+
+fn probe_or_warn(tools: &Tools, path: &Path, warnings: &mut Vec<String>) -> Result<MediaInfo> {
+    match tools.ffprobe.as_deref() {
+        Some(fp) => media::probe(fp, path),
+        None => {
+            warnings.push("ffprobe missing — media info unavailable, export continues blind".into());
+            Ok(MediaInfo::default())
+        }
+    }
+}
+
+fn camera_file(doc: &RenderDocument, base: &Path) -> Option<PathBuf> {
+    let name = doc.tracks.camera.file.as_ref().or(doc.source.camera.as_ref())?;
+    let p = base.join(name);
+    p.is_file().then_some(p)
+}
+
+/// ffmpeg seconds with millisecond precision.
+fn secs(ms: i64) -> String {
+    format!("{:.3}", ms as f64 / 1000.0)
+}
+
+/// Compose the full ffmpeg argv. Filter graph:
+/// `trim/concat → [crop] → scale/fit(+bg) → subtitles → camera overlay →
+/// fps/format`. Audio: `atrim/concat → aac` when the screen has audio.
+#[allow(clippy::too_many_arguments)]
+fn build_argv(
+    doc: &RenderDocument,
+    scene: &scene::Scene,
+    plans: &[SegmentPlan],
+    screen: &Path,
+    camera: Option<&Path>,
+    has_audio: bool,
+    out: &Path,
+    out_ms: i64,
+    warnings: &mut Vec<String>,
+) -> Vec<String> {
+    let n = plans.len();
+    let mut filters: Vec<String> = Vec::new();
+    let mut labels_v = Vec::with_capacity(n);
+    let mut labels_a = Vec::with_capacity(n);
+
+    for (i, p) in plans.iter().enumerate() {
+        filters.push(format!(
+            "[0:v]trim=start={}:end={},setpts=PTS-STARTPTS[v{}]",
+            secs(p.src_start_ms), secs(p.src_end_ms), i
+        ));
+        labels_v.push(format!("[v{i}]"));
+        if has_audio {
+            filters.push(format!(
+                "[0:a]atrim=start={}:end={},asetpts=PTS-STARTPTS[a{}]",
+                secs(p.src_start_ms), secs(p.src_end_ms), i
+            ));
+            labels_a.push(format!("[a{i}]"));
+        }
+    }
+
+    // Concat (single segment reuses its trim labels directly).
+    let (vcat, acat) = if n == 1 {
+        (labels_v[0].clone(), if has_audio { "[a0]".to_string() } else { String::new() })
+    } else {
+        let ins: String = labels_v.iter().chain(labels_a.iter()).cloned().collect();
+        let a_part = if has_audio { ":a=1" } else { ":a=0" };
+        filters.push(format!("{ins}concat=n={n}:v=1{a_part}[vcat][acat]"));
+        ("[vcat]".to_string(), if has_audio { "[acat]".to_string() } else { String::new() })
+    };
+
+    // Crop (pixel rect in source space) before scaling.
+    let mut cur = vcat;
+    if let Some(c) = doc.tracks.screen.crop {
+        if c.w > 0 && c.h > 0 {
+            filters.push(format!("{cur}crop={}:{}:{}:{}[vcrop]", c.w, c.h, c.x, c.y));
+            cur = "[vcrop]".into();
+        }
+    }
+
+    // Fit screen into its canvas rect (aspect-preserved, letterboxed).
+    let (sx, sy, sw, sh) = scene.screen_rect;
+    filters.push(format!(
+        "{cur}scale={sw}:{sh}:force_original_aspect_ratio=decrease,pad={sw}:{sh}:(ow-iw)/2:(oh-ih)/2,setsar=1[vfit]"
+    ));
+    let vbg = if sx == 0 && sy == 0 && sw == scene.canvas_w as i64 && sh == scene.canvas_h as i64 {
+        filters.push("[vfit]null[vout]".to_string());
+        "[vout]".to_string()
+    } else {
+        filters.push(format!(
+            "color=c={}:s={}x{}:d={}:r={} [bg]; [bg][vfit]overlay={}:{}[vbg]",
+            scene.background, scene.canvas_w, scene.canvas_h, secs(out_ms), scene.fps, sx, sy
+        ));
+        "[vbg]".to_string()
+    };
+
+    // Annotations burn (ASS overlay — E1 truth path).
+    let vsub = if let Some(ass) = &scene.burn_ass {
+        let esc = annotations::escape_subtitles_path(Path::new(ass));
+        filters.push(format!("{vbg}subtitles={esc}[vsub]"));
+        "[vsub]".to_string()
+    } else {
+        vbg
+    };
+
+    // Camera PiP overlay.
+    let vfinal = if let (Some(_cam), Some(place)) = (camera, scene.camera.as_ref()) {
+        let off_s = place.offset_ms as f64 / 1000.0;
+        filters.push(format!("[1:v]setpts=PTS{:+.3}/TB,scale={}: -2[cam]", off_s, place.w).replace(": -2", ":-2"));
+        filters.push(format!(
+            "{vsub}[cam]overlay={}:{}:eof_action=repeat:format=auto,fps={},format=yuv420p[vout2]",
+            place.x, place.y, scene.fps
+        ));
+        "[vout2]".to_string()
+    } else {
+        filters.push(format!("{vsub}fps={},format=yuv420p[vout2]", scene.fps));
+        "[vout2]".to_string()
+    };
+    let _ = vfinal;
+
+    // --- argv ------------------------------------------------------------------
+    let crf = doc.export.crf.unwrap_or(20).to_string();
+    let speed = if doc.export.speed.is_empty() { "veryfast" } else { doc.export.speed.as_str() };
+    if doc.export.audio == "copy" {
+        warnings.push("audio 'copy' impossible after segment filters — using AAC".into());
+    }
+    if doc.export.preset != "mp4-h264" {
+        warnings.push(format!("export preset '{}' unknown — using mp4-h264 args", doc.export.preset));
+    }
+    let mut argv: Vec<String> = vec![
+        "-hide_banner".into(), "-loglevel".into(), "error".into(), "-y".into(),
+        "-i".into(), screen.display().to_string(),
+    ];
+    if camera.is_some() {
+        argv.push("-i".into());
+        argv.push(camera.unwrap().display().to_string());
+    }
+    argv.push("-filter_complex".into());
+    argv.push(filters.join(";"));
+    argv.push("-map".into());
+    argv.push("[vout2]".into());
+    if has_audio {
+        argv.push("-map".into());
+        argv.push(acat);
+        argv.extend(["-c:a".into(), "aac".into(), "-b:a".into(), "192k".into()]);
+    } else {
+        argv.push("-an".into());
+    }
+    argv.extend([
+        "-c:v".into(), "libx264".into(),
+        "-preset".into(), speed.into(),
+        "-crf".into(), crf,
+        "-t".into(), secs(out_ms),
+        "-movflags".into(), "+faststart".into(),
+        out.display().to_string(),
+    ]);
+    argv
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::*;
+    use crate::timeline::resolve_segments;
+
+    fn doc() -> RenderDocument {
+        RenderDocument {
+            schema_version: 1,
+            project_id: None,
+            source: RenderSource {
+                project_dir: None, screen: "screen.mp4".into(),
+                camera: None, cursor: None, annotations: None, meta: None, captions: None,
+            },
+            canvas: Canvas { width: 640, height: 360, fps: 30, background: "#000000".into() },
+            timeline: RenderTimeline {
+                duration_ms: 4_000,
+                segments: vec![
+                    Segment { id: "a".into(), start_ms: 1_000, end_ms: 3_000, enabled: true },
+                ],
+            },
+            tracks: TrackSet::default(),
+            export: ExportSettings::default(),
+            preview: crate::document::PreviewConfig::default(),
+        }
+    }
+
+    #[test]
+    fn argv_single_segment_trim_and_maps() {
+        let d = doc();
+        let plans = resolve_segments(&d.timeline.segments, 4_000);
+        let sc = build_scene(&d, plans.clone(), (640, 360), None, None);
+        let mut w = Vec::new();
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w);
+        let joined = argv.join(" ");
+        assert!(joined.contains("trim=start=1.000:end=3.000"), "{joined}");
+        assert!(joined.contains("-map [vout2]"));
+        assert!(joined.contains("-map [a0]"), "single-seg audio passthrough label");
+        assert!(joined.contains("libx264") && joined.contains("+faststart"));
+        assert!(joined.contains("-t 2.000"));
+    }
+
+    #[test]
+    fn argv_multisegment_concat_and_camera() {
+        let mut d = doc();
+        d.timeline.segments = vec![
+            Segment { id: "a".into(), start_ms: 0, end_ms: 1_000, enabled: true },
+            Segment { id: "b".into(), start_ms: 2_000, end_ms: 4_000, enabled: true },
+        ];
+        d.tracks.camera.enabled = true;
+        d.tracks.camera.offset_ms = 250;
+        let plans = resolve_segments(&d.timeline.segments, 4_000);
+        let sc = build_scene(&d, plans.clone(), (640, 360), Some((320, 240)), Some("/tmp/a.ass".into()));
+        let mut w = Vec::new();
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), Some(Path::new("cam.mp4")), true, Path::new("out.mp4"), 3_000, &mut w);
+        let joined = argv.join(" ");
+        assert!(joined.contains("concat=n=2:v=1:a=1"), "{joined}");
+        assert!(joined.contains("subtitles="), "ass burn present");
+        assert!(joined.contains("overlay="), "camera overlay present");
+        assert!(joined.contains("setpts=PTS+0.250/TB"), "camera offset");
+        assert_eq!(argv.iter().filter(|a| *a == "-i").count(), 2, "two inputs");
+    }
+
+    #[test]
+    fn argv_no_audio_uses_an() {
+        let d = doc();
+        let plans = resolve_segments(&d.timeline.segments, 4_000);
+        let sc = build_scene(&d, plans.clone(), (640, 360), None, None);
+        let mut w = Vec::new();
+        let argv = build_argv(&d, &sc, &plans, Path::new("s.mp4"), None, false, Path::new("o.mp4"), 2_000, &mut w);
+        let joined = argv.join(" ");
+        assert!(joined.contains("-an"));
+        assert!(!joined.contains("atrim"));
+        assert!(!joined.contains("-c:a"));
+    }
+}

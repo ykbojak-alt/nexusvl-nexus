@@ -1,0 +1,849 @@
+//! RenderDocument schema v1 (ARCH-wrece0spec §E0.2/E1.3, extended per
+//! CODEX-wedreview C1–C5 / HIGH-1..3 / MED-1).
+//!
+//! Serde-stable, camelCase JSON. `schemaVersion` is required; values >1 are
+//! a hard error ([`RenderDocument::validate`]). All artifact file references
+//! are portable — relative names inside the project dir; the runtime
+//! resolver absolutizes them against `source.projectDir`.
+//!
+//! ## Schema-v1 completeness (MED-1)
+//!
+//! The FULL additive track/config surface for E2–E5 is declared here so
+//! parallel phases fill *behavior*, never the *shape*: `tracks.zoom`
+//! (E2), `tracks.captions` + `annotations.render`/`captions.render`
+//! (E3), `preview` (E4), and the extended `export` block (E5). Every
+//! added field is `#[serde(default)]` — documents written against the
+//! narrower E0 shape still parse.
+//!
+//! ## Single-source-of-truth decisions (CODEX C1–C5)
+//!
+//! - **Annotation render mode:** `tracks.annotations.render.mode` is
+//!   canonical; the legacy `burnMode` string is kept only as a wire-compat
+//!   alias — [`AnnotationTrack::effective_mode`] applies precedence
+//!   `render.mode > burnMode`. There is exactly one decision field.
+//! - **Export config:** `export.preset` is the canonical preset id
+//!   (`presetId` accepted as a serde alias → same field, C2). `speed`
+//!   (x264 preset) is retained — E5's flat fields are *additive overrides*,
+//!   never a second preset namespace. `audio` (E0: copy/aac/none handling
+//!   mode) and `audioCodec` (E5: codec choice) are different concepts and
+//!   both stay, documented.
+//! - **Camera placement:** `export.layoutTemplate` (E5) overrides
+//!   `tracks.camera.layout` when set — documented precedence, one winner.
+//! - **Report:** [`crate::ExportReport`] is the single report type;
+//!   `RenderReport` is a type alias (C4).
+//! - **`document_rev`:** [`RenderDocument::revision`] — FNV-1a/64 over the
+//!   canonical JSON of every render-affecting input (source file names,
+//!   canvas, timeline, tracks, export, preview; excluding `projectId` and
+//!   runtime `source.projectDir`). E4 cache keys and E5 job comparison
+//!   must use this exact function (C5).
+
+use serde::{Deserialize, Serialize};
+
+/// Current RenderDocument schema version.
+pub const RENDER_SCHEMA_VERSION: u32 = 1;
+
+/// The full render contract: what to draw, from which artifacts, how to export.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderDocument {
+    pub schema_version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    pub source: RenderSource,
+    pub canvas: Canvas,
+    pub timeline: RenderTimeline,
+    #[serde(default)]
+    pub tracks: TrackSet,
+    #[serde(default)]
+    pub export: ExportSettings,
+    /// E4 live-preview hints — ignored by the headless exporter.
+    #[serde(default, skip_serializing_if = "PreviewConfig::is_default")]
+    pub preview: PreviewConfig,
+}
+
+/// Artifact references — relative file names inside the project dir.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RenderSource {
+    /// Absolute project dir at runtime. `#[serde(skip)]` — never persisted:
+    /// portable documents carry only relative names; the runtime sets this
+    /// from the project location. Also excluded from
+    /// [`RenderDocument::revision`].
+    #[serde(skip)]
+    pub project_dir: Option<String>,
+    pub screen: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub annotations: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meta: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub captions: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Canvas {
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    /// CSS-style "#RRGGBB" background behind the (possibly letterboxed) screen.
+    pub background: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderTimeline {
+    pub duration_ms: i64,
+    #[serde(default)]
+    pub segments: Vec<Segment>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Segment {
+    pub id: String,
+    pub start_ms: i64,
+    pub end_ms: i64,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TrackSet {
+    pub screen: ScreenTrack,
+    pub camera: CameraTrack,
+    pub cursor: CursorTrackRef,
+    pub annotations: AnnotationTrack,
+    /// E2: cursor-follow / manual zoom.
+    pub zoom: ZoomTrack,
+    /// E3: imported captions (SRT/ASS normalized to CaptionDocument v1).
+    pub captions: CaptionTrack,
+}
+
+impl Default for ScreenTrack {
+    fn default() -> Self {
+        ScreenTrack {
+            enabled: true,
+            crop: None,
+            transform: Transform::full(),
+            opacity: 1.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenTrack {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Pixel-space crop rect inside the source frame; `None` = full frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<CropRect>,
+    #[serde(default)]
+    pub transform: Transform,
+    #[serde(default = "one")]
+    pub opacity: f64,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+/// Pixel-space rectangle in source/canvas coordinates.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CropRect {
+    pub x: i64,
+    pub y: i64,
+    pub w: i64,
+    pub h: i64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Transform {
+    pub x: i64,
+    pub y: i64,
+    pub w: i64,
+    pub h: i64,
+}
+
+impl Transform {
+    /// Full-canvas transform used when the document doesn't specify one.
+    pub fn full() -> Self {
+        Transform { x: 0, y: 0, w: -1, h: -1 } // -1 = "fill canvas", resolved at export
+    }
+}
+
+impl Default for Transform {
+    fn default() -> Self {
+        Self::full()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CameraTrack {
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// Sync offset of the camera track vs the screen timeline, milliseconds.
+    pub offset_ms: i64,
+    #[serde(default)]
+    pub layout: CameraLayout,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transform: Option<Transform>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CameraLayout {
+    #[default]
+    BottomRight,
+    BottomLeft,
+    TopRight,
+    TopLeft,
+}
+
+// ---------------------------------------------------------------------------
+// E2 additions — cursor render config + zoom track
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CursorTrackRef {
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// E2 render config; `None` = engine defaults when cursor FX lands.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub render: Option<CursorRender>,
+}
+
+/// E2 §2 `tracks.cursor.render`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CursorRender {
+    pub visible: bool,
+    pub size_px: u32,
+    /// Sprite pack id resolved by the engine asset context.
+    pub shape_sprites: String,
+    pub smoothing: CursorSmoothing,
+    pub click_pulse: ClickPulse,
+}
+
+impl Default for CursorRender {
+    fn default() -> Self {
+        CursorRender {
+            visible: true,
+            size_px: 24,
+            shape_sprites: "system-default-v1".into(),
+            smoothing: CursorSmoothing::default(),
+            click_pulse: ClickPulse::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CursorSmoothing {
+    /// `"spring"` | `"linear"` | `"off"` — validated by the E2 solver.
+    pub mode: String,
+    pub stiffness: f64,
+    pub damping: f64,
+    pub max_dt_ms: f64,
+}
+
+impl Default for CursorSmoothing {
+    fn default() -> Self {
+        CursorSmoothing { mode: "spring".into(), stiffness: 180.0, damping: 24.0, max_dt_ms: 50.0 }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ClickPulse {
+    pub enabled: bool,
+    pub radius_px: f64,
+    pub duration_ms: f64,
+    pub opacity: f64,
+}
+
+impl Default for ClickPulse {
+    fn default() -> Self {
+        ClickPulse { enabled: true, radius_px: 24.0, duration_ms: 280.0, opacity: 0.35 }
+    }
+}
+
+/// E2 §2 `tracks.zoom`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ZoomTrack {
+    pub enabled: bool,
+    /// `"auto_follow"` | `"manual"` (manual = keyframes only).
+    pub mode: String,
+    pub max_scale: f64,
+    pub min_scale: f64,
+    pub deadzone: Deadzone,
+    pub speed_limit: SpeedLimit,
+    pub ease_ms: u32,
+    pub padding_px: f64,
+    #[serde(default)]
+    pub keyframes: Vec<ZoomKeyframe>,
+}
+
+impl ZoomTrack {
+    /// E2-follow defaults when `zoom` is enabled without explicit values.
+    pub fn auto_follow() -> Self {
+        ZoomTrack {
+            enabled: true,
+            mode: "auto_follow".into(),
+            max_scale: 1.8,
+            min_scale: 1.0,
+            deadzone: Deadzone { x: 0.18, y: 0.14 },
+            speed_limit: SpeedLimit { pan_per_sec: 0.9, zoom_per_sec: 1.2 },
+            ease_ms: 180,
+            padding_px: 24.0,
+            keyframes: vec![],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Deadzone {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeedLimit {
+    pub pan_per_sec: f64,
+    pub zoom_per_sec: f64,
+}
+
+/// Manual zoom override keyframe (E2 §2). `ease`/`easeMs` both accepted —
+/// `easeMs` is canonical on the wire (CODEX consistency note).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZoomKeyframe {
+    pub t_ms: i64,
+    pub scale: f64,
+    pub center_x: f64,
+    pub center_y: f64,
+    #[serde(default, alias = "ease")]
+    pub ease_ms: u32,
+}
+
+// ---------------------------------------------------------------------------
+// E3 additions — annotation/caption render modes
+// ---------------------------------------------------------------------------
+
+/// How an overlay track is rendered. `GpuCompositor` is the E4 parity
+/// reference; `AssOverlay` is the E1 ffmpeg-filter path; `None` disables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RenderMode {
+    GpuCompositor,
+    #[default]
+    AssOverlay,
+    None,
+}
+
+/// Shared render-config block for overlay tracks (E3 §2).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TrackRender {
+    pub mode: RenderMode,
+    /// Used when the requested mode is unavailable (e.g. no wgpu build).
+    pub fallback: Option<RenderMode>,
+    /// E3 annotation options.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_family: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_text_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub supported_kinds: Vec<String>,
+    /// E3 caption options.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_width_pct: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bottom_margin_pct: Option<f64>,
+}
+
+impl Default for TrackRender {
+    fn default() -> Self {
+        TrackRender {
+            mode: RenderMode::AssOverlay,
+            fallback: None,
+            font_family: None,
+            default_text_color: None,
+            supported_kinds: vec![],
+            style: None,
+            max_width_pct: None,
+            bottom_margin_pct: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AnnotationTrack {
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// Legacy E0/E1 field — kept for wire compat. Canonical mode lives in
+    /// `render.mode`; see [`AnnotationTrack::effective_mode`] (C1).
+    #[serde(default)]
+    pub burn_mode: BurnMode,
+    /// E3 render config (mode/fallback/fonts). `None` → E1 ASS overlay.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub render: Option<TrackRender>,
+}
+
+impl AnnotationTrack {
+    /// The single effective render mode (C1): explicit `render.mode` wins;
+    /// otherwise the legacy `burnMode` maps onto the same enum.
+    pub fn effective_mode(&self) -> RenderMode {
+        if let Some(r) = &self.render {
+            return r.mode;
+        }
+        match self.burn_mode {
+            BurnMode::AssOverlay => RenderMode::AssOverlay,
+            BurnMode::GpuCompositor => RenderMode::GpuCompositor,
+        }
+    }
+
+    /// Effective fallback when `mode` can't be honored (E3 contract).
+    pub fn effective_fallback(&self) -> RenderMode {
+        self.render
+            .as_ref()
+            .and_then(|r| r.fallback)
+            .unwrap_or(RenderMode::AssOverlay)
+    }
+}
+
+/// Legacy E0 name retained for backward compat — see [`AnnotationTrack`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BurnMode {
+    #[default]
+    AssOverlay,
+    GpuCompositor,
+}
+
+/// E3 `tracks.captions` — imported caption track (SRT/ASS → CaptionDocument v1).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CaptionTrack {
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// Source container hint: `"srt"` | `"ass"` | `"ssa"` | `"json"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub render: Option<TrackRender>,
+}
+
+impl CaptionTrack {
+    pub fn effective_mode(&self) -> RenderMode {
+        self.render.as_ref().map(|r| r.mode).unwrap_or(RenderMode::AssOverlay)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// E5 additions — export preset surface + E4 preview config
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExportSettings {
+    /// High-level preset id — canonical name is `preset`; `presetId`
+    /// (E5 spelling) is accepted as an alias and lands in the same field
+    /// (C2: one source of truth, no silent drop).
+    #[serde(alias = "presetId")]
+    pub preset: String,
+    /// x264 CRF; `None` = engine default (20). E5 `quality` presets resolve
+    /// to concrete crf/bitrate before this reaches the encoder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crf: Option<u32>,
+    /// x264 preset speed (veryfast/medium/...). Retained — E5's flat
+    /// export block never had a replacement for it.
+    pub speed: String,
+    /// E0 audio *handling*: `"aac"` re-encode (default) | `"copy"` |
+    /// `"none"`. Distinct from `audioCodec` (codec choice, E5).
+    pub audio: String,
+
+    // ---- E5 additive export fields (all optional; `None` = derive from
+    // `preset`/canvas/document defaults) ----
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub container: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video_codec: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_codec: Option<String>,
+    /// `"draft" | "balanced" | "high" | "lossless-ish"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quality: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bitrate_kbps: Option<u32>,
+    /// Output fps override; `None` = canvas fps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fps: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<ExportResolution>,
+    /// `"16:9" | "9:16" | "1:1" | "4:5" | "source"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aspect: Option<String>,
+    /// E5 layout template (`"screen-center"`, `"screen-top-camera-bottom"`,
+    /// ...). **Precedence (C3): when set it overrides
+    /// `tracks.camera.layout` and the default screen fit.**
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout_template: Option<String>,
+    /// `"auto" | "none" | <backend>` — hw encoder policy; E1 ignores (sw only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hw_accel: Option<String>,
+    /// `"auto" | "hw_prefer" | "sw_only"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encoder: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<ExportMetadata>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<ExportThumbnail>,
+}
+
+impl Default for ExportSettings {
+    fn default() -> Self {
+        ExportSettings {
+            preset: "mp4-h264".into(),
+            crf: None,
+            speed: "veryfast".into(),
+            audio: "aac".into(),
+            container: None,
+            video_codec: None,
+            audio_codec: None,
+            quality: None,
+            bitrate_kbps: None,
+            fps: None,
+            resolution: None,
+            aspect: None,
+            layout_template: None,
+            hw_accel: None,
+            encoder: None,
+            metadata: None,
+            thumbnail: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportResolution {
+    pub w: u32,
+    pub h: u32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExportMetadata {
+    pub title: String,
+    pub artist: String,
+    pub comment: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExportThumbnail {
+    pub enabled: bool,
+    pub at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+impl Default for ExportThumbnail {
+    fn default() -> Self {
+        ExportThumbnail { enabled: true, at_ms: 0, path: None }
+    }
+}
+
+/// E4 §2 `preview` block — live-preview hints; headless export ignores it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PreviewConfig {
+    pub enabled: bool,
+    /// `"full" | "half" | "quarter" | "auto"`.
+    pub resolution: String,
+    pub target_fps: u32,
+    pub max_cached_frames: u32,
+    pub max_cache_mb: u32,
+    pub decode_ahead_seconds: f64,
+    pub decode_behind_seconds: f64,
+    pub audio_enabled: bool,
+    pub low_latency_scrub: bool,
+}
+
+impl Default for PreviewConfig {
+    fn default() -> Self {
+        PreviewConfig {
+            enabled: false,
+            resolution: "auto".into(),
+            target_fps: 30,
+            max_cached_frames: 90,
+            max_cache_mb: 512,
+            decode_ahead_seconds: 2.0,
+            decode_behind_seconds: 1.0,
+            audio_enabled: true,
+            low_latency_scrub: true,
+        }
+    }
+}
+
+impl PreviewConfig {
+    fn is_default(&self) -> bool {
+        !self.enabled
+    }
+}
+
+// ---------------------------------------------------------------------------
+// document_rev (C5) + validation
+// ---------------------------------------------------------------------------
+
+impl RenderDocument {
+    /// Hard validation: schema version must be known (1). Content checks
+    /// (files exist, streams probe) live in [`crate::contract`].
+    pub fn validate(&self) -> Result<(), String> {
+        if self.schema_version != RENDER_SCHEMA_VERSION {
+            return Err(format!(
+                "unsupported render document schemaVersion {} (expected {})",
+                self.schema_version, RENDER_SCHEMA_VERSION
+            ));
+        }
+        if self.canvas.width == 0 || self.canvas.height == 0 {
+            return Err("canvas width/height must be > 0".into());
+        }
+        if self.canvas.fps == 0 {
+            return Err("canvas fps must be > 0".into());
+        }
+        if self.source.screen.is_empty() {
+            return Err("source.screen is required".into());
+        }
+        Ok(())
+    }
+
+    /// `document_rev` (C5): stable revision over every render-affecting
+    /// input. SHA-256/hex of the canonical JSON of the pixel-affecting
+    /// inputs — source file names, canvas, timeline, tracks, export —
+    /// with runtime-only fields (`projectId`, `source.projectDir`) and
+    /// non-pixel `preview` hints excluded. E4 cache invalidation and E5
+    /// job equality MUST call this; do not reimplement.
+    ///
+    /// NOTE: ARCH spec-fix wave (CODEX-wedspecfixes) may tighten the exact
+    /// input set — revisit when the patched spec lands; the function is
+    /// the single place to change.
+    pub fn revision(&self) -> String {
+        use sha2::Digest;
+        let mut v = serde_json::to_value(self).unwrap_or(serde_json::Value::Null);
+        if let Some(o) = v.as_object_mut() {
+            o.remove("projectId");
+            o.remove("preview"); // preview hints don't change export pixels
+            if let Some(src) = o.get_mut("source").and_then(|s| s.as_object_mut()) {
+                src.remove("projectDir");
+            }
+        }
+        // serde_json preserve_order + struct declaration order → canonical.
+        let bytes = serde_json::to_vec(&v).unwrap_or_default();
+        let digest = sha2::Sha256::digest(&bytes);
+        format!("{digest:x}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> RenderDocument {
+        RenderDocument {
+            schema_version: 1,
+            project_id: Some("rec_1".into()),
+            source: RenderSource {
+                project_dir: Some("/tmp/p".into()),
+                screen: "screen.mp4".into(),
+                camera: Some("camera.mp4".into()),
+                cursor: Some("cursor.json".into()),
+                annotations: Some("annotations.json".into()),
+                meta: Some("meta.json".into()),
+                captions: None,
+            },
+            canvas: Canvas { width: 1920, height: 1080, fps: 30, background: "#000000".into() },
+            timeline: RenderTimeline {
+                duration_ms: 10_000,
+                segments: vec![Segment { id: "s1".into(), start_ms: 0, end_ms: 10_000, enabled: true }],
+            },
+            tracks: TrackSet::default(),
+            export: ExportSettings::default(),
+            preview: PreviewConfig::default(),
+        }
+    }
+
+    #[test]
+    fn roundtrip_json() {
+        let doc = sample();
+        let json = serde_json::to_string_pretty(&doc).unwrap();
+        assert!(json.contains("\"schemaVersion\": 1"));
+        assert!(json.contains("\"screen.mp4\""));
+        // projectDir + default preview are runtime-only — not persisted.
+        assert!(!json.contains("projectDir"));
+        assert!(!json.contains("\"preview\""));
+        let back: RenderDocument = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.schema_version, 1);
+        assert_eq!(back.canvas.width, 1920);
+        assert_eq!(back.tracks.screen.transform.w, -1);
+        assert_eq!(back.tracks.camera.layout, CameraLayout::BottomRight);
+        assert_eq!(back.tracks.annotations.burn_mode, BurnMode::AssOverlay);
+        assert_eq!(back.tracks.annotations.effective_mode(), RenderMode::AssOverlay);
+    }
+
+    #[test]
+    fn schema_version_above_one_rejected() {
+        let mut doc = sample();
+        doc.schema_version = 2;
+        assert!(doc.validate().unwrap_err().contains("schemaVersion 2"));
+    }
+
+    #[test]
+    fn e2_e3_e5_fields_parse_and_default() {
+        // Narrow E0 document still parses (all new fields defaulted).
+        let narrow = r##"{
+            "schemaVersion": 1,
+            "source": {"screen": "screen.mp4"},
+            "canvas": {"width": 640, "height": 360, "fps": 30, "background": "#000"},
+            "timeline": {"durationMs": 1000, "segments": []}
+        }"##;
+        let doc: RenderDocument = serde_json::from_str(narrow).unwrap();
+        assert!(!doc.tracks.zoom.enabled);
+        assert!(!doc.tracks.captions.enabled);
+        assert!(doc.tracks.cursor.render.is_none());
+        assert!(!doc.preview.enabled);
+        assert!(doc.export.container.is_none());
+
+        // Full E5-flavored document parses: presetId alias + flat fields.
+        let full = r##"{
+            "schemaVersion": 1,
+            "source": {"screen": "screen.mp4"},
+            "canvas": {"width": 1920, "height": 1080, "fps": 30, "background": "#000"},
+            "timeline": {"durationMs": 1000, "segments": []},
+            "tracks": {
+                "zoom": {"enabled": true, "mode": "auto_follow", "maxScale": 1.8,
+                         "deadzone": {"x": 0.18, "y": 0.14},
+                         "speedLimit": {"panPerSec": 0.9, "zoomPerSec": 1.2},
+                         "easeMs": 180, "paddingPx": 24, "keyframes": []},
+                "annotations": {"enabled": true, "file": "annotations.json",
+                                "render": {"mode": "gpu_compositor", "fallback": "ass_overlay"}},
+                "captions": {"enabled": true, "file": "captions.srt", "format": "srt",
+                             "render": {"mode": "gpu_compositor", "fallback": "ass_overlay",
+                                        "style": "default", "maxWidthPct": 0.86, "bottomMarginPct": 0.08}}
+            },
+            "export": {"presetId": "mp4-1080p30-balanced", "container": "mp4",
+                       "videoCodec": "h264", "audioCodec": "aac", "quality": "balanced",
+                       "crf": 20, "fps": 30,
+                       "resolution": {"w": 1920, "h": 1080}, "aspect": "16:9",
+                       "layoutTemplate": "screen-center", "hwAccel": "auto",
+                       "encoder": "auto",
+                       "metadata": {"title": "", "artist": "NexusVL", "comment": ""},
+                       "thumbnail": {"enabled": true, "atMs": 0, "path": null}},
+            "preview": {"enabled": true, "resolution": "half", "targetFps": 30,
+                        "maxCachedFrames": 90, "maxCacheMb": 512,
+                        "decodeAheadSeconds": 2.0, "decodeBehindSeconds": 1.0,
+                        "audioEnabled": true, "lowLatencyScrub": true}
+        }"##;
+        let doc: RenderDocument = serde_json::from_str(full).unwrap();
+        // presetId aliased into `preset` — single field, no silent drop (C2).
+        assert_eq!(doc.export.preset, "mp4-1080p30-balanced");
+        assert_eq!(doc.export.video_codec.as_deref(), Some("h264"));
+        assert_eq!(doc.export.layout_template.as_deref(), Some("screen-center"));
+        assert!(doc.tracks.zoom.enabled);
+        assert_eq!(doc.tracks.annotations.effective_mode(), RenderMode::GpuCompositor);
+        assert_eq!(doc.tracks.annotations.effective_fallback(), RenderMode::AssOverlay);
+        assert_eq!(doc.tracks.captions.effective_mode(), RenderMode::GpuCompositor);
+        assert!(doc.preview.enabled);
+        assert_eq!(doc.preview.resolution, "half");
+    }
+
+    #[test]
+    fn burnmode_is_legacy_alias_for_render_mode() {
+        // C1: render.mode wins when both present.
+        let mut t = AnnotationTrack::default();
+        t.burn_mode = BurnMode::AssOverlay;
+        assert_eq!(t.effective_mode(), RenderMode::AssOverlay);
+        t.render = Some(TrackRender { mode: RenderMode::GpuCompositor, ..Default::default() });
+        assert_eq!(t.effective_mode(), RenderMode::GpuCompositor);
+        t.burn_mode = BurnMode::GpuCompositor; // legacy field disagrees — render still wins
+        assert_eq!(t.effective_mode(), RenderMode::GpuCompositor);
+    }
+
+    #[test]
+    fn zoom_keyframe_accepts_ease_and_ease_ms() {
+        let kf: ZoomKeyframe = serde_json::from_str(
+            r#"{"tMs":100,"scale":1.5,"centerX":0.5,"centerY":0.5,"ease":120}"#,
+        ).unwrap();
+        assert_eq!(kf.ease_ms, 120);
+        let kf2: ZoomKeyframe = serde_json::from_str(
+            r#"{"tMs":100,"scale":1.5,"centerX":0.5,"centerY":0.5,"easeMs":200}"#,
+        ).unwrap();
+        assert_eq!(kf2.ease_ms, 200);
+    }
+
+    #[test]
+    fn document_rev_stable_and_sensitive() {
+        let a = sample();
+        let b = sample();
+        assert_eq!(a.revision(), b.revision(), "identical docs → identical rev");
+        // Runtime-only fields don't affect rev.
+        let mut c = sample();
+        c.project_id = Some("other".into());
+        c.source.project_dir = Some("/elsewhere".into());
+        assert_eq!(a.revision(), c.revision());
+        // Render-affecting change does.
+        let mut d = sample();
+        d.canvas.width = 1280;
+        assert_ne!(a.revision(), d.revision());
+        let mut e = sample();
+        e.timeline.segments[0].end_ms = 9_000;
+        assert_ne!(a.revision(), e.revision());
+        let mut f = sample();
+        f.export.crf = Some(18);
+        assert_ne!(a.revision(), f.revision());
+    }
+
+    #[test]
+    fn missing_required_fields_rejected() {
+        let mut v = serde_json::to_value(sample()).unwrap();
+        v.as_object_mut().unwrap().remove("canvas");
+        assert!(serde_json::from_value::<RenderDocument>(v).is_err());
+
+        let mut doc = sample();
+        doc.source.screen = String::new();
+        assert!(doc.validate().is_err());
+        doc.canvas.width = 0;
+        assert!(doc.validate().is_err());
+    }
+
+    #[test]
+    fn segment_defaults_enabled() {
+        let seg: Segment = serde_json::from_str(r#"{"id":"a","startMs":0,"endMs":5}"#).unwrap();
+        assert!(seg.enabled);
+    }
+}

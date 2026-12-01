@@ -1,0 +1,31 @@
+[package]
+name = "nexusvl-editor-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "NexusVL editor/export engine: RenderDocument contract, R4 project compatibility, headless ffmpeg export"
+
+[features]
+# Headless document/timeline/export path — no GPU window required (E0/E1).
+default = ["headless"]
+headless = []
+# GPU compositor path (E2+ cursor/zoom FX). No deps yet — reserved.
+wgpu = []
+# Text/captions via glyphon (E3+). No deps yet — reserved.
+glyphon = []
+# `nexusvl-render` CLI driver (validate/document/export subcommands).
+cli = []
+
+[[bin]]
+name = "nexusvl-render"
+path = "src/bin/nexusvl-render.rs"
+required-features = ["cli"]
+
+[dependencies]
+nexusvl-recorder = { path = "../nexusvl-recorder" }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+tempfile = "3"
+thiserror.workspace = true
+tracing.workspace = true

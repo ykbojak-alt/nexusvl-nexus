@@ -1,0 +1,41 @@
+//! NexusVL editor/export engine (W-REC-E0/E1, ARCH-wrece0spec.md).
+//!
+//! Contract layer: [`document`] defines the versioned [`RenderDocument`]
+//! schema (camelCase JSON, `schemaVersion` required); [`contract`] resolves
+//! and validates R4 project artifacts (`project.json`, `screen.mp4`,
+//! `meta.json`, `cursor.json`, `camera.mp4`, `annotations.json`).
+//!
+//! Export layer (feature `headless`, default): [`timeline`] computes the
+//! effective segment list, [`export`] drives ffmpeg to produce an MP4 plus
+//! an [`ExportReport`]. GPU compositor (`wgpu`), glyphon text and live
+//! preview are later phases (E2–E5) and intentionally have no deps yet.
+//!
+//! Engine boundary (ADR-E0-001/004): this crate consumes R4 *artifact
+//! files* through `nexusvl-recorder`'s public serde types — it never calls
+//! recorder runtime internals. Export truth is the ffmpeg/engine output,
+//! not any webview preview (ADR-E0-002).
+
+pub mod compositor;
+pub mod contract;
+pub mod document;
+pub mod error;
+pub mod export;
+pub mod layout;
+pub mod media;
+pub mod scene;
+pub mod timeline;
+
+pub use compositor::{
+    AssetContext, Compositor, FrameInput, FrameTarget, RendererBackend, SegmentResolver, TimelineResolver,
+};
+pub use contract::{load_project, validate_document, validate_project, CompatibilityReport, ResolvedProject};
+pub use document::{
+    AnnotationTrack, BurnMode, CameraLayout, CameraTrack, Canvas, CaptionTrack, ClickPulse, CursorRender,
+    CursorSmoothing, CursorTrackRef, Deadzone, ExportMetadata, ExportResolution, ExportSettings,
+    ExportThumbnail, PreviewConfig, RenderDocument, RenderMode, RenderSource, ScreenTrack, RenderTimeline,
+    Segment, SpeedLimit, TrackRender, TrackSet, Transform, ZoomKeyframe, ZoomTrack, RENDER_SCHEMA_VERSION,
+};
+pub use error::EngineError;
+pub use export::{export_headless, ExportReport, ExportRequest, FallbackEntry};
+/// C4: one report type for export AND preview — `RenderReport` is an alias.
+pub type RenderReport = ExportReport;

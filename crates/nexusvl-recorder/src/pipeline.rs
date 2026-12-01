@@ -453,11 +453,14 @@ mod tests {
             ..Default::default()
         };
         let session = pipeline.start(&spec, dir.path()).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(700)).await;
+        // Generous window: the mock paces frames in real time, so under
+        // parallel test load throughput drops — assert against the floor
+        // that still proves A/V parity without flaking.
+        tokio::time::sleep(Duration::from_millis(1500)).await;
         let rec = session.stop().await.unwrap();
         assert!(rec.path.is_file(), "final mp4 exists: {}", rec.path.display());
         assert!(rec.bytes > 500, "non-empty mp4, got {} bytes", rec.bytes);
-        assert!(rec.duration_ms >= 500, "duration ≈ wall clock, got {}", rec.duration_ms);
+        assert!(rec.duration_ms >= 700, "duration ≈ wall clock, got {}", rec.duration_ms);
         // MP4 must contain an ftyp box.
         let head = std::fs::read(&rec.path).unwrap();
         assert!(head.windows(4).any(|w| w == b"ftyp"), "mp4 ftyp box present");

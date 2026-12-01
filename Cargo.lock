@@ -3636,6 +3636,7 @@ version = "0.5.0"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.22.1",
  "block2",
  "clipboard-rs",
  "nexusvl-core",
@@ -3669,6 +3670,19 @@ dependencies = [
  "windows-sys 0.61.2",
  "winreg",
  "x11rb",
+]
+
+[[package]]
+name = "nexusvl-editor-engine"
+version = "0.5.0"
+dependencies = [
+ "nexusvl-recorder",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

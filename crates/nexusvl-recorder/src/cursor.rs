@@ -125,18 +125,27 @@ impl CursorTracker {
     /// rect (physical px, same space as `GetCursorPos`) of the recorded area —
     /// crop-aware: the caller passes the output region, not the full source.
     pub fn start(epoch: Instant, capture_rect: Rect, scale_factor: f64) -> Self {
-        let mut tracker = Self::start_with(epoch, capture_rect, scale_factor, platform_sample);
+        let tracker = Self::start_with(epoch, capture_rect, scale_factor, platform_sample);
         // R3.1: attach OS click events (Windows WH_MOUSE_LL) into the same
         // sample stream. Failure to install is non-fatal — moves still track.
         #[cfg(all(windows, feature = "wgc-capture"))]
-        {
-            tracker.click_hook = crate::backend::windows::cursor::ClickHook::start(
+        let tracker = {
+            let mut t = tracker;
+            t.click_hook = crate::backend::windows::cursor::ClickHook::start(
                 epoch,
                 capture_rect,
-                tracker.samples.clone(),
+                t.samples.clone(),
             );
-        }
+            t
+        };
         tracker
+    }
+
+    /// Test hook: current sample count (tests poll instead of sleeping a
+    /// fixed interval — thread spawn can lag under parallel test load).
+    #[cfg(test)]
+    pub fn sample_count(&self) -> usize {
+        self.samples.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 
     /// Testable core: the sampler function is injected so unit tests don't
@@ -291,7 +300,12 @@ mod tests {
         }
         let rect = Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 };
         let tracker = CursorTracker::start_with(Instant::now(), rect, 1.0, far_sampler);
-        std::thread::sleep(Duration::from_millis(40));
+        // Poll instead of a fixed sleep: under parallel test load the
+        // sampler thread may not be scheduled within a few ms.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while tracker.sample_count() == 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         let track = tracker.stop();
         assert!(!track.samples.is_empty());
         for s in &track.samples {

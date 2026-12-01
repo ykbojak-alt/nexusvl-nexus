@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/nexusvl-core", "crates/nexusvl-cli", "crates/nexusvl-mobile", "crates/nexusvl-remote", "crates/nexusvl-recorder", "apps/desktop/src-tauri"]
+members = ["crates/nexusvl-core", "crates/nexusvl-cli", "crates/nexusvl-mobile", "crates/nexusvl-remote", "crates/nexusvl-recorder", "crates/nexusvl-editor-engine", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.5.0"

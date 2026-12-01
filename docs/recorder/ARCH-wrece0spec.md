@@ -57,18 +57,19 @@ Dependencies (E0/E1 minimal): `serde`, `serde_json`, `thiserror`, `anyhow` or cr
 
 ### E0.2 RenderDocument schema v1
 
-**Task:** define versioned render contract, serde-stable, camelCase JSON.
+**Task:** define versioned render contract, serde-stable, camelCase JSON. E0 фиксирует **полную** additive-схему v1 (все поля, которые используют E2..E5) — позже фазы добавляют только поведение, не форму.
 
 ```json
 {
   "schemaVersion": 1,
   "projectId": "rec_...",
   "source": {
-    "projectDir": "...optional absolute at runtime, not persisted in portable form...",
+    "projectDir": null,
     "screen": "screen.mp4",
     "camera": "camera.mp4",
     "cursor": "cursor.json",
     "annotations": "annotations.json",
+    "captions": null,
     "meta": "meta.json"
   },
   "canvas": { "width": 1920, "height": 1080, "fps": 30, "background": "#000000" },
@@ -77,19 +78,61 @@ Dependencies (E0/E1 minimal): `serde`, `serde_json`, `thiserror`, `anyhow` or cr
     "segments": [ { "id": "seg1", "startMs": 0, "endMs": 12345, "enabled": true } ]
   },
   "tracks": {
-    "screen": { "enabled": true, "crop": null, "transform": { "x": 0, "y": 0, "w": 1920, "h": 1080 }, "opacity": 1.0 },
-    "camera": { "enabled": false, "file": "camera.mp4", "offsetMs": 0, "layout": "bottom-right", "transform": null },
-    "cursor": { "enabled": true, "file": "cursor.json" },
-    "annotations": { "enabled": true, "file": "annotations.json", "burnMode": "ass_overlay" }
+    "screen":      { "enabled": true, "crop": null, "transform": { "x": 0, "y": 0, "w": 1920, "h": 1080 }, "opacity": 1.0 },
+    "camera":      { "enabled": false, "file": "camera.mp4", "offsetMs": 0, "layout": "bottom-right", "transform": null },
+    "cursor": {
+      "enabled": true, "file": "cursor.json",
+      "render": {
+        "visible": true, "sizePx": 24, "shapeSprites": "system-default-v1",
+        "smoothing": { "mode": "spring", "stiffness": 180, "damping": 24, "maxDtMs": 50 },
+        "clickPulse": { "enabled": true, "radiusPx": 24, "durationMs": 280, "opacity": 0.35 }
+      }
+    },
+    "zoom": {
+      "enabled": false, "mode": "auto_follow", "maxScale": 1.8, "minScale": 1.0,
+      "deadzone": { "x": 0.18, "y": 0.14 },
+      "speedLimit": { "panPerSec": 0.9, "zoomPerSec": 1.2 },
+      "easeMs": 180, "paddingPx": 24, "keyframes": []
+    },
+    "annotations": {
+      "enabled": true, "file": "annotations.json",
+      "render": {
+        "mode": "gpu_compositor", "fallback": "ass_overlay",
+        "supportedKinds": ["text", "box", "highlight", "arrow"],
+        "fontFamily": "Inter", "defaultTextColor": "#FFFFFF"
+      }
+    },
+    "captions": {
+      "enabled": false, "file": null, "format": "srt",
+      "render": { "mode": "gpu_compositor", "fallback": "ass_overlay", "style": "default", "maxWidthPct": 0.86, "bottomMarginPct": 0.08 }
+    }
   },
-  "export": { "preset": "mp4-h264", "crf": 18, "speed": "veryfast", "audio": "copy_or_aac" }
+  "export": {
+    "presetId": "mp4-1080p30-balanced",
+    "container": "mp4", "videoCodec": "h264", "audioCodec": "aac", "audioPolicy": "copy_if_aac_else_aac",
+    "quality": "balanced", "crf": 20, "bitrateKbps": null, "encoderPreset": "veryfast",
+    "fps": 30, "resolution": { "w": 1920, "h": 1080 }, "aspect": "16:9",
+    "layoutTemplate": "screen-center", "safeMarginPct": 0.0,
+    "hwAccel": "auto", "encoder": "auto",
+    "metadata": { "title": "", "artist": "NexusVL", "comment": "" },
+    "thumbnail": { "enabled": true, "atMs": 0, "path": null }
+  },
+  "preview": {
+    "enabled": true, "resolution": "auto", "targetFps": 30,
+    "maxCachedFrames": 90, "maxCacheMb": 512,
+    "decodeAheadSeconds": 2.0, "decodeBehindSeconds": 1.0,
+    "audioEnabled": true, "lowLatencyScrub": true
+  }
 }
 ```
 
 Rules:
 - `schemaVersion` required. Unknown >1 hard error.
-- All artifact file references portable/relative inside project dir; runtime resolver may absolutize.
-- `burnMode` E1 default `ass_overlay`; future `gpu_compositor`.
+- Все поля `#[serde(default)]` (additive v1). E2..E5 не добавляют полей — только реализуют поведение.
+- All artifact file references portable/relative inside project dir; runtime resolver may absolutize (`source.projectDir` runtime-only, not persisted as portable contract field).
+- `tracks.annotations.render.mode` — канон (`gpu_compositor|ass_overlay|none`). Legacy `burnMode` читается только на load: `burnMode:"ass_overlay"→render.mode:"ass_overlay"`, `burnMode:"gpu_compositor"→render.mode:"gpu_compositor"`; если оба присутствуют, побеждает `render.mode` и при расхождении эмитится warning `legacy field 'burnMode' ignored`. Новые документы `burnMode` не сериализуют.
+- `export` использует единый ExportConfig (см. `ARCH-wrece5spec.md §1`). Legacy E0 поля на load: `preset→presetId`, `audio:"copy_or_aac"→audioCodec:"aac", audioPolicy:"copy_if_aac_else_aac"`, `speed→encoderPreset`.
+- `export.layoutTemplate` — глобальный владелец раскладки; `tracks.camera.layout` — хинт, применяется только если слот камеры в шаблоне `null` (см. `ARCH-wrece5spec.md §6.2`).
 - Document is derivable from R4 `project.json` + `meta.json` + editor state; not a replacement for project manifest.
 
 ### E0.3 R4 artifact compatibility contract
@@ -103,7 +146,8 @@ Rules:
 | `meta.json` | recommended | duration/fps/size/encoder; missing = probe fallback |
 | `cursor.json` | optional | version 1, normalized samples; missing disables cursor FX |
 | `camera.mp4` | optional | canonical normalized MP4 preferred; missing disables camera |
-| `annotations.json` | optional | version 1, normalized 0..1 coords; missing disables annotations |
+| `annotations.json` | optional | version 1, normalized 0..1 coords; missing disables annotations. Loader rule: if JSON object with `version` -> `version==1` accepted, `version>1` hard error; if JSON array -> legacy per-video pixel coords, convert via `from_legacy(array, canvas.width, canvas.height)` + warning; else hard error. |
+| `captions` (`.srt/.ass/.ssa`) | optional | resolved by `tracks.captions.file` relative to projectDir; fallback: look for `captions.srt` in projectDir; missing -> warning, captions track disabled. |
 
 Validation output: `CompatibilityReport { ok, errors[], warnings[], resolved: ResolvedProject }`.
 
@@ -122,6 +166,138 @@ Create `docs/adr/` or `docs/recorder/adr/` entries (spec task, actual files post
 - Add `THIRD_PARTY_NOTICES.md` entry for `capptivo-engine` / referenced files if code imported/adapted.
 - New NexusVL-original code: AGPL-3.0-or-later consistent with repo.
 - Do not copy large engine subsystems blindly; E1 should be minimal original implementation unless explicitly ported.
+- Asset attribution rule applies also to E2 `assets/cursors/` and E3 `assets/fonts/`: CC0/MIT/OFL only, record in `THIRD_PARTY_NOTICES.md`.
+
+### E0.6 `document_rev` (C5)
+
+`document_rev = sha256(canonical_json(R))`, где `R` — только пиксель-влияющая часть документа. Encode/preview-параметры исключены.
+
+**Входит в rev (R):**
+```text
+schemaVersion
+canvas                       // width,height,fps,background
+timeline                     // durationMs, segments[] (id,startMs,endMs,enabled)
+tracks.screen                // enabled, crop, transform, opacity
+tracks.camera                // enabled, file, offsetMs, layout, transform
+tracks.cursor                // enabled, file, render{smoothing,sizePx,shapeSprites,visible,clickPulse}
+tracks.zoom                  // весь блок
+tracks.annotations           // enabled, file, render{mode,fallback,supportedKinds,fontFamily,defaultTextColor}
+tracks.captions              // enabled, file, format, render{style,maxWidthPct,bottomMarginPct,fontFamily,...}
+export.layoutTemplate        // + export.safeMarginPct
+export.resolution            // w,h
+export.aspect
+source_fingerprints          // для каждого referenced media: {name, size, mtime_ms}  (или content sha256, если дёшево)
+```
+
+**НЕ входит (исключено явно):**
+```text
+export.{presetId,quality,crf,bitrateKbps,encoderPreset,encoder,hwAccel,fps,metadata,thumbnail}
+preview.*                    // targetFps,resolution,maxCacheMb — не влияют на пиксели экспорта
+```
+
+**Правила потребителей:**
+- E4 кэш: `CacheKey{document_rev, output_frame_index, quality_tier}`.
+- E5 job identity: `job_identity = (document_rev, export.fps, export.*encode-params)`; `retry` переиспользует `document_rev` и `presetId`, но пере-пробует encoder, если не запинен как known-good.
+- Канонизация JSON: ключи сортированы, числа — фиксированный формат (нет `1.0` vs `1`), floats минимум 6 знаков.
+
+Инвалидация: любое изменение полей R → новый rev; изменение только encode/preview → rev не меняется.
+
+### E0.7 RendererBackend + parity (HIGH-1)
+
+```rust
+pub enum RendererBackend { FfmpegFilter, GpuCompositor }
+pub enum ParityGrade { Exact, Approximate, NotComparable }
+```
+
+- E1/E2 экспорт-путь: `backend = FfmpegFilter`, `parityGrade = Approximate`.
+- E3: `GpuCompositor` при доступной фиче; иначе fallback с `backend=FfmpegFilter, parityGrade=Approximate`.
+- E4 parity-эталон: только `GpuCompositor↔GpuCompositor` (hash/SSIM tolerance). FfmpegFilter export сравнивается только сам с собой (детерминизм), не с GPU preview.
+- `RendererBackend` и `ParityGrade` пишутся в `ExportReport.renderer`.
+
+### E0.8 Engine traits (HIGH-2)
+
+```rust
+// source<->output time
+pub trait TimelineResolver {
+    fn output_duration_ms(&self) -> i64;
+    fn source_to_output_ms(&self, source_ms: i64) -> Option<i64>;
+    fn output_to_source_ms(&self, output_ms: i64) -> Option<i64>;
+    fn segments(&self) -> &[ResolvedSegment];
+}
+
+// immutable shared resources для preview-сессии и экспорта
+pub struct AssetContext {
+    pub fonts: FontRegistry,
+    pub cursor_sprites: CursorSpriteSet,
+    pub shape_assets: ShapeAssets,
+}
+
+pub struct FrameInput<'a> {
+    pub document: &'a RenderDocument,
+    pub resolver: &'a dyn TimelineResolver,
+    pub assets: &'a AssetContext,
+    pub layout: &'a CanvasLayoutTransform,
+    pub output_frame_index: u64,
+    pub output_time_ms: u64,
+}
+
+pub trait Compositor {
+    type Target;                                   // wgpu texture / RGBA buffer / ffmpeg frame
+    fn backend(&self) -> RendererBackend;
+    fn parity_grade(&self) -> ParityGrade;
+    fn render_frame(&self, input: FrameInput<'_>, target: &mut Self::Target) -> Result<FrameReport>;
+}
+
+pub struct FrameReport {
+    pub output_time_ms: u64,
+    pub annotations_rendered: u32,
+    pub captions_rendered: u32,
+    pub fallbacks: Vec<Fallback>,                  // см. C4 / ExportReport.fallbacks
+}
+```
+
+E4 `CompositorAdapter` — тонкая обёртка; `AssetContext` создаётся один раз на сессию и шарится immutable; `TimelineResolver` — единственный источник source↔output mapping (E1/E2/E3 его не дублируют).
+
+### E0.9 `CanvasLayoutTransform` (HIGH-3)
+
+Три пространства:
+1. **source (capture) space** — `captureRect` в физических px; сюда нормирован `cursor.json` (0..1 в captureRect).
+2. **screen-content space** — где на выходном canvas нарисован контент экрана (после template/pad/crop), 0..1 по нарисованному screen-прямоугольнику.
+3. **output-canvas space** — финальный canvas (w×h), 0..1 по всему кадру (включая letterbox/фон).
+
+```rust
+pub struct CanvasLayoutTransform {
+    pub capture_rect: Rect,        // source, physical px
+    pub source_size: (u32, u32),   // screen.mp4 px
+    pub content_rect: Rect,        // screen drawn on canvas, canvas px (template/pad/crop)
+    pub scale: f64,                // content_rect.w / visible source width
+}
+impl CanvasLayoutTransform {
+    pub fn cursor_norm_to_canvas(&self, nx: f64, ny: f64) -> (f64, f64);     // nx,ny in captureRect
+    pub fn content_norm_to_canvas(&self, nx: f64, ny: f64) -> (f64, f64);    // nx,ny in screen-content
+    pub fn source_px_to_canvas(&self, sx: f64, sy: f64) -> (f64, f64);
+    pub fn canvas_to_content_norm(&self, cx: f64, cy: f64) -> (f64, f64);    // инверсия для hit-test/UI
+}
+```
+
+| Данные | Нормированы в | Пересчёт | Обоснование |
+|---|---|---|---|
+| `cursor.json` samples (x,y) | `captureRect` | `cursor_norm_to_canvas` | курсор приклеен к контенту под кроп/letterbox |
+| zoom center / keyframes | screen-content | zoom применяется в content-space → `content_rect` | зум вокруг точки контента |
+| `annotations.json` (x,y,w,h) | screen-content | `content_norm_to_canvas` | аннотация на экране, не уезжает в чёрную полосу |
+| captions (maxWidthPct/bottomMarginPct) | output-canvas | canvas-space | капшены — UI зрителя, по низу финального кадра |
+| `camera.layout` slot | output-canvas | template/camera.layout (C3) | камера — элемент раскладки финального кадра |
+| cursor `sizePx`, pulse radius | output-canvas px | `sizePx` в canvas-px (фиксированный размер на выходе) | |
+
+### E0.10 Precedence / backward compatibility (§12)
+
+```text
+1. schemaVersion=1 остаётся; все новые поля #[serde(default)]; отсутствие = default.
+2. Legacy-алиасы (burnMode, preset, audio, speed) читаются ТОЛЬКО при отсутствии канона.
+3. Оба поля присутствуют → канон побеждает; расхождение значений → warning "legacy '<x>' ignored".
+4. При записи документа legacy-поля НЕ сериализуются.
+5. Неизвестный schemaVersion>1 → hard error (как сейчас).
+```
 
 ## 2. E1 — Headless export MVP
 
@@ -129,6 +305,8 @@ Create `docs/adr/` or `docs/recorder/adr/` entries (spec task, actual files post
 
 **Input:** project dir or RenderDocument JSON.  
 **Output:** MP4 file + export report JSON.
+
+**Renderer backend (HIGH-1):** E1 uses `RendererBackend::FfmpegFilter`, `ParityGrade::Approximate`. GPU compositor path is E3+.
 
 MVP stages:
 1. Resolve/validate project artifacts.
@@ -157,15 +335,17 @@ MVP stages:
 ### E1.3 Types (spec)
 
 ```text
-RenderDocument { schema_version, project_id, source, canvas, timeline, tracks, export }
+RenderDocument { schema_version, project_id, source, canvas, timeline, tracks, export, preview }
 Timeline { duration_ms, segments[] }
 Segment { id, start_ms, end_ms, enabled }
 ScreenTrack { enabled, crop, transform, opacity }
 CameraTrack { enabled, file, offset_ms, layout, transform }
-CursorTrackRef { enabled, file }
-AnnotationsTrack { enabled, file, burn_mode }
+CursorTrackRef { enabled, file, render? }
+ZoomTrack { enabled, mode, maxScale, minScale, deadzone, speedLimit, easeMs, paddingPx, keyframes[] }
+AnnotationsTrack { enabled, file, render{mode,fallback,...} }  // burnMode legacy alias
+CaptionsTrack { enabled, file, format, render{mode,fallback,...} }
 ExportRequest { project_dir?, document?, output_path, overwrite, ffmpeg_path?, ffprobe_path? }
-ExportReport { ok, output_path, duration_ms, warnings[], encoder, ffmpeg_cmd_summary }
+ExportReport — единый канон, см. `ARCH-wrece5spec.md §8` (renderer/encoder/layout/annotations/captions/metadata/thumbnail/fallbacks[])
 CompatibilityReport { ok, errors[], warnings[], resolved }
 ```
 

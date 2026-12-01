@@ -1,0 +1,381 @@
+//! R4 artifact compatibility contract (ARCH-wrece0spec §E0.3).
+//!
+//! [`load_project`] resolves a project dir into absolute artifact paths;
+//! [`validate_project`] produces a [`CompatibilityReport`] (errors vs
+//! warnings — missing *optional* artifacts warn and disable their track,
+//! missing *required* ones fail). Artifact *parsing* reuses the recorder
+//! crate's public serde types: the engine consumes artifact files, never
+//! recorder runtime internals (ADR-E0-004).
+
+use crate::document::{BurnMode, CameraLayout, RenderDocument, RenderMode, RenderSource, RenderTimeline,
+                      Segment, TrackSet, Canvas, ExportSettings, PreviewConfig};
+use crate::error::{EngineError, Result};
+use nexusvl_recorder::project::{AnnotationDocument, Project, ProjectMeta, PROJECT_SCHEMA_VERSION};
+use nexusvl_recorder::encoder::find_ffprobe;
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+
+/// A resolved R4 project: manifest + absolute artifact paths that exist.
+#[derive(Debug)]
+pub struct ResolvedProject {
+    pub dir: PathBuf,
+    pub project: Project,
+    pub meta: Option<ProjectMeta>,
+    pub screen: PathBuf,
+    pub camera: Option<PathBuf>,
+    pub cursor: Option<PathBuf>,
+    pub annotations_path: Option<PathBuf>,
+    pub annotations_doc: Option<AnnotationDocument>,
+}
+
+/// Validation outcome per spec: `ok` + machine-readable errors/warnings +
+/// the resolved project when usable.
+#[derive(Debug)]
+pub struct CompatibilityReport {
+    pub ok: bool,
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+    pub resolved: Option<ResolvedProject>,
+}
+
+/// Resolve a project dir. Hard-fails only when `project.json` is missing or
+/// unparsable or `schemaVersion != 1` — artifact presence is the validator's
+/// job so callers get the full report instead of a first-error abort.
+pub fn load_project(dir: &Path) -> Result<ResolvedProject> {
+    let manifest_path = dir.join("project.json");
+    let raw = std::fs::read_to_string(&manifest_path).map_err(|e| {
+        EngineError::Artifact(format!("cannot read {}: {e}", manifest_path.display()))
+    })?;
+    let project: Project = serde_json::from_str(&raw)
+        .map_err(|e| EngineError::Artifact(format!("invalid project.json: {e}")))?;
+    if project.schema_version != PROJECT_SCHEMA_VERSION {
+        return Err(EngineError::Artifact(format!(
+            "unsupported project schemaVersion {} (expected {})",
+            project.schema_version, PROJECT_SCHEMA_VERSION
+        )));
+    }
+    let screen_name = project
+        .files
+        .screen
+        .clone()
+        .ok_or_else(|| EngineError::Artifact("project.json has no files.screen".into()))?;
+    let resolve = |name: &Option<String>| -> Option<PathBuf> {
+        name.as_ref().map(|n| dir.join(n)).filter(|p| p.is_file())
+    };
+    Ok(ResolvedProject {
+        dir: dir.to_path_buf(),
+        screen: dir.join(screen_name),
+        camera: resolve(&project.files.camera),
+        cursor: resolve(&project.files.cursor),
+        annotations_path: resolve(&project.files.annotations),
+        annotations_doc: None, // loaded lazily by the exporter
+        project,
+        meta: None,
+    })
+}
+
+/// Full compatibility check: resolve + artifact table from spec §E0.3.
+pub fn validate_project(dir: &Path) -> CompatibilityReport {
+    let mut errors = Vec::new();
+    let mut warnings = Vec::new();
+    let mut resolved = match load_project(dir) {
+        Ok(r) => Some(r),
+        Err(e) => {
+            errors.push(e.to_string());
+            None
+        }
+    };
+    let Some(r) = resolved.as_mut() else {
+        return CompatibilityReport { ok: false, errors, warnings, resolved: None };
+    };
+
+    // screen.mp4 — required, must have a video stream (ffprobe when available).
+    if !r.screen.is_file() {
+        errors.push(format!("screen file missing: {}", r.screen.display()));
+    } else if let Some(ffprobe) = find_ffprobe() {
+        match crate::media::ffmpeg::probe(&ffprobe, &r.screen) {
+            Ok(info) if !info.has_video => {
+                errors.push(format!("screen has no video stream: {}", r.screen.display()));
+            }
+            Ok(_) => {}
+            Err(e) => warnings.push(format!("ffprobe screen failed (existence only): {e}")),
+        }
+    } else {
+        warnings.push("ffprobe not found — screen stream not verified".into());
+    }
+
+    // meta.json — recommended; missing → probe fallback warning.
+    let meta_name = r.project.files.meta.clone().unwrap_or_else(|| "meta.json".into());
+    let meta_path = r.dir.join(&meta_name);
+    if meta_path.is_file() {
+        match std::fs::read_to_string(&meta_path)
+            .map_err(|e| e.to_string())
+            .and_then(|s| serde_json::from_str::<ProjectMeta>(&s).map_err(|e| e.to_string()))
+        {
+            Ok(m) => r.meta = Some(m),
+            Err(e) => warnings.push(format!("meta.json unreadable, probe fallback: {e}")),
+        }
+    } else {
+        warnings.push("meta.json missing — dimensions/duration fall back to ffprobe".into());
+    }
+
+    // cursor.json — optional; missing disables cursor FX (E2 anyway).
+    if r.project.files.cursor.is_some() && r.cursor.is_none() {
+        warnings.push("cursor.json referenced but missing — cursor FX disabled".into());
+    }
+    if let Some(p) = &r.cursor {
+        match check_json_version(p, "cursor.json") {
+            Ok(v) if v != 1 => warnings.push(format!("cursor.json version {v} != 1")),
+            Err(e) => warnings.push(format!("cursor.json unreadable: {e}")),
+            _ => {}
+        }
+    }
+
+    // camera.mp4 — optional; referenced-but-missing warns.
+    if r.project.files.camera.is_some() && r.camera.is_none() {
+        warnings.push("camera track referenced but camera.mp4 missing — camera disabled".into());
+    }
+
+    // annotations.json — optional; referenced-but-missing warns; version check.
+    // MED-4: detect the legacy top-level *array* form explicitly — it is a
+    // pixel-space doc from before normalized timed annotations and must be
+    // ignored with a clear warning, not a generic "unreadable" parse error.
+    if let Some(p) = &r.annotations_path {
+        let parsed = std::fs::read_to_string(p)
+            .map_err(|e| e.to_string())
+            .and_then(|s| {
+                let v: Value = serde_json::from_str(&s).map_err(|e| e.to_string())?;
+                if v.is_array() {
+                    return Err("LEGACY_ARRAY".to_string());
+                }
+                serde_json::from_value::<AnnotationDocument>(v).map_err(|e| e.to_string())
+            });
+        match parsed {
+            Ok(doc) => {
+                if doc.version != 1 {
+                    warnings.push(format!("annotations.json version {} != 1", doc.version));
+                }
+                r.annotations_doc = Some(doc);
+            }
+            Err(e) if e == "LEGACY_ARRAY" => {
+                warnings.push(
+                    "annotations.json is a legacy pixel-space array — ignored; \
+                     normalized timed doc (version 1) required"
+                        .into(),
+                );
+            }
+            Err(e) => warnings.push(format!("annotations.json unreadable: {e}")),
+        }
+    } else if r.project.files.annotations.is_some() {
+        warnings.push("annotations referenced but file missing — annotations disabled".into());
+    }
+
+    CompatibilityReport { ok: errors.is_empty(), errors, warnings, resolved }
+}
+
+fn check_json_version(path: &Path, what: &str) -> std::result::Result<u32, String> {
+    let v: Value = serde_json::from_str(
+        &std::fs::read_to_string(path).map_err(|e| format!("{what}: {e}"))?,
+    )
+    .map_err(|e| format!("{what}: {e}"))?;
+    Ok(v.get("version").and_then(Value::as_u64).unwrap_or(0) as u32)
+}
+
+/// Validate an explicit [`RenderDocument`] against a project dir: schema
+/// checks plus artifact presence for every file the document references.
+pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityReport {
+    let mut errors = Vec::new();
+    let mut warnings = Vec::new();
+    if let Err(e) = doc.validate() {
+        errors.push(e);
+    }
+    let base = doc.source.project_dir.as_deref().map(PathBuf::from).unwrap_or_else(|| dir.to_path_buf());
+    let check = |name: &str, what: &str, required: bool, errors: &mut Vec<String>, warnings: &mut Vec<String>| {
+        let p = base.join(name);
+        if p.is_file() {
+            true
+        } else if required {
+            errors.push(format!("{what} missing: {}", p.display()));
+            false
+        } else {
+            warnings.push(format!("{what} referenced but missing: {}", p.display()));
+            false
+        }
+    };
+    check(&doc.source.screen, "screen", true, &mut errors, &mut warnings);
+    if let Some(c) = &doc.source.camera {
+        check(c, "camera", false, &mut errors, &mut warnings);
+    }
+    if doc.tracks.camera.enabled && doc.tracks.camera.file.is_none() {
+        warnings.push("camera track enabled but no file".into());
+    }
+    // C1: warn only when the *effective* mode is gpu_compositor AND its
+    // fallback can't produce pixels in E1 (ass_overlay fallback is fine —
+    // export_headless records a FallbackEntry instead).
+    if doc.tracks.annotations.enabled
+        && doc.tracks.annotations.effective_mode() == RenderMode::GpuCompositor
+        && doc.tracks.annotations.effective_fallback() != RenderMode::AssOverlay
+    {
+        warnings.push(
+            "annotations render.mode gpu_compositor without ass_overlay fallback — E3 required, export will fail"
+                .into(),
+        );
+    }
+    if doc.tracks.cursor.enabled {
+        // Cursor FX is E2 — warn that E1 export ignores it.
+        warnings.push("cursor track enabled but cursor FX is E2 — ignored by headless export".into());
+    }
+    CompatibilityReport { ok: errors.is_empty(), errors, warnings, resolved: None }
+}
+
+/// Build the default [`RenderDocument`] for a resolved project (E1.4:
+/// `document --project <dir>`).
+pub fn build_render_document(r: &ResolvedProject) -> RenderDocument {
+    let p = &r.project;
+    let meta = r.meta.as_ref();
+    let (w, h, fps) = match meta {
+        Some(m) if m.width > 0 => (m.width, m.height, m.fps.max(1)),
+        _ => (p.capture.width, p.capture.height, p.capture.fps.max(1)),
+    };
+    RenderDocument {
+        schema_version: crate::document::RENDER_SCHEMA_VERSION,
+        project_id: Some(p.id.clone()),
+        source: RenderSource {
+            project_dir: Some(r.dir.display().to_string()),
+            screen: p.files.screen.clone().unwrap_or_else(|| "screen.mp4".into()),
+            camera: p.files.camera.clone(),
+            cursor: p.files.cursor.clone(),
+            annotations: p.files.annotations.clone(),
+            meta: Some("meta.json".into()),
+            captions: None,
+        },
+        canvas: Canvas { width: w, height: h, fps, background: "#000000".into() },
+        timeline: RenderTimeline {
+            duration_ms: p.timeline.duration_ms,
+            segments: p
+                .timeline
+                .segments
+                .iter()
+                .map(|s| Segment {
+                    id: s.id.clone(),
+                    start_ms: s.start_ms,
+                    end_ms: s.end_ms,
+                    enabled: s.enabled,
+                })
+                .collect(),
+        },
+        tracks: TrackSet {
+            screen: Default::default(),
+            camera: crate::document::CameraTrack {
+                enabled: r.camera.is_some(),
+                file: p.files.camera.clone(),
+                offset_ms: meta.and_then(|m| m.camera_offset_ms).unwrap_or(0),
+                layout: CameraLayout::BottomRight,
+                transform: None,
+            },
+            cursor: crate::document::CursorTrackRef {
+                enabled: false, // E2
+                file: p.files.cursor.clone(),
+                render: None,
+            },
+            annotations: crate::document::AnnotationTrack {
+                enabled: r.annotations_path.is_some(),
+                file: p.files.annotations.clone(),
+                burn_mode: BurnMode::AssOverlay,
+                render: None,
+            },
+            // E2/E3 tracks: off by default; documents opt in explicitly.
+            zoom: crate::document::ZoomTrack::default(),
+            captions: crate::document::CaptionTrack::default(),
+        },
+        export: ExportSettings::default(),
+        preview: PreviewConfig::default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nexusvl_recorder::project::{ProjectCapture, ProjectFiles, ProjectSource, Timeline as ProjTimeline, TimelineSegment};
+
+    fn manifest_json(dir: &Path, files: ProjectFiles) {
+        let p = Project {
+            schema_version: 1,
+            id: "rec_t".into(),
+            title: "t".into(),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            updated_at: "2026-01-01T00:00:00Z".into(),
+            source: ProjectSource { kind: "display".into(), source_id: None, source_title: None, crop: None },
+            capture: ProjectCapture {
+                fps: 30, width: 640, height: 360, scale_factor: 1.0,
+                captured_system_audio: true, captured_microphone: false,
+                captured_camera: false, tracks_cursor: false,
+            },
+            files,
+            timeline: ProjTimeline {
+                duration_ms: 2000,
+                segments: vec![TimelineSegment { id: "s1".into(), start_ms: 0, end_ms: 2000, enabled: true }],
+            },
+            editor_state: Default::default(),
+        };
+        std::fs::write(dir.join("project.json"), serde_json::to_string(&p).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn missing_screen_file_is_error_not_panic() {
+        let dir = tempfile::tempdir().unwrap();
+        manifest_json(dir.path(), ProjectFiles { screen: Some("screen.mp4".into()), ..Default::default() });
+        let rep = validate_project(dir.path());
+        assert!(!rep.ok);
+        assert!(rep.errors.iter().any(|e| e.contains("screen file missing")), "{:?}", rep.errors);
+        assert!(rep.warnings.iter().any(|w| w.contains("meta.json")), "{:?}", rep.warnings);
+    }
+
+    #[test]
+    fn referenced_but_missing_optionals_warn() {
+        let dir = tempfile::tempdir().unwrap();
+        manifest_json(dir.path(), ProjectFiles {
+            screen: Some("screen.mp4".into()),
+            camera: Some("camera.mp4".into()),
+            annotations: Some("annotations.json".into()),
+            ..Default::default()
+        });
+        // screen.mp4 exists but isn't a real video — without ffprobe we can't
+        // verify; on machines WITH ffprobe this becomes a stream error, so
+        // only assert the warning paths that don't depend on probing.
+        std::fs::write(dir.path().join("screen.mp4"), b"not a video").unwrap();
+        let rep = validate_project(dir.path());
+        assert!(rep.warnings.iter().any(|w| w.contains("camera track referenced")), "{:?}", rep.warnings);
+        assert!(rep.warnings.iter().any(|w| w.contains("annotations referenced")), "{:?}", rep.warnings);
+    }
+
+    #[test]
+    fn bad_schema_version_fails_load() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("project.json"), r#"{"schemaVersion":99}"#).unwrap();
+        // Unparsable as Project → artifact error either way.
+        assert!(load_project(dir.path()).is_err());
+    }
+
+    #[test]
+    fn build_document_maps_manifest_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        manifest_json(dir.path(), ProjectFiles {
+            screen: Some("screen.mp4".into()),
+            camera: Some("camera.mp4".into()),
+            ..Default::default()
+        });
+        std::fs::write(dir.path().join("screen.mp4"), b"x").unwrap();
+        std::fs::write(dir.path().join("camera.mp4"), b"x").unwrap();
+        let r = load_project(dir.path()).unwrap();
+        let doc = build_render_document(&r);
+        assert_eq!(doc.canvas.width, 640);
+        assert_eq!(doc.canvas.fps, 30);
+        assert_eq!(doc.timeline.duration_ms, 2000);
+        assert!(doc.tracks.camera.enabled);
+        assert_eq!(doc.tracks.camera.layout, CameraLayout::BottomRight);
+        assert!(!doc.tracks.annotations.enabled);
+        // Round-trip through JSON keeps it valid.
+        doc.validate().unwrap();
+    }
+}
