@@ -225,7 +225,7 @@ Fallback must never silently change text content; it may change visual fidelity 
 
 `effective_renderer = requested_mode if available_and_supported else fallback else error`
 
-Report must include `requestedRenderer`, `effectiveRenderer`, `fallbackReasons[]`.
+Report — единый `ExportReport` (C4, канон в E0 §E1.3 / E5 §8): `renderer{requested,effective,backend,parityGrade}` + структурированный `fallbacks[]{layer:"renderer",requested,effective,reason}`; плоские `fallbackReasons[]`/`requestedRenderer` упразднены.
 
 ## 7. CLI / reporting
 
@@ -246,8 +246,12 @@ nexusvl-render captions import --in captions.srt --out captions.json
   "renderer": {
     "requested": "gpu_compositor",
     "effective": "ass_overlay",
-    "fallbackReasons": ["wgpu feature not enabled"]
+    "backend": "ffmpeg_filter",
+    "parityGrade": "approximate"
   },
+  "fallbacks": [
+    { "layer": "renderer", "requested": "gpu_compositor", "effective": "ass_overlay", "reason": "wgpu feature not enabled" }
+  ],
   "annotations": { "total": 12, "rendered": 10, "skipped": 2 },
   "captions": { "total": 120, "rendered": 120, "format": "srt" }
 }

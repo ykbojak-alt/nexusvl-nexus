@@ -31,6 +31,8 @@
     "container": "mp4",
     "videoCodec": "h264",
     "audioCodec": "aac",
+    "audioPolicy": "copy_if_aac_else_aac",
+    "encoderPreset": "veryfast",
     "quality": "balanced",
     "crf": 20,
     "bitrateKbps": null,
@@ -38,6 +40,7 @@
     "resolution": { "w": 1920, "h": 1080 },
     "aspect": "16:9",
     "layoutTemplate": "screen-center",
+    "safeMarginPct": 0.0,
     "hwAccel": "auto",
     "encoder": "auto",
     "metadata": { "title": "", "artist": "NexusVL", "comment": "" },
@@ -47,7 +50,9 @@
 ```
 
 Rules:
-- Additive/defaulted; old E0 docs parse.
+- Additive/defaulted; old E0 docs parse. Поля уже в E0 §E0.2, эта фаза добавляет только impl-tasks.
+- `encoderPreset` — ffmpeg `-preset` для libx264/libx265 (E0 legacy `speed` маппится сюда, единое имя с ffmpeg-семантикой `ultrafast..veryslow`).
+- `audioPolicy` — `copy|reencode` политика аудио (E0 legacy `audio:"copy_or_aac"` → `copy_if_aac_else_aac`).
 - `hwAccel/encoder=auto` resolves through capability probe. Explicit values may fail with structured error if unavailable.
 - `resolution/aspect/layoutTemplate` affect output canvas/layout; source timeline/content unchanged.
 
@@ -62,7 +67,7 @@ ExportPreset {
   container: mp4|mov|webm
   videoCodec: h264|hevc|vp9|av1? (MVP may limit)
   audioCodec: aac|opus
-  quality: draft|balanced|high|lossless-ish
+  quality: draft|balanced|high|archive   // "archive" = very low CRF / high bitrate (h264 not lossless; report marks it)
   resolution: {w,h} | "source"
   fps: number | "source"
   aspect: 16:9|9:16|1:1|4:5|source
@@ -131,6 +136,8 @@ ExportJob {
 }
 ```
 
+`document_rev` — sha256 канон-JSON пиксель-влияющей части документа по E0 §E0.6 (encode/preview-параметры исключены). Job identity = `(document_rev, export.fps, export.*encode-params)`; `retry` переиспользует `document_rev` и `presetId`, но пере-пробует encoder, если не запинен как known-good (см. E0 §E0.6 «Правила потребителей»).
+
 States: `queued | probing | rendering | encoding | muxing | thumbnailing | completed | cancelled | failed`.
 
 ### 4.2 Progress / cancel / retry
@@ -181,6 +188,21 @@ Report metadata written/skipped by container support.
 
 Template resolves to deterministic layout transforms over E1/E2 screen/camera/background composition. Captions/annotations remain in output canvas space; safe-margin option avoids social UI overlays.
 
+Разрешение конфликта `camera.layout` ↔ `layoutTemplate` (C3):
+```text
+slot = template.resolve_camera_slot(canvas)          // Rect | None
+if slot is None:
+    camera_rect = camera_layout_to_rect(camera.layout, canvas)  // bottom-right/... → Rect
+else:
+    camera_rect = slot
+    if camera.layout was explicitly set: warn("camera.layout ignored by layoutTemplate")
+```
+- `screen-center` / `screen-fill-crop`: слот камеры `null` → действует `camera.layout`, `camera.transform` (если задан) поверх слота.
+- `screen-top-camera-bottom` / `camera-pip`: слот камеры задан шаблоном → `camera.layout` игнорируется; явно заданный `camera.layout` → warning.
+- `screen::enabled=false` или `camera::enabled=false` — соответствующий слот резолвится в `None`, шаблон деградирует (warning).
+
+`layoutTemplate` меняет `content_rect`; все оверлеи пересчитываются через `CanvasLayoutTransform` (E0 §E0.9), поэтому стабильны под crop/letterbox/стек (HIGH-3).
+
 ## 7. Files / crate additions
 
 ```text
@@ -212,27 +234,30 @@ nexusvl-render thumbnail --project <dir> --at 1500 --out poster.jpg
 
 ### Export report
 
+Единый канон `ExportReport` — см. `ARCH-wrece0spec.md` §E1.3 / CODEX C4 (поля `renderer{requested,effective,backend,parityGrade}`, `encoder{requested,effective,hwAccel}`, `layout{template,canvas,aspect}`, `annotations`, `captions`, `metadata`, `thumbnail`, структурированный `fallbacks[]{layer,requested,effective,reason}`, `warnings`). Example:
+
 ```json
 {
   "ok": true,
   "jobId": "exp_...",
-  "presetId": "mp4-1080p30-balanced",
-  "effective": {
-    "container": "mp4",
-    "videoCodec": "h264",
-    "encoder": "h264_nvenc",
-    "hwAccel": "auto",
-    "resolution": {"w":1920,"h":1080},
-    "fps": 30,
-    "crf": 20
-  },
-  "fallbackReasons": [],
-  "metadata": {"written": ["title","encoder"]},
-  "thumbnail": {"path": "poster.jpg", "atMs": 1500},
+  "documentRev": "sha256:9f2c...",
+  "renderer": { "requested": "gpu_compositor", "effective": "ass_overlay", "backend": "ffmpeg_filter", "parityGrade": "approximate" },
+  "encoder": { "requested": "auto", "effective": "libx264", "hwAccel": "none" },
+  "layout": { "template": "screen-center", "canvas": { "w": 1920, "h": 1080 }, "aspect": "16:9" },
+  "annotations": { "total": 12, "rendered": 10, "skipped": 2 },
+  "captions": { "total": 120, "rendered": 120, "format": "srt" },
+  "metadata": { "written": ["title", "encoder"] },
+  "thumbnail": { "path": "poster.jpg", "atMs": 1500 },
+  "fallbacks": [
+    { "layer": "renderer", "requested": "gpu_compositor", "effective": "ass_overlay", "reason": "wgpu feature not enabled" },
+    { "layer": "encoder",  "requested": "auto",            "effective": "libx264",     "reason": "hw probe failed" }
+  ],
   "durationMs": 12345,
   "warnings": []
 }
 ```
+
+`fallbacks[].layer ∈ {renderer, encoder, graphics, layout}` — плоский `fallbackReasons[]` упразднён.
 
 ## 9. Test plan
 

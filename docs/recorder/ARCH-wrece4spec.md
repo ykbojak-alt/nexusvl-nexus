@@ -28,19 +28,28 @@ E4 consumes E3, it does not redefine it.
 
 ### 1.1 Required E3 contracts
 
+Сигнатуры — канон E0 §E0.8 (`TimelineResolver`, `AssetContext`, `FrameInput`, `Compositor{backend,parity_grade,render_frame}`, `FrameReport`); E4 не переопределяет их.
+
 | Contract | E3 provides | E4 uses |
 |---|---|---|
 | `RenderDocument` | additive tracks/config including annotations/captions/zoom/cursor | single source of truth for preview and export |
 | `Compositor::render_frame(input, output_time, target)` | compose base scene + cursor/zoom + annotations/captions into GPU texture/RGBA target | preview frame generation on scrub/playback |
 | `TimelineResolver` | source<->output time mapping, segment cuts | seek/scrub/playback clock mapping |
 | `AssetContext` | fonts, cursor sprites, shape resources | shared immutable resources across preview session |
-| `RenderReport` warnings/fallbacks | renderer/fallback decisions | preview diagnostics surface |
+| `ExportReport` sub-objects (warnings/fallbacks/renderer) | renderer/fallback decisions — единый отчёт C4, `RenderReport` не существует как отдельный тип | preview diagnostics surface |
 
 ### 1.2 Preview/export parity rule
 
-- **Same document, same resolver, same compositor** for preview and export.
-- Allowed differences: preview may use lower-quality decode/cache, half-res proxy, or dropped frames under load; export must not.
-- Any visual difference beyond documented tolerance/cap degrade is a bug.
+```text
+Preview/export parity rule:
+- Эталон parity: preview(GpuCompositor) vs export(GpuCompositor) — толеранс Exact (hash/SSIM по документу).
+- export(FfmpegFilter) помечается ParityGrade::Approximate; НЕ сравнивается с GPU-превью.
+  Для него parity-тест сравнивает два прогона FfmpegFilter между собой (детерминизм), не с превью.
+- Любое расхождение GpuCompositor↔GpuCompositor сверх толеранса — баг.
+- RendererBackend и ParityGrade пишутся в ExportReport.renderer.
+```
+
+Preview may use lower-quality decode/cache, half-res proxy, or dropped frames under load; export must not.
 
 ## 2. RenderDocument preview path extensions (additive)
 
@@ -101,7 +110,7 @@ Tauri UI (timeline/scrub/play controls)
 Public engine API shape (spec-level):
 
 ```text
-CacheKey { output_frame_index: u64, quality: QualityTier, document_rev: u64 }
+CacheKey { output_frame_index: u64, quality: QualityTier, document_rev: String }
 QualityTier = Full | Half | Quarter
 
 FrameCache::get(key) -> Option<CachedFrame>
@@ -114,7 +123,7 @@ FrameCache::set_limits(max_frames, max_bytes)
 `CachedFrame` metadata: `output_t_ms`, `width`, `height`, `format`, `gpu_texture?`/`cpu_rgba?`, `last_used`, `bytes_estimate`.
 
 Rules:
-- Cache keyed by `document_rev` (monotonic revision/hash of render-affecting inputs). Any edit invalidates affected range or bumps rev.
+- Cache keyed by `document_rev` — sha256 канон-JSON пиксель-влияющей части по E0 §E0.6 (encode/preview-параметры исключены: правка crf/preset/preview не инвалидирует кэш). Любое изменение полей R → новый rev.
 - LRU eviction, but protected window: frames near playhead within `behind/ahead` are less evictable.
 - Hard memory cap enforced before/after put; never exceed cap by more than one in-flight frame.
 - GPU textures may be downscaled or demoted to CPU/RGBA only if explicitly configured; default keep GPU when possible.
