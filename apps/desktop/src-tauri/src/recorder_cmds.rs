@@ -22,11 +22,16 @@ use crate::{e, App, R};
 /// tokio::Mutex (not std): the guard must stay Send across the `.await` in start/stop.
 pub struct RecorderSlot {
     rec: tokio::sync::Mutex<Option<Recorder>>,
+    /// Held for the whole `recorder_start` (busy-check → session install is
+    /// not atomic otherwise — a second start could pass both slot checks while
+    /// the first is still inside `pipeline.start`, W-REC desktop review HIGH-1).
+    /// Serializes starts across BOTH engines (sidecar + native).
+    start_gate: tokio::sync::Mutex<()>,
 }
 
 impl Default for RecorderSlot {
     fn default() -> Self {
-        RecorderSlot { rec: tokio::sync::Mutex::new(None) }
+        RecorderSlot { rec: tokio::sync::Mutex::new(None), start_gate: tokio::sync::Mutex::new(()) }
     }
 }
 
@@ -159,6 +164,11 @@ pub async fn recorder_start(app: State<'_, App>, slot: State<'_, RecorderSlot>, 
     if let Err(m) = enabled(&app) {
         return Err(start_err("internal", m));
     }
+    // One start at a time across both engines: the busy checks below and the
+    // session install are not atomic, and `pipeline.start` is slow (WGC probe +
+    // ffmpeg spawn). Holding this gate makes a concurrent second call observe
+    // the finished first session and fail busy instead of double-recording.
+    let _start_gate = slot.start_gate.lock().await;
     let spec = spec.unwrap_or_default();
     if let Some(backend) = crate::recorder_native::backend() {
         // A live recording — either engine — must not coexist with a new one.
@@ -507,11 +517,11 @@ async fn export_annotated_one(core: &Core, p: &std::path::Path) -> anyhow::Resul
 pub async fn recorder_export_annotations(app: State<'_, App>, path: String) -> R<Value> {
     enabled(&app)?;
     let p = video_path(&path)?;
-    let Some(out) = export_annotations_one(&app.core, &p).await.map_err(e)? else {
+    let Some((out, skipped)) = export_annotations_one(&app.core, &p).await.map_err(e)? else {
         return Err(tr!("No annotations to burn in"));
     };
     let nid = app.core.import_file(&out, None, None).await.map_err(e)?;
-    Ok(json!({"path": out, "assetId": nid}))
+    Ok(json!({"path": out, "assetId": nid, "skippedAnnotations": skipped}))
 }
 
 /// Resolve video pixel size + duration for ASS PlayRes/timing: project
@@ -558,7 +568,10 @@ async fn ass_geometry(core: &Core, p: &std::path::Path) -> (u32, u32, i64) {
 }
 
 /// One file through the ASS annotation burn. `Ok(None)` = nothing drawable.
-async fn export_annotations_one(core: &Core, p: &std::path::Path) -> anyhow::Result<Option<PathBuf>> {
+/// The `usize` is the count of doc items the ASS export can't render
+/// (highlight/arrow) — surfaced to the caller as `skippedAnnotations`
+/// (CODEX R4 MED-5).
+async fn export_annotations_one(core: &Core, p: &std::path::Path) -> anyhow::Result<Option<(PathBuf, usize)>> {
     use nexusvl_recorder::project::{AnnotationDocument, ProjectAnnotationKind};
 
     let dir = p.parent().map(|d| d.to_path_buf());
@@ -581,6 +594,11 @@ async fn export_annotations_one(core: &Core, p: &std::path::Path) -> anyhow::Res
         }
     }
     let (w, h, dur_ms) = ass_geometry(core, p).await;
+    // Zero geometry → PlayRes 2x2 / 1ms timings would silently burn garbage
+    // (CODEX R4 MED-4). Error instead of emitting a broken ASS.
+    if w == 0 || h == 0 || dur_ms <= 0 {
+        anyhow::bail!("cannot determine video geometry for annotation burn");
+    }
     if doc.is_none() {
         let legacy = annotations::load(p).await?;
         if legacy.is_empty() {
@@ -589,8 +607,12 @@ async fn export_annotations_one(core: &Core, p: &std::path::Path) -> anyhow::Res
         doc = Some(AnnotationDocument::from_legacy(&legacy, w.max(2), h.max(2)));
     }
     let doc = doc.unwrap();
+    let skipped = nexusvl_recorder::unrenderable_count(&doc);
+    if skipped > 0 {
+        tracing::warn!("annotation export skips {skipped} unsupported item(s) (highlight/arrow)");
+    }
     if !doc.items.iter().any(|i| matches!(i.kind, ProjectAnnotationKind::Text | ProjectAnnotationKind::Box)) {
-        return Ok(None); // only unsupported kinds → nothing to burn
+        anyhow::bail!("annotations contain only unsupported kinds (highlight/arrow)");
     }
     let ass = nexusvl_recorder::annotations_to_ass(&doc, w.max(2), h.max(2), dur_ms.max(1));
     // ASS artifact: canonical name inside project dirs, temp file elsewhere.
@@ -615,7 +637,8 @@ async fn export_annotations_one(core: &Core, p: &std::path::Path) -> anyhow::Res
     if !project_mode {
         let _ = std::fs::remove_file(&ass_path);
     }
-    Ok(Some(serde_json::from_value(out)?))
+    let out_path: PathBuf = serde_json::from_value(out)?;
+    Ok(Some((out_path, skipped)))
 }
 
 /// W-REC-R3-CAMERA (ARCH-wrecr3design §1.4): ingest a camera artifact into a
@@ -643,7 +666,8 @@ pub async fn recorder_camera_ingest(
     let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
 
     // Resolve (store, id, dir): explicit id wins; otherwise `path` must point
-    // into a `<root>/projects/<id>/` dir.
+    // into a `<root>/projects/<id>/` dir. The id always goes through
+    // `ProjectStore::project_dir` (validate_id) so traversal ids are rejected.
     let (store, id, dir) = if let Some(id) = project_id {
         let dir = store.project_dir(&id).map_err(e)?;
         (store, id, dir)
@@ -668,19 +692,46 @@ pub async fn recorder_camera_ingest(
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| recordings_root.clone());
-        (nexusvl_recorder::project::ProjectStore::new(root), id, dir)
+        let store = nexusvl_recorder::project::ProjectStore::new(root);
+        // Re-derive dir from the validated id — never trust the raw path.
+        let dir = store.project_dir(&id).map_err(e)?;
+        (store, id, dir)
     };
     if !dir.is_dir() {
         return Err(tr!("Recording project not found: {path}", path = path));
     }
+    // Containment: the resolved project dir must live under its store root
+    // `<root>/projects/<id>` — canon-check blocks symlink/`..` escapes.
+    {
+        let canon_dir = dir.canonicalize().unwrap_or_else(|_| dir.clone());
+        let canon_root = dir
+            .parent()
+            .and_then(|p| p.parent())
+            .map(|p| p.canonicalize().unwrap_or_else(|_| p.to_path_buf()))
+            .unwrap_or_else(|| dir.clone());
+        if !canon_dir.starts_with(&canon_root) {
+            return Err(tr!("Recording project is outside the recordings root: {path}", path = path));
+        }
+    }
 
+    // `source` is an arbitrary user-picked camera file: require an existing
+    // file with a video extension so the command can't be aimed at arbitrary
+    // paths on disk (W-REC desktop review HIGH-2).
+    const CAMERA_EXTS: &[&str] = &["mp4", "m4v", "mov", "webm", "mkv", "avi"];
+    let src = match &source {
+        Some(s) => {
+            let p = PathBuf::from(s);
+            let ok_ext = p.extension().and_then(|x| x.to_str()).map(|x| CAMERA_EXTS.contains(&x.to_ascii_lowercase().as_str())).unwrap_or(false);
+            if !ok_ext || !p.is_file() {
+                return Err(tr!("Camera source must be a video file: {path}", path = s));
+            }
+            Some(p)
+        }
+        None => None,
+    };
     let tools = nexusvl_recorder::camera::CameraTools {
         ffmpeg: app.core.toolbox().path(nexusvl_core::tools::Tool::Ffmpeg).map_err(e)?,
         ffprobe: app.core.toolbox().path(nexusvl_core::tools::Tool::Ffprobe).ok(),
-    };
-    let src = match &source {
-        Some(s) => Some(PathBuf::from(s)),
-        None => None,
     };
     let ing = nexusvl_recorder::camera::ingest_camera(
         &tools,

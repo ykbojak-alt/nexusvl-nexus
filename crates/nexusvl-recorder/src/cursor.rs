@@ -186,12 +186,28 @@ fn platform_sample() -> Option<CursorReading> {
     None
 }
 
-/// Write `track` as `cursor.json` atomically (tmp + rename) — a crash mid-write
-/// never leaves a truncated artifact (ARCH §2.2).
+/// Write `track` as `cursor.json` atomically — tmp + fsync + rename + dir
+/// fsync (best effort), same durability contract as `project.rs` JSON writes
+/// (CODEX R4 MED-6). A crash mid-write never leaves a truncated artifact.
 pub fn write_track(path: &std::path::Path, track: &CursorTrack) -> std::io::Result<()> {
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(track).map_err(std::io::Error::other)?)?;
-    std::fs::rename(&tmp, path)
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "cursor.json".into());
+    let tmp = path.with_file_name(format!(".{name}.tmp.{}", std::process::id()));
+    {
+        use std::io::Write;
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(&serde_json::to_vec_pretty(track).map_err(std::io::Error::other)?)?;
+        f.sync_all()?;
+    }
+    std::fs::rename(&tmp, path)?;
+    if let Some(dir) = path.parent() {
+        if let Ok(d) = std::fs::File::open(dir) {
+            let _ = d.sync_all();
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

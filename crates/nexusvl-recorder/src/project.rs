@@ -402,7 +402,12 @@ impl ProjectStore {
 
     /// Load + migrate + deserialize `project.json`.
     pub fn load(&self, id: &str) -> Result<Project> {
-        let dir = self.project_dir(id)?;
+        Self::load_manifest(&self.project_dir(id)?)
+    }
+
+    /// Deserialize `project.json` inside an explicit dir (merge paths that
+    /// aren't `<root>/projects/<id>` — e.g. staging dirs — use this).
+    fn load_manifest(dir: &Path) -> Result<Project> {
         let path = dir.join("project.json");
         let raw = std::fs::read(&path)
             .with_context(|| format!("project manifest missing: {}", path.display()))?;
@@ -539,9 +544,15 @@ impl ProjectStore {
     }
 
     /// Finalize step of the native pipeline (ARCH §5): move the finished
-    /// `final.mp4`/`cursor.json` into a fresh project dir as `screen.mp4` /
-    /// `cursor.json`, write `meta.json` + `project.json`. Fresh dirs only —
-    /// if a manifest already exists it is loaded and user fields preserved.
+    /// `final.mp4`/`cursor.json` into a project dir as `screen.mp4` /
+    /// `cursor.json`, write `meta.json` + `project.json`.
+    ///
+    /// Crash safety (CODEX R4 HIGH-3): a FRESH project is built in a hidden
+    /// `.incoming` staging dir and renamed into `<id>/` only after every
+    /// artifact + manifest is durably written — the dir can never appear
+    /// with `screen.mp4` but no `project.json`. An existing manifest takes
+    /// the merge path instead: the whole load→move→write runs under
+    /// `manifest_write` so `attach_camera`/`update_project` can't interleave.
     pub fn finalize_native(&self, input: &NativeFinalize<'_>) -> Result<FinalizedProject> {
         let id = match &input.id {
             Some(id) => {
@@ -559,7 +570,64 @@ impl ProjectStore {
             }
         };
         let dir = self.project_dir(&id)?;
-        std::fs::create_dir_all(&dir)?;
+        if dir.join("project.json").is_file() {
+            // Merge into a visible project — serialize against other writers.
+            let _guard = self.manifest_write.lock().unwrap_or_else(|e| e.into_inner());
+            let project = self.finalize_into(&dir, &id, input)?;
+            return Ok(FinalizedProject {
+                project,
+                screen_path: dir.join("screen.mp4"),
+                dir,
+            });
+        }
+        // Fresh project → staging dir → atomic publish by rename.
+        let staging = self
+            .projects_dir()
+            .join(format!(".{id}.incoming-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&staging);
+        std::fs::create_dir_all(&staging)
+            .with_context(|| format!("create staging dir {}", staging.display()))?;
+        match self.finalize_into(&staging, &id, input) {
+            Ok(project) => {
+                if dir.exists() {
+                    // Lost a race (wrap_file/finalize landed meanwhile):
+                    // merge into the now-existing dir rather than rename over.
+                    let _ = std::fs::remove_dir_all(&staging);
+                    let _guard = self.manifest_write.lock().unwrap_or_else(|e| e.into_inner());
+                    let project = self.finalize_into(&dir, &id, input)?;
+                    return Ok(FinalizedProject {
+                        project,
+                        screen_path: dir.join("screen.mp4"),
+                        dir,
+                    });
+                }
+                std::fs::rename(&staging, &dir).with_context(|| {
+                    format!("publish project dir {} → {}", staging.display(), dir.display())
+                })?;
+                Ok(FinalizedProject {
+                    project,
+                    screen_path: dir.join("screen.mp4"),
+                    dir,
+                })
+            }
+            Err(e) => {
+                // Best-effort restore so a staging failure doesn't eat the
+                // finished video/cursor track along with the temp dir.
+                let _ = move_into(&staging.join("screen.mp4"), input.screen_src);
+                if let Some(c) = input.cursor_src {
+                    let _ = move_into(&staging.join("cursor.json"), c);
+                }
+                let _ = std::fs::remove_dir_all(&staging);
+                Err(e)
+            }
+        }
+    }
+
+    /// Materialize one project dir: move media in, write `meta.json` +
+    /// `project.json` (merging into an existing manifest when present).
+    /// `dir` must exist or be creatable; caller owns visibility/crash ordering.
+    fn finalize_into(&self, dir: &Path, id: &str, input: &NativeFinalize<'_>) -> Result<Project> {
+        std::fs::create_dir_all(dir)?;
 
         let screen_path = dir.join("screen.mp4");
         move_into(input.screen_src, &screen_path)?;
@@ -613,15 +681,15 @@ impl ProjectStore {
                 },
             }),
         };
-        write_json(&dir, "meta.json", &meta)?;
+        write_json(dir, "meta.json", &meta)?;
 
         let now = iso_utc(now_ms());
         let kind = source_kind(&input.spec);
         let manifest_path = dir.join("project.json");
         let project = if manifest_path.is_file() {
-            // Merge: preserve title/editor_state/user timeline edits.
-            let _guard = self.manifest_write.lock().unwrap_or_else(|e| e.into_inner());
-            let mut p = self.load(&id)?;
+            // Merge: preserve title/editor_state/user timeline edits. The
+            // caller holds `manifest_write` for the whole finalize.
+            let mut p = Self::load_manifest(dir)?;
             p.source = ProjectSource {
                 kind,
                 source_id: input.spec.source_id.clone().or_else(|| input.spec.display.clone()),
@@ -644,12 +712,12 @@ impl ProjectStore {
                 },
             };
             p.updated_at = now;
-            write_json(&dir, "project.json", &p)?;
+            write_json(dir, "project.json", &p)?;
             p
         } else {
             let project = Project {
                 schema_version: PROJECT_SCHEMA_VERSION,
-                id: id.clone(),
+                id: id.to_string(),
                 title: input
                     .title
                     .clone()
@@ -675,10 +743,10 @@ impl ProjectStore {
                 },
                 editor_state: EditorState::default(),
             };
-            write_json(&dir, "project.json", &project)?;
+            write_json(dir, "project.json", &project)?;
             project
         };
-        Ok(FinalizedProject { project, dir, screen_path })
+        Ok(project)
     }
 }
 

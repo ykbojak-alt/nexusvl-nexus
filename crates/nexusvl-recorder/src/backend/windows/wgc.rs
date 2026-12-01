@@ -95,12 +95,17 @@ impl CaptureBackend for WgcBackend {
             if title.trim().is_empty() {
                 continue; // untitled shell windows make useless sources
             }
+            // Report PHYSICAL frame pixels (what WGC delivers), not the
+            // possibly-virtualized `rect()` — UI math keys off these dims.
+            let (pw, ph) = window_rect_physical(&w)
+                .map(|(l, t, r, b)| ((r - l).max(0) as u32, (b - t).max(0) as u32))
+                .unwrap_or_else(|_| (w.width().unwrap_or(0).max(0) as u32, w.height().unwrap_or(0).max(0) as u32));
             out.push(CaptureSource {
                 id: format!("window:{i}"),
                 kind: CaptureSourceKind::Window,
                 title,
-                width: w.width().unwrap_or(0).max(0) as u32,
-                height: w.height().unwrap_or(0).max(0) as u32,
+                width: pw,
+                height: ph,
                 is_primary: false,
                 thumbnail: None,
                 available: true,
@@ -131,14 +136,16 @@ impl CaptureBackend for WgcBackend {
         // so frames are sliced on the capture thread. Crop space:
         //  - display sources: display-local LOGICAL (DIP) points × monitor DPI
         //    scale → frame pixels;
-        //  - window sources: window-local PHYSICAL pixels (scale 1.0).
+        //  - window sources: window-local LOGICAL (DIP) points × the window's
+        //    own DPI (`GetDpiForWindow`/96) → frame pixels. DIP everywhere —
+        //    the UI never has to know physical px (CODEX R4 HIGH-1).
         // The result is clamped to the source; a full-frame crop passes frames
         // through unsliced.
         let crop = match config.crop {
             Some(c) => {
                 let scale = match &item {
                     CaptureItem::Monitor(m) => monitor_scale(m),
-                    CaptureItem::Window(_) => 1.0,
+                    CaptureItem::Window(w) => window_scale(w),
                 };
                 crop_to_pixels(&c, width, height, scale)?
             }
@@ -205,10 +212,53 @@ fn item_size(item: &CaptureItem) -> Result<(u32, u32)> {
     match item {
         CaptureItem::Monitor(m) => Ok((m.width()?, m.height()?)),
         CaptureItem::Window(w) => {
-            let r = w.rect()?;
-            Ok(((r.right - r.left).max(0) as u32, (r.bottom - r.top).max(0) as u32))
+            // Frame pixels = physical window size. `w.rect()` is physical for
+            // DPI-aware callers but virtualized for unaware ones — normalize.
+            let (l, t, r, b) = window_rect_physical(w)?;
+            Ok(((r - l).max(0) as u32, (b - t).max(0) as u32))
         }
     }
+}
+
+/// `GetWindowRect` corner tuple `(left, top, right, bottom)` in PHYSICAL
+/// screen pixels, regardless of this process's DPI awareness. WGC window
+/// frames, the cursor track (`GetCursorPos` = physical) and crop clamping
+/// all live in physical px; an unaware caller would otherwise get
+/// system-DPI-virtualized coordinates and every derived rect would be off
+/// by the DPI factor on HiDPI (CODEX R4 HIGH-1).
+fn window_rect_physical(w: &Window) -> Result<(i32, i32, i32, i32)> {
+    use windows_sys::Win32::UI::HiDpi::{
+        GetAwarenessFromDpiAwarenessContext, GetDpiForSystem, GetThreadDpiAwarenessContext,
+        DPI_AWARENESS_UNAWARE,
+    };
+    let r = w.rect()?;
+    let raw = (r.left, r.top, r.right, r.bottom);
+    // UNAWARE (incl. GDI-scaled unaware) callers get virtualized coords in
+    // system-DPI logical px → multiply by the system scale. Aware callers
+    // (the desktop app runs PER_MONITOR_AWARE_V2 via tao) get physical px.
+    let awareness = unsafe { GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext()) };
+    if awareness == DPI_AWARENESS_UNAWARE {
+        let dpi = unsafe { GetDpiForSystem() };
+        if dpi > 0 {
+            let s = dpi as f64 / 96.0;
+            return Ok((
+                (raw.0 as f64 * s).round() as i32,
+                (raw.1 as f64 * s).round() as i32,
+                (raw.2 as f64 * s).round() as i32,
+                (raw.3 as f64 * s).round() as i32,
+            ));
+        }
+    }
+    Ok(raw)
+}
+
+/// Window DPI scale (effective DPI of the monitor the window is on / 96) —
+/// converts window-local DIP crop coords into frame pixels. Falls back to
+/// 1.0 when the query fails or returns nonsense.
+fn window_scale(w: &Window) -> f64 {
+    use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+    let dpi = unsafe { GetDpiForWindow(w.as_raw_hwnd() as windows_sys::Win32::Foundation::HWND) };
+    if dpi > 0 { (dpi as f64 / 96.0).clamp(0.5, 4.0) } else { 1.0 }
 }
 
 /// Map `"display:<i>"` / `"window:<i>"` / `""` (primary display) to an item.
@@ -279,15 +329,15 @@ fn output_geometry(
             cursor::monitor_rect(m.as_raw_hmonitor() as windows_sys::Win32::Graphics::Gdi::HMONITOR),
             monitor_scale(m),
         ),
-        CaptureItem::Window(w) => match w.rect() {
-            Ok(r) => (
+        CaptureItem::Window(w) => match window_rect_physical(w) {
+            Ok((l, t, r, b)) => (
                 Some(Rect {
-                    x: r.left as f64,
-                    y: r.top as f64,
-                    w: (r.right - r.left).max(0) as f64,
-                    h: (r.bottom - r.top).max(0) as f64,
+                    x: l as f64,
+                    y: t as f64,
+                    w: (r - l).max(0) as f64,
+                    h: (b - t).max(0) as f64,
                 }),
-                1.0,
+                window_scale(w),
             ),
             Err(_) => (None, 1.0),
         },
@@ -314,15 +364,21 @@ fn crop_to_pixels(crop: &Rect, src_w: u32, src_h: u32, scale: f64) -> Result<Opt
     let y = (crop.y * scale).round();
     let w = (crop.w * scale).round().max(1.0);
     let h = (crop.h * scale).round().max(1.0);
-    // Keep the rect inside the frame: clamp origin, then shrink size to fit.
-    let x = x.clamp(0.0, (src_w as f64 - 1.0).max(0.0));
-    let y = y.clamp(0.0, (src_h as f64 - 1.0).max(0.0));
-    let w = w.min(src_w as f64 - x).max(1.0);
-    let h = h.min(src_h as f64 - y).max(1.0);
-    let r = (x as u32, y as u32, w as u32, h as u32);
-    if r.2 == 0 || r.3 == 0 {
+    // Fully outside the source → error, not a clamped 1px black stub (L-3).
+    if x + w <= 0.0 || x >= src_w as f64 || y + h <= 0.0 || y >= src_h as f64 {
+        bail!("capture crop is fully outside the source");
+    }
+    // Keep the rect inside the frame: floor/ceil the intersection with the
+    // source bounds — a partially-outside crop keeps its true visible part
+    // and the result is always integer pixels inside the frame.
+    let x0 = x.floor().max(0.0);
+    let y0 = y.floor().max(0.0);
+    let x1 = (x + w).ceil().min(src_w as f64);
+    let y1 = (y + h).ceil().min(src_h as f64);
+    if x1 <= x0 || y1 <= y0 {
         bail!("capture crop is empty after clamping");
     }
+    let r = (x0 as u32, y0 as u32, (x1 - x0) as u32, (y1 - y0) as u32);
     if r == (0, 0, src_w, src_h) {
         return Ok(None);
     }
@@ -434,8 +490,11 @@ mod tests {
         // Degenerate inputs are errors, not panics.
         assert!(crop_to_pixels(&r(0.0, 0.0, 0.0, 100.0), 1920, 1080, 1.0).is_err());
         assert!(crop_to_pixels(&r(0.0, 0.0, f64::NAN, 100.0), 1920, 1080, 1.0).is_err());
-        assert!(crop_to_pixels(&r(5000.0, 5000.0, 100.0, 100.0), 1920, 1080, 1.0).is_ok(),
-                "fully-outside origin still clamps to a 1px corner rect");
+        assert!(crop_to_pixels(&r(5000.0, 5000.0, 100.0, 100.0), 1920, 1080, 1.0).is_err(),
+                "fully-outside crop must error, not emit a 1px stub");
+        // Partially outside keeps only its visible part.
+        assert_eq!(crop_to_pixels(&r(-50.0, -50.0, 100.0, 100.0), 1920, 1080, 1.0).unwrap(),
+                   Some((0, 0, 50, 50)));
     }
 
     /// Real monitor DPI query — just verifies it returns a sane scale.

@@ -116,12 +116,24 @@ fn alpha_hex(opacity: f64) -> String {
 
 /// Escape ASS text: `\` must be doubled; `{`/`}` would start override blocks
 /// (libass has no brace escape — degrade to parens); newlines → `\N`.
+/// Order matters: backslash-doubling runs FIRST so user-typed `\N`/`\h`
+/// sequences can never reach libass as live control codes.
 fn escape_ass_text(s: &str) -> String {
     s.replace('\\', "\\\\")
         .replace('{', "(")
         .replace('}', ")")
         .replace('\n', "\\N")
         .replace('\r', "")
+}
+
+/// Doc items the ASS exporter can't render (highlight/arrow — CODEX R4
+/// MED-5). Callers surface this as a warning; the export itself stays lossy
+/// by design (same degradation as the legacy drawtext/drawbox path).
+pub fn unrenderable_count(doc: &AnnotationDocument) -> usize {
+    doc.items
+        .iter()
+        .filter(|i| matches!(i.kind, ProjectAnnotationKind::Highlight | ProjectAnnotationKind::Arrow))
+        .count()
 }
 
 #[cfg(test)]
@@ -214,5 +226,58 @@ mod tests {
         assert_eq!(ass_color("bogus"), "&H00FFFFFF&");
         assert_eq!(alpha_hex(1.0), "&H00&");
         assert_eq!(alpha_hex(0.0), "&HFF&");
+    }
+
+    /// CODEX R4 MED-0: user-typed backslashes/`\N`/`\h` must be neutralized —
+    /// `\` doubles FIRST so literals can't reach libass as control codes;
+    /// only REAL newlines become `\N`.
+    #[test]
+    fn escape_neutralizes_backslash_sequences() {
+        assert_eq!(escape_ass_text("a\\Nb"), "a\\\\Nb");
+        assert_eq!(escape_ass_text("a\\hb"), "a\\\\hb");
+        assert_eq!(escape_ass_text("a\\b"), "a\\\\b");
+        assert_eq!(escape_ass_text("a\nb"), "a\\Nb");
+        assert_eq!(escape_ass_text("a\rb\n"), "ab\\N"); // \r dropped, \n→\N
+        // A literal backslash before a real newline: `\` doubles, `\n`→`\N`.
+        assert_eq!(escape_ass_text("x\\\ny"), "x\\\\\\Ny");
+    }
+
+    /// The escaped text must survive a real libass parse: generate a 1s clip,
+    /// burn the ASS, assert ffmpeg exits 0 and produces a video stream.
+    /// Ignored by default — needs ffmpeg+libass; run with `-- --ignored`.
+    #[tokio::test]
+    #[ignore]
+    async fn ass_with_backslashes_burns_through_libass() {
+        let Some(ffmpeg) = crate::encoder::find_ffmpeg() else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let mut d = doc();
+        d.items.retain(|i| i.kind == ProjectAnnotationKind::Text);
+        d.items[0].text = "path C:\\temp\\N\\h {brace}\nline2".into();
+        let ass = annotations_to_ass(&d, 320, 240, 1000);
+        let ass_path = dir.path().join("ann.ass");
+        std::fs::write(&ass_path, &ass).unwrap();
+        let out = dir.path().join("out.mp4");
+        let st = tokio::process::Command::new(&ffmpeg)
+            .args([
+                "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=black:s=320x240:d=1:r=10",
+                "-vf",
+            ])
+            .arg(format!("subtitles={}", ass_path.display()))
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .arg(&out)
+            .output()
+            .await
+            .unwrap();
+        assert!(st.status.success(), "libass burn failed: {}", String::from_utf8_lossy(&st.stderr));
+        assert!(out.is_file() && std::fs::metadata(&out).unwrap().len() > 500);
+    }
+
+    #[test]
+    fn unrenderable_counts_only_unsupported_kinds() {
+        assert_eq!(unrenderable_count(&doc()), 1); // the highlight item
+        let mut d = doc();
+        d.items.retain(|i| i.kind != ProjectAnnotationKind::Highlight);
+        assert_eq!(unrenderable_count(&d), 0);
     }
 }

@@ -19,7 +19,7 @@
 use crate::backend::RawAudio;
 use crate::backend::RawFrame;
 use anyhow::{anyhow, bail, Context, Result};
-use std::io::{Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -412,10 +412,9 @@ impl AudioTap {
         let expected = (chunk.timestamp.as_secs_f64() * self.sample_rate as f64).round() as i64;
         let have = self.written as i64;
         if expected > have {
-            // Leading gap → pad silence.
+            // Leading gap → pad silence (chunked: the gap can be minutes long).
             let gap_frames = (expected - have) as usize;
-            let silence = vec![0u8; gap_frames * frame_len];
-            self.file.write_all(&silence)?;
+            write_silence(&mut self.file, gap_frames as u64 * frame_len as u64)?;
             self.written += gap_frames as u64;
         } else if expected < have {
             // Chunk arrived late → drop its leading (already-written) samples.
@@ -445,8 +444,7 @@ impl AudioTap {
         target_bytes -= target_bytes % frame_bytes;
         let cur = self.file.metadata()?.len();
         if target_bytes > cur {
-            let pad = vec![0u8; (target_bytes - cur) as usize];
-            self.file.write_all(&pad)?;
+            write_silence_at(&mut self.file, cur, target_bytes - cur)?;
         } else if target_bytes < cur {
             self.file.set_len(target_bytes)?;
         }
@@ -460,42 +458,70 @@ impl AudioTap {
     }
 }
 
+/// Silence write in bounded chunks — a long recording's pad can be gigabytes;
+/// never allocate it at once (CODEX MED-A).
+fn write_silence(f: &mut std::fs::File, bytes: u64) -> Result<()> {
+    write_silence_at(f, f.metadata()?.len(), bytes)
+}
+
+fn write_silence_at(f: &mut std::fs::File, at: u64, bytes: u64) -> Result<()> {
+    let zeros = [0u8; 8192];
+    f.seek(SeekFrom::Start(at))?;
+    let mut left = bytes;
+    while left > 0 {
+        let n = left.min(zeros.len() as u64) as usize;
+        f.write_all(&zeros[..n])?;
+        left -= n as u64;
+    }
+    Ok(())
+}
+
 /// Post-hoc lane fixer used when taps finished before the wall time was known:
 /// drop `skip` seconds of leading audio (capture warm-up before the first
 /// video frame — HIGH-2 rebase), then pad/truncate to `target`. Lane time 0
 /// therefore equals the first encoded video frame, matching the CFR grid.
-/// No-op math on file len; frame-aligned throughout.
+/// No-op math on file len; frame-aligned throughout. The skip-shift streams
+/// the tail through a 1 MiB buffer — the whole remainder is never held in RAM
+/// (a 1 h stereo lane is ~1.4 GB; CODEX MED-A).
 pub fn fit_pcm_to(path: &Path, sample_rate: u32, channels: u16, skip: Duration, target: Duration) -> Result<()> {
     let frame_bytes = 4 * channels.max(1) as u64;
     let mut target_bytes = (target.as_secs_f64() * sample_rate as f64 * channels as f64 * 4.0).round() as u64;
     target_bytes -= target_bytes % frame_bytes;
     let mut skip_bytes = (skip.as_secs_f64() * sample_rate as f64 * channels as f64 * 4.0).round() as u64;
     skip_bytes -= skip_bytes % frame_bytes;
-    let mut f = std::fs::OpenOptions::new().read(true).write(true).open(path)?;
-    let cur = f.metadata()?.len();
+    let mut w = std::fs::OpenOptions::new().read(true).write(true).open(path)?;
+    let cur = w.metadata()?.len();
     if skip_bytes > 0 {
         if skip_bytes >= cur {
             // All captured audio predates the first frame → silence lane.
-            f.set_len(0)?;
+            w.set_len(0)?;
         } else {
-            // Keep only the tail after `skip`; rewrite in place.
-            f.seek(SeekFrom::Start(skip_bytes))?;
-            let mut tail = Vec::with_capacity((cur - skip_bytes) as usize);
-            std::io::Read::read_to_end(&mut f, &mut tail)?;
-            f.set_len(0)?;
-            f.seek(SeekFrom::Start(0))?;
-            std::io::Write::write_all(&mut f, &tail)?;
+            // Keep only the tail after `skip`: stream it left in place. The
+            // write cursor always trails the read cursor (pos = read - skip),
+            // so overwriting already-consumed bytes is safe; truncate after.
+            let mut r = std::fs::File::open(path)?;
+            r.seek(SeekFrom::Start(skip_bytes))?;
+            let mut pos = 0u64;
+            let mut buf = vec![0u8; 1024 * 1024];
+            loop {
+                let n = r.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                w.seek(SeekFrom::Start(pos))?;
+                w.write_all(&buf[..n])?;
+                pos += n as u64;
+            }
+            w.set_len(pos)?;
         }
     }
-    let cur = f.metadata()?.len();
+    let cur = w.metadata()?.len();
     if target_bytes > cur {
-        let pad = vec![0u8; (target_bytes - cur) as usize];
-        f.seek(SeekFrom::Start(cur))?;
-        f.write_all(&pad)?;
+        write_silence_at(&mut w, cur, target_bytes - cur)?;
     } else if target_bytes < cur {
-        f.set_len(target_bytes)?;
+        w.set_len(target_bytes)?;
     }
-    f.flush()?;
+    w.flush()?;
     Ok(())
 }
 

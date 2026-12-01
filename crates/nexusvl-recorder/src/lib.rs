@@ -27,7 +27,7 @@ pub mod sidecar;
 pub mod mock;
 
 pub use annotations::{filter_chain as annotation_filter_chain, Annotation, AnnotationKind};
-pub use ass::annotations_to_ass;
+pub use ass::{annotations_to_ass, unrenderable_count};
 pub use backend::{CaptureBackend, CaptureHandle, CaptureParts, QualityPreset, RawAudio, RawFrame};
 pub use camera::{find_camera_source, ingest_camera, probe as probe_camera, CameraIngest, CameraProbe, CameraTools};
 pub use encoder::{find_ffmpeg, AudioLane, AudioTap, FfmpegRecorder, VideoEncoder};

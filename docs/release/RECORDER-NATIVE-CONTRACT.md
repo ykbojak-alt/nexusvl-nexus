@@ -143,7 +143,7 @@ impl CaptureHandle {
 
 Notes:
 - Field names are **actual code names**; older design text used `system_audio/mic_audio/dropped_frames/scale_factor/tracks_cursor`. Docs/TS/native bindings must follow actual names or provide explicit mapping.
-- `capture_rect=None` / `capture_scale=1.0` means backend cannot express geometry; cursor track becomes empty/graceful.
+- `capture_rect=None` / `capture_scale=1.0` means backend cannot express geometry; cursor track becomes empty/graceful. `capture_rect` is always GLOBAL PHYSICAL pixels; `capture_scale` is the source DPI scale (monitor or window effective DPI / 96).
 
 ## Session / pipeline
 
@@ -185,7 +185,7 @@ Pipeline behavior (R1-R4):
 `backend/windows/*`, feature `wgc-capture`, Windows-only.
 
 - `wgc.rs`: `WgcBackend`, `windows-capture` 2.x free-threaded WGC. Sources `display:<i>`, `window:<i>`. BGRA frames via `try_send`; dropped counter on overflow.
-- Crop/R2: `CaptureConfig.crop/RecordingSpec.area` honored. Display crop in logical points scaled by effective DPI / 96; window crop in window-local physical px (scale 1.0). Full-frame crop = passthrough. `CaptureHandle.width/height` report cropped size.
+- Crop/R2: `CaptureConfig.crop/RecordingSpec.area` honored. Display crop in display-local logical points scaled by effective DPI / 96; window crop in window-local logical (DIP) points scaled by `GetDpiForWindow` / 96. Full-frame crop = passthrough; fully-outside crop is an error, partially-outside clamps to the visible part. `CaptureHandle.width/height` report cropped size in frame pixels.
 - Audio: cpal loopback (input stream on default OUTPUT device) and cpal mic (default INPUT). F32/I16/U16 -> f32le. Per-chunk timestamps `now - duration` on shared epoch.
 - Cursor/R3: `backend/windows/cursor.rs` samples `GetCursorPos`/`GetCursorInfo` on dedicated thread; stock cursor shape mapping. Click events are **not** captured in MVP.
 
