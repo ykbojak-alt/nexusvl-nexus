@@ -28,6 +28,23 @@ A local media downloader and manager for **Windows, macOS, Linux, Android and iO
 | ![Browser extension](screenshots/extension.png) | ![Extension panel](screenshots/popup.png) |
 | ![First open](screenshots/empty.png) | ![Welcome tour](screenshots/onboarding.jpg) |
 
+## Screen recording (native recorder, optional)
+
+Native screen recorder (Windows, behind the `native-recorder` feature): screen
+capture (WGC), system audio (WASAPI loopback) and microphone (cpal), FFmpeg
+`libx264 veryfast` encoder (fragmented MP4, crash-resilient). A/V sync via
+shared `epoch` + per-chunk timestamps (proven: 3.3–23 ms drift on 20 s
+recordings).
+
+- **Status:** Windows-only. macOS SCK/scap and Linux portal/PipeWire —
+  post-flip. On macOS/Linux `recorder_enabled` stays `false` (fallback sidecar
+  Capptivo).
+- **WGC does not work headless** (needs an interactive desktop session).
+  Real-test = manual on Windows only, not CI.
+- **HW-encode** (nvenc/qsv/amf) — opt-in; default = `libx264 veryfast` (CPU).
+- **Limitations:** [docs/RECORDER-LIMITATIONS.md](docs/RECORDER-LIMITATIONS.md).
+- **Roadmap:** [docs/ROADMAP-RECORDER.md](docs/ROADMAP-RECORDER.md).
+
 ## Recording live streams
 
 - When NexusVL reads a link that's live right now (radio streams included), it says "This is a live stream in progress", and recording starts only when you click "Record from now". While recording, you can click "Stop and save" on the Downloads page, on the extension's card on the web page, or in the extension's toolbar panel;
