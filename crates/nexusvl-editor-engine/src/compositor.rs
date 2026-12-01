@@ -42,6 +42,17 @@ pub enum RendererBackend {
     GpuCompositor,
 }
 
+/// Parity grade of a backend vs the [`RendererBackend::GpuCompositor`]
+/// reference (E0 §E0.7 / HIGH-1). `FfmpegFilter` is only ever compared to
+/// itself for determinism — never to the GPU preview.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ParityGrade {
+    Exact,
+    Approximate,
+    NotComparable,
+}
+
 /// One decoded source frame handed to a compositor.
 #[derive(Debug, Clone)]
 pub struct FrameInput {
@@ -87,6 +98,10 @@ pub trait Compositor {
     /// Backend that will produce frames — must match [`RendererBackend`]
     /// reporting in the export/preview report.
     fn backend(&self) -> RendererBackend;
+
+    /// Parity grade vs the GPU reference — reported as
+    /// `ExportReport.renderer.parityGrade` (E0 §E0.7).
+    fn parity_grade(&self) -> ParityGrade;
 }
 
 /// Source↔output time mapping (E4 §1 contract).

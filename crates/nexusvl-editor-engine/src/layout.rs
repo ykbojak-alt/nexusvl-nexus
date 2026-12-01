@@ -32,41 +32,46 @@ pub fn pip_width(canvas_w: u32) -> u32 {
 }
 
 // ---------------------------------------------------------------------------
-// CanvasLayoutTransform (CODEX-wedreview HIGH-3)
+// CanvasLayoutTransform (CODEX-wedreview HIGH-3, E0 §E0.9)
 // ---------------------------------------------------------------------------
 
-/// Maps normalized source-content coordinates (0..1 across the fitted
-/// screen image) to canvas pixels — the single coordinate bridge every
-/// overlay uses:
+/// Pixel rectangle in f64 (canvas px or physical capture px).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RectF {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// The single coordinate bridge between the three spaces (E0 §E0.9):
 ///
-/// - **cursor samples** are authored in *source capture* space; after
-///   screen crop/transform they become normalized content coords, then
-///   pass through this transform to land on the canvas;
-/// - **annotations/captions** are authored in *canvas* space (post-layout)
-///   per E3 — [`CanvasLayoutTransform::from_canvas`] inverts when needed;
-/// - **zoom (E2)** pans/zooms inside the screen rect — keyframe centers
-///   are normalized content coords.
+/// 1. **source (capture) space** — `capture_rect` in physical px; `cursor.json`
+///    samples are normalized 0..1 inside it;
+/// 2. **screen-content space** — 0..1 across `content_rect`, the rect where
+///    the screen image is drawn on the canvas (after template/pad/crop);
+/// 3. **output-canvas space** — 0..1 across the whole canvas incl. letterbox.
 ///
-/// `screen_rect` is the fitted image rect inside the canvas (letterboxed).
-/// E5 `layoutTemplate`/`export.resolution`/`aspect` will construct this
-/// with a different rect — the transform API stays the same.
+/// Ownership (E0 §E0.9 table): cursor samples → capture space
+/// (`cursor_norm_to_canvas`); zoom centers/keyframes + annotations →
+/// screen-content space (`content_norm_to_canvas`); captions + camera slot →
+/// output-canvas space. Cursor `sizePx`/pulse radius are canvas px.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CanvasLayoutTransform {
-    pub canvas_w: f64,
-    pub canvas_h: f64,
-    /// Fitted screen-image rect on canvas: (x, y, w, h) in px.
-    pub screen_x: f64,
-    pub screen_y: f64,
-    pub screen_w: f64,
-    pub screen_h: f64,
-    /// Source content pixel size the rect was fitted from.
-    pub src_w: f64,
-    pub src_h: f64,
+    /// Recorded area in physical capture px (what cursor.json is normalized to).
+    pub capture_rect: RectF,
+    /// `screen.mp4` pixel size the content rect was fitted from.
+    pub source_size: (u32, u32),
+    /// Where the screen content is drawn on the canvas (canvas px).
+    pub content_rect: RectF,
+    /// `content_rect.w / visible source width` — px-per-source-px scale.
+    pub scale: f64,
 }
 
 impl CanvasLayoutTransform {
-    /// Fit `src_w × src_h` into the canvas preserving aspect (letterbox).
-    /// Degenerate inputs collapse to a 1×1 rect rather than dividing by 0.
+    /// Fit `src_w × src_h` into the canvas preserving aspect (letterbox);
+    /// `capture_rect` defaults to the full source frame. Degenerate inputs
+    /// collapse to 1×1 rather than dividing by zero.
     pub fn fit(canvas_w: u32, canvas_h: u32, src_w: u32, src_h: u32) -> Self {
         let (cw, ch) = (canvas_w.max(1) as f64, canvas_h.max(1) as f64);
         let (sw, sh) = (src_w.max(1) as f64, src_h.max(1) as f64);
@@ -74,58 +79,63 @@ impl CanvasLayoutTransform {
         let w = sw * scale;
         let h = sh * scale;
         CanvasLayoutTransform {
-            canvas_w: cw,
-            canvas_h: ch,
-            screen_x: (cw - w) / 2.0,
-            screen_y: (ch - h) / 2.0,
-            screen_w: w,
-            screen_h: h,
-            src_w: sw,
-            src_h: sh,
+            capture_rect: RectF { x: 0.0, y: 0.0, w: sw, h: sh },
+            source_size: (src_w.max(1), src_h.max(1)),
+            content_rect: RectF { x: (cw - w) / 2.0, y: (ch - h) / 2.0, w, h },
+            scale,
         }
     }
 
-    /// Explicit rect constructor (E5 layout templates, custom placements).
-    pub fn with_screen_rect(
-        canvas_w: u32,
-        canvas_h: u32,
-        screen_x: f64,
-        screen_y: f64,
-        screen_w: f64,
-        screen_h: f64,
-        src_w: u32,
-        src_h: u32,
+    /// Explicit construction (E5 layout templates / custom placements):
+    /// caller supplies content_rect + capture_rect (crop-aware).
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        capture_rect: RectF,
+        source_size: (u32, u32),
+        content_rect: RectF,
     ) -> Self {
+        let sw = source_size.0.max(1) as f64;
         CanvasLayoutTransform {
-            canvas_w: canvas_w.max(1) as f64,
-            canvas_h: canvas_h.max(1) as f64,
-            screen_x,
-            screen_y,
-            screen_w: screen_w.max(0.0),
-            screen_h: screen_h.max(0.0),
-            src_w: src_w.max(1) as f64,
-            src_h: src_h.max(1) as f64,
+            capture_rect,
+            source_size,
+            content_rect,
+            scale: content_rect.w / sw,
         }
     }
 
-    /// Normalized content coords (0..1 of the fitted image) → canvas px.
-    /// Values outside 0..1 extrapolate (crop bleed) — callers clamp.
-    pub fn to_canvas(&self, nx: f64, ny: f64) -> (f64, f64) {
-        (self.screen_x + nx * self.screen_w, self.screen_y + ny * self.screen_h)
+    /// cursor.json normalized coords (0..1 inside `capture_rect`) → canvas px.
+    /// The captured region maps onto the drawn content — the cursor stays
+    /// glued to the picture under crop/letterbox.
+    pub fn cursor_norm_to_canvas(&self, nx: f64, ny: f64) -> (f64, f64) {
+        self.content_norm_to_canvas(nx, ny)
     }
 
-    /// Canvas px → normalized content coords; `None` outside the screen rect
-    /// (annotation hit-testing etc.).
-    pub fn from_canvas(&self, x: f64, y: f64) -> Option<(f64, f64)> {
-        if x < self.screen_x || y < self.screen_y || x > self.screen_x + self.screen_w || y > self.screen_y + self.screen_h {
+    /// Screen-content normalized coords (0..1 of `content_rect`) → canvas px.
+    /// Values outside 0..1 extrapolate; callers clamp.
+    pub fn content_norm_to_canvas(&self, nx: f64, ny: f64) -> (f64, f64) {
+        (
+            self.content_rect.x + nx * self.content_rect.w,
+            self.content_rect.y + ny * self.content_rect.h,
+        )
+    }
+
+    /// Source-frame px → canvas px (zoom keyframes live in source space).
+    pub fn source_px_to_canvas(&self, sx: f64, sy: f64) -> (f64, f64) {
+        let (sw, sh) = (self.source_size.0.max(1) as f64, self.source_size.1.max(1) as f64);
+        self.content_norm_to_canvas(sx / sw, sy / sh)
+    }
+
+    /// Canvas px → screen-content normalized coords; `None` outside
+    /// `content_rect` (letterbox/background — hit-testing, UI picking).
+    pub fn canvas_to_content_norm(&self, cx: f64, cy: f64) -> Option<(f64, f64)> {
+        let r = self.content_rect;
+        if cx < r.x || cy < r.y || cx > r.x + r.w || cy > r.y + r.h {
             return None;
         }
-        Some(((x - self.screen_x) / self.screen_w.max(f64::EPSILON), (y - self.screen_y) / self.screen_h.max(f64::EPSILON)))
-    }
-
-    /// Source content px → canvas px (skips the normalized step).
-    pub fn src_to_canvas(&self, sx: f64, sy: f64) -> (f64, f64) {
-        self.to_canvas(sx / self.src_w, sy / self.src_h)
+        Some((
+            (cx - r.x) / r.w.max(f64::EPSILON),
+            (cy - r.y) / r.h.max(f64::EPSILON),
+        ))
     }
 }
 
@@ -145,5 +155,58 @@ mod tests {
     fn pip_width_scales_with_canvas() {
         assert_eq!(pip_width(1920), 480);
         assert_eq!(pip_width(640), 160);
+    }
+
+    #[test]
+    fn fit_letterboxes_16x9_into_1x1() {
+        // 640x360 into 1080x1080 canvas → pillarboxed content 1080x607.5.
+        let t = CanvasLayoutTransform::fit(1080, 1080, 640, 360);
+        assert!((t.content_rect.w - 1080.0).abs() < 0.01);
+        assert!((t.content_rect.h - 607.5).abs() < 0.01);
+        assert!((t.content_rect.y - (1080.0 - 607.5) / 2.0).abs() < 0.01);
+        assert_eq!(t.scale, 1080.0 / 640.0);
+    }
+
+    #[test]
+    fn content_norm_maps_to_canvas_px() {
+        let t = CanvasLayoutTransform::fit(1920, 1080, 1920, 1080);
+        // Full-frame fit: content == canvas.
+        assert_eq!(t.content_norm_to_canvas(0.0, 0.0), (0.0, 0.0));
+        assert_eq!(t.content_norm_to_canvas(1.0, 1.0), (1920.0, 1080.0));
+        assert_eq!(t.content_norm_to_canvas(0.5, 0.5), (960.0, 540.0));
+        // cursor and content spaces coincide when capture == source == canvas.
+        assert_eq!(t.cursor_norm_to_canvas(0.5, 0.5), (960.0, 540.0));
+    }
+
+    #[test]
+    fn cursor_stays_on_content_under_letterbox() {
+        // 4:3 source in 16:9 canvas → content is horizontally letterboxed.
+        let t = CanvasLayoutTransform::fit(1920, 1080, 1440, 1080);
+        // content: 1920x1440? no — fit min(1920/1440, 1080/1080)=1.0 → 1440x1080 centered.
+        assert!((t.content_rect.w - 1440.0).abs() < 0.01);
+        assert!((t.content_rect.x - 240.0).abs() < 0.01);
+        // cursor at content center → canvas center-x = 240+720=960.
+        assert_eq!(t.cursor_norm_to_canvas(0.5, 0.5), (960.0, 540.0));
+        // content corner → x=240 (inside content, not canvas edge).
+        assert_eq!(t.content_norm_to_canvas(0.0, 0.0).0, 240.0);
+    }
+
+    #[test]
+    fn canvas_to_content_norm_roundtrip_and_miss() {
+        let t = CanvasLayoutTransform::fit(1920, 1080, 1440, 1080);
+        let (nx, ny) = t.canvas_to_content_norm(960.0, 540.0).unwrap();
+        assert!((nx - 0.5).abs() < 1e-9 && (ny - 0.5).abs() < 1e-9);
+        // Letterbox area (x<240) → None.
+        assert!(t.canvas_to_content_norm(100.0, 540.0).is_none());
+        // source px → canvas.
+        let (cx, cy) = t.source_px_to_canvas(720.0, 540.0);
+        assert!((cx - 960.0).abs() < 0.01 && (cy - 540.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn degenerate_inputs_do_not_panic() {
+        let t = CanvasLayoutTransform::fit(0, 0, 0, 0);
+        assert!(t.content_rect.w >= 0.0);
+        let _ = t.content_norm_to_canvas(0.5, 0.5);
     }
 }

@@ -137,33 +137,41 @@ pub fn validate_project(dir: &Path) -> CompatibilityReport {
     }
 
     // annotations.json — optional; referenced-but-missing warns; version check.
-    // MED-4: detect the legacy top-level *array* form explicitly — it is a
-    // pixel-space doc from before normalized timed annotations and must be
-    // ignored with a clear warning, not a generic "unreadable" parse error.
+    // MED-4: two on-disk forms are disambiguated by shape —
+    //   object with "version" → normalized timed doc (v1; >1 hard error);
+    //   top-level array → LEGACY per-video pixel-space list → converted via
+    //   `AnnotationDocument::from_legacy` + warning (never silently dropped).
     if let Some(p) = &r.annotations_path {
         let parsed = std::fs::read_to_string(p)
             .map_err(|e| e.to_string())
             .and_then(|s| {
                 let v: Value = serde_json::from_str(&s).map_err(|e| e.to_string())?;
                 if v.is_array() {
-                    return Err("LEGACY_ARRAY".to_string());
+                    // Legacy per-video pixel coords → normalized doc.
+                    let legacy: Vec<nexusvl_recorder::Annotation> =
+                        serde_json::from_value(v).map_err(|e| e.to_string())?;
+                    let (w, h) = (r.project.capture.width.max(1), r.project.capture.height.max(1));
+                    warnings.push(
+                        "annotations.json is a legacy pixel-space array — converted via from_legacy"
+                            .into(),
+                    );
+                    return Ok(AnnotationDocument::from_legacy(&legacy, w, h));
                 }
-                serde_json::from_value::<AnnotationDocument>(v).map_err(|e| e.to_string())
-            });
-        match parsed {
-            Ok(doc) => {
+                let doc: AnnotationDocument =
+                    serde_json::from_value(v).map_err(|e| e.to_string())?;
+                if doc.version > 1 {
+                    return Err(format!("annotations.json version {} > 1 — hard error", doc.version));
+                }
                 if doc.version != 1 {
                     warnings.push(format!("annotations.json version {} != 1", doc.version));
                 }
+                Ok(doc)
+            });
+        match parsed {
+            Ok(doc) => {
                 r.annotations_doc = Some(doc);
             }
-            Err(e) if e == "LEGACY_ARRAY" => {
-                warnings.push(
-                    "annotations.json is a legacy pixel-space array — ignored; \
-                     normalized timed doc (version 1) required"
-                        .into(),
-                );
-            }
+            Err(e) if e.contains("version") => errors.push(e),
             Err(e) => warnings.push(format!("annotations.json unreadable: {e}")),
         }
     } else if r.project.files.annotations.is_some() {

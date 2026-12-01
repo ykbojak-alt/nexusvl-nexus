@@ -5,7 +5,7 @@
 //! `cargo test -p nexusvl-editor-engine --features cli -- --ignored`
 
 use nexusvl_editor_engine::contract::build_render_document;
-use nexusvl_editor_engine::{export_headless, load_project, ExportRequest, RendererBackend};
+use nexusvl_editor_engine::{export_headless, load_project, ExportRequest, ParityGrade, RendererBackend};
 use nexusvl_recorder::project::{
     EditorState, Project, ProjectCapture, ProjectFiles, ProjectSource, Timeline, TimelineSegment,
 };
@@ -112,7 +112,8 @@ fn export_headless_produces_valid_mp4() {
 
     assert!(rep.ok);
     assert_eq!(rep.document_rev.len(), 64, "sha256 hex document_rev");
-    assert_eq!(rep.backend, RendererBackend::FfmpegFilter);
+    assert_eq!(rep.renderer.backend, RendererBackend::FfmpegFilter);
+    assert_eq!(rep.renderer.parity_grade, ParityGrade::Approximate);
     assert!(rep.fallbacks.is_empty());
     assert!(rep.command.iter().any(|a| a.contains("libx264")));
     assert!(out.is_file() && out.metadata().unwrap().len() > 500);

@@ -64,12 +64,29 @@ pub fn write_ass(
     width: u32,
     height: u32,
     dir: &Path,
-) -> Result<(PathBuf, usize)> {
+) -> Result<(PathBuf, AssCounts)> {
     let (remapped, dropped) = remap_document(doc, plans, src_duration_ms);
+    let unrenderable = unrenderable_count(&remapped);
     let ass = annotations_to_ass(&remapped, width, height, output_duration(plans).max(1));
     let path = dir.join("annotations.ass");
     std::fs::write(&path, ass)?;
-    Ok((path, dropped + unrenderable_count(&remapped)))
+    Ok((
+        path,
+        AssCounts {
+            total: doc.items.len() as u32,
+            rendered: remapped.items.len() as u32,
+            skipped: (dropped + unrenderable) as u32,
+        },
+    ))
+}
+
+/// Annotation accounting for [`crate::ExportReport::annotations`] (C4).
+#[derive(Debug, Clone, Copy, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssCounts {
+    pub total: u32,
+    pub rendered: u32,
+    pub skipped: u32,
 }
 
 /// Escape an absolute path for ffmpeg's `subtitles` filter — identical to

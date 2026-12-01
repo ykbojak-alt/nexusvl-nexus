@@ -35,24 +35,78 @@ pub struct ExportRequest {
 }
 
 /// One renderer fallback recorded in the report — never silent (E3 contract,
-/// unified per CODEX C4: this is the ONLY report shape for export AND preview).
+/// unified per CODEX C4: `layer ∈ {renderer, encoder, graphics, layout}`).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FallbackEntry {
-    /// Track/layer that fell back, e.g. `"annotations"`, `"captions"`.
     pub layer: String,
-    /// Requested mode that couldn't be honored, e.g. `"gpu_compositor"`.
     pub requested: String,
-    /// Mode actually used, e.g. `"ass_overlay"`.
-    pub used: String,
-    /// Human-readable reason.
+    pub effective: String,
     pub reason: String,
 }
 
+/// `renderer{requested,effective,backend,parityGrade}` sub-object (C4).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RendererInfo {
+    /// Mode the document requested (`gpu_compositor`|`ass_overlay`|`none`).
+    pub requested: String,
+    /// Mode actually used.
+    pub effective: String,
+    /// Pixel backend implementation ([`RendererBackend`]).
+    pub backend: crate::compositor::RendererBackend,
+    /// Parity grade vs the GPU reference ([`ParityGrade`]).
+    pub parity_grade: crate::compositor::ParityGrade,
+}
+
+/// `encoder{requested,effective,hwAccel}` sub-object (C4/E5).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EncoderInfo {
+    pub requested: String,
+    pub effective: String,
+    pub hw_accel: String,
+}
+
+/// `layout{template,canvas,aspect}` sub-object (C4/E5).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayoutInfo {
+    pub template: String,
+    pub canvas: crate::document::ExportResolution,
+    pub aspect: String,
+}
+
+/// Per-track render accounting (`annotations`/`captions`, C4).
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackCounts {
+    pub total: u32,
+    pub rendered: u32,
+    pub skipped: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
+}
+
+/// `metadata`/`thumbnail` sub-objects — E5 scope; present but empty in E1.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetadataInfo {
+    pub written: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThumbnailInfo {
+    pub path: Option<String>,
+    pub at_ms: i64,
+}
+
 /// Structured outcome — success or the reason it didn't happen.
-/// This is the single report type for the whole editor epic: E1 export,
-/// E4 preview diagnostics and E5 jobs all report through
-/// [`ExportReport`]; `RenderReport` is a type alias (CODEX C4).
+/// This is the single report type for the whole editor epic (CODEX C4):
+/// sub-objects `renderer`/`encoder`/`layout`/`annotations`/`captions`/
+/// `metadata`/`thumbnail` are additive — later phases fill them without
+/// changing the top level. `RenderReport` is a type alias.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportReport {
@@ -60,14 +114,18 @@ pub struct ExportReport {
     /// [`RenderDocument::revision`] of the document that produced this
     /// report — E4 cache keys and E5 job equality key off this (C5).
     pub document_rev: String,
-    /// Pixel backend that produced the output ([`RendererBackend`]).
-    pub backend: crate::compositor::RendererBackend,
     pub output_path: PathBuf,
     pub duration_ms: i64,
-    pub warnings: Vec<String>,
-    /// Structured fallback decisions (requested → used + reason).
+    pub renderer: RendererInfo,
+    pub encoder: EncoderInfo,
+    pub layout: LayoutInfo,
+    pub annotations: TrackCounts,
+    pub captions: TrackCounts,
+    pub metadata: MetadataInfo,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<ThumbnailInfo>,
     pub fallbacks: Vec<FallbackEntry>,
-    pub encoder: String,
+    pub warnings: Vec<String>,
     /// Full ffmpeg argv (E1-T1 "ffmpeg_cmd_summary" — argv is the summary;
     /// no shell was involved so nothing is lost).
     pub command: Vec<String>,
@@ -120,20 +178,23 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
     // effective_mode() applies the documented precedence. `gpu_compositor`
     // falls back per `render.fallback` (E3 contract): ass_overlay proceeds
     // with a recorded FallbackEntry; no/unsupported fallback is an error.
-    match doc.tracks.annotations.effective_mode() {
+    // `ann_effective` is the mode actually used downstream (burn gate and
+    // report) — distinct from the *requested* mode.
+    let ann_requested = doc.tracks.annotations.effective_mode();
+    let ann_effective = match ann_requested {
         RenderMode::GpuCompositor => {
-            let fb = doc.tracks.annotations.effective_fallback();
-            match fb {
+            match doc.tracks.annotations.effective_fallback() {
                 RenderMode::AssOverlay => {
                     fallbacks.push(FallbackEntry {
-                        layer: "annotations".into(),
+                        layer: "renderer".into(),
                         requested: "gpu_compositor".into(),
-                        used: "ass_overlay".into(),
+                        effective: "ass_overlay".into(),
                         reason: "E1 headless export has no GPU compositor (E3)".into(),
                     });
                     warnings.push(
                         "annotations requested gpu_compositor — fell back to ass_overlay (E1)".into(),
                     );
+                    RenderMode::AssOverlay
                 }
                 RenderMode::None => {
                     return Err(EngineError::Unsupported(
@@ -143,11 +204,8 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
                 RenderMode::GpuCompositor => unreachable!(),
             }
         }
-        RenderMode::None => {
-            // mode:none = annotations explicitly disabled regardless of `enabled`.
-        }
-        RenderMode::AssOverlay => {}
-    }
+        m => m,
+    };
     if !doc.tracks.screen.enabled {
         return Err(EngineError::Unsupported("screen track disabled — E1 requires screen".into()));
     }
@@ -211,8 +269,9 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
     // --- annotations → ASS ----------------------------------------------------
     let tmp = tempfile::tempdir()?;
     let mut ass_path: Option<PathBuf> = None;
+    let mut ann_counts = annotations::AssCounts::default();
     // render.mode:none disables the burn even when `enabled` is set.
-    if doc.tracks.annotations.enabled && doc.tracks.annotations.effective_mode() == RenderMode::AssOverlay {
+    if doc.tracks.annotations.enabled && ann_effective == RenderMode::AssOverlay {
         if let Some(name) = doc.tracks.annotations.file.as_ref().or(doc.source.annotations.as_ref()) {
             let p = base_dir.join(name);
             if p.is_file() {
@@ -220,12 +279,14 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
                     &std::fs::read_to_string(&p)
                         .map_err(|e| EngineError::Media(format!("annotations read: {e}")))?,
                 )?;
-                let (ass, skipped) = annotations::write_ass(
+                let (ass, counts) = annotations::write_ass(
                     &ann_doc, &plans, src_duration, doc.canvas.width, doc.canvas.height, tmp.path(),
                 )?;
-                if skipped > 0 {
+                ann_counts = counts;
+                if counts.skipped > 0 {
                     warnings.push(format!(
-                        "{skipped} annotation item(s) skipped (unsupported kind or outside kept segments)"
+                        "{} annotation item(s) skipped (unsupported kind or outside kept segments)",
+                        counts.skipped
                     ));
                 }
                 ass_path = Some(ass);
@@ -255,29 +316,98 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
         warnings.push("cursor track enabled — cursor FX is E2, ignored".into());
     }
 
+    // Atomic output (E1.6): ffmpeg writes a sibling temp file; only a
+    // successful run is renamed over the requested path — a failed or
+    // crashed export never leaves a partial file at `output_path`.
+    // Keep the final extension — ffmpeg infers the muxer from it.
+    let tmp_out = match req.output_path.extension().and_then(|e| e.to_str()) {
+        Some(ext) => req.output_path.with_file_name(format!(
+            "{}.nexusvl-tmp.{ext}",
+            req.output_path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "export".into())
+        )),
+        None => req.output_path.with_file_name(format!(
+            "{}.nexusvl-tmp",
+            req.output_path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "export".into())
+        )),
+    };
+
     // --- ffmpeg argv ------------------------------------------------------------
     let argv = build_argv(
         &doc, &scene, &plans, &screen_path,
         if camera_enabled { camera_path.as_deref() } else { None },
-        screen_info.has_audio, &req.output_path, out_ms, &mut warnings,
+        screen_info.has_audio && doc.export.effective_audio_mode() != "none",
+        &tmp_out, out_ms, &mut warnings,
     );
 
     tracing::debug!(?argv, "editor export ffmpeg");
-    media::run_ffmpeg(&tools.ffmpeg, &argv, EXPORT_TIMEOUT)?;
-
-    if !req.output_path.is_file() {
+    if let Err(e) = media::run_ffmpeg(&tools.ffmpeg, &argv, EXPORT_TIMEOUT) {
+        let _ = std::fs::remove_file(&tmp_out);
+        return Err(e);
+    }
+    if !tmp_out.is_file() {
         return Err(EngineError::Export("ffmpeg exited 0 but output missing".into()));
     }
+    // `overwrite` was validated above — reaching here means the target is
+    // absent or replacement is authorized.
+    if req.output_path.exists() {
+        std::fs::remove_file(&req.output_path)
+            .map_err(|e| EngineError::Export(format!("replace existing output: {e}")))?;
+    }
+    std::fs::rename(&tmp_out, &req.output_path)
+        .map_err(|e| EngineError::Export(format!("publish output: {e}")))?;
+
+    let mode_str = |m: RenderMode| match m {
+        RenderMode::GpuCompositor => "gpu_compositor",
+        RenderMode::AssOverlay => "ass_overlay",
+        RenderMode::None => "none",
+    };
+    let canvas = doc.export.resolution.unwrap_or(crate::document::ExportResolution {
+        w: doc.canvas.width,
+        h: doc.canvas.height,
+    });
 
     Ok(ExportReport {
         ok: true,
         document_rev: doc.revision(),
-        backend: crate::compositor::RendererBackend::FfmpegFilter,
         output_path: req.output_path.clone(),
         duration_ms: out_ms,
-        warnings,
+        renderer: RendererInfo {
+            requested: mode_str(ann_requested).into(),
+            effective: mode_str(ann_effective).into(),
+            backend: crate::compositor::RendererBackend::FfmpegFilter,
+            parity_grade: crate::compositor::ParityGrade::Approximate,
+        },
+        encoder: EncoderInfo {
+            requested: doc.export.encoder.clone().unwrap_or_else(|| "auto".into()),
+            effective: "libx264".into(),
+            hw_accel: doc.export.hw_accel.clone().unwrap_or_else(|| "none".into()),
+        },
+        layout: LayoutInfo {
+            template: doc
+                .export
+                .layout_template
+                .clone()
+                .unwrap_or_else(|| "screen-fit".into()),
+            canvas,
+            aspect: doc.export.aspect.clone().unwrap_or_else(|| "source".into()),
+        },
+        annotations: TrackCounts {
+            total: ann_counts.total,
+            rendered: ann_counts.rendered,
+            skipped: ann_counts.skipped,
+            format: Some("ass".into()),
+        },
+        captions: TrackCounts::default(),
+        metadata: MetadataInfo::default(),
+        thumbnail: None,
         fallbacks,
-        encoder: format!("libx264-{}", doc.export.speed),
+        warnings,
         command: argv,
     })
 }
@@ -399,12 +529,28 @@ fn build_argv(
 
     // --- argv ------------------------------------------------------------------
     let crf = doc.export.crf.unwrap_or(20).to_string();
-    let speed = if doc.export.speed.is_empty() { "veryfast" } else { doc.export.speed.as_str() };
-    if doc.export.audio == "copy" {
-        warnings.push("audio 'copy' impossible after segment filters — using AAC".into());
+    let speed = if doc.export.encoder_preset.is_empty() {
+        "veryfast"
+    } else {
+        doc.export.encoder_preset.as_str()
+    };
+    // C2: canon audioPolicy/legacy audio → effective mode. Stream copy is
+    // impossible once audio passes the concat filter graph — E1 always
+    // re-encodes to AAC (or drops audio on "none").
+    match doc.export.effective_audio_mode() {
+        "copy" | "copy_if_aac" => {
+            warnings.push("audio copy impossible after segment filters — using AAC".into());
+        }
+        "none" => {}
+        _ => {}
     }
-    if doc.export.preset != "mp4-h264" {
-        warnings.push(format!("export preset '{}' unknown — using mp4-h264 args", doc.export.preset));
+    if let Some(c) = doc.export.audio_codec.as_deref() {
+        if c != "aac" {
+            warnings.push(format!("audioCodec '{c}' is E5 scope — using AAC"));
+        }
+    }
+    if doc.export.preset_id != "mp4-h264" {
+        warnings.push(format!("export presetId '{}' unknown — using mp4-h264 args", doc.export.preset_id));
     }
     let mut argv: Vec<String> = vec![
         "-hide_banner".into(), "-loglevel".into(), "error".into(), "-y".into(),

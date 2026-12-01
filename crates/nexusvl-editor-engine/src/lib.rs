@@ -26,7 +26,8 @@ pub mod scene;
 pub mod timeline;
 
 pub use compositor::{
-    AssetContext, Compositor, FrameInput, FrameTarget, RendererBackend, SegmentResolver, TimelineResolver,
+    AssetContext, Compositor, FrameInput, FrameTarget, ParityGrade, RendererBackend, SegmentResolver,
+    TimelineResolver,
 };
 pub use contract::{load_project, validate_document, validate_project, CompatibilityReport, ResolvedProject};
 pub use document::{

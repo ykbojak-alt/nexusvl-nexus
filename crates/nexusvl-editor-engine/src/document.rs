@@ -471,31 +471,39 @@ impl CaptionTrack {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ExportSettings {
-    /// High-level preset id — canonical name is `preset`; `presetId`
-    /// (E5 spelling) is accepted as an alias and lands in the same field
-    /// (C2: one source of truth, no silent drop).
-    #[serde(alias = "presetId")]
-    pub preset: String,
-    /// x264 CRF; `None` = engine default (20). E5 `quality` presets resolve
-    /// to concrete crf/bitrate before this reaches the encoder.
+    /// Canonical preset id (`presetId` on the wire). Legacy E0 `preset`
+    /// deserializes into this field via alias but is never re-serialized
+    /// (E0 §E0.10 rule 4).
+    #[serde(alias = "preset")]
+    pub preset_id: String,
+    /// ffmpeg `-preset` for libx264/libx265 (`ultrafast..veryslow`).
+    /// Legacy E0 `speed` maps here via alias (C2).
+    #[serde(alias = "speed")]
+    pub encoder_preset: String,
+    /// E5 codec choice; `None` = derive (E1: aac for re-encode, stream copy
+    /// for `audio_policy = copy`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_codec: Option<String>,
+    /// `"copy" | "reencode" | "copy_if_aac_else_aac" | "none"` — empty =
+    /// unset, derive from legacy [`ExportSettings::audio`].
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub audio_policy: String,
+    /// E0 legacy audio *handling* hint (`"aac"|"copy"|"none"|"copy_or_aac"`).
+    /// Deserialize-only: never serialized (legacy alias, C2/§E0.10).
+    #[serde(default, skip_serializing)]
+    pub audio: Option<String>,
+    /// E5 `crf` override; `None` = engine default (20).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crf: Option<u32>,
-    /// x264 preset speed (veryfast/medium/...). Retained — E5's flat
-    /// export block never had a replacement for it.
-    pub speed: String,
-    /// E0 audio *handling*: `"aac"` re-encode (default) | `"copy"` |
-    /// `"none"`. Distinct from `audioCodec` (codec choice, E5).
-    pub audio: String,
 
     // ---- E5 additive export fields (all optional; `None` = derive from
-    // `preset`/canvas/document defaults) ----
+    // `presetId`/canvas/document defaults) ----
     #[serde(skip_serializing_if = "Option::is_none")]
     pub container: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub video_codec: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub audio_codec: Option<String>,
-    /// `"draft" | "balanced" | "high" | "lossless-ish"`.
+    /// `"draft" | "balanced" | "high" | "archive"` (E5 §2.1; `archive` =
+    /// very low CRF / high bitrate — h264 is not lossless).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quality: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -509,10 +517,15 @@ pub struct ExportSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub aspect: Option<String>,
     /// E5 layout template (`"screen-center"`, `"screen-top-camera-bottom"`,
-    /// ...). **Precedence (C3): when set it overrides
-    /// `tracks.camera.layout` and the default screen fit.**
+    /// ...). **Precedence (C3): when set it owns camera placement —
+    /// `tracks.camera.layout` applies only when the template's camera slot
+    /// is `null`.**
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout_template: Option<String>,
+    /// Safe-margin fraction of canvas reserved for social-platform UI
+    /// overlays (E5 §6.2). Part of `document_rev` (affects pixels).
+    #[serde(default)]
+    pub safe_margin_pct: f64,
     /// `"auto" | "none" | <backend>` — hw encoder policy; E1 ignores (sw only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hw_accel: Option<String>,
@@ -525,22 +538,48 @@ pub struct ExportSettings {
     pub thumbnail: Option<ExportThumbnail>,
 }
 
+impl ExportSettings {
+    /// Effective audio mode for the E1 exporter: `"copy" | "aac" | "none"`.
+    /// Canon `audioPolicy` wins; legacy `audio` is the fallback hint (C2).
+    pub fn effective_audio_mode(&self) -> &'static str {
+        match self.audio_policy.as_str() {
+            "copy" => return "copy",
+            "none" => return "none",
+            "reencode" => return "aac",
+            "copy_if_aac_else_aac" => {
+                // copy only helps if the source is already AAC — decided at
+                // probe time; the exporter resolves it. Treat as "aac" here
+                // and let build_args choose copy when probe says aac.
+                return "copy_if_aac";
+            }
+            _ => {}
+        }
+        match self.audio.as_deref() {
+            Some("copy") => "copy",
+            Some("none") => "none",
+            _ => "aac",
+        }
+    }
+}
+
 impl Default for ExportSettings {
     fn default() -> Self {
         ExportSettings {
-            preset: "mp4-h264".into(),
+            preset_id: "mp4-h264".into(),
+            encoder_preset: "veryfast".into(),
+            audio_codec: None,
+            audio_policy: String::new(),
+            audio: None,
             crf: None,
-            speed: "veryfast".into(),
-            audio: "aac".into(),
             container: None,
             video_codec: None,
-            audio_codec: None,
             quality: None,
             bitrate_kbps: None,
             fps: None,
             resolution: None,
             aspect: None,
             layout_template: None,
+            safe_margin_pct: 0.0,
             hw_accel: None,
             encoder: None,
             metadata: None,
@@ -643,30 +682,82 @@ impl RenderDocument {
         Ok(())
     }
 
-    /// `document_rev` (C5): stable revision over every render-affecting
-    /// input. SHA-256/hex of the canonical JSON of the pixel-affecting
-    /// inputs — source file names, canvas, timeline, tracks, export —
-    /// with runtime-only fields (`projectId`, `source.projectDir`) and
-    /// non-pixel `preview` hints excluded. E4 cache invalidation and E5
-    /// job equality MUST call this; do not reimplement.
+    /// `document_rev` (C5/E0 §E0.6): SHA-256 hex of canonical JSON of
+    /// **pixel-affecting inputs only** — `schemaVersion`, `canvas`,
+    /// `timeline`, all `tracks.*`, `export.{layoutTemplate,safeMarginPct,
+    /// resolution,aspect}` and `sourceFingerprints` (per referenced media
+    /// file `{name,size,mtimeMs}`).
     ///
-    /// NOTE: ARCH spec-fix wave (CODEX-wedspecfixes) may tighten the exact
-    /// input set — revisit when the patched spec lands; the function is
-    /// the single place to change.
+    /// Explicitly EXCLUDED: all other `export.*` encode params
+    /// (presetId/quality/crf/bitrateKbps/encoderPreset/encoder/hwAccel/
+    /// fps/metadata/thumbnail/audio*), `preview.*`, `projectId`,
+    /// `source.projectDir`. Changing crf or a preview hint does NOT bump
+    /// the rev; changing layoutTemplate or a track does.
+    ///
+    /// E4 cache keys and E5 job identity MUST call this; do not
+    /// reimplement. Canonicalization: serde struct order + `json!` object
+    /// order (insertion order preserved by `preserve_order` feature).
     pub fn revision(&self) -> String {
         use sha2::Digest;
-        let mut v = serde_json::to_value(self).unwrap_or(serde_json::Value::Null);
-        if let Some(o) = v.as_object_mut() {
-            o.remove("projectId");
-            o.remove("preview"); // preview hints don't change export pixels
-            if let Some(src) = o.get_mut("source").and_then(|s| s.as_object_mut()) {
-                src.remove("projectDir");
-            }
-        }
-        // serde_json preserve_order + struct declaration order → canonical.
-        let bytes = serde_json::to_vec(&v).unwrap_or_default();
+        let r = serde_json::json!({
+            "schemaVersion": self.schema_version,
+            "canvas": self.canvas,
+            "timeline": self.timeline,
+            "tracks": self.tracks,
+            "exportLayout": {
+                "layoutTemplate": self.export.layout_template,
+                "safeMarginPct": self.export.safe_margin_pct,
+                "resolution": self.export.resolution,
+                "aspect": self.export.aspect,
+            },
+            "sourceFingerprints": self.source_fingerprints(),
+        });
+        let bytes = serde_json::to_vec(&r).unwrap_or_default();
         let digest = sha2::Sha256::digest(&bytes);
         format!("{digest:x}")
+    }
+
+    /// `{name,size,mtimeMs}` for every media file the document references
+    /// (source.* + track files). Missing/unreadable files fingerprint as
+    /// nulls — the rev still changes if the *name* changes.
+    fn source_fingerprints(&self) -> Vec<serde_json::Value> {
+        let mut names: Vec<&str> = vec![self.source.screen.as_str()];
+        for n in [
+            &self.source.camera,
+            &self.source.cursor,
+            &self.source.annotations,
+            &self.source.captions,
+            &self.source.meta,
+            &self.tracks.camera.file,
+            &self.tracks.cursor.file,
+            &self.tracks.annotations.file,
+            &self.tracks.captions.file,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            names.push(n.as_str());
+        }
+        names.sort_unstable();
+        names.dedup();
+        let dir = self.source.project_dir.as_ref().map(std::path::PathBuf::from);
+        names
+            .into_iter()
+            .map(|name| {
+                let fp = dir.as_ref().and_then(|d| std::fs::metadata(d.join(name)).ok());
+                let (size, mtime) = fp
+                    .map(|m| {
+                        let ms = m
+                            .modified()
+                            .ok()
+                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                            .map(|d| d.as_millis() as u64);
+                        (Some(m.len()), ms)
+                    })
+                    .unwrap_or((None, None));
+                serde_json::json!({ "name": name, "size": size, "mtimeMs": mtime })
+            })
+            .collect()
     }
 }
 
@@ -770,8 +861,9 @@ mod tests {
                         "audioEnabled": true, "lowLatencyScrub": true}
         }"##;
         let doc: RenderDocument = serde_json::from_str(full).unwrap();
-        // presetId aliased into `preset` — single field, no silent drop (C2).
-        assert_eq!(doc.export.preset, "mp4-1080p30-balanced");
+        // presetId is the canonical field (C2); legacy `preset`/`speed`/
+        // `audio` are deserialize-only aliases, never re-serialized.
+        assert_eq!(doc.export.preset_id, "mp4-1080p30-balanced");
         assert_eq!(doc.export.video_codec.as_deref(), Some("h264"));
         assert_eq!(doc.export.layout_template.as_deref(), Some("screen-center"));
         assert!(doc.tracks.zoom.enabled);
@@ -823,9 +915,17 @@ mod tests {
         let mut e = sample();
         e.timeline.segments[0].end_ms = 9_000;
         assert_ne!(a.revision(), e.revision());
+        // Encode params are EXCLUDED from rev (E0 §E0.6): crf/encoderPreset/
+        // fps/audio do not change pixels on the canvas grid.
         let mut f = sample();
         f.export.crf = Some(18);
-        assert_ne!(a.revision(), f.revision());
+        f.export.encoder_preset = "medium".into();
+        f.export.fps = Some(60);
+        assert_eq!(a.revision(), f.revision(), "encode params must not bump rev");
+        // ...but layout-affecting export fields DO.
+        let mut g = sample();
+        g.export.layout_template = Some("screen-center".into());
+        assert_ne!(a.revision(), g.revision());
     }
 
     #[test]
