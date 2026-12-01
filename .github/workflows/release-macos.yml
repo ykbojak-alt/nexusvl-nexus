@@ -78,3 +78,5 @@ jobs:
         run: |
           gh release upload "${{ inputs.tag }}" target/release/bundle/dmg/*.dmg --clobber
           echo "::notice::DMG не подписан и не нотаризован — пользователи увидят предупреждение при первом запуске."
+
+# Indexed-check nudge 2026-12-01: force GitHub to re-scan this workflow file.
