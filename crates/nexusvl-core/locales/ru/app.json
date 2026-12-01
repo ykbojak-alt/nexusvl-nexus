@@ -205,5 +205,7 @@
   "Screen recording is turned off in Settings": "Запись экрана выключена в настройках",
   "Not a screen recording: {path}": "Это не запись экрана: {path}",
   "Not a recording project: {path}": "Это не проект записи: {path}",
+  "Recording project is outside the recordings root: {path}": "Проект записи находится вне корня записей: {path}",
+  "Camera source must be a video file: {path}": "Источник камеры должен быть видеофайлом: {path}",
   "Recording project not found: {path}": "Проект записи не найден: {path}"
 }

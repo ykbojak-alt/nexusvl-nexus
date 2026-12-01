@@ -225,5 +225,7 @@
   "Video with subtitles": "Video mit Untertiteln",
   "Not a screen recording: {path}": "Keine Bildschirmaufnahme: {path}",
   "Not a recording project: {path}": "Kein Aufnahmeprojekt: {path}",
+  "Recording project is outside the recordings root: {path}": "Aufnahmeprojekt liegt außerhalb des Aufnahme-Stammverzeichnisses: {path}",
+  "Camera source must be a video file: {path}": "Kameraquelle muss eine Videodatei sein: {path}",
   "Recording project not found: {path}": "Aufnahmeprojekt nicht gefunden: {path}"
 }
