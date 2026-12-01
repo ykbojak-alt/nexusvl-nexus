@@ -363,5 +363,8 @@
   "Reselect source": "Choisir à nouveau la source",
   "Screen capture": "Capture d'écran",
   "Screen capture permission is required to record": "L'autorisation de capture d'écran est requise pour enregistrer",
-  "Source picker consent": "Consentement au sélecteur de source"
+  "Source picker consent": "Consentement au sélecteur de source",
+  "Native capture failed": "Échec de la capture native",
+  "Capptivo sidecar fallback available in Settings": "Solution de secours Capptivo sidecar disponible dans Réglages",
+  "No fallback available.": "Aucun recours disponible."
 }

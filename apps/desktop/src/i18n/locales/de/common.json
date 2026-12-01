@@ -363,5 +363,8 @@
   "Reselect source": "Quelle neu wählen",
   "Screen capture": "Bildschirmaufnahme",
   "Screen capture permission is required to record": "Zum Aufnehmen ist die Berechtigung zur Bildschirmaufnahme erforderlich",
-  "Source picker consent": "Zustimmung zur Quellenauswahl"
+  "Source picker consent": "Zustimmung zur Quellenauswahl",
+  "Native capture failed": "Native Aufnahme fehlgeschlagen",
+  "Capptivo sidecar fallback available in Settings": "Capptivo-Sidecar-Fallback in den Einstellungen verfügbar",
+  "No fallback available.": "Keine Ausweichlösung verfügbar."
 }

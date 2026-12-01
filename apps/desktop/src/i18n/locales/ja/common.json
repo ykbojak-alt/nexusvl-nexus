@@ -363,5 +363,8 @@
   "Reselect source": "ソースを選び直す",
   "Screen capture": "画面キャプチャ",
   "Screen capture permission is required to record": "録画するには画面キャプチャの許可が必要です",
-  "Source picker consent": "ソース選択の同意"
+  "Source picker consent": "ソース選択の同意",
+  "Native capture failed": "ネイティブキャプチャに失敗しました",
+  "Capptivo sidecar fallback available in Settings": "設定で Capptivo サイドカーへのフォールバックが利用可能です",
+  "No fallback available.": "フォールバックは利用できません。"
 }

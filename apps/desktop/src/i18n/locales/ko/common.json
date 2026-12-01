@@ -363,5 +363,8 @@
   "Reselect source": "소스 다시 선택",
   "Screen capture": "화면 캡처",
   "Screen capture permission is required to record": "녹화하려면 화면 캡처 권한이 필요합니다",
-  "Source picker consent": "소스 선택 동의"
+  "Source picker consent": "소스 선택 동의",
+  "Native capture failed": "네이티브 캡처 실패",
+  "Capptivo sidecar fallback available in Settings": "설정에서 Capptivo 사이드카 대체를 사용할 수 있습니다",
+  "No fallback available.": "대체 방법을 사용할 수 없습니다."
 }
