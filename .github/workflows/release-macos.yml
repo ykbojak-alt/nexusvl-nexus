@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   macos:
-    runs-on: macos-14          # Apple Silicon (arm64)
+    runs-on: macos-15          # arm64; macos-14 config is not supported on this repo (W-050-A-TESTFIRE)
     steps:
       - uses: actions/checkout@v4
         with:
