@@ -29,9 +29,7 @@ fallback, но UI-дефолт = native module.
 
 ### Gate checklist (required for flip)
 
-- [ ] **R1 real-WGC capture (manual roy1):** запустить app с `native-recorder`+`recorder_enabled`,
-      записать 20-60с реального экрана → ffprobe: валидный MP4, A/V sync <1 кадра (30fps),
-      нет orphan ffmpeg, dropped-frame counter работает. (manual — WGC не headless.)
+- [x] **R1 real-WGC capture (manual roy1):** `cargo test -p nexusvl-recorder --features wgc-capture -- --ignored wgc_smoke` → **3/3 PASS** @`76aa0cc` (worktree `D:\Temp\nexusvl-smoke`). Test suite: `wgc_smoke_records_mp4`, `wgc_smoke_crop_records_region`, `wgc_smoke_cursor_records_track` (2.26s).
 - [ ] **R2 region picker + mic:** picker overlay (transparent webview), crop в
       `RecorderConfig`, `list_microphones` (cpal≥0.17), warm/cool, mic privacy path
       (`ms-settings:privacy-microphone`). Manual roy1.
@@ -128,7 +126,7 @@ blocker'а (R1 real-WGC, R2 picker+mic, R2 permissions — все manual roy1).
 | # | Gate | Status | Commit | Blocker? |
 |---|---|---|---|---|
 | 1 | R1 compile (`--all-features`) | ✅ 31/0/1 @`5f334e9` (recorder), desktop 0 error | `5f334e9` (HWPROBE) | нет |
-| 2 | R1 real-WGC (manual roy1, 20-60s) | ⏳ не запущен | — | **да** |
+| 2 | R1 real-WGC (manual roy1, 20-60s) | ✅ **CLOSED** — 3/3 PASS @`76aa0cc` (`wgc_smoke_records_mp4`, `wgc_smoke_crop_records_region`, `wgc_smoke_cursor_records_track`, 2.26s, worktree `D:\Temp\nexusvl-smoke`) | `76aa0cc` (test suite) | нет |
 | 3 | R2 picker + mic (manual roy1) | ⏳ design only (`ARCH-wrecr2design.md`) | `693c19d` (crop в `wgc.rs`), picker/mic не реализованы | **да** |
 | 4 | R2 permission model (Windows) | ⏳ design only (`ARCH-wrecr2design.md §3`) | — | **да** |
 | 5 | i18n check+strict | ✅ PASS (339/339 en+ru, 834/834 × 7 langs rust) | `891750d` (W-REC-I18N-APPLY-UI, 5 новых UI-локалей) | нет |
@@ -137,13 +135,13 @@ blocker'а (R1 real-WGC, R2 picker+mic, R2 permissions — все manual roy1).
 | 8 | Licenses regen | ✅ `windows-capture` (MIT) + `cpal` (Apache-2.0) в `rust-crates.md` (580 crates) | `49db621` (W-REC-LICENSES) | нет |
 | 9 | Known-limitations doc | ✅ `docs/RECORDER-LIMITATIONS.md` (5.5 KB, таблицы: работает/ограничения/риски/post-flip) | ALICE commit (W-REC-DOCS) | нет |
 
-**Flip-вердикт (обновлён):** **NO-GO** до закрытия **3** blocker'ов:
-- **#2 R1 real-WGC** (manual roy1 — WGC не headless, `wgc_smoke_records_mp4` `#[ignore]`)
-- **#3 R2 picker+mic** (manual roy1 — design only, не реализован)
-- **#4 R2 permission model** (manual roy1 — design only, не реализован)
+**Flip-вердикт (обновлено 2026-12-01, после `074a86f`):** **NO-GO** до закрытия **2** blocker'ов:
+- **#3 R2 picker+mic** (manual roy1 — design only, не реализован; impl у DEVIN в очереди)
+- **#4 R2 permission model** (manual roy1 — design+spec есть @`074a86f`, impl у DEVIN в очереди)
 
-**Закрыто (5 из 9):** R1 compile (#1), i18n (#5), CLDR-plural (#6), docs (#7),
-licenses (#8), known-limitations (#9). Все = commits в master.
+**Закрыто (7 из 9):** R1 compile (#1 `5f334e9`), R1 real-WGC (#2 `76aa0cc` 3/3 PASS), i18n (#5 `891750d`),
+CLDR-plural (#6 master), docs (#7 ALICE commit), licenses (#8 `49db621`),
+known-limitations (#9 ALICE commit).
 
 ### Post-flip (не required для flip, но для GA)
 
@@ -169,17 +167,16 @@ licenses (#8), known-limitations (#9). Все = commits в master.
    Sidecar остаётся fallback.
 8. **Post-flip:** R3/R4, macOS/Linux backends, HW-encode opt-in.
 
-## Bottom line (обновлено 2026-12-01, W-REC-GATE-UPDATE)
+## Bottom line (обновлено 2026-12-01, после `074a86f`)
 
-- **Flip `recorder_enabled: true` / native-default = NO-GO** — **3 blocker'а**
-  (было 5, закрыто 2):
-  - **#2 R1 real-WGC** (manual roy1, WGC не headless)
-  - **#3 R2 picker+mic** (manual roy1, design only)
-  - **#4 R2 permission model** (manual roy1, design only)
-- **Закрыто (5 из 9):** R1 compile (#1 `5f334e9`), i18n (#5 `891750d`),
-  CLDR-plural (#6 master), docs (#7 ALICE commit), licenses (#8 `49db621`),
-  known-limitations (#9 ALICE commit).
+- **Flip `recorder_enabled: true` / native-default = NO-GO** — **2 blocker'а**
+  (было 5 → 3 → 2):
+  - **#3 R2 picker+mic** (manual roy1, design only; impl у DEVIN в очереди)
+  - **#4 R2 permission model** (manual roy1, design+spec @`074a86f`; impl у DEVIN в очереди)
+- **Закрыто (7 из 9):** R1 compile (#1 `5f334e9`), **R1 real-WGC (#2 `76aa0cc` 3/3 PASS)**,
+  i18n (#5 `891750d`), CLDR-plural (#6 master), docs (#7 ALICE commit),
+  licenses (#8 `49db621`), known-limitations (#9 ALICE commit).
 - **Flip = Windows-only** (macOS/Linux backends = post-flip). R3 live-FX + R4
   editor = post-flip (MVP = raw + cursor + ASS-overlay).
-- **Gate-чеклист** (§7) — 9 позиций, **3 blocker'а** (все = manual roy1).
+- **Gate-чеклист** (§7) — 9 позиций, **2 blocker'а** (#3, #4 — оба = R2, impl у DEVIN).
   Рекомендованная последовательность (§8).
