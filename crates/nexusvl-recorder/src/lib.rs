@@ -12,13 +12,20 @@
 //!   `recorder` module + `Core::import_file`).
 
 pub mod annotations;
+pub mod backend;
 pub mod model;
+pub mod session;
 pub mod sidecar;
 #[cfg(any(test, feature = "mock"))]
 pub mod mock;
 
 pub use annotations::{filter_chain as annotation_filter_chain, Annotation, AnnotationKind};
-pub use model::{RecorderCommand, RecorderEvent, Recording, RecordingSpec};
+pub use backend::{CaptureBackend, CaptureHandle, QualityPreset, RawAudio, RawFrame};
+pub use model::{
+    CaptureConfig, CaptureDevice, CaptureSource, CaptureSourceKind, MicrophoneDevice,
+    RecorderCommand, RecorderEvent, Recording, RecordingSpec, Rect, SCHEMA_VERSION,
+};
+pub use session::{CaptureSession, SessionPhase, SessionStats};
 use anyhow::Result;
 use sidecar::Sidecar;
 use std::path::{Path, PathBuf};

@@ -603,6 +603,56 @@ async fn delete_one(app: &App, p: &std::path::Path, trash_files: bool) -> Result
     Ok(())
 }
 
+// ---- W-REC-R0: native capture contract stubs ---------------------------------
+//
+// No platform CaptureBackend exists yet (R1+). These commands expose the
+// contract surface — source/device enumeration and spec validation — so the UI
+// and tests can lock the wire shape early. Both are gated by `recorder_enabled`.
+
+/// `{supported, native, sources, devices, microphones}` for the source picker.
+/// Until a real backend lands this always reports `supported:false` with empty
+/// lists — callers must treat that as "native capture unavailable", not an error.
+#[tauri::command]
+pub fn recorder_sources(app: State<'_, App>) -> R<Value> {
+    enabled(&app)?;
+    Ok(json!({
+        "supported": false,
+        "native": false,
+        "sources": [],
+        "devices": [],
+        "microphones": [],
+    }))
+}
+
+/// Validate a [`RecordingSpec`] against the native capture contract and return
+/// the resolved `CaptureConfig`. Pure validation — no capture is started.
+#[tauri::command]
+pub fn recorder_config(app: State<'_, App>, spec: Option<RecordingSpec>) -> R<Value> {
+    enabled(&app)?;
+    let spec = spec.unwrap_or_default();
+    if spec.schema_version > nexusvl_recorder::SCHEMA_VERSION {
+        return Err(e(format!(
+            "unsupported recording spec schema v{} (max v{})",
+            spec.schema_version,
+            nexusvl_recorder::SCHEMA_VERSION
+        )));
+    }
+    if let Some(c) = spec.area {
+        if c.w <= 0.0 || c.h <= 0.0 || !c.w.is_finite() || !c.h.is_finite() {
+            return Err(e("invalid capture area"));
+        }
+    }
+    if spec.fps > 240 {
+        return Err(e("fps above 240 is not supported"));
+    }
+    let cfg = spec.capture_config();
+    Ok(json!({
+        "ok": true,
+        "schemaVersion": spec.schema_version,
+        "config": serde_json::to_value(&cfg).unwrap_or(Value::Null),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -174,6 +174,47 @@ export type RecorderStatus = {
   whisper?: { available: boolean; model: string; modelReady: boolean };
 };
 
+/// W-REC-R0 native capture contract — mirrors crates/nexusvl-recorder/src/model.rs.
+export type CaptureSourceKind = "display" | "window" | "device";
+
+export type CaptureSource = {
+  id: string;
+  kind: CaptureSourceKind;
+  title: string;
+  width: number;
+  height: number;
+  isPrimary: boolean;
+  thumbnail?: string;
+};
+
+export type CaptureDevice = { deviceId: string; label: string };
+export type MicrophoneDevice = { deviceId: string; label: string };
+export type QualityPreset = "balanced" | "high";
+
+/// recorder_sources payload. `supported:false` = no native backend on this build.
+export type RecorderSources = {
+  supported: boolean;
+  native: boolean;
+  sources: CaptureSource[];
+  devices: CaptureDevice[];
+  microphones: MicrophoneDevice[];
+};
+
+/// recorder_config response: validated spec → resolved backend config.
+export type RecorderConfigResult = {
+  ok: boolean;
+  schemaVersion: number;
+  config: {
+    sourceId: string;
+    crop: { x: number; y: number; w: number; h: number } | null;
+    fps: number;
+    showCursor: boolean;
+    systemAudio: boolean;
+    micDeviceId: string | null;
+    quality: QualityPreset | null;
+  };
+};
+
 /// One timed mark on a recording (text label or highlight box), stored in
 /// `<name>.annotations.json` next to the video. Times are ms; endMs null = until the end.
 export type Annotation = {

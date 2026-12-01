@@ -4,10 +4,18 @@
 //! the mock directory and queues Stopped with its metadata — enough to exercise the whole
 //! Recorder/commands/library pipeline without a real Capptivo install.
 
-use crate::model::{RecorderCommand, RecorderEvent, Recording, RecordingSpec};
+use crate::backend::{CaptureBackend, CaptureHandle, RawAudio, RawFrame};
+use crate::model::{
+    CaptureConfig, CaptureDevice, CaptureSource, CaptureSourceKind, MicrophoneDevice,
+    RecorderCommand, RecorderEvent, Recording, RecordingSpec,
+};
 use anyhow::{anyhow, Result};
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::mpsc;
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
@@ -83,5 +91,152 @@ impl MockSidecar {
                 RecorderEvent::Progress { .. } => continue,
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// MockBackend — synthetic CaptureBackend for contract tests and `?mock&rec`.
+// Emits a test-pattern frame stream (counter-encoded solid BGRA) at a low fps.
+// ---------------------------------------------------------------------------
+
+/// Fake capture backend: two displays, one camera, one mic, synthetic frames.
+#[derive(Debug)]
+pub struct MockBackend {
+    /// Frame size of the synthetic stream.
+    pub width: u32,
+    pub height: u32,
+    /// Stream fps (default 15 — cheap for tests).
+    pub fps: u32,
+}
+
+impl MockBackend {
+    pub fn new(width: u32, height: u32, fps: u32) -> Self {
+        MockBackend { width, height, fps }
+    }
+}
+
+impl Default for MockBackend {
+    fn default() -> Self {
+        MockBackend { width: 320, height: 180, fps: 15 }
+    }
+}
+
+impl CaptureBackend for MockBackend {
+    fn name(&self) -> &'static str {
+        "mock"
+    }
+
+    fn is_supported(&self) -> bool {
+        true
+    }
+
+    fn has_permission(&self) -> bool {
+        true
+    }
+
+    fn request_permission(&self) -> Result<()> {
+        Ok(())
+    }
+
+    fn list_sources(&self, _include_thumbnails: bool) -> Result<Vec<CaptureSource>> {
+        Ok(vec![
+            CaptureSource {
+                id: "display:0".into(),
+                kind: CaptureSourceKind::Display,
+                title: "Mock Display 1".into(),
+                width: self.width,
+                height: self.height,
+                is_primary: true,
+                thumbnail: None,
+            },
+            CaptureSource {
+                id: "display:1".into(),
+                kind: CaptureSourceKind::Display,
+                title: "Mock Display 2".into(),
+                width: self.width * 2,
+                height: self.height * 2,
+                is_primary: false,
+                thumbnail: None,
+            },
+        ])
+    }
+
+    fn list_devices(&self) -> Result<Vec<CaptureDevice>> {
+        Ok(vec![CaptureDevice { device_id: "cam:0".into(), label: "Mock Camera".into() }])
+    }
+
+    fn list_microphones(&self) -> Result<Vec<MicrophoneDevice>> {
+        Ok(vec![MicrophoneDevice { device_id: "mic:0".into(), label: "Mock Mic".into() }])
+    }
+
+    fn start(&self, config: &CaptureConfig) -> Result<CaptureHandle> {
+        let (tx, rx) = mpsc::channel::<RawFrame>(8);
+        let (atx, arx) = mpsc::channel::<RawAudio>(8);
+        let stop_flag = Arc::new(AtomicBool::new(false));
+        let flag = stop_flag.clone();
+        let width = self.width;
+        let height = self.height;
+        let fps = if config.fps == 0 { self.fps } else { config.fps.min(60) };
+        let interval = Duration::from_secs_f64(1.0 / fps.max(1) as f64);
+        let frame_bytes = (width * 4) as usize;
+        let audio_on = config.mic_device_id.is_some() || config.system_audio;
+
+        tokio::spawn(async move {
+            let epoch = std::time::Instant::now();
+            let mut n: u64 = 0;
+            loop {
+                if flag.load(Ordering::Relaxed) {
+                    break;
+                }
+                // BGRA test pattern: dark blue field, frame counter in first pixels.
+                let mut data = vec![0u8; frame_bytes * height as usize];
+                let marker = n.to_le_bytes();
+                for px in 0..4.min(width as usize) {
+                    let off = px * 4;
+                    data[off..off + 4].copy_from_slice(&[
+                        marker[(px + n as usize) % 8],
+                        0x10,
+                        0x80,
+                        0xFF,
+                    ]);
+                }
+                let frame = RawFrame {
+                    width,
+                    height,
+                    bytes_per_row: width * 4,
+                    data,
+                    timestamp: epoch.elapsed(),
+                };
+                if tx.send(frame).await.is_err() {
+                    break; // consumer gone
+                }
+                if audio_on {
+                    let _ = atx
+                        .send(RawAudio {
+                            data: vec![0u8; 480 * 2 * 2],
+                            sample_rate: 48000,
+                            channels: 2,
+                            timestamp: epoch.elapsed(),
+                        })
+                        .await;
+                }
+                n += 1;
+                tokio::time::sleep(interval).await;
+            }
+        });
+
+        let mut handle = CaptureHandle::new(width, height, fps, rx, Default::default(), {
+            let flag = stop_flag.clone();
+            Box::new(move || flag.store(true, Ordering::Relaxed))
+        });
+        // One synthetic audio stream: routed to `mic` when a mic device was
+        // requested, else to `audio` (system audio). Real backends emit both.
+        if config.mic_device_id.is_some() {
+            handle.mic = Some(arx);
+        } else if config.system_audio {
+            handle.audio = Some(arx);
+        }
+        handle.notice = Some("mock backend: synthetic frames".into());
+        Ok(handle)
     }
 }

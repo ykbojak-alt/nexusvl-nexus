@@ -880,6 +880,30 @@ export function createMock() {
       await sleep(300);
       return { removed: (paths ?? []).length, errors: [] };
     },
+    // W-REC-R0: native capture contract — mock advertises itself as supported.
+    recorder_sources: () => ({
+      supported: true,
+      native: false,
+      sources: [
+        { id: "display:0", kind: "display", title: "Demo Display", width: 1920, height: 1080, isPrimary: true },
+        { id: "display:1", kind: "display", title: "Demo Display 2", width: 2560, height: 1440, isPrimary: false },
+      ],
+      devices: [{ deviceId: "cam:0", label: "Demo Camera" }],
+      microphones: [{ deviceId: "mic:0", label: "Demo Mic" }],
+    }),
+    recorder_config: ({ spec }: { spec?: Record<string, unknown> }) => ({
+      ok: true,
+      schemaVersion: spec?.schemaVersion ?? 1,
+      config: {
+        sourceId: spec?.sourceId ?? spec?.display ?? "",
+        crop: spec?.area ?? null,
+        fps: spec?.fps ?? 0,
+        showCursor: true,
+        systemAudio: spec?.systemAudio ?? false,
+        micDeviceId: spec?.audio ? (spec?.micDeviceId ?? null) : null,
+        quality: spec?.quality ?? null,
+      },
+    }),
     add_job: ({ req }) => {
       const id = state.nextId++;
 
