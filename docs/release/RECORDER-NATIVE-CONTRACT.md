@@ -176,6 +176,21 @@ at ≤60 fps with an audio channel when requested. Used by contract tests
   fail fast (this machine: ffmpeg 9.x + driver 596.21 → libx264, as CODEX
   predicted).
 
+## Region crop (W-REC-R2-WIN-BACKEND)
+
+- `CaptureConfig.crop` / `RecordingSpec.area` is now honored by `WgcBackend`
+  (WGC has no native sub-rect → frames are sliced on the capture thread before
+  entering the channel; encoder sees crop-sized frames).
+- Crop space: **display sources** — display-local LOGICAL (DIP) points,
+  scaled by `GetDpiForMonitor` effective DPI / 96 (windows-sys, optional dep
+  under `wgc-capture`); **window sources** — window-local PHYSICAL pixels
+  (scale 1.0). Clamped to source bounds; full-frame crop = passthrough;
+  degenerate/outside-empty rects are errors.
+- `CaptureHandle.width/height` report the CROPPED size, so the pipeline needs
+  no changes. `handle.notice` no longer reports crop as deferred.
+- Region-picker UI itself is SPARK/frontend scope — the backend contract is
+  `spec.area` (already on the wire since R0).
+
 ## Out of scope for R0 (per FORGE-wrecdecomp)
 
 Platform backends (R1 Windows first), encoder/muxing (ffmpeg pipeline reuse),

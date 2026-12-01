@@ -10,7 +10,7 @@ description = "NexusVL screen recorder bridge: launches the external Capptivo ap
 mock = []
 # Native in-process capture: Windows WGC video + cpal loopback/mic (R1).
 # Encoder + pipeline are platform-independent and always compiled.
-wgc-capture = ["dep:windows-capture", "dep:cpal"]
+wgc-capture = ["dep:windows-capture", "dep:cpal", "dep:windows-sys"]
 # Hardware-encoder probe at recording start (nvenc → hevc_nvenc → qsv → amf,
 # test-encode + ffprobe through the same ffmpeg, fallback libx264 veryfast).
 # CODEX-wrechenc strategy; no extra deps — just different ffmpeg args.
@@ -19,6 +19,12 @@ hw-encode = []
 [target.'cfg(windows)'.dependencies]
 windows-capture = { version = "2.0.1", optional = true }
 cpal = { version = "0.17", optional = true }
+# DPI scale lookup for region-crop coordinate conversion (GetDpiForMonitor).
+windows-sys = { version = "0.61", optional = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_HiDpi",
+] }
 
 [dependencies]
 anyhow.workspace = true
