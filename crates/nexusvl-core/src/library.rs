@@ -127,6 +127,11 @@ pub struct Asset {
     /// Serialized as `isRecording` to match the camelCase fields the UI already reads.
     #[serde(rename = "isRecording", skip_deserializing, default)]
     pub is_recording: bool,
+    /// The recording project indexes a camera track (project.json
+    /// `files.camera` / `camera.mp4` sibling). Computed in `row`, recordings
+    /// only — serialized `hasCamera`.
+    #[serde(rename = "hasCamera", skip_deserializing, default)]
+    pub has_camera: bool,
     // ---- Derived fields for display ----
     pub res: String,
     pub dur: String,
@@ -387,10 +392,36 @@ impl Library {
         let created: i64 = r.get("created_at")?;
         let transcript: String = r.get("transcript")?;
         let day = (crate::util::now_ms() - created).max(0) / 86_400_000;
+        let is_recording = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM screen_recordings WHERE asset_id = ?1 OR path = ?2)",
+                rusqlite::params![id, path.display().to_string()],
+                |r| r.get::<_, bool>(0),
+            )
+            .unwrap_or(false);
+        // W-REC-PROJ-INDEX: recordings inside a project dir report the
+        // manifest's freshest title/duration/size plus camera + thumbnail
+        // flags; flat recordings keep the stored asset row untouched.
+        let pidx = if is_recording { crate::recorder::project_index(&path) } else { None };
+        let title: String = pidx.as_ref().and_then(|i| i.title.clone()).unwrap_or_else(|| r.get("title").unwrap_or_default());
+        let duration: Option<f64> = pidx
+            .as_ref()
+            .and_then(|i| i.duration_ms)
+            .map(|ms| ms as f64 / 1000.0)
+            .or_else(|| dur);
+        let bytes: u64 = if pidx.is_some() {
+            std::fs::metadata(&path).map(|m| m.len()).unwrap_or(size as u64)
+        } else {
+            size as u64
+        };
+        let thumb: Option<PathBuf> = r
+            .get::<_, Option<String>>("thumb")?
+            .map(PathBuf::from)
+            .or_else(|| pidx.as_ref().and_then(|i| i.thumbnail.clone()));
         Ok(Asset {
             id,
             kind: r.get("kind")?,
-            title: r.get("title")?,
+            title,
             desc: r.get("description")?,
             url: r.get("source_url")?,
             page: r.get("page_url")?,
@@ -399,9 +430,9 @@ impl Library {
             fmt: r.get("format")?,
             width: w,
             height: h,
-            duration: dur,
-            bytes: size as u64,
-            thumb: r.get::<_, Option<String>>("thumb")?.map(PathBuf::from),
+            duration,
+            bytes,
+            thumb,
             tags: Self::tags_of(db, id).unwrap_or_default(),
             created_at: created,
             parent_id: r.get("parent_id")?,
@@ -410,19 +441,14 @@ impl Library {
             category_id: r.get::<_, Option<i64>>("category_id").ok().flatten(),
             category_by: r.get::<_, Option<String>>("category_by").ok().flatten().unwrap_or_default(),
             ai_tags: Self::ai_tags_of(db, id).unwrap_or_default(),
-            is_recording: db
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM screen_recordings WHERE asset_id = ?1 OR path = ?2)",
-                    rusqlite::params![id, path.display().to_string()],
-                    |r| r.get::<_, bool>(0),
-                )
-                .unwrap_or(false),
+            is_recording,
+            has_camera: pidx.as_ref().map(|i| i.has_camera).unwrap_or(false),
             res: match (w, h) {
                 (Some(w), Some(h)) => format!("{w}×{h}"),
                 _ => "—".into(),
             },
-            dur: dur.map(crate::util::clock).unwrap_or_default(),
-            size: human_size(size as u64),
+            dur: duration.map(crate::util::clock).unwrap_or_default(),
+            size: human_size(bytes),
             when: crate::util::when(created),
             day,
             exists: path.exists(),
@@ -937,6 +963,8 @@ mod tests {
                 duration_ms: 1000,
                 bytes: 1,
                 has_subtitles: false,
+                has_camera: false,
+                thumbnail: None,
             },
         )
         .unwrap();
@@ -956,6 +984,8 @@ mod tests {
                 duration_ms: 1000,
                 bytes: 1,
                 has_subtitles: false,
+                has_camera: false,
+                thumbnail: None,
             },
         )
         .unwrap();

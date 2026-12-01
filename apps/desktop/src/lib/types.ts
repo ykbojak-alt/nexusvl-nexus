@@ -160,6 +160,10 @@ export type ScreenRecording = {
   bytes: number;
   /** A .srt/.vtt subtitle file sits next to the video (transcription ran). */
   hasSubtitles: boolean;
+  /** Project recordings only: the project manifest indexes a camera track. */
+  hasCamera?: boolean;
+  /** Project thumbnail path (files.thumbnail in project.json), when present. */
+  thumbnail?: string | null;
   /** M4: true if this recording has been imported into the library (assetId set). */
   imported?: boolean;
 };

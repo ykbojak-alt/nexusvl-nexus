@@ -57,6 +57,9 @@ export type Asset = {
   /** Screen recording managed by the recorder. Recordings stay `type: "video"`; the
    * backend computes this flag from the `screen_recordings` link (asset_id or path). */
   isRecording?: boolean;
+
+  /** Recording project indexes a camera track (backend `hasCamera`). */
+  hasCamera?: boolean;
 };
 
 

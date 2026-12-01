@@ -28,6 +28,60 @@ pub struct ScreenRecording {
     /// A `<name>.srt` or `<name>.vtt` sits next to the video (transcription ran).
     /// Derived at list time, not stored.
     pub has_subtitles: bool,
+    /// The recording's project dir indexes a camera track (`files.camera` in
+    /// project.json, or a `camera.mp4` next to the video). Derived at list
+    /// time, not stored.
+    pub has_camera: bool,
+    /// Project thumbnail (`files.thumbnail` in project.json) when the file
+    /// exists. `None` for flat recordings.
+    pub thumbnail: Option<PathBuf>,
+}
+
+/// What a recording project dir (`<root>/projects/<id>/`) tells the listing:
+/// the freshest title/duration live in the manifest, not the DB row — the
+/// user can rename/re-time in the editor after import. Parsed minimally via
+/// `serde_json::Value` so core doesn't depend on the recorder crate's typed
+/// schema (single source of truth stays `nexusvl_recorder::project`).
+#[derive(Debug, Clone, Default)]
+pub struct ProjectIndex {
+    pub title: Option<String>,
+    pub duration_ms: Option<i64>,
+    pub has_camera: bool,
+    pub thumbnail: Option<PathBuf>,
+}
+
+/// Read the project index for a video that lives inside a project dir
+/// (`…/projects/<id>/screen.mp4` → sibling `project.json`). Returns `None`
+/// for flat recordings — the caller keeps the stored row values.
+pub fn project_index(video: &std::path::Path) -> Option<ProjectIndex> {
+    let dir = video.parent()?;
+    let raw = std::fs::read(dir.join("project.json")).ok()?;
+    let v: serde_json::Value = serde_json::from_slice(&raw).ok()?;
+    let mut idx = ProjectIndex::default();
+    idx.title = v.get("title").and_then(|t| t.as_str()).map(|s| s.to_string());
+    idx.duration_ms = v
+        .pointer("/timeline/durationMs")
+        .and_then(|d| d.as_i64())
+        .or_else(|| {
+            std::fs::read(dir.join("meta.json"))
+                .ok()
+                .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                .and_then(|m| m.get("durationSeconds").and_then(|d| d.as_f64()))
+                .map(|s| (s * 1000.0) as i64)
+        });
+    idx.has_camera = v
+        .pointer("/files/camera")
+        .and_then(|c| c.as_str())
+        .map(|c| !c.is_empty())
+        .unwrap_or(false)
+        || v.pointer("/capture/capturedCamera").and_then(|c| c.as_bool()).unwrap_or(false)
+        || dir.join("camera.mp4").is_file();
+    idx.thumbnail = v
+        .pointer("/files/thumbnail")
+        .and_then(|t| t.as_str())
+        .map(|name| dir.join(name))
+        .filter(|p| p.is_file());
+    Some(idx)
 }
 
 /// Record (or refresh) a produced file. Idempotent on `path`: importing the same file
@@ -169,9 +223,24 @@ pub fn list_recordings(lib: &Library, limit: u32) -> Result<Vec<ScreenRecording>
         .into_iter()
         .map(|(id, path, asset_id, title, started_at, duration_ms, bytes)| {
             let path = PathBuf::from(path);
+            // Project recordings: the manifest/meta are fresher than the DB
+            // row (editor renames, re-times, camera/thumbnail attaches).
+            // Flat files keep the stored values — backward compatible.
+            let idx = project_index(&path);
+            let title = idx.as_ref().and_then(|i| i.title.clone()).unwrap_or(title);
+            let duration_ms = idx.as_ref().and_then(|i| i.duration_ms).unwrap_or(duration_ms);
+            // Project mode: size comes from the canonical screen.mp4 on disk;
+            // flat rows keep the stored value.
+            let bytes = if idx.is_some() {
+                std::fs::metadata(&path).map(|m| m.len() as i64).unwrap_or(bytes)
+            } else {
+                bytes
+            };
             ScreenRecording {
                 id,
                 has_subtitles: has_subtitles(&path),
+                has_camera: idx.as_ref().map(|i| i.has_camera).unwrap_or(false),
+                thumbnail: idx.and_then(|i| i.thumbnail),
                 path,
                 asset_id,
                 title,
@@ -197,6 +266,8 @@ mod tests {
             duration_ms: 1000,
             bytes: 10,
             has_subtitles: false,
+            has_camera: false,
+            thumbnail: None,
         }
     }
 
@@ -240,6 +311,72 @@ mod tests {
         remember_recording(&lib, &rec("/tmp/rec.mp4", None, 1)).unwrap();
         assert!(is_known(&lib, &p).unwrap(), "screen_recordings row counts");
         assert!(!is_known(&lib, &PathBuf::from("/tmp/other.mp4")).unwrap());
+    }
+
+    /// W-REC-PROJ-INDEX: a video inside `projects/<id>/` gets title/duration/
+    /// size/camera/thumbnail from project.json+meta.json at list time; flat
+    /// files keep the stored row values.
+    #[test]
+    fn list_recordings_reads_project_index() {
+        let lib = Library::memory().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let proj = dir.path().join("projects").join("rec_1");
+        std::fs::create_dir_all(&proj).unwrap();
+        let screen = proj.join("screen.mp4");
+        std::fs::write(&screen, vec![0u8; 2048]).unwrap();
+        std::fs::write(proj.join("camera.mp4"), b"cam").unwrap();
+        std::fs::write(proj.join("thumb.jpg"), b"jpg").unwrap();
+        std::fs::write(
+            proj.join("project.json"),
+            serde_json::json!({
+                "schemaVersion": 1, "id": "rec_1", "title": "Editor Title",
+                "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z",
+                "source": {"kind": "display"},
+                "capture": {"fps": 30, "width": 1920, "height": 1080, "scaleFactor": 1.0,
+                            "capturedSystemAudio": false, "capturedMicrophone": false,
+                            "capturedCamera": true, "tracksCursor": true},
+                "files": {"screen": "screen.mp4", "camera": "camera.mp4", "thumbnail": "thumb.jpg"},
+                "timeline": {"durationMs": 12345, "segments": []},
+                "editorState": {"version": 1, "playheadMs": 0, "zoom": 1.0, "annotationsVisible": true}
+            })
+            .to_string(),
+        )
+        .unwrap();
+        // DB row has stale values on purpose — the manifest must win.
+        remember_recording(
+            &lib,
+            &ScreenRecording {
+                path: screen.clone(),
+                title: "Stale".into(),
+                started_at: 1,
+                duration_ms: 1,
+                bytes: 1,
+                ..rec("x", None, 1)
+            },
+        )
+        .unwrap();
+        // Flat file next to it: stored values untouched.
+        let flat = dir.path().join("flat.mp4");
+        std::fs::write(&flat, b"flat").unwrap();
+        remember_recording(&lib, &rec(&flat.display().to_string(), None, 2)).unwrap();
+
+        let list = list_recordings(&lib, 10).unwrap();
+        let proj_rec = list.iter().find(|r| r.path == screen).unwrap();
+        assert_eq!(proj_rec.title, "Editor Title");
+        assert_eq!(proj_rec.duration_ms, 12345);
+        assert_eq!(proj_rec.bytes, 2048);
+        assert!(proj_rec.has_camera);
+        assert_eq!(
+            proj_rec.thumbnail.as_deref(),
+            Some(proj.join("thumb.jpg").as_path())
+        );
+
+        let flat_rec = list.iter().find(|r| r.path == flat).unwrap();
+        assert_eq!(flat_rec.title, "clip");
+        assert_eq!(flat_rec.duration_ms, 1000);
+        assert_eq!(flat_rec.bytes, 10);
+        assert!(!flat_rec.has_camera);
+        assert!(flat_rec.thumbnail.is_none());
     }
 
     /// The dedup also catches files already in the library under the same path —

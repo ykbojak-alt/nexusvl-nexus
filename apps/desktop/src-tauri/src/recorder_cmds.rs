@@ -203,6 +203,7 @@ async fn import_and_remember(core: &Core, p: &std::path::Path) -> anyhow::Result
     let id = core.import_file(p, None, title.clone()).await?;
     // Fill in the recording row with whatever the probe found (duration/size come from the asset).
     if let Ok(Some(a)) = core.lib.get(id) {
+        let (has_camera, thumbnail) = project_derived(p);
         let _ = recorder::remember_recording(
             &core.lib,
             &ScreenRecording {
@@ -214,6 +215,8 @@ async fn import_and_remember(core: &Core, p: &std::path::Path) -> anyhow::Result
                 duration_ms: (a.duration.unwrap_or(0.0) * 1000.0) as i64,
                 bytes: a.bytes as i64,
                 has_subtitles: recorder::has_subtitles(p),
+                has_camera,
+                thumbnail,
             },
         );
     }
@@ -682,6 +685,16 @@ fn project_title(path: &std::path::Path) -> Option<String> {
     v.get("title")?.as_str().map(str::to_string).filter(|s| !s.is_empty())
 }
 
+/// Derived project flags for a `ScreenRecording` row being written:
+/// `(has_camera, thumbnail)` from the sibling project manifest, `(false, None)`
+/// for flat recordings. `list_recordings` recomputes these at read time anyway
+/// — this just keeps the in-memory value honest for immediate consumers.
+fn project_derived(path: &std::path::Path) -> (bool, Option<PathBuf>) {
+    recorder::project_index(path)
+        .map(|i| (i.has_camera, i.thumbnail))
+        .unwrap_or((false, None))
+}
+
 /// Shared tail of `recorder_stop` and a future auto-import: probe + library insert + row.
 /// Returns (asset_id, error_text) — never fails hard so the recording isn't lost.
 async fn import_recording(app: &App, path: &std::path::Path, rec_id: &str) -> (Option<i64>, Option<String>) {
@@ -694,6 +707,7 @@ async fn import_recording(app: &App, path: &std::path::Path, rec_id: &str) -> (O
     match app.core.import_file(path, None, title.clone()).await {
         Ok(id) => {
             if let Ok(Some(a)) = app.core.lib.get(id) {
+                let (has_camera, thumbnail) = project_derived(path);
                 let _ = recorder::remember_recording(
                     &app.core.lib,
                     &ScreenRecording {
@@ -705,6 +719,8 @@ async fn import_recording(app: &App, path: &std::path::Path, rec_id: &str) -> (O
                         duration_ms: (a.duration.unwrap_or(0.0) * 1000.0) as i64,
                         bytes: a.bytes as i64,
                         has_subtitles: recorder::has_subtitles(path),
+                        has_camera,
+                        thumbnail,
                     },
                 );
             }
@@ -712,6 +728,7 @@ async fn import_recording(app: &App, path: &std::path::Path, rec_id: &str) -> (O
         }
         Err(err) => {
             // Keep the row anyway (asset_id NULL) so the file shows up on the Record page.
+            let (has_camera, thumbnail) = project_derived(path);
             let _ = recorder::remember_recording(
                 &app.core.lib,
                 &ScreenRecording {
@@ -723,6 +740,8 @@ async fn import_recording(app: &App, path: &std::path::Path, rec_id: &str) -> (O
                     duration_ms: 0,
                     bytes: std::fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0),
                     has_subtitles: recorder::has_subtitles(path),
+                    has_camera,
+                    thumbnail,
                 },
             );
             (None, Some(err.to_string()))
@@ -1009,6 +1028,8 @@ mod tests {
                 duration_ms: 0,
                 bytes: 4,
                 has_subtitles: false,
+                has_camera: false,
+                thumbnail: None,
             },
         )
         .unwrap();
@@ -1057,6 +1078,8 @@ mod tests {
                 duration_ms: 0,
                 bytes: 4,
                 has_subtitles: false,
+                has_camera: false,
+                thumbnail: None,
             },
         )
         .unwrap();
