@@ -208,5 +208,7 @@
   "Transcribing recording…": "録画をトランスクリプション中…",
   "Video with annotations": "注釈付きビデオ",
   "Video with subtitles": "字幕付きビデオ",
-  "Not a screen recording: {path}": "画面録画ではありません: {path}"
+  "Not a screen recording: {path}": "画面録画ではありません: {path}",
+  "Not a recording project: {path}": "録画プロジェクトではありません: {path}",
+  "Recording project not found: {path}": "録画プロジェクトが見つかりません: {path}"
 }

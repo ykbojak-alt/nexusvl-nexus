@@ -223,5 +223,7 @@
   "Transcribing recording…": "Transcribiendo grabación…",
   "Video with annotations": "Vídeo con anotaciones",
   "Video with subtitles": "Vídeo con subtítulos",
-  "Not a screen recording: {path}": "No es una grabación de pantalla: {path}"
+  "Not a screen recording: {path}": "No es una grabación de pantalla: {path}",
+  "Not a recording project: {path}": "No es un proyecto de grabación: {path}",
+  "Recording project not found: {path}": "Proyecto de grabación no encontrado: {path}"
 }

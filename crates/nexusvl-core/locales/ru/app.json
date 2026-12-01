@@ -203,5 +203,7 @@
   "Choose a recording": "Выберите запись",
   "Nothing is recording": "Сейчас ничего не записывается",
   "Screen recording is turned off in Settings": "Запись экрана выключена в настройках",
-  "Not a screen recording: {path}": "Это не запись экрана: {path}"
+  "Not a screen recording: {path}": "Это не запись экрана: {path}",
+  "Not a recording project: {path}": "Это не проект записи: {path}",
+  "Recording project not found: {path}": "Проект записи не найден: {path}"
 }

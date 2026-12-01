@@ -138,6 +138,15 @@ pub struct ProjectMeta {
     pub frames_dropped: u64,
     pub scale_factor: f64,
     pub camera_offset_ms: Option<i64>,
+    /// Canonical camera track file name inside the project dir.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera_file: Option<String>,
+    /// Source file name the camera track was normalized from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera_original_file: Option<String>,
+    /// `true` once `camera.mp4` is a normalized faststart H.264 MP4.
+    #[serde(default)]
+    pub camera_normalized: bool,
     pub audio: Option<MetaAudio>,
     pub encoder: Option<MetaEncoder>,
 }
@@ -454,6 +463,43 @@ impl ProjectStore {
         Ok(())
     }
 
+    /// Load `meta.json`; missing/corrupt → default (meta is volatile stats,
+    /// never blocks project open).
+    pub fn load_meta(&self, id: &str) -> Result<ProjectMeta> {
+        let path = self.project_dir(id)?.join("meta.json");
+        match std::fs::read(&path) {
+            Ok(raw) => serde_json::from_slice(&raw)
+                .with_context(|| format!("meta.json is not valid: {}", path.display())),
+            Err(_) => Ok(ProjectMeta::default()),
+        }
+    }
+
+    /// Attach a normalized camera track (W-REC-R3-CAMERA): index `camera.mp4`
+    /// in `project.json` (`files.camera` + `capture.capturedCamera`) and
+    /// stamp `cameraOffsetMs`/`cameraFile`/`cameraOriginalFile`/
+    /// `cameraNormalized` in `meta.json`. `camera_file` is a relative name.
+    pub fn attach_camera(
+        &self,
+        id: &str,
+        camera_file: &str,
+        original_file: Option<&str>,
+        normalized: bool,
+        offset_ms: Option<i64>,
+    ) -> Result<()> {
+        self.update_project(id, |p| {
+            p.files.camera = Some(camera_file.to_string());
+            p.capture.captured_camera = true;
+        })?;
+        let mut meta = self.load_meta(id)?;
+        meta.camera_file = Some(camera_file.to_string());
+        meta.camera_original_file = original_file.map(|s| s.to_string());
+        meta.camera_normalized = normalized;
+        if let Some(ms) = offset_ms {
+            meta.camera_offset_ms = Some(ms);
+        }
+        self.save_meta(id, &meta)
+    }
+
     /// Lazy wrapper for an already-imported flat recording: creates a project
     /// dir and links (hardlink, copy fallback) the video in as `screen.mp4`,
     /// then writes manifest + minimal meta. No migration of the source file —
@@ -545,6 +591,9 @@ impl ProjectStore {
             frames_dropped: input.frames_dropped,
             scale_factor: input.scale_factor,
             camera_offset_ms: None,
+            camera_file: None,
+            camera_original_file: None,
+            camera_normalized: false,
             audio: if sys || mic {
                 Some(MetaAudio {
                     system: sys,
@@ -839,6 +888,26 @@ mod tests {
         assert_eq!(p.editor_state.playhead_ms, 4200);
         assert_eq!(p.source.kind, "window");
         assert!(p.updated_at >= p.created_at);
+    }
+
+    #[test]
+    fn attach_camera_indexes_manifest_and_meta() {
+        let (_d, s) = store();
+        let (id, dir) = s.create(None).unwrap();
+        std::fs::write(dir.join("camera.mp4"), b"fake").unwrap();
+        s.attach_camera(&id, "camera.mp4", Some("camera.webm"), true, Some(120))
+            .unwrap();
+        let p = s.load(&id).unwrap();
+        assert_eq!(p.files.camera.as_deref(), Some("camera.mp4"));
+        assert!(p.capture.captured_camera);
+        let meta = s.load_meta(&id).unwrap();
+        assert_eq!(meta.camera_offset_ms, Some(120));
+        assert_eq!(meta.camera_file.as_deref(), Some("camera.mp4"));
+        assert_eq!(meta.camera_original_file.as_deref(), Some("camera.webm"));
+        assert!(meta.camera_normalized);
+        // attach without offset keeps the previous value.
+        s.attach_camera(&id, "camera.mp4", None, true, None).unwrap();
+        assert_eq!(s.load_meta(&id).unwrap().camera_offset_ms, Some(120));
     }
 
     #[test]

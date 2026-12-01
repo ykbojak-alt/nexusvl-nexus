@@ -524,6 +524,103 @@ async fn export_annotations_one(core: &Core, p: &std::path::Path) -> anyhow::Res
     Ok(Some(serde_json::from_value(out)?))
 }
 
+/// W-REC-R3-CAMERA (ARCH-wrecr3design §1.4): ingest a camera artifact into a
+/// recording project — normalize to canonical faststart H.264 `camera.mp4`,
+/// then index it in `project.json` (`files.camera`, `capturedCamera`) and
+/// stamp `meta.json` (`cameraOffsetMs`, `cameraFile`, `cameraOriginalFile`,
+/// `cameraNormalized`).
+///
+/// `path` locates the project: a project dir, its `project.json`, or any file
+/// inside it (e.g. `screen.mp4`). `project_id` selects a project under the
+/// recordings root directly and takes precedence over `path`. `source` is an
+/// optional explicit camera file (webm/mp4/…); without it the standard
+/// `camera.*` candidates inside the project dir are scanned. Idempotent: a
+/// healthy `camera.mp4` already in place is a no-op.
+#[tauri::command]
+pub async fn recorder_camera_ingest(
+    app: State<'_, App>,
+    path: String,
+    camera_offset_ms: Option<i64>,
+    source: Option<String>,
+    project_id: Option<String>,
+) -> R<Value> {
+    enabled(&app)?;
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+
+    // Resolve (store, id, dir): explicit id wins; otherwise `path` must point
+    // into a `<root>/projects/<id>/` dir.
+    let (store, id, dir) = if let Some(id) = project_id {
+        let dir = store.project_dir(&id).map_err(e)?;
+        (store, id, dir)
+    } else {
+        let p = PathBuf::from(&path);
+        let dir = if p.is_dir() {
+            p
+        } else {
+            p.parent().map(|d| d.to_path_buf()).unwrap_or_default()
+        };
+        if !dir.join("project.json").is_file() {
+            return Err(tr!("Not a recording project: {path}", path = path));
+        }
+        // <root>/projects/<id>
+        let id = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let root = dir
+            .parent()
+            .filter(|p| p.file_name().map(|n| n == "projects").unwrap_or(false))
+            .and_then(|p| p.parent())
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| recordings_root.clone());
+        (nexusvl_recorder::project::ProjectStore::new(root), id, dir)
+    };
+    if !dir.is_dir() {
+        return Err(tr!("Recording project not found: {path}", path = path));
+    }
+
+    let tools = nexusvl_recorder::camera::CameraTools {
+        ffmpeg: app.core.toolbox().path(nexusvl_core::tools::Tool::Ffmpeg).map_err(e)?,
+        ffprobe: app.core.toolbox().path(nexusvl_core::tools::Tool::Ffprobe).ok(),
+    };
+    let src = match &source {
+        Some(s) => Some(PathBuf::from(s)),
+        None => None,
+    };
+    let ing = nexusvl_recorder::camera::ingest_camera(
+        &tools,
+        &dir,
+        src.as_deref(),
+        camera_offset_ms,
+    )
+    .await
+    .map_err(e)?;
+
+    let file_name = ing
+        .camera_path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "camera.mp4".into());
+    store
+        .attach_camera(
+            &id,
+            &file_name,
+            Some(&ing.source_name),
+            true,
+            ing.offset_ms,
+        )
+        .map_err(e)?;
+
+    Ok(json!({
+        "projectId": id,
+        "camera": ing.camera_path,
+        "source": ing.source_name,
+        "transcoded": ing.transcoded,
+        "cameraOffsetMs": ing.offset_ms,
+    }))
+}
+
 /// Batch variant of `recorder_export_annotated`: burn annotations into each listed
 /// recording, sequential (each file is its own tracked task, like convert-many).
 /// Recordings without annotations are counted as `skipped`, per-file failures as

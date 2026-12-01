@@ -208,5 +208,7 @@
   "Transcribing recording…": "녹화 전사 중…",
   "Video with annotations": "주석이 있는 비디오",
   "Video with subtitles": "자막이 있는 비디오",
-  "Not a screen recording: {path}": "화면 녹화가 아닙니다: {path}"
+  "Not a screen recording: {path}": "화면 녹화가 아닙니다: {path}",
+  "Not a recording project: {path}": "녹화 프로젝트가 아닙니다: {path}",
+  "Recording project not found: {path}": "녹화 프로젝트를 찾을 수 없습니다: {path}"
 }

@@ -14,6 +14,7 @@
 pub mod annotations;
 pub mod ass;
 pub mod backend;
+pub mod camera;
 pub mod cursor;
 pub mod encoder;
 pub mod model;
@@ -27,6 +28,7 @@ pub mod mock;
 pub use annotations::{filter_chain as annotation_filter_chain, Annotation, AnnotationKind};
 pub use ass::annotations_to_ass;
 pub use backend::{CaptureBackend, CaptureHandle, CaptureParts, QualityPreset, RawAudio, RawFrame};
+pub use camera::{find_camera_source, ingest_camera, probe as probe_camera, CameraIngest, CameraProbe, CameraTools};
 pub use encoder::{find_ffmpeg, AudioLane, AudioTap, FfmpegRecorder, VideoEncoder};
 pub use encoder::{libx264_encoder, pick_encoder};
 pub use pipeline::{NativePipeline, NativeSession, DEFAULT_FPS};

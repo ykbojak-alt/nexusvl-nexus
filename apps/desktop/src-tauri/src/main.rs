@@ -908,6 +908,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             recorder_cmds::recorder_annotations_list, recorder_cmds::recorder_annotations_write,
             recorder_cmds::recorder_annotations_export, recorder_cmds::recorder_annotations_import,
             recorder_cmds::recorder_export_annotated, recorder_cmds::recorder_export_annotations,
+            recorder_cmds::recorder_camera_ingest,
             recorder_cmds::recorder_transcribe, recorder_cmds::recorder_export_subtitled,
             recorder_cmds::recorder_export_subtitled_many, recorder_cmds::recorder_export_annotated_many,
             recorder_cmds::recorder_delete_many,

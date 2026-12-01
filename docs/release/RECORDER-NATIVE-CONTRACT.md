@@ -267,6 +267,31 @@ at ≤60 fps with an audio channel when requested. Used by contract tests
   for the existing annotations UI; the ASS path is additive and does not
   remove it.
 
+## Camera track ingest/normalize (W-REC-R3-CAMERA-BACKEND)
+
+- `nexusvl_recorder::camera::ingest_camera(&CameraTools, dir, source,
+  offset_ms)` implements the ARCH-wrecr3design §1.4 contract: the canonical
+  artifact is always `camera.mp4` — faststart H.264 + AAC in MP4. Raw
+  captures (`camera.webm`, `camera.raw.webm`, `camera.mov`, …) are
+  transcoded with libx264 veryfast/crf23 → yuv420p; already-canonical
+  H.264/MP4 sources are placed without re-encode. The source file is never
+  modified. `probe()` (ffprobe JSON) + `usable()` guard reject empty
+  MediaRecorder stubs (no video stream / ~0 duration / <4 KiB); re-ingest
+  of a healthy `camera.mp4` is a no-op (`transcoded: false`).
+- `ProjectStore::attach_camera(id, file, original, normalized, offset_ms)`
+  indexes the track: `project.json` gets `files.camera` +
+  `capture.capturedCamera`, `meta.json` gets `cameraOffsetMs`,
+  `cameraFile`, `cameraOriginalFile`, `cameraNormalized` (new optional
+  fields, schema stays v1).
+- `recorder_camera_ingest(path, camera_offset_ms?, source?, project_id?)`
+  (Tauri cmd): `path` locates the project (project dir / `project.json` /
+  any file inside it, e.g. `screen.mp4`); `project_id` selects
+  `<recordings>/projects/<id>` directly and wins over `path`. `source` is an
+  explicit camera file; without it the standard `camera.*` candidates in
+  the project dir are scanned. ffmpeg/ffprobe come from the core toolbox
+  (user overrides/bundled honored). Returns
+  `{projectId, camera, source, transcoded, cameraOffsetMs}`.
+
 ## Out of scope for R0 (per FORGE-wrecdecomp)
 
 Platform backends (R1 Windows first), encoder/muxing (ffmpeg pipeline reuse),
