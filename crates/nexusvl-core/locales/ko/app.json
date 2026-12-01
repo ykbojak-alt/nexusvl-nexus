@@ -207,5 +207,6 @@
   "The import folder isn't there: {path}": "가져오기 폴더가 없음: {path}",
   "Transcribing recording…": "녹화 전사 중…",
   "Video with annotations": "주석이 있는 비디오",
-  "Video with subtitles": "자막이 있는 비디오"
+  "Video with subtitles": "자막이 있는 비디오",
+  "Not a screen recording: {path}": "화면 녹화가 아닙니다: {path}"
 }

@@ -202,5 +202,6 @@
   "Importing recordings…": "Импорт записей…",
   "Choose a recording": "Выберите запись",
   "Nothing is recording": "Сейчас ничего не записывается",
-  "Screen recording is turned off in Settings": "Запись экрана выключена в настройках"
+  "Screen recording is turned off in Settings": "Запись экрана выключена в настройках",
+  "Not a screen recording: {path}": "Это не запись экрана: {path}"
 }

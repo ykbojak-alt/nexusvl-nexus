@@ -207,5 +207,6 @@
   "The import folder isn't there: {path}": "インポートフォルダが存在しません: {path}",
   "Transcribing recording…": "録画をトランスクリプション中…",
   "Video with annotations": "注釈付きビデオ",
-  "Video with subtitles": "字幕付きビデオ"
+  "Video with subtitles": "字幕付きビデオ",
+  "Not a screen recording: {path}": "画面録画ではありません: {path}"
 }

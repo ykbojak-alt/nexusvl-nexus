@@ -1,32 +1,36 @@
 
 
 
-import { ArrowDown01Icon, ArrowUp01Icon, Exchange01Icon, FolderLibraryIcon, GitMergeIcon, Tag01Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, ArrowUp01Icon, ClosedCaptionIcon, Delete02Icon, Edit02Icon, Exchange01Icon, FolderLibraryIcon, GitMergeIcon, Tag01Icon } from "@hugeicons/core-free-icons";
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { AlertDialog, Dialog } from "@/components/ui/dialog";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Popover } from "@/components/ui/popover";
 import { TextField } from "@/components/ui/text-field";
 import { Tooltip } from "@/components/ui/tooltip";
 import { t, tx } from "@/i18n";
-import { fileSrc } from "@/lib/bridge";
+import { errText, fileSrc, invoke } from "@/lib/bridge";
 import { clock } from "@/lib/format";
+import { notify } from "@/lib/notify";
 import { useApp } from "@/lib/store";
 import { Icon, TipIcon } from "@/parts";
-import { concat, convertMany, tagMany } from "./act";
+import { concat, convertMany, moveToTrash, tagMany, TRASH } from "./act";
 import { setCategoryMany } from "./categories";
-import { concatable, concatInfo, needMp4, type Asset } from "./model";
+import { concatable, concatInfo, isRecording, needMp4, type Asset } from "./model";
 
 export function BatchBar({ picked, tags, onClear, onDone }: { picked: Asset[]; tags: [string, number][]; onClear: () => void; onDone: () => void }) {
   const reduce = useReducedMotion();
   const cats = useApp((s) => s.categories);
   const [catOpen, setCatOpen] = useState(false);
   const [tagOpen, setTagOpen] = useState(false);
+  const [del, setDel] = useState<"trash" | "remove" | null>(null);
   const vids = concatable(picked);
   const toMp4 = needMp4(picked);
   const n = picked.length;
+  // W-REC-BATCH: recorder-only actions apply to the recording subset of the selection.
+  const recs = picked.filter((a) => isRecording(a) && a.exists);
 
   const off = reduce ? { opacity: 0 } : { opacity: 0, transform: "translateY(20px)" };
 
@@ -40,6 +44,36 @@ export function BatchBar({ picked, tags, onClear, onDone }: { picked: Asset[]; t
       .filter(Boolean)
       .join(t(", §legacy-e795cdc2"));
     convertMany(toMp4, notes);
+    onDone();
+  };
+
+  type BatchOut = { exported?: number; removed?: number; skipped?: number; errors?: { path: string; error: string }[] };
+
+  const errNote = (errors?: { path: string; error: string }[]) => (errors?.length ? errors.slice(0, 3).map((x) => x.error).join("\n") : undefined);
+
+  const runExport = async (cmd: "recorder_export_subtitled_many" | "recorder_export_annotated_many") => {
+    const r = await invoke<BatchOut>(cmd, { paths: recs.map((a) => a.path) }).catch((e) => {
+      notify(t("Export didn't finish"), errText(e));
+      return null;
+    });
+    if (!r) return;
+    notify(
+      t("{ok} exported, {skipped} had nothing to burn, {bad} failed", { ok: r.exported ?? 0, skipped: r.skipped ?? 0, bad: r.errors?.length ?? 0 }),
+      errNote(r.errors),
+    );
+  };
+
+  const runDelete = async (trashFiles: boolean) => {
+    setDel(null);
+    const r = await invoke<BatchOut>("recorder_delete_many", { paths: recs.map((a) => a.path), trashFiles }).catch((e) => {
+      notify(t("Couldn't remove the recordings"), errText(e));
+      return null;
+    });
+    if (!r) return;
+    notify(
+      trashFiles ? t("{n} recordings moved to {trash}", { n: r.removed ?? 0, trash: t(TRASH) }) : t("{n} recordings removed", { n: r.removed ?? 0 }),
+      errNote(r.errors),
+    );
     onDone();
   };
 
@@ -88,6 +122,34 @@ export function BatchBar({ picked, tags, onClear, onDone }: { picked: Asset[]; t
             )}
           />
         )}
+        {recs.length > 0 && (
+          <>
+            <span className="sep" aria-hidden />
+            <Tooltip content={t("Burn each recording's subtitles into a new MP4, added to the Library")}>
+              <Button size="sm" variant="ghost" icon={<Icon icon={ClosedCaptionIcon} size={14} />} onClick={() => void runExport("recorder_export_subtitled_many")}>
+                {t("Export subtitled")}
+              </Button>
+            </Tooltip>
+            <Tooltip content={t("Burn each recording's annotations into a new MP4, added to the Library")}>
+              <Button size="sm" variant="ghost" icon={<Icon icon={Edit02Icon} size={14} />} onClick={() => void runExport("recorder_export_annotated_many")}>
+                {t("Burn annotations")}
+              </Button>
+            </Tooltip>
+            <DropdownMenu
+              side="top"
+              aria-label={t("Delete recordings")}
+              items={[
+                { label: moveToTrash(), icon: Delete02Icon, danger: true, onSelect: () => setDel("trash") },
+                { label: t("Remove from Library"), description: t("The files stay where they are"), onSelect: () => void runDelete(false) },
+              ]}
+              trigger={({ triggerProps }) => (
+                <Button size="sm" variant="ghost" icon={<Icon icon={Delete02Icon} size={14} />} {...triggerProps}>
+                  {t("Delete")}
+                </Button>
+              )}
+            />
+          </>
+        )}
         <span className="sep" aria-hidden />
         <Button size="sm" variant="secondary" className="cp-pill" onClick={onClear}>
           {t("Done§legacy-c0b3fbff")}
@@ -104,6 +166,18 @@ export function BatchBar({ picked, tags, onClear, onDone }: { picked: Asset[]; t
           onDone();
         }}
       />
+      <AlertDialog
+        className="cp"
+        open={del === "trash"}
+        onOpenChange={(o) => !o && setDel(null)}
+        title={t("Move {n} recordings to the {trash}?", { n: recs.length, trash: t(TRASH) })}
+        confirmLabel={moveToTrash()}
+        cancelLabel={t("Cancel")}
+        danger
+        onConfirm={() => void runDelete(true)}
+      >
+        <p className="cp-dlg-p">{t("The videos and their subtitle and annotation files move to the {trash} and leave the Library.", { trash: t(TRASH) })}</p>
+      </AlertDialog>
     </>
   );
 }

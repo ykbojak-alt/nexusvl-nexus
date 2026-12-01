@@ -62,6 +62,34 @@ pub fn asset_id_for_path(lib: &Library, path: &std::path::Path) -> Result<Option
         .optional()?)
 }
 
+/// Whether `path` has a `screen_recordings` row — guards batch operations so they
+/// only touch files the recorder actually produced (not arbitrary library videos).
+pub fn is_recording_path(lib: &Library, path: &std::path::Path) -> Result<bool> {
+    let db = lib.db.lock().unwrap();
+    let n: i64 = db.query_row(
+        "SELECT COUNT(*) FROM screen_recordings WHERE path = ?1",
+        [path.display().to_string()],
+        |r| r.get(0),
+    )?;
+    Ok(n > 0)
+}
+
+/// Delete the `screen_recordings` row for `path` (the file itself is handled by the
+/// caller — trashed or kept). Returns true when a row existed.
+pub fn forget_recording(lib: &Library, path: &std::path::Path) -> Result<bool> {
+    let db = lib.db.lock().unwrap();
+    let n = db.execute("DELETE FROM screen_recordings WHERE path = ?1", [path.display().to_string()])?;
+    Ok(n > 0)
+}
+
+/// Clear `asset_id` on the recording row — used by "remove from library" where the
+/// file stays on disk and the row remains so the import scan doesn't re-import it.
+pub fn unlink_recording(lib: &Library, path: &std::path::Path) -> Result<()> {
+    let db = lib.db.lock().unwrap();
+    db.execute("UPDATE screen_recordings SET asset_id = NULL WHERE path = ?1", [path.display().to_string()])?;
+    Ok(())
+}
+
 /// `<video>.srt` / `<video>.vtt` next to the recording (transcription output, M3).
 pub fn subtitle_paths(video: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
     let stem = video.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "recording".into());

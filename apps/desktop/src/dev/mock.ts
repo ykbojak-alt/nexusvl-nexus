@@ -867,6 +867,19 @@ export function createMock() {
       await sleep(STILL ? 0 : 2000);
       return { path: "/Users/demo/Movies/NexusVL/Capptivo Demo (subtitled).mp4", assetId: state.libraryCount++ };
     },
+    recorder_export_subtitled_many: async ({ paths }: { paths?: string[] }) => {
+      await sleep(STILL ? 0 : 1500);
+      const n = (paths ?? []).length;
+      return { exported: n, skipped: 0, errors: [] };
+    },
+    recorder_export_annotated_many: async ({ paths }: { paths?: string[] }) => {
+      await sleep(STILL ? 0 : 1500);
+      return { exported: (paths ?? []).length, skipped: 0, errors: [] };
+    },
+    recorder_delete_many: async ({ paths }: { paths?: string[] }) => {
+      await sleep(300);
+      return { removed: (paths ?? []).length, errors: [] };
+    },
     add_job: ({ req }) => {
       const id = state.nextId++;
 

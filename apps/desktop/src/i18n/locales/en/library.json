@@ -467,5 +467,27 @@
   "Nothing in this category yet": "Nothing in this category yet",
   "You can move items here from their details": "You can move items here from their details",
   "Recordings": "Recordings",
-  "No matching recordings": "No matching recordings"
+  "No matching recordings": "No matching recordings",
+  "Export subtitled": "Export subtitled",
+  "Burn annotations": "Burn annotations",
+  "Burn each recording's subtitles into a new MP4, added to the Library": "Burn each recording's subtitles into a new MP4, added to the Library",
+  "Burn each recording's annotations into a new MP4, added to the Library": "Burn each recording's annotations into a new MP4, added to the Library",
+  "Delete recordings": "Delete recordings",
+  "The files stay where they are": "The files stay where they are",
+  "Export didn't finish": "Export didn't finish",
+  "Couldn't remove the recordings": "Couldn't remove the recordings",
+  "{ok} exported, {skipped} had nothing to burn, {bad} failed": "{ok} exported, {skipped} had nothing to burn, {bad} failed",
+  "{n} recordings moved to {trash}": {
+    "one": "{n} recording moved to {trash}",
+    "other": "{n} recordings moved to {trash}"
+  },
+  "{n} recordings removed": {
+    "one": "{n} recording removed",
+    "other": "{n} recordings removed"
+  },
+  "Move {n} recordings to the {trash}?": {
+    "one": "Move {n} recording to the {trash}?",
+    "other": "Move {n} recordings to the {trash}?"
+  },
+  "The videos and their subtitle and annotation files move to the {trash} and leave the Library.": "The videos and their subtitle and annotation files move to the {trash} and leave the Library."
 }

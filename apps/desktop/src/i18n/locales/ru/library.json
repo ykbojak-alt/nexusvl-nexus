@@ -467,5 +467,33 @@
   "Nothing in this category yet": "В этой категории пока ничего нет",
   "You can move items here from their details": "Сюда можно переместить элементы из их сведений.",
   "Recordings": "Записи",
-  "No matching recordings": "Нет подходящих записей"
+  "No matching recordings": "Нет подходящих записей",
+  "Export subtitled": "Экспорт с субтитрами",
+  "Burn annotations": "Встроить аннотации",
+  "Burn each recording's subtitles into a new MP4, added to the Library": "Встраивает субтитры каждой записи в новый MP4, который добавляется в библиотеку",
+  "Burn each recording's annotations into a new MP4, added to the Library": "Встраивает аннотации каждой записи в новый MP4, который добавляется в библиотеку",
+  "Delete recordings": "Удалить записи",
+  "The files stay where they are": "Файлы остаются на месте",
+  "Export didn't finish": "Экспорт не завершён",
+  "Couldn't remove the recordings": "Не удалось удалить записи",
+  "{ok} exported, {skipped} had nothing to burn, {bad} failed": "Экспортировано: {ok} · без данных для встраивания: {skipped} · ошибок: {bad}",
+  "{n} recordings moved to {trash}": {
+    "one": "Запись ({n}) перенесена в {trash}",
+    "few": "Записи ({n}) перенесены в {trash}",
+    "many": "Записей ({n}) перенесено в {trash}",
+    "other": "Записей ({n}) перенесено в {trash}"
+  },
+  "{n} recordings removed": {
+    "one": "Запись ({n}) удалена",
+    "few": "Записи ({n}) удалены",
+    "many": "Записей ({n}) удалено",
+    "other": "Записей ({n}) удалено"
+  },
+  "Move {n} recordings to the {trash}?": {
+    "one": "Переместить запись ({n}) в {trash}?",
+    "few": "Переместить записи ({n}) в {trash}?",
+    "many": "Переместить записей ({n}) в {trash}?",
+    "other": "Переместить записей ({n}) в {trash}?"
+  },
+  "The videos and their subtitle and annotation files move to the {trash} and leave the Library.": "Видео и их файлы субтитров и аннотаций перемещаются в {trash} и исчезают из библиотеки."
 }

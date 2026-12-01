@@ -222,5 +222,6 @@
   "The import folder isn't there: {path}": "La carpeta de importación no está allí: {path}",
   "Transcribing recording…": "Transcribiendo grabación…",
   "Video with annotations": "Vídeo con anotaciones",
-  "Video with subtitles": "Vídeo con subtítulos"
+  "Video with subtitles": "Vídeo con subtítulos",
+  "Not a screen recording: {path}": "No es una grabación de pantalla: {path}"
 }

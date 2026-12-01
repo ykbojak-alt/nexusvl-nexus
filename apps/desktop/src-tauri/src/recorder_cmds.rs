@@ -319,25 +319,85 @@ pub async fn recorder_annotations_import(app: State<'_, App>, handle: tauri::App
 pub async fn recorder_export_annotated(app: State<'_, App>, path: String) -> R<Value> {
     enabled(&app)?;
     let p = video_path(&path)?;
-    let anns = annotations::load(&p).await.map_err(e)?;
-    let vf = nexusvl_recorder::annotation_filter_chain(&anns);
-    if vf.is_empty() {
+    let Some(out) = export_annotated_one(&app.core, &p).await.map_err(e)? else {
         return Err(tr!("No annotations to burn in"));
-    }
-    let core = app.core.clone();
-    let c2 = core.clone();
-    let title = tr!("Video with annotations");
-    let out = core
-        .run_task("annotate", title, None, |rep| async move {
-            let tools = c2.toolbox();
-            let o = nexusvl_core::ffmpeg::burn_filters(&tools, &p, &vf, |x| rep.pct(x)).await?;
-            Ok(json!(o))
-        })
-        .await
-        .map_err(e)?;
-    let out: PathBuf = serde_json::from_value(out).map_err(e)?;
+    };
     let nid = app.core.import_file(&out, None, None).await.map_err(e)?;
     Ok(json!({"path": out, "assetId": nid}))
+}
+
+/// One file through the annotation burn. `Ok(None)` = the video has no annotations
+/// (the single-item command reports that as an error; batch counts it as skipped).
+async fn export_annotated_one(core: &Core, p: &std::path::Path) -> anyhow::Result<Option<PathBuf>> {
+    let anns = annotations::load(p).await?;
+    let vf = nexusvl_recorder::annotation_filter_chain(&anns);
+    if vf.is_empty() {
+        return Ok(None);
+    }
+    let c2 = core.clone();
+    let p2 = p.to_path_buf();
+    let out = core
+        .run_task("annotate", tr!("Video with annotations"), None, |rep| async move {
+            let tools = c2.toolbox();
+            let o = nexusvl_core::ffmpeg::burn_filters(&tools, &p2, &vf, |x| rep.pct(x)).await?;
+            Ok(json!(o))
+        })
+        .await?;
+    Ok(Some(serde_json::from_value(out)?))
+}
+
+/// Batch variant of `recorder_export_annotated`: burn annotations into each listed
+/// recording, sequential (each file is its own tracked task, like convert-many).
+/// Recordings without annotations are counted as `skipped`, per-file failures as
+/// `errors` — one bad file doesn't stop the rest. Returns
+/// `{exported, skipped, errors:[{path,error}]}`.
+#[tauri::command]
+pub async fn recorder_export_annotated_many(app: State<'_, App>, paths: Vec<String>) -> R<Value> {
+    enabled(&app)?;
+    batch_export(&app.core, paths, BatchKind::Annotated).await
+}
+
+#[derive(Clone, Copy)]
+enum BatchKind {
+    Subtitled,
+    Annotated,
+}
+
+/// Shared loop for the `*_many` export commands: validate each path is a real
+/// recording file, run the matching per-file export (returns `Ok(None)` for
+/// "nothing to do"), import each produced file into the library, collect
+/// per-file outcomes. One bad file doesn't stop the rest.
+async fn batch_export(core: &Core, paths: Vec<String>, kind: BatchKind) -> R<Value> {
+    let mut exported = 0usize;
+    let mut skipped = 0usize;
+    let mut errors = Vec::new();
+    for s in paths {
+        let p = PathBuf::from(&s);
+        let bad = if !p.is_file() {
+            Some(tr!("The file is no longer there: {path}", path = p.display()))
+        } else if !recorder::is_recording_path(&core.lib, &p).unwrap_or(false) {
+            Some(tr!("Not a screen recording: {path}", path = p.display()))
+        } else {
+            None
+        };
+        if let Some(msg) = bad {
+            errors.push(json!({"path": s, "error": msg}));
+            continue;
+        }
+        let one = match kind {
+            BatchKind::Subtitled => export_subtitled_one(core, &p).await,
+            BatchKind::Annotated => export_annotated_one(core, &p).await,
+        };
+        match one {
+            Ok(Some(out)) => match core.import_file(&out, None, None).await {
+                Ok(_) => exported += 1,
+                Err(err) => errors.push(json!({"path": s, "error": err.to_string()})),
+            },
+            Ok(None) => skipped += 1,
+            Err(err) => errors.push(json!({"path": s, "error": err.to_string()})),
+        }
+    }
+    Ok(json!({"exported": exported, "skipped": skipped, "errors": errors}))
 }
 
 /// Shared tail of `recorder_stop` and a future auto-import: probe + library insert + row.
@@ -440,28 +500,107 @@ pub async fn recorder_transcribe(app: State<'_, App>, path: String, lang: Option
 pub async fn recorder_export_subtitled(app: State<'_, App>, path: String) -> R<Value> {
     enabled(&app)?;
     let p = video_path(&path)?;
-    let (srt, vtt) = recorder::subtitle_paths(&p);
+    let Some(out) = export_subtitled_one(&app.core, &p).await.map_err(e)? else {
+        return Err(tr!("No subtitles next to the video — run Transcribe first"));
+    };
+    let nid = app.core.import_file(&out, None, None).await.map_err(e)?;
+    Ok(json!({"path": out, "assetId": nid}))
+}
+
+/// One file through the subtitle burn. `Ok(None)` = no `.srt`/`.vtt` next to the
+/// video (single command reports that as an error; batch counts it as skipped).
+async fn export_subtitled_one(core: &Core, p: &std::path::Path) -> anyhow::Result<Option<PathBuf>> {
+    let (srt, vtt) = recorder::subtitle_paths(p);
     let subs = if srt.is_file() {
         srt
     } else if vtt.is_file() {
         vtt
     } else {
-        return Err(tr!("No subtitles next to the video — run Transcribe first"));
+        return Ok(None);
     };
-    let core = app.core.clone();
     let c2 = core.clone();
-    let title = tr!("Video with subtitles");
+    let p2 = p.to_path_buf();
     let out = core
-        .run_task("burn-subs", title, None, |rep| async move {
+        .run_task("burn-subs", tr!("Video with subtitles"), None, |rep| async move {
             let tools = c2.toolbox();
-            let o = nexusvl_core::ffmpeg::burn_subtitles(&tools, &p, &subs, |x| rep.pct(x)).await?;
+            let o = nexusvl_core::ffmpeg::burn_subtitles(&tools, &p2, &subs, |x| rep.pct(x)).await?;
             Ok(json!(o))
         })
+        .await?;
+    Ok(Some(serde_json::from_value(out)?))
+}
+
+/// Batch variant of `recorder_export_subtitled`: burn subtitles into each listed
+/// recording, sequential per-file tracked tasks. Recordings without subtitles are
+/// `skipped`, failures are `errors`. Returns `{exported, skipped, errors}`.
+#[tauri::command]
+pub async fn recorder_export_subtitled_many(app: State<'_, App>, paths: Vec<String>) -> R<Value> {
+    enabled(&app)?;
+    batch_export(&app.core, paths, BatchKind::Subtitled).await
+}
+
+// ---------- Batch delete (W-REC-BATCH) ----------
+
+/// Remove recordings from the library in bulk. `trash_files` picks the semantics:
+/// - true  → move the video (and its `.srt`/`.vtt`/`.annotations.json` sidecars) to
+///   the system Trash, remove the linked library asset, delete the recording row.
+/// - false → remove only the library asset and detach the recording row
+///   (`asset_id = NULL`): the file stays on disk and the row keeps the import scan
+///   from re-importing it — same state as a recording whose import failed.
+/// Per-file failures are collected, not fatal. Returns `{removed, errors}`.
+#[tauri::command]
+pub async fn recorder_delete_many(app: State<'_, App>, paths: Vec<String>, trash_files: bool) -> R<Value> {
+    enabled(&app)?;
+    let mut removed = 0usize;
+    let mut errors = Vec::new();
+    for s in paths {
+        let p = PathBuf::from(&s);
+        let res = delete_one(&app, &p, trash_files).await;
+        match res {
+            Ok(()) => removed += 1,
+            Err(msg) => errors.push(json!({"path": s, "error": msg})),
+        }
+    }
+    if removed > 0 {
+        app.core.emit_library();
+    }
+    Ok(json!({"removed": removed, "errors": errors}))
+}
+
+async fn delete_one(app: &App, p: &std::path::Path, trash_files: bool) -> Result<(), String> {
+    if !p.is_file() {
+        return Err(tr!("The file is no longer there: {path}", path = p.display()));
+    }
+    if !recorder::is_recording_path(&app.core.lib, p).map_err(e)? {
+        return Err(tr!("Not a screen recording: {path}", path = p.display()));
+    }
+    let asset_id = recorder::asset_id_for_path(&app.core.lib, p).map_err(e)?;
+    if trash_files {
+        // Video first, then the small sidecars next to it.
+        let mut victims = vec![p.to_path_buf()];
+        let (srt, vtt) = recorder::subtitle_paths(p);
+        victims.extend([srt, vtt, annotations::file_path(p)]);
+        tokio::task::spawn_blocking(move || -> Result<(), String> {
+            for v in victims.iter().filter(|v| v.is_file()) {
+                crate::library_cmds::move_to_trash(v).map_err(crate::library_cmds::trash_error)?;
+            }
+            Ok(())
+        })
         .await
-        .map_err(e)?;
-    let out: PathBuf = serde_json::from_value(out).map_err(e)?;
-    let nid = app.core.import_file(&out, None, None).await.map_err(e)?;
-    Ok(json!({"path": out, "assetId": nid}))
+        .map_err(e)??;
+    }
+    if let Some(id) = asset_id {
+        if let Ok(Some(a)) = app.core.lib.get(id) {
+            crate::library_cmds::drop_thumb(app, &a);
+            app.core.lib.remove(id).map_err(e)?;
+        }
+    }
+    if trash_files {
+        recorder::forget_recording(&app.core.lib, p).map_err(e)?;
+    } else {
+        recorder::unlink_recording(&app.core.lib, p).map_err(e)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -532,5 +671,52 @@ mod tests {
         if let Some(e) = errors.first() {
             assert!(e["path"].to_string().contains("bad.mp4"), "{e}");
         }
+    }
+
+    #[tokio::test]
+    async fn delete_detaches_row_and_asset_without_trashing() {
+        let root = tmpdir("del");
+        let core = test_core(&root).await;
+        let app = crate::App { core: core.clone() };
+        let dir = root.join("rec");
+        std::fs::create_dir_all(&dir).unwrap();
+        let vid = dir.join("clip.mp4");
+        std::fs::write(&vid, b"fake video").unwrap();
+        let asset_id = core
+            .lib
+            .add(&nexusvl_core::library::NewAsset {
+                kind: "video".into(),
+                title: "clip".into(),
+                path: vid.clone(),
+                ..Default::default()
+            })
+            .unwrap();
+        recorder::remember_recording(
+            &core.lib,
+            &ScreenRecording {
+                id: 0,
+                path: vid.clone(),
+                asset_id: Some(asset_id),
+                title: "clip".into(),
+                started_at: 1,
+                duration_ms: 0,
+                bytes: 4,
+                has_subtitles: false,
+            },
+        )
+        .unwrap();
+
+        // A file with no screen_recordings row is refused.
+        let other = dir.join("other.mp4");
+        std::fs::write(&other, b"x").unwrap();
+        assert!(delete_one(&app, &other, false).await.is_err());
+
+        // Remove-from-library (trash_files = false): asset gone, row kept but
+        // detached so the import scan won't resurrect it, file untouched.
+        delete_one(&app, &vid, false).await.unwrap();
+        assert!(vid.is_file(), "the file stays on disk");
+        assert!(recorder::is_recording_path(&core.lib, &vid).unwrap(), "row kept as a dedup marker");
+        assert!(recorder::asset_id_for_path(&core.lib, &vid).unwrap().is_none(), "asset link cleared");
+        assert!(core.lib.get(asset_id).unwrap().is_none(), "asset removed from the library");
     }
 }

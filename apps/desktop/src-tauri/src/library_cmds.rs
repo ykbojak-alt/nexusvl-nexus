@@ -20,7 +20,7 @@ fn stamp(p: &Path) -> u64 {
 }
 
 /// Delete the thumbnail only if it is in our own cache directory; never touch the user's own files
-fn drop_thumb(app: &App, a: &Asset) {
+pub(crate) fn drop_thumb(app: &App, a: &Asset) {
     if let Some(t) = &a.thumb {
         if t.starts_with(&app.core.paths.thumbs) {
             let _ = std::fs::remove_file(t);
