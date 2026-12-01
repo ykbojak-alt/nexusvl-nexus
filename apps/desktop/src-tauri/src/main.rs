@@ -914,6 +914,11 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             recorder_cmds::recorder_delete_many,
             recorder_cmds::recorder_import_scan,
             recorder_cmds::recorder_sources, recorder_cmds::recorder_config,
+            recorder_cmds::recorder_permissions, recorder_cmds::recorder_request_screen_permission,
+            recorder_cmds::recorder_request_microphone_permission,
+            recorder_cmds::recorder_open_screen_recording_settings,
+            recorder_cmds::recorder_open_microphone_settings, recorder_cmds::recorder_open_camera_settings,
+            recorder_cmds::recorder_relaunch,
             app_update::app_update_status, app_update::app_update_check, app_update::app_update_download, app_update::app_update_restart
         ]);
     move |invoke| {

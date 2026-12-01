@@ -62,10 +62,18 @@ Resolved request passed to `CaptureBackend::start` (`RecordingSpec::capture_conf
 
 ### Source/device types
 
-- `CaptureSource { id, kind, title, width, height, isPrimary, thumbnail? }`
+- `CaptureSource { id, kind, title, width, height, isPrimary, thumbnail?, available, availability, reason? }`
+  - `available/availability/reason` — W-REC-PERM-IMPL additive fields; `availability ∈ available | requires_permission | requires_picker | unavailable` (serde defaults keep old payloads parseable).
 - `CaptureSourceKind = display | window | device`
 - `CaptureDevice { deviceId, label }`
 - `MicrophoneDevice { deviceId, label }`
+
+### Permissions (W-REC-PERM-IMPL, ARCH-wrecpermimpl)
+
+- `PermissionState = granted | denied | not_determined | restricted | not_applicable | unknown` (snake_case).
+- `RecorderPermissionItem { state, required, canRequest, canOpenSettings, needsRestartAfterGrant, detail? }`.
+- `RecorderPermissionSnapshot { schemaVersion:1, platform, nativeAvailable, backend?, screenCapture, microphone, camera, sourcePickerConsent, canEnumerateSources, canPickArea, canCaptureSystemAudio, canCaptureMicrophone, canExcludeOwnWindows, hasPermission }` — returned by `recorder_permissions` and embedded as `permissions` in `recorder_sources`. `hasPermission=false` ⇒ sources are downgraded to `availability:"requires_permission"`.
+- `RecorderStartError { code, permission?, message, recovery?, platform?, detail? }` — structured `recorder_start` rejection; `code ∈ permission_denied | permission_not_determined | permission_restart_required | picker_cancelled | source_unavailable | device_unavailable | unsupported | busy | invalid_spec | internal`, `recovery ∈ request_permission | open_settings | relaunch | reselect_source | disable_mic | disable_camera | none`.
 
 ID formats currently used by Windows WGC: `display:<index>`, `window:<index>`. Indices are session-stable enough for R1; persistent IDs are a future refinement. Contract consumers must not assume global permanence across sessions/reboots.
 
@@ -278,7 +286,11 @@ All gated by `recorderEnabled`; native commands additionally depend on compiled 
 
 | Command | Status | Actual behavior / notes |
 |---|---|---|
-| `recorder_sources` | R1+ implemented | Returns live backend data when native backend exists: supported/native/backend/hasPermission/sources/devices/microphones. Otherwise returns unsupported/stub shape. |
+| `recorder_sources` | R1+ implemented | Returns live backend data when native backend exists: supported/native/backend/hasPermission/permissions/sources/devices/microphones. Otherwise returns unsupported/stub shape (still carries `permissions`). |
+| `recorder_permissions` | W-REC-PERM-IMPL | `RecorderPermissionSnapshot` preflight (schemaVersion 1). |
+| `recorder_request_screen_permission` / `recorder_request_microphone_permission` | W-REC-PERM-IMPL | Return the snapshot; mic variant runs a cheap enumeration probe (failure → `unknown`+`detail`, never a faked grant). Windows has no OS screen prompt → unchanged snapshot. |
+| `recorder_open_screen_recording_settings` / `recorder_open_microphone_settings` / `recorder_open_camera_settings` | W-REC-PERM-IMPL | `{ok}` — opens the OS privacy page (macOS `x-apple.systempreferences:…Privacy_*`, Windows `ms-settings:privacy-*`); `{ok:false}` where no deep link exists (Linux). |
+| `recorder_relaunch` | W-REC-PERM-IMPL | `{ok}` — restarts the app on macOS (TCC grants need it); `{ok:false}` elsewhere. |
 | `recorder_config` | R0+ implemented | Validates `RecordingSpec` (schema <= v1, finite positive crop, fps <= 240) and returns resolved config; `native` flag indicates backend availability. No capture started. |
 | `recorder_status` | R1+ implemented | Reports recording state for native or sidecar engine, plus native availability flag. |
 | `recorder_start` | R1+ implemented | Prefers native pipeline when available; falls back to sidecar flow. Enforces no simultaneous engines. |
@@ -292,7 +304,7 @@ All gated by `recorderEnabled`; native commands additionally depend on compiled 
 
 ### Not implemented as commands (design-only, do not document as available)
 
-R2 design proposed but not present as implemented contract in audited range: `pick_capture_area`, `complete_area_pick`, `cancel_area_pick`, `show_area_frame_guide`, `hide_area_frame_guide`, mic warm/cool, permission check/request/open-settings/relaunch/platform-capabilities. Backend crop/config support exists; UI/command surface must be documented only when landed.
+R2 design proposed but not present as implemented contract in audited range: `pick_capture_area`, `complete_area_pick`, `cancel_area_pick`, `show_area_frame_guide`, `hide_area_frame_guide`, mic warm/cool. Backend crop/config support exists; UI/command surface must be documented only when landed. (Permission check/request/open-settings/relaunch landed in W-REC-PERM-IMPL — see the commands table.)
 
 ## Versioning rules
 
@@ -307,4 +319,4 @@ R2 design proposed but not present as implemented contract in audited range: `pi
 - Live-FX TS engine, full wgpu compositor/editor parity: separate epic.
 - Cursor click events (event tap/Input Monitoring): R3.1.
 - Native camera capture backend (AVFoundation/MediaFoundation): later; ingest/normalize contract exists now.
-- R2 permission/warm-up/area-picker command surface: design-only until implemented.
+- R2 area-picker command surface (`pick_capture_area` etc.): design-only until implemented. Permission snapshot/request/settings/relaunch commands ARE implemented (W-REC-PERM-IMPL).

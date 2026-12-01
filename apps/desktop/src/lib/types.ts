@@ -190,6 +190,75 @@ export type RecorderStatus = {
   };
 };
 
+/// W-REC-PERM-IMPL (ARCH-wrecpermimpl §2): permission states, snake_case on the wire.
+export type PermissionState =
+  | "granted"
+  | "denied"
+  | "not_determined"
+  | "restricted"
+  | "not_applicable"
+  | "unknown";
+
+export type PermissionKind = "screen_capture" | "microphone" | "camera" | "source_picker_consent";
+
+export type RecoveryAction =
+  | "request_permission"
+  | "open_settings"
+  | "relaunch"
+  | "reselect_source"
+  | "disable_mic"
+  | "disable_camera"
+  | "none";
+
+export type SourceAvailability = "available" | "requires_permission" | "requires_picker" | "unavailable";
+
+export type RecorderPermissionItem = {
+  state: PermissionState;
+  required: boolean;
+  canRequest: boolean;
+  canOpenSettings: boolean;
+  needsRestartAfterGrant: boolean;
+  detail?: string | null;
+};
+
+/// recorder_permissions response / recorder_sources.permissions payload.
+export type RecorderPermissionSnapshot = {
+  schemaVersion: number;
+  platform: string;
+  nativeAvailable: boolean;
+  backend?: string;
+  screenCapture: RecorderPermissionItem;
+  microphone: RecorderPermissionItem;
+  camera: RecorderPermissionItem;
+  sourcePickerConsent: RecorderPermissionItem;
+  canEnumerateSources: boolean;
+  canPickArea: boolean;
+  canCaptureSystemAudio: boolean;
+  canCaptureMicrophone: boolean;
+  canExcludeOwnWindows: boolean;
+  hasPermission: boolean;
+};
+
+/// Structured recorder_start rejection (ARCH-wrecpermimpl §4).
+export type RecorderStartError = {
+  code:
+    | "permission_denied"
+    | "permission_not_determined"
+    | "permission_restart_required"
+    | "picker_cancelled"
+    | "source_unavailable"
+    | "device_unavailable"
+    | "unsupported"
+    | "busy"
+    | "invalid_spec"
+    | "internal";
+  permission?: PermissionKind;
+  message: string;
+  recovery?: RecoveryAction;
+  platform?: string;
+  detail?: string;
+};
+
 /// W-REC-R0 native capture contract — mirrors crates/nexusvl-recorder/src/model.rs.
 export type CaptureSourceKind = "display" | "window" | "device";
 
@@ -201,6 +270,10 @@ export type CaptureSource = {
   height: number;
   isPrimary: boolean;
   thumbnail?: string;
+  /** W-REC-PERM-IMPL additive availability fields (always present on the wire). */
+  available: boolean;
+  availability: SourceAvailability;
+  reason?: string | null;
 };
 
 export type CaptureDevice = { deviceId: string; label: string };
@@ -214,6 +287,8 @@ export type RecorderSources = {
   /// Backend id when supported (e.g. "windows-wgc"); absent on the stub.
   backend?: string;
   hasPermission?: boolean;
+  /** W-REC-PERM-IMPL additive permission snapshot. */
+  permissions?: RecorderPermissionSnapshot;
   sources: CaptureSource[];
   devices: CaptureDevice[];
   microphones: MicrophoneDevice[];

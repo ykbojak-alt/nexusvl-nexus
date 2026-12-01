@@ -90,6 +90,60 @@ pub fn recorder_launch(app: State<'_, App>) -> R<String> {
     Ok(bin.display().to_string())
 }
 
+/// Structured-error helpers for `recorder_start` (ARCH-wrecpermimpl §4):
+/// the invoke rejection is a JSON object the UI can map to a recovery CTA.
+fn start_err(code: &str, message: impl Into<String>) -> Value {
+    serde_json::to_value(
+        nexusvl_recorder::RecorderStartError::new(code, message)
+            .platform(crate::recorder_native::platform_name()),
+    )
+    .unwrap_or(Value::Null)
+}
+
+fn start_err_busy() -> Value {
+    start_err("busy", "A recording is already in progress")
+}
+
+fn start_err_invalid(message: impl Into<String>) -> Value {
+    start_err("invalid_spec", message)
+}
+
+/// Map a native-pipeline start failure onto the §4.2 table. Permission-ish
+/// failures get `permission_denied` + `open_settings` recovery; the blamed
+/// kind follows the spec (mic requested → microphone, else screen capture).
+/// Everything else stays `internal` with the anyhow chain as `detail`.
+fn classify_start_error(spec: &RecordingSpec, err: &anyhow::Error) -> Value {
+    let msg = err.to_string();
+    let low = format!("{err:#}").to_lowercase();
+    if low.contains("already recording") {
+        return start_err_busy();
+    }
+    let perm_hit = ["permission", "denied", "privacy", "access is denied", "not allowed"]
+        .iter()
+        .any(|k| low.contains(k));
+    if perm_hit {
+        let kind = if spec.audio {
+            nexusvl_recorder::PermissionKind::Microphone
+        } else {
+            nexusvl_recorder::PermissionKind::ScreenCapture
+        };
+        let e = nexusvl_recorder::RecorderStartError::new(
+            "permission_denied",
+            "Capture is blocked by OS privacy settings",
+        )
+        .permission(kind, nexusvl_recorder::RecoveryAction::OpenSettings)
+        .platform(crate::recorder_native::platform_name())
+        .detail(format!("{err:#}"));
+        return serde_json::to_value(e).unwrap_or(Value::Null);
+    }
+    serde_json::to_value(
+        nexusvl_recorder::RecorderStartError::new("internal", msg)
+            .platform(crate::recorder_native::platform_name())
+            .detail(format!("{err:#}")),
+    )
+    .unwrap_or(Value::Null)
+}
+
 /// Start recording. `spec` may be omitted (backend defaults).
 ///
 /// Engine selection (W-REC-R1-WIRE): when a native backend is compiled in and
@@ -97,29 +151,56 @@ pub fn recorder_launch(app: State<'_, App>) -> R<String> {
 /// pipeline records straight to MP4 — no sidecar process. Otherwise the call
 /// falls through to the JSON-lines sidecar (Capptivo/future recorders/mock),
 /// exactly as before. The two engines never record at once.
+///
+/// Errors are the structured [`RecorderStartError`] wire shape
+/// (ARCH-wrecpermimpl §4): `{code, permission?, message, recovery?, platform?, detail?}`.
 #[tauri::command]
-pub async fn recorder_start(app: State<'_, App>, slot: State<'_, RecorderSlot>, nslot: State<'_, NativeSlot>, spec: Option<RecordingSpec>) -> R<()> {
-    enabled(&app)?;
+pub async fn recorder_start(app: State<'_, App>, slot: State<'_, RecorderSlot>, nslot: State<'_, NativeSlot>, spec: Option<RecordingSpec>) -> Result<(), Value> {
+    if let Err(m) = enabled(&app) {
+        return Err(start_err("internal", m));
+    }
     let spec = spec.unwrap_or_default();
     if let Some(backend) = crate::recorder_native::backend() {
-        // A live sidecar recording must not coexist with a native one.
+        // A live recording — either engine — must not coexist with a new one.
         {
             let g = slot.rec.lock().await;
             if let Some(r) = g.as_ref() {
                 if matches!(r.status(), RecorderStatus::Recording { .. }) {
-                    return Err(e("recorder: already recording"));
+                    return Err(start_err_busy());
                 }
             }
         }
-        validate_spec(&spec)?;
+        {
+            let g = nslot.session.lock().await;
+            if g.is_some() {
+                return Err(start_err_busy());
+            }
+        }
+        if let Err(m) = validate_spec(&spec) {
+            return Err(start_err_invalid(m));
+        }
         // ffmpeg comes from the core toolbox so user overrides/bundled builds apply.
-        let ffmpeg = app.core.toolbox().path(nexusvl_core::tools::Tool::Ffmpeg).map_err(e)?;
+        let ffmpeg = match app.core.toolbox().path(nexusvl_core::tools::Tool::Ffmpeg) {
+            Ok(p) => p,
+            Err(err) => {
+                return Err(serde_json::to_value(
+                    nexusvl_recorder::RecorderStartError::new("internal", "ffmpeg is not available")
+                        .platform(crate::recorder_native::platform_name())
+                        .detail(err.to_string()),
+                ).unwrap_or(Value::Null));
+            }
+        };
         let out_dir = app.core.paths.movies.join("Recordings");
-        std::fs::create_dir_all(&out_dir).map_err(e)?;
+        if let Err(err) = std::fs::create_dir_all(&out_dir) {
+            return Err(start_err("internal", format!("cannot create recordings dir: {err}")));
+        }
         // R4: native recordings materialize as projects/<id>/screen.mp4 with
         // manifest+meta; sidecar/imported files keep the flat layout.
         let pipeline = NativePipeline::new(backend, ffmpeg).with_project_store(&out_dir);
-        let session = pipeline.start(&spec, &out_dir).await.map_err(e)?;
+        let session = match pipeline.start(&spec, &out_dir).await {
+            Ok(s) => s,
+            Err(err) => return Err(classify_start_error(&spec, &err)),
+        };
         *nslot.session.lock().await = Some(session);
         return Ok(());
     }
@@ -128,7 +209,17 @@ pub async fn recorder_start(app: State<'_, App>, slot: State<'_, RecorderSlot>, 
         *g = Some(Recorder::from_setting(&settings_bin(&app)));
     }
     let rec = g.as_mut().unwrap();
-    rec.start(spec).await.map_err(e)
+    match rec.start(spec).await {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            let msg = err.to_string();
+            if msg.contains("already recording") {
+                Err(start_err_busy())
+            } else {
+                Err(start_err("internal", msg))
+            }
+        }
+    }
 }
 
 /// Stop the recording (native session or sidecar — whichever is live) and
@@ -936,18 +1027,32 @@ fn validate_spec(spec: &RecordingSpec) -> R<()> {
     Ok(())
 }
 
-/// `{supported, native, backend?, sources, devices, microphones, hasPermission?}`
-/// for the source picker.
+/// `{supported, native, backend?, permissions?, sources, devices, microphones, hasPermission?}`
+/// for the source picker. `permissions` is the additive W-REC-PERM-IMPL
+/// snapshot; old consumers ignoring it are unaffected.
 #[tauri::command]
 pub fn recorder_sources(app: State<'_, App>) -> R<Value> {
     enabled(&app)?;
     if let Some(backend) = crate::recorder_native::backend() {
+        let snap = crate::recorder_native::permission_snapshot();
+        let mut sources = backend.list_sources(false).unwrap_or_default();
+        // Source-level availability mirrors the snapshot: when screen capture
+        // can't proceed every source is gated the same way (per-source picker
+        // states arrive with the Linux portal backend).
+        if !snap.has_permission {
+            for s in &mut sources {
+                s.available = false;
+                s.availability = nexusvl_recorder::SourceAvailability::RequiresPermission;
+                s.reason = Some("screen capture permission required".into());
+            }
+        }
         return Ok(json!({
             "supported": true,
             "native": true,
             "backend": backend.name(),
             "hasPermission": backend.has_permission(),
-            "sources": backend.list_sources(false).unwrap_or_default(),
+            "permissions": snap,
+            "sources": sources,
             "devices": backend.list_devices().unwrap_or_default(),
             "microphones": backend.list_microphones().unwrap_or_default(),
         }));
@@ -955,10 +1060,114 @@ pub fn recorder_sources(app: State<'_, App>) -> R<Value> {
     Ok(json!({
         "supported": false,
         "native": false,
+        "permissions": crate::recorder_native::permission_snapshot(),
         "sources": [],
         "devices": [],
         "microphones": [],
     }))
+}
+
+// ---------- Permissions (W-REC-PERM-IMPL, ARCH-wrecpermimpl §3) ----------
+
+fn perm_value(snap: nexusvl_recorder::RecorderPermissionSnapshot) -> Value {
+    serde_json::to_value(snap).unwrap_or(Value::Null)
+}
+
+/// Preflight snapshot for the recorder panel — same payload as
+/// `recorder_sources.permissions`, callable on its own.
+#[tauri::command]
+pub fn recorder_permissions(app: State<'_, App>) -> R<Value> {
+    enabled(&app)?;
+    Ok(perm_value(crate::recorder_native::permission_snapshot()))
+}
+
+/// Request screen-capture permission. Windows/WGC has no OS prompt — returns
+/// the unchanged snapshot. macOS (when the SCK backend lands) will trigger
+/// the TCC prompt here; Linux consent lives in the portal picker at start.
+#[tauri::command]
+pub fn recorder_request_screen_permission(app: State<'_, App>) -> R<Value> {
+    enabled(&app)?;
+    Ok(perm_value(crate::recorder_native::permission_snapshot()))
+}
+
+/// Request/probe microphone access. Where a backend exists we do a cheap
+/// enumeration probe; a failure is reported as `unknown` + `detail` (an
+/// enumeration error is not proof of a privacy denial — the honest state).
+#[tauri::command]
+pub fn recorder_request_microphone_permission(app: State<'_, App>) -> R<Value> {
+    enabled(&app)?;
+    let mut snap = crate::recorder_native::permission_snapshot();
+    if let Some(b) = crate::recorder_native::backend() {
+        if let Err(err) = b.list_microphones() {
+            snap.microphone.detail = Some(format!("microphone probe failed: {err}"));
+        }
+    }
+    Ok(perm_value(snap))
+}
+
+/// Open the OS privacy/settings page for a permission kind. Returns
+/// `{ok:false}` where the platform has no deep link (Linux DE-dependent).
+fn open_privacy_settings(url: Option<&str>) -> Value {
+    let ok = url
+        .map(|u| tauri_plugin_opener::open_url(u, None::<&str>).is_ok())
+        .unwrap_or(false);
+    json!({ "ok": ok })
+}
+
+#[tauri::command]
+pub fn recorder_open_screen_recording_settings(app: State<'_, App>) -> R<Value> {
+    enabled(&app)?;
+    let url = if cfg!(target_os = "macos") {
+        Some("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+    } else if cfg!(target_os = "windows") {
+        Some("ms-settings:privacy-graphics-capture")
+    } else {
+        None
+    };
+    Ok(open_privacy_settings(url))
+}
+
+#[tauri::command]
+pub fn recorder_open_microphone_settings(app: State<'_, App>) -> R<Value> {
+    enabled(&app)?;
+    let url = if cfg!(target_os = "macos") {
+        Some("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+    } else if cfg!(target_os = "windows") {
+        Some("ms-settings:privacy-microphone")
+    } else {
+        None
+    };
+    Ok(open_privacy_settings(url))
+}
+
+/// Camera privacy page — R3 placeholder per spec §3.5 (may report unsupported).
+#[tauri::command]
+pub fn recorder_open_camera_settings(app: State<'_, App>) -> R<Value> {
+    enabled(&app)?;
+    let url = if cfg!(target_os = "macos") {
+        Some("x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")
+    } else if cfg!(target_os = "windows") {
+        Some("ms-settings:privacy-webcam")
+    } else {
+        None
+    };
+    Ok(open_privacy_settings(url))
+}
+
+/// Relaunch the app — required on macOS for screen/mic TCC grants to take
+/// effect. Other platforms report `{ok:false}` (no restart needed there).
+#[tauri::command]
+pub fn recorder_relaunch(app: tauri::AppHandle) -> R<Value> {
+    #[cfg(target_os = "macos")]
+    {
+        app.restart();
+        return Ok(json!({ "ok": true }));
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Ok(json!({ "ok": false }))
+    }
 }
 
 /// Validate a [`RecordingSpec`] against the native capture contract and return
@@ -1096,6 +1305,30 @@ mod tests {
         assert!(recorder::is_recording_path(&core.lib, &vid).unwrap(), "row kept as a dedup marker");
         assert!(recorder::asset_id_for_path(&core.lib, &vid).unwrap().is_none(), "asset link cleared");
         assert!(core.lib.get(asset_id).unwrap().is_none(), "asset removed from the library");
+    }
+
+    /// W-REC-PERM-IMPL §4.2: start failures map onto structured codes.
+    #[test]
+    fn classify_start_error_maps_codes() {
+        let spec = RecordingSpec::default();
+        // Permission-ish failure + mic requested → microphone/open_settings.
+        let e = anyhow::anyhow!("cpal default input open failed: access denied");
+        let v = classify_start_error(&RecordingSpec { audio: true, ..Default::default() }, &e);
+        assert_eq!(v["code"], "permission_denied");
+        assert_eq!(v["permission"], "microphone");
+        assert_eq!(v["recovery"], "open_settings");
+        assert_eq!(v["platform"], crate::recorder_native::platform_name());
+        // Same failure without mic → blamed on screen capture.
+        let v = classify_start_error(&spec, &e);
+        assert_eq!(v["permission"], "screen_capture");
+        // Generic failure → internal with the chain as detail.
+        let e = anyhow::anyhow!("ffmpeg spawn failed").context("encoder start");
+        let v = classify_start_error(&spec, &e);
+        assert_eq!(v["code"], "internal");
+        assert!(v["detail"].as_str().unwrap().contains("encoder start"));
+        // Double-start wording → busy.
+        let v = classify_start_error(&spec, &anyhow::anyhow!("already recording"));
+        assert_eq!(v["code"], "busy");
     }
 
     #[test]

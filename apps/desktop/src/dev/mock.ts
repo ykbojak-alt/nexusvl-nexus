@@ -121,6 +121,24 @@ const recList: ScreenRecording[] = [
   { id: 1, path: "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4", title: "Capptivo Demo", startedAt: T0 - 3 * 3600e3, durationMs: 84_000, bytes: 18_400_000, hasSubtitles: true },
 ];
 
+// W-REC-PERM-IMPL: demo permission snapshot — Windows-WGC shape, all green.
+const mockPermissions = () => ({
+  schemaVersion: 1,
+  platform: "windows",
+  nativeAvailable: true,
+  backend: "windows-wgc",
+  screenCapture: { state: "not_applicable", required: true, canRequest: false, canOpenSettings: false, needsRestartAfterGrant: false, detail: "WGC screen capture has no OS screen-recording TCC gate." },
+  microphone: { state: "unknown", required: false, canRequest: false, canOpenSettings: true, needsRestartAfterGrant: false, detail: null },
+  camera: { state: "unknown", required: false, canRequest: false, canOpenSettings: true, needsRestartAfterGrant: false, detail: null },
+  sourcePickerConsent: { state: "not_applicable", required: false, canRequest: false, canOpenSettings: false, needsRestartAfterGrant: false, detail: null },
+  canEnumerateSources: true,
+  canPickArea: true,
+  canCaptureSystemAudio: true,
+  canCaptureMicrophone: true,
+  canExcludeOwnWindows: false,
+  hasPermission: true,
+});
+
 
 
 const SITE_NAME: Record<string, string> = { youtube: "YouTube", bilibili: "Bilibili", douyin: "Douyin", x: "X", instagram: "Instagram", tiktok: "TikTok" };
@@ -888,17 +906,28 @@ export function createMock() {
       await sleep(300);
       return { removed: (paths ?? []).length, errors: [] };
     },
-    // W-REC-R0: native capture contract — mock advertises itself as supported.
+    // W-REC-R0/R1: native capture contract — mock advertises itself as supported.
     recorder_sources: () => ({
       supported: true,
-      native: false,
+      native: true,
+      backend: "windows-wgc",
+      hasPermission: true,
+      permissions: mockPermissions(),
       sources: [
-        { id: "display:0", kind: "display", title: "Demo Display", width: 1920, height: 1080, isPrimary: true },
-        { id: "display:1", kind: "display", title: "Demo Display 2", width: 2560, height: 1440, isPrimary: false },
+        { id: "display:0", kind: "display", title: "Demo Display", width: 1920, height: 1080, isPrimary: true, available: true, availability: "available", reason: null },
+        { id: "display:1", kind: "display", title: "Demo Display 2", width: 2560, height: 1440, isPrimary: false, available: true, availability: "available", reason: null },
       ],
       devices: [{ deviceId: "cam:0", label: "Demo Camera" }],
       microphones: [{ deviceId: "mic:0", label: "Demo Mic" }],
     }),
+    // W-REC-PERM-IMPL: permission preflight/request/settings commands.
+    recorder_permissions: () => mockPermissions(),
+    recorder_request_screen_permission: () => mockPermissions(),
+    recorder_request_microphone_permission: () => mockPermissions(),
+    recorder_open_screen_recording_settings: async () => ({ ok: true }),
+    recorder_open_microphone_settings: async () => ({ ok: true }),
+    recorder_open_camera_settings: async () => ({ ok: true }),
+    recorder_relaunch: async () => ({ ok: false }),
     recorder_config: ({ spec }: { spec?: Record<string, unknown> }) => ({
       ok: true,
       schemaVersion: spec?.schemaVersion ?? 1,
