@@ -6,10 +6,13 @@ license.workspace = true
 description = "NexusVL desktop app"
 
 [features]
+default = ["native-recorder"]
 # Native in-process screen capture: enables nexusvl-recorder/wgc-capture
 # (Windows WGC video + cpal loopback/mic). Compile-time gate on top of the
 # runtime `recorderEnabled` setting — without it recorder_start/stop fall back
-# to the sidecar/Capptivo flow. Windows/MSVC only (windows-capture needs WinRT).
+# to the sidecar/Capptivo flow. Windows/MSVC only (windows-capture needs WinRT);
+# on macOS/Linux the feature is a no-op (all deps are cfg(windows)-gated) and
+# recorder_native::backend() returns None → sidecar fallback path unchanged.
 native-recorder = ["nexusvl-recorder/wgc-capture", "nexusvl-recorder/hw-encode"]
 
 [[bin]]

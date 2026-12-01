@@ -242,7 +242,10 @@ impl Default for Settings {
             wangp_root: String::new(),
             wangp_model: "t2v_1.3B".into(),
             wangp_on: true,
-            recorder_enabled: false,
+            // Flip (W-REC gate 9/9): native WGC capture is the default on
+            // Windows; macOS/Linux stay off until their backends land.
+            // Per-user opt-out via Settings; existing stored values win.
+            recorder_enabled: cfg!(windows),
             recorder_bin: String::new(),
             recorder_import_dir: String::new(),
         }
