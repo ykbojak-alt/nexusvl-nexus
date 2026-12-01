@@ -3,13 +3,16 @@
 //! ```text
 //! nexusvl-render validate --project <dir>
 //! nexusvl-render document --project <dir> [--out render.json]
-//! nexusvl-render export  --project <dir> --out <file.mp4> [--document render.json] [--overwrite]
+//! nexusvl-render export  --project <dir> --out <file.mp4> [--document render.json] [--preset <id>] [--overwrite]
+//! nexusvl-render presets
+//! nexusvl-render thumbnail --input <file.mp4> --at <ms> --out <poster.jpg>
 //! ```
 //! Exit codes: 0 ok, 2 validation error, 3 export error.
 
 use nexusvl_editor_engine::contract::{build_render_document, load_project, validate_project};
 use nexusvl_editor_engine::document::RenderDocument;
-use nexusvl_editor_engine::export::{export_headless, ExportRequest};
+use nexusvl_editor_engine::export::{export_headless, presets, thumbnail, ExportRequest};
+use nexusvl_editor_engine::media::Tools;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -17,7 +20,9 @@ fn usage() -> ! {
     eprintln!("usage:");
     eprintln!("  nexusvl-render validate --project <dir>");
     eprintln!("  nexusvl-render document --project <dir> [--out render.json]");
-    eprintln!("  nexusvl-render export --project <dir> --out <file.mp4> [--document render.json] [--overwrite]");
+    eprintln!("  nexusvl-render export --project <dir> --out <file.mp4> [--document render.json] [--preset <id>] [--overwrite]");
+    eprintln!("  nexusvl-render presets");
+    eprintln!("  nexusvl-render thumbnail --input <file.mp4> --at <ms> --out <poster.jpg>");
     std::process::exit(64);
 }
 
@@ -111,6 +116,32 @@ fn main() -> ExitCode {
                 },
                 None => None,
             };
+            // --preset applies to project exports by stamping presetId on
+            // the built document (explicit --document already carries it).
+            let mut document = document;
+            if let Some(pid) = get(&flags, "preset") {
+                match &mut document {
+                    Some(d) => d.export.preset_id = pid.to_string(),
+                    None => {
+                        let Some(dir) = &project else {
+                            eprintln!("--preset requires --project or --document");
+                            return ExitCode::from(2);
+                        };
+                        match load_project(dir).map(|r| {
+                            let mut d = build_render_document(&r);
+                            d.source.project_dir = Some(dir.display().to_string());
+                            d.export.preset_id = pid.to_string();
+                            d
+                        }) {
+                            Ok(d) => document = Some(d),
+                            Err(e) => {
+                                eprintln!("project: {e}");
+                                return ExitCode::from(2);
+                            }
+                        }
+                    }
+                }
+            }
             let req = ExportRequest {
                 project_dir: project,
                 document,
@@ -129,6 +160,44 @@ fn main() -> ExitCode {
                 }
                 Err(e) => {
                     eprintln!("export failed: {e}");
+                    ExitCode::from(3)
+                }
+            }
+        }
+        "presets" => {
+            println!("{}", serde_json::to_string_pretty(&presets::catalog()).unwrap());
+            ExitCode::SUCCESS
+        }
+        "thumbnail" => {
+            let (Some(input), Some(out), Some(at)) = (
+                get(&flags, "input"),
+                get(&flags, "out"),
+                get(&flags, "at"),
+            ) else {
+                usage()
+            };
+            let at_ms: i64 = match at.parse() {
+                Ok(v) => v,
+                Err(_) => {
+                    eprintln!("--at must be milliseconds");
+                    return ExitCode::from(2);
+                }
+            };
+            match Tools::resolve(None, None) {
+                Ok(tools) => match thumbnail::extract(
+                    &tools.ffmpeg,
+                    std::path::Path::new(input),
+                    at_ms,
+                    std::path::Path::new(out),
+                ) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(e) => {
+                        eprintln!("thumbnail: {e}");
+                        ExitCode::from(3)
+                    }
+                },
+                Err(e) => {
+                    eprintln!("{e}");
                     ExitCode::from(3)
                 }
             }

@@ -22,6 +22,10 @@ pub enum EngineError {
 
     #[error("unsupported: {0}")]
     Unsupported(String),
+
+    /// Cooperative cancellation (E5 §4.2) — job layer maps to `cancelled`.
+    #[error("cancelled")]
+    Cancelled,
 }
 
 pub type Result<T> = std::result::Result<T, EngineError>;

@@ -37,6 +37,11 @@ pub use document::{
     Segment, SpeedLimit, TrackRender, TrackSet, Transform, ZoomKeyframe, ZoomTrack, RENDER_SCHEMA_VERSION,
 };
 pub use error::EngineError;
-pub use export::{export_headless, ExportReport, ExportRequest, FallbackEntry};
+pub use export::{
+    export_headless, export_headless_ex, ExportEvent, ExportHooks, ExportReport, ExportRequest,
+    FallbackEntry,
+};
+pub use export::job::{ExportJob, JobProgress, JobState};
+pub use export::presets::{catalog as preset_catalog, find as find_preset, ExportPreset};
 /// C4: one report type for export AND preview — `RenderReport` is an alias.
 pub type RenderReport = ExportReport;

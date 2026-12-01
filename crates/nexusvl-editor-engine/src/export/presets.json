@@ -1,0 +1,80 @@
+[
+  {
+    "id": "mp4-1080p30-balanced",
+    "label": "MP4 1080p30 balanced",
+    "container": "mp4",
+    "videoCodec": "h264",
+    "audioCodec": "aac",
+    "quality": "balanced",
+    "resolution": { "w": 1920, "h": 1080 },
+    "fps": 30,
+    "aspect": "16:9",
+    "layoutTemplate": "screen-center",
+    "encoderPolicy": "auto"
+  },
+  {
+    "id": "mp4-1080p60-high",
+    "label": "MP4 1080p60 high",
+    "container": "mp4",
+    "videoCodec": "h264",
+    "audioCodec": "aac",
+    "quality": "high",
+    "resolution": { "w": 1920, "h": 1080 },
+    "fps": 60,
+    "aspect": "16:9",
+    "layoutTemplate": "screen-center",
+    "encoderPolicy": "auto"
+  },
+  {
+    "id": "mp4-720p30-draft",
+    "label": "MP4 720p30 draft",
+    "container": "mp4",
+    "videoCodec": "h264",
+    "audioCodec": "aac",
+    "quality": "draft",
+    "resolution": { "w": 1280, "h": 720 },
+    "fps": 30,
+    "aspect": "16:9",
+    "layoutTemplate": "screen-center",
+    "encoderPolicy": "auto"
+  },
+  {
+    "id": "mp4-vertical-1080x1920",
+    "label": "MP4 vertical 1080x1920",
+    "container": "mp4",
+    "videoCodec": "h264",
+    "audioCodec": "aac",
+    "quality": "balanced",
+    "resolution": { "w": 1080, "h": 1920 },
+    "fps": 30,
+    "aspect": "9:16",
+    "layoutTemplate": "screen-center",
+    "encoderPolicy": "auto"
+  },
+  {
+    "id": "mp4-square-1080",
+    "label": "MP4 square 1080",
+    "container": "mp4",
+    "videoCodec": "h264",
+    "audioCodec": "aac",
+    "quality": "balanced",
+    "resolution": { "w": 1080, "h": 1080 },
+    "fps": 30,
+    "aspect": "1:1",
+    "layoutTemplate": "screen-center",
+    "encoderPolicy": "auto"
+  },
+  {
+    "id": "source-match-archive",
+    "label": "Source match archive",
+    "container": "mp4",
+    "videoCodec": "h264",
+    "audioCodec": "aac",
+    "quality": "archive",
+    "resolution": "source",
+    "fps": "source",
+    "aspect": "source",
+    "layoutTemplate": "screen-center",
+    "encoderPolicy": "auto"
+  }
+]

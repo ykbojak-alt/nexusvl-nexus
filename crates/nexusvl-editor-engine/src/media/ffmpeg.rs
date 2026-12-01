@@ -167,6 +167,146 @@ pub fn run_ffmpeg(ffmpeg: &Path, args: &[String], timeout: Duration) -> Result<(
     }
 }
 
+/// Progress callback payload for [`run_ffmpeg_progress`].
+#[derive(Debug, Clone, Copy)]
+pub struct FfmpegProgress {
+    /// Output position in microseconds (ffmpeg `-progress` clock).
+    pub out_time_us: i64,
+    /// 0..=100, clamped; `f64::NAN`-free by construction.
+    pub percent: f64,
+}
+
+/// Run ffmpeg with `-progress pipe:1` already in `args`, reporting
+/// `out_time` progress and honoring `cancel` (E5 §4.2).
+///
+/// stdout carries the progress stream, stderr is drained on a thread into
+/// a bounded tail (prevents the pipe-buffer deadlock `run_ffmpeg` has on
+/// very chatty encodes). `total_ms` = expected output duration for percent.
+pub fn run_ffmpeg_progress(
+    ffmpeg: &Path,
+    args: &[String],
+    timeout: Duration,
+    total_ms: i64,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    on_progress: &mut dyn FnMut(FfmpegProgress),
+) -> Result<()> {
+    use std::io::{BufRead, BufReader};
+    use std::sync::atomic::{AtomicI64, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| EngineError::Export(format!("ffmpeg spawn: {e}")))?;
+
+    let out_us = Arc::new(AtomicI64::new(0));
+    let stderr_tail = Arc::new(Mutex::new(String::new()));
+
+    // stdout drain: parse `out_time_ms=`/`out_time_us=` progress blocks.
+    if let Some(stdout) = child.stdout.take() {
+        let us = out_us.clone();
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stdout);
+            for line in reader.lines().map_while(|l| l.ok()) {
+                // ffmpeg emits `out_time_ms` (actually µs) and `out_time_us`;
+                // both are microseconds — take whichever is present.
+                let val = line
+                    .strip_prefix("out_time_ms=")
+                    .or_else(|| line.strip_prefix("out_time_us="))
+                    .and_then(|v| v.trim().parse::<i64>().ok());
+                if let Some(v) = val {
+                    us.store(v, Ordering::Relaxed);
+                }
+            }
+        });
+    }
+    // stderr drain: keep only the tail (bounded memory on long encodes).
+    if let Some(stderr) = child.stderr.take() {
+        let tail = stderr_tail.clone();
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(stderr);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match std::io::BufRead::read_line(&mut reader, &mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        let mut g = tail.lock().unwrap_or_else(|e| e.into_inner());
+                        g.push_str(&line);
+                        if g.len() > 64 * 1024 {
+                            let cut = g.len() - 64 * 1024;
+                            g.drain(..cut);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    let deadline = std::time::Instant::now() + timeout;
+    let mut last_emit = std::time::Instant::now() - Duration::from_secs(1);
+    let mut last_pct = -1.0f64;
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => {
+                if let Some(c) = cancel {
+                    if c.load(Ordering::Relaxed) {
+                        return Err(EngineError::Cancelled);
+                    }
+                }
+                let tail = stderr_tail.lock().map(|t| t.clone()).unwrap_or_default();
+                let trimmed: String = tail
+                    .lines()
+                    .rev()
+                    .take(8)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if st.success() {
+                    on_progress(FfmpegProgress { out_time_us: out_us.load(Ordering::Relaxed), percent: 100.0 });
+                    return Ok(());
+                }
+                return Err(EngineError::Export(format!(
+                    "ffmpeg exited {st}: {}",
+                    if trimmed.is_empty() { tail.trim().to_string() } else { trimmed }
+                )));
+            }
+            Ok(None) => {
+                if let Some(c) = cancel {
+                    if c.load(Ordering::Relaxed) {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return Err(EngineError::Cancelled);
+                    }
+                }
+                if std::time::Instant::now() > deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(EngineError::Export(format!(
+                        "ffmpeg timed out after {}s",
+                        timeout.as_secs()
+                    )));
+                }
+                // Emit throttled progress (≥500ms between callbacks, §4.2).
+                let us = out_us.load(Ordering::Relaxed);
+                let pct = ((us as f64 / 1_000_000.0) / (total_ms.max(1) as f64 / 1000.0) * 100.0)
+                    .clamp(0.0, 100.0);
+                if last_emit.elapsed() >= Duration::from_millis(500) && pct != last_pct {
+                    last_emit = std::time::Instant::now();
+                    last_pct = pct;
+                    on_progress(FfmpegProgress { out_time_us: us, percent: pct });
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => return Err(EngineError::Export(format!("ffmpeg wait: {e}"))),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

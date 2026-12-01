@@ -8,6 +8,11 @@
 //! paths are argv elements — never shell strings (spec §4 guard).
 
 pub mod annotations;
+pub mod encoder_probe;
+pub mod job;
+pub mod metadata;
+pub mod presets;
+pub mod thumbnail;
 
 use crate::contract::{build_render_document, load_project, validate_document};
 use crate::document::{RenderDocument, RenderMode};
@@ -18,6 +23,8 @@ use crate::timeline::{output_duration, resolve_segments, SegmentPlan};
 use nexusvl_recorder::project::AnnotationDocument;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// What the caller asks for.
@@ -134,12 +141,45 @@ pub struct ExportReport {
 /// Export timeout — generous for long recordings; ffmpeg is killed past it.
 const EXPORT_TIMEOUT: Duration = Duration::from_secs(3600);
 
+/// Event stream for E5 job integration (§4.2): stage transitions plus
+/// throttled ffmpeg `-progress` updates.
+pub enum ExportEvent {
+    /// Lifecycle stage: `"probing" | "rendering" | "encoding" | "muxing" | "thumbnailing"`.
+    Stage(&'static str),
+    Ffmpeg(crate::media::FfmpegProgress),
+}
+
+/// Optional hooks for [`export_headless_ex`]: cooperative cancel + event
+/// sink. `export_headless` passes `None`.
+pub struct ExportHooks<'a> {
+    pub cancel: Option<Arc<AtomicBool>>,
+    pub on_event: Option<&'a mut dyn FnMut(ExportEvent)>,
+}
+
+/// Fire a stage event into `hooks` (no-op when absent).
+fn emit_stage(hooks: &mut Option<&mut ExportHooks>, s: &'static str) {
+    if let Some(h) = hooks.as_deref_mut() {
+        if let Some(cb) = h.on_event.as_deref_mut() {
+            cb(ExportEvent::Stage(s));
+        }
+    }
+}
+
 /// E1.4 `export_headless`: produce `req.output_path` MP4.
 pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
+    export_headless_ex(req, None)
+}
+
+/// [`export_headless`] with E5 hooks (progress/cancel). Identical pipeline;
+/// hooks only observe and may cancel.
+pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) -> Result<ExportReport> {
     let tools = Tools::resolve(req.ffmpeg_path.as_deref(), req.ffprobe_path.as_deref())?;
+    let mut hooks = hooks;
+    let cancel_flag = hooks.as_ref().and_then(|h| h.cancel.clone());
+    emit_stage(&mut hooks, "probing");
 
     // --- document -----------------------------------------------------------
-    let (doc, base_dir) = match &req.document {
+    let (mut doc, base_dir) = match &req.document {
         Some(d) => {
             let base = d
                 .source
@@ -164,6 +204,43 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
 
     let mut warnings = Vec::new();
     let mut fallbacks: Vec<FallbackEntry> = Vec::new();
+
+    // --- E5 preset resolution (§2) ------------------------------------------
+    // Explicit export.* fields win over preset defaults; the merged result
+    // drives canvas/fps/codec/encoder below. Unknown presetId → error.
+    let eff = presets::resolve(&doc.export).map_err(EngineError::Export)?;
+    if eff.preset_label.is_some() {
+        tracing::debug!(preset = %eff.preset_id, label = ?eff.preset_label, "export preset resolved");
+    }
+    // Output canvas/fps overrides come from preset/explicit export fields —
+    // they change pixels, so they belong to document_rev already (§E0.6
+    // exportLayout covers resolution/aspect/layoutTemplate/safeMarginPct).
+    if let Some(r) = eff.resolution {
+        doc.canvas.width = r.w;
+        doc.canvas.height = r.h;
+    }
+    if let Some(f) = eff.fps {
+        doc.canvas.fps = f;
+    }
+    // CORE container support: mp4/mov share the h264+aac arg path; other
+    // containers are E5-layout/later scope → structured error, not silent.
+    if !matches!(eff.container.as_str(), "mp4" | "mov") {
+        return Err(EngineError::Unsupported(format!(
+            "container '{}' not supported by E5-CORE export (mp4/mov only)",
+            eff.container
+        )));
+    }
+    // Opus-in-mp4 is invalid — degrade to AAC with a warning (§5.1 report).
+    let audio_codec = if eff.audio_codec == "aac" {
+        "aac"
+    } else {
+        warnings.push(format!(
+            "audioCodec '{}' not valid in {} — using AAC",
+            eff.audio_codec, eff.container
+        ));
+        "aac"
+    };
+
     // Contract check on the *effective* document (artifact presence etc.).
     let check = validate_document(&base_dir, &doc);
     if !check.ok {
@@ -296,6 +373,8 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
         }
     }
 
+    emit_stage(&mut hooks, "rendering");
+
     // --- scene ----------------------------------------------------------------
     let mut scene = build_scene(
         &doc,
@@ -315,6 +394,45 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
     if doc.tracks.cursor.enabled {
         warnings.push("cursor track enabled — cursor FX is E2, ignored".into());
     }
+
+    // --- E5 encoder selection (§3) ---------------------------------------------
+    // hw_accel:"none" forces sw_only; otherwise the preset/document policy
+    // (auto|hw_prefer|sw_only) drives probe → smoke → sw fallback.
+    let encoder_policy = if doc.export.hw_accel.as_deref() == Some("none") {
+        "sw_only"
+    } else {
+        eff.encoder_policy.as_str()
+    };
+    let crf = eff.crf.unwrap_or_else(|| presets::default_crf(&eff.quality));
+    if eff.quality == "archive" {
+        warnings.push(
+            "quality 'archive' = very low CRF — large files (h264 is not lossless)".into(),
+        );
+    }
+    let mut sel = encoder_probe::select(
+        &tools.ffmpeg,
+        &eff.video_codec,
+        encoder_policy,
+        crf,
+        &eff.encoder_preset,
+        eff.bitrate_kbps,
+        doc.canvas.fps,
+        true,
+    )?;
+    // Every skipped hw candidate is a recorded fallback — never silent.
+    for (cand, reason) in sel.skipped.drain(..) {
+        fallbacks.push(FallbackEntry {
+            layer: "encoder".into(),
+            requested: cand,
+            effective: sel.encoder.clone(),
+            reason,
+        });
+    }
+    let mut final_encoder = sel.encoder.clone();
+    let mut final_hw_accel = sel.hw_accel.clone();
+
+    // Metadata args (§5.1) — computed once, appended to every attempt.
+    let (meta_args, meta_written) = metadata::args(eff.metadata.as_ref(), None);
 
     // Atomic output (E1.6): ffmpeg writes a sibling temp file; only a
     // successful run is renamed over the requested path — a failed or
@@ -337,16 +455,86 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
         )),
     };
 
-    // --- ffmpeg argv ------------------------------------------------------------
-    let argv = build_argv(
-        &doc, &scene, &plans, &screen_path,
-        if camera_enabled { camera_path.as_deref() } else { None },
-        screen_info.has_audio && doc.export.effective_audio_mode() != "none",
-        &tmp_out, out_ms, &mut warnings,
-    );
+    // --- ffmpeg argv + run -------------------------------------------------------
+    // One retry allowed: a failing hw encoder falls back to libx264 once
+    // (§4.2 optional auto-retry on transient encoder failure) with a
+    // recorded FallbackEntry{layer:"encoder"}.
+    emit_stage(&mut hooks, "encoding");
+    let want_events = hooks.is_some();
+    let mut last_argv: Vec<String> = Vec::new();
+    let mut run_err: Option<EngineError> = None;
+    for attempt in 0..2 {
+        let venc = match encoder_probe::encoder_args_for(
+            &final_encoder, crf, &eff.encoder_preset, eff.bitrate_kbps, doc.canvas.fps,
+        ) {
+            Some(v) => v,
+            None => {
+                run_err = Some(EngineError::Export(format!(
+                    "no arg mapping for encoder '{final_encoder}'"
+                )));
+                break;
+            }
+        };
+        let mut argv = build_argv(
+            &doc, &scene, &plans, &screen_path,
+            if camera_enabled { camera_path.as_deref() } else { None },
+            screen_info.has_audio && doc.export.effective_audio_mode() != "none",
+            &tmp_out, out_ms, &mut warnings,
+            &venc, audio_codec, &meta_args,
+        );
+        if want_events {
+            // -progress is a global option; pipe:1 carries out_time blocks.
+            argv.splice(1..1, ["-progress".into(), "pipe:1".into()]);
+        }
+        tracing::debug!(?argv, "editor export ffmpeg");
+        last_argv = argv;
 
-    tracing::debug!(?argv, "editor export ffmpeg");
-    if let Err(e) = media::run_ffmpeg(&tools.ffmpeg, &argv, EXPORT_TIMEOUT) {
+        let res = if want_events {
+            let mut prog_cb = |p: media::FfmpegProgress| {
+                if let Some(h) = hooks.as_deref_mut() {
+                    if let Some(cb) = h.on_event.as_deref_mut() {
+                        cb(ExportEvent::Ffmpeg(p));
+                    }
+                }
+            };
+            media::run_ffmpeg_progress(
+                &tools.ffmpeg, &last_argv, EXPORT_TIMEOUT, out_ms,
+                cancel_flag.as_deref(), &mut prog_cb,
+            )
+        } else {
+            media::run_ffmpeg(&tools.ffmpeg, &last_argv, EXPORT_TIMEOUT)
+        };
+
+        match res {
+            Ok(()) => {
+                run_err = None;
+                break;
+            }
+            Err(e) => {
+                let retryable = encoder_probe::is_hw(&final_encoder)
+                    && encoder_policy != "sw_only"
+                    && attempt == 0
+                    && !matches!(e, EngineError::Cancelled);
+                if retryable {
+                    fallbacks.push(FallbackEntry {
+                        layer: "encoder".into(),
+                        requested: final_encoder.clone(),
+                        effective: "libx264".into(),
+                        reason: format!("encode failed — sw fallback: {e}"),
+                    });
+                    warnings.push(format!(
+                        "encoder '{final_encoder}' failed ({e}) — retrying with libx264"
+                    ));
+                    final_encoder = "libx264".into();
+                    final_hw_accel = "none".into();
+                    continue;
+                }
+                run_err = Some(e);
+                break;
+            }
+        }
+    }
+    if let Some(e) = run_err {
         let _ = std::fs::remove_file(&tmp_out);
         return Err(e);
     }
@@ -355,6 +543,7 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
     }
     // `overwrite` was validated above — reaching here means the target is
     // absent or replacement is authorized.
+    emit_stage(&mut hooks, "muxing");
     if req.output_path.exists() {
         std::fs::remove_file(&req.output_path)
             .map_err(|e| EngineError::Export(format!("replace existing output: {e}")))?;
@@ -362,15 +551,54 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
     std::fs::rename(&tmp_out, &req.output_path)
         .map_err(|e| EngineError::Export(format!("publish output: {e}")))?;
 
+    // --- thumbnail (§5.2) -------------------------------------------------------
+    // Single-frame extract from the finished output; failure warns, never
+    // fails the export.
+    let mut thumb_info = None;
+    if let Some(t) = &eff.thumbnail {
+        if t.enabled {
+            emit_stage(&mut hooks, "thumbnailing");
+            let dest = match &t.path {
+                Some(p) => {
+                    let p = PathBuf::from(p);
+                    if p.is_absolute() {
+                        p
+                    } else {
+                        req.output_path
+                            .parent()
+                            .map(|d| d.join(&p))
+                            .unwrap_or(p)
+                    }
+                }
+                None => thumbnail::default_path(&req.output_path),
+            };
+            match thumbnail::extract(&tools.ffmpeg, &req.output_path, t.at_ms, &dest) {
+                Ok(()) => {
+                    thumb_info = Some(ThumbnailInfo {
+                        path: Some(dest.display().to_string()),
+                        at_ms: t.at_ms,
+                    });
+                }
+                Err(e) => warnings.push(format!("thumbnail extract failed: {e}")),
+            }
+        }
+    }
+
     let mode_str = |m: RenderMode| match m {
         RenderMode::GpuCompositor => "gpu_compositor",
         RenderMode::AssOverlay => "ass_overlay",
         RenderMode::None => "none",
     };
-    let canvas = doc.export.resolution.unwrap_or(crate::document::ExportResolution {
+    // document_rev reflects the EFFECTIVE document: preset-resolved
+    // layout/resolution are written back into doc.export before revision()
+    // so two presets can't collide on the same rev (§E0.6 consumers).
+    doc.export.resolution = eff.resolution;
+    doc.export.aspect = eff.aspect.clone();
+    doc.export.layout_template = eff.layout_template.clone();
+    let canvas = crate::document::ExportResolution {
         w: doc.canvas.width,
         h: doc.canvas.height,
-    });
+    };
 
     Ok(ExportReport {
         ok: true,
@@ -384,18 +612,14 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
             parity_grade: crate::compositor::ParityGrade::Approximate,
         },
         encoder: EncoderInfo {
-            requested: doc.export.encoder.clone().unwrap_or_else(|| "auto".into()),
-            effective: "libx264".into(),
-            hw_accel: doc.export.hw_accel.clone().unwrap_or_else(|| "none".into()),
+            requested: eff.encoder_policy.clone(),
+            effective: final_encoder,
+            hw_accel: final_hw_accel,
         },
         layout: LayoutInfo {
-            template: doc
-                .export
-                .layout_template
-                .clone()
-                .unwrap_or_else(|| "screen-fit".into()),
+            template: eff.layout_template.clone().unwrap_or_else(|| "screen-fit".into()),
             canvas,
-            aspect: doc.export.aspect.clone().unwrap_or_else(|| "source".into()),
+            aspect: eff.aspect.clone().unwrap_or_else(|| "source".into()),
         },
         annotations: TrackCounts {
             total: ann_counts.total,
@@ -404,11 +628,11 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
             format: Some("ass".into()),
         },
         captions: TrackCounts::default(),
-        metadata: MetadataInfo::default(),
-        thumbnail: None,
+        metadata: MetadataInfo { written: meta_written },
+        thumbnail: thumb_info,
         fallbacks,
         warnings,
-        command: argv,
+        command: last_argv,
     })
 }
 
@@ -447,6 +671,13 @@ fn build_argv(
     out: &Path,
     out_ms: i64,
     warnings: &mut Vec<String>,
+    // `venc_args`: encoder output args from encoder_probe::encoder_args_for
+    // (includes `-c:v` … rate-control flags).
+    venc_args: &[String],
+    // `audio_codec`: "aac" for mp4/mov (opus is degraded upstream).
+    audio_codec: &str,
+    // `meta_args`: `-metadata` pairs from metadata::args.
+    meta_args: &[String],
 ) -> Vec<String> {
     let n = plans.len();
     let mut filters: Vec<String> = Vec::new();
@@ -528,29 +759,15 @@ fn build_argv(
     let _ = vfinal;
 
     // --- argv ------------------------------------------------------------------
-    let crf = doc.export.crf.unwrap_or(20).to_string();
-    let speed = if doc.export.encoder_preset.is_empty() {
-        "veryfast"
-    } else {
-        doc.export.encoder_preset.as_str()
-    };
     // C2: canon audioPolicy/legacy audio → effective mode. Stream copy is
-    // impossible once audio passes the concat filter graph — E1 always
-    // re-encodes to AAC (or drops audio on "none").
+    // impossible once audio passes the concat filter graph — the export
+    // always re-encodes (or drops audio on "none").
     match doc.export.effective_audio_mode() {
         "copy" | "copy_if_aac" => {
-            warnings.push("audio copy impossible after segment filters — using AAC".into());
+            warnings.push("audio copy impossible after segment filters — using re-encode".into());
         }
         "none" => {}
         _ => {}
-    }
-    if let Some(c) = doc.export.audio_codec.as_deref() {
-        if c != "aac" {
-            warnings.push(format!("audioCodec '{c}' is E5 scope — using AAC"));
-        }
-    }
-    if doc.export.preset_id != "mp4-h264" {
-        warnings.push(format!("export presetId '{}' unknown — using mp4-h264 args", doc.export.preset_id));
     }
     let mut argv: Vec<String> = vec![
         "-hide_banner".into(), "-loglevel".into(), "error".into(), "-y".into(),
@@ -567,15 +784,14 @@ fn build_argv(
     if has_audio {
         argv.push("-map".into());
         argv.push(acat);
-        argv.extend(["-c:a".into(), "aac".into(), "-b:a".into(), "192k".into()]);
+        argv.extend(["-c:a".into(), audio_codec.into(), "-b:a".into(), "192k".into()]);
     } else {
         argv.push("-an".into());
     }
+    argv.extend(venc_args.iter().cloned());
+    argv.extend(["-t".into(), secs(out_ms)]);
+    argv.extend(meta_args.iter().cloned());
     argv.extend([
-        "-c:v".into(), "libx264".into(),
-        "-preset".into(), speed.into(),
-        "-crf".into(), crf,
-        "-t".into(), secs(out_ms),
         "-movflags".into(), "+faststart".into(),
         out.display().to_string(),
     ]);
@@ -615,7 +831,8 @@ mod tests {
         let plans = resolve_segments(&d.timeline.segments, 4_000);
         let sc = build_scene(&d, plans.clone(), (640, 360), None, None);
         let mut w = Vec::new();
-        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w);
+        let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[]);
         let joined = argv.join(" ");
         assert!(joined.contains("trim=start=1.000:end=3.000"), "{joined}");
         assert!(joined.contains("-map [vout2]"));
@@ -636,7 +853,8 @@ mod tests {
         let plans = resolve_segments(&d.timeline.segments, 4_000);
         let sc = build_scene(&d, plans.clone(), (640, 360), Some((320, 240)), Some("/tmp/a.ass".into()));
         let mut w = Vec::new();
-        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), Some(Path::new("cam.mp4")), true, Path::new("out.mp4"), 3_000, &mut w);
+        let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), Some(Path::new("cam.mp4")), true, Path::new("out.mp4"), 3_000, &mut w, &venc, "aac", &[]);
         let joined = argv.join(" ");
         assert!(joined.contains("concat=n=2:v=1:a=1"), "{joined}");
         assert!(joined.contains("subtitles="), "ass burn present");
@@ -651,7 +869,8 @@ mod tests {
         let plans = resolve_segments(&d.timeline.segments, 4_000);
         let sc = build_scene(&d, plans.clone(), (640, 360), None, None);
         let mut w = Vec::new();
-        let argv = build_argv(&d, &sc, &plans, Path::new("s.mp4"), None, false, Path::new("o.mp4"), 2_000, &mut w);
+        let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
+        let argv = build_argv(&d, &sc, &plans, Path::new("s.mp4"), None, false, Path::new("o.mp4"), 2_000, &mut w, &venc, "aac", &[]);
         let joined = argv.join(" ");
         assert!(joined.contains("-an"));
         assert!(!joined.contains("atrim"));
