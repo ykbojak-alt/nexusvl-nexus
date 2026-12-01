@@ -12,6 +12,7 @@
 //!   `recorder` module + `Core::import_file`).
 
 pub mod annotations;
+pub mod ass;
 pub mod backend;
 pub mod cursor;
 pub mod encoder;
@@ -24,6 +25,7 @@ pub mod sidecar;
 pub mod mock;
 
 pub use annotations::{filter_chain as annotation_filter_chain, Annotation, AnnotationKind};
+pub use ass::annotations_to_ass;
 pub use backend::{CaptureBackend, CaptureHandle, CaptureParts, QualityPreset, RawAudio, RawFrame};
 pub use encoder::{find_ffmpeg, AudioLane, AudioTap, FfmpegRecorder, VideoEncoder};
 pub use encoder::{libx264_encoder, pick_encoder};

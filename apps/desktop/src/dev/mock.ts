@@ -856,6 +856,10 @@ export function createMock() {
       await sleep(STILL ? 0 : 2000);
       return { path: "/Users/demo/Movies/NexusVL/Capptivo Demo (annotated).mp4", assetId: state.libraryCount++ };
     },
+    recorder_export_annotations: async () => {
+      await sleep(STILL ? 0 : 2000);
+      return { path: "/Users/demo/Movies/NexusVL/projects/rec_1/Capptivo Demo (subtitled).mp4", assetId: state.libraryCount++ };
+    },
     recorder_transcribe: async ({ path }: { path?: string }) => {
       await sleep(STILL ? 0 : 2500);
       const p = String(path ?? "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4");

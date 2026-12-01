@@ -403,6 +403,127 @@ async fn export_annotated_one(core: &Core, p: &std::path::Path) -> anyhow::Resul
     Ok(Some(serde_json::from_value(out)?))
 }
 
+/// R4 (ARCH-wrecr4design §4.2, FORGE cut): burn annotations via ASS/libass.
+/// Project recordings (`projects/<id>/screen.mp4` + `annotations.json`) use
+/// the normalized timed doc; everything else falls back to the legacy
+/// pixel-space list converted through the same doc. The `.ass` is written as
+/// `annotations.ass` inside the project dir (canonical artifact name) or a
+/// temp file for flat videos.
+#[tauri::command]
+pub async fn recorder_export_annotations(app: State<'_, App>, path: String) -> R<Value> {
+    enabled(&app)?;
+    let p = video_path(&path)?;
+    let Some(out) = export_annotations_one(&app.core, &p).await.map_err(e)? else {
+        return Err(tr!("No annotations to burn in"));
+    };
+    let nid = app.core.import_file(&out, None, None).await.map_err(e)?;
+    Ok(json!({"path": out, "assetId": nid}))
+}
+
+/// Resolve video pixel size + duration for ASS PlayRes/timing: project
+/// manifest/meta first (no probe needed), ffprobe as the universal fallback.
+async fn ass_geometry(core: &Core, p: &std::path::Path) -> (u32, u32, i64) {
+    let dir = p.parent();
+    let mut w = 0u32;
+    let mut h = 0u32;
+    let mut dur_ms = 0i64;
+    if let Some(d) = dir {
+        // project.json → capture.{width,height} + timeline.durationMs
+        if let Ok(v) = std::fs::read(d.join("project.json"))
+            .map(|b| serde_json::from_slice::<serde_json::Value>(&b))
+        {
+            if let Ok(v) = v {
+                w = v.pointer("/capture/width").and_then(|x| x.as_u64()).unwrap_or(0) as u32;
+                h = v.pointer("/capture/height").and_then(|x| x.as_u64()).unwrap_or(0) as u32;
+                dur_ms = v.pointer("/timeline/durationMs").and_then(|x| x.as_i64()).unwrap_or(0);
+            }
+        }
+        // meta.json → width/height/durationSeconds
+        if w == 0 || h == 0 || dur_ms == 0 {
+            if let Ok(v) = std::fs::read(d.join("meta.json"))
+                .map(|b| serde_json::from_slice::<serde_json::Value>(&b))
+            {
+                if let Ok(v) = v {
+                    if w == 0 { w = v.get("width").and_then(|x| x.as_u64()).unwrap_or(0) as u32; }
+                    if h == 0 { h = v.get("height").and_then(|x| x.as_u64()).unwrap_or(0) as u32; }
+                    if dur_ms == 0 {
+                        dur_ms = (v.get("durationSeconds").and_then(|x| x.as_f64()).unwrap_or(0.0) * 1000.0) as i64;
+                    }
+                }
+            }
+        }
+    }
+    if w == 0 || h == 0 || dur_ms == 0 {
+        if let Ok(probe) = nexusvl_core::ffmpeg::probe(&core.toolbox(), p).await {
+            if w == 0 { w = probe.width.unwrap_or(0); }
+            if h == 0 { h = probe.height.unwrap_or(0); }
+            if dur_ms == 0 { dur_ms = (probe.duration.unwrap_or(0.0) * 1000.0) as i64; }
+        }
+    }
+    (w, h, dur_ms)
+}
+
+/// One file through the ASS annotation burn. `Ok(None)` = nothing drawable.
+async fn export_annotations_one(core: &Core, p: &std::path::Path) -> anyhow::Result<Option<PathBuf>> {
+    use nexusvl_recorder::project::{AnnotationDocument, ProjectAnnotationKind};
+
+    let dir = p.parent().map(|d| d.to_path_buf());
+    // Project annotations.json (normalized doc) wins; the legacy per-video
+    // list is the fallback, converted to the same doc shape.
+    let mut doc: Option<AnnotationDocument> = None;
+    let mut project_mode = false;
+    if let Some(d) = &dir {
+        let ap = d.join("annotations.json");
+        if ap.is_file() {
+            match std::fs::read(&ap).map(|b| serde_json::from_slice::<AnnotationDocument>(&b)) {
+                Ok(Ok(d2)) if !d2.items.is_empty() => {
+                    doc = Some(d2);
+                    project_mode = true;
+                }
+                Ok(Ok(_)) => {} // empty project doc → try legacy below
+                Ok(Err(err)) => tracing::warn!("annotations.json parse failed: {err}"),
+                Err(err) => tracing::warn!("annotations.json read failed: {err}"),
+            }
+        }
+    }
+    let (w, h, dur_ms) = ass_geometry(core, p).await;
+    if doc.is_none() {
+        let legacy = annotations::load(p).await?;
+        if legacy.is_empty() {
+            return Ok(None);
+        }
+        doc = Some(AnnotationDocument::from_legacy(&legacy, w.max(2), h.max(2)));
+    }
+    let doc = doc.unwrap();
+    if !doc.items.iter().any(|i| matches!(i.kind, ProjectAnnotationKind::Text | ProjectAnnotationKind::Box)) {
+        return Ok(None); // only unsupported kinds → nothing to burn
+    }
+    let ass = nexusvl_recorder::annotations_to_ass(&doc, w.max(2), h.max(2), dur_ms.max(1));
+    // ASS artifact: canonical name inside project dirs, temp file elsewhere.
+    let ass_path = if project_mode {
+        dir.unwrap().join("annotations.ass")
+    } else {
+        let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "annotations".into());
+        std::env::temp_dir().join(format!("nexusvl-{stem}-{}.ass", nexusvl_core::util::now_ms()))
+    };
+    std::fs::write(&ass_path, ass)?;
+
+    let c2 = core.clone();
+    let p2 = p.to_path_buf();
+    let a2 = ass_path.clone();
+    let out = core
+        .run_task("annotate", tr!("Video with annotations"), None, |rep| async move {
+            let tools = c2.toolbox();
+            let o = nexusvl_core::ffmpeg::burn_subtitles(&tools, &p2, &a2, |x| rep.pct(x)).await?;
+            Ok(json!(o))
+        })
+        .await?;
+    if !project_mode {
+        let _ = std::fs::remove_file(&ass_path);
+    }
+    Ok(Some(serde_json::from_value(out)?))
+}
+
 /// Batch variant of `recorder_export_annotated`: burn annotations into each listed
 /// recording, sequential (each file is its own tracked task, like convert-many).
 /// Recordings without annotations are counted as `skipped`, per-file failures as

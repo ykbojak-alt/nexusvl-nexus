@@ -241,7 +241,31 @@ at ≤60 fps with an audio channel when requested. Used by contract tests
   drawtext/drawbox export path. highlight/arrow kinds stored but degrade to
   box on legacy export.
 - Migration seam: `schemaVersion` absent/0 → v1 defaults (serde); >1 → hard
-  error. Editor/ASS-overlay export is separate scope (FORGE cut).
+  error. Editor UI remains separate scope.
+
+## Timed annotations → ASS burn-in (W-REC-R4-ANNOT)
+
+- `nexusvl_recorder::annotations_to_ass(&AnnotationDocument, w, h, duration_ms)`
+  renders the normalized timed document to an ASS script (`Script Info`,
+  `PlayResX/Y`, `[Events]` with `Dialogue:` lines). `Text` items become
+  positioned `\pos`+`\fs`+`\c&HBBGGRR&\alpha` events; `Box` items become
+  `\p1` drawing rectangles (outline, or filled when `filled`). Other kinds are
+  skipped; times clamp to `[0, duration]`, coords clamp into the frame.
+  Legacy pixel-space annotation lists convert via
+  `AnnotationDocument::from_legacy`.
+- `recorder_export_annotations(path)` (Tauri cmd): for a project recording
+  (video inside `Recordings/projects/<id>/`) reads `annotations.json`,
+  resolves geometry from sibling `project.json`/`meta.json` (ffprobe
+  fallback), writes `annotations.ass` into the project dir and burns it via
+  `core.ffmpeg::burn_subtitles` (libass `subtitles=` filter; verified present
+  in the bundled ffmpeg). Output is `…(subtitled).mp4` next to `screen.mp4`
+  (burn_subtitles' standard suffix) and re-imported to the library like
+  `recorder_export_annotated`.
+  For non-project recordings the command reads the per-video
+  `<stem>.annotations.json` sidecar and burns via a temp `.ass` file.
+- `recorder_export_annotated` (legacy drawtext/drawbox filter chain) stays
+  for the existing annotations UI; the ASS path is additive and does not
+  remove it.
 
 ## Out of scope for R0 (per FORGE-wrecdecomp)
 
