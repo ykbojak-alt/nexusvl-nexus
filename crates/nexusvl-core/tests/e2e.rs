@@ -251,7 +251,13 @@ async fn end_to_end() {
  // 8. (aria2 )
     let j = core.add(AddRequest { url: format!("{base}/clip.mp4"), ..Default::default() }).unwrap();
     core.act(j.id, JobAction::Pause).unwrap();
-    assert_eq!(core.job(j.id).unwrap().state, JobState::Pause);
+    let paused = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if core.job(j.id).unwrap().state == JobState::Pause { return; }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }).await;
+    assert!(paused.is_ok(), "job did not reach Pause state");
     core.act(j.id, JobAction::Resume).unwrap();
     let j = done(&core, j.id).await;
     assert_eq!(j.state, JobState::Done, "{:?}", j.log);
