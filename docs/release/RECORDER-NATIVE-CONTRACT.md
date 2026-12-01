@@ -1,67 +1,97 @@
-# Recorder native-capture contract (W-REC-R0)
+# Recorder native-capture contract
 
-Status: **contract frozen at schema v1, no platform backends yet.** This document
-is the seam every native capture implementation (R1 Windows WGC, then macOS
-ScreenCaptureKit, Linux portal/XDG) must satisfy. It is ported from Capptivo
-v1.0.4 (`src-tauri/src/recorder/`, MIT) — see `THIRD_PARTY_NOTICES.md`.
+Status: **schema v1 active; R0-R4 native recorder-core implemented on Windows behind feature gates, macOS/Linux native backends still pending.** This document is the seam every native capture implementation (Windows WGC now, macOS ScreenCaptureKit/scap and Linux portal/PipeWire later) must satisfy. It is ported/adapted from Capptivo v1.0.4 (`src-tauri/src/recorder/`, MIT) — see `THIRD_PARTY_NOTICES.md` and per-file attribution headers where code is derived.
 
-Everything below is gated behind the `recorderEnabled` setting; the commands
-additionally return `supported:false` / structured errors until a real backend
-ships.
+Everything is gated by the `recorderEnabled` setting at runtime; native build support is additionally gated by desktop feature `native-recorder` / recorder crate features (`wgc-capture`, `hw-encode`, etc.). Commands must return structured unsupported/not-available responses when native capture is unavailable.
 
 ## Layers
 
-```
-UI (Record.tsx)                      apps/desktop/src/lib/types.ts   (TS mirrors)
+```text
+UI (Record.tsx / recorder feature)    apps/desktop/src/lib/types.ts (TS mirrors)
    │ invoke recorder_*
    ▼
 Tauri commands                        apps/desktop/src-tauri/src/recorder_cmds.rs
-   │                                   recorder_sources / recorder_config (R0 stubs)
-   ▼
-CaptureBackend trait                  crates/nexusvl-recorder/src/backend/mod.rs
-   │   name/is_supported/has_permission/request_permission
-   │   list_sources / list_devices / list_microphones / start → CaptureHandle
-   ▼
-CaptureSession                        crates/nexusvl-recorder/src/session.rs
-   │   Idle → Prepare → Recording → Finalizing | Failed   (Tauri-free state machine)
-   ▼
-RecordingSpec → CaptureConfig         crates/nexusvl-recorder/src/model.rs  (schemaVersion = 1)
+   │                                   + recorder_native.rs slot/backend wiring
+   ├─ sidecar path (legacy/fallback)   RecorderSlot + nexusvl_recorder::Recorder/Sidecar
+   │                                   line-delimited JSON stdin/stdout external recorder
+   └─ native path (R1+)                NativeSlot + nexusvl_recorder::NativePipeline
+                                       │
+                                       ▼
+                                  CaptureBackend trait
+                                  crates/nexusvl-recorder/src/backend/mod.rs
+                                       │ start() -> CaptureHandle
+                                       ▼
+                                  NativeSession / pipeline pumps
+                                  crates/nexusvl-recorder/src/pipeline.rs
+                                  (video CFR pacer + audio taps + cursor tracker
+                                   + ffmpeg encode/mux + project finalize)
+
+Optional/aux:
+  CaptureSession                      crates/nexusvl-recorder/src/session.rs
+  (Tauri-free state machine; simpler lifecycle, not the desktop native pipeline owner)
+  ProjectStore                         crates/nexusvl-recorder/src/project.rs
+  (schemaVersion=1 project manifest/meta/annotations + atomic store)
 ```
 
-The pre-existing **sidecar** path (`Sidecar` + `RecorderCommand`/`RecorderEvent`,
-line-delimited JSON stdin/stdout) stays for external recorder binaries; the
-native path is in-process via `CaptureBackend`. `Recorder` (lib.rs) is unchanged
-in R0.
+The pre-existing **sidecar** path stays for external recorder binaries/fallback. The native path is in-process via `CaptureBackend` + `NativePipeline`. They must not record simultaneously.
 
-## Types (wire format = camelCase JSON)
+## Types (wire format = camelCase JSON unless noted)
 
-- `RecordingSpec` — the public spec. New in R0, all `#[serde(default)]`:
-  `schemaVersion` (=1), `sourceId`, `systemAudio`, `micDeviceId`, `cursorFx`,
-  `zoomFx`, `quality` (`"balanced"|"high"`). Legacy fields `display`, `area`
-  (= crop rect), `audio`, `faceCam`, `fps` remain valid.
-- `CaptureConfig` — resolved request passed to `CaptureBackend::start`
-  (`RecordingSpec::capture_config()`): `sourceId` (empty = backend default),
-  `crop`, `fps`, `showCursor`, `systemAudio`, `microphone`, `micDeviceId`,
-  `quality`. Resolution rules: `sourceId` beats `display`; `area` becomes
-  `crop`; `microphone` mirrors spec `audio`; `micDeviceId` is dropped unless
-  `audio` is true.
-- `CaptureSource { id, kind, title, width, height, isPrimary, thumbnail? }`,
-  `CaptureSourceKind = display|window|device`. Id format: `"display:<n>"`,
-  `"window:<pid>"`, `"device:<udid>"` — stable for the boot session only.
-- `CaptureDevice` / `MicrophoneDevice { deviceId, label }`.
-- `RawFrame { width, height, bytesPerRow, data (BGRA8), timestamp (Duration
-  since epoch) }`, `RawAudio { data (interleaved PCM), sampleRate, channels,
-  timestamp }`.
-- `QualityPreset::target_bitrate()` — balanced 8 Mbps, high 20 Mbps.
+### RecordingSpec
+
+`crates/nexusvl-recorder/src/model.rs`. `#[serde(default)]`, additive fields only inside schema v1.
+
+- `schemaVersion: u32 = 1`
+- Legacy: `display?: string`, `area?: Rect`, `audio: bool`, `faceCam: bool`, `fps: u32`
+- R0+ native: `sourceId?: string`, `systemAudio: bool`, `micDeviceId?: string`, `cursorFx: bool`, `zoomFx: bool`, `quality?: "balanced"|"high"`
+
+Resolution rules: `sourceId` beats `display`; `area` is crop rect; `microphone` lane mirrors spec `audio`; `micDeviceId` only meaningful when mic/audio capture enabled.
+
+### CaptureConfig
+
+Resolved request passed to `CaptureBackend::start` (`RecordingSpec::capture_config()` / backend config shape):
+
+- `sourceId: string` (empty = backend default)
+- `crop?: Rect`
+- `fps: u32`
+- `showCursor: bool` (backend may ignore and set notice)
+- `systemAudio: bool`
+- `microphone: bool`
+- `micDeviceId?: string`
+- `quality?: QualityPreset`
+
+### Source/device types
+
+- `CaptureSource { id, kind, title, width, height, isPrimary, thumbnail? }`
+- `CaptureSourceKind = display | window | device`
+- `CaptureDevice { deviceId, label }`
+- `MicrophoneDevice { deviceId, label }`
+
+ID formats currently used by Windows WGC: `display:<index>`, `window:<index>`. Indices are session-stable enough for R1; persistent IDs are a future refinement. Contract consumers must not assume global permanence across sessions/reboots.
+
+### Raw frame/audio
+
+- `RawFrame { width, height, bytesPerRow, data: Vec<u8>, timestamp: Duration }`
+  - `data` is BGRA8 top-down, `bytesPerRow >= width*4` (padding allowed).
+  - `timestamp` is monotonic `Duration` since `CaptureHandle.epoch`.
+- `RawAudio { data: Vec<u8>, sampleRate: u32, channels: u16, timestamp: Duration }`
+  - `data` is interleaved **f32 LE PCM**.
+  - `timestamp` is on the same epoch as frames.
+
+### QualityPreset
+
+`balanced` = 8 Mbps target, `high` = 20 Mbps target (`QualityPreset::target_bitrate()`), used where encoder strategy applies.
 
 ## CaptureBackend contract
 
+Actual trait (`crates/nexusvl-recorder/src/backend/mod.rs`):
+
 ```rust
-trait CaptureBackend: Send + Sync {
-    fn name(&self) -> &'static str;                 // "windows-wgc", "macos-sck", "mock"
+pub trait CaptureBackend: Send + Sync {
+    fn name(&self) -> &'static str;
     fn is_supported(&self) -> bool;
     fn has_permission(&self) -> bool;
-    fn request_permission(&self) -> Result<()>;     // may open OS settings
+    fn request_permission(&self) -> Result<()>;
     fn list_sources(&self, include_thumbnails: bool) -> Result<Vec<CaptureSource>>;
     fn list_devices(&self) -> Result<Vec<CaptureDevice>> { Ok(vec![]) }
     fn list_microphones(&self) -> Result<Vec<MicrophoneDevice>> { Ok(vec![]) }
@@ -71,228 +101,210 @@ trait CaptureBackend: Send + Sync {
 
 Backend obligations:
 
-- `start` returns a `CaptureHandle` whose `frames` channel is bounded; on
-  overflow the producer increments `handle.dropped` and drops the frame —
-  never blocks the capture thread.
-- `stop` is idempotent and runs on `Drop`; after it, channels drain buffered
-  data then close (`recv()` → `None`).
-- Unsupported options degrade gracefully: ignore + set `handle.notice`
-  (e.g. cursor compositing deferred to ffmpeg post-FX in R3) rather than error.
-- Timestamps are monotonic `Duration`s relative to `handle.epoch` — no wall
-  clock, no PTS assumptions.
-- Frames are BGRA8 top-down; `bytesPerRow >= width*4` (row padding allowed).
+- `start` returns a `CaptureHandle` whose frame/audio channels are bounded; on overflow the producer increments dropped counter and drops data — **never block** capture/audio real-time callbacks.
+- `stop` is idempotent and runs on `Drop`; after stop channels drain/close.
+- Unsupported options degrade gracefully: ignore + set `handle.notice` (e.g. cursor compositing deferred) rather than hard error where possible.
+- Timestamps are monotonic `Duration` relative to `handle.epoch` — no wall clock, no PTS assumptions.
+- Frames are BGRA8 top-down; `bytesPerRow >= width*4`.
 
-`CaptureHandle { width, height, fps, frames, audio?, mic?, dropped, notice?,
-epoch, stop() }` — `audio` = system audio, `mic` = microphone; either may be
-absent when not requested/available.
+## CaptureHandle / CaptureParts (actual)
 
-## Commands (Tauri, all gated by `recorder_enabled`)
+```rust
+pub struct CaptureHandle {
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub frames: mpsc::Receiver<RawFrame>,
+    pub audio: Option<mpsc::Receiver<RawAudio>>, // system audio
+    pub mic: Option<mpsc::Receiver<RawAudio>>,   // microphone
+    pub dropped: Arc<AtomicU64>,
+    pub notice: Option<String>,
+    pub epoch: Instant,
+    pub capture_rect: Option<Rect>, // global/output rect for cursor normalization
+    pub capture_scale: f64,         // DPI scale factor for cursor normalization
+    stop: Option<Box<dyn FnOnce() + Send>>,
+}
 
-| Command | R0 behavior |
-| --- | --- |
-| `recorder_sources` | `{supported:false, native:false, sources:[], devices:[], microphones:[]}` until R1; mock/dev mode may return synthetic sources. |
-| `recorder_config(spec?)` | Validates a `RecordingSpec` (schema ≤ v1, finite positive crop, fps ≤ 240) and returns `{ok, schemaVersion, config}`. Pure validation — never starts capture. |
+impl CaptureHandle {
+    pub fn stop(&mut self);
+    pub fn into_parts(self) -> CaptureParts;
+}
+```
 
-## Mock backend
+`CaptureParts` is the ownership-split form used by pipeline pumps: `frames,audio,mic,dropped,epoch,capture_rect,capture_scale,width,height,fps,notice,stop`.
 
-`nexusvl_recorder::mock::MockBackend` (feature `mock` / cfg(test)) implements
-the full trait: 2 displays, 1 camera, 1 mic, synthetic BGRA test-pattern frames
-at ≤60 fps with an audio channel when requested. Used by contract tests
-(`backend::tests`, `session::tests`) and available for `?mock&rec` UI work.
+Notes:
+- Field names are **actual code names**; older design text used `system_audio/mic_audio/dropped_frames/scale_factor/tracks_cursor`. Docs/TS/native bindings must follow actual names or provide explicit mapping.
+- `capture_rect=None` / `capture_scale=1.0` means backend cannot express geometry; cursor track becomes empty/graceful.
+
+## Session / pipeline
+
+### CaptureSession (Tauri-free helper)
+
+`crates/nexusvl-recorder/src/session.rs`:
+
+- `SessionPhase = Idle | Prepare | Recording { started_at } | Finalizing | Failed { message }`
+- Owns one backend and at most one handle. Not the same object as desktop native pipeline session.
+
+### NativePipeline / NativeSession (desktop native path)
+
+`crates/nexusvl-recorder/src/pipeline.rs`:
+
+- `NativePipeline::new(backend, ffmpeg).with_project_store(root)`
+- `start(spec, dir) -> NativeSession`
+- `NativeSession::stop() -> Recording`
+
+Pipeline behavior (R1-R4):
+- Backend start -> `CaptureHandle::into_parts()`.
+- Video pump: epoch-anchored CFR pacer (latest frame per tick, duplicate on gaps) -> ffmpeg rawvideo stdin.
+- Audio pumps: timestamped chunks -> epoch-aligned PCM sidecars; final fit to wall clock.
+- Cursor tracker (R3, when `cursorFx` and geometry available): 60Hz sampler -> `cursor.json` atomic write.
+- Mux/finalize: video+audio AAC mux when lanes exist; fragmented MP4 crash-resilient path.
+- Project finalize (R4, when project store configured): move artifacts into `projects/<id>/`, write manifest/meta, return canonical `screen.mp4` path. On project finalize failure, keep flat recording and warn.
+
+## Encoder / mux (R1, hw probe)
+
+`crates/nexusvl-recorder/src/encoder.rs`:
+
+- `find_ffmpeg()` / `find_ffprobe()`: `NEXUSVL_FFMPEG` env -> PATH -> dev fallback.
+- `FfmpegRecorder`: BGRA pipe -> fragmented MP4 (`+frag_keyframe+empty_moov+default_base_moof`), 30s finalize timeout with kill.
+- Default encoder: `libx264 veryfast crf23 yuv420p`.
+- `pick_encoder(ffmpeg)` with `hw-encode`: probe `h264_nvenc -> hevc_nvenc -> h264_qsv -> h264_amf`, verify by real short encode; fallback libx264. Without `hw-encode`, zero-cost libx264 default.
+- `AudioTap`: f32le PCM sidecars aligned to epoch (pad leading silence / trim overlap). `fit_pcm_to` pads/truncates to target duration.
+
+## Windows backend (R1/R2/R3 implemented)
+
+`backend/windows/*`, feature `wgc-capture`, Windows-only.
+
+- `wgc.rs`: `WgcBackend`, `windows-capture` 2.x free-threaded WGC. Sources `display:<i>`, `window:<i>`. BGRA frames via `try_send`; dropped counter on overflow.
+- Crop/R2: `CaptureConfig.crop/RecordingSpec.area` honored. Display crop in logical points scaled by effective DPI / 96; window crop in window-local physical px (scale 1.0). Full-frame crop = passthrough. `CaptureHandle.width/height` report cropped size.
+- Audio: cpal loopback (input stream on default OUTPUT device) and cpal mic (default INPUT). F32/I16/U16 -> f32le. Per-chunk timestamps `now - duration` on shared epoch.
+- Cursor/R3: `backend/windows/cursor.rs` samples `GetCursorPos`/`GetCursorInfo` on dedicated thread; stock cursor shape mapping. Click events are **not** captured in MVP.
+
+## Cursor track (R3)
+
+`crates/nexusvl-recorder/src/cursor.rs`:
+
+- `CURSOR_TRACK_VERSION = 1`
+- `CursorKind = Move | Down | Up` (MVP emits movement/shape samples; click events deferred R3.1)
+- `CursorShape = Default | Pointer | Text | Grab | Grabbing | Crosshair | ResizeEw | ResizeNs | ResizeNesw | ResizeNwse | NotAllowed | Alias | Copy | ContextMenu`
+- `CursorSample { t: f64, x: f64, y: f64, kind: CursorKind, shape?: CursorShape }`
+- `CursorTrack { version, captureRect, scaleFactor, samples }`
+- `write_track` is atomic (`.tmp` then rename). Track write failure warns and must not fail recording.
+
+## Project format and store (R4)
+
+`crates/nexusvl-recorder/src/project.rs`. Canonical layout:
+
+```text
+<recordings_root>/projects/<id>/
+  project.json        # manifest, schemaVersion=1
+  meta.json           # volatile capture/encode stats
+  screen.mp4
+  camera.mp4          # optional
+  cursor.json         # optional
+  annotations.json    # optional
+  thumbnail.jpg       # optional
+```
+
+`ProjectStore` actual API:
+
+```rust
+pub fn project_dir(&self, id: &str) -> Result<PathBuf>;
+pub fn create(&self, title: Option<String>) -> Result<(String, PathBuf)>;
+pub fn load(&self, id: &str) -> Result<Project>;
+pub fn update_project(&self, id: &str, mutate: impl FnOnce(&mut Project)) -> Result<Project>;
+pub fn save_editor_state(&self, id: &str, state: EditorState) -> Result<()>;
+pub fn save_annotations(&self, id: &str, doc: &AnnotationDocument) -> Result<PathBuf>;
+pub fn load_annotations(&self, id: &str) -> Result<AnnotationDocument>;
+pub fn save_meta(&self, id: &str, meta: &ProjectMeta) -> Result<()>;
+pub fn load_meta(&self, id: &str) -> Result<ProjectMeta>;
+pub fn attach_camera(&self, id: &str, camera_file: &str, original_file: Option<&str>, normalized: bool, offset_ms: Option<i64>) -> Result<()>;
+pub fn wrap_file(&self, video: &Path, title: Option<String>) -> Result<FinalizedProject>;
+pub fn finalize_native(&self, input: &NativeFinalize<'_>) -> Result<FinalizedProject>;
+```
+
+Store rules:
+- Atomic JSON writes: `<name>.tmp.<pid>` -> fsync -> rename -> dir fsync best-effort.
+- `project.json` read-modify-write serialized by `manifest_write` lock.
+- `update_project` is the mutation chokepoint; finalize must preserve user-edited fields.
+- IDs validated `[A-Za-z0-9_-]`; joins via `project_dir`.
+- `files` entries are relative names inside project dir, never absolute paths.
+
+### ProjectMeta (actual)
+
+```rust
+pub struct ProjectMeta {
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub duration_seconds: f64,
+    pub frames_encoded: u64,
+    pub frames_dropped: u64,
+    pub scale_factor: f64,
+    pub camera_offset_ms: Option<i64>,
+    pub camera_file: Option<String>,          // additive
+    pub camera_original_file: Option<String>, // additive
+    pub camera_normalized: bool,              // additive
+    pub audio: Option<MetaAudio>,
+    pub encoder: Option<MetaEncoder>,
+}
+```
+
+**TS mirror marker:** `apps/desktop/src/lib/types.ts` (and any frontend schema mirror) must add/confirm `cameraFile?: string | null`, `cameraOriginalFile?: string | null`, `cameraNormalized: boolean` in project meta types, plus any project manifest/editorState/annotation/cursor response shapes introduced by R3/R4. Do not silently drop unknown additive fields.
+
+### Annotations
+
+- `AnnotationDocument { version, items: Vec<ProjectAnnotation> }`.
+- `ProjectAnnotation` coords are normalized 0..1; kinds `text|box|highlight|arrow`.
+- MVP ASS burn-in renders `text` and `box`; `highlight/arrow` are stored but skipped by ASS export (caller should warn/degrade).
+- Legacy pixel annotation conversion supported via `AnnotationDocument::{from_legacy,to_legacy}`.
+
+## Camera ingest (R3)
+
+`crates/nexusvl-recorder/src/camera.rs`:
+
+- `ingest_camera(tools, dir, source, offset_ms) -> CameraIngest`
+- Canonical artifact: `camera.mp4` (faststart H.264/AAC MP4).
+- Idempotent if usable canonical `camera.mp4` exists.
+- Usable guard rejects empty MediaRecorder stubs (<4KiB, no video, ~0 duration).
+- Transcodes webm/mov/mkv/etc via ffmpeg; already-canonical H.264/MP4 can be placed without re-encode. Source file never modified/deleted.
+
+Desktop command: `recorder_camera_ingest(path, camera_offset_ms?, source?, project_id?) -> { projectId, camera, source, transcoded, cameraOffsetMs }`.
+
+## Commands (Tauri, real status)
+
+All gated by `recorderEnabled`; native commands additionally depend on compiled backend availability.
+
+| Command | Status | Actual behavior / notes |
+|---|---|---|
+| `recorder_sources` | R1+ implemented | Returns live backend data when native backend exists: supported/native/backend/hasPermission/sources/devices/microphones. Otherwise returns unsupported/stub shape. |
+| `recorder_config` | R0+ implemented | Validates `RecordingSpec` (schema <= v1, finite positive crop, fps <= 240) and returns resolved config; `native` flag indicates backend availability. No capture started. |
+| `recorder_status` | R1+ implemented | Reports recording state for native or sidecar engine, plus native availability flag. |
+| `recorder_start` | R1+ implemented | Prefers native pipeline when available; falls back to sidecar flow. Enforces no simultaneous engines. |
+| `recorder_stop` | R1+ implemented | Stops whichever engine is live, imports through common import path. Native stop cleans work dir on failure. |
+| `recorder_launch/pick/import/import_scan/list/delete_many` | Legacy/utility, implemented | Sidecar launch, file pick/import/scan/list/delete flows. |
+| `recorder_annotations_list/write/export/import` | Implemented | Per-video annotation sidecar/list/write/export/import paths. |
+| `recorder_export_annotated` | Implemented | Legacy drawtext/drawbox burn-in path. |
+| `recorder_export_annotations` | R4 implemented | ASS burn-in for project annotations (`annotations.json` -> `.ass` -> ffmpeg subtitles). Fallbacks for non-project sidecars as implemented. |
+| `recorder_camera_ingest` | R3/R4 implemented | Normalizes/attaches camera track to project; updates project/meta. |
+| `recorder_transcribe/export_subtitled/...` | Implemented where present | Subtitle/transcription/export utilities; not recorder-core capture contract. |
+
+### Not implemented as commands (design-only, do not document as available)
+
+R2 design proposed but not present as implemented contract in audited range: `pick_capture_area`, `complete_area_pick`, `cancel_area_pick`, `show_area_frame_guide`, `hide_area_frame_guide`, mic warm/cool, permission check/request/open-settings/relaunch/platform-capabilities. Backend crop/config support exists; UI/command surface must be documented only when landed.
 
 ## Versioning rules
 
-- `SCHEMA_VERSION = 1`. Bump only on breaking changes; additive fields must be
-  `Option`/`#[serde(default)]`.
-- Peers MUST reject `schemaVersion > SCHEMA_VERSION` (see `recorder_config`).
-- TS mirrors live in `apps/desktop/src/lib/types.ts` — keep field names
-  camelCase in lockstep.
+- `SCHEMA_VERSION = 1` for `RecordingSpec`. Bump only on breaking changes; additive fields must be `Option`/`#[serde(default)]`.
+- Peers reject `schemaVersion > SCHEMA_VERSION`.
+- Project manifest: `PROJECT_SCHEMA_VERSION = 1`. >1 must be hard error; 0/absent migrates/defaults to v1 where supported.
+- TS mirrors in `apps/desktop/src/lib/types.ts` must stay in lockstep for wire-facing fields, including additive R3/R4 project/camera/cursor/annotation fields.
 
-## R1 additions (W-REC-R1-WIN)
+## Out of scope / deferred
 
-- `encoder.rs` — `FfmpegRecorder`: BGRA pipe → `libx264` **fragmented MP4**
-  (`+frag_keyframe+empty_moov+default_base_moof`, crash-resilient), 30 s
-  finalize timeout with kill. `AudioTap`: timestamped f32le chunks aligned to
-  the epoch (pad leading silence / trim overlap), lanes fit to wall-clock via
-  `fit_pcm_to`. `find_ffmpeg()`/`find_ffprobe()`: env `NEXUSVL_FFMPEG` → PATH
-  → dev fallback.
-- `pipeline.rs` — `NativePipeline`/`NativeSession`: backend.start →
-  `CaptureHandle::into_parts()` → video pump (epoch-anchored CFR pacer: latest
-  frame per tick, dup on gaps — equivalent to PoC `setpts` retime, done
-  pre-encode) + per-lane audio pumps → `stop()` joins pumps, fits PCM lanes to
-  `epoch.elapsed()` wall time, muxes (`-c:v copy -c:a aac`, amix for 2 lanes,
-  `aresample=48000` stereo) → `Recording`.
-- `backend/windows/` (feature `wgc-capture`, Windows-only):
-  - `wgc.rs` — `WgcBackend`: `windows-capture` 2.x `start_free_threaded`,
-    `Monitor`/`Window` sources (`display:<i>`/`window:<i>`), BGRA8 unpadded
-    frames, `try_send` + dropped counter (never blocks capture thread),
-    `CaptureControl::stop()` teardown.
-  - `audio.rs` — cpal loopback (input stream on default OUTPUT device = WASAPI
-    loopback) + mic (default INPUT), F32/I16/U16 → f32le, per-chunk
-    `t_start = now - duration` on the shared epoch, `try_send` (real-time
-    callback must not block).
-- `CaptureHandle::into_parts()`/`CaptureParts` — splits channels from the stop
-  closure + epoch for pump-task ownership.
-- `CaptureConfig.microphone` added (mirrors spec `audio`); `RawAudio.data` is
-  interleaved **f32le**.
-- A/V sync: shared `epoch`, chunk timestamps, lanes padded/trimmed to wall
-  clock — the CODEX-wrecsync pattern (3–23 ms drift in PoC).
-
-## Desktop wiring (W-REC-R1-WIRE)
-
-- `nexusvl-desktop` feature `native-recorder` → `nexusvl-recorder/wgc-capture`
-  (Windows/MSVC only). Runtime gate stays `settings.recorderEnabled` — the
-  feature is the compile-time half of the double gate.
-- `recorder_sources` returns live backend data (`supported:true, native:true,
-  backend, hasPermission, sources/devices/microphones`) when a backend exists;
-  otherwise the R0 stub (`supported:false`, empty lists). `recorder_config`
-  adds a `native` flag; validation rules unchanged.
-- `recorder_start` prefers the native pipeline when `recorder_native::backend()`
-  returns `Some` — spec → `NativePipeline` → MP4 under
-  `<Movies>/NexusVL/Recordings/` (ffmpeg resolved via the core toolbox, so
-  user overrides/bundled builds apply). With no backend it falls through to
-  the sidecar flow unchanged. The engines never record simultaneously.
-- `recorder_stop` finishes whichever session is live (native first, then
-  sidecar) and imports through the same `import_recording` path;
-  `recorder_status` reports `state:"recording"` for either engine and a
-  top-level `native` availability flag.
-- `NativeSession::stop` removes the `.rec-*` encoder work dir on failure.
-
-## Encoder probe (W-REC-HWPROBE, feature `hw-encode`)
-
-- `encoder::pick_encoder(ffmpeg)` runs **before** capture starts (a probe must
-  not drop frames): with `hw-encode` it test-encodes 0.5 s of `testsrc2`
-  through the **same ffmpeg binary** that will encode, in CODEX-wrechenc
-  order `h264_nvenc → hevc_nvenc → h264_qsv → h264_amf`, verifies exit code +
-  ffprobe video stream, first success wins; all fail → `libx264 veryfast crf23`
-  (the safe default, unchanged args). Without the feature it returns libx264
-  with zero probe cost.
-- nvenc args per the spike: `-preset p4 -rc vbr -cq 30 -b:v 0 -tune ll`
-  (cq30 ≈ x264 size parity); hevc adds `-tag:v hvc1` for MP4 compatibility.
-- `FfmpegRecorder::start_with` accepts a probed `VideoEncoder`; `start` keeps
-  the libx264 default. `FfmpegRecorder.encoder` records the label used.
-- Desktop `native-recorder` enables `nexusvl-recorder/hw-encode` — probe is
-  part of the wired native stack; ~0.4 s worst-case when all hw candidates
-  fail fast (this machine: ffmpeg 9.x + driver 596.21 → libx264, as CODEX
-  predicted).
-
-## Region crop (W-REC-R2-WIN-BACKEND)
-
-- `CaptureConfig.crop` / `RecordingSpec.area` is now honored by `WgcBackend`
-  (WGC has no native sub-rect → frames are sliced on the capture thread before
-  entering the channel; encoder sees crop-sized frames).
-- Crop space: **display sources** — display-local LOGICAL (DIP) points,
-  scaled by `GetDpiForMonitor` effective DPI / 96 (windows-sys, optional dep
-  under `wgc-capture`); **window sources** — window-local PHYSICAL pixels
-  (scale 1.0). Clamped to source bounds; full-frame crop = passthrough;
-  degenerate/outside-empty rects are errors.
-- `CaptureHandle.width/height` report the CROPPED size, so the pipeline needs
-  no changes. `handle.notice` no longer reports crop as deferred.
-- Region-picker UI itself is SPARK/frontend scope — the backend contract is
-  `spec.area` (already on the wire since R0).
-
-## Cursor track (W-REC-R3-CURSOR)
-
-- `RecordingSpec.cursorFx = true` starts a parallel 60 Hz cursor sampler
-  (`crate::cursor::CursorTracker`) on the shared capture epoch — same clock
-  as video frames/audio. Movement + shape only; click events are
-  permission-gated (R3.1).
-- `CaptureHandle.capture_rect` / `capture_scale` (new fields, `None`/1.0 for
-  backends that can't express geometry) carry the GLOBAL rect of the recorded
-  OUTPUT region in physical px — crop-aware, so samples normalize to what is
-  visible in the video. Windows impl: `GetCursorPos` + `GetCursorInfo` with
-  stock-cursor shape mapping (`backend/windows/cursor.rs`); other platforms
-  yield an empty track (graceful per ARCH §4.3).
-- On `stop()` the track is written atomically (`cursor.json.tmp` → rename) as
-  `cursor.json` next to `final.mp4`: `{version, captureRect, scaleFactor,
-  samples:[{t,x,y,kind,shape?}]}` — `t` in seconds since epoch, `x`/`y`
-  normalized 0..=1 (out-of-bounds clamps). Write failure warns, never fails
-  the recording.
-- Note: `cursorFx` currently produces the TRACK artifact only — compositing
-  the cursor into the video remains post-FX scope (0.6+).
-
-## Recording projects (W-REC-R4-PROJECT)
-
-- `crate::project::ProjectStore` — canonical artifact index + atomic JSON
-  store (ARCH-wrecr4design §1–§2, Capptivo `project/store.rs` pattern).
-  Layout: `<recordings_root>/projects/<id>/` → `project.json` (manifest,
-  `schemaVersion=1`), `meta.json` (volatile stats), `screen.mp4`, optional
-  `camera.mp4` / `cursor.json` / `annotations.json`. `files` entries are
-  relative names, never absolute paths.
-- Atomic writes everywhere: `<name>.tmp.<pid>` → fsync → rename → dir fsync
-  (best effort). `project.json` load→mutate→write is serialized by a shared
-  `manifest_write` lock; `update_project` preserves user-edited fields
-  (title/editorState/timeline) — `finalize_native` merges into an existing
-  manifest instead of overwriting.
-- Project ids are validated `[A-Za-z0-9_-]` (no traversal); all joins go
-  through `project_dir`.
-- `NativePipeline::with_project_store(recordings_root)` opts the native
-  pipeline into project output: `stop()` moves `final.mp4`→`screen.mp4`,
-  `cursor.json` alongside, writes `meta.json` + `project.json` (source,
-  capture, one-segment timeline, default editor state), and
-  `Recording.path` points at `screen.mp4`. Failure warns and keeps the flat
-  `.rec-*` layout; the encoder work dir is cleaned on success.
-- `ProjectStore::wrap_file(video)` — lazy wrapper for already-imported flat
-  recordings (hardlink→copy fallback, minimal manifest+meta). No migration
-  of existing library items.
-- `annotations.json` document (`{version, items[]}`) uses normalized 0..1
-  coords per ARCH §1.4; `AnnotationDocument::{from_legacy,to_legacy}`
-  converts to/from the pixel-space `annotations.rs` list for the existing
-  drawtext/drawbox export path. highlight/arrow kinds stored but degrade to
-  box on legacy export.
-- Migration seam: `schemaVersion` absent/0 → v1 defaults (serde); >1 → hard
-  error. Editor UI remains separate scope.
-
-## Timed annotations → ASS burn-in (W-REC-R4-ANNOT)
-
-- `nexusvl_recorder::annotations_to_ass(&AnnotationDocument, w, h, duration_ms)`
-  renders the normalized timed document to an ASS script (`Script Info`,
-  `PlayResX/Y`, `[Events]` with `Dialogue:` lines). `Text` items become
-  positioned `\pos`+`\fs`+`\c&HBBGGRR&\alpha` events; `Box` items become
-  `\p1` drawing rectangles (outline, or filled when `filled`). Other kinds are
-  skipped; times clamp to `[0, duration]`, coords clamp into the frame.
-  Legacy pixel-space annotation lists convert via
-  `AnnotationDocument::from_legacy`.
-- `recorder_export_annotations(path)` (Tauri cmd): for a project recording
-  (video inside `Recordings/projects/<id>/`) reads `annotations.json`,
-  resolves geometry from sibling `project.json`/`meta.json` (ffprobe
-  fallback), writes `annotations.ass` into the project dir and burns it via
-  `core.ffmpeg::burn_subtitles` (libass `subtitles=` filter; verified present
-  in the bundled ffmpeg). Output is `…(subtitled).mp4` next to `screen.mp4`
-  (burn_subtitles' standard suffix) and re-imported to the library like
-  `recorder_export_annotated`.
-  For non-project recordings the command reads the per-video
-  `<stem>.annotations.json` sidecar and burns via a temp `.ass` file.
-- `recorder_export_annotated` (legacy drawtext/drawbox filter chain) stays
-  for the existing annotations UI; the ASS path is additive and does not
-  remove it.
-
-## Camera track ingest/normalize (W-REC-R3-CAMERA-BACKEND)
-
-- `nexusvl_recorder::camera::ingest_camera(&CameraTools, dir, source,
-  offset_ms)` implements the ARCH-wrecr3design §1.4 contract: the canonical
-  artifact is always `camera.mp4` — faststart H.264 + AAC in MP4. Raw
-  captures (`camera.webm`, `camera.raw.webm`, `camera.mov`, …) are
-  transcoded with libx264 veryfast/crf23 → yuv420p; already-canonical
-  H.264/MP4 sources are placed without re-encode. The source file is never
-  modified. `probe()` (ffprobe JSON) + `usable()` guard reject empty
-  MediaRecorder stubs (no video stream / ~0 duration / <4 KiB); re-ingest
-  of a healthy `camera.mp4` is a no-op (`transcoded: false`).
-- `ProjectStore::attach_camera(id, file, original, normalized, offset_ms)`
-  indexes the track: `project.json` gets `files.camera` +
-  `capture.capturedCamera`, `meta.json` gets `cameraOffsetMs`,
-  `cameraFile`, `cameraOriginalFile`, `cameraNormalized` (new optional
-  fields, schema stays v1).
-- `recorder_camera_ingest(path, camera_offset_ms?, source?, project_id?)`
-  (Tauri cmd): `path` locates the project (project dir / `project.json` /
-  any file inside it, e.g. `screen.mp4`); `project_id` selects
-  `<recordings>/projects/<id>` directly and wins over `path`. `source` is an
-  explicit camera file; without it the standard `camera.*` candidates in
-  the project dir are scanned. ffmpeg/ffprobe come from the core toolbox
-  (user overrides/bundled honored). Returns
-  `{projectId, camera, source, transcoded, cameraOffsetMs}`.
-
-## Out of scope for R0 (per FORGE-wrecdecomp)
-
-Platform backends (R1 Windows first), encoder/muxing (ffmpeg pipeline reuse),
-cursor/zoom FX (R3), camera PiP, mobile `device:` sources, thumbnails.
+- macOS SCK/scap native backend and Linux portal/PipeWire backend: design exists, implementation pending.
+- Live-FX TS engine, full wgpu compositor/editor parity: separate epic.
+- Cursor click events (event tap/Input Monitoring): R3.1.
+- Native camera capture backend (AVFoundation/MediaFoundation): later; ingest/normalize contract exists now.
+- R2 permission/warm-up/area-picker command surface: design-only until implemented.
