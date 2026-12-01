@@ -37,6 +37,18 @@ Each milestone starts on the mock backend; real backends land per-platform.
 - SPARK W-REC-UX: UX spec for full Capptivo parity in our design system.
 - DEVIN: W-REC-TESTS done (`29a92ba`); queue → W-REC-BATCH (scope E) → W-REC-R0 skeleton.
 
+## Spike results (2026-12-01, Windows host)
+
+- `windows-capture 2.0.1` (WGC): compiles + API verified — `D:\nexus\reports\CODEX-wrecfeas.md`
+- `cpal 0.17.3`: mic devices enumerated + capture works — same report
+- System audio loopback: **works via cpal `build_input_stream` on default OUTPUT device** (Capptivo uses the same trick); 12s PoC captured real mix — `D:\nexus\reports\CODEX-wrecaudio.md`
+- ffmpeg audit: our pipeline is libx264-only, no hw encoders; system ffmpeg has nvenc/qsv/amf — encoder strategy TBD (ARCH report)
+- Remaining R1 risks: A/V sync (shared epoch), WGC DPI/multi-monitor, no hw encode yet, Linux/Wayland matrix, macOS SCK/scap pin
+
+## Effort estimate (ARCH)
+
+MVP recorder-core 3–5 weeks; 3-platform parity 6–10 weeks; editor/export engine = separate XL epic (wgpu/glyphon). Recommendation: split into **recorder-core** (capture+encode+save) and **editor/export** tracks; editor is a second product, not part of recorder MVP.
+
 ## Dependencies / constraints
 
 - Platform matrix matches 0.5.0 release targets: Windows x64, macOS aarch64, Linux x86_64.
