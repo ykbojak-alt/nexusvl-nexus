@@ -35,6 +35,18 @@ pub enum CursorKind {
     Up,
 }
 
+/// Mouse button for `Down`/`Up` samples (R3.1 click events). Absent on
+/// `Move` samples and on platforms without click capture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CursorButton {
+    Left,
+    Right,
+    Middle,
+    X1,
+    X2,
+}
+
 /// Best-effort cursor shape, mapped from the OS cursor handle where a stock
 /// shape is recognizable; custom app cursors report `Default`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
@@ -69,6 +81,8 @@ pub struct CursorSample {
     pub kind: CursorKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shape: Option<CursorShape>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub button: Option<CursorButton>,
 }
 
 /// The finished artifact written as `cursor.json`.
@@ -92,16 +106,37 @@ pub struct CursorTracker {
     stop: Arc<AtomicBool>,
     samples: Arc<Mutex<Vec<CursorSample>>>,
     thread: Option<std::thread::JoinHandle<()>>,
+    click_hook: Option<ClickHook>,
     capture_rect: Rect,
     scale_factor: f64,
 }
+
+/// Platform click-event hook guard (R3.1). Real impl on Windows+`wgc-capture`;
+/// a never-constructed stub elsewhere so the field type-checks on all targets.
+#[cfg(all(windows, feature = "wgc-capture"))]
+use crate::backend::windows::cursor::ClickHook as ClickHookInner;
+#[cfg(all(windows, feature = "wgc-capture"))]
+type ClickHook = ClickHookInner;
+#[cfg(not(all(windows, feature = "wgc-capture")))]
+struct ClickHook;
 
 impl CursorTracker {
     /// Start sampling at 60 Hz against `epoch`. `capture_rect` is the GLOBAL
     /// rect (physical px, same space as `GetCursorPos`) of the recorded area —
     /// crop-aware: the caller passes the output region, not the full source.
     pub fn start(epoch: Instant, capture_rect: Rect, scale_factor: f64) -> Self {
-        Self::start_with(epoch, capture_rect, scale_factor, platform_sample)
+        let mut tracker = Self::start_with(epoch, capture_rect, scale_factor, platform_sample);
+        // R3.1: attach OS click events (Windows WH_MOUSE_LL) into the same
+        // sample stream. Failure to install is non-fatal — moves still track.
+        #[cfg(all(windows, feature = "wgc-capture"))]
+        {
+            tracker.click_hook = crate::backend::windows::cursor::ClickHook::start(
+                epoch,
+                capture_rect,
+                tracker.samples.clone(),
+            );
+        }
+        tracker
     }
 
     /// Testable core: the sampler function is injected so unit tests don't
@@ -132,6 +167,7 @@ impl CursorTracker {
                                 y: ny,
                                 kind: CursorKind::Move,
                                 shape: Some(shape),
+                                button: None,
                             });
                         }
                     }
@@ -144,7 +180,7 @@ impl CursorTracker {
                 }
             })
             .ok();
-        CursorTracker { stop, samples, thread, capture_rect, scale_factor }
+        CursorTracker { stop, samples, thread, click_hook: None, capture_rect, scale_factor }
     }
 
     /// Halt the sampler and build the track. Safe to call once; `Drop` also
@@ -161,6 +197,8 @@ impl CursorTracker {
     }
 
     fn halt(&mut self) {
+        // Stop click pushes first so no sample lands after the track is taken.
+        self.click_hook = None;
         self.stop.store(true, Ordering::Relaxed);
         if let Some(t) = self.thread.take() {
             let _ = t.join();
@@ -269,7 +307,7 @@ mod tests {
             version: 1,
             capture_rect: Rect { x: 0.0, y: 0.0, w: 100.0, h: 50.0 },
             scale_factor: 1.5,
-            samples: vec![CursorSample { t: 0.016, x: 0.5, y: 0.25, kind: CursorKind::Move, shape: Some(CursorShape::Text) }],
+            samples: vec![CursorSample { t: 0.016, x: 0.5, y: 0.25, kind: CursorKind::Move, shape: Some(CursorShape::Text), button: None }],
         };
         write_track(&path, &track).unwrap();
         assert!(path.is_file());
