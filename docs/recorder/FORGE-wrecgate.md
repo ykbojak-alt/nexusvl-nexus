@@ -119,23 +119,31 @@ de/es/fr, 0 missing, 0 unused, 0 inconsistent). 44 M4+R1 recorder UI-ключе�
 
 ## 7. Gate-verdict (flip `recorder_enabled: true` / native-default)
 
+**Обновлено 2026-12-01 (W-REC-GATE-UPDATE):** статусы по всем 9 позициям с
+commits. 4 из 9 закрыты (i18n, docs, licenses, CLDR-plural). Остаются 3
+blocker'а (R1 real-WGC, R2 picker+mic, R2 permissions — все manual roy1).
+
 ### Minimum flip-gate (Windows-only)
 
-| # | Gate | Status | Blocker? |
-|---|---|---|---|
-| 1 | R1 compile (`--all-features`) | ✅ @5f334e9 | нет |
-| 2 | R1 real-WGC (manual roy1, 20-60s) | ⏳ не запущен | **да** |
-| 3 | R2 picker + mic (manual roy1) | ⏳ design only | **да** |
-| 4 | R2 permission model (Windows) | ⏳ design only | **да** |
-| 5 | i18n check+strict | ✅ 339/339 | нет |
-| 6 | CLDR-plural (ru) | ⏳ проверить | **да** (flip-blocker) |
-| 7 | Docs (README/DESIGN/ROADMAP) | ⏳ не обновлены | **да** (flip-blocker) |
-| 8 | Licenses regen | ⏳ не запущены | **да** (flip-blocker) |
-| 9 | Known-limitations doc | ⏳ не написан | **да** (flip-blocker) |
+| # | Gate | Status | Commit | Blocker? |
+|---|---|---|---|---|
+| 1 | R1 compile (`--all-features`) | ✅ 31/0/1 @`5f334e9` (recorder), desktop 0 error | `5f334e9` (HWPROBE) | нет |
+| 2 | R1 real-WGC (manual roy1, 20-60s) | ⏳ не запущен | — | **да** |
+| 3 | R2 picker + mic (manual roy1) | ⏳ design only (`ARCH-wrecr2design.md`) | `693c19d` (crop в `wgc.rs`), picker/mic не реализованы | **да** |
+| 4 | R2 permission model (Windows) | ⏳ design only (`ARCH-wrecr2design.md §3`) | — | **да** |
+| 5 | i18n check+strict | ✅ PASS (339/339 en+ru, 834/834 × 7 langs rust) | `891750d` (W-REC-I18N-APPLY-UI, 5 новых UI-локалей) | нет |
+| 6 | CLDR-plural (ru) | ✅ `{n} live stream…` = `one/few/many/other` (4 формы в `ru/common.json`) | master (пред-`891750d`) | нет |
+| 7 | Docs (README/DESIGN/ROADMAP) | ✅ секции в README.md + README.en.md + `docs/RECORDER-LIMITATIONS.md` + `docs/onboarding-recorder.md` | ALICE commit (W-REC-DOCS) | нет |
+| 8 | Licenses regen | ✅ `windows-capture` (MIT) + `cpal` (Apache-2.0) в `rust-crates.md` (580 crates) | `49db621` (W-REC-LICENSES) | нет |
+| 9 | Known-limitations doc | ✅ `docs/RECORDER-LIMITATIONS.md` (5.5 KB, таблицы: работает/ограничения/риски/post-flip) | ALICE commit (W-REC-DOCS) | нет |
 
-**Flip-вердикт:** **NO-GO** до закрытия 5 blocker'ов (#2, #3, #4, #6, #7-#8-#9). 
-R1 compile + i18n + R0 = OK. **Real-WGC + R2 picker/mic + docs/licenses/limitations =
-flip-blockers.**
+**Flip-вердикт (обновлён):** **NO-GO** до закрытия **3** blocker'ов:
+- **#2 R1 real-WGC** (manual roy1 — WGC не headless, `wgc_smoke_records_mp4` `#[ignore]`)
+- **#3 R2 picker+mic** (manual roy1 — design only, не реализован)
+- **#4 R2 permission model** (manual roy1 — design only, не реализован)
+
+**Закрыто (5 из 9):** R1 compile (#1), i18n (#5), CLDR-plural (#6), docs (#7),
+licenses (#8), known-limitations (#9). Все = commits в master.
 
 ### Post-flip (не required для flip, но для GA)
 
@@ -161,13 +169,17 @@ flip-blockers.**
    Sidecar остаётся fallback.
 8. **Post-flip:** R3/R4, macOS/Linux backends, HW-encode opt-in.
 
-## Bottom line
+## Bottom line (обновлено 2026-12-01, W-REC-GATE-UPDATE)
 
-- **Flip `recorder_enabled: true` / native-default = NO-GO** сейчас. 5 blocker'ов:
-  R1 real-WGC (manual roy1), R2 picker+mic, R2 permissions, i18n CLDR-plural (ru),
-  docs/licenses/known-limitations.
-- **OK:** R0 closed, R1 compile @5f334e9, i18n 339/339 (de/es/fr/ja/ko + en/ru),
-  `recorder_native.rs` wiring, sidecar fallback.
-- **Flip = Windows-only** (macOS/Linux backends = post-flip). R3 live-FX + R4 editor
-  = post-flip (MVP = raw + cursor + ASS-overlay).
-- **Gate-чеклист** (§7) — 9 позиций, 5 blocker'ов. Рекомендованная последовательность (§8).
+- **Flip `recorder_enabled: true` / native-default = NO-GO** — **3 blocker'а**
+  (было 5, закрыто 2):
+  - **#2 R1 real-WGC** (manual roy1, WGC не headless)
+  - **#3 R2 picker+mic** (manual roy1, design only)
+  - **#4 R2 permission model** (manual roy1, design only)
+- **Закрыто (5 из 9):** R1 compile (#1 `5f334e9`), i18n (#5 `891750d`),
+  CLDR-plural (#6 master), docs (#7 ALICE commit), licenses (#8 `49db621`),
+  known-limitations (#9 ALICE commit).
+- **Flip = Windows-only** (macOS/Linux backends = post-flip). R3 live-FX + R4
+  editor = post-flip (MVP = raw + cursor + ASS-overlay).
+- **Gate-чеклист** (§7) — 9 позиций, **3 blocker'а** (все = manual roy1).
+  Рекомендованная последовательность (§8).
