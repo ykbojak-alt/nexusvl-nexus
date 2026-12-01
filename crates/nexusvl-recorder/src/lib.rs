@@ -17,6 +17,7 @@ pub mod cursor;
 pub mod encoder;
 pub mod model;
 pub mod pipeline;
+pub mod project;
 pub mod session;
 pub mod sidecar;
 #[cfg(any(test, feature = "mock"))]

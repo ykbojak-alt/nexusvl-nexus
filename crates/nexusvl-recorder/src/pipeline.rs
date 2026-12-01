@@ -25,6 +25,7 @@ use crate::backend::{CaptureBackend, RawFrame};
 use crate::cursor::{CursorTracker, CursorTrack};
 use crate::encoder::{AudioLane, AudioTap, FfmpegRecorder};
 use crate::model::{Recording, RecordingSpec, SCHEMA_VERSION};
+use crate::project::{NativeFinalize, ProjectStore};
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
@@ -51,6 +52,17 @@ pub struct NativeSession {
     /// runs on its own thread next to video/audio. `None` when
     /// `spec.cursor_fx` is off or the backend can't express a capture rect.
     cursor: Option<CursorTracker>,
+    /// R4 project finalize inputs (spec/encoder/geometry captured at start).
+    spec: RecordingSpec,
+    encoder_label: String,
+    capture_scale: f64,
+    tracks_cursor: bool,
+    width: u32,
+    height: u32,
+    fps: u32,
+    /// R4 project store clone (shares the manifest_write lock with the
+    /// pipeline's copy). `None` → flat `.rec-*` layout only.
+    project_store: Option<ProjectStore>,
 }
 
 /// Backend + encoder wiring; cheap to construct. One active session at a time
@@ -60,11 +72,21 @@ pub struct NativePipeline {
     pub backend: Arc<dyn CaptureBackend>,
     /// Path to the ffmpeg binary (see [`crate::encoder::find_ffmpeg`]).
     pub ffmpeg: PathBuf,
+    /// R4 project store: when set, `stop()` materializes the recording into
+    /// `<root>/projects/<id>/` (screen.mp4 + cursor.json + meta.json +
+    /// project.json) and `Recording.path` points at `screen.mp4`.
+    pub project_store: Option<ProjectStore>,
 }
 
 impl NativePipeline {
     pub fn new(backend: Arc<dyn CaptureBackend>, ffmpeg: PathBuf) -> Self {
-        NativePipeline { backend, ffmpeg }
+        NativePipeline { backend, ffmpeg, project_store: None }
+    }
+
+    /// Enable R4 project output under `recordings_root` (`projects/` inside).
+    pub fn with_project_store(mut self, recordings_root: impl Into<std::path::PathBuf>) -> Self {
+        self.project_store = Some(ProjectStore::new(recordings_root));
+        self
     }
 
     /// Validate the spec and start capture + encode. Returns a live session;
@@ -79,6 +101,7 @@ impl NativePipeline {
         // probe through the same ffmpeg that encodes, fallback libx264).
         let encoder = crate::encoder::pick_encoder(&self.ffmpeg).await;
         tracing::info!("native recorder: video encoder = {}", encoder.label);
+        let encoder_label = encoder.label.clone();
         let handle = self.backend.start(&config)?;
         let mut parts = handle.into_parts();
         let fps = if parts.fps > 0 { parts.fps } else if config.fps > 0 { config.fps } else { DEFAULT_FPS };
@@ -98,6 +121,8 @@ impl NativePipeline {
             (true, Some(rect)) => Some(CursorTracker::start(epoch, rect, parts.capture_scale)),
             _ => None,
         };
+        let tracks_cursor = cursor.is_some();
+        let capture_scale = parts.capture_scale;
 
         // Work dir keeps encoder artifacts next to the final file.
         let work_dir = out_dir.join(format!(".rec-{}", now_ms()));
@@ -172,6 +197,14 @@ impl NativePipeline {
             video_task: Some(video_task),
             audio_tasks,
             cursor,
+            spec: spec.clone(),
+            encoder_label,
+            capture_scale,
+            tracks_cursor,
+            width,
+            height,
+            fps,
+            project_store: self.project_store.clone(),
         })
     }
 }
@@ -224,11 +257,17 @@ impl NativeSession {
         tracing::debug!("native recording: {frames_written} frames, {frames_dropped} dropped, wall {wall:?}");
 
         // Finalize each audio lane to exactly `wall` seconds, then mux.
+        // `lane_metas` feeds project meta.json (which lanes existed + rates).
         let mut lanes = Vec::new();
+        let mut lane_metas: Vec<(bool, u32, u16)> = Vec::new();
         for task in self.audio_tasks.drain(..) {
             match task.await {
                 Ok(Ok((path, sr, ch))) => {
                     crate::encoder::fit_pcm_to(&path, sr, ch, wall)?;
+                    let is_mic = path.file_name()
+                        .map(|n| n.to_string_lossy().starts_with("mic"))
+                        .unwrap_or(false);
+                    lane_metas.push((is_mic, sr, ch));
                     lanes.push(AudioLane { path, sample_rate: sr, channels: ch });
                 }
                 Ok(Err(e)) => tracing::warn!("audio lane failed: {e}"),
@@ -251,16 +290,55 @@ impl NativeSession {
         };
         // R3 artifact: cursor.json next to final.mp4, atomic tmp+rename.
         // Best-effort per ARCH §4.3 — a cursor failure never fails the video.
+        let cursor_path = self.work_dir.join("cursor.json");
         if let Some(track) = cursor_track {
-            let cursor_path = self.work_dir.join("cursor.json");
             if let Err(e) = crate::cursor::write_track(&cursor_path, &track) {
                 tracing::warn!("cursor.json write failed: {e}");
             }
         }
-        let meta = tokio::fs::metadata(&final_path).await?;
+
+        // R4 project finalize (ARCH-wrecr4design §5): move artifacts into
+        // `<root>/projects/<id>/` and write manifest+meta. Failure warns and
+        // keeps the flat `.rec-*` layout — the recording itself is valid.
+        let mut rec_path = final_path;
+        if let Some(store) = &self.project_store {
+            let cursor_src = if self.tracks_cursor && cursor_path.is_file() {
+                Some(cursor_path.as_path())
+            } else {
+                None
+            };
+            let input = NativeFinalize {
+                id: None,
+                spec: &self.spec,
+                screen_src: &rec_path,
+                cursor_src,
+                width: self.width,
+                height: self.height,
+                fps: self.fps,
+                duration_ms: wall.as_millis() as u64,
+                frames_encoded: frames_written,
+                frames_dropped: frames_dropped,
+                scale_factor: self.capture_scale,
+                encoder_label: &self.encoder_label,
+                audio_lanes: &lane_metas,
+                started_at_ms: self.started_at,
+                title: None,
+            };
+            match store.finalize_native(&input) {
+                Ok(fin) => {
+                    rec_path = fin.screen_path;
+                    // Project dir holds the canonical artifacts; the encoder
+                    // work dir is transient — clean it best-effort.
+                    let _ = tokio::fs::remove_dir_all(&self.work_dir).await;
+                }
+                Err(e) => tracing::warn!("project finalize failed, keeping flat layout: {e}"),
+            }
+        }
+
+        let meta = tokio::fs::metadata(&rec_path).await?;
         Ok(Recording {
             id: format!("native-{}", self.started_at),
-            path: final_path,
+            path: rec_path,
             started_at: self.started_at,
             duration_ms: wall.as_millis() as u64,
             bytes: meta.len(),
@@ -399,5 +477,47 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(400)).await;
         let rec = session.stop().await.unwrap();
         assert!(!rec.path.with_file_name("cursor.json").exists());
+    }
+
+    /// R4: `with_project_store` materializes the recording into
+    /// `<root>/projects/<id>/` — screen.mp4 + project.json + meta.json, and
+    /// `Recording.path` points at the canonical screen.mp4.
+    #[tokio::test]
+    async fn native_pipeline_project_store_layout() {
+        let Some(ffmpeg) = find_ffmpeg() else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let recordings_root = dir.path().join("Recordings");
+        let pipeline = NativePipeline::new(Arc::new(MockBackend::default()), ffmpeg)
+            .with_project_store(&recordings_root);
+        let session = pipeline
+            .start(
+                &RecordingSpec { fps: 15, cursor_fx: true, audio: true, ..Default::default() },
+                dir.path(),
+            )
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let rec = session.stop().await.unwrap();
+
+        assert_eq!(rec.path.file_name().unwrap(), "screen.mp4");
+        let project_dir = rec.path.parent().unwrap();
+        assert_eq!(project_dir.parent().unwrap().file_name().unwrap(), "projects");
+        assert!(project_dir.join("project.json").is_file());
+        assert!(project_dir.join("meta.json").is_file());
+        // MockBackend reports geometry → cursor track ran (empty samples off
+        // Windows-sampler, file still written).
+        assert!(project_dir.join("cursor.json").is_file());
+        let manifest: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(project_dir.join("project.json")).unwrap()).unwrap();
+        assert_eq!(manifest["schemaVersion"], 1);
+        assert_eq!(manifest["files"]["screen"], "screen.mp4");
+        assert_eq!(manifest["files"]["cursor"], "cursor.json");
+        assert!(manifest["capture"]["tracksCursor"].as_bool().unwrap());
+        // Work dir cleaned after successful project finalize.
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path()).unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().starts_with(".rec-"))
+            .collect();
+        assert!(leftovers.is_empty(), ".rec-* work dirs cleaned: {leftovers:?}");
     }
 }

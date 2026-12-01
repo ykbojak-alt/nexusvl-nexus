@@ -211,6 +211,38 @@ at ≤60 fps with an audio channel when requested. Used by contract tests
 - Note: `cursorFx` currently produces the TRACK artifact only — compositing
   the cursor into the video remains post-FX scope (0.6+).
 
+## Recording projects (W-REC-R4-PROJECT)
+
+- `crate::project::ProjectStore` — canonical artifact index + atomic JSON
+  store (ARCH-wrecr4design §1–§2, Capptivo `project/store.rs` pattern).
+  Layout: `<recordings_root>/projects/<id>/` → `project.json` (manifest,
+  `schemaVersion=1`), `meta.json` (volatile stats), `screen.mp4`, optional
+  `camera.mp4` / `cursor.json` / `annotations.json`. `files` entries are
+  relative names, never absolute paths.
+- Atomic writes everywhere: `<name>.tmp.<pid>` → fsync → rename → dir fsync
+  (best effort). `project.json` load→mutate→write is serialized by a shared
+  `manifest_write` lock; `update_project` preserves user-edited fields
+  (title/editorState/timeline) — `finalize_native` merges into an existing
+  manifest instead of overwriting.
+- Project ids are validated `[A-Za-z0-9_-]` (no traversal); all joins go
+  through `project_dir`.
+- `NativePipeline::with_project_store(recordings_root)` opts the native
+  pipeline into project output: `stop()` moves `final.mp4`→`screen.mp4`,
+  `cursor.json` alongside, writes `meta.json` + `project.json` (source,
+  capture, one-segment timeline, default editor state), and
+  `Recording.path` points at `screen.mp4`. Failure warns and keeps the flat
+  `.rec-*` layout; the encoder work dir is cleaned on success.
+- `ProjectStore::wrap_file(video)` — lazy wrapper for already-imported flat
+  recordings (hardlink→copy fallback, minimal manifest+meta). No migration
+  of existing library items.
+- `annotations.json` document (`{version, items[]}`) uses normalized 0..1
+  coords per ARCH §1.4; `AnnotationDocument::{from_legacy,to_legacy}`
+  converts to/from the pixel-space `annotations.rs` list for the existing
+  drawtext/drawbox export path. highlight/arrow kinds stored but degrade to
+  box on legacy export.
+- Migration seam: `schemaVersion` absent/0 → v1 defaults (serde); >1 → hard
+  error. Editor/ASS-overlay export is separate scope (FORGE cut).
+
 ## Out of scope for R0 (per FORGE-wrecdecomp)
 
 Platform backends (R1 Windows first), encoder/muxing (ffmpeg pipeline reuse),
