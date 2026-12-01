@@ -1,3 +1,7 @@
+// Portions derived from Capptivo v1.0.4 (MIT), Copyright its authors.
+// https://github.com/SECHAK-AG/capptivo — see THIRD_PARTY_NOTICES.md.
+// backend/windows/audio.rs in NexusVL (AGPL-3.0-or-later).
+
 //! cpal audio capture for Windows (W-REC-R1): system loopback + microphone.
 //!
 //! Ported from CODEX `wasapi_audio.rs` trick / `rec-sync-reference/main.rs`:

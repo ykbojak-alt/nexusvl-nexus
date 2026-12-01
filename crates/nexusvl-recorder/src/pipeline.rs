@@ -1,3 +1,7 @@
+// Portions derived from Capptivo v1.0.4 (MIT), Copyright its authors.
+// https://github.com/SECHAK-AG/capptivo — see THIRD_PARTY_NOTICES.md.
+// pipeline.rs in NexusVL (AGPL-3.0-or-later).
+
 //! Native in-process recording pipeline (W-REC-R1).
 //!
 //! Ties the R0 seam together without any Tauri dependency:

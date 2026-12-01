@@ -1,3 +1,7 @@
+// Portions derived from Capptivo v1.0.4 (MIT), Copyright its authors.
+// https://github.com/SECHAK-AG/capptivo — see THIRD_PARTY_NOTICES.md.
+// encoder.rs in NexusVL (AGPL-3.0-or-later).
+
 //! FFmpeg encoder pipeline (platform-independent, W-REC-R1).
 //!
 //! Two halves:

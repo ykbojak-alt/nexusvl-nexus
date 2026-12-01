@@ -1,3 +1,7 @@
+// Portions derived from Capptivo v1.0.4 (MIT), Copyright its authors.
+// https://github.com/SECHAK-AG/capptivo — see THIRD_PARTY_NOTICES.md.
+// cursor.rs in NexusVL (AGPL-3.0-or-later).
+
 //! Cursor track capture (W-REC-R3, ARCH-wrecr3design §2).
 //!
 //! A 60 Hz sampler records the OS cursor position normalized to the captured

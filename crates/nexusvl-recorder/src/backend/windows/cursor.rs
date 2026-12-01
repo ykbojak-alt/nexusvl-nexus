@@ -1,3 +1,7 @@
+// Portions derived from Capptivo v1.0.4 (MIT), Copyright its authors.
+// https://github.com/SECHAK-AG/capptivo — see THIRD_PARTY_NOTICES.md.
+// backend/windows/cursor.rs in NexusVL (AGPL-3.0-or-later).
+
 //! Windows cursor sampler for the R3 cursor track (ARCH-wrecr3design §2.2).
 //!
 //! Position: `GetCursorPos` (physical px — the process is per-monitor DPI

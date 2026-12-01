@@ -1,3 +1,7 @@
+// Portions derived from Capptivo v1.0.4 (MIT), Copyright its authors.
+// https://github.com/SECHAK-AG/capptivo — see THIRD_PARTY_NOTICES.md.
+// backend/mod.rs in NexusVL (AGPL-3.0-or-later).
+
 //! Native capture backend seam (W-REC-R0).
 //!
 //! Ported contract from Capptivo v1.0.4 (`src-tauri/src/recorder/backend/mod.rs`,

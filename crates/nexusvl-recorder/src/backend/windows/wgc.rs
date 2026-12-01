@@ -1,3 +1,7 @@
+// Portions derived from Capptivo v1.0.4 (MIT), Copyright its authors.
+// https://github.com/SECHAK-AG/capptivo — see THIRD_PARTY_NOTICES.md.
+// backend/windows/wgc.rs in NexusVL (AGPL-3.0-or-later).
+
 //! WGC (Windows.Graphics.Capture) video backend — windows-capture 2.x.
 //!
 //! Ported from the proven CODEX PoC (`rec-sync-reference/main.rs`):
