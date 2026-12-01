@@ -547,6 +547,9 @@ export function Record() {
             setCapture((c) => ({ ...c, kind: "area", area: r }));
             setPicking(false);
           }}
+          displays={sources.native ? sources.sources.map((s) => ({ id: s.id, title: s.title, width: s.width, height: s.height, isPrimary: s.isPrimary })) : undefined}
+          selectedDisplayId={sources.native ? sources.sourceId ?? null : null}
+          onSelectDisplay={(id) => setCapture((c) => ({ ...c, sourceId: id }))}
         />
       )}
     </main>

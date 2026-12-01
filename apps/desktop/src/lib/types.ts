@@ -213,6 +213,8 @@ export type RecorderSources = {
   sources: CaptureSource[];
   devices: CaptureDevice[];
   microphones: MicrophoneDevice[];
+  /// Source id of the source currently selected in the UI (e.g. "display:1").
+  sourceId?: string | null;
 };
 
 /// recorder_config response: validated spec → resolved backend config.

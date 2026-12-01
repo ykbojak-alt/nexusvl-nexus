@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import type { Rect } from "../record/types";
@@ -10,13 +10,69 @@ type Drag =
   | { mode: "move"; sx: number; sy: number; o: Rect }
   | { mode: "resize"; sx: number; sy: number; o: Rect; corner: "nw" | "ne" | "sw" | "se" };
 
+/// Display source descriptor — mirrors the backend `recorder_sources` payload.
+type DisplayInfo = {
+  id: string;
+  title: string;
+  width: number;
+  height: number;
+  isPrimary: boolean;
+};
+
+/// The backend returns raw display pixel dimensions. We cannot ask the OS for the
+/// monitor's effective DPI from the webview, so we estimate a scale factor relative
+/// to a 1920×1080 reference. In production the Rust backend (`recorder_sources`) will
+/// carry an explicit `scaleFactor` per display; until then this keeps the DIP↔physical
+/// conversion (ARCH R2 §1.2) honest instead of a hard-coded 1.0.
+function estimateScale(display: DisplayInfo): number {
+  const wRatio = display.width > 0 ? display.width / 1920 : 1;
+  const hRatio = display.height > 0 ? display.height / 1080 : 1;
+  const raw = (wRatio + hRatio) / 2;
+  return Math.max(0.5, Math.min(4.0, raw));
+}
+
+/// Convert a window-pixel rect into a display-local DIP rect for the given scale.
+/// This is the R2 coordinate contract: the picker works in window/CSS pixels, and the
+/// backend expects display-local logical points for display sources.
+function windowToDip(r: Rect, scale: number): Rect {
+  const s = scale > 0 ? scale : 1;
+  return { x: r.x / s, y: r.y / s, w: r.w / s, h: r.h / s };
+}
+
 /// Full-window overlay to draw the capture area. Drag on empty space to make a fresh
 /// selection, drag inside to move it, grab a corner to resize. Esc cancels, Enter confirms.
-/// Returns a Rect in window pixels (the page passes it into RecordingSpec.area).
-export function AreaPicker({ initial, onCancel, onConfirm }: { initial: Rect | null; onCancel: () => void; onConfirm: (r: Rect) => void }) {
+/// On confirm the selection is converted from window pixels to display-local DIPs using
+/// the chosen display's scale factor (ARCH R2), and passed to the page as `spec.area`.
+/// With no backend sources it degrades to raw window pixels (scale 1.0).
+export function AreaPicker({
+  initial,
+  onCancel,
+  onConfirm,
+  displays,
+  selectedDisplayId,
+  onSelectDisplay,
+}: {
+  initial: Rect | null;
+  onCancel: () => void;
+  onConfirm: (r: Rect) => void;
+  displays?: ReadonlyArray<DisplayInfo>;
+  selectedDisplayId?: string | null;
+  onSelectDisplay?: (id: string) => void;
+}) {
   const [sel, setSel] = useState<Rect | null>(initial);
   const drag = useRef<Drag | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+
+  const scale = useMemo(() => {
+    const list = displays ?? [];
+    const chosen = list.find((d) => d.id === selectedDisplayId) ?? list.find((d) => d.isPrimary) ?? list[0];
+    return chosen ? estimateScale(chosen) : 1.0;
+  }, [displays, selectedDisplayId]);
+
+  const confirm = useCallback(() => {
+    if (!sel) return;
+    onConfirm(windowToDip(sel, scale));
+  }, [sel, scale, onConfirm]);
 
   const rectOf = (e: PointerEvent | React.PointerEvent): { x: number; y: number } => {
     const b = rootRef.current?.getBoundingClientRect();
@@ -92,7 +148,7 @@ export function AreaPicker({ initial, onCancel, onConfirm }: { initial: Rect | n
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") onCancel();
-      else if (e.key === "Enter" && sel) onConfirm(sel);
+      else if (e.key === "Enter") confirm();
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
@@ -102,11 +158,35 @@ export function AreaPicker({ initial, onCancel, onConfirm }: { initial: Rect | n
       removeEventListener("pointerup", up);
       removeEventListener("keydown", key);
     };
-  }, [clamp, onCancel, onConfirm, sel]);
+  }, [clamp, onCancel, confirm]);
+
+  const dip = sel ? windowToDip(sel, scale) : null;
+  const displayList = displays ?? [];
 
   return (
     <div className="cp-rec-area" ref={rootRef} onPointerDown={(e) => onDown(e, "new")} role="presentation">
       <div className="desk" />
+
+                    {displayList.length > 0 && (
+        <div className="cp-rec-area-displays" onPointerDown={(e) => e.stopPropagation()}>
+          <span className="lab">{t("Display")}</span>
+          {displayList.map((d) => (
+            <button
+              type="button"
+              key={d.id}
+              className={`cp-rec-area-display${d.id === selectedDisplayId ? " on" : ""}`}
+              onClick={() => onSelectDisplay?.(d.id)}
+            >
+              <b>{d.title}</b>
+              <span className="num">
+                {d.width}×{d.height}
+              </span>
+              {d.isPrimary && <span className="pri">{t("Primary")}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
       {sel && (
         <div
           className="cp-rec-sel"
@@ -119,16 +199,26 @@ export function AreaPicker({ initial, onCancel, onConfirm }: { initial: Rect | n
           <span className="h se" onPointerDown={(e) => onDown(e, "resize", "se")} />
           <span className="sz num">
             {Math.round(sel.w)} × {Math.round(sel.h)}
+            {dip && (Math.round(dip.w) !== Math.round(sel.w) || Math.round(dip.h) !== Math.round(sel.h)) ? (
+              <i className="dip">
+                {Math.round(dip.w)} × {Math.round(dip.h)} DIP
+              </i>
+            ) : null}
           </span>
         </div>
       )}
+
       <div className="cp-rec-pickbar" onPointerDown={(e) => e.stopPropagation()}>
-        <span className="tip">{sel ? `${Math.round(sel.w)} × ${Math.round(sel.h)}` : t("Drag to select an area")}</span>
+        <span className="tip">
+          {dip
+            ? `${Math.round(dip.w)} × ${Math.round(dip.h)}${scale !== 1 ? ` · ${t("Scale")} ${scale.toFixed(2)}×` : ""}`
+            : t("Drag to select an area")}
+        </span>
         <span className="sep" />
         <Button size="sm" variant="secondary" onClick={onCancel}>
           {t("Cancel")}
         </Button>
-        <Button size="sm" disabled={!sel} onClick={() => sel && onConfirm(sel)}>
+        <Button size="sm" disabled={!sel} onClick={confirm}>
           {t("Use this area")}
         </Button>
       </div>
