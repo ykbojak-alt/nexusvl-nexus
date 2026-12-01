@@ -116,7 +116,9 @@ pub async fn recorder_start(app: State<'_, App>, slot: State<'_, RecorderSlot>, 
         let ffmpeg = app.core.toolbox().path(nexusvl_core::tools::Tool::Ffmpeg).map_err(e)?;
         let out_dir = app.core.paths.movies.join("Recordings");
         std::fs::create_dir_all(&out_dir).map_err(e)?;
-        let pipeline = NativePipeline::new(backend, ffmpeg);
+        // R4: native recordings materialize as projects/<id>/screen.mp4 with
+        // manifest+meta; sidecar/imported files keep the flat layout.
+        let pipeline = NativePipeline::new(backend, ffmpeg).with_project_store(&out_dir);
         let session = pipeline.start(&spec, &out_dir).await.map_err(e)?;
         *nslot.session.lock().await = Some(session);
         return Ok(());
@@ -197,7 +199,7 @@ pub async fn recorder_import(app: State<'_, App>, path: String) -> R<i64> {
 /// Shared tail of `recorder_import` / `recorder_import_scan`: probe + library insert +
 /// recording row. Returns the new asset id.
 async fn import_and_remember(core: &Core, p: &std::path::Path) -> anyhow::Result<i64> {
-    let title = p.file_stem().map(|s| s.to_string_lossy().to_string());
+    let title = project_title(p).or_else(|| p.file_stem().map(|s| s.to_string_lossy().to_string()));
     let id = core.import_file(p, None, title.clone()).await?;
     // Fill in the recording row with whatever the probe found (duration/size come from the asset).
     if let Ok(Some(a)) = core.lib.get(id) {
@@ -455,13 +457,22 @@ async fn batch_export(core: &Core, paths: Vec<String>, kind: BatchKind) -> R<Val
     Ok(json!({"exported": exported, "skipped": skipped, "errors": errors}))
 }
 
+/// Title from a sibling `project.json` manifest (R4 project layout), if any.
+fn project_title(path: &std::path::Path) -> Option<String> {
+    let manifest = path.parent()?.join("project.json");
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(manifest).ok()?).ok()?;
+    v.get("title")?.as_str().map(str::to_string).filter(|s| !s.is_empty())
+}
+
 /// Shared tail of `recorder_stop` and a future auto-import: probe + library insert + row.
 /// Returns (asset_id, error_text) — never fails hard so the recording isn't lost.
 async fn import_recording(app: &App, path: &std::path::Path, rec_id: &str) -> (Option<i64>, Option<String>) {
     if !path.is_file() {
         return (None, Some(tr!("The file is no longer there: {path}", path = path.display())));
     }
-    let title = path.file_stem().map(|s| s.to_string_lossy().to_string());
+    // R4 project layout names the video `screen.mp4` — prefer the manifest's
+    // human title ("Recording 2026-12-01 12:00") over the generic stem.
+    let title = project_title(path).or_else(|| path.file_stem().map(|s| s.to_string_lossy().to_string()));
     match app.core.import_file(path, None, title.clone()).await {
         Ok(id) => {
             if let Ok(Some(a)) = app.core.lib.get(id) {
@@ -844,5 +855,21 @@ mod tests {
         assert!(recorder::is_recording_path(&core.lib, &vid).unwrap(), "row kept as a dedup marker");
         assert!(recorder::asset_id_for_path(&core.lib, &vid).unwrap().is_none(), "asset link cleared");
         assert!(core.lib.get(asset_id).unwrap().is_none(), "asset removed from the library");
+    }
+
+    #[test]
+    fn project_title_reads_sibling_manifest() {
+        let dir = tmpdir("ptitle");
+        let proj = dir.join("projects").join("rec_1");
+        std::fs::create_dir_all(&proj).unwrap();
+        let screen = proj.join("screen.mp4");
+        std::fs::write(&screen, b"x").unwrap();
+        // No manifest → None → caller falls back to file stem.
+        assert!(project_title(&screen).is_none());
+        std::fs::write(proj.join("project.json"), br#"{"schemaVersion":1,"title":"Recording 2026-12-01 12:00"}"#).unwrap();
+        assert_eq!(project_title(&screen).as_deref(), Some("Recording 2026-12-01 12:00"));
+        // Corrupt manifest → None, never an error.
+        std::fs::write(proj.join("project.json"), b"{").unwrap();
+        assert!(project_title(&screen).is_none());
     }
 }
