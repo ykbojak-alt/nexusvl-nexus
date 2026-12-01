@@ -30,6 +30,19 @@ Written offer: for three years from this release, anyone may request complete co
 
 `npm-packages.md` and `rust-crates.md` are generated offline by `scripts/gen-licenses.py` (reads `cargo tree`, `cargo metadata`, `package-lock.json`); rerun after dependency changes.
 
+### Planned dependencies (editor/export engine — not yet in `Cargo.toml`)
+
+The editor/export engine epic (`docs/ROADMAP-EDITOR.md`, specs `docs/recorder/ARCH-wrec*e*spec.md`) will add a GPU stack in phases E3–E5. These crates are **not yet dependencies**, so `gen-licenses.py` cannot list them until they land in `Cargo.toml` — at that point rerun it and add the real version/notice rows above.
+
+| Planned crate | Phase | Expected license | Note |
+|---|---|---|---|
+| `wgpu` (v30+) | E3 | MIT OR Apache-2.0 | GPU compositor (Metal/DX12/Vulkan/GL) |
+| `glyphon` (0.12, + transitive `cosmic-text`/`swash`) | E3 | MIT OR Apache-2.0 / Zlib | text/captions rendering — verify exact terms when added |
+| GPU-surface integration (raw-window-handle / winit-class, exact crate TBD in E4) | E4 | TBD | native child-window surface for live preview |
+| `png` (thumbnails) | E5 | MIT / Apache-2.0 | export thumbnails |
+
+This note is informational (planning); it is **not** a substitute for the generated rows — regenerate `licenses/` in the phase that introduces each crate.
+
 ## Android full edition download engine
 
 Only in Android full edition APK (see `THIRD_PARTY_NOTICES.md` section 5):

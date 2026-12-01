@@ -21,6 +21,7 @@ NexusVL code (Rust core, desktop, CLI, MCP server, browser extension, Skill, mob
 | deno | MIT | Subprocess (yt-dlp YouTube JS challenge) | Keep notice (`licenses/deno/`) |
 | UI open-source components: affectUI free components, React, Motion, Sonner, Hugeicons Free, @tauri-apps/api | MIT (tslib is 0BSD) | Bundled in UI and extension panel | Keep copyright and license texts (`licenses/affectui/`, `licenses/hugeicons/`, `licenses/npm-packages.md`); paid UI libs reference only, code not in repo |
 | Rust dependencies (418 crates) | mostly MIT / Apache-2.0; also BSD, ISC, Zlib, MPL-2.0, Unicode-3.0 etc. | Linked | Keep notices (`licenses/rust-crates.md`); MPL-2.0 crates unmodified, source URLs listed |
+| Editor/export engine GPU stack (planned, not yet in `Cargo.toml`): `wgpu`, `glyphon`, GPU-surface crate, `png` | MIT / Apache-2.0 (verify per crate at add time) | Linked (E3–E5) | Planned only — see `docs/ROADMAP-EDITOR.md` §4 and `licenses/README.md` "Planned dependencies"; rerun `gen-licenses.py` when the crates land |
 
 ## Does subprocess GPL "infect" NexusVL?
 
