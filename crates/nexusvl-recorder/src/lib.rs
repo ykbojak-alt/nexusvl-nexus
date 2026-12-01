@@ -23,7 +23,8 @@ pub mod mock;
 
 pub use annotations::{filter_chain as annotation_filter_chain, Annotation, AnnotationKind};
 pub use backend::{CaptureBackend, CaptureHandle, CaptureParts, QualityPreset, RawAudio, RawFrame};
-pub use encoder::{find_ffmpeg, AudioLane, AudioTap, FfmpegRecorder};
+pub use encoder::{find_ffmpeg, AudioLane, AudioTap, FfmpegRecorder, VideoEncoder};
+pub use encoder::{libx264_encoder, pick_encoder};
 pub use pipeline::{NativePipeline, NativeSession, DEFAULT_FPS};
 pub use model::{
     CaptureConfig, CaptureDevice, CaptureSource, CaptureSourceKind, MicrophoneDevice,

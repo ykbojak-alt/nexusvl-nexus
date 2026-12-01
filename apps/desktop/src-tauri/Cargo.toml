@@ -10,7 +10,7 @@ description = "NexusVL desktop app"
 # (Windows WGC video + cpal loopback/mic). Compile-time gate on top of the
 # runtime `recorderEnabled` setting — without it recorder_start/stop fall back
 # to the sidecar/Capptivo flow. Windows/MSVC only (windows-capture needs WinRT).
-native-recorder = ["nexusvl-recorder/wgc-capture"]
+native-recorder = ["nexusvl-recorder/wgc-capture", "nexusvl-recorder/hw-encode"]
 
 [[bin]]
 name = "nexusvl-desktop"

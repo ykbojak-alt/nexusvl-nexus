@@ -65,6 +65,11 @@ impl NativePipeline {
             bail!("unsupported recording spec schema v{}", spec.schema_version);
         }
         let config = spec.capture_config();
+        // Encoder probe runs BEFORE capture starts: a 0.5 s hw test-encode
+        // would otherwise drop frames off the bounded channel (CODEX-wrechenc:
+        // probe through the same ffmpeg that encodes, fallback libx264).
+        let encoder = crate::encoder::pick_encoder(&self.ffmpeg).await;
+        tracing::info!("native recorder: video encoder = {}", encoder.label);
         let handle = self.backend.start(&config)?;
         let mut parts = handle.into_parts();
         let fps = if parts.fps > 0 { parts.fps } else if config.fps > 0 { config.fps } else { DEFAULT_FPS };
@@ -78,7 +83,7 @@ impl NativePipeline {
 
         // Work dir keeps encoder artifacts next to the final file.
         let work_dir = out_dir.join(format!(".rec-{}", now_ms()));
-        let enc = FfmpegRecorder::start(&self.ffmpeg, &work_dir, width, height, fps).await?;
+        let enc = FfmpegRecorder::start_with(&self.ffmpeg, &work_dir, width, height, fps, &encoder).await?;
         let final_path = work_dir.join("final.mp4");
 
         // --- Video pump: epoch-anchored CFR pacer -------------------------

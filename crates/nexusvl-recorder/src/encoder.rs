@@ -70,6 +70,113 @@ pub fn find_ffprobe() -> Option<PathBuf> {
     None
 }
 
+/// Video encoder chosen for a recording: either a probe-verified hardware
+/// encoder (feature `hw-encode`) or the always-safe libx264 default.
+/// `args` are the ffmpeg output options replacing the codec/preset/crf part of
+/// the command line; pix_fmt/r/movflags stay common to all encoders.
+#[derive(Debug, Clone)]
+pub struct VideoEncoder {
+    pub args: Vec<String>,
+    /// Log label, e.g. `"h264_nvenc"` or `"libx264-veryfast"`.
+    pub label: String,
+}
+
+/// The safe default: libx264 veryfast/crf23 — always works with our ffmpeg,
+/// ~real-time on modest CPUs (CODEX-wrechenc benchmark).
+pub fn libx264_encoder() -> VideoEncoder {
+    VideoEncoder {
+        args: ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"]
+            .iter().map(|s| s.to_string()).collect(),
+        label: "libx264-veryfast".into(),
+    }
+}
+
+/// Pick the video encoder for this ffmpeg binary.
+///
+/// With `hw-encode`: probe hw candidates in CODEX-wrechenc order
+/// (nvenc → hevc_nvenc → qsv → amf) using a 0.5 s test encode **through the
+/// same ffmpeg that will do the real encode** — driver/API mismatches fail
+/// honestly and we land on libx264. Without the feature this is a no-op
+/// returning [`libx264_encoder`].
+#[cfg(feature = "hw-encode")]
+pub async fn pick_encoder(ffmpeg: &Path) -> VideoEncoder {
+    probe_hw(ffmpeg).await
+}
+
+#[cfg(not(feature = "hw-encode"))]
+pub async fn pick_encoder(_ffmpeg: &Path) -> VideoEncoder {
+    libx264_encoder()
+}
+
+/// Candidate hardware encoders, in probe order (CODEX-wrechenc §Рекомендация).
+/// Args tuned per the spike: nvenc p4/vbr/cq30/b0/tune-ll (cq30 ≈ x264 size
+/// parity), hevc gets `-tag:v hvc1` so the MP4 is player-compatible.
+#[cfg(feature = "hw-encode")]
+const HW_CANDIDATES: &[(&str, &[&str])] = &[
+    ("h264_nvenc", &["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "30", "-b:v", "0", "-tune", "ll"]),
+    ("hevc_nvenc", &["-c:v", "hevc_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "30", "-b:v", "0", "-tune", "ll", "-tag:v", "hvc1"]),
+    ("h264_qsv", &["-c:v", "h264_qsv", "-preset", "veryfast", "-global_quality", "23"]),
+    ("h264_amf", &["-c:v", "h264_amf", "-quality", "balanced", "-rc", "cqp", "-qp_i", "23", "-qp_p", "23"]),
+];
+
+#[cfg(feature = "hw-encode")]
+async fn probe_hw(ffmpeg: &Path) -> VideoEncoder {
+    let dir = std::env::temp_dir().join(format!("nexusvl-encprobe-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    for (label, args) in HW_CANDIDATES {
+        if probe_candidate(ffmpeg, args, &dir).await {
+            tracing::info!("encoder probe: {label} works, using it");
+            return VideoEncoder {
+                args: args.iter().map(|s| s.to_string()).collect(),
+                label: (*label).to_string(),
+            };
+        }
+        tracing::debug!("encoder probe: {label} failed");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    tracing::info!("encoder probe: no hw encoder worked, falling back to libx264");
+    libx264_encoder()
+}
+
+/// 0.5 s test encode of `testsrc2` through `ffmpeg` with `codec_args`, then a
+/// stream check via ffprobe (file-size sanity when ffprobe isn't installed).
+#[cfg(feature = "hw-encode")]
+async fn probe_candidate(ffmpeg: &Path, codec_args: &[&str], dir: &Path) -> bool {
+    let out = dir.join("probe.mp4");
+    let _ = std::fs::remove_file(&out);
+    let st = Command::new(ffmpeg)
+        .args([
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30",
+            "-t", "0.5",
+        ])
+        .args(codec_args)
+        .args(["-pix_fmt", "yuv420p", "-movflags", "+frag_keyframe+empty_moov+default_base_moof"])
+        .arg(&out)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .await;
+    if !matches!(st, Ok(s) if s.success()) || !out.is_file() {
+        return false;
+    }
+    match find_ffprobe() {
+        Some(probe) => {
+            let o = Command::new(probe)
+                .args([
+                    "-hide_banner", "-v", "error", "-select_streams", "v:0",
+                    "-show_entries", "stream=codec_type", "-of", "csv=p=0",
+                ])
+                .arg(&out)
+                .output()
+                .await;
+            matches!(o, Ok(o) if o.status.success() && String::from_utf8_lossy(&o.stdout).contains("video"))
+        }
+        None => std::fs::metadata(&out).map(|m| m.len() > 512).unwrap_or(false),
+    }
+}
+
 /// A running ffmpeg rawvideo→h264 encoder. Owns the child; `finish` closes
 /// stdin, waits (kills on timeout), then muxes audio sidecars if present.
 pub struct FfmpegRecorder {
@@ -77,6 +184,8 @@ pub struct FfmpegRecorder {
     stdin: tokio::process::ChildStdin,
     ffmpeg: PathBuf,
     video_path: PathBuf,
+    /// Label of the encoder actually used (probe result or libx264).
+    pub encoder: String,
     /// Frames actually written (after pacing/drops).
     pub frames_written: u64,
     pub width: u32,
@@ -92,7 +201,8 @@ pub struct AudioLane {
 }
 
 impl FfmpegRecorder {
-    /// Spawn the encoder. `dir` receives `video.mp4` + `*.pcm` sidecars;
+    /// Spawn the encoder with the default libx264 settings.
+    /// `dir` receives `video.mp4` + `*.pcm` sidecars;
     /// `final_name` is the muxed output file name inside `dir`.
     pub async fn start(
         ffmpeg: &Path,
@@ -101,19 +211,39 @@ impl FfmpegRecorder {
         height: u32,
         fps: u32,
     ) -> Result<Self> {
+        Self::start_with(ffmpeg, dir, width, height, fps, &libx264_encoder()).await
+    }
+
+    /// Spawn the encoder with an explicit [`VideoEncoder`] (probe result).
+    pub async fn start_with(
+        ffmpeg: &Path,
+        dir: &Path,
+        width: u32,
+        height: u32,
+        fps: u32,
+        encoder: &VideoEncoder,
+    ) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
         let video_path = dir.join("video.mp4");
         let size = format!("{width}x{height}");
         let rate = fps.max(1).to_string();
+        let mut args: Vec<String> = [
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "rawvideo", "-pix_fmt", "bgra",
+            "-video_size", &size, "-framerate", &rate, "-i", "pipe:0",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        args.extend(encoder.args.iter().cloned());
+        args.extend(
+            ["-pix_fmt", "yuv420p", "-r", &rate,
+             "-movflags", "+frag_keyframe+empty_moov+default_base_moof"]
+                .iter()
+                .map(|s| s.to_string()),
+        );
         let mut child = Command::new(ffmpeg)
-            .args([
-                "-hide_banner", "-loglevel", "error", "-y",
-                "-f", "rawvideo", "-pix_fmt", "bgra",
-                "-video_size", &size, "-framerate", &rate, "-i", "pipe:0",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-                "-pix_fmt", "yuv420p", "-r", &rate,
-                "-movflags", "+frag_keyframe+empty_moov+default_base_moof",
-            ])
+            .args(&args)
             .arg(&video_path)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -140,6 +270,7 @@ impl FfmpegRecorder {
             stdin,
             ffmpeg: ffmpeg.to_path_buf(),
             video_path,
+            encoder: encoder.label.clone(),
             frames_written: 0,
             width,
             height,
@@ -393,5 +524,43 @@ mod tests {
     fn find_ffmpeg_prefers_env() {
         // No env set in tests → either PATH hit or the dev fallback; never panics.
         let _ = find_ffmpeg();
+    }
+
+    #[test]
+    fn libx264_encoder_is_the_safe_default() {
+        let e = libx264_encoder();
+        let joined = e.args.join(" ");
+        assert!(joined.contains("libx264") && joined.contains("veryfast") && joined.contains("23"));
+        assert_eq!(e.label, "libx264-veryfast");
+    }
+
+    /// Without `hw-encode` the pick is a no-op → libx264, zero probe cost.
+    #[cfg(not(feature = "hw-encode"))]
+    #[tokio::test]
+    async fn pick_encoder_defaults_to_libx264() {
+        if let Some(ff) = find_ffmpeg() {
+            let e = pick_encoder(&ff).await;
+            assert_eq!(e.label, "libx264-veryfast");
+        }
+    }
+
+    /// With `hw-encode`: the probe must return a usable encoder — either a
+    /// probe-verified hw candidate or the libx264 fallback (this machine's
+    /// ffmpeg 9.x + driver 596.21 is expected to land on libx264 per
+    /// CODEX-wrechenc, but the test doesn't hardcode that).
+    #[cfg(feature = "hw-encode")]
+    #[tokio::test]
+    async fn pick_encoder_probes_and_returns_usable() {
+        let Some(ff) = find_ffmpeg() else { return };
+        let e = pick_encoder(&ff).await;
+        eprintln!("encoder probe picked: {}", e.label);
+        assert!(!e.args.is_empty(), "encoder args present");
+        let known = e.label == "libx264-veryfast"
+            || HW_CANDIDATES.iter().any(|(l, _)| *l == e.label);
+        assert!(known, "unexpected encoder label {}", e.label);
+        // libx264 args must be the documented safe set.
+        if e.label == "libx264-veryfast" {
+            assert!(e.args.join(" ").contains("veryfast"));
+        }
     }
 }

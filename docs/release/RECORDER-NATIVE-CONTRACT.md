@@ -158,6 +158,24 @@ at ≤60 fps with an audio channel when requested. Used by contract tests
   top-level `native` availability flag.
 - `NativeSession::stop` removes the `.rec-*` encoder work dir on failure.
 
+## Encoder probe (W-REC-HWPROBE, feature `hw-encode`)
+
+- `encoder::pick_encoder(ffmpeg)` runs **before** capture starts (a probe must
+  not drop frames): with `hw-encode` it test-encodes 0.5 s of `testsrc2`
+  through the **same ffmpeg binary** that will encode, in CODEX-wrechenc
+  order `h264_nvenc → hevc_nvenc → h264_qsv → h264_amf`, verifies exit code +
+  ffprobe video stream, first success wins; all fail → `libx264 veryfast crf23`
+  (the safe default, unchanged args). Without the feature it returns libx264
+  with zero probe cost.
+- nvenc args per the spike: `-preset p4 -rc vbr -cq 30 -b:v 0 -tune ll`
+  (cq30 ≈ x264 size parity); hevc adds `-tag:v hvc1` for MP4 compatibility.
+- `FfmpegRecorder::start_with` accepts a probed `VideoEncoder`; `start` keeps
+  the libx264 default. `FfmpegRecorder.encoder` records the label used.
+- Desktop `native-recorder` enables `nexusvl-recorder/hw-encode` — probe is
+  part of the wired native stack; ~0.4 s worst-case when all hw candidates
+  fail fast (this machine: ffmpeg 9.x + driver 596.21 → libx264, as CODEX
+  predicted).
+
 ## Out of scope for R0 (per FORGE-wrecdecomp)
 
 Platform backends (R1 Windows first), encoder/muxing (ffmpeg pipeline reuse),

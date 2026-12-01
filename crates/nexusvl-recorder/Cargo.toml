@@ -11,6 +11,10 @@ mock = []
 # Native in-process capture: Windows WGC video + cpal loopback/mic (R1).
 # Encoder + pipeline are platform-independent and always compiled.
 wgc-capture = ["dep:windows-capture", "dep:cpal"]
+# Hardware-encoder probe at recording start (nvenc → hevc_nvenc → qsv → amf,
+# test-encode + ffprobe through the same ffmpeg, fallback libx264 veryfast).
+# CODEX-wrechenc strategy; no extra deps — just different ffmpeg args.
+hw-encode = []
 
 [target.'cfg(windows)'.dependencies]
 windows-capture = { version = "2.0.1", optional = true }
