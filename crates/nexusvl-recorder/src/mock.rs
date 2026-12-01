@@ -7,7 +7,7 @@
 use crate::backend::{CaptureBackend, CaptureHandle, RawAudio, RawFrame};
 use crate::model::{
     CaptureConfig, CaptureDevice, CaptureSource, CaptureSourceKind, MicrophoneDevice,
-    RecorderCommand, RecorderEvent, Recording, RecordingSpec,
+    RecorderCommand, RecorderEvent, Recording, RecordingSpec, Rect,
 };
 use anyhow::{anyhow, Result};
 use std::collections::VecDeque;
@@ -237,6 +237,9 @@ impl CaptureBackend for MockBackend {
         } else if config.system_audio {
             handle.audio = Some(arx);
         }
+        // Synthetic geometry so the R3 cursor-track path is exercisable in
+        // tests: origin at (0,0), full frame size.
+        handle.capture_rect = Some(Rect { x: 0.0, y: 0.0, w: width as f64, h: height as f64 });
         handle.notice = Some("mock backend: synthetic frames".into());
         Ok(handle)
     }

@@ -191,6 +191,26 @@ at ≤60 fps with an audio channel when requested. Used by contract tests
 - Region-picker UI itself is SPARK/frontend scope — the backend contract is
   `spec.area` (already on the wire since R0).
 
+## Cursor track (W-REC-R3-CURSOR)
+
+- `RecordingSpec.cursorFx = true` starts a parallel 60 Hz cursor sampler
+  (`crate::cursor::CursorTracker`) on the shared capture epoch — same clock
+  as video frames/audio. Movement + shape only; click events are
+  permission-gated (R3.1).
+- `CaptureHandle.capture_rect` / `capture_scale` (new fields, `None`/1.0 for
+  backends that can't express geometry) carry the GLOBAL rect of the recorded
+  OUTPUT region in physical px — crop-aware, so samples normalize to what is
+  visible in the video. Windows impl: `GetCursorPos` + `GetCursorInfo` with
+  stock-cursor shape mapping (`backend/windows/cursor.rs`); other platforms
+  yield an empty track (graceful per ARCH §4.3).
+- On `stop()` the track is written atomically (`cursor.json.tmp` → rename) as
+  `cursor.json` next to `final.mp4`: `{version, captureRect, scaleFactor,
+  samples:[{t,x,y,kind,shape?}]}` — `t` in seconds since epoch, `x`/`y`
+  normalized 0..=1 (out-of-bounds clamps). Write failure warns, never fails
+  the recording.
+- Note: `cursorFx` currently produces the TRACK artifact only — compositing
+  the cursor into the video remains post-FX scope (0.6+).
+
 ## Out of scope for R0 (per FORGE-wrecdecomp)
 
 Platform backends (R1 Windows first), encoder/muxing (ffmpeg pipeline reuse),

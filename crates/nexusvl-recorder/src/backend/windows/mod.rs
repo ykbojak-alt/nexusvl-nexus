@@ -8,6 +8,7 @@
 //! Reference: CODEX `rec-sync-reference/main.rs` + `CODEX-wrecproto.md` /
 //! `CODEX-wrecaudio.md` (both proven on this machine).
 
+pub mod cursor;
 mod audio;
 mod wgc;
 

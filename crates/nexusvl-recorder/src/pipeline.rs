@@ -18,6 +18,7 @@
 //! done before encode, so the muxed file needs no video filter.
 
 use crate::backend::{CaptureBackend, RawFrame};
+use crate::cursor::{CursorTracker, CursorTrack};
 use crate::encoder::{AudioLane, AudioTap, FfmpegRecorder};
 use crate::model::{Recording, RecordingSpec, SCHEMA_VERSION};
 use anyhow::{bail, Context, Result};
@@ -42,6 +43,10 @@ pub struct NativeSession {
     final_path: PathBuf,
     video_task: Option<JoinHandle<Result<FfmpegRecorder>>>,
     audio_tasks: Vec<JoinHandle<Result<(PathBuf, u32, u16)>>>,
+    /// R3 cursor sampler (ARCH-wrecr3design §2/§4.2) — parallel producer,
+    /// runs on its own thread next to video/audio. `None` when
+    /// `spec.cursor_fx` is off or the backend can't express a capture rect.
+    cursor: Option<CursorTracker>,
 }
 
 /// Backend + encoder wiring; cheap to construct. One active session at a time
@@ -80,6 +85,15 @@ impl NativePipeline {
         let stop_fn = parts.stop.take();
         let epoch = parts.epoch;
         let dropped = parts.dropped.clone();
+
+        // R3 cursor track: parallel producer on the shared epoch, normalized
+        // to the backend-reported capture rect (crop-aware). Started after
+        // capture so `epoch`/`capture_rect` are live; failure to spawn a
+        // thread degrades to no track (ARCH §4.3), never fails the recording.
+        let cursor = match (spec.cursor_fx, parts.capture_rect) {
+            (true, Some(rect)) => Some(CursorTracker::start(epoch, rect, parts.capture_scale)),
+            _ => None,
+        };
 
         // Work dir keeps encoder artifacts next to the final file.
         let work_dir = out_dir.join(format!(".rec-{}", now_ms()));
@@ -153,6 +167,7 @@ impl NativePipeline {
             final_path,
             video_task: Some(video_task),
             audio_tasks,
+            cursor,
         })
     }
 }
@@ -179,8 +194,11 @@ impl NativeSession {
         if let Some(stop) = self.stop_fn.take() {
             stop();
         }
+        // Cursor sampler halts with the producers; its track is written
+        // next to final.mp4 in finish() (graceful: write failure warns only).
+        let cursor_track = self.cursor.take().map(|t| t.stop());
         let work_dir = self.work_dir.clone();
-        match self.finish(wall).await {
+        match self.finish(wall, cursor_track).await {
             Ok(rec) => Ok(rec),
             Err(e) => {
                 let _ = tokio::fs::remove_dir_all(&work_dir).await;
@@ -191,7 +209,7 @@ impl NativeSession {
 
     /// The post-teardown half of [`NativeSession::stop`]: join pumps, fit
     /// lanes, mux. Separated so `stop` can clean the work dir on failure.
-    async fn finish(mut self, wall: Duration) -> Result<Recording> {
+    async fn finish(mut self, wall: Duration, cursor_track: Option<CursorTrack>) -> Result<Recording> {
         // Join pumps: video task returns the encoder once frames drain.
         let enc = match self.video_task.take() {
             Some(t) => t.await.context("video pump join")??,
@@ -227,6 +245,14 @@ impl NativeSession {
         } else {
             out
         };
+        // R3 artifact: cursor.json next to final.mp4, atomic tmp+rename.
+        // Best-effort per ARCH §4.3 — a cursor failure never fails the video.
+        if let Some(track) = cursor_track {
+            let cursor_path = self.work_dir.join("cursor.json");
+            if let Err(e) = crate::cursor::write_track(&cursor_path, &track) {
+                tracing::warn!("cursor.json write failed: {e}");
+            }
+        }
         let meta = tokio::fs::metadata(&final_path).await?;
         Ok(Recording {
             id: format!("native-{}", self.started_at),
@@ -327,5 +353,47 @@ mod tests {
         assert!(rec.path.is_file());
         assert!(rec.bytes > 500, "got {} bytes", rec.bytes);
         assert_eq!(rec.path.file_name().unwrap(), "final.mp4");
+    }
+
+    /// R3: `cursor_fx` produces cursor.json next to final.mp4 — atomic write,
+    /// versioned schema. Sample count depends on platform sampler support
+    /// (real samples under wgc-capture/Windows, empty elsewhere); the file
+    /// contract must hold either way.
+    #[tokio::test]
+    async fn native_pipeline_cursor_fx_writes_cursor_json() {
+        let Some(ffmpeg) = find_ffmpeg() else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let pipeline = NativePipeline::new(Arc::new(MockBackend::default()), ffmpeg);
+        let session = pipeline
+            .start(
+                &RecordingSpec { fps: 15, cursor_fx: true, ..Default::default() },
+                dir.path(),
+            )
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let rec = session.stop().await.unwrap();
+        let cursor_path = rec.path.with_file_name("cursor.json");
+        assert!(cursor_path.is_file(), "cursor.json next to final.mp4");
+        let v: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&cursor_path).unwrap()).unwrap();
+        assert_eq!(v["version"], crate::cursor::CURSOR_TRACK_VERSION);
+        assert!(v["samples"].is_array());
+        assert!(v["captureRect"]["w"].as_f64().unwrap() > 0.0);
+    }
+
+    /// Without `cursor_fx` no tracker runs and no cursor.json appears.
+    #[tokio::test]
+    async fn native_pipeline_no_cursor_fx_no_json() {
+        let Some(ffmpeg) = find_ffmpeg() else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let pipeline = NativePipeline::new(Arc::new(MockBackend::default()), ffmpeg);
+        let session = pipeline
+            .start(&RecordingSpec { fps: 15, ..Default::default() }, dir.path())
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let rec = session.stop().await.unwrap();
+        assert!(!rec.path.with_file_name("cursor.json").exists());
     }
 }

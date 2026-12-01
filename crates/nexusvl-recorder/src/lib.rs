@@ -13,6 +13,7 @@
 
 pub mod annotations;
 pub mod backend;
+pub mod cursor;
 pub mod encoder;
 pub mod model;
 pub mod pipeline;

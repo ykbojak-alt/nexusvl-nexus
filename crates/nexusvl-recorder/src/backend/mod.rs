@@ -9,7 +9,7 @@
 //! backends yet (R1 Windows, then macOS/Linux). All consumers must go through
 //! this trait so swapping in real backends touches no callers.
 
-use crate::model::{CaptureConfig, CaptureDevice, CaptureSource, MicrophoneDevice};
+use crate::model::{CaptureConfig, CaptureDevice, CaptureSource, MicrophoneDevice, Rect};
 use anyhow::Result;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -79,6 +79,12 @@ pub struct CaptureHandle {
     pub notice: Option<String>,
     /// Instant the capture epoch started; `RawFrame::timestamp` is relative to it.
     pub epoch: Instant,
+    /// Global rect (physical screen px) of the recorded OUTPUT region —
+    /// crop-aware. Cursor-track normalization space (ARCH-wrecr3design §2.2);
+    /// `None` when the backend can't express it (e.g. mock).
+    pub capture_rect: Option<Rect>,
+    /// DPI scale of the captured display (1.0 for windows/unknown).
+    pub capture_scale: f64,
     stop: Option<Box<dyn FnOnce() + Send>>,
 }
 
@@ -101,6 +107,8 @@ impl CaptureHandle {
             dropped,
             notice: None,
             epoch: Instant::now(),
+            capture_rect: None,
+            capture_scale: 1.0,
             stop: Some(stop),
         }
     }
@@ -135,6 +143,8 @@ pub struct CaptureParts {
     pub dropped: Arc<AtomicU64>,
     pub notice: Option<String>,
     pub epoch: Instant,
+    pub capture_rect: Option<Rect>,
+    pub capture_scale: f64,
     /// Idempotent backend teardown (same as `CaptureHandle::stop`).
     pub stop: Option<Box<dyn FnOnce() + Send>>,
 }
@@ -154,6 +164,8 @@ impl CaptureHandle {
             dropped: self.dropped.clone(),
             notice: self.notice.take(),
             epoch: self.epoch,
+            capture_rect: self.capture_rect,
+            capture_scale: self.capture_scale,
             stop: self.stop.take(),
         }
     }

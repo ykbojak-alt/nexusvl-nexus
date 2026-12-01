@@ -13,6 +13,7 @@
 //! `"window:<index>"` (Window::enumerate order). Indices are session-stable
 //! enough for R1; a persistent HWND-based id is a later refinement.
 
+use super::cursor;
 use crate::backend::{CaptureBackend, CaptureHandle, RawFrame};
 use crate::model::{CaptureConfig, CaptureDevice, CaptureSource, CaptureSourceKind, MicrophoneDevice, Rect};
 use anyhow::{anyhow, bail, Result};
@@ -135,6 +136,12 @@ impl CaptureBackend for WgcBackend {
         };
         let (out_w, out_h) = crop.map(|(_, _, w, h)| (w, h)).unwrap_or((width, height));
 
+        // R3 cursor track (ARCH-wrecr3design §2.2): global rect of the
+        // recorded OUTPUT region in physical px + DPI scale — the space
+        // `GetCursorPos` reports in. Crop-aware: the crop offset shifts the
+        // origin so normalized samples land on the visible area.
+        let (capture_rect, capture_scale) = output_geometry(&item, crop);
+
         // cpal audio: loopback (system) + mic, timestamped vs the same epoch.
         let mut audio = None;
         let mut mic = None;
@@ -173,6 +180,8 @@ impl CaptureBackend for WgcBackend {
         handle.audio = audio;
         handle.mic = mic;
         handle.epoch = epoch;
+        handle.capture_rect = capture_rect;
+        handle.capture_scale = capture_scale;
         Ok(handle)
     }
 }
@@ -244,6 +253,43 @@ fn monitor_scale(m: &Monitor) -> f64 {
     } else {
         1.0
     }
+}
+
+/// Global rect (physical screen px) of the recorded output region + its DPI
+/// scale — the normalization space for the R3 cursor track. The crop offset
+/// (frame px) is added to the source's global origin. `None` rect when the OS
+/// can't report the monitor/window geometry; the cursor track then stays
+/// empty rather than failing the recording.
+fn output_geometry(
+    item: &CaptureItem,
+    crop: Option<(u32, u32, u32, u32)>,
+) -> (Option<Rect>, f64) {
+    let (base, scale) = match item {
+        CaptureItem::Monitor(m) => (
+            cursor::monitor_rect(m.as_raw_hmonitor() as windows_sys::Win32::Graphics::Gdi::HMONITOR),
+            monitor_scale(m),
+        ),
+        CaptureItem::Window(w) => match w.rect() {
+            Ok(r) => (
+                Some(Rect {
+                    x: r.left as f64,
+                    y: r.top as f64,
+                    w: (r.right - r.left).max(0) as f64,
+                    h: (r.bottom - r.top).max(0) as f64,
+                }),
+                1.0,
+            ),
+            Err(_) => (None, 1.0),
+        },
+    };
+    let Some(mut r) = base else { return (None, scale) };
+    if let Some((cx, cy, cw, ch)) = crop {
+        r.x += cx as f64;
+        r.y += cy as f64;
+        r.w = cw as f64;
+        r.h = ch as f64;
+    }
+    (Some(r), scale)
 }
 
 /// Convert a logical/pixel crop rect into an integer pixel rect inside the
@@ -455,5 +501,37 @@ mod tests {
             assert!((eh as i64 - mh as i64 / 4).abs() <= 8, "height {eh} vs ~{}", mh / 4);
             eprintln!("crop smoke: {}x{} → {}x{}", mw, mh, ew, eh);
         }
+    }
+
+    /// Real WGC + cursor-track smoke: `cursor_fx` → cursor.json next to
+    /// final.mp4 with real 60 Hz samples normalized to the capture rect.
+    /// Ignored like the other smokes; run with
+    /// `cargo test -p nexusvl-recorder --features wgc-capture -- --ignored wgc_smoke_cursor`.
+    #[tokio::test]
+    #[ignore]
+    async fn wgc_smoke_cursor_records_track() {
+        let ffmpeg = find_ffmpeg().expect("ffmpeg required for smoke test");
+        let dir = tempfile::tempdir().unwrap();
+        let backend = Arc::new(WgcBackend::new());
+        let pipeline = NativePipeline::new(backend, ffmpeg);
+        let session = pipeline
+            .start(&RecordingSpec { fps: 30, cursor_fx: true, ..Default::default() }, dir.path())
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        let rec = session.stop().await.unwrap();
+        let cursor_path = rec.path.with_file_name("cursor.json");
+        assert!(cursor_path.is_file(), "cursor.json written");
+        let v: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&cursor_path).unwrap()).unwrap();
+        assert_eq!(v["version"], crate::cursor::CURSOR_TRACK_VERSION);
+        let samples = v["samples"].as_array().unwrap();
+        // ~700 ms at 60 Hz → dozens of real samples on a live desktop.
+        assert!(samples.len() > 20, "expected real cursor samples, got {}", samples.len());
+        let s = &samples[0];
+        for k in ["t", "x", "y", "kind"] {
+            assert!(s.get(k).is_some(), "sample field {k}");
+        }
+        eprintln!("cursor smoke: {} samples → {}", samples.len(), cursor_path.display());
     }
 }
