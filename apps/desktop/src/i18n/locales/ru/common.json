@@ -373,5 +373,8 @@
   "The recording specification is invalid.": "Спецификация записи неверна.",
   "Unknown error": "Неизвестная ошибка",
   "Request permission?": "Запросить разрешение?",
-  "Relaunch NexusVL.": "Перезапустить NexusVL."
+  "Relaunch NexusVL.": "Перезапустить NexusVL.",
+  "Native capture failed": "Нативная запись не удалась",
+  "Capptivo sidecar fallback available in Settings": "Откат на Capptivo sidecar доступен в настройках",
+  "No fallback available.": "Откат невозможен."
 }

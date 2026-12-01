@@ -370,5 +370,8 @@
   "The recording specification is invalid.": "The recording specification is invalid.",
   "Unknown error": "Unknown error",
   "Request permission?": "Request permission?",
-  "Relaunch NexusVL.": "Relaunch NexusVL."
+  "Relaunch NexusVL.": "Relaunch NexusVL.",
+  "Native capture failed": "Native capture failed",
+  "Capptivo sidecar fallback available in Settings": "Capptivo sidecar fallback available in Settings",
+  "No fallback available.": "No fallback available."
 }
