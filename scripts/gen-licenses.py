@@ -120,11 +120,14 @@ def mit_body(text):
 
 
 # ---------------- Rust ----------------
-def tree(pkgs, target):
+def tree(pkgs, target, features=None):
     """这几个包在这个目标上真正编进去的第三方包：{(名字, 版本)}"""
     want = set()
     for pkg in pkgs:
-        out = run(["cargo", "tree", "--offline", "-p", pkg, "-e", "normal", "--target", target, "--prefix", "none", "-f", "{p}"])
+        cmd = ["cargo", "tree", "--offline", "-p", pkg, "-e", "normal", "--target", target, "--prefix", "none", "-f", "{p}"]
+        if features:
+            cmd.extend(["-F", features])
+        out = run(cmd)
         for line in out.splitlines():
             line = line.replace(" (*)", "").strip()
             if not line:
@@ -139,6 +142,45 @@ def rust(want=None, where=None):
     """want：要列的包；where：{(名字, 版本): 用在哪个平台}（「平台」一列）"""
     meta = json.loads(run(["cargo", "metadata", "--offline", "--format-version", "1"]))
     by = {(p["name"], p["version"]): p for p in meta["packages"]}
+    # cargo metadata (default, no --target/-F) doesn't include feature-gated deps
+    # (e.g. wgc-capture → windows-capture/cpal). Look them up in the local cargo
+    # registry cache and synthesize minimal metadata entries for any missing keys.
+    import glob
+    cargo_home = os.environ.get("CARGO_HOME", os.path.expanduser("~/.cargo"))
+    reg_src = os.path.join(cargo_home, "registry", "src")
+    for key in list(want):
+        if key in by:
+            continue
+        name, ver = key
+        # search registry cache for this crate+version
+        matches = glob.glob(os.path.join(reg_src, "*", f"{name}-{ver}"))
+        if matches:
+            d = matches[0]
+            # read Cargo.toml for license
+            cargo_toml = os.path.join(d, "Cargo.toml")
+            license_str = ""
+            if os.path.exists(cargo_toml):
+                try:
+                    import tomllib
+                    with open(cargo_toml, "rb") as f:
+                        ct = tomllib.load(f)
+                    license_str = ct.get("package", {}).get("license", "")
+                    if not license_str:
+                        lf = ct.get("package", {}).get("license_file", "")
+                        if lf:
+                            license_str = "见 " + lf
+                except Exception:
+                    pass
+            by[key] = {
+                "name": name, "version": ver,
+                "license": license_str,
+                "license_file": "",
+                "authors": [name + " authors"],
+                "manifest_path": os.path.join(d, "Cargo.toml"),
+                "repository": f"https://crates.io/crates/{name}",
+            }
+        else:
+            print(f"警告：{name} {ver} 不在 cargo metadata 也不在 registry cache，跳过", file=sys.stderr)
     rows, verbatim, std_texts = [], OrderedDict(), {}
     for key in sorted(want, key=lambda k: (k[0].lower(), k[1])):
         p = by[key]
@@ -221,16 +263,26 @@ def write_rust(rows, verbatim, std_texts, head=None, name="rust-crates.md"):
         f.write("\n".join(lines))
 
 
-def per_target(pkgs, targets):
+def per_target(pkgs, targets, features=None):
     """按平台取依赖，返回 (全部的包, {包: 「全部」或「macOS + Linux」这样的平台})"""
-    per = {label: tree(pkgs, t) for t, label in targets}
+    per = {label: tree(pkgs, t, features) for t, label in targets}
     want = set().union(*per.values())
     where = {k: "全部" if all(k in per[l] for _, l in targets) else " + ".join(l for _, l in targets if k in per[l]) for k in want}
     return want, where
 
 
 def rust_desktop():
-    return rust(*per_target(["nexusvl-desktop", "nexusvl-cli"], DESKTOP_TARGETS))
+    base, where_base = per_target(["nexusvl-desktop", "nexusvl-cli"], DESKTOP_TARGETS)
+    win_extra = set()
+    for t, label in DESKTOP_TARGETS:
+        if label == "Windows":
+            win_feats = per_target(["nexusvl-desktop"], [(t, label)], "native-recorder")
+            win_extra = win_feats[0] - base
+            for k in win_extra:
+                where_base[k] = "Windows"
+            base = base | win_extra
+            break
+    return rust(base, where_base)
 
 
 def rust_mobile():
@@ -363,8 +415,16 @@ def android():
     gradlew = os.path.join(ANDROID, "gradlew")
     if not os.path.exists(gradlew):
         return None
+    # Windows: gradlew is a POSIX shell script, not a Win32 app — skip gracefully
+    if os.name == "nt" and not gradlew.endswith(".bat"):
+        print(f"跳过 Android：gradlew 是 POSIX shell 脚本，Windows 上需要 gradlew.bat（不在本机跑）", file=sys.stderr)
+        return None
     init = os.path.join(ROOT, "scripts", "android-license-poms.gradle")
-    p = subprocess.run([gradlew, "-q", "--no-configuration-cache", "--init-script", init, ":app:nexusvlLicensePoms"], cwd=ANDROID, capture_output=True, text=True)
+    try:
+        p = subprocess.run([gradlew, "-q", "--no-configuration-cache", "--init-script", init, ":app:nexusvlLicensePoms"], cwd=ANDROID, capture_output=True, text=True)
+    except (OSError, PermissionError) as e:
+        print(f"跳过 Android：gradlew 没跑通（{e}）— 没装 Android SDK？没联网？先在 apps/android 编一次 App", file=sys.stderr)
+        return None
     if p.returncode != 0:
         print(f"跳过 Android：Gradle 没跑通（没装 Android SDK？没联网？先在 apps/android 编一次 App）\n{p.stderr.strip()[-600:]}", file=sys.stderr)
         return None
