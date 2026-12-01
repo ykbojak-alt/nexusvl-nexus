@@ -461,7 +461,7 @@ export function Record() {
               height={capH}
               fps={capture.fps}
               audio={capture.audio}
-              faceCam={capture.faceCam}
+              camera={capture.camera}
               paused={paused}
               onPause={() => setPaused((p) => !p)}
               onAnnotate={() => notify(t("Stop the recording to add annotations"))}

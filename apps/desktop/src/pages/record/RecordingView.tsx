@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Camera01Icon, PauseIcon, PencilEdit01Icon, PlayIcon, StopIcon } from "@hugeicons/core-free-icons";
 import { t } from "@/i18n";
 import { Icon } from "@/parts";
@@ -13,7 +13,7 @@ export function RecordingView({
   height,
   fps,
   audio,
-  faceCam,
+  camera,
   paused,
   onPause,
   onAnnotate,
@@ -24,17 +24,53 @@ export function RecordingView({
   height: number;
   fps: number;
   audio: boolean;
-  faceCam: boolean;
+  camera: boolean;
   paused: boolean;
   onPause: () => void;
   onAnnotate: () => void;
   onStop: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [cameraAvailable, setCameraAvailable] = useState(false);
+  const [cameraError, setCameraError] = useState(false);
+
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (!camera) return;
+    let mounted = true;
+    navigator.mediaDevices
+      .getUserMedia({ video: true, audio: false })
+      .then((stream) => {
+        if (!mounted) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        streamRef.current = stream;
+        setCameraAvailable(true);
+        setCameraError(false);
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => undefined);
+        }
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setCameraAvailable(false);
+        setCameraError(true);
+      });
+    return () => {
+      mounted = false;
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    };
+  }, [camera]);
+
   const elapsed = startedAt ? Math.max(0, (now - startedAt) / 1000) : 0;
   const label = clock(elapsed);
 
@@ -49,15 +85,28 @@ export function RecordingView({
           </span>
         </span>
         <span className="cp-gen-meta">
-          {audio ? t("Microphone on") : t("Microphone off")} · {faceCam ? t("Camera on") : t("Camera off")}
+          {audio ? t("Microphone on") : t("Microphone off")} · {camera ? (cameraError ? t("Camera unavailable") : t("Camera on")) : t("Camera off")}
         </span>
       </div>
 
       <div className="cp-rec-preview">
         <div className="scene" data-label={paused ? t("Paused") : t("Live preview")} />
-        {faceCam && (
+        {camera && cameraAvailable && (
           <div className="cp-rec-pip">
-            <Icon icon={Camera01Icon} size={14} stroke={1.6} /> {t("Camera preview")}
+            <video ref={videoRef} autoPlay muted playsInline style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }} />
+            <span className="cp-rec-pip-label">
+              <Icon icon={Camera01Icon} size={14} stroke={1.6} /> {t("Camera preview")}
+            </span>
+          </div>
+        )}
+        {camera && !cameraAvailable && !cameraError && (
+          <div className="cp-rec-pip">
+            <Icon icon={Camera01Icon} size={14} stroke={1.6} /> {t("Starting camera…")}
+          </div>
+        )}
+        {camera && cameraError && (
+          <div className="cp-rec-pip cp-rec-pip-error">
+            <Icon icon={Camera01Icon} size={14} stroke={1.6} /> {t("Camera unavailable")}
           </div>
         )}
       </div>
