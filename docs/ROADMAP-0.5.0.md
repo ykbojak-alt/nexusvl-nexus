@@ -1,8 +1,21 @@
 # NexusVL 0.5.0 — Roadmap: platforms, trust, auto-update
 
-Status: planned (scope locked with owner 2026-12-01, reviewed by FORGE).
+Status: **in progress** (scope locked with owner 2026-12-01, reviewed by FORGE;
+release v0.5.0 tagged on `8191fff` — recorder backend, **no flip**).
 Theme: **no new features** — ship 0.4.0 recorder to all platforms, make in-app
 updates actually work, and sign everything.
+
+## Status (2026-12-01, release run)
+
+| Item | Status | Note |
+|---|---|---|
+| **A** — platform assets | 🟢 **release running** | 3/3 testfire green (win/mac/linux build); assets uploading. **Signing postponed** — this alpha is unsigned. |
+| **B** — signed `latest.json` | 🟡 **prep done → blocked** | checklist + CI design done (`docs/release/ARCH-wupdaterci.md`, FORGE-w050bprep). **Blocked on owner secrets** (updater key → `release` env). |
+| **C** — code signing | 🟡 **prep done → blocked** | audit done (FORGE-w050cprep): macOS path ready in scripts, Windows Authenticode still to-write. **Blocked on owner certs/secrets.** |
+| **E** — recorder polish | 🟢 **done for 0.5.0** | permissions UI + batch ops shipped; TCC onboarding before arrows; vector annotations → later. |
+
+**v0.5.0 shipped WITHOUT recorder flip** (`recorder_enabled` still `false`) and
+**without signing** — B/C/`flip` are the work remaining after owner provides secrets.
 
 ## Scope (owner decisions)
 
@@ -24,6 +37,12 @@ updates actually work, and sign everything.
 
 **A fully → B → C → E.** B depends on A completely: `latest.json` is only valid
 when all 4 platform assets exist with signatures.
+
+> **2026-12-01:** A is running (assets uploading, unsigned alpha). **B and C are
+> both blocked on owner-provided secrets**: the updater signing key (B) and the
+> macOS Developer ID + Windows OV/EV certs (C) must land in the `release` CI
+> environment before either can be implemented. Prep for both is done
+> (`FORGE-w050bprep`, `FORGE-w050cprep`).
 
 ## Updater key — RESOLVED (critical)
 
@@ -48,4 +67,5 @@ when all 4 platform assets exist with signatures.
 
 ## Open questions
 
-- Version number: 0.5.0 vs 0.4.1 — depends on whether C (signing) makes it.
+- ~~Version number: 0.5.0 vs 0.4.1~~ — **decided: 0.5.0** (C signing did not make
+  it; shipped as unsigned alpha, signing is a follow-up release).
