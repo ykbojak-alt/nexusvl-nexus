@@ -295,6 +295,30 @@ pub fn recorder_list(app: State<'_, App>) -> R<Vec<ScreenRecording>> {
     recorder::list_recordings(&app.core.lib, 50).map_err(e)
 }
 
+/// Read `project.json` for the editor shell (W-ED). Read-only; available even
+/// when `recorder_enabled` is off — projects are library data, not capture.
+#[tauri::command]
+pub fn recorder_project_get(app: State<'_, App>, project_id: String) -> R<Value> {
+    read_project_json(&app, &project_id, "project.json")
+}
+
+/// Read `meta.json` (capture stats) for the editor shell.
+#[tauri::command]
+pub fn recorder_project_meta_get(app: State<'_, App>, project_id: String) -> R<Value> {
+    read_project_json(&app, &project_id, "meta.json")
+}
+
+fn read_project_json(app: &App, project_id: &str, name: &str) -> R<Value> {
+    let root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&root);
+    let dir = store.project_dir(project_id).map_err(e)?;
+    let path = dir.join(name);
+    let bytes = std::fs::read(&path)
+        .map_err(|err| tr!("Cannot read {name}: {err}", name = name, err = err))?;
+    serde_json::from_slice(&bytes)
+        .map_err(|err| tr!("Invalid {name}: {err}", name = name, err = err))
+}
+
 /// File picker for `recorder_import` (the Capptivo output the user wants in the library).
 #[tauri::command]
 pub async fn recorder_pick(app: tauri::AppHandle) -> R<Option<String>> {

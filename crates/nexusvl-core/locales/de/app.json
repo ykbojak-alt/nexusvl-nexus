@@ -227,5 +227,8 @@
   "Not a recording project: {path}": "Kein Aufnahmeprojekt: {path}",
   "Recording project is outside the recordings root: {path}": "Aufnahmeprojekt liegt außerhalb des Aufnahme-Stammverzeichnisses: {path}",
   "Camera source must be a video file: {path}": "Kameraquelle muss eine Videodatei sein: {path}",
-  "Recording project not found: {path}": "Aufnahmeprojekt nicht gefunden: {path}"
+  "Recording project not found: {path}": "Aufnahmeprojekt nicht gefunden: {path}",
+  "Choose a speech provider first": "Wählen Sie zuerst einen Sprachdienst",
+  "Cannot read {name}: {err}": "{name} konnte nicht gelesen werden: {err}",
+  "Invalid {name}: {err}": "Ungültiges {name}: {err}"
 }

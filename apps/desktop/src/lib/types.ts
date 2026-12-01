@@ -117,6 +117,11 @@ export type Settings = {
   aiAutoCategorize?: boolean;
 
   aiSendCovers?: boolean;
+
+  ttsProvider?: string;
+  ttsVoice?: string;
+  ttsApiKey?: string;
+  ttsKeyHint?: string;
   ytdlpPath: string;
   ffmpegPath: string;
   aria2Path?: string;

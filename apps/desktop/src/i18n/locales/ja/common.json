@@ -378,5 +378,12 @@
   "No annotations": "注釈なし",
   "Cursor overlay": "カーソルオーバーレイ",
   "Point data available": "ポイントデータあり",
-  "No cursor data": "カーソルデータなし"
+  "No cursor data": "カーソルデータなし",
+  "Text-to-speech": "音声合成",
+  "Speech provider": "音声サービス",
+  "Fish Audio — natural voices via API": "Fish Audio — APIによる自然な音声",
+  "Read text aloud with a cloud voice service": "クラウド音声サービスでテキストを読み上げ",
+  "Test": "テスト",
+  "Voice ID (optional)": "音声ID（任意）",
+  "Couldn't play the sample": "サンプルを再生できませんでした"
 }

@@ -378,5 +378,12 @@
   "No annotations": "Keine Anmerkungen",
   "Cursor overlay": "Cursor-Overlay",
   "Point data available": "Punktdaten verfügbar",
-  "No cursor data": "Keine Cursor-Daten"
+  "No cursor data": "Keine Cursor-Daten",
+  "Text-to-speech": "Text-zu-Sprache",
+  "Speech provider": "Sprachdienst",
+  "Fish Audio — natural voices via API": "Fish Audio — natürliche Stimmen über API",
+  "Read text aloud with a cloud voice service": "Text mit einem Cloud-Sprachdienst vorlesen",
+  "Test": "Test",
+  "Voice ID (optional)": "Stimmen-ID (optional)",
+  "Couldn't play the sample": "Beispiel konnte nicht abgespielt werden"
 }

@@ -207,5 +207,8 @@
   "Not a recording project: {path}": "Это не проект записи: {path}",
   "Recording project is outside the recordings root: {path}": "Проект записи находится вне корня записей: {path}",
   "Camera source must be a video file: {path}": "Источник камеры должен быть видеофайлом: {path}",
-  "Recording project not found: {path}": "Проект записи не найден: {path}"
+  "Recording project not found: {path}": "Проект записи не найден: {path}",
+  "Choose a speech provider first": "Сначала выберите сервис озвучки",
+  "Cannot read {name}: {err}": "Не удалось прочитать {name}: {err}",
+  "Invalid {name}: {err}": "Некорректный {name}: {err}"
 }

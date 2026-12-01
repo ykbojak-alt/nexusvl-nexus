@@ -378,5 +378,12 @@
   "No annotations": "주석 없음",
   "Cursor overlay": "커서 오버레이",
   "Point data available": "포인트 데이터 사용 가능",
-  "No cursor data": "커서 데이터 없음"
+  "No cursor data": "커서 데이터 없음",
+  "Text-to-speech": "텍스트 음성 변환",
+  "Speech provider": "음성 서비스",
+  "Fish Audio — natural voices via API": "Fish Audio — API 기반 자연스러운 음성",
+  "Read text aloud with a cloud voice service": "클라우드 음성 서비스로 텍스트를 소리 내어 읽기",
+  "Test": "테스트",
+  "Voice ID (optional)": "음성 ID(선택 사항)",
+  "Couldn't play the sample": "샘플을 재생할 수 없습니다"
 }

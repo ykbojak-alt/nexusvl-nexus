@@ -131,7 +131,7 @@ src/
     normalize.rs       # to CaptionDocument
   gpu/
     mod.rs             # wgpu device/context, feature-gated
-    compositor.rs      # frame compose passes
+    compositor.rs      # frame compose passes; implements E0 Compositor trait
     text.rs            # glyphon text rendering
     shapes.rs          # box/highlight/arrow pipelines
     overlay.rs         # RGBA overlay texture for composition
@@ -141,6 +141,8 @@ src/
   assets/
     fonts/             # bundled license-safe fonts (Inter/Roboto/Noto subset as needed)
 ```
+
+H2 contract: `gpu/compositor.rs` implements `Compositor`; timeline/resolver path implements `TimelineResolver`; `AssetContext` shared immutable per session/export (E0 §E0.8).
 
 Cargo features:
 

@@ -354,11 +354,6 @@
   "Permission denied": "Разрешение отклонено",
   "Permission not determined": "Разрешение не определено",
   "Permission restart required": "Требуется перезапуск",
-  "Screen sharing was cancelled": "Совместное использование экрана отменено",
-  "Source unavailable": "Источник недоступен",
-  "Device unavailable": "Устройство недоступно",
-  "Unsupported": "Не поддерживается",
-  "Internal error": "Внутренняя ошибка",
   "Recording denied": "Запись отклонена",
   "Permission was denied. Open settings to enable camera/mic?": "Разрешение было отклонено. Откройте настройки, чтобы включить камеру/микрофон?",
   "Requesting permission...": "Запрашиваем разрешение…",
@@ -388,5 +383,12 @@
   "No annotations": "Аннотаций нет",
   "Cursor overlay": "Наложение курсора",
   "Point data available": "Данные курсора доступны",
-  "No cursor data": "Данных курсора нет"
+  "No cursor data": "Данных курсора нет",
+  "Text-to-speech": "Синтез речи",
+  "Speech provider": "Сервис озвучки",
+  "Fish Audio — natural voices via API": "Fish Audio — естественные голоса через API",
+  "Read text aloud with a cloud voice service": "Озвучивайте текст облачным сервисом",
+  "Test": "Проверить",
+  "Voice ID (optional)": "ID голоса (необязательно)",
+  "Couldn't play the sample": "Не удалось воспроизвести образец"
 }

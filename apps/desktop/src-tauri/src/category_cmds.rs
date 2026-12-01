@@ -122,3 +122,20 @@ pub async fn llm_test(st: State<'_, App>) -> R<Value> {
     core.patch_settings(&json!({"llmVision": if r.vision { "yes" } else { "no" }})).map_err(e)?;
     Ok(json!(r))
 }
+
+/// The "Test" button for text-to-speech: synthesizes a short sample and
+/// returns it base64-encoded so the UI can play it.
+#[tauri::command]
+pub async fn tts_test(st: State<'_, App>) -> R<Value> {
+    let core = st.core.clone();
+    let s = core.settings();
+    if s.tts_provider.trim().is_empty() {
+        return Err(tr!("Choose a speech provider first"));
+    }
+    let sample = nexusvl_core::tts::synthesize(&core.http(), &s, "Hello! This is a test of text-to-speech.").await.map_err(e)?;
+    use base64::Engine;
+    Ok(json!({
+        "audio": base64::engine::general_purpose::STANDARD.encode(&sample.bytes),
+        "contentType": sample.content_type,
+    }))
+}

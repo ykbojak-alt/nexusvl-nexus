@@ -143,6 +143,11 @@ function Body({ s, open }: { s: Settings; open: boolean }) {
         <Whisper />
       </div>
 
+      <h3 className="cp-set-h">{t("Text-to-speech")}</h3>
+      <div className="cp-group">
+        <Tts s={s} />
+      </div>
+
       <h3 className="cp-set-h">{t("AI assistant")}</h3>
       <div className="cp-group">
         <div className="cp-set-sw">
@@ -815,12 +820,67 @@ function AiModel({ s, open }: { s: Settings; open: boolean }) {
 }
 
 
-function KeyField({ hint, local }: { hint: string; local: boolean }) {
+type TtsTest = { st: "idle" | "run" | "play" } | { st: "err"; msg: string };
+
+function Tts({ s }: { s: Settings }) {
+  const [test, setTest] = useState<TtsTest>({ st: "idle" });
+  const provider = s.ttsProvider ?? "";
+  const fish = provider === "fish";
+
+  const runTest = () => {
+    setTest({ st: "run" });
+    invoke<{ audio: string; contentType: string }>("tts_test")
+      .then((r) => {
+        const audio = new Audio(`data:${r.contentType};base64,${r.audio}`);
+        setTest({ st: "play" });
+        audio.onended = () => setTest({ st: "idle" });
+        audio.onerror = () => setTest({ st: "err", msg: t("Couldn't play the sample") });
+        void audio.play().catch(() => setTest({ st: "err", msg: t("Couldn't play the sample") }));
+      })
+      .catch((e) => setTest({ st: "err", msg: errText(e) }));
+  };
+
+  return (
+    <>
+      <Row title={t("Speech provider")} sub={fish ? t("Fish Audio — natural voices via API") : t("Read text aloud with a cloud voice service")}>
+        <div className="acts">
+          <Select
+            size="sm"
+            aria-label={t("Speech provider")}
+            className="cp-set-select"
+            value={provider}
+            onChange={(v) => setSettings({ ttsProvider: v })}
+            options={[
+              { value: "", label: t("Off") },
+              { value: "fish", label: "Fish Audio" },
+            ]}
+          />
+          {fish && (
+            <Button variant="secondary" size="sm" className="cp-pill" disabled={!s.ttsApiKey && !s.ttsKeyHint || test.st === "run" || test.st === "play"} onClick={runTest}>
+              {test.st === "run" || test.st === "play" ? t("Testing…§legacy-c8f30600") : t("Test")}
+            </Button>
+          )}
+        </div>
+      </Row>
+      {fish && (
+        <Collapse open>
+          <div className="cp-set-fields">
+            <LazyField k="ttsVoice" value={s.ttsVoice ?? ""} label={t("Voice ID (optional)")} placeholder="reference_id from fish.audio" />
+            <KeyField hint={s.ttsKeyHint ?? ""} local={false} field="ttsApiKey" hintField="ttsKeyHint" />
+            {test.st === "err" && <div className="cp-set-test-r" data-tone="err" aria-live="polite">{test.msg}</div>}
+          </div>
+        </Collapse>
+      )}
+    </>
+  );
+}
+
+function KeyField({ hint, local, field = "llmApiKey", hintField = "llmKeyHint" }: { hint: string; local: boolean; field?: "llmApiKey" | "ttsApiKey"; hintField?: "llmKeyHint" | "ttsKeyHint" }) {
   const [v, setV] = useState("");
   const save = () => {
     const val = v.trim();
     if (!val) return;
-    setSettings({ llmApiKey: val });
+    setSettings({ [field]: val } as Partial<Settings>);
     setV("");
   };
   return (
@@ -839,7 +899,7 @@ function KeyField({ hint, local }: { hint: string; local: boolean }) {
         onKeyDown={(e) => e.key === "Enter" && save()}
       />
       {hint && (
-        <Button variant="ghost" size="sm" onClick={() => setSettings({ llmApiKey: "" })}>
+        <Button variant="ghost" size="sm" onClick={() => setSettings({ [field]: "" } as Partial<Settings>)}>
           {t("Clear")}
         </Button>
       )}
@@ -856,7 +916,7 @@ function LazyField({
   type,
   check,
 }: {
-  k: "llmBaseUrl" | "llmModel" | "proxyUrl" | "wangpRoot" | "wangpModel" | "recorderBin" | "recorderImportDir";
+  k: "llmBaseUrl" | "llmModel" | "proxyUrl" | "wangpRoot" | "wangpModel" | "recorderBin" | "recorderImportDir" | "ttsVoice";
   value: string;
   label: string;
   placeholder?: string;

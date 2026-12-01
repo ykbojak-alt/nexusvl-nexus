@@ -155,6 +155,16 @@ pub struct Settings {
     pub llm_key_hint: String,
     /// Whether this model can see images: empty = not known yet / yes / no (measured by “Test connection” in Settings, see llm.rs)
     pub llm_vision: String,
+    /// Text-to-speech provider: "" = off, "fish" = Fish Audio API (api.fish.audio)
+    pub tts_provider: String,
+    /// Fish Audio voice/reference id used for synthesis
+    pub tts_voice: String,
+    /// TTS API key: secrets.json like `llm_api_key`, never in settings.json
+    #[serde(skip_serializing)]
+    pub tts_api_key: String,
+    /// Hint of the TTS key (“…3f9a”), computed by `with_hint`, never stored
+    #[serde(skip_deserializing)]
+    pub tts_key_hint: String,
     /// Once the library has been organized, file newly downloaded items automatically (categorize.rs)
     pub ai_auto_categorize: bool,
     /// When categorizing, attach the cover for items whose title and description don't show what they are
@@ -222,6 +232,10 @@ impl Default for Settings {
             llm_api_key: String::new(),
             llm_key_hint: String::new(),
             llm_vision: String::new(),
+            tts_provider: String::new(),
+            tts_voice: String::new(),
+            tts_api_key: String::new(),
+            tts_key_hint: String::new(),
             ai_auto_categorize: true,
             ai_send_covers: true,
             ytdlp_path: String::new(),
@@ -252,6 +266,16 @@ impl Default for Settings {
     }
 }
 
+/// “…3f9a” tail hint for a stored key; empty when no key is set.
+fn key_hint(k: &str) -> String {
+    let k = k.trim();
+    if k.is_empty() {
+        return String::new();
+    }
+    let tail: String = k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+    format!("…{tail}")
+}
+
 impl Settings {
     /// Secrets file: in the same directory as settings.json
     pub fn secrets_path(p: &Path) -> PathBuf {
@@ -263,7 +287,10 @@ impl Settings {
         let mut s: Settings = raw.clone().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
         let sp = Self::secrets_path(p);
         match std::fs::read(&sp).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) {
-            Some(v) => s.llm_api_key = v["llmApiKey"].as_str().unwrap_or("").to_string(),
+            Some(v) => {
+                s.llm_api_key = v["llmApiKey"].as_str().unwrap_or("").to_string();
+                s.tts_api_key = v["ttsApiKey"].as_str().unwrap_or("").to_string();
+            }
             // Older versions wrote the key into settings.json: move it to secrets.json and remove it from settings.json (retry next time on failure, use it as usual this time)
             None if !s.llm_api_key.is_empty() && raw.as_ref().is_some_and(|v| v.get("llmApiKey").is_some()) => {
                 if let Err(e) = s.save(p) {
@@ -275,15 +302,10 @@ impl Settings {
         s.with_hint()
     }
 
-    /// Work out the key hint shown in the app
+    /// Work out the key hints shown in the app
     pub fn with_hint(mut self) -> Self {
-        let k = self.llm_api_key.trim();
-        self.llm_key_hint = if k.is_empty() {
-            String::new()
-        } else {
-            let tail: String = k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
-            format!("…{tail}")
-        };
+        self.llm_key_hint = key_hint(&self.llm_api_key);
+        self.tts_key_hint = key_hint(&self.tts_api_key);
         self
     }
 
@@ -291,8 +313,18 @@ impl Settings {
         let mut v = serde_json::to_value(self)?;
         if let Some(o) = v.as_object_mut() {
             o.remove("llmKeyHint");
+            o.remove("ttsKeyHint");
         }
-        write_private(&Self::secrets_path(p), &serde_json::to_vec_pretty(&serde_json::json!({"llmApiKey": self.llm_api_key.trim()}))?)?;
+        // Merge into the existing secrets file so other providers' keys survive.
+        let mut sec = std::fs::read(&Self::secrets_path(p))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+            .unwrap_or_else(|| serde_json::json!({}));
+        if let Some(o) = sec.as_object_mut() {
+            o.insert("llmApiKey".into(), serde_json::json!(self.llm_api_key.trim()));
+            o.insert("ttsApiKey".into(), serde_json::json!(self.tts_api_key.trim()));
+        }
+        write_private(&Self::secrets_path(p), &serde_json::to_vec_pretty(&sec)?)?;
         let tmp = p.with_extension("json.tmp");
         std::fs::write(&tmp, serde_json::to_vec_pretty(&v)?)?;
         std::fs::rename(tmp, p)?;

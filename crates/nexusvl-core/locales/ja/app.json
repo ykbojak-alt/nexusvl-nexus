@@ -212,5 +212,8 @@
   "Not a recording project: {path}": "録画プロジェクトではありません: {path}",
   "Recording project is outside the recordings root: {path}": "録画プロジェクトが録画ルートの外にあります: {path}",
   "Camera source must be a video file: {path}": "カメラソースは動画ファイルである必要があります: {path}",
-  "Recording project not found: {path}": "録画プロジェクトが見つかりません: {path}"
+  "Recording project not found: {path}": "録画プロジェクトが見つかりません: {path}",
+  "Choose a speech provider first": "まず音声サービスを選択してください",
+  "Cannot read {name}: {err}": "{name} を読み取れませんでした: {err}",
+  "Invalid {name}: {err}": "{name} が無効です: {err}"
 }

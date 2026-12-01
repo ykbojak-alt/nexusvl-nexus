@@ -31,6 +31,7 @@ nexusvl-recorder = { path = "../../../crates/nexusvl-recorder" }
 # Let phones connect to this computer: LAN service, pairing (desktop side only, not the phone-side client)
 nexusvl-remote = { path = "../../../crates/nexusvl-remote", default-features = false, features = ["server"] }
 anyhow.workspace = true
+base64 = "0.22"
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

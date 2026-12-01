@@ -41,6 +41,7 @@ pub mod sniff;
 pub mod subtitle;
 pub mod tasks;
 pub mod tools;
+pub mod tts;
 pub mod updater;
 pub mod util;
 // , (), 

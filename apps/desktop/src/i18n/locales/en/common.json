@@ -351,11 +351,6 @@
   "Permission denied": "Permission denied",
   "Permission not determined": "Permission not determined",
   "Permission restart required": "Permission restart required",
-  "Screen sharing was cancelled": "Screen sharing was cancelled",
-  "Source unavailable": "Source unavailable",
-  "Device unavailable": "Device unavailable",
-  "Unsupported": "Unsupported",
-  "Internal error": "Internal error",
   "Recording denied": "Recording denied",
   "Permission was denied. Open settings to enable camera/mic?": "Permission was denied. Open settings to enable camera/mic?",
   "Requesting permission...": "Requesting permission...",
@@ -385,5 +380,12 @@
   "No annotations": "No annotations",
   "Cursor overlay": "Cursor overlay",
   "Point data available": "Point data available",
-  "No cursor data": "No cursor data"
+  "No cursor data": "No cursor data",
+  "Text-to-speech": "Text-to-speech",
+  "Speech provider": "Speech provider",
+  "Fish Audio — natural voices via API": "Fish Audio — natural voices via API",
+  "Read text aloud with a cloud voice service": "Read text aloud with a cloud voice service",
+  "Test": "Test",
+  "Voice ID (optional)": "Voice ID (optional)",
+  "Couldn't play the sample": "Couldn't play the sample"
 }
