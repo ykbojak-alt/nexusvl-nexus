@@ -257,13 +257,17 @@ mod tests {
         let ass_path = dir.path().join("ann.ass");
         std::fs::write(&ass_path, &ass).unwrap();
         let out = dir.path().join("out.mp4");
+        // Same escaping as production burn_subtitles (nexusvl-core ffmpeg.rs):
+        // forward slashes, `:`/`'` escaped, whole path single-quoted — a raw
+        // Windows `C:\…` path breaks the subtitles filter on parse.
+        let esc = ass_path.display().to_string().replace('\\', "/").replace(':', "\\:").replace('\'', "\\'");
+        let vf = format!("subtitles='{esc}'");
         let st = tokio::process::Command::new(&ffmpeg)
             .args([
                 "-hide_banner", "-loglevel", "error", "-y",
                 "-f", "lavfi", "-i", "color=c=black:s=320x240:d=1:r=10",
-                "-vf",
+                "-vf", &vf,
             ])
-            .arg(format!("subtitles={}", ass_path.display()))
             .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
             .arg(&out)
             .output()
