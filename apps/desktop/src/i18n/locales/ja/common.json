@@ -365,5 +365,18 @@
   "Screen capture permission is required to record": "録画するには画面キャプチャの許可が必要です",
   "Source picker consent": "ソース選択の同意",
   "Native capture failed": "ネイティブキャプチャに失敗しました",
-  "Recording unavailable on this build": "このビルドでは録画を利用できません"
+  "Recording unavailable on this build": "このビルドでは録画を利用できません",
+  "Editor": "エディター",
+  "Loading project…": "プロジェクトを読み込み中…",
+  "Opening project {projectId}…": "プロジェクト {projectId} を開いています…",
+  "Couldn't load project": "プロジェクトを読み込めませんでした",
+  "Back to Library": "ライブラリに戻る",
+  "No project selected": "プロジェクトが選択されていません",
+  "Select a project from Library": "ライブラリからプロジェクトを選択してください",
+  "Browse Library": "ライブラリを参照",
+  "Timeline": "タイムライン",
+  "No annotations": "注釈なし",
+  "Cursor overlay": "カーソルオーバーレイ",
+  "Point data available": "ポイントデータあり",
+  "No cursor data": "カーソルデータなし"
 }

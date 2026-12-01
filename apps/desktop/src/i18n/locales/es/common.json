@@ -365,5 +365,18 @@
   "Screen capture permission is required to record": "Se requiere permiso de captura de pantalla para grabar",
   "Source picker consent": "Consentimiento del selector de fuente",
   "Native capture failed": "Error en la captura nativa",
-  "Recording unavailable on this build": "Grabación no disponible en esta versión"
+  "Recording unavailable on this build": "Grabación no disponible en esta versión",
+  "Editor": "Editor",
+  "Loading project…": "Cargando proyecto…",
+  "Opening project {projectId}…": "Abriendo el proyecto {projectId}…",
+  "Couldn't load project": "No se pudo cargar el proyecto",
+  "Back to Library": "Volver a la biblioteca",
+  "No project selected": "Ningún proyecto seleccionado",
+  "Select a project from Library": "Selecciona un proyecto de la biblioteca",
+  "Browse Library": "Explorar la biblioteca",
+  "Timeline": "Línea de tiempo",
+  "No annotations": "Sin anotaciones",
+  "Cursor overlay": "Superposición del cursor",
+  "Point data available": "Datos de puntos disponibles",
+  "No cursor data": "Sin datos del cursor"
 }
