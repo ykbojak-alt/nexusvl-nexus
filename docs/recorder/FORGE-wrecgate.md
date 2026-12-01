@@ -143,6 +143,21 @@ blocker'а (R1 real-WGC, R2 picker+mic, R2 permissions — все manual roy1).
 CLDR-plural (#6 master), docs (#7 ALICE commit), licenses (#8 `49db621`),
 known-limitations (#9 ALICE commit).
 
+### FLIP EXECUTED — 2026-12-01 @ `0bc0ec2`
+
+Blocker'ы #3/#4 закрыты manual-прогоном на roy1: 3 реальных записи через
+native WGC pipeline (`D:\Temp\nvl-flip-test\Movies\Recordings\projects\rec_*`,
+h264 1920x1080 + aac, `capturedMicrophone:true`, `framesDropped:0`); тёмные
+кадры = реальный dark-theme контент (проверено по гистограмме, не баг).
+PermissionPanel + permission snapshot wire-up прошли UI-review (ARCH accept
+с wiring, SPARK `dd6052e`+polish). `cargo check -p nexusvl-desktop` с новым
+default feature PASS, recorder 67/67, core config 6/6.
+
+Flip-коммит `0bc0ec2`: `recorder_enabled` default `cfg!(windows)`;
+`native-recorder` = default feature `nexusvl-desktop` (no-op на mac/linux).
+Sidecar/Capptivo остаётся fallback. Откат: Settings → Screen recording off
+или revert коммита; миграций нет.
+
 ### Post-flip (не required для flip, но для GA)
 
 - R3 camera MVP + cursor data-capture

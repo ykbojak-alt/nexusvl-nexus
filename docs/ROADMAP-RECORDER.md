@@ -14,7 +14,7 @@ the Capptivo sidecar model is replaced, not extended.
 | R2 region/mic/permissions | ✅ crop `693c19d`, AreaPicker real `d803818`, mic via cpal; permission model impl `ba1de0c`+`8d9f2b3` (snapshot schemaVersion=1, request/open-settings/relaunch commands, structured start errors); permission UI in flight (SPARK); manual picker+mic test pending |
 | R3 camera/cursor | ✅ cursor 60Hz→cursor.json `41d591a`; camera normalize+ingest `37484f0`; camera UI `07db737` (getUserMedia PiP, camera flag) |
 | R4 project/annotations | ✅ project store v1+atomic `4b6f9ad`, desktop wire `aa65a49`, project index `6956ecf`, timed annotations→ASS burn `fc77d39`; R4 review fixes in flight (DEVIN); editor UI pending (post-flip, E0/E1 spec `ARCH-wrece0spec.md`) |
-| Flip gate | ❌ NO-GO 7/9 (`FORGE-wrecgate.md` §7): i18n/docs/licenses/R1-real-WGC closed; remaining = picker+mic manual, permissions UI+manual |
+| Flip gate | ✅ **FLIPPED @`0bc0ec2`** — `recorder_enabled` default `cfg!(windows)`, `native-recorder` default feature; manual picker+mic verified (3 real recordings), permission UI wired; sidecar stays fallback; gate doc §7 updated |
 
 Source of truth for decomposition: `docs/recorder/FORGE-wrecdecomp.md`.
 Capptivo reference source: v1.0.4 MIT (`SECHAK-AG/capptivo`) — porting/adapting
