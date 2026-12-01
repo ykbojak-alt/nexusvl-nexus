@@ -1,6 +1,16 @@
 import { t } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/parts";
+import {
+  AlertCircleIcon,
+  ArrowRight02Icon,
+  Cancel01Icon,
+  CheckmarkCircle02Icon,
+  Clock01Icon,
+  LockIcon,
+  RefreshIcon,
+  Settings02Icon,
+} from "@hugeicons/core-free-icons";
 import type { RecorderPermissionSnapshot } from "@/lib/types";
 
 const kindLabels: Record<string, string> = {
@@ -42,22 +52,22 @@ const stateColor = (state: string) => {
 
 const stateIcon = (state: string) => {
   switch (state) {
-    case "granted": return <Icon icon="CheckIcon" size={14} stroke={2} />;
-    case "denied": return <Icon icon="XIcon" size={14} stroke={2} />;
-    case "not_determined": return <Icon icon="Clock01Icon" size={14} stroke={2} />;
-    case "restricted": return <Icon icon="LockIcon" size={14} stroke={2} />;
+    case "granted": return <Icon icon={CheckmarkCircle02Icon} size={14} stroke={2} />;
+    case "denied": return <Icon icon={Cancel01Icon} size={14} stroke={2} />;
+    case "not_determined": return <Icon icon={Clock01Icon} size={14} stroke={2} />;
+    case "restricted": return <Icon icon={LockIcon} size={14} stroke={2} />;
     case "not_applicable": return <span style={{ opacity: 0.5 }}>—</span>;
-    case "unknown": return <Icon icon="AlertCircleIcon" size={14} stroke={2} />;
+    case "unknown": return <Icon icon={AlertCircleIcon} size={14} stroke={2} />;
   }
 };
 
 const recoveryIcon = (action: string) => {
   switch (action) {
-    case "request_permission": return <Icon icon="Clock01Icon" size={14} stroke={2} />;
-    case "open_settings": return <Icon icon="Settings02Icon" size={14} stroke={2} />;
-    case "relaunch": return <Icon icon="CircleArrowUp01Icon" size={14} stroke={2} />;
-    case "reselect_source": return <Icon icon="RefreshIcon" size={14} stroke={2} />;
-    default: return <Icon icon="Settings02Icon" size={14} stroke={2} />;
+    case "request_permission": return <Icon icon={Clock01Icon} size={14} stroke={2} />;
+    case "open_settings": return <Icon icon={Settings02Icon} size={14} stroke={2} />;
+    case "relaunch": return <Icon icon={ArrowRight02Icon} size={14} stroke={2} />;
+    case "reselect_source": return <Icon icon={RefreshIcon} size={14} stroke={2} />;
+    default: return <Icon icon={Settings02Icon} size={14} stroke={2} />;
   }
 };
 
@@ -78,7 +88,6 @@ export function PermissionPanel({
     <div className="cp-pane cp-rec-perms">
       <div className="head">
         <b>{t("Permissions")}</b>
-        <span className="cp-gen-meta">{t(snapshot.platform)}</span>
       </div>
       {kinds.map((kind) => {
         const item: any = snapshot[kind as keyof typeof snapshot];
@@ -118,7 +127,7 @@ export function PermissionPanel({
       })}
       {snapshot.hasPermission === false && snapshot.screenCapture.state === "denied" && (
         <div className="cp-rec-perm-banner">
-          <Icon icon="AlertCircleIcon" size={14} stroke={2} style={{ color: "var(--err)" }} />
+          <span aria-hidden="true" data-testid="alert-icon" style={{ color: "var(--err)" }} />
           <span>{t("Screen capture permission is required to record")}</span>
           {snapshot.screenCapture.canOpenSettings && (
             <Button size="sm" onClick={() => onOpenSettings("screenCapture")}>

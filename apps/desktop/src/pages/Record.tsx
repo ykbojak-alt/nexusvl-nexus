@@ -14,10 +14,11 @@ import { bytes, clock, whenLabel } from "@/lib/format";
 import { notify } from "@/lib/notify";
 import { modKey } from "@/lib/os";
 import { useApp } from "@/lib/store";
-import type { Annotation, RecorderStatus, ScreenRecording, RecorderSources } from "@/lib/types";
+import type { Annotation, RecorderPermissionSnapshot, RecorderStatus, ScreenRecording, RecorderSources, RecorderStartError } from "@/lib/types";
 import { Icon } from "@/parts";
 import { Topbar } from "@/shell/Topbar";
 import { AreaPicker } from "./record/AreaPicker";
+import { PermissionPanel } from "./record/PermissionPanel";
 import { AnnotationStage } from "./record/AnnotationStage";
 import { CaptureOptions } from "./record/CaptureOptions";
 import { RecordingView } from "./record/RecordingView";
@@ -57,6 +58,10 @@ export function Record() {
     microphones: [],
   });
 
+  // Permissions snapshot state
+  const [permissions, setPermissions] = useState<RecorderPermissionSnapshot | null>(null);
+  const [permBusy, setPermBusy] = useState<"" | "request" | "open" | "relaunch">("");
+
   // Annotation form (seconds in the UI, ms on the wire).
   const [kind, setKind] = useState<"text" | "box">("text");
   const [fText, setFText] = useState("");
@@ -72,9 +77,14 @@ export function Record() {
 
   const refresh = useCallback(async () => {
     try {
-      const [st, list] = await Promise.all([invoke<RecorderStatus>("recorder_status"), invoke<ScreenRecording[]>("recorder_list")]);
+      const [st, list, perms] = await Promise.all([
+        invoke<RecorderStatus>("recorder_status"),
+        invoke<ScreenRecording[]>("recorder_list"),
+        invoke<RecorderPermissionSnapshot>("recorder_permissions").catch(() => null),
+      ]);
       setStatus(st);
       setItems(list);
+      if (perms) setPermissions(perms);
     } catch {
       // The feature flag is off or the backend predates the commands: the page just stays empty.
     }
@@ -96,11 +106,71 @@ export function Record() {
     if (busy) return;
     setBusy(kind);
     try {
-      await fn();
-      if (ok) notify(ok);
+      const result = await fn();
+      // Handle structured RecorderStartError
+      if (result && typeof result === 'object' && 'code' in result && 'recovery' in result) {
+        const err = result as RecorderStartError;
+        if (err.code === 'permission_denied') {
+          notify(t("Recording denied"), t("Permission was denied. Open settings to enable camera/mic?"));
+          if (err.permission && err.recovery === 'open_settings') {
+            setPermBusy("open");
+            await invoke(`recorder_open_${err.permission}_settings`);
+            setPermBusy("");
+          }
+        } else if (err.code === 'permission_not_determined') {
+          notify(t("Permission not determined"), t("Requesting permission..."));
+          if (err.recovery === 'request_permission') {
+            setPermBusy("request");
+            await invoke(`recorder_request_${err.permission}_permission`);
+            setPermBusy("");
+          }
+        } else if (err.code === 'permission_restart_required') {
+          notify(t("Permission restart required"), t("Relaunch NexusVL to apply permission changes."));
+        } else if (err.code === 'picker_cancelled') {
+          notify(t("Screen sharing was cancelled"), t("User cancelled screen sharing."));
+        } else if (err.code === 'source_unavailable') {
+          notify(t("Source unavailable"), t("The selected source is no longer available."));
+        } else if (err.code === 'device_unavailable') {
+          notify(t("Device unavailable"), t("The selected device is no longer available."));
+        } else if (err.code === 'unsupported') {
+          notify(t("Unsupported"), t("The selected configuration is not supported."));
+        } else if (err.code === 'busy') {
+          notify(t("Recorder busy"), t("The recorder is currently busy. Try again later."));
+        } else if (err.code === 'invalid_spec') {
+          notify(t("Invalid spec"), t("The recording specification is invalid."));
+        } else {
+          notify(t("Recording failed"), err.message ?? t("Unknown error"));
+        }
+      } else if (ok) {
+        notify(ok);
+      }
       await refresh();
     } catch (e) {
-      notify(t("Recording failed"), errText(e));
+      // Generic fallback — show structured error if available
+      const maybeErr = e as RecorderStartError;
+      if (maybeErr && maybeErr.code) {
+        if (maybeErr.code === 'permission_denied') {
+          notify(t("Recording denied"), t("Permission was denied. Open settings to enable camera/mic?"));
+        } else if (maybeErr.code === 'permission_not_determined') {
+          notify(t("Permission not determined"), t("Request permission?"));
+        } else if (maybeErr.code === 'permission_restart_required') {
+          notify(t("Permission restart required"), t("Relaunch NexusVL."));
+        } else if (maybeErr.code === 'source_unavailable') {
+          notify(t("Source unavailable"), t("The selected source is no longer available."));
+        } else if (maybeErr.code === 'device_unavailable') {
+          notify(t("Device unavailable"), t("The selected device is no longer available."));
+        } else if (maybeErr.code === 'unsupported') {
+          notify(t("Unsupported"), t("The selected configuration is not supported."));
+        } else if (maybeErr.code === 'busy') {
+          notify(t("Recorder busy"), t("The recorder is currently busy. Try again later."));
+        } else if (maybeErr.code === 'invalid_spec') {
+          notify(t("Invalid spec"), t("The recording specification is invalid."));
+        } else {
+          notify(t("Recording failed"), errText(e));
+        }
+      } else {
+        notify(t("Recording failed"), errText(e));
+      }
     } finally {
       setBusy("");
     }
@@ -461,7 +531,7 @@ export function Record() {
               height={capH}
               fps={capture.fps}
               audio={capture.audio}
-              camera={capture.camera}
+              faceCam={capture.faceCam}
               paused={paused}
               onPause={() => setPaused((p) => !p)}
               onAnnotate={() => notify(t("Stop the recording to add annotations"))}
@@ -496,6 +566,15 @@ export function Record() {
                 onPickArea={() => setPicking(true)}
                 areaLabel={resolvedForArea}
               />
+
+              {permissions && (
+                <PermissionPanel
+                  snapshot={permissions}
+                  onRequest={async (k) => { setPermBusy("request"); try { await invoke(`recorder_request_${k}_permission`); } finally { setPermBusy(""); } }}
+                  onOpenSettings={async (k) => { setPermBusy("open"); try { await invoke(`recorder_open_${k}_settings`); } finally { setPermBusy(""); } }}
+                  onRelaunch={async () => { setPermBusy("relaunch"); try { await invoke("recorder_relaunch"); } finally { setPermBusy(""); } }}
+                />
+              )}
 
               <div className="cp-pane cp-rec-recent">
                 <div className="head">
