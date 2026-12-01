@@ -251,3 +251,24 @@ Each error includes what happened and next step where possible. AI-facing `next`
 
 ### 15.7 Testing
 - Test against local update server; verify signature, rollback/safe failure, no data loss, `CAPTAE_HOME` isolation.
+
+## 16. Native screen recorder (`crates/nexusvl-recorder`)
+
+The recorder is a native, in-process capture backend (not the 0.4.0 Capptivo sidecar)
+on Windows: WGC video (`windows-capture`) + cpal system-audio/mic, FFmpeg
+`libx264 veryfast` (HW-encode probe nvenc→hevc→qsv→amf as opt-in), A/V sync on a
+shared capture `epoch`, cursor track, area picker, camera track (webview
+`getUserMedia` PiP in the MVP), and ASS-overlay annotation burn-in.
+
+- **Feature gate:** `native-recorder` is a **default feature** of `nexusvl-desktop`
+  (the crate gate `wgc-capture`/`hw-encode` is `cfg(windows)`-only; a no-op on
+  macOS/Linux where `recorder_native::backend()` returns `None`).
+- **Flip (`0bc0ec2`, W-REC gate 9/9):** the runtime setting `recorder_enabled`
+  defaults to **`true` on Windows** (`cfg!(windows)`); macOS/Linux stay `false`
+  until their backends land. Per-user opt-out in **Settings → Screen recording**;
+  a stored value overrides the default. The sidecar/Capptivo path remains as the
+  fallback on macOS/Linux and when native capture is unavailable.
+- **Platforms:** Windows (WGC) implemented. macOS (ScreenCaptureKit/scap) and Linux
+  (xdg-desktop-portal + PipeWire) designed, **not shipped** — recorder hidden there.
+- **Limitations & testing:** see `docs/RECORDER-LIMITATIONS.md`; WGC needs an
+  interactive desktop session, so the real test is manual on Windows (not CI).

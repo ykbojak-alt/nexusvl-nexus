@@ -19,15 +19,20 @@
 - **Сохранение страниц и повтор сайтов**: правая кнопка «Сохранить страницу» кладёт её в один .html с картинками, шрифтами и кадром видео; «Повторить сайт…» записывает запросы страницы, чтобы NexusVL потом воспроизвёл её локально и офлайн.
 - **MCP для AI-ассистентов**: Claude Desktop, Cursor и Claude Code через локальный MCP-сервер получают инструменты для скачивания, конвертации, субтитров, обрезки, поиска и организации библиотеки. Любой инструмент можно отключить, каждый вызов логируется.
 
-## Запись экрана (нативный рекордер, опциональный)
+## Запись экрана (нативный рекордер, включён по умолчанию на Windows)
 
-Нативный экранный рекордер (Windows, за фичей `native-recorder`): захват экрана
-(WGC), системный звук (WASAPI loopback) и микрофон (cpal), энкодер FFmpeg
-`libx264 veryfast` (фрагментированный MP4, crash-resilient). A/V sync через общий
-`epoch` + per-chunk timestamps (доказано: 3.3–23 мс drift на 20 с записей).
+Нативный экранный рекордер (Windows; фича `native-recorder` теперь **в сборке по
+умолчанию**): захват экрана (WGC), системный звук (WASAPI loopback) и микрофон
+(cpal), энкодер FFmpeg `libx264 veryfast` (фрагментированный MP4, crash-resilient).
+A/V sync через общий `epoch` + per-chunk timestamps (доказано: 3.3–23 мс drift на
+20 с записей).
 
+- **Включён по умолчанию на Windows**: `recorder_enabled` = `true` на Windows
+  (нативный захват по умолчанию). **Отключить** можно в **Settings → Screen
+  recording** (per-user opt-out; сохранённое значение перекрывает дефолт).
 - **Статус:** Windows-only. macOS SCK/scap и Linux portal/PipeWire — post-flip.
-  На macOS/Linux `recorder_enabled` остаётся `false` (fallback sidecar Capptivo).
+  На macOS/Linux `recorder_enabled` остаётся `false` (fallback sidecar Capptivo),
+  пока не появятся их бэкенды.
 - **WGC не работает headless** (нужен interactive desktop session). Real-test =
   только manual на Windows, не CI.
 - **HW-encode** (nvenc/qsv/amf) — opt-in; дефолт = `libx264 veryfast` (CPU).

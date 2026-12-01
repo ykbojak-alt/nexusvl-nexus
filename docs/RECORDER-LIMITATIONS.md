@@ -6,7 +6,9 @@
 
 ## Что работает
 
-Нативный рекордер (Windows, за фичей `native-recorder`):
+Нативный рекордер (Windows; фича `native-recorder` — **в сборке по умолчанию**,
+`recorder_enabled` = **`true` на Windows** по умолчанию, конфигурируется в
+Settings → Screen recording):
 
 - **Захват экрана** (WGC, Windows.Graphics.Capture): полный экран, окно или
   пользовательская область (region picker).
@@ -32,7 +34,7 @@
 
 | Ограничение | Детали |
 |---|---|
-| **Windows-only** (текущий flip) | `recorder_enabled: true` — только Windows. macOS SCK/scap (`scap = "=0.0.8"` pin, `screencapturekit-sys`) и Linux xdg-desktop-portal + PipeWire — **не реализованы** (post-flip). На macOS/Linux `recorder_enabled` остаётся `false` (fallback sidecar Capptivo). |
+| **Windows-only** (flip выполнен `0bc0ec2`) | `recorder_enabled: true` по умолчанию (`cfg!(windows)`) — только Windows. macOS SCK/scap (`scap = "=0.0.8"` pin, `screencapturekit-sys`) и Linux xdg-desktop-portal + PipeWire — **не реализованы** (post-flip). На macOS/Linux `recorder_enabled` остаётся `false` (fallback sidecar Capptivo). |
 | **WGC не работает headless** | Нужен interactive desktop session + GPU compositor. Real-test = только manual на roy1, не CI. Windows-раннера в CI нет. |
 | **HW-encode не по дефолту** | nvenc/qsv/amf — opt-in. Дефолт = `libx264 veryfast` (CPU). На i7-3770 `libx264 medium` при 1080p30 — слишком медленно. |
 

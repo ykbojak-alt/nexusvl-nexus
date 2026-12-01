@@ -28,17 +28,20 @@ A local media downloader and manager for **Windows, macOS, Linux, Android and iO
 | ![Browser extension](screenshots/extension.png) | ![Extension panel](screenshots/popup.png) |
 | ![First open](screenshots/empty.png) | ![Welcome tour](screenshots/onboarding.jpg) |
 
-## Screen recording (native recorder, optional)
+## Screen recording (native recorder, on by default on Windows)
 
-Native screen recorder (Windows, behind the `native-recorder` feature): screen
-capture (WGC), system audio (WASAPI loopback) and microphone (cpal), FFmpeg
-`libx264 veryfast` encoder (fragmented MP4, crash-resilient). A/V sync via
-shared `epoch` + per-chunk timestamps (proven: 3.3–23 ms drift on 20 s
+Native screen recorder (Windows; the `native-recorder` feature is now **built in
+by default**): screen capture (WGC), system audio (WASAPI loopback) and microphone
+(cpal), FFmpeg `libx264 veryfast` encoder (fragmented MP4, crash-resilient). A/V
+sync via shared `epoch` + per-chunk timestamps (proven: 3.3–23 ms drift on 20 s
 recordings).
 
-- **Status:** Windows-only. macOS SCK/scap and Linux portal/PipeWire —
-  post-flip. On macOS/Linux `recorder_enabled` stays `false` (fallback sidecar
-  Capptivo).
+- **On by default on Windows**: `recorder_enabled` = `true` on Windows (native
+  capture is the default). **Turn it off** in **Settings → Screen recording**
+  (per-user opt-out; a saved value overrides the default).
+- **Status:** Windows-only. macOS SCK/scap and Linux portal/PipeWire — post-flip.
+  On macOS/Linux `recorder_enabled` stays `false` (fallback sidecar Capptivo) until
+  their backends land.
 - **WGC does not work headless** (needs an interactive desktop session).
   Real-test = manual on Windows only, not CI.
 - **HW-encode** (nvenc/qsv/amf) — opt-in; default = `libx264 veryfast` (CPU).

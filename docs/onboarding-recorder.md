@@ -82,16 +82,18 @@
 
 **EN:**
 > **Recorder unavailable.**
-> The native recorder is not enabled for this platform.
-> Windows: check `native-recorder` cargo feature is compiled in.
-> macOS/Linux: native recorder is not yet available (post-flip).
-> Fallback: use the Capptivo sidecar (Settings → Recording → "Capptivo binary").
+> The native recorder isn't available right now on this system.
+> Windows: the recorder is on by default; if it still can't start, your WGC/GPU
+> session may be unavailable — try again, or use the sidecar.
+> macOS/Linux: the native recorder isn't available yet — use the sidecar.
+> Fallback: use the Capptivo sidecar (Settings → Screen recording → "Capptivo binary").
 
 **RU:**
 > **Записыватель недоступен.**
-> Нативный рекордер не включён для этой платформы.
-> Windows: проверьте, что cargo feature `native-recorder` скомпилирован.
-> macOS/Linux: нативный рекордер ещё не доступен (post-flip).
+> Нативный рекордер сейчас недоступен на этой системе.
+> Windows: рекордер включён по умолчанию; если запуск всё равно не удаётся,
+> возможно, сессия WGC/GPU недоступна — попробуйте ещё раз или используйте sidecar.
+> macOS/Linux: нативный рекордер ещё не доступен — используйте sidecar.
 > Fallback: используйте sidecar Capptivo (Параметры → Запись → "Бинарник Capptivo").
 
 ## 5. Region picker (overlay, first time)
@@ -110,23 +112,25 @@
 
 **EN:**
 > **Native screen recorder**
+> - **On by default** (Windows). Turn the recorder off here to stop using it.
 > - Backend: `native` (WGC + cpal) | `sidecar` (Capptivo, fallback)
 > - Quality: `veryfast` (default, CPU) | `hw` (nvenc/qsv/amf, GPU)
 > - Frame rate: 30 / 60
 > - Audio: system · microphone · camera (PiP)
 > - Save location: [path]
 >
-> *Windows only. macOS/Linux: sidecar fallback.*
+> *Windows only. macOS/Linux: sidecar fallback (native not yet available).*
 
 **RU:**
 > **Нативный экранный рекордер**
+> - **Включён по умолчанию** (Windows). Выключите рекордер здесь, чтобы им не пользоваться.
 > - Бэкенд: `native` (WGC + cpal) | `sidecar` (Capptivo, fallback)
 > - Качество: `veryfast` (дефолт, CPU) | `hw` (nvenc/qsv/amf, GPU)
 > - Частота кадров: 30 / 60
 > - Аудио: системный · микрофон · камера (PiP)
 > - Место сохранения: [путь]
 >
-> *Только Windows. macOS/Linux: fallback sidecar.*
+> *Только Windows. macOS/Linux: fallback sidecar (нативный ещё не доступен).*
 
 ## 7. Camera overlay (PiP, first time)
 

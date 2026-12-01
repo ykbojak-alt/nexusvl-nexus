@@ -74,7 +74,7 @@ MVP recorder-core 3–5 weeks; 3-platform parity 6–10 weeks; editor/export eng
 - Platform matrix matches 0.5.0 release targets: Windows x64, macOS aarch64, Linux x86_64.
 - Capture crates (MIT/Apache): `windows-capture`, `scap`, `screencapturekit-sys`, `ashpd`, `pipewire`, `cpal` — verify versions compile against our Tauri/Rust stack (CODEX spike).
 - macOS Screen Recording TCC permission flow required (missing today) — part of R1/R2.
-- Keep `recorder_enabled` feature flag; native module lands behind it.
+- `recorder_enabled` runtime setting: now defaults to `true` on Windows (flip `0bc0ec2`); per-user opt-out in Settings. macOS/Linux stay `false` until their backends land. Sidecar remains the fallback where native capture is unavailable.
 - License: Capptivo MIT — attribution required wherever code is ported.
 
 ## Relation to 0.5.0
