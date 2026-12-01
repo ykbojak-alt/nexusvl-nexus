@@ -31,6 +31,7 @@ mod remote_cmds;
 mod menu;
 mod open_browser;
 mod recorder_cmds;
+mod recorder_native;
 mod task_cmds;
 
 type R<T> = Result<T, String>;
@@ -654,6 +655,9 @@ fn main() {
             app.manage(App { core });
             // Screen recorder session slot (Capptivo sidecar; created lazily on first start)
             app.manage(recorder_cmds::RecorderSlot::default());
+            // Native in-process capture session (W-REC-R1; stays empty unless the
+            // `native-recorder` feature compiled a backend in and it was used)
+            app.manage(recorder_native::NativeSlot::default());
             // M4 auto-import: a configured recordings folder is scanned once at launch,
             // in the background as a tracked task (progress shows in Downloads; the UI never blocks)
             {

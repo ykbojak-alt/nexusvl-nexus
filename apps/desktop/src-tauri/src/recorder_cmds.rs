@@ -10,11 +10,12 @@ use nexusvl_core::recorder::{self, ScreenRecording};
 use nexusvl_core::tr;
 use nexusvl_core::Core;
 use nexusvl_recorder::annotations::{self, Annotation};
-use nexusvl_recorder::{Recorder, RecordingSpec};
+use nexusvl_recorder::{NativePipeline, Recorder, RecorderStatus, RecordingSpec, SCHEMA_VERSION};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use tauri::State;
 
+use crate::recorder_native::NativeSlot;
 use crate::{e, App, R};
 
 /// The live recorder session (sidecar process), created lazily on the first `start`.
@@ -41,16 +42,28 @@ fn enabled(app: &App) -> R<()> {
     }
 }
 
-/// `{"enabled":bool,"bin":path|null,"status":{...},"whisper":{...}}` for the Record page.
+/// `{"enabled":bool,"bin":path|null,"native":bool,"status":{...},"whisper":{...}}`
+/// for the Record page. `native` = a compiled-in capture backend is available;
+/// `status.state` is `"recording"` whichever engine (native or sidecar) is live.
 #[tauri::command]
-pub async fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>) -> R<Value> {
+pub async fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>, nslot: State<'_, NativeSlot>) -> R<Value> {
     let s = app.core.settings();
     let rec = Recorder::from_setting(&s.recorder_bin);
-    let status = match slot.rec.try_lock() {
-        Ok(g) => g.as_ref().map(|r| serde_json::to_value(r.status()).unwrap_or(Value::Null)),
-        Err(_) => None,
-    }
-    .unwrap_or_else(|| serde_json::to_value(rec.status()).unwrap_or(Value::Null));
+    // A live native session reports the same wire shape as the sidecar's
+    // RecorderStatus::Recording (tagged enum → {"state":"recording",...}).
+    let native_at = nslot
+        .session
+        .try_lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|sess| sess.started_at()));
+    let status = match native_at {
+        Some(at) => json!({"state": "recording", "started_at": at}),
+        None => match slot.rec.try_lock() {
+            Ok(g) => g.as_ref().map(|r| serde_json::to_value(r.status()).unwrap_or(Value::Null)),
+            Err(_) => None,
+        }
+        .unwrap_or_else(|| serde_json::to_value(rec.status()).unwrap_or(Value::Null)),
+    };
     // M3: speech-to-text readiness — faster-whisper component + the configured model.
     let whisper = json!({
         "available": nexusvl_core::subtitle::whisper_available(&app.core.toolbox()).await,
@@ -61,6 +74,7 @@ pub async fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>)
         "enabled": s.recorder_enabled,
         "bin": s.recorder_bin,
         "resolved": rec.bin_path().map(|p| p.display().to_string()),
+        "native": crate::recorder_native::backend().is_some(),
         "status": status,
         "whisper": whisper,
     }))
@@ -76,23 +90,64 @@ pub fn recorder_launch(app: State<'_, App>) -> R<String> {
     Ok(bin.display().to_string())
 }
 
-/// Start recording through the sidecar protocol. `spec` may be omitted (sidecar defaults).
+/// Start recording. `spec` may be omitted (backend defaults).
+///
+/// Engine selection (W-REC-R1-WIRE): when a native backend is compiled in and
+/// supported (`native-recorder` feature → WGC on Windows), the in-process
+/// pipeline records straight to MP4 — no sidecar process. Otherwise the call
+/// falls through to the JSON-lines sidecar (Capptivo/future recorders/mock),
+/// exactly as before. The two engines never record at once.
 #[tauri::command]
-pub async fn recorder_start(app: State<'_, App>, slot: State<'_, RecorderSlot>, spec: Option<RecordingSpec>) -> R<()> {
+pub async fn recorder_start(app: State<'_, App>, slot: State<'_, RecorderSlot>, nslot: State<'_, NativeSlot>, spec: Option<RecordingSpec>) -> R<()> {
     enabled(&app)?;
+    let spec = spec.unwrap_or_default();
+    if let Some(backend) = crate::recorder_native::backend() {
+        // A live sidecar recording must not coexist with a native one.
+        {
+            let g = slot.rec.lock().await;
+            if let Some(r) = g.as_ref() {
+                if matches!(r.status(), RecorderStatus::Recording { .. }) {
+                    return Err(e("recorder: already recording"));
+                }
+            }
+        }
+        validate_spec(&spec)?;
+        // ffmpeg comes from the core toolbox so user overrides/bundled builds apply.
+        let ffmpeg = app.core.toolbox().path(nexusvl_core::tools::Tool::Ffmpeg).map_err(e)?;
+        let out_dir = app.core.paths.movies.join("Recordings");
+        std::fs::create_dir_all(&out_dir).map_err(e)?;
+        let pipeline = NativePipeline::new(backend, ffmpeg);
+        let session = pipeline.start(&spec, &out_dir).await.map_err(e)?;
+        *nslot.session.lock().await = Some(session);
+        return Ok(());
+    }
     let mut g = slot.rec.lock().await;
     if g.is_none() {
         *g = Some(Recorder::from_setting(&settings_bin(&app)));
     }
     let rec = g.as_mut().unwrap();
-    rec.start(spec.unwrap_or_default()).await.map_err(e)
+    rec.start(spec).await.map_err(e)
 }
 
-/// Stop the sidecar recording and import the produced file into the library.
+/// Stop the recording (native session or sidecar — whichever is live) and
+/// import the produced file into the library.
 /// Best-effort import: the recording row is kept even when probing fails (e.g. a mock file).
 #[tauri::command]
-pub async fn recorder_stop(app: State<'_, App>, slot: State<'_, RecorderSlot>) -> R<Value> {
+pub async fn recorder_stop(app: State<'_, App>, slot: State<'_, RecorderSlot>, nslot: State<'_, NativeSlot>) -> R<Value> {
     enabled(&app)?;
+    {
+        let mut g = nslot.session.lock().await;
+        if let Some(session) = g.take() {
+            drop(g);
+            let recording = session.stop().await.map_err(e)?;
+            let (asset_id, import_error) = import_recording(&app, &recording.path, &recording.id).await;
+            return Ok(json!({
+                "recording": recording,
+                "assetId": asset_id,
+                "importError": import_error,
+            }));
+        }
+    }
     let recording = {
         let mut g = slot.rec.lock().await;
         let Some(rec) = g.as_mut() else {
@@ -603,18 +658,52 @@ async fn delete_one(app: &App, p: &std::path::Path, trash_files: bool) -> Result
     Ok(())
 }
 
-// ---- W-REC-R0: native capture contract stubs ---------------------------------
+// ---- W-REC-R0/R1: native capture contract ------------------------------------
 //
-// No platform CaptureBackend exists yet (R1+). These commands expose the
-// contract surface — source/device enumeration and spec validation — so the UI
-// and tests can lock the wire shape early. Both are gated by `recorder_enabled`.
+// `recorder_sources`/`recorder_config` expose the capture contract. With the
+// `native-recorder` feature on a supported platform they return live backend
+// data (WGC displays/windows, cpal mics); otherwise the R0 stub shape
+// (`supported:false`, empty lists) — callers must treat that as "native
+// capture unavailable", not an error. Both are gated by `recorder_enabled`.
 
-/// `{supported, native, sources, devices, microphones}` for the source picker.
-/// Until a real backend lands this always reports `supported:false` with empty
-/// lists — callers must treat that as "native capture unavailable", not an error.
+/// Spec sanity checks shared by `recorder_config` (pure validation) and the
+/// native branch of `recorder_start` (the sidecar path stays unvalidated, as
+/// before — the sidecar owns its own spec handling).
+fn validate_spec(spec: &RecordingSpec) -> R<()> {
+    if spec.schema_version > SCHEMA_VERSION {
+        return Err(e(format!(
+            "unsupported recording spec schema v{} (max v{})",
+            spec.schema_version,
+            SCHEMA_VERSION
+        )));
+    }
+    if let Some(c) = spec.area {
+        if c.w <= 0.0 || c.h <= 0.0 || !c.w.is_finite() || !c.h.is_finite() {
+            return Err(e("invalid capture area"));
+        }
+    }
+    if spec.fps > 240 {
+        return Err(e("fps above 240 is not supported"));
+    }
+    Ok(())
+}
+
+/// `{supported, native, backend?, sources, devices, microphones, hasPermission?}`
+/// for the source picker.
 #[tauri::command]
 pub fn recorder_sources(app: State<'_, App>) -> R<Value> {
     enabled(&app)?;
+    if let Some(backend) = crate::recorder_native::backend() {
+        return Ok(json!({
+            "supported": true,
+            "native": true,
+            "backend": backend.name(),
+            "hasPermission": backend.has_permission(),
+            "sources": backend.list_sources(false).unwrap_or_default(),
+            "devices": backend.list_devices().unwrap_or_default(),
+            "microphones": backend.list_microphones().unwrap_or_default(),
+        }));
+    }
     Ok(json!({
         "supported": false,
         "native": false,
@@ -630,25 +719,12 @@ pub fn recorder_sources(app: State<'_, App>) -> R<Value> {
 pub fn recorder_config(app: State<'_, App>, spec: Option<RecordingSpec>) -> R<Value> {
     enabled(&app)?;
     let spec = spec.unwrap_or_default();
-    if spec.schema_version > nexusvl_recorder::SCHEMA_VERSION {
-        return Err(e(format!(
-            "unsupported recording spec schema v{} (max v{})",
-            spec.schema_version,
-            nexusvl_recorder::SCHEMA_VERSION
-        )));
-    }
-    if let Some(c) = spec.area {
-        if c.w <= 0.0 || c.h <= 0.0 || !c.w.is_finite() || !c.h.is_finite() {
-            return Err(e("invalid capture area"));
-        }
-    }
-    if spec.fps > 240 {
-        return Err(e("fps above 240 is not supported"));
-    }
+    validate_spec(&spec)?;
     let cfg = spec.capture_config();
     Ok(json!({
         "ok": true,
         "schemaVersion": spec.schema_version,
+        "native": crate::recorder_native::backend().is_some(),
         "config": serde_json::to_value(&cfg).unwrap_or(Value::Null),
     }))
 }

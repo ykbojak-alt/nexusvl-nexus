@@ -138,6 +138,26 @@ at ≤60 fps with an audio channel when requested. Used by contract tests
 - A/V sync: shared `epoch`, chunk timestamps, lanes padded/trimmed to wall
   clock — the CODEX-wrecsync pattern (3–23 ms drift in PoC).
 
+## Desktop wiring (W-REC-R1-WIRE)
+
+- `nexusvl-desktop` feature `native-recorder` → `nexusvl-recorder/wgc-capture`
+  (Windows/MSVC only). Runtime gate stays `settings.recorderEnabled` — the
+  feature is the compile-time half of the double gate.
+- `recorder_sources` returns live backend data (`supported:true, native:true,
+  backend, hasPermission, sources/devices/microphones`) when a backend exists;
+  otherwise the R0 stub (`supported:false`, empty lists). `recorder_config`
+  adds a `native` flag; validation rules unchanged.
+- `recorder_start` prefers the native pipeline when `recorder_native::backend()`
+  returns `Some` — spec → `NativePipeline` → MP4 under
+  `<Movies>/NexusVL/Recordings/` (ffmpeg resolved via the core toolbox, so
+  user overrides/bundled builds apply). With no backend it falls through to
+  the sidecar flow unchanged. The engines never record simultaneously.
+- `recorder_stop` finishes whichever session is live (native first, then
+  sidecar) and imports through the same `import_recording` path;
+  `recorder_status` reports `state:"recording"` for either engine and a
+  top-level `native` availability flag.
+- `NativeSession::stop` removes the `.rec-*` encoder work dir on failure.
+
 ## Out of scope for R0 (per FORGE-wrecdecomp)
 
 Platform backends (R1 Windows first), encoder/muxing (ffmpeg pipeline reuse),

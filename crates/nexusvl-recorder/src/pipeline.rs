@@ -153,8 +153,15 @@ impl NativePipeline {
 }
 
 impl NativeSession {
+    /// Unix ms when the session started (for status reporting).
+    pub fn started_at(&self) -> i64 {
+        self.started_at
+    }
+
     /// Stop capture, finalize lanes to the wall-clock span, mux, return the
     /// recording metadata. Fails if the session was already stopped/dropped.
+    /// On failure the `.rec-*` work dir is removed so no half-written
+    /// encoder artifacts are left behind.
     pub async fn stop(mut self) -> Result<Recording> {
         if self.stop_fn.is_none() {
             bail!("recorder: session already stopped");
@@ -167,7 +174,19 @@ impl NativeSession {
         if let Some(stop) = self.stop_fn.take() {
             stop();
         }
+        let work_dir = self.work_dir.clone();
+        match self.finish(wall).await {
+            Ok(rec) => Ok(rec),
+            Err(e) => {
+                let _ = tokio::fs::remove_dir_all(&work_dir).await;
+                Err(e)
+            }
+        }
+    }
 
+    /// The post-teardown half of [`NativeSession::stop`]: join pumps, fit
+    /// lanes, mux. Separated so `stop` can clean the work dir on failure.
+    async fn finish(mut self, wall: Duration) -> Result<Recording> {
         // Join pumps: video task returns the encoder once frames drain.
         let enc = match self.video_task.take() {
             Some(t) => t.await.context("video pump join")??,

@@ -195,6 +195,9 @@ export type QualityPreset = "balanced" | "high";
 export type RecorderSources = {
   supported: boolean;
   native: boolean;
+  /// Backend id when supported (e.g. "windows-wgc"); absent on the stub.
+  backend?: string;
+  hasPermission?: boolean;
   sources: CaptureSource[];
   devices: CaptureDevice[];
   microphones: MicrophoneDevice[];
@@ -204,6 +207,8 @@ export type RecorderSources = {
 export type RecorderConfigResult = {
   ok: boolean;
   schemaVersion: number;
+  /// Whether a native capture backend is available in this build.
+  native?: boolean;
   config: {
     sourceId: string;
     crop: { x: number; y: number; w: number; h: number } | null;
