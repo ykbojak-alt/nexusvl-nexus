@@ -1,0 +1,50 @@
+# Native screen recorder — epic roadmap (post-0.5.0)
+
+Status: planning. Owner decision 2026-12-01: **own recorder module inside
+NexusVL, native platform backends, full Capptivo parity** — the Capptivo
+sidecar model is replaced, not extended.
+
+Source of truth for decomposition: `reports/FORGE-wrecdecomp.md` (farm copy;
+canonical milestone detail lives there until promoted into this repo).
+Capptivo reference source: v1.0.4 MIT (`SECHAK-AG/capptivo`) — porting/adapting
+code is license-compatible; requires attribution in `THIRD_PARTY_NOTICES.md`
+and per-file headers where code is derived.
+
+## Goal
+
+Replace the Capptivo sidecar with a native recorder: per-OS capture backends,
+system audio + mic, hardware/ffmpeg encoding, region picker, camera track,
+cursor/zoom effects, live annotations, project format and editor — all inside
+`crates/nexusvl-recorder` + Record UI, mock-first (`?mock&rec`).
+
+## Milestones (from FORGE decomp)
+
+| R | Scope | Size | Key risk |
+|---|---|---|---|
+| R0 | Contract: `CaptureSource`/`RecorderConfig` types, `CaptureBackend` trait, `schemaVersion`, `MockBackend`, `docs/release/RECORDER-NATIVE-CONTRACT.md` | S | over-versioning |
+| R1 | Screen + system audio → mp4: `backend/windows.rs` (WGC), `backend/macos.rs` (SCK), `backend/linux.rs` (xdg-desktop-portal/PipeWire); audio WASAPI/AVFoundation/Pulse; encoder hw/ffmpeg; session state machine | XL | 3 platform backends |
+| R2 | Region picker + mic: area overlay, `cpal` mic, device enum/warm-up | M | overlay freeze on Windows, BT mic quirks |
+| R3 | Camera + zoom + cursor FX: cursor 60Hz → cursor.json, camera track; MVP = raw + cursor + post-FX, live-FX → 0.6+ | XL | TS effects engine ~18 modules too big — MVP scope cut |
+| R4 | Timeline + live annotations + project format (`schemaVersion=1`, atomic store) + editor parity (pen/highlighter/eraser/shape/arrow, ASS overlay) | L | editor UI volume |
+
+Order: R0 → R1 (macOS-first, others stubbed) → R2 → R3(MVP) → R4.
+Each milestone starts on the mock backend; real backends land per-platform.
+
+## Parallel work already in flight
+
+- ARCH W-REC-ARCH: module map, crate/Tauri compat, per-platform feasibility, encoder strategy, effort estimate.
+- CODEX W-REC-FEAS: Windows spikes (`windows-capture`, `cpal`) + ffmpeg pipeline integration audit.
+- SPARK W-REC-UX: UX spec for full Capptivo parity in our design system.
+- DEVIN: W-REC-TESTS done (`29a92ba`); queue → W-REC-BATCH (scope E) → W-REC-R0 skeleton.
+
+## Dependencies / constraints
+
+- Platform matrix matches 0.5.0 release targets: Windows x64, macOS aarch64, Linux x86_64.
+- Capture crates (MIT/Apache): `windows-capture`, `scap`, `screencapturekit-sys`, `ashpd`, `pipewire`, `cpal` — verify versions compile against our Tauri/Rust stack (CODEX spike).
+- macOS Screen Recording TCC permission flow required (missing today) — part of R1/R2.
+- Keep `recorder_enabled` feature flag; native module lands behind it.
+- License: Capptivo MIT — attribution required wherever code is ported.
+
+## Relation to 0.5.0
+
+Independent epic; likely lands as 0.6.0+. Does not block platforms/signing work.
