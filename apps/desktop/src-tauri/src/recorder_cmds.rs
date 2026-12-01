@@ -54,20 +54,32 @@ fn enabled(app: &App) -> R<()> {
 pub async fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>, nslot: State<'_, NativeSlot>) -> R<Value> {
     let s = app.core.settings();
     let rec = Recorder::from_setting(&s.recorder_bin);
+    // A start in progress holds `start_gate` for the whole pipeline.start —
+    // report it as recording so the UI doesn't offer a second start and
+    // status doesn't lie "idle" mid-launch (W-REC desktop review MED-Z).
+    let starting = slot.start_gate.try_lock().is_err();
     // A live native session reports the same wire shape as the sidecar's
     // RecorderStatus::Recording (tagged enum → {"state":"recording",...}).
-    let native_at = nslot
-        .session
-        .try_lock()
-        .ok()
-        .and_then(|g| g.as_ref().map(|sess| sess.started_at()));
-    let status = match native_at {
-        Some(at) => json!({"state": "recording", "started_at": at}),
-        None => match slot.rec.try_lock() {
-            Ok(g) => g.as_ref().map(|r| serde_json::to_value(r.status()).unwrap_or(Value::Null)),
-            Err(_) => None,
+    let native_at = if starting {
+        None
+    } else {
+        nslot
+            .session
+            .try_lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|sess| sess.started_at()))
+    };
+    let status = if starting {
+        json!({"state": "recording"})
+    } else {
+        match native_at {
+            Some(at) => json!({"state": "recording", "started_at": at}),
+            None => match slot.rec.try_lock() {
+                Ok(g) => g.as_ref().map(|r| serde_json::to_value(r.status()).unwrap_or(Value::Null)),
+                Err(_) => None,
+            }
+            .unwrap_or_else(|| serde_json::to_value(rec.status()).unwrap_or(Value::Null)),
         }
-        .unwrap_or_else(|| serde_json::to_value(rec.status()).unwrap_or(Value::Null)),
     };
     // M3: speech-to-text readiness — faster-whisper component + the configured model.
     let whisper = json!({
@@ -237,7 +249,9 @@ pub async fn recorder_start(app: State<'_, App>, slot: State<'_, RecorderSlot>, 
 /// Best-effort import: the recording row is kept even when probing fails (e.g. a mock file).
 #[tauri::command]
 pub async fn recorder_stop(app: State<'_, App>, slot: State<'_, RecorderSlot>, nslot: State<'_, NativeSlot>) -> R<Value> {
-    enabled(&app)?;
+    // No `enabled()` gate: stopping a live session is cleanup and must work
+    // even if the user turned the feature off mid-recording (W-REC review
+    // MED-Z — otherwise the capture keeps running with no way to stop it).
     {
         let mut g = nslot.session.lock().await;
         if let Some(session) = g.take() {
