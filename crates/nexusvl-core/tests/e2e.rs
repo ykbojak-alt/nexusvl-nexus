@@ -45,6 +45,24 @@ async fn serve_file(State(root): State<PathBuf>, AxPath(p): AxPath<String>, h: H
     Response::builder().header("content-type", ct).header("accept-ranges", "bytes").header("content-length", data.len()).body(Body::from(data)).unwrap()
 }
 
+/// (): clip.mp4  4 KB / 40 , — aria2 ,
+/// Pause/Resume ; localhost , clip.mp4  Done  Pause .
+async fn drip(State(root): State<PathBuf>) -> Response<Body> {
+    let data = std::fs::read(root.join("clip.mp4")).unwrap();
+    let stream = futures_util::stream::unfold((data, 0usize), |(data, pos)| async move {
+        if pos >= data.len() {
+            return None;
+        }
+        tokio::time::sleep(Duration::from_millis(40)).await;
+        let end = (pos + 4096).min(data.len());
+        Some((Ok::<_, std::io::Error>(axum::body::Bytes::copy_from_slice(&data[pos..end])), (data, end)))
+    });
+    Response::builder()
+        .header("content-type", "video/mp4")
+        .body(Body::from_stream(stream))
+        .unwrap()
+}
+
 fn ffmpeg(args: &[&str]) {
     let st = Command::new("ffmpeg").args(["-hide_banner", "-loglevel", "error", "-y"]).args(args).status().unwrap();
     assert!(st.success(), "ffmpeg {args:?}");
@@ -91,7 +109,7 @@ async fn end_to_end() {
     let www = tmp.path().join("www");
     std::fs::create_dir_all(&www).unwrap();
     fixtures(&www);
-    let app = axum::Router::new().route("/{*p}", get(serve_file)).with_state(www.clone());
+    let app = axum::Router::new().route("/drip.mp4", get(drip)).route("/{*p}", get(serve_file)).with_state(www.clone());
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://127.0.0.1:{}", l.local_addr().unwrap().port());
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
@@ -249,7 +267,7 @@ async fn end_to_end() {
     assert!(!frames.is_empty() && frames.len() <= 6);
 
  // 8. (aria2 )
-    let j = core.add(AddRequest { url: format!("{base}/clip.mp4"), ..Default::default() }).unwrap();
+    let j = core.add(AddRequest { url: format!("{base}/drip.mp4"), ..Default::default() }).unwrap();
     core.act(j.id, JobAction::Pause).unwrap();
     let paused = tokio::time::timeout(Duration::from_secs(10), async {
         loop {
