@@ -172,6 +172,18 @@ export type RecorderStatus = {
   status?: { state: "idle" | "recording" | "unavailable"; started_at?: number; reason?: string };
   /** M3: local speech-recognition readiness (faster-whisper component + model). */
   whisper?: { available: boolean; model: string; modelReady: boolean };
+  /** W-REC-R0: whether a native capture backend is compiled in. */
+  native?: boolean;
+  /** W-REC-R0: sources list if native backend available. */
+  sources?: {
+    supported: boolean;
+    native: boolean;
+    backend?: string;
+    hasPermission?: boolean;
+    sources: { id: string; kind: "display" | "window" | "device"; title: string; width: number; height: number; isPrimary: boolean; thumbnail?: string }[];
+    devices: { deviceId: string; label: string }[];
+    microphones: { deviceId: string; label: string }[];
+  };
 };
 
 /// W-REC-R0 native capture contract — mirrors crates/nexusvl-recorder/src/model.rs.

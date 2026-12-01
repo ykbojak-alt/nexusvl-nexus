@@ -14,7 +14,7 @@ import { bytes, clock, whenLabel } from "@/lib/format";
 import { notify } from "@/lib/notify";
 import { modKey } from "@/lib/os";
 import { useApp } from "@/lib/store";
-import type { Annotation, RecorderStatus, ScreenRecording } from "@/lib/types";
+import type { Annotation, RecorderStatus, ScreenRecording, RecorderSources } from "@/lib/types";
 import { Icon } from "@/parts";
 import { Topbar } from "@/shell/Topbar";
 import { AreaPicker } from "./record/AreaPicker";
@@ -47,6 +47,15 @@ export function Record() {
   const [picking, setPicking] = useState(false);
   const [paused, setPaused] = useState(false);
   const [playheadMs, setPlayheadMs] = useState(0);
+
+  // Recorder sources state (displays, windows, mics)
+  const [sources, setSources] = useState<RecorderSources>({
+    supported: false,
+    native: false,
+    sources: [],
+    devices: [],
+    microphones: [],
+  });
 
   // Annotation form (seconds in the UI, ms on the wire).
   const [kind, setKind] = useState<"text" | "box">("text");
@@ -116,6 +125,7 @@ export function Record() {
 
   const enabled = settings?.recorderEnabled ?? status?.enabled ?? false;
   const state = status?.status?.state ?? "idle";
+  const native = status?.native ?? false;
 
   // ---------- Annotations ----------
 
@@ -474,6 +484,7 @@ export function Record() {
                   </Button>
                   <span className="cp-gen-meta">
                     {state === "unavailable" ? t("Recorder unavailable") : <>{t("Ready")} · {t("Ctrl/Cmd+Shift+R")}</>}
+                    {native && <span> · native</span>}
                   </span>
                 </div>
                 {status?.resolved && <code className="cp-gen-path">{status.resolved}</code>}

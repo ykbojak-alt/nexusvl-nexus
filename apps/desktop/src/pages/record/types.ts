@@ -16,6 +16,15 @@ export type RecordingSpec = {
   faceCam: boolean;
   /** Target frame rate; 0 = sidecar default. */
   fps: number;
+  // Native capture contract fields (R0+). All optional; the sidecar-era
+  // fields above stay valid. See RECORDER-NATIVE-CONTRACT.md.
+  schemaVersion?: number;
+  sourceId?: string | null;
+  systemAudio?: boolean;
+  micDeviceId?: string | null;
+  cursorFx?: boolean;
+  zoomFx?: boolean;
+  quality?: "balanced" | "high" | null;
 };
 
 export type CaptureKind = "full" | "window" | "area";
@@ -28,6 +37,13 @@ export type CaptureConfig = {
   faceCam: boolean;
   fps: number;
   area: Rect | null;
+  // Native capture additions
+  sourceId?: string | null;
+  systemAudio?: boolean;
+  micDeviceId?: string | null;
+  cursorFx?: boolean;
+  zoomFx?: boolean;
+  quality?: "balanced" | "high" | null;
 };
 
 export const DEFAULT_CAPTURE: CaptureConfig = {
@@ -37,6 +53,12 @@ export const DEFAULT_CAPTURE: CaptureConfig = {
   faceCam: false,
   fps: 30,
   area: null,
+  sourceId: null,
+  systemAudio: false,
+  micDeviceId: null,
+  cursorFx: false,
+  zoomFx: false,
+  quality: "balanced",
 };
 
 /** UI state → wire spec. A custom area implies a cropped capture; otherwise the display/window is used. */
@@ -47,5 +69,15 @@ export function toSpec(c: CaptureConfig): RecordingSpec {
     audio: c.audio,
     faceCam: c.faceCam,
     fps: c.fps,
+    schemaVersion: 1,
+    sourceId: c.sourceId,
+    systemAudio: c.systemAudio,
+    micDeviceId: c.micDeviceId,
+    cursorFx: c.cursorFx,
+    zoomFx: c.zoomFx,
+    quality: c.quality,
   };
 }
+
+// Native capture contract types re-exported from lib/types.ts
+export type { CaptureSource, CaptureDevice, MicrophoneDevice, RecorderSources } from "@/lib/types";
