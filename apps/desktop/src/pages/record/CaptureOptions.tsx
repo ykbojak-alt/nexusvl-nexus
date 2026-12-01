@@ -103,8 +103,8 @@ export function CaptureOptions({
           <Icon icon={Camera01Icon} size={16} stroke={1.6} />
           <Switch
             size="sm"
-            checked={config.camera}
-            onChange={(e) => onChange({ camera: e.target.checked })}
+            checked={config.faceCam}
+            onChange={(e) => onChange({ faceCam: e.target.checked })}
             aria-label={t("Camera")}
           />
         </div>

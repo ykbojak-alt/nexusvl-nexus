@@ -13,7 +13,7 @@ export function RecordingView({
   height,
   fps,
   audio,
-  camera,
+  faceCam,
   paused,
   onPause,
   onAnnotate,
@@ -24,7 +24,7 @@ export function RecordingView({
   height: number;
   fps: number;
   audio: boolean;
-  camera: boolean;
+  faceCam: boolean;
   paused: boolean;
   onPause: () => void;
   onAnnotate: () => void;
@@ -41,8 +41,10 @@ export function RecordingView({
     return () => clearInterval(id);
   }, []);
 
+  // Arm/disarm the camera stream (getUserMedia). Runs once on mount/unmount and
+  // whenever faceCam flips.
   useEffect(() => {
-    if (!camera) return;
+    if (!faceCam) return;
     let mounted = true;
     navigator.mediaDevices
       .getUserMedia({ video: true, audio: false })
@@ -54,10 +56,7 @@ export function RecordingView({
         streamRef.current = stream;
         setCameraAvailable(true);
         setCameraError(false);
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => undefined);
-        }
+        // Re-assign srcObject after the video element mounts (see the effect below).
       })
       .catch(() => {
         if (!mounted) return;
@@ -69,7 +68,19 @@ export function RecordingView({
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     };
-  }, [camera]);
+  }, [faceCam]);
+
+  // Wire the stream into the <video> element once it mounts. Guard against
+  // assigning srcObject before the DOM node exists — that was leaving PiP black.
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !cameraAvailable || !streamRef.current) return;
+    el.srcObject = streamRef.current;
+    el.play().catch(() => undefined);
+    return () => {
+      el.srcObject = null;
+    };
+  }, [cameraAvailable]);
 
   const elapsed = startedAt ? Math.max(0, (now - startedAt) / 1000) : 0;
   const label = clock(elapsed);
@@ -85,13 +96,13 @@ export function RecordingView({
           </span>
         </span>
         <span className="cp-gen-meta">
-          {audio ? t("Microphone on") : t("Microphone off")} · {camera ? (cameraError ? t("Camera unavailable") : t("Camera on")) : t("Camera off")}
+          {audio ? t("Microphone on") : t("Microphone off")} · {faceCam ? (cameraError ? t("Camera unavailable") : t("Camera on")) : t("Camera off")}
         </span>
       </div>
 
       <div className="cp-rec-preview">
         <div className="scene" data-label={paused ? t("Paused") : t("Live preview")} />
-        {camera && cameraAvailable && (
+        {faceCam && cameraAvailable && (
           <div className="cp-rec-pip">
             <video ref={videoRef} autoPlay muted playsInline style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }} />
             <span className="cp-rec-pip-label">
@@ -99,12 +110,12 @@ export function RecordingView({
             </span>
           </div>
         )}
-        {camera && !cameraAvailable && !cameraError && (
+        {faceCam && !cameraAvailable && !cameraError && (
           <div className="cp-rec-pip">
             <Icon icon={Camera01Icon} size={14} stroke={1.6} /> {t("Starting camera…")}
           </div>
         )}
-        {camera && cameraError && (
+        {faceCam && cameraError && (
           <div className="cp-rec-pip cp-rec-pip-error">
             <Icon icon={Camera01Icon} size={14} stroke={1.6} /> {t("Camera unavailable")}
           </div>

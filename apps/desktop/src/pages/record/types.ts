@@ -12,8 +12,8 @@ export type RecordingSpec = {
   area: Rect | null;
   /** Record the microphone. */
   audio: boolean;
-  /** Record the camera track (R3: getUserMedia preview + normalized camera.mp4). */
-  camera: boolean;
+  /** Overlay the camera as a picture-in-picture track. */
+  faceCam: boolean;
   /** Target frame rate; 0 = sidecar default. */
   fps: number;
   // Native capture contract fields (R0+). All optional; the sidecar-era
@@ -34,7 +34,7 @@ export type CaptureConfig = {
   kind: CaptureKind;
   display: string | null;
   audio: boolean;
-  camera: boolean;
+  faceCam: boolean;
   fps: number;
   area: Rect | null;
   // Native capture additions
@@ -50,7 +50,7 @@ export const DEFAULT_CAPTURE: CaptureConfig = {
   kind: "full",
   display: null,
   audio: true,
-  camera: false,
+  faceCam: false,
   fps: 30,
   area: null,
   sourceId: null,
@@ -67,7 +67,7 @@ export function toSpec(c: CaptureConfig): RecordingSpec {
     display: c.display,
     area: c.kind === "area" ? c.area : null,
     audio: c.audio,
-    camera: c.camera,
+    faceCam: c.faceCam,
     fps: c.fps,
     schemaVersion: 1,
     sourceId: c.sourceId,
