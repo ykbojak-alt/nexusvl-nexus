@@ -18,6 +18,7 @@ pub mod camera;
 pub mod cursor;
 pub mod encoder;
 pub mod model;
+pub mod permissions;
 pub mod pipeline;
 pub mod project;
 pub mod session;
@@ -35,6 +36,10 @@ pub use pipeline::{NativePipeline, NativeSession, DEFAULT_FPS};
 pub use model::{
     CaptureConfig, CaptureDevice, CaptureSource, CaptureSourceKind, MicrophoneDevice,
     RecorderCommand, RecorderEvent, Recording, RecordingSpec, Rect, SCHEMA_VERSION,
+};
+pub use permissions::{
+    PermissionKind, PermissionState, RecorderPermissionItem, RecorderPermissionSnapshot,
+    RecorderStartError, RecoveryAction, SourceAvailability, PERMISSION_SCHEMA_VERSION,
 };
 pub use session::{CaptureSession, SessionPhase, SessionStats};
 use anyhow::Result;

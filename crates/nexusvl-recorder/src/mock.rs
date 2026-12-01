@@ -151,6 +151,9 @@ impl CaptureBackend for MockBackend {
                 height: self.height,
                 is_primary: true,
                 thumbnail: None,
+                available: true,
+                availability: crate::permissions::SourceAvailability::Available,
+                reason: None,
             },
             CaptureSource {
                 id: "display:1".into(),
@@ -160,6 +163,9 @@ impl CaptureBackend for MockBackend {
                 height: self.height * 2,
                 is_primary: false,
                 thumbnail: None,
+                available: true,
+                availability: crate::permissions::SourceAvailability::Available,
+                reason: None,
             },
         ])
     }

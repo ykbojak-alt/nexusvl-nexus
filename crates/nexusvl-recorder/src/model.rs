@@ -112,6 +112,19 @@ pub struct CaptureSource {
     /// Optional thumbnail (PNG data URL or path) — only when requested.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thumbnail: Option<String>,
+    /// W-REC-PERM-IMPL additive fields: whether this source can be captured
+    /// right now. Backends report `Available`; the `recorder_sources` command
+    /// downgrades to `RequiresPermission`/`RequiresPicker`/`Unavailable`.
+    #[serde(default = "default_true")]
+    pub available: bool,
+    #[serde(default)]
+    pub availability: crate::permissions::SourceAvailability,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// A video input device (camera).

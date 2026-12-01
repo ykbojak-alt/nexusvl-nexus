@@ -81,6 +81,9 @@ impl CaptureBackend for WgcBackend {
                 height: m.height().unwrap_or(0),
                 is_primary: i == 0,
                 thumbnail: None, // thumbnails are expensive; R1 leaves them empty
+                available: true,
+                availability: crate::permissions::SourceAvailability::Available,
+                reason: None,
             });
         }
         for (i, w) in Window::enumerate()
@@ -100,6 +103,9 @@ impl CaptureBackend for WgcBackend {
                 height: w.height().unwrap_or(0).max(0) as u32,
                 is_primary: false,
                 thumbnail: None,
+                available: true,
+                availability: crate::permissions::SourceAvailability::Available,
+                reason: None,
             });
         }
         Ok(out)
