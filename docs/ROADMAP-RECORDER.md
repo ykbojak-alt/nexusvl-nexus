@@ -46,6 +46,14 @@ Each milestone starts on the mock backend; real backends land per-platform.
 - Remaining R1 risks: A/V sync (shared epoch), WGC DPI/multi-monitor, no hw encode yet, Linux/Wayland matrix, macOS SCK/scap pin
 - R1 design (draft): `ARCH-wrecr1design.md` in farm reports — Tauri-free CaptureBackend trait, Idle→Preparing→Recording→Finalizing state machine, shared-epoch A/V sync, libx264+fragmented-MP4 encoder now, hw-encode probe interface later
 
+## Design docs (all delivered 2026-12-01)
+
+- R1 recorder-core: `ARCH-wrecr1design.md` — CaptureBackend trait, state machine, shared-epoch A/V sync, libx264+frag-MP4
+- R2 region/mic/permissions: `ARCH-wrecr2design.md`
+- R3 camera/cursor/FX MVP: `ARCH-wrecr3design.md`
+- R4 timeline/project/editor MVP (ASS-overlay, no wgpu): `ARCH-wrecr4design.md`
+- Acceptance matrix: pending `FORGE-wrecaccept.md`
+
 ## Effort estimate (ARCH)
 
 MVP recorder-core 3–5 weeks; 3-platform parity 6–10 weeks; editor/export engine = separate XL epic (wgpu/glyphon). Recommendation: split into **recorder-core** (capture+encode+save) and **editor/export** tracks; editor is a second product, not part of recorder MVP.
