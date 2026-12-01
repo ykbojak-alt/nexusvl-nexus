@@ -351,5 +351,17 @@
   "This system's screen sharing isn't supported yet": "Le partage d'écran de ce système n'est pas encore pris en charge",
   "Opening system settings…": "Ouverture des réglages système…",
   "Settings opened. Allow access for NexusVL, then come back": "Réglages ouverts. Autorisez l'accès pour NexusVL puis revenez",
-  "Couldn't open system settings. Open them yourself and allow access for NexusVL": "Impossible d'ouvrir les réglages. Ouvrez-les vous-même et autorisez NexusVL"
+  "Couldn't open system settings. Open them yourself and allow access for NexusVL": "Impossible d'ouvrir les réglages. Ouvrez-les vous-même et autorisez NexusVL",
+  "Open settings": "Ouvrir les réglages",
+  "Permission: Denied": "Autorisation : refusée",
+  "Permission: Granted": "Autorisation : accordée",
+  "Permission: Not applicable": "Autorisation : sans objet",
+  "Permission: Not determined": "Autorisation : non déterminée",
+  "Permission: Restricted": "Autorisation : restreinte",
+  "Permission: Unknown": "Autorisation : inconnue",
+  "Request permission": "Demander l'autorisation",
+  "Reselect source": "Choisir à nouveau la source",
+  "Screen capture": "Capture d'écran",
+  "Screen capture permission is required to record": "L'autorisation de capture d'écran est requise pour enregistrer",
+  "Source picker consent": "Consentement au sélecteur de source"
 }
