@@ -592,6 +592,11 @@ impl ProjectStore {
                 if dir.exists() {
                     // Lost a race (wrap_file/finalize landed meanwhile):
                     // merge into the now-existing dir rather than rename over.
+                    // MED-X: staging already HOLDS the moved media — put it
+                    // back at the source paths first, or finalize_into would
+                    // look for files that no longer exist and staging's
+                    // removal would destroy the only copy (data loss).
+                    restore_staging_media(&staging, input);
                     let _ = std::fs::remove_dir_all(&staging);
                     let _guard = self.manifest_write.lock().unwrap_or_else(|e| e.into_inner());
                     let project = self.finalize_into(&dir, &id, input)?;
@@ -613,10 +618,7 @@ impl ProjectStore {
             Err(e) => {
                 // Best-effort restore so a staging failure doesn't eat the
                 // finished video/cursor track along with the temp dir.
-                let _ = move_into(&staging.join("screen.mp4"), input.screen_src);
-                if let Some(c) = input.cursor_src {
-                    let _ = move_into(&staging.join("cursor.json"), c);
-                }
+                restore_staging_media(&staging, input);
                 let _ = std::fs::remove_dir_all(&staging);
                 Err(e)
             }
@@ -812,6 +814,16 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 fn write_json<T: Serialize>(dir: &Path, name: &str, value: &T) -> Result<()> {
     let bytes = serde_json::to_vec_pretty(value)?;
     atomic_write(&dir.join(name), &bytes).with_context(|| format!("atomic write {name}"))
+}
+
+/// Move media that `finalize_into` already relocated into `staging` back to
+/// the `NativeFinalize` source paths, so a retry/merge can find them again.
+/// Best-effort: missing pieces are skipped (e.g. cursor track was absent).
+fn restore_staging_media(staging: &Path, input: &NativeFinalize<'_>) {
+    let _ = move_into(&staging.join("screen.mp4"), input.screen_src);
+    if let Some(c) = input.cursor_src {
+        let _ = move_into(&staging.join("cursor.json"), c);
+    }
 }
 
 /// Move `src` to `dst` (rename; copy+remove fallback across volumes).
@@ -1086,6 +1098,42 @@ mod tests {
         // Reload through store → schema valid.
         let loaded = s.load(&p.id).unwrap();
         assert_eq!(loaded.id, p.id);
+    }
+
+    /// CODEX R4-VERIFY MED-X: after `finalize_into` moves media into the
+    /// staging dir, a lost publish race must RETURN the files to their
+    /// source paths before staging is deleted — otherwise the merge retry
+    /// finds nothing and `remove_dir_all` destroys the only copy.
+    #[test]
+    fn restore_staging_media_returns_moved_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let staging = tmp.path().join(".rec_x.incoming-1");
+        std::fs::create_dir_all(&staging).unwrap();
+        let work = tmp.path().join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        let screen = work.join("final.mp4");
+        let cursor = work.join("cursor.json");
+        std::fs::write(&screen, b"mp4-bytes").unwrap();
+        std::fs::write(&cursor, b"{}").unwrap();
+        // Simulate finalize_into having already moved both into staging.
+        std::fs::rename(&screen, staging.join("screen.mp4")).unwrap();
+        std::fs::rename(&cursor, staging.join("cursor.json")).unwrap();
+        assert!(!screen.exists() && !cursor.exists());
+
+        let spec = RecordingSpec::default();
+        let input = NativeFinalize {
+            id: None, spec: &spec, screen_src: &screen, cursor_src: Some(&cursor),
+            width: 100, height: 100, fps: 30, duration_ms: 1000,
+            frames_encoded: 30, frames_dropped: 0, scale_factor: 1.0,
+            encoder_label: "libx264-veryfast", audio_lanes: &[],
+            started_at_ms: 0, title: None,
+        };
+        restore_staging_media(&staging, &input);
+
+        assert_eq!(std::fs::read(&screen).unwrap(), b"mp4-bytes");
+        assert_eq!(std::fs::read(&cursor).unwrap(), b"{}");
+        assert!(!staging.join("screen.mp4").exists());
+        assert!(!staging.join("cursor.json").exists());
     }
 
     #[test]

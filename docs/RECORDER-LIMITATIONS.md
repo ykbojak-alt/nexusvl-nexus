@@ -46,6 +46,7 @@
 | **Camera native = R3.1/R4** | R3 MVP = webview `getUserMedia`+`MediaRecorder`. Native MediaFoundation (Windows) / AVFoundation (macOS) — R3.1/R4. |
 | **Multi-monitor DPI** | WGC — per-monitor-DPI-aware. Multi-monitor + scale-factor >1 — edge cases (DPI-конвертация в region picker). |
 | **Long recordings (>несколько минут)** | Аудио-чанки накапливаются в памяти (`Vec<Chunk>` с timestamps). Для очень длинных записей — либо стрим-мукс на лету (ffmpeg `-itsoffset`), либо периодическая запись. R1 — in-memory. |
+| **Camera ingest — произвольный путь (MED-Y, accepted)** | `recorder_camera_ingest` принимает файл с любого пути, выбранного пользователем через file picker (webview trusted). Файл нормализуется и копируется в project dir — исходник не трогается. Остаточный риск: скомпрометированный/вредоносный webview-контент теоретически мог бы указать путь вне recordings root — принято как есть (webview — trusted surface), containment проверяется только для project dir, не для source-файла. Задокументировано по решению ALICE/CODEX R4-VERIFY. |
 
 ### Известные риски (из спайков)
 
