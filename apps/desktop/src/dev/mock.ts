@@ -900,6 +900,7 @@ export function createMock() {
         fps: spec?.fps ?? 0,
         showCursor: true,
         systemAudio: spec?.systemAudio ?? false,
+        microphone: spec?.audio ?? false,
         micDeviceId: spec?.audio ? (spec?.micDeviceId ?? null) : null,
         quality: spec?.quality ?? null,
       },

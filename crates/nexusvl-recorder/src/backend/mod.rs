@@ -48,7 +48,9 @@ pub struct RawFrame {
     pub timestamp: Duration,
 }
 
-/// One raw audio chunk (interleaved PCM).
+/// One raw audio chunk: interleaved **f32 little-endian** PCM.
+/// `timestamp` is the capture instant of the chunk's first sample, as a
+/// `Duration` since `CaptureHandle::epoch` (may be ~0 for early chunks).
 #[derive(Debug)]
 pub struct RawAudio {
     pub data: Vec<u8>,
@@ -56,6 +58,11 @@ pub struct RawAudio {
     pub channels: u16,
     pub timestamp: Duration,
 }
+
+/// Windows native backend (WGC screen capture + cpal loopback/mic).
+/// Compiled only on Windows with the `wgc-capture` feature.
+#[cfg(all(windows, feature = "wgc-capture"))]
+pub mod windows;
 
 /// Live capture session. Dropping it (or calling [`CaptureHandle::stop`]) stops
 /// the backend producer; channels close once buffered data drains.
@@ -116,6 +123,42 @@ impl Drop for CaptureHandle {
     }
 }
 
+/// Owned parts of a [`CaptureHandle`], for pipelines that move the channels
+/// into pump tasks while keeping the stop closure + epoch for teardown.
+pub struct CaptureParts {
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub frames: mpsc::Receiver<RawFrame>,
+    pub audio: Option<mpsc::Receiver<RawAudio>>,
+    pub mic: Option<mpsc::Receiver<RawAudio>>,
+    pub dropped: Arc<AtomicU64>,
+    pub notice: Option<String>,
+    pub epoch: Instant,
+    /// Idempotent backend teardown (same as `CaptureHandle::stop`).
+    pub stop: Option<Box<dyn FnOnce() + Send>>,
+}
+
+impl CaptureHandle {
+    /// Decompose into owned parts (consumes the handle without stopping —
+    /// the caller MUST invoke `parts.stop` or drop the receivers to end the
+    /// capture; see [`CaptureParts`]).
+    pub fn into_parts(mut self) -> CaptureParts {
+        CaptureParts {
+            width: self.width,
+            height: self.height,
+            fps: self.fps,
+            frames: std::mem::replace(&mut self.frames, mpsc::channel(1).1),
+            audio: self.audio.take(),
+            mic: self.mic.take(),
+            dropped: self.dropped.clone(),
+            notice: self.notice.take(),
+            epoch: self.epoch,
+            stop: self.stop.take(),
+        }
+    }
+}
+
 /// A platform capture backend. Implementations must be `Send + Sync` and cheap
 /// to construct; `start` may block briefly while the OS grants the capture.
 pub trait CaptureBackend: Send + Sync {
@@ -173,6 +216,7 @@ mod tests {
         let config = CaptureConfig {
             source_id: "display:0".into(),
             fps: 30,
+            microphone: true,
             mic_device_id: Some("mic:0".into()),
             ..Default::default()
         };

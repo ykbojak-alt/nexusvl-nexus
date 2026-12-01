@@ -146,6 +146,8 @@ pub struct CaptureConfig {
     pub show_cursor: bool,
     /// Record system audio.
     pub system_audio: bool,
+    /// Record the microphone (device default unless `mic_device_id` names one).
+    pub microphone: bool,
     /// Microphone device id; None = backend default / off.
     pub mic_device_id: Option<String>,
     /// Encoder quality; None = backend default (Balanced).
@@ -160,6 +162,7 @@ impl Default for CaptureConfig {
             fps: 0,
             show_cursor: true,
             system_audio: false,
+            microphone: false,
             mic_device_id: None,
             quality: None,
         }
@@ -182,6 +185,7 @@ impl RecordingSpec {
             // default. `cursor_fx`/`zoom_fx` stay spec-level until then.
             show_cursor: true,
             system_audio: self.system_audio,
+            microphone: self.audio,
             mic_device_id: if self.audio { self.mic_device_id.clone() } else { None },
             quality: self.quality,
         }

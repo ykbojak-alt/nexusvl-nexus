@@ -41,9 +41,10 @@ in R0.
   (= crop rect), `audio`, `faceCam`, `fps` remain valid.
 - `CaptureConfig` — resolved request passed to `CaptureBackend::start`
   (`RecordingSpec::capture_config()`): `sourceId` (empty = backend default),
-  `crop`, `fps`, `showCursor`, `systemAudio`, `micDeviceId`, `quality`.
-  Resolution rules: `sourceId` beats `display`; `area` becomes `crop`;
-  `micDeviceId` is dropped unless `audio` is true.
+  `crop`, `fps`, `showCursor`, `systemAudio`, `microphone`, `micDeviceId`,
+  `quality`. Resolution rules: `sourceId` beats `display`; `area` becomes
+  `crop`; `microphone` mirrors spec `audio`; `micDeviceId` is dropped unless
+  `audio` is true.
 - `CaptureSource { id, kind, title, width, height, isPrimary, thumbnail? }`,
   `CaptureSourceKind = display|window|device`. Id format: `"display:<n>"`,
   `"window:<pid>"`, `"device:<udid>"` — stable for the boot session only.
@@ -106,6 +107,36 @@ at ≤60 fps with an audio channel when requested. Used by contract tests
 - Peers MUST reject `schemaVersion > SCHEMA_VERSION` (see `recorder_config`).
 - TS mirrors live in `apps/desktop/src/lib/types.ts` — keep field names
   camelCase in lockstep.
+
+## R1 additions (W-REC-R1-WIN)
+
+- `encoder.rs` — `FfmpegRecorder`: BGRA pipe → `libx264` **fragmented MP4**
+  (`+frag_keyframe+empty_moov+default_base_moof`, crash-resilient), 30 s
+  finalize timeout with kill. `AudioTap`: timestamped f32le chunks aligned to
+  the epoch (pad leading silence / trim overlap), lanes fit to wall-clock via
+  `fit_pcm_to`. `find_ffmpeg()`/`find_ffprobe()`: env `NEXUSVL_FFMPEG` → PATH
+  → dev fallback.
+- `pipeline.rs` — `NativePipeline`/`NativeSession`: backend.start →
+  `CaptureHandle::into_parts()` → video pump (epoch-anchored CFR pacer: latest
+  frame per tick, dup on gaps — equivalent to PoC `setpts` retime, done
+  pre-encode) + per-lane audio pumps → `stop()` joins pumps, fits PCM lanes to
+  `epoch.elapsed()` wall time, muxes (`-c:v copy -c:a aac`, amix for 2 lanes,
+  `aresample=48000` stereo) → `Recording`.
+- `backend/windows/` (feature `wgc-capture`, Windows-only):
+  - `wgc.rs` — `WgcBackend`: `windows-capture` 2.x `start_free_threaded`,
+    `Monitor`/`Window` sources (`display:<i>`/`window:<i>`), BGRA8 unpadded
+    frames, `try_send` + dropped counter (never blocks capture thread),
+    `CaptureControl::stop()` teardown.
+  - `audio.rs` — cpal loopback (input stream on default OUTPUT device = WASAPI
+    loopback) + mic (default INPUT), F32/I16/U16 → f32le, per-chunk
+    `t_start = now - duration` on the shared epoch, `try_send` (real-time
+    callback must not block).
+- `CaptureHandle::into_parts()`/`CaptureParts` — splits channels from the stop
+  closure + epoch for pump-task ownership.
+- `CaptureConfig.microphone` added (mirrors spec `audio`); `RawAudio.data` is
+  interleaved **f32le**.
+- A/V sync: shared `epoch`, chunk timestamps, lanes padded/trimmed to wall
+  clock — the CODEX-wrecsync pattern (3–23 ms drift in PoC).
 
 ## Out of scope for R0 (per FORGE-wrecdecomp)
 

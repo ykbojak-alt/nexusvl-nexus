@@ -210,6 +210,7 @@ export type RecorderConfigResult = {
     fps: number;
     showCursor: boolean;
     systemAudio: boolean;
+    microphone: boolean;
     micDeviceId: string | null;
     quality: QualityPreset | null;
   };

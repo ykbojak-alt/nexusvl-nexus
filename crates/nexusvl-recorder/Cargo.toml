@@ -8,6 +8,13 @@ description = "NexusVL screen recorder bridge: launches the external Capptivo ap
 [features]
 # Fake sidecar for tests and local development (no real Capptivo needed)
 mock = []
+# Native in-process capture: Windows WGC video + cpal loopback/mic (R1).
+# Encoder + pipeline are platform-independent and always compiled.
+wgc-capture = ["dep:windows-capture", "dep:cpal"]
+
+[target.'cfg(windows)'.dependencies]
+windows-capture = { version = "2.0.1", optional = true }
+cpal = { version = "0.17", optional = true }
 
 [dependencies]
 anyhow.workspace = true

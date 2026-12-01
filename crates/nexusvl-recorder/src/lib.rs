@@ -13,14 +13,18 @@
 
 pub mod annotations;
 pub mod backend;
+pub mod encoder;
 pub mod model;
+pub mod pipeline;
 pub mod session;
 pub mod sidecar;
 #[cfg(any(test, feature = "mock"))]
 pub mod mock;
 
 pub use annotations::{filter_chain as annotation_filter_chain, Annotation, AnnotationKind};
-pub use backend::{CaptureBackend, CaptureHandle, QualityPreset, RawAudio, RawFrame};
+pub use backend::{CaptureBackend, CaptureHandle, CaptureParts, QualityPreset, RawAudio, RawFrame};
+pub use encoder::{find_ffmpeg, AudioLane, AudioTap, FfmpegRecorder};
+pub use pipeline::{NativePipeline, NativeSession, DEFAULT_FPS};
 pub use model::{
     CaptureConfig, CaptureDevice, CaptureSource, CaptureSourceKind, MicrophoneDevice,
     RecorderCommand, RecorderEvent, Recording, RecordingSpec, Rect, SCHEMA_VERSION,

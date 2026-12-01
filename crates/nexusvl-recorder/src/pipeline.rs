@@ -1,0 +1,307 @@
+//! Native in-process recording pipeline (W-REC-R1).
+//!
+//! Ties the R0 seam together without any Tauri dependency:
+//!
+//! ```text
+//! RecordingSpec ──capture_config()──▶ CaptureBackend::start ──▶ CaptureHandle
+//!                                                        ├─ frames ─▶ CFR pacer ─▶ FfmpegRecorder (frag MP4)
+//!                                                        ├─ audio  ─▶ AudioTap (system.pcm)
+//!                                                        └─ mic    ─▶ AudioTap (mic.pcm)
+//! stop() ─▶ lanes fit to wall-clock ─▶ ffmpeg mux ─▶ final.mp4
+//! ```
+//!
+//! A/V sync follows ARCH-wrecr1design §5 / CODEX-wrecsync: one
+//! `CaptureHandle::epoch`, every `RawFrame`/`RawAudio` timestamp is a `Duration`
+//! from it; audio lanes are padded/trimmed to the recording wall time. Video is
+//! paced to a true CFR grid anchored at session start (latest frame wins per
+//! tick; duplicates fill gaps) — equivalent to the PoC's `setpts` retime but
+//! done before encode, so the muxed file needs no video filter.
+
+use crate::backend::{CaptureBackend, RawFrame};
+use crate::encoder::{AudioLane, AudioTap, FfmpegRecorder};
+use crate::model::{Recording, RecordingSpec, SCHEMA_VERSION};
+use anyhow::{bail, Context, Result};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicU64;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::task::JoinHandle;
+
+/// Default target fps when the spec leaves `fps = 0`.
+pub const DEFAULT_FPS: u32 = 30;
+
+/// An active native recording. Created by [`NativePipeline::start`], finished
+/// by [`NativeSession::stop`] (or `Drop`, which aborts tasks best-effort).
+pub struct NativeSession {
+    /// Backend teardown closure + shared epoch/dropped counter, kept for stop().
+    stop_fn: Option<Box<dyn FnOnce() + Send>>,
+    epoch: Instant,
+    dropped: Arc<AtomicU64>,
+    started_at: i64,
+    work_dir: PathBuf,
+    final_path: PathBuf,
+    video_task: Option<JoinHandle<Result<FfmpegRecorder>>>,
+    audio_tasks: Vec<JoinHandle<Result<(PathBuf, u32, u16)>>>,
+}
+
+/// Backend + encoder wiring; cheap to construct. One active session at a time
+/// is the caller's job (`CaptureBackend::start` implementations reject or
+/// serialize concurrent captures).
+pub struct NativePipeline {
+    pub backend: Arc<dyn CaptureBackend>,
+    /// Path to the ffmpeg binary (see [`crate::encoder::find_ffmpeg`]).
+    pub ffmpeg: PathBuf,
+}
+
+impl NativePipeline {
+    pub fn new(backend: Arc<dyn CaptureBackend>, ffmpeg: PathBuf) -> Self {
+        NativePipeline { backend, ffmpeg }
+    }
+
+    /// Validate the spec and start capture + encode. Returns a live session;
+    /// the produced file appears after [`NativeSession::stop`].
+    pub async fn start(&self, spec: &RecordingSpec, out_dir: &Path) -> Result<NativeSession> {
+        if spec.schema_version > SCHEMA_VERSION {
+            bail!("unsupported recording spec schema v{}", spec.schema_version);
+        }
+        let config = spec.capture_config();
+        let handle = self.backend.start(&config)?;
+        let mut parts = handle.into_parts();
+        let fps = if parts.fps > 0 { parts.fps } else if config.fps > 0 { config.fps } else { DEFAULT_FPS };
+        let (width, height) = (parts.width, parts.height);
+        if width == 0 || height == 0 {
+            bail!("capture backend reported {width}x{height}");
+        }
+        let stop_fn = parts.stop.take();
+        let epoch = parts.epoch;
+        let dropped = parts.dropped.clone();
+
+        // Work dir keeps encoder artifacts next to the final file.
+        let work_dir = out_dir.join(format!(".rec-{}", now_ms()));
+        let enc = FfmpegRecorder::start(&self.ffmpeg, &work_dir, width, height, fps).await?;
+        let final_path = work_dir.join("final.mp4");
+
+        // --- Video pump: epoch-anchored CFR pacer -------------------------
+        // Each tick writes the newest frame; frames arriving faster than fps
+        // replace `current` (implicit drop), slower sources get duplicates.
+        let mut frames_rx = parts.frames;
+        let frame_dur = Duration::from_secs_f64(1.0 / fps as f64);
+        let video_task = tokio::spawn(async move {
+            let mut enc = enc;
+            let mut ticker = tokio::time::interval(frame_dur);
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            let mut current: Option<RawFrame> = None;
+            loop {
+                tokio::select! {
+                    incoming = frames_rx.recv() => {
+                        match incoming {
+                            Some(f) => current = Some(f),
+                            None => break, // producer closed → finalize
+                        }
+                    }
+                    _ = ticker.tick() => {
+                        if let Some(f) = &current {
+                            if let Err(e) = enc.write_frame(f).await {
+                                tracing::warn!("encoder write failed: {e}");
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(enc)
+        });
+
+        // --- Audio pumps: timestamped chunks → epoch-aligned PCM lanes -----
+        // Sample rate/channels are only known after the first chunk, so the
+        // tap is created lazily inside the task; the file is fit to the wall
+        // clock at stop() via `fit_pcm_to`.
+        let mut audio_tasks = Vec::new();
+        for (kind, rx) in [("system", parts.audio), ("mic", parts.mic)] {
+            let Some(mut rx) = rx else { continue };
+            let work = work_dir.clone();
+            audio_tasks.push(tokio::spawn(async move {
+                let mut tap: Option<AudioTap> = None;
+                while let Some(chunk) = rx.recv().await {
+                    if tap.is_none() {
+                        tap = Some(AudioTap::create(&work, kind, chunk.sample_rate, chunk.channels)?);
+                    }
+                    tap.as_mut().unwrap().push(&chunk)?;
+                }
+                match tap {
+                    Some(t) => {
+                        let (sr, ch) = (t.sample_rate, t.channels);
+                        let path = t.into_path();
+                        Ok((path, sr, ch))
+                    }
+                    None => bail!("{kind} audio stream produced no chunks"),
+                }
+            }));
+        }
+
+        Ok(NativeSession {
+            stop_fn,
+            epoch,
+            dropped,
+            started_at: now_ms(),
+            work_dir,
+            final_path,
+            video_task: Some(video_task),
+            audio_tasks,
+        })
+    }
+}
+
+impl NativeSession {
+    /// Stop capture, finalize lanes to the wall-clock span, mux, return the
+    /// recording metadata. Fails if the session was already stopped/dropped.
+    pub async fn stop(mut self) -> Result<Recording> {
+        if self.stop_fn.is_none() {
+            bail!("recorder: session already stopped");
+        }
+        // Wall time = epoch → now, measured BEFORE stopping producers so late
+        // audio chunks still fit inside the window (reference: video wallclock).
+        let wall = self.epoch.elapsed();
+        // Backend teardown: runs the stop closure → producers halt → channels
+        // close after draining.
+        if let Some(stop) = self.stop_fn.take() {
+            stop();
+        }
+
+        // Join pumps: video task returns the encoder once frames drain.
+        let enc = match self.video_task.take() {
+            Some(t) => t.await.context("video pump join")??,
+            None => bail!("video pump missing"),
+        };
+        let frames_written = enc.frames_written;
+        let frames_dropped = self.dropped.load(std::sync::atomic::Ordering::Relaxed);
+        tracing::debug!("native recording: {frames_written} frames, {frames_dropped} dropped, wall {wall:?}");
+
+        // Finalize each audio lane to exactly `wall` seconds, then mux.
+        let mut lanes = Vec::new();
+        for task in self.audio_tasks.drain(..) {
+            match task.await {
+                Ok(Ok((path, sr, ch))) => {
+                    crate::encoder::fit_pcm_to(&path, sr, ch, wall)?;
+                    lanes.push(AudioLane { path, sample_rate: sr, channels: ch });
+                }
+                Ok(Err(e)) => tracing::warn!("audio lane failed: {e}"),
+                Err(e) => tracing::warn!("audio pump join failed: {e}"),
+            }
+        }
+        let out = enc.finish(lanes, wall).await?;
+        let final_path = if out == self.work_dir.join("video.mp4") {
+            // No audio lanes → fragmented MP4 is already the product; rename
+            // to the advertised final name.
+            let dst = self.final_path.clone();
+            if out != dst {
+                tokio::fs::rename(&out, &dst)
+                    .await
+                    .or_else(|_| std::fs::rename(&out, &dst).map(|_| ()))?;
+            }
+            dst
+        } else {
+            out
+        };
+        let meta = tokio::fs::metadata(&final_path).await?;
+        Ok(Recording {
+            id: format!("native-{}", self.started_at),
+            path: final_path,
+            started_at: self.started_at,
+            duration_ms: wall.as_millis() as u64,
+            bytes: meta.len(),
+        })
+    }
+}
+
+impl Drop for NativeSession {
+    fn drop(&mut self) {
+        // Abort pumps if the session is dropped without stop() — run the
+        // backend stop closure so producers halt, then abort tasks. The ffmpeg
+        // child sees stdin EOF when its owning task is aborted/dropped.
+        if let Some(stop) = self.stop_fn.take() {
+            stop();
+        }
+        if let Some(t) = self.video_task.take() {
+            t.abort();
+        }
+        for t in self.audio_tasks.drain(..) {
+            t.abort();
+        }
+    }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encoder::find_ffmpeg;
+    use crate::mock::MockBackend;
+    use crate::model::RecordingSpec;
+
+    /// End-to-end: MockBackend frames+audio → real ffmpeg → playable MP4.
+    /// Skips gracefully when no ffmpeg binary is available.
+    #[tokio::test]
+    async fn native_pipeline_mock_records_mp4() {
+        let Some(ffmpeg) = find_ffmpeg() else {
+            eprintln!("skip: no ffmpeg binary");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let pipeline = NativePipeline::new(Arc::new(MockBackend::default()), ffmpeg);
+        let spec = RecordingSpec {
+            fps: 15,
+            audio: true,        // → microphone lane
+            system_audio: true, // → system lane (mock merges both requests
+                                //  into one mic channel; mux still exercised)
+            ..Default::default()
+        };
+        let session = pipeline.start(&spec, dir.path()).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        let rec = session.stop().await.unwrap();
+        assert!(rec.path.is_file(), "final mp4 exists: {}", rec.path.display());
+        assert!(rec.bytes > 500, "non-empty mp4, got {} bytes", rec.bytes);
+        assert!(rec.duration_ms >= 500, "duration ≈ wall clock, got {}", rec.duration_ms);
+        // MP4 must contain an ftyp box.
+        let head = std::fs::read(&rec.path).unwrap();
+        assert!(head.windows(4).any(|w| w == b"ftyp"), "mp4 ftyp box present");
+        // When ffprobe is available, verify streams + A/V duration parity
+        // (the CODEX-wrecsync acceptance criterion).
+        if let Some(probe) = crate::encoder::find_ffprobe() {
+            let out = std::process::Command::new(probe)
+                .args([
+                    "-hide_banner", "-v", "error",
+                    "-show_entries", "stream=codec_type:format=duration",
+                    "-of", "default=noprint_wrappers=1",
+                ])
+                .arg(&rec.path)
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&out.stdout);
+            assert!(text.contains("codec_type=video"), "video stream: {text}");
+            assert!(text.contains("codec_type=audio"), "audio stream muxed: {text}");
+        }
+    }
+
+    #[tokio::test]
+    async fn native_pipeline_video_only() {
+        let Some(ffmpeg) = find_ffmpeg() else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let pipeline = NativePipeline::new(Arc::new(MockBackend::default()), ffmpeg);
+        let session = pipeline
+            .start(&RecordingSpec { fps: 15, ..Default::default() }, dir.path())
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let rec = session.stop().await.unwrap();
+        assert!(rec.path.is_file());
+        assert!(rec.bytes > 500, "got {} bytes", rec.bytes);
+        assert_eq!(rec.path.file_name().unwrap(), "final.mp4");
+    }
+}

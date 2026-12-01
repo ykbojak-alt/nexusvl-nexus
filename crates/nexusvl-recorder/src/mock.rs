@@ -179,7 +179,7 @@ impl CaptureBackend for MockBackend {
         let fps = if config.fps == 0 { self.fps } else { config.fps.min(60) };
         let interval = Duration::from_secs_f64(1.0 / fps.max(1) as f64);
         let frame_bytes = (width * 4) as usize;
-        let audio_on = config.mic_device_id.is_some() || config.system_audio;
+        let audio_on = config.microphone || config.system_audio;
 
         tokio::spawn(async move {
             let epoch = std::time::Instant::now();
@@ -211,9 +211,10 @@ impl CaptureBackend for MockBackend {
                     break; // consumer gone
                 }
                 if audio_on {
+                    // 10ms of silence: 480 frames * 2ch * 4B (f32le).
                     let _ = atx
                         .send(RawAudio {
-                            data: vec![0u8; 480 * 2 * 2],
+                            data: vec![0u8; 480 * 2 * 4],
                             sample_rate: 48000,
                             channels: 2,
                             timestamp: epoch.elapsed(),
@@ -229,9 +230,9 @@ impl CaptureBackend for MockBackend {
             let flag = stop_flag.clone();
             Box::new(move || flag.store(true, Ordering::Relaxed))
         });
-        // One synthetic audio stream: routed to `mic` when a mic device was
+        // One synthetic audio stream: routed to `mic` when the microphone was
         // requested, else to `audio` (system audio). Real backends emit both.
-        if config.mic_device_id.is_some() {
+        if config.microphone {
             handle.mic = Some(arx);
         } else if config.system_audio {
             handle.audio = Some(arx);
