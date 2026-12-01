@@ -50,6 +50,10 @@ fn enabled(app: &App) -> R<()> {
 /// `{"enabled":bool,"bin":path|null,"native":bool,"status":{...},"whisper":{...}}`
 /// for the Record page. `native` = a compiled-in capture backend is available;
 /// `status.state` is `"recording"` whichever engine (native or sidecar) is live.
+///
+/// When a native backend exists `recorder_start` always uses it, so the
+/// sidecar binary's absence must not surface as `unavailable` — that state
+/// only means "no Capptivo sidecar", which is irrelevant on native builds.
 #[tauri::command]
 pub async fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>, nslot: State<'_, NativeSlot>) -> R<Value> {
     let s = app.core.settings();
@@ -69,7 +73,8 @@ pub async fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>,
             .ok()
             .and_then(|g| g.as_ref().map(|sess| sess.started_at()))
     };
-    let status = if starting {
+    let native = crate::recorder_native::backend().is_some();
+    let mut status = if starting {
         json!({"state": "recording"})
     } else {
         match native_at {
@@ -81,6 +86,9 @@ pub async fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>,
             .unwrap_or_else(|| serde_json::to_value(rec.status()).unwrap_or(Value::Null)),
         }
     };
+    if native && status.get("state").and_then(Value::as_str) == Some("unavailable") {
+        status = json!({"state": "idle"});
+    }
     // M3: speech-to-text readiness — faster-whisper component + the configured model.
     let whisper = json!({
         "available": nexusvl_core::subtitle::whisper_available(&app.core.toolbox()).await,
@@ -91,7 +99,7 @@ pub async fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>,
         "enabled": s.recorder_enabled,
         "bin": s.recorder_bin,
         "resolved": rec.bin_path().map(|p| p.display().to_string()),
-        "native": crate::recorder_native::backend().is_some(),
+        "native": native,
         "status": status,
         "whisper": whisper,
     }))
