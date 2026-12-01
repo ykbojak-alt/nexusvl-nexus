@@ -42,7 +42,8 @@ export function RecordingView({
   }, []);
 
   // Arm/disarm the camera stream (getUserMedia). Runs once on mount/unmount and
-  // whenever faceCam flips.
+  // whenever faceCam flips. Cleanup on disarm resets error state so the next
+  // recording arm starts clean (MED: cameraError not reset on re-arm).
   useEffect(() => {
     if (!faceCam) return;
     let mounted = true;
@@ -67,6 +68,8 @@ export function RecordingView({
       mounted = false;
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
+      setCameraAvailable(false);
+      setCameraError(false);
     };
   }, [faceCam]);
 

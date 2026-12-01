@@ -61,6 +61,7 @@ export function Record() {
   // Permissions snapshot state
   const [permissions, setPermissions] = useState<RecorderPermissionSnapshot | null>(null);
   const [permBusy, setPermBusy] = useState<"" | "request" | "open" | "relaunch">("");
+  const [startError, setStartError] = useState<RecorderStartError | null>(null);
 
   // Annotation form (seconds in the UI, ms on the wire).
   const [kind, setKind] = useState<"text" | "box">("text");
@@ -110,6 +111,7 @@ export function Record() {
       // Handle structured RecorderStartError
       if (result && typeof result === 'object' && 'code' in result && 'recovery' in result) {
         const err = result as RecorderStartError;
+        setStartError(err);
         if (err.code === 'permission_denied') {
           notify(t("Recording denied"), t("Permission was denied. Open settings to enable camera/mic?"));
           if (err.permission && err.recovery === 'open_settings') {
@@ -141,7 +143,9 @@ export function Record() {
         } else {
           notify(t("Recording failed"), err.message ?? t("Unknown error"));
         }
+        setStartError(err);
       } else if (ok) {
+        setStartError(null);
         notify(ok);
       }
       await refresh();
@@ -168,7 +172,9 @@ export function Record() {
         } else {
           notify(t("Recording failed"), errText(e));
         }
+        setStartError(maybeErr);
       } else {
+        setStartError(null);
         notify(t("Recording failed"), errText(e));
       }
     } finally {
@@ -177,7 +183,12 @@ export function Record() {
   };
 
   const launch = () => act("launch", () => invoke("recorder_launch"), t("Capptivo opened"));
-  const start = () => act("start", () => invoke("recorder_start", { spec: toSpec(capture) }));
+  const start = () => {
+    // Clear stale permissions snapshot so the panel re-fetches fresh state on
+    // the next recording attempt (MED: denied vs no-device distinction).
+    setPermissions(null);
+    return act("start", () => invoke("recorder_start", { spec: toSpec(capture) }));
+  };
   const stop = () =>
     act("stop", async () => {
       setPaused(false);
