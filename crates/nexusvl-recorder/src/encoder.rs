@@ -246,12 +246,17 @@ impl FfmpegRecorder {
                 .iter()
                 .map(|s| s.to_string()),
         );
-        let mut child = Command::new(ffmpeg)
-            .args(&args)
+        let mut cmd = Command::new(ffmpeg);
+        cmd.args(&args)
             .arg(&video_path)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
+            // A dropped/aborted encoder task must never orphan the ffmpeg
+            // child (HIGH-1: timeout path kills explicitly, this covers the
+            // rest — panic, task abort, early return).
+            .kill_on_drop(true);
+        let mut child = cmd
             .spawn()
             .with_context(|| format!("ffmpeg spawn failed: {}", ffmpeg.display()))?;
         let stdin = child.stdin.take().ok_or_else(|| anyhow!("ffmpeg stdin unavailable"))?;
@@ -312,10 +317,17 @@ impl FfmpegRecorder {
     /// audio lanes into `dir/final.mp4`. Returns the final playable MP4 path.
     pub async fn finish(mut self, lanes: Vec<AudioLane>, target: Duration) -> Result<PathBuf> {
         drop(self.stdin); // EOF → ffmpeg finalizes the fragmented MP4.
-        let status = timeout(STOP_TIMEOUT, self.child.wait())
-            .await
-            .map_err(|_| anyhow!("ffmpeg finalize timed out"))?
-            .context("ffmpeg wait failed")?;
+        // HIGH-1 (CODEX-wrecr1review): a timeout must KILL the child — a
+        // dropped wait() future leaves ffmpeg running as an orphan holding
+        // video.mp4 open. start_kill + reap, then report the failure.
+        let status = match timeout(STOP_TIMEOUT, self.child.wait()).await {
+            Ok(s) => s.context("ffmpeg wait failed")?,
+            Err(_) => {
+                let _ = self.child.start_kill();
+                let _ = self.child.wait().await;
+                bail!("ffmpeg finalize timed out");
+            }
+        };
         if !status.success() {
             bail!("ffmpeg exited with {status}");
         }
@@ -449,12 +461,32 @@ impl AudioTap {
 }
 
 /// Post-hoc lane fixer used when taps finished before the wall time was known:
-/// pad/truncate an existing f32le PCM file to `target`. No-op math on file len.
-pub fn fit_pcm_to(path: &Path, sample_rate: u32, channels: u16, target: Duration) -> Result<()> {
+/// drop `skip` seconds of leading audio (capture warm-up before the first
+/// video frame — HIGH-2 rebase), then pad/truncate to `target`. Lane time 0
+/// therefore equals the first encoded video frame, matching the CFR grid.
+/// No-op math on file len; frame-aligned throughout.
+pub fn fit_pcm_to(path: &Path, sample_rate: u32, channels: u16, skip: Duration, target: Duration) -> Result<()> {
     let frame_bytes = 4 * channels.max(1) as u64;
     let mut target_bytes = (target.as_secs_f64() * sample_rate as f64 * channels as f64 * 4.0).round() as u64;
     target_bytes -= target_bytes % frame_bytes;
+    let mut skip_bytes = (skip.as_secs_f64() * sample_rate as f64 * channels as f64 * 4.0).round() as u64;
+    skip_bytes -= skip_bytes % frame_bytes;
     let mut f = std::fs::OpenOptions::new().read(true).write(true).open(path)?;
+    let cur = f.metadata()?.len();
+    if skip_bytes > 0 {
+        if skip_bytes >= cur {
+            // All captured audio predates the first frame → silence lane.
+            f.set_len(0)?;
+        } else {
+            // Keep only the tail after `skip`; rewrite in place.
+            f.seek(SeekFrom::Start(skip_bytes))?;
+            let mut tail = Vec::with_capacity((cur - skip_bytes) as usize);
+            std::io::Read::read_to_end(&mut f, &mut tail)?;
+            f.set_len(0)?;
+            f.seek(SeekFrom::Start(0))?;
+            std::io::Write::write_all(&mut f, &tail)?;
+        }
+    }
     let cur = f.metadata()?.len();
     if target_bytes > cur {
         let pad = vec![0u8; (target_bytes - cur) as usize];
@@ -522,6 +554,39 @@ mod tests {
         tap.push(&chunk(0, 480, 2, 48000, 0.1)).unwrap(); // only 10ms
         let path = tap.finish(Duration::from_millis(100)).unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().len(), 100 * 384);
+    }
+
+    /// HIGH-2 rebase: `skip` drops leading warm-up audio so lane t=0 aligns
+    /// with the first video frame; `target` then fixes the exact span.
+    #[test]
+    fn fit_pcm_to_skips_warmup_and_fits_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lane.pcm");
+        // 200ms: first 100ms value 1.0, second 100ms value 0.5.
+        // 100ms @ 48kHz mono = 4800 f32 samples per half.
+        let mut data = Vec::new();
+        for _ in 0..4800 { data.extend_from_slice(&1.0f32.to_le_bytes()); }
+        for _ in 0..4800 { data.extend_from_slice(&0.5f32.to_le_bytes()); }
+        std::fs::write(&path, &data).unwrap();
+        // Skip 100ms, target 150ms → kept tail 100ms of 0.5 + 50ms silence.
+        fit_pcm_to(&path, 48000, 1, Duration::from_millis(100), Duration::from_millis(150)).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(bytes.len(), 150 * 192);
+        let v = f32::from_le_bytes(bytes[..4].try_into().unwrap());
+        assert!((v - 0.5).abs() < 1e-6, "post-skip audio kept, got {v}");
+        let off = 120 * 192;
+        assert!(bytes[off..off + 4].iter().all(|&b| b == 0), "tail padded to target");
+    }
+
+    #[test]
+    fn fit_pcm_to_skip_beyond_file_yields_silence() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lane.pcm");
+        std::fs::write(&path, vec![7u8; 1000]).unwrap();
+        fit_pcm_to(&path, 48000, 1, Duration::from_secs(5), Duration::from_millis(50)).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(bytes.len(), 50 * 192);
+        assert!(bytes.iter().all(|&b| b == 0), "pure silence lane");
     }
 
     #[test]

@@ -46,7 +46,7 @@ pub struct NativeSession {
     started_at: i64,
     work_dir: PathBuf,
     final_path: PathBuf,
-    video_task: Option<JoinHandle<Result<FfmpegRecorder>>>,
+    video_task: Option<JoinHandle<Result<(FfmpegRecorder, Option<Duration>)>>>,
     audio_tasks: Vec<JoinHandle<Result<(PathBuf, u32, u16)>>>,
     /// R3 cursor sampler (ARCH-wrecr3design §2/§4.2) — parallel producer,
     /// runs on its own thread next to video/audio. `None` when
@@ -104,12 +104,16 @@ impl NativePipeline {
         let encoder_label = encoder.label.clone();
         let handle = self.backend.start(&config)?;
         let mut parts = handle.into_parts();
+        // MED-1 (CODEX-wrecr1review): the stop closure must run on EVERY exit
+        // path after into_parts — encoder spawn failure, 0x0 geometry, any
+        // `?` — or WGC/cpal keep capturing into unread channels. The guard
+        // calls it on drop; success disarms it into the session.
+        let stop_guard = StopGuard(parts.stop.take());
         let fps = if parts.fps > 0 { parts.fps } else if config.fps > 0 { config.fps } else { DEFAULT_FPS };
         let (width, height) = (parts.width, parts.height);
         if width == 0 || height == 0 {
             bail!("capture backend reported {width}x{height}");
         }
-        let stop_fn = parts.stop.take();
         let epoch = parts.epoch;
         let dropped = parts.dropped.clone();
 
@@ -126,12 +130,21 @@ impl NativePipeline {
 
         // Work dir keeps encoder artifacts next to the final file.
         let work_dir = out_dir.join(format!(".rec-{}", now_ms()));
-        let enc = FfmpegRecorder::start_with(&self.ffmpeg, &work_dir, width, height, fps, &encoder).await?;
+        let enc = match FfmpegRecorder::start_with(&self.ffmpeg, &work_dir, width, height, fps, &encoder).await {
+            Ok(e) => e,
+            Err(e) => {
+                // Guard drops → backend stop runs → no orphan capture.
+                return Err(e.context("ffmpeg encoder start"));
+            }
+        };
         let final_path = work_dir.join("final.mp4");
 
         // --- Video pump: epoch-anchored CFR pacer -------------------------
         // Each tick writes the newest frame; frames arriving faster than fps
         // replace `current` (implicit drop), slower sources get duplicates.
+        // HIGH-2 (CODEX-wrecr1review): report the FIRST frame's capture
+        // timestamp — the video timeline starts there, and audio lanes are
+        // rebased to it at finalize (PoC `video_start` semantics).
         let mut frames_rx = parts.frames;
         let frame_dur = Duration::from_secs_f64(1.0 / fps as f64);
         let video_task = tokio::spawn(async move {
@@ -139,11 +152,17 @@ impl NativePipeline {
             let mut ticker = tokio::time::interval(frame_dur);
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             let mut current: Option<RawFrame> = None;
+            let mut first_ts: Option<Duration> = None;
             loop {
                 tokio::select! {
                     incoming = frames_rx.recv() => {
                         match incoming {
-                            Some(f) => current = Some(f),
+                            Some(f) => {
+                                if first_ts.is_none() {
+                                    first_ts = Some(f.timestamp);
+                                }
+                                current = Some(f);
+                            }
                             None => break, // producer closed → finalize
                         }
                     }
@@ -157,7 +176,7 @@ impl NativePipeline {
                     }
                 }
             }
-            Ok(enc)
+            Ok((enc, first_ts))
         });
 
         // --- Audio pumps: timestamped chunks → epoch-aligned PCM lanes -----
@@ -188,7 +207,7 @@ impl NativePipeline {
         }
 
         Ok(NativeSession {
-            stop_fn,
+            stop_fn: stop_guard.disarm(),
             epoch,
             dropped,
             started_at: now_ms(),
@@ -247,23 +266,42 @@ impl NativeSession {
     /// The post-teardown half of [`NativeSession::stop`]: join pumps, fit
     /// lanes, mux. Separated so `stop` can clean the work dir on failure.
     async fn finish(mut self, wall: Duration, cursor_track: Option<CursorTrack>) -> Result<Recording> {
-        // Join pumps: video task returns the encoder once frames drain.
-        let enc = match self.video_task.take() {
+        // Join pumps: video task returns the encoder + first-frame timestamp
+        // once frames drain.
+        let (enc, first_frame_ts) = match self.video_task.take() {
             Some(t) => t.await.context("video pump join")??,
             None => bail!("video pump missing"),
         };
         let frames_written = enc.frames_written;
+        if frames_written == 0 {
+            bail!("capture produced no frames");
+        }
+        // HIGH-2 (CODEX-wrecr1review): the encoded video is exactly
+        // frames_written/fps seconds starting at the first frame — that is
+        // the A/V base (PoC video_start semantics). Audio lanes are rebased
+        // to first_frame_ts and fitted to this span, and the mux `-t` uses
+        // it too, so stream durations can't drift on WGC warm-up.
+        let video_dur = Duration::from_secs_f64(frames_written as f64 / self.fps.max(1) as f64);
         let frames_dropped = self.dropped.load(std::sync::atomic::Ordering::Relaxed);
-        tracing::debug!("native recording: {frames_written} frames, {frames_dropped} dropped, wall {wall:?}");
+        tracing::debug!(
+            "native recording: {frames_written} frames ({video_dur:?}), {frames_dropped} dropped, wall {wall:?}"
+        );
 
-        // Finalize each audio lane to exactly `wall` seconds, then mux.
-        // `lane_metas` feeds project meta.json (which lanes existed + rates).
+        // Finalize each audio lane: drop pre-first-frame audio (warm-up),
+        // then pad/truncate to exactly `video_dur`. `lane_metas` feeds
+        // project meta.json (which lanes existed + rates).
         let mut lanes = Vec::new();
         let mut lane_metas: Vec<(bool, u32, u16)> = Vec::new();
         for task in self.audio_tasks.drain(..) {
             match task.await {
                 Ok(Ok((path, sr, ch))) => {
-                    crate::encoder::fit_pcm_to(&path, sr, ch, wall)?;
+                    crate::encoder::fit_pcm_to(
+                        &path,
+                        sr,
+                        ch,
+                        first_frame_ts.unwrap_or_default(),
+                        video_dur,
+                    )?;
                     let is_mic = path.file_name()
                         .map(|n| n.to_string_lossy().starts_with("mic"))
                         .unwrap_or(false);
@@ -274,7 +312,7 @@ impl NativeSession {
                 Err(e) => tracing::warn!("audio pump join failed: {e}"),
             }
         }
-        let out = enc.finish(lanes, wall).await?;
+        let out = enc.finish(lanes, video_dur).await?;
         let final_path = if out == self.work_dir.join("video.mp4") {
             // No audio lanes → fragmented MP4 is already the product; rename
             // to the advertised final name.
@@ -315,7 +353,7 @@ impl NativeSession {
                 width: self.width,
                 height: self.height,
                 fps: self.fps,
-                duration_ms: wall.as_millis() as u64,
+                duration_ms: video_dur.as_millis() as u64,
                 frames_encoded: frames_written,
                 frames_dropped: frames_dropped,
                 scale_factor: self.capture_scale,
@@ -340,7 +378,7 @@ impl NativeSession {
             id: format!("native-{}", self.started_at),
             path: rec_path,
             started_at: self.started_at,
-            duration_ms: wall.as_millis() as u64,
+            duration_ms: video_dur.as_millis() as u64,
             bytes: meta.len(),
         })
     }
@@ -359,6 +397,26 @@ impl Drop for NativeSession {
         }
         for t in self.audio_tasks.drain(..) {
             t.abort();
+        }
+    }
+}
+
+/// RAII guard for the backend stop closure between `into_parts()` and
+/// session construction: any early return (`?`, bail) drops the guard and
+/// the capture producers are stopped instead of leaking (MED-1).
+struct StopGuard(Option<Box<dyn FnOnce() + Send>>);
+
+impl StopGuard {
+    /// Success path: hand the closure to the session, disarm the guard.
+    fn disarm(mut self) -> Option<Box<dyn FnOnce() + Send>> {
+        self.0.take()
+    }
+}
+
+impl Drop for StopGuard {
+    fn drop(&mut self) {
+        if let Some(stop) = self.0.take() {
+            stop();
         }
     }
 }
@@ -462,6 +520,63 @@ mod tests {
         assert_eq!(v["version"], crate::cursor::CURSOR_TRACK_VERSION);
         assert!(v["samples"].is_array());
         assert!(v["captureRect"]["w"].as_f64().unwrap() > 0.0);
+    }
+
+    /// HIGH-2 regression (CODEX-wrecr1review): WGC warm-up delays the first
+    /// frame while audio captures from spawn — the video base must re-anchor
+    /// at the first frame and both stream durations must still match within
+    /// one AAC frame. Runs a real ffmpeg + ffprobe parity check.
+    #[tokio::test]
+    async fn native_pipeline_warmup_keeps_av_duration_parity() {
+        let Some(ffmpeg) = find_ffmpeg() else { return };
+        let Some(probe) = crate::encoder::find_ffprobe() else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let backend = MockBackend {
+            // 300ms warm-up ≈ 9 frames at 30fps of drift in the old code.
+            first_frame_delay: Duration::from_millis(300),
+            ..MockBackend::default()
+        };
+        let pipeline = NativePipeline::new(Arc::new(backend), ffmpeg);
+        let session = pipeline
+            .start(
+                &RecordingSpec { fps: 15, audio: true, system_audio: true, ..Default::default() },
+                dir.path(),
+            )
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        let rec = session.stop().await.unwrap();
+
+        // ffprobe per-stream durations (seconds, stream order: video, audio).
+        let out = std::process::Command::new(probe)
+            .args([
+                "-hide_banner", "-v", "error",
+                "-show_entries", "stream=codec_type,duration",
+                "-of", "json",
+            ])
+            .arg(&rec.path)
+            .output()
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        let mut v_dur = 0.0f64;
+        let mut a_dur = 0.0f64;
+        for s in json["streams"].as_array().unwrap() {
+            let d = s["duration"].as_str().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+            match s["codec_type"].as_str() {
+                Some("video") => v_dur = d,
+                Some("audio") => a_dur = d,
+                _ => {}
+            }
+        }
+        // Bounds are loose on purpose: under `cargo test` parallelism the
+        // tokio scheduler can starve the producer, yielding few frames —
+        // the regression signal is stream presence + A/V parity + that the
+        // warm-up did not inflate the timeline toward the 0.8s wall clock.
+        assert!(v_dur > 0.15, "video stream duration, got {v_dur}");
+        assert!(a_dur > 0.15, "audio stream duration, got {a_dur}");
+        // One AAC frame ≈ 21ms; allow encoder granularity slack.
+        assert!((v_dur - a_dur).abs() < 0.05, "A/V parity: video {v_dur}s audio {a_dur}s");
+        assert!(v_dur < 0.9, "warm-up rebased out of video timeline: {v_dur}s");
     }
 
     /// Without `cursor_fx` no tracker runs and no cursor.json appears.

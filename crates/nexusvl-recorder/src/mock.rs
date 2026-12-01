@@ -107,17 +107,20 @@ pub struct MockBackend {
     pub height: u32,
     /// Stream fps (default 15 — cheap for tests).
     pub fps: u32,
+    /// Simulated capture warm-up: sleep this long before the FIRST frame —
+    /// reproduces the WGC warm-up that used to drift A/V bases (HIGH-2).
+    pub first_frame_delay: Duration,
 }
 
 impl MockBackend {
     pub fn new(width: u32, height: u32, fps: u32) -> Self {
-        MockBackend { width, height, fps }
+        MockBackend { width, height, fps, first_frame_delay: Duration::ZERO }
     }
 }
 
 impl Default for MockBackend {
     fn default() -> Self {
-        MockBackend { width: 320, height: 180, fps: 15 }
+        MockBackend { width: 320, height: 180, fps: 15, first_frame_delay: Duration::ZERO }
     }
 }
 
@@ -181,12 +184,20 @@ impl CaptureBackend for MockBackend {
         let frame_bytes = (width * 4) as usize;
         let audio_on = config.microphone || config.system_audio;
 
+        let warmup = self.first_frame_delay;
         tokio::spawn(async move {
             let epoch = std::time::Instant::now();
             let mut n: u64 = 0;
+            let mut first = true;
             loop {
                 if flag.load(Ordering::Relaxed) {
                     break;
+                }
+                if first {
+                    first = false;
+                    if !warmup.is_zero() {
+                        tokio::time::sleep(warmup).await;
+                    }
                 }
                 // BGRA test pattern: dark blue field, frame counter in first pixels.
                 let mut data = vec![0u8; frame_bytes * height as usize];
