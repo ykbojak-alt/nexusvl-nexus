@@ -1,0 +1,491 @@
+/* Record page. Uses only theme.css variables (colors, radii, shadows, curves).
+ * Layout: one grey panel (.cp-main.solo) with a Topbar and a scrollable column; the
+ * area picker and the recording control bar are fixed overlays over the whole window. */
+
+.cp-rec {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 760px;
+}
+
+/* ---------- Idle: hero + capture options ---------- */
+
+.cp-rec-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 22px 20px;
+}
+.cp-rec-hero h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.cp-rec-hero p {
+  margin: 0;
+  max-width: 560px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.cp-rec-hero .cp-rec-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+/* Capture options: label + description on the left, control on the right */
+.cp-rec-opts {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 18px;
+}
+.cp-rec-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 2px;
+  border-bottom: 0.5px solid var(--line);
+}
+.cp-rec-opt:last-child {
+  border-bottom: 0;
+}
+.cp-rec-opt .lab {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cp-rec-opt .lab b {
+  font-weight: 560;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.cp-rec-opt .lab span {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.cp-rec-opt .ctl {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- Recent recordings ---------- */
+
+.cp-rec-recent {
+  display: flex;
+  flex-direction: column;
+}
+.cp-rec-recent .head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px 6px;
+}
+.cp-rec-recent .head b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* ---------- Area picker overlay ---------- */
+
+.cp-rec-area {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  cursor: crosshair;
+  background: rgba(20, 22, 26, 0.42);
+}
+.cp-rec-area .desk {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 80% at 20% 10%, var(--side), var(--main) 72%);
+  opacity: 0.5;
+}
+.cp-rec-area .desk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(rgba(0, 0, 0, 0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 0, 0, 0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+.cp-rec-sel {
+  position: absolute;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  box-shadow: 0 0 0 9999px rgba(20, 22, 26, 0.32);
+  cursor: move;
+}
+.cp-rec-sel .h {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: #fff;
+  border: 1.5px solid var(--accent);
+  border-radius: 2px;
+}
+.cp-rec-sel .h.nw { left: -6px; top: -6px; cursor: nwse-resize; }
+.cp-rec-sel .h.ne { right: -6px; top: -6px; cursor: nesw-resize; }
+.cp-rec-sel .h.sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.cp-rec-sel .h.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.cp-rec-sel .sz {
+  position: absolute;
+  left: 0;
+  bottom: -27px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(23, 23, 23, 0.86);
+  color: #fff;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cp-rec-pickbar {
+  position: fixed;
+  left: 50%;
+  bottom: 60px;
+  transform: translateX(-50%);
+  z-index: 61;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--r-xl);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--sh-float);
+}
+.cp-rec-pickbar .tip {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.cp-rec-pickbar .sep {
+  width: 0.5px;
+  height: 24px;
+  background: var(--line-2);
+}
+
+/* ---------- Recording: preview + PiP + floating bar ---------- */
+
+.cp-rec-live {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.cp-rec-statusline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px;
+}
+.cp-rec-statusline .left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cp-rec-statusline .timer {
+  font-size: 15px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.4px;
+  color: var(--ink);
+}
+.cp-rec-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--err);
+  flex: 0 0 9px;
+}
+.cp-rec-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 62vh;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: #0f1216;
+  box-shadow: var(--sh-card);
+}
+.cp-rec-preview .scene {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 90% at 30% 20%, #3a4a63, #141a24 78%);
+}
+.cp-rec-preview .scene::after {
+  content: attr(data-label);
+  position: absolute;
+  left: 16px;
+  top: 13px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 12px;
+}
+.cp-rec-pip {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 26%;
+  max-width: 200px;
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  overflow: hidden;
+  background: radial-gradient(120% 120% at 50% 28%, #6b7fa6, #2a3346);
+  box-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11px;
+  gap: 6px;
+}
+.cp-rec-cbar {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: var(--r-xl);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--sh-float);
+}
+.cp-rec-cbar .timer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  min-width: 74px;
+}
+.cp-rec-cbar .sep {
+  width: 0.5px;
+  height: 24px;
+  background: var(--line-2);
+}
+.cp-rec-ctl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--glass-strong);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 0.5px var(--line-2);
+  font-size: 12.5px;
+  font-weight: 560;
+  cursor: pointer;
+  transition: background-color var(--t-hover) ease, transform var(--t-press) var(--ease-out-quad);
+}
+.cp-rec-ctl:hover {
+  background: #fff;
+}
+.cp-rec-ctl:active {
+  transform: scale(0.97);
+}
+.cp-rec-ctl.dark {
+  background: #171717;
+  color: #fff;
+  box-shadow: none;
+}
+.cp-rec-ctl.dark:hover {
+  background: #000;
+}
+.cp-rec-hint {
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---------- Annotations: stage + timeline + inspector ---------- */
+
+.cp-rec-annwrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  gap: 16px;
+  align-items: start;
+}
+@container cp-page (max-width: 860px) {
+  .cp-rec-annwrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cp-rec-stage {
+  position: relative;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: #0f1216;
+  box-shadow: var(--sh-card);
+}
+.cp-rec-stage .frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  container-type: size;
+  background: radial-gradient(120% 90% at 40% 25%, #33506b, #141a24 78%);
+}
+.cp-rec-tag {
+  position: absolute;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.cp-rec-tag.box {
+  border: 2px solid;
+}
+.cp-rec-tag.text {
+  font-weight: 700;
+  line-height: 1.1;
+  color: #fff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
+}
+
+/* Timeline */
+.cp-rec-tl {
+  border-top: 0.5px solid var(--line);
+  background: var(--card);
+  padding: 10px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.cp-rec-tl .ruler {
+  display: flex;
+  justify-content: space-between;
+  padding-left: 62px;
+  font-size: 10px;
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+}
+.cp-rec-tl .line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cp-rec-tl .tlabel {
+  width: 54px;
+  flex: 0 0 54px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.cp-rec-tl .track {
+  position: relative;
+  flex: 1;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 0.5px var(--line);
+  cursor: pointer;
+}
+.cp-rec-clip {
+  position: absolute;
+  top: 3px;
+  height: 20px;
+  border-radius: 5px;
+  padding: 0 7px;
+  display: flex;
+  align-items: center;
+  font-size: 10.5px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  transition: box-shadow var(--t-hover) ease;
+}
+.cp-rec-clip[data-kind="text"] {
+  background: var(--accent);
+}
+.cp-rec-clip[data-kind="box"] {
+  background: #c99a00;
+}
+.cp-rec-clip[data-selected] {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--ink);
+}
+.cp-rec-playhead {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--err);
+  box-shadow: 0 0 0 3px rgba(214, 56, 42, 0.15);
+  pointer-events: none;
+}
+.cp-rec-tl .empty {
+  font-size: 12px;
+  color: var(--ink-3);
+  padding: 4px 0;
+}
+
+/* Inspector */
+.cp-rec-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.cp-rec-inspector .head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cp-rec-inspector .head b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.cp-rec-inspector .foot {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+.cp-rec-inspector .foot .grow {
+  flex: 1;
+}
+.cp-rec-inspector .note {
+  border-top: 0.5px solid var(--line);
+  padding-top: 10px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  line-height: 1.45;
+}
+.cp-rec-row2 {
+  display: flex;
+  gap: 8px;
+}
+.cp-rec-row2 > * {
+  flex: 1;
+  min-width: 0;
+}
+.cp-rec-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cp-rec-swatch i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+}

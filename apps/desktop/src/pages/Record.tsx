@@ -17,6 +17,12 @@ import { useApp } from "@/lib/store";
 import type { Annotation, RecorderStatus, ScreenRecording } from "@/lib/types";
 import { Icon } from "@/parts";
 import { Topbar } from "@/shell/Topbar";
+import { AreaPicker } from "./record/AreaPicker";
+import { AnnotationStage } from "./record/AnnotationStage";
+import { CaptureOptions } from "./record/CaptureOptions";
+import { RecordingView } from "./record/RecordingView";
+import { DEFAULT_CAPTURE, toSpec, type CaptureConfig, type Rect } from "./record/types";
+import "./record/record.css";
 
 /// Screen recording through the external Capptivo app (experimental `recorderEnabled` flag).
 /// Capptivo is a separate GUI app: the main flow is "Open Capptivo" → record there →
@@ -35,6 +41,12 @@ export function Record() {
   const [selAnn, setSelAnn] = useState<string | null>(null);
   const [annBusy, setAnnBusy] = useState<"" | "load" | "save" | "exp" | "imp" | "vid">("");
   const [subBusy, setSubBusy] = useState<"" | "tr" | "vid">("");
+
+  // Capture options (what Start recording sends as RecordingSpec) and the overlay states.
+  const [capture, setCapture] = useState<CaptureConfig>(DEFAULT_CAPTURE);
+  const [picking, setPicking] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [playheadMs, setPlayheadMs] = useState(0);
 
   // Annotation form (seconds in the UI, ms on the wire).
   const [kind, setKind] = useState<"text" | "box">("text");
@@ -86,9 +98,10 @@ export function Record() {
   };
 
   const launch = () => act("launch", () => invoke("recorder_launch"), t("Capptivo opened"));
-  const start = () => act("start", () => invoke("recorder_start", { spec: null }));
+  const start = () => act("start", () => invoke("recorder_start", { spec: toSpec(capture) }));
   const stop = () =>
     act("stop", async () => {
+      setPaused(false);
       const r = await invoke<{ importError?: string | null }>("recorder_stop");
       if (r?.importError) notify(t("Recording saved, but couldn't be added to Library"), r.importError);
       else notify(t("Recording saved"));
@@ -265,107 +278,126 @@ export function Record() {
     return `${what} · ${from}–${to}`;
   };
 
+  const resolvedForArea = capture.kind === "area" && capture.area ? `${Math.round(capture.area.w)} × ${Math.round(capture.area.h)}` : null;
+  const capW = capture.area ? Math.round(capture.area.w) : 1920;
+  const capH = capture.area ? Math.round(capture.area.h) : 1080;
+
   return (
     <main className="cp-main solo">
       <div className="cp-col cp-page">
-        <Topbar title={t("Record")} sub={t("Screen recording with Capptivo")} />
+        <Topbar
+          title={sel ? t("Annotations") : recording ? t("Recording") : t("Record")}
+          sub={sel ? `${sel.title} · ${clock(sel.durationMs / 1000)}` : recording ? t("Recording") : t("Screen recording")}
+          end={
+            sel ? (
+              <Button size="sm" variant="ghost" onClick={() => setSel(null)}>
+                {t("Back")}
+              </Button>
+            ) : undefined
+          }
+        />
         <div className="cp-page-in">
-          <div className="cp-gen">
-            <div className="cp-pane cp-gen-card">
-              <div className="cp-gen-row">
-                <Button onClick={launch} loading={busy === "launch"} disabled={!!busy || !enabled}>
-                  {t("Open Capptivo")}
-                </Button>
-                {recording ? (
-                  <Button variant="secondary" onClick={stop} loading={busy === "stop"} disabled={!!busy}>
-                    {t("Stop recording")}
-                  </Button>
-                ) : (
-                  <Button variant="secondary" onClick={start} loading={busy === "start"} disabled={!!busy || state === "unavailable"}>
-                    {t("Start recording")}
-                  </Button>
-                )}
-                <Button variant="secondary" onClick={pick} loading={busy === "import"} disabled={!!busy || !enabled}>
-                  {t("Import recording…")}
-                </Button>
-                <span className="cp-gen-meta">
-                  {state === "recording" ? (
-                    <>
-                      <Spinner size={12} /> {t("Recording…")}
-                    </>
-                  ) : state === "unavailable" ? (
-                    t("Capptivo isn't installed or recorder_bin isn't set")
-                  ) : (
-                    t("Idle")
-                  )}
-                </span>
-              </div>
-              {status?.resolved && <code className="cp-gen-path">{status.resolved}</code>}
-            </div>
-
-            <div className="cp-pane">
-              {items.length === 0 ? (
-                <div className="cp-side-empty">{t("No recordings yet")}</div>
-              ) : (
-                items.map((r) => (
-                  <div
-                    key={r.id}
-                    className="cp-side-row"
-                    style={{ cursor: "pointer" }}
-                    onClick={() => (sel?.id === r.id ? setSel(null) : void loadAnns(r))}
-                  >
-                    <span className="glyph">
-                      <Icon icon={RecordIcon} size={15} />
-                    </span>
-                    <span className="t">
-                      {r.title}
-                      <span className="trail num">
-                        {whenLabel(r.startedAt)} · {clock(r.durationMs / 1000)} · {bytes(r.bytes)}
-                      </span>
-                    </span>
-                    <button
-                      className="cp-side-link"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        reveal(r.path);
-                      }}
-                    >
-                      {t("Show in folder")}
-                    </button>
+          {sel ? (
+            <div className="cp-rec">
+              <div className="cp-rec-annwrap">
+                <AnnotationStage
+                  annotations={anns}
+                  selectedId={selAnn}
+                  durationMs={sel.durationMs}
+                  playheadMs={playheadMs}
+                  onSelect={(id) => {
+                    setSelAnn(id);
+                    const a = anns.find((x) => x.id === id);
+                    if (a) setPlayheadMs(a.startMs);
+                  }}
+                  onSeek={setPlayheadMs}
+                />
+                <div className="cp-pane cp-rec-inspector">
+                  <div className="head">
+                    <b>{t("New annotation")}</b>
+                    <span className="cp-gen-meta num">{`at ${clock(playheadMs / 1000)}`}</span>
                   </div>
-                ))
-              )}
-            </div>
+                  <div className="cp-rec-row2">
+                    <Select
+                      size="sm"
+                      label={t("Kind")}
+                      value={kind}
+                      onChange={(v) => setKind(v as "text" | "box")}
+                      options={[
+                        { value: "text", label: t("Text") },
+                        { value: "box", label: t("Rectangle") },
+                      ]}
+                    />
+                  </div>
+                  {kind === "text" ? (
+                    <TextArea label={t("Text")} placeholder={t("Annotation text")} value={fText} onChange={(e) => setFText(e.target.value)} minRows={2} />
+                  ) : (
+                    <div className="cp-rec-row2">
+                      <NumberInput size="sm" label={t("Left")} value={fX} onValueChange={setFX} step={10} />
+                      <NumberInput size="sm" label={t("Top")} value={fY} onValueChange={setFY} step={10} />
+                      <NumberInput size="sm" label={t("Width")} value={fW} onValueChange={setFW} min={1} step={10} />
+                      <NumberInput size="sm" label={t("Height")} value={fH} onValueChange={setFH} min={1} step={10} />
+                    </div>
+                  )}
+                  <div className="cp-rec-row2">
+                    <NumberInput size="sm" label={t("Starts")} value={fStart} onValueChange={setFStart} min={0} step={1} />
+                    <NumberInput size="sm" label={t("Ends")} value={fEnd} onValueChange={setFEnd} min={0} step={1} optional />
+                  </div>
+                  <div className="cp-rec-row2">
+                    <NumberInput size="sm" label={kind === "text" ? t("Font size") : t("Border")} value={fSize} onValueChange={setFSize} min={0} step={2} />
+                    <TextField
+                      size="sm"
+                      label={
+                        <span className="cp-rec-swatch">
+                          {t("Color")} <i style={{ background: fColor }} />
+                        </span>
+                      }
+                      value={fColor}
+                      onChange={(e) => setFColor(e.target.value)}
+                      placeholder="#FFD400"
+                    />
+                  </div>
+                  {kind === "box" && (
+                    <Switch
+                      size="sm"
+                      label={t("Filled")}
+                      description={t("Filled draws a translucent highlight; off draws an outline")}
+                      checked={fFilled}
+                      onChange={(e) => setFFilled(e.target.checked)}
+                    />
+                  )}
+                  <div className="foot">
+                    <Button className="grow" size="sm" onClick={addAnn} disabled={annBusy === "save"}>
+                      {t("Add annotation")}
+                    </Button>
+                  </div>
 
-            {sel && (
-              <div className="cp-pane">
-                <div className="cp-gen-row" style={{ justifyContent: "space-between" }}>
-                  <b>{t("Annotations")}</b>
-                  <span className="cp-gen-meta" style={{ display: "inline-flex", gap: 8 }}>
+                  <div className="cp-gen-row" style={{ marginTop: 2, gap: 8 }}>
                     <Button size="sm" variant="secondary" onClick={exportAnns} loading={annBusy === "exp"} disabled={!!annBusy || anns.length === 0}>
                       {t("Export annotations…")}
                     </Button>
                     <Button size="sm" variant="secondary" onClick={importAnns} loading={annBusy === "imp"} disabled={!!annBusy}>
                       {t("Import annotations…")}
                     </Button>
-                    <Button size="sm" onClick={exportVideo} loading={annBusy === "vid"} disabled={!!annBusy || anns.length === 0}>
-                      {t("Export video with annotations")}
-                    </Button>
-                  </span>
+                  </div>
+                  <Button size="sm" onClick={exportVideo} loading={annBusy === "vid"} disabled={!!annBusy || anns.length === 0}>
+                    {t("Export video with annotations")}
+                  </Button>
+                  <div className="note">{t("Export burns annotations into the video (ffmpeg drawtext / drawbox).")}</div>
                 </div>
-                <div className="cp-gen-meta" style={{ margin: "4px 0 8px" }}>
-                  {sel.title} — {t("Ctrl/Cmd+Shift+R starts/stops recording · Delete removes the picked annotation")}
-                </div>
+              </div>
 
-                {anns.length === 0 ? (
-                  <div className="cp-side-empty">{annBusy === "load" ? <Spinner size={14} /> : t("No annotations yet")}</div>
-                ) : (
-                  anns.map((a) => (
+              {anns.length > 0 && (
+                <div className="cp-pane">
+                  {anns.map((a) => (
                     <div
                       key={a.id}
                       className="cp-side-row"
                       style={{ cursor: "pointer", outline: selAnn === a.id ? "1px solid var(--accent, #0a84ff)" : undefined }}
-                      onClick={() => setSelAnn(selAnn === a.id ? null : a.id)}
+                      onClick={() => {
+                        setSelAnn(selAnn === a.id ? null : a.id);
+                        setPlayheadMs(a.startMs);
+                      }}
                     >
                       <span className="glyph">
                         <Icon icon={Tag01Icon} size={15} />
@@ -384,56 +416,12 @@ export function Record() {
                         }}
                       />
                     </div>
-                  ))
-                )}
-
-                <div className="cp-gen-params" style={{ marginTop: 10 }}>
-                  <Select
-                    size="sm"
-                    label={t("Kind")}
-                    value={kind}
-                    onChange={(v) => setKind(v as "text" | "box")}
-                    options={[
-                      { value: "text", label: t("Text") },
-                      { value: "box", label: t("Rectangle") },
-                    ]}
-                  />
-                  {kind === "text" ? (
-                    <TextArea
-                      label={t("Text")}
-                      placeholder={t("Annotation text")}
-                      value={fText}
-                      onChange={(e) => setFText(e.target.value)}
-                      minRows={2}
-                    />
-                  ) : (
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <NumberInput size="sm" label={t("Left")} value={fX} onValueChange={setFX} step={10} />
-                      <NumberInput size="sm" label={t("Top")} value={fY} onValueChange={setFY} step={10} />
-                      <NumberInput size="sm" label={t("Width")} value={fW} onValueChange={setFW} min={1} step={10} />
-                      <NumberInput size="sm" label={t("Height")} value={fH} onValueChange={setFH} min={1} step={10} />
-                    </div>
-                  )}
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <NumberInput size="sm" label={t("Starts at (s)")} value={fStart} onValueChange={setFStart} min={0} step={1} />
-                    <NumberInput size="sm" label={t("Ends at (s)")} value={fEnd} onValueChange={setFEnd} min={0} step={1} optional />
-                    <NumberInput size="sm" label={kind === "text" ? t("Font size") : t("Border")} value={fSize} onValueChange={setFSize} min={0} step={2} />
-                    <TextField size="sm" label={t("Color")} value={fColor} onChange={(e) => setFColor(e.target.value)} placeholder="#FFD400" />
-                  </div>
-                  {kind === "box" && (
-                    <Switch size="sm" label={t("Filled")} description={t("Filled draws a translucent highlight; off draws an outline")} checked={fFilled} onChange={(e) => setFFilled(e.target.checked)} />
-                  )}
-                  <div>
-                    <Button size="sm" onClick={addAnn} disabled={annBusy === "save"}>
-                      {t("Add annotation")}
-                    </Button>
-                  </div>
+                  ))}
                 </div>
-              </div>
-            )}
+              )}
+              {anns.length === 0 && annBusy === "load" && <div className="cp-side-empty">{<Spinner size={14} />}</div>}
 
-            {sel && (
-              <div className="cp-pane">
+              <div className="cp-pane" style={{ padding: 16 }}>
                 <div className="cp-gen-row" style={{ justifyContent: "space-between" }}>
                   <b>{t("Subtitles")}</b>
                   <span className="cp-gen-meta" style={{ display: "inline-flex", gap: 8 }}>
@@ -455,10 +443,101 @@ export function Record() {
                         : t("Transcription writes .srt/.vtt next to the video and makes the text searchable")}
                 </div>
               </div>
-            )}
-          </div>
+            </div>
+          ) : recording ? (
+            <RecordingView
+              startedAt={status?.status?.started_at}
+              width={capW}
+              height={capH}
+              fps={capture.fps}
+              audio={capture.audio}
+              faceCam={capture.faceCam}
+              paused={paused}
+              onPause={() => setPaused((p) => !p)}
+              onAnnotate={() => notify(t("Stop the recording to add annotations"))}
+              onStop={stop}
+            />
+          ) : (
+            <div className="cp-rec">
+              <div className="cp-pane cp-rec-hero">
+                <h2>{t("Record your screen")}</h2>
+                <p>{t("Capture a display, a window, or a custom area. Annotate afterwards. Everything stays on your device.")}</p>
+                <div className="cp-rec-actions">
+                  <Button onClick={start} loading={busy === "start"} disabled={!!busy || state === "unavailable"} icon={<Icon icon={RecordIcon} size={15} stroke={2} />}>
+                    {t("Start recording")}
+                  </Button>
+                  <Button variant="secondary" onClick={pick} loading={busy === "import"} disabled={!!busy || !enabled}>
+                    {t("Import recording…")}
+                  </Button>
+                  <Button variant="ghost" onClick={launch} loading={busy === "launch"} disabled={!!busy || !enabled}>
+                    {t("Open Capptivo")}
+                  </Button>
+                  <span className="cp-gen-meta">
+                    {state === "unavailable" ? t("Recorder unavailable") : <>{t("Ready")} · {t("Ctrl/Cmd+Shift+R")}</>}
+                  </span>
+                </div>
+                {status?.resolved && <code className="cp-gen-path">{status.resolved}</code>}
+              </div>
+
+              <CaptureOptions
+                config={capture}
+                onChange={(patch) => setCapture((c) => ({ ...c, ...patch }))}
+                onPickArea={() => setPicking(true)}
+                areaLabel={resolvedForArea}
+              />
+
+              <div className="cp-pane cp-rec-recent">
+                <div className="head">
+                  <b>{t("Recent recordings")}</b>
+                  <span className="cp-gen-meta num">{items.length}</span>
+                </div>
+                {items.length === 0 ? (
+                  <div className="cp-side-empty">{t("No recordings yet")}</div>
+                ) : (
+                  items.map((r) => (
+                    <div
+                      key={r.id}
+                      className="cp-side-row"
+                      style={{ cursor: "pointer" }}
+                      onClick={() => void loadAnns(r)}
+                    >
+                      <span className="glyph">
+                        <Icon icon={RecordIcon} size={15} />
+                      </span>
+                      <span className="t">
+                        {r.title}
+                        <span className="trail num">
+                          {whenLabel(r.startedAt)} · {clock(r.durationMs / 1000)} · {bytes(r.bytes)}
+                        </span>
+                      </span>
+                      <button
+                        className="cp-side-link"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          reveal(r.path);
+                        }}
+                      >
+                        {t("Show in folder")}
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      {picking && (
+        <AreaPicker
+          initial={capture.area}
+          onCancel={() => setPicking(false)}
+          onConfirm={(r: Rect) => {
+            setCapture((c) => ({ ...c, kind: "area", area: r }));
+            setPicking(false);
+          }}
+        />
+      )}
     </main>
   );
 }
