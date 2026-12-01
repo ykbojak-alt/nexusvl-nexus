@@ -375,5 +375,18 @@
   "Request permission?": "Запросить разрешение?",
   "Relaunch NexusVL.": "Перезапустить NexusVL.",
   "Native capture failed": "Нативная запись не удалась",
-  "Recording unavailable on this build": "Запись недоступна на этом сборке"
+  "Recording unavailable on this build": "Запись недоступна на этом сборке",
+  "Editor": "Редактор",
+  "Loading project…": "Загрузка проекта…",
+  "Opening project {projectId}…": "Открытие проекта {projectId}…",
+  "Couldn't load project": "Не удалось загрузить проект",
+  "Back to Library": "Назад в библиотеку",
+  "No project selected": "Проект не выбран",
+  "Select a project from Library": "Выберите проект из библиотеки",
+  "Browse Library": "Открыть библиотеку",
+  "Timeline": "Временная шкала",
+  "No annotations": "Аннотаций нет",
+  "Cursor overlay": "Наложение курсора",
+  "Point data available": "Данные курсора доступны",
+  "No cursor data": "Данных курсора нет"
 }

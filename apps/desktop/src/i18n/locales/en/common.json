@@ -372,5 +372,18 @@
   "Request permission?": "Request permission?",
   "Relaunch NexusVL.": "Relaunch NexusVL.",
   "Native capture failed": "Native capture failed",
-  "Recording unavailable on this build": "Recording unavailable on this build"
+  "Recording unavailable on this build": "Recording unavailable on this build",
+  "Editor": "Editor",
+  "Loading project…": "Loading project…",
+  "Opening project {projectId}…": "Opening project {projectId}…",
+  "Couldn't load project": "Couldn't load project",
+  "Back to Library": "Back to Library",
+  "No project selected": "No project selected",
+  "Select a project from Library": "Select a project from Library",
+  "Browse Library": "Browse Library",
+  "Timeline": "Timeline",
+  "No annotations": "No annotations",
+  "Cursor overlay": "Cursor overlay",
+  "Point data available": "Point data available",
+  "No cursor data": "No cursor data"
 }
