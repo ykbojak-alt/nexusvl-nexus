@@ -210,5 +210,8 @@
   "Recording project not found: {path}": "Проект записи не найден: {path}",
   "Choose a speech provider first": "Сначала выберите сервис озвучки",
   "Cannot read {name}: {err}": "Не удалось прочитать {name}: {err}",
-  "Invalid {name}: {err}": "Некорректный {name}: {err}"
+  "Invalid {name}: {err}": "Некорректный {name}: {err}",
+  "No ranges to keep": "Нет диапазонов для сохранения",
+  "The file has neither video nor audio": "В файле нет ни видео, ни звука",
+  "Cut of {title}": "Нарезка: {title}"
 }

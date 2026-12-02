@@ -215,5 +215,8 @@
   "Recording project not found: {path}": "録画プロジェクトが見つかりません: {path}",
   "Choose a speech provider first": "まず音声サービスを選択してください",
   "Cannot read {name}: {err}": "{name} を読み取れませんでした: {err}",
-  "Invalid {name}: {err}": "{name} が無効です: {err}"
+  "Invalid {name}: {err}": "{name} が無効です: {err}",
+  "No ranges to keep": "保持する範囲がありません",
+  "The file has neither video nor audio": "ファイルに映像も音声もありません",
+  "Cut of {title}": "{title} の切り抜き"
 }

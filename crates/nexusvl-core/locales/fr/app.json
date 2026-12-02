@@ -230,5 +230,8 @@
   "Recording project not found: {path}": "Projet d'enregistrement introuvable : {path}",
   "Choose a speech provider first": "Choisissez d'abord un service vocal",
   "Cannot read {name}: {err}": "Impossible de lire {name} : {err}",
-  "Invalid {name}: {err}": "{name} invalide : {err}"
+  "Invalid {name}: {err}": "{name} invalide : {err}",
+  "No ranges to keep": "Aucune plage à conserver",
+  "The file has neither video nor audio": "Le fichier ne contient ni vidéo ni audio",
+  "Cut of {title}": "Découpe de {title}"
 }

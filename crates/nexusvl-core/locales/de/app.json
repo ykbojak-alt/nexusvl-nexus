@@ -230,5 +230,8 @@
   "Recording project not found: {path}": "Aufnahmeprojekt nicht gefunden: {path}",
   "Choose a speech provider first": "Wählen Sie zuerst einen Sprachdienst",
   "Cannot read {name}: {err}": "{name} konnte nicht gelesen werden: {err}",
-  "Invalid {name}: {err}": "Ungültiges {name}: {err}"
+  "Invalid {name}: {err}": "Ungültiges {name}: {err}",
+  "No ranges to keep": "Keine Bereiche zum Behalten",
+  "The file has neither video nor audio": "Die Datei hat weder Video noch Audio",
+  "Cut of {title}": "Zuschnitt von {title}"
 }
