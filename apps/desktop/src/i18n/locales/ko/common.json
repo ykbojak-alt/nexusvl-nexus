@@ -610,5 +610,19 @@
   "Generating narration… {pct}": "나레이션 생성 중… {pct}%",
   "Narration ready": "나레이션 준비 완료",
   "Narration tracks added": "나레이션 트랙 추가됨",
-  "Couldn't generate narration": "나레이션을 생성할 수 없습니다"
+  "Couldn't generate narration": "나레이션을 생성할 수 없습니다",
+  "Transition": "전환",
+  "Transition duration": "전환 길이",
+  "Dissolve": "디졸브",
+  "Slide left": "왼쪽으로 밀기",
+  "Slide right": "오른쪽으로 밀기",
+  "Slide up": "위로 밀기",
+  "Slide down": "아래로 밀기",
+  "Wipe": "와이프",
+  "Zoom in": "확대",
+  "Zoom out": "축소",
+  "Audio codec": "오디오 코덱",
+  "Encoder preset": "인코더 프리셋",
+  "Aspect ratio": "화면 비율",
+  "Layout template": "레이아웃 템플릿"
 }

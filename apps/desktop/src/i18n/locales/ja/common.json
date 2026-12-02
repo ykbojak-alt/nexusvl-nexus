@@ -610,5 +610,19 @@
   "Generating narration… {pct}": "ナレーションを生成中… {pct}%",
   "Narration ready": "ナレーションの準備ができました",
   "Narration tracks added": "ナレーショントラックを追加しました",
-  "Couldn't generate narration": "ナレーションを生成できませんでした"
+  "Couldn't generate narration": "ナレーションを生成できませんでした",
+  "Transition": "トランジション",
+  "Transition duration": "トランジションの長さ",
+  "Dissolve": "ディゾルブ",
+  "Slide left": "左へスライド",
+  "Slide right": "右へスライド",
+  "Slide up": "上へスライド",
+  "Slide down": "下へスライド",
+  "Wipe": "ワイプ",
+  "Zoom in": "ズームイン",
+  "Zoom out": "ズームアウト",
+  "Audio codec": "オーディオコーデック",
+  "Encoder preset": "エンコーダープリセット",
+  "Aspect ratio": "アスペクト比",
+  "Layout template": "レイアウトテンプレート"
 }

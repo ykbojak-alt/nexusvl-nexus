@@ -610,5 +610,19 @@
   "Generating narration… {pct}": "Erzählung wird erzeugt… {pct}%",
   "Narration ready": "Erzählung fertig",
   "Narration tracks added": "Erzählungsspuren hinzugefügt",
-  "Couldn't generate narration": "Erzählung konnte nicht erzeugt werden"
+  "Couldn't generate narration": "Erzählung konnte nicht erzeugt werden",
+  "Transition": "Übergang",
+  "Transition duration": "Übergangsdauer",
+  "Dissolve": "Auflösung",
+  "Slide left": "Nach links schieben",
+  "Slide right": "Nach rechts schieben",
+  "Slide up": "Nach oben schieben",
+  "Slide down": "Nach unten schieben",
+  "Wipe": "Wischen",
+  "Zoom in": "Hineinzoomen",
+  "Zoom out": "Herauszoomen",
+  "Audio codec": "Audiocodec",
+  "Encoder preset": "Encoder-Voreinstellung",
+  "Aspect ratio": "Seitenverhältnis",
+  "Layout template": "Layout-Vorlage"
 }

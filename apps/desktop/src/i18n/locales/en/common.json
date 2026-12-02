@@ -581,5 +581,19 @@
   "The recording video is missing": "The recording video is missing",
   "Export preset": "Export preset",
   "Preset": "Preset",
-  "Quality: {quality}": "Quality: {quality}"
+  "Quality: {quality}": "Quality: {quality}",
+  "Transition": "Transition",
+  "Transition duration": "Transition duration",
+  "Dissolve": "Dissolve",
+  "Slide left": "Slide left",
+  "Slide right": "Slide right",
+  "Slide up": "Slide up",
+  "Slide down": "Slide down",
+  "Wipe": "Wipe",
+  "Zoom in": "Zoom in",
+  "Zoom out": "Zoom out",
+  "Audio codec": "Audio codec",
+  "Encoder preset": "Encoder preset",
+  "Aspect ratio": "Aspect ratio",
+  "Layout template": "Layout template"
 }

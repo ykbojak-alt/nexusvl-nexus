@@ -584,5 +584,19 @@
   "The recording video is missing": "Видео записи отсутствует",
   "Export preset": "Пресет экспорта",
   "Preset": "Пресет",
-  "Quality: {quality}": "Качество: {quality}"
+  "Quality: {quality}": "Качество: {quality}",
+  "Transition": "Переход",
+  "Transition duration": "Длительность перехода",
+  "Dissolve": "Растворение",
+  "Slide left": "Сдвиг влево",
+  "Slide right": "Сдвиг вправо",
+  "Slide up": "Сдвиг вверх",
+  "Slide down": "Сдвиг вниз",
+  "Wipe": "Шторка",
+  "Zoom in": "Приближение",
+  "Zoom out": "Отдаление",
+  "Audio codec": "Аудиокодек",
+  "Encoder preset": "Пресет кодера",
+  "Aspect ratio": "Соотношение сторон",
+  "Layout template": "Шаблон раскладки"
 }
