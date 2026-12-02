@@ -72,8 +72,10 @@ pub fn collect(
             text: t.text.clone(),
             style: Some(key),
             align: t.align,
-            x: t.x,
-            y: t.y,
+            // Anchor px clamped to the canvas — unbounded \pos values
+            // produce degenerate ASS/GPU placement (CODEX REVIEW3 LOW).
+            x: t.x.map(|v| v.clamp(0, doc.canvas.width as i64)),
+            y: t.y.map(|v| v.clamp(0, doc.canvas.height as i64)),
             // Combined layer×clip opacity rides the item so both
             // renderers multiply it into the glyph alpha identically.
             opacity: (p.opacity < 1.0).then_some(p.opacity.clamp(0.0, 1.0)),
@@ -220,6 +222,17 @@ mod tests {
         assert_eq!((it.fade_in_ms, it.fade_out_ms), (0, 0));
         assert!(styles.contains_key("tc:default"));
         assert_eq!(it.style.as_deref(), Some("tc:default"));
+    }
+
+    #[test]
+    fn collect_clamps_anchor_to_canvas() {
+        let mut doc = doc_with_text_layer(vec![tclip("c1", "Edge", 0, 1_000)]);
+        doc.tracks.layers[0].clips[0].text.as_mut().unwrap().x = Some(-50);
+        doc.tracks.layers[0].clips[0].text.as_mut().unwrap().y = Some(99_999);
+        let plans = crate::timeline::resolve_clips(&doc);
+        let (items, _) = collect(&doc, &plans);
+        assert_eq!(items[0].x, Some(0));
+        assert_eq!(items[0].y, Some(360));
     }
 
     #[test]
