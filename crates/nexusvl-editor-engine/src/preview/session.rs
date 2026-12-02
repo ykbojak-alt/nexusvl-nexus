@@ -722,6 +722,9 @@ impl PreviewSession {
                 src_in_ms: p.src_in_ms,
                 out_start_ms: p.out_start_ms as f64,
                 out_end_ms: p.out_end_ms as f64,
+                vis_end_ms: p.vis_end_ms as f64,
+                transition_in: p.transition_in,
+                transition_out: p.transition_out,
                 speed: p.speed,
                 gain,
                 fade_in_ms: clip.fade_in_ms,
@@ -1160,7 +1163,10 @@ impl PreviewSession {
             .zip(layer_raws.iter())
             .filter_map(|(p, r)| {
                 let raw = r.as_ref()?;
-                let draw = *self.clip_draws.get(&(p.layer_index, p.clip_index))?;
+                let mut draw = *self.clip_draws.get(&(p.layer_index, p.clip_index))?;
+                // E5 transitions: per-frame alpha ramp — the preview
+                // mirror of export's fade/enable-window chains.
+                draw.opacity *= p.transition_alpha_at(out_ms);
                 Some((
                     LayerFrame {
                         rgba: raw.rgba.as_slice(),
@@ -1601,6 +1607,8 @@ mod tests {
                 muted: false,
                 fade_in_ms: 0,
                 fade_out_ms: 0,
+            transition_in: None,
+            transition_out: None,
             }],
         }];
         let mut s = PreviewSession::open_with_decoders(
@@ -1675,6 +1683,8 @@ mod tests {
                 muted,
                 fade_in_ms: 0,
                 fade_out_ms: 0,
+            transition_in: None,
+            transition_out: None,
             }],
         }];
         d

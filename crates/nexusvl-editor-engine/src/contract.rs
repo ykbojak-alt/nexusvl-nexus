@@ -318,6 +318,28 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
                     layer.id, clip.id, clip.out_end_ms(), doc.timeline.duration_ms
                 ));
             }
+            // E5 transitions: non-positive durations are ignored at
+            // resolve; oversized ones clamp to the clip's output span.
+            let span_ms = clip.out_end_ms() - clip.timeline_start_ms;
+            for (edge, tr) in [
+                ("transitionIn", clip.transition_in),
+                ("transitionOut", clip.transition_out),
+            ]
+            .into_iter()
+            .filter_map(|(e, t)| t.map(|tr| (e, tr)))
+            {
+                if tr.duration_ms <= 0 {
+                    warnings.push(format!(
+                        "layer '{}' clip '{}': {edge} duration {}ms <= 0 — ignored",
+                        layer.id, clip.id, tr.duration_ms
+                    ));
+                } else if tr.duration_ms > span_ms {
+                    warnings.push(format!(
+                        "layer '{}' clip '{}': {edge} duration {}ms exceeds clip span {span_ms}ms — clamped",
+                        layer.id, clip.id, tr.duration_ms
+                    ));
+                }
+            }
         }
     }
     // D7: legacy/canonical export key conflicts (canon won at parse).

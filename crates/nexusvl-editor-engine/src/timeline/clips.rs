@@ -11,7 +11,7 @@
 //! already warns on overflow. `speed != 1.0` maps src↔out linearly and
 //! renders via `setpts`/`atempo` retimestamping on both paths.
 
-use crate::document::{LayerKind, RenderDocument, TrackClip};
+use crate::document::{ClipTransition, LayerKind, RenderDocument, TrackClip, TransitionKind};
 
 /// One clip resolved onto the output timeline.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,6 +30,14 @@ pub struct ClipPlan {
     /// Output-timeline range (clamped to document duration).
     pub out_start_ms: i64,
     pub out_end_ms: i64,
+    /// Visibility end on the output timeline: `out_end_ms` plus the
+    /// crossfade-out extension (dip transitions fade inside the nominal
+    /// span and do not extend). `clips_at` and decoders use this bound.
+    pub vis_end_ms: i64,
+    /// Edge transitions with durations already clamped to the clip's
+    /// output span (`<= 0` durations resolve to `None`).
+    pub transition_in: Option<ClipTransition>,
+    pub transition_out: Option<ClipTransition>,
     /// Playback speed multiplier (1.0 = realtime).
     pub speed: f64,
     /// Layer-wide opacity (video/image only).
@@ -38,17 +46,55 @@ pub struct ClipPlan {
 }
 
 impl ClipPlan {
-    /// Source ms for an output-timeline ms inside this clip.
-    /// `out == out_end_ms` maps to the clip's source out-point.
-    /// Linear speed mapping, clamped to `[src_in, src_out]` so a clamped
-    /// output tail never seeks past the media.
+    /// Source ms for an output-timeline ms inside this clip's VISIBLE
+    /// range `[out_start, vis_end)`. Inside the nominal span this is the
+    /// linear speed map; inside a crossfade-out tail it keeps advancing
+    /// past `src_out` (play-on semantics — export extends `atrim`/`trim`
+    /// the same way; media EOF degrades to the decoder's last frame).
     pub fn map_out_to_src(&self, out_ms: i64) -> Option<i64> {
-        if out_ms < self.out_start_ms || out_ms > self.out_end_ms {
+        if out_ms < self.out_start_ms || out_ms > self.vis_end_ms {
             return None;
         }
         let src = self.src_in_ms
             + ((out_ms - self.out_start_ms) as f64 * self.speed).round() as i64;
-        Some(src.clamp(self.src_in_ms, self.src_out_ms))
+        let max_src = self.src_in_ms
+            + ((self.vis_end_ms - self.out_start_ms) as f64 * self.speed).round() as i64;
+        Some(src.clamp(self.src_in_ms, max_src.max(self.src_out_ms)))
+    }
+
+    /// Combined transition alpha at output time `out_ms` (1.0 outside
+    /// ramps) — the preview-side mirror of export's `fade`/`afade`
+    /// chains. Linear for video parity with `fade type=tri`; callers
+    /// square/curve it for audio (see `preview::audio`).
+    pub fn transition_alpha_at(&self, out_ms: i64) -> f64 {
+        let mut a = 1.0f64;
+        if let Some(t) = self.transition_in {
+            if t.duration_ms > 0 {
+                let p = ((out_ms - self.out_start_ms) as f64 / t.duration_ms as f64)
+                    .clamp(0.0, 1.0);
+                a *= p;
+            }
+        }
+        if let Some(t) = self.transition_out {
+            if t.duration_ms > 0 {
+                match t.kind {
+                    // Crossfade: ramp down across the extension tail
+                    // [out_end, vis_end).
+                    TransitionKind::Crossfade => {
+                        let p = ((out_ms - self.out_end_ms) as f64 / t.duration_ms as f64)
+                            .clamp(0.0, 1.0);
+                        a *= 1.0 - p;
+                    }
+                    // Dip: ramp down inside [out_end-D, out_end).
+                    TransitionKind::Dip => {
+                        let p = ((self.out_end_ms - out_ms) as f64 / t.duration_ms as f64)
+                            .clamp(0.0, 1.0);
+                        a *= p;
+                    }
+                }
+            }
+        }
+        a
     }
 }
 
@@ -97,6 +143,23 @@ fn plan_clip(
     if out_end <= out_start {
         return None;
     }
+    // Transitions: durations clamp to the clip's output span; <=0 drops.
+    // Crossfade-out extends visibility past out_end (the tail overlaps
+    // the next clip's fade-in); dip stays inside the nominal span.
+    let span = out_end - out_start;
+    let clamp_tr = |t: Option<ClipTransition>| -> Option<ClipTransition> {
+        t.filter(|t| t.duration_ms > 0).map(|mut t| {
+            t.duration_ms = t.duration_ms.min(span);
+            t
+        })
+    };
+    let transition_in = clamp_tr(clip.transition_in);
+    let transition_out = clamp_tr(clip.transition_out);
+    let vis_end = out_end
+        + transition_out
+            .filter(|t| t.kind == TransitionKind::Crossfade)
+            .map(|t| t.duration_ms)
+            .unwrap_or(0);
     Some(ClipPlan {
         layer_index: li,
         layer_id: layer.id.clone(),
@@ -108,6 +171,9 @@ fn plan_clip(
         src_out_ms: clip.src_out_ms,
         out_start_ms: out_start,
         out_end_ms: out_end,
+        vis_end_ms: vis_end.min(duration_ms),
+        transition_in,
+        transition_out,
         speed: clip.speed,
         opacity: layer.opacity,
         muted: clip.muted,
@@ -120,7 +186,7 @@ fn plan_clip(
 pub fn clips_at<'a>(plans: &'a [ClipPlan], out_ms: i64) -> Vec<&'a ClipPlan> {
     plans
         .iter()
-        .filter(|p| out_ms >= p.out_start_ms && out_ms < p.out_end_ms)
+        .filter(|p| out_ms >= p.out_start_ms && out_ms < p.vis_end_ms)
         .collect()
 }
 
@@ -216,6 +282,8 @@ mod tests {
             muted: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            transition_in: None,
+            transition_out: None,
         }
     }
 
@@ -297,6 +365,71 @@ mod tests {
         }]);
         let plans = resolve_clips(&doc);
         assert_eq!(plans[0].out_end_ms, 2_000);
+    }
+
+    #[test]
+    fn transitions_clamp_resolve_and_extend_visibility() {
+        use crate::document::{ClipTransition, TransitionKind};
+        let mut a = clip("a", "a.mp4", 0, 4_000, 0); // out [0,4000)
+        a.transition_out = Some(ClipTransition { kind: TransitionKind::Crossfade, duration_ms: 500 });
+        let mut b = clip("b", "b.mp4", 0, 4_000, 4_000);
+        b.transition_in = Some(ClipTransition { kind: TransitionKind::Dip, duration_ms: 1_000_000 }); // clamps to span
+        let c = {
+            let mut c = clip("c", "c.mp4", 0, 4_000, 8_000);
+            c.transition_out = Some(ClipTransition { kind: TransitionKind::Dip, duration_ms: 300 });
+            c
+        };
+        let mut doc = doc_with_layers(vec![TrackLayer {
+            id: "L".into(), kind: LayerKind::Video, name: String::new(), enabled: true,
+            locked: false, opacity: 1.0, blend: "normal".into(),
+            clips: vec![a, b, c],
+        }]);
+        doc.timeline.duration_ms = 20_000; // room for all three clips
+        let plans = resolve_clips(&doc);
+        assert_eq!(plans.len(), 3);
+        // crossfade-out extends visibility 500ms past nominal end.
+        assert_eq!(plans[0].out_end_ms, 4_000);
+        assert_eq!(plans[0].vis_end_ms, 4_500);
+        assert_eq!(plans[0].transition_out.unwrap().duration_ms, 500);
+        // dip-out does NOT extend.
+        assert_eq!(plans[2].out_end_ms, 12_000);
+        assert_eq!(plans[2].vis_end_ms, 12_000);
+        // oversized transition_in clamps to the clip's 4s span.
+        assert_eq!(plans[1].transition_in.unwrap().duration_ms, 4_000);
+        // clips_at sees the crossfade tail; map_out_to_src plays on.
+        let at = clips_at(&plans, 4_200);
+        assert_eq!(at.len(), 2, "a-tail + b overlap at 4.2s");
+        assert_eq!(at[0].clip_id, "a");
+        // out 4.2s → src 4.2s (past src_out=4.0 — play-on semantics)
+        assert_eq!(plans[0].map_out_to_src(4_200), Some(4_200));
+        assert_eq!(plans[0].map_out_to_src(4_600), None, "past vis_end");
+        // alpha ramps: a fades 1→0 across [4000,4500].
+        assert_eq!(plans[0].transition_alpha_at(4_000), 1.0);
+        assert!((plans[0].transition_alpha_at(4_250) - 0.5).abs() < 1e-6);
+        assert_eq!(plans[0].transition_alpha_at(4_500), 0.0);
+        // b transition_in (clamped 4000ms = full span): fades in over
+        // its whole [4000,8000) range.
+        assert_eq!(plans[1].transition_alpha_at(4_000), 0.0);
+        assert_eq!(plans[1].transition_alpha_at(6_000), 0.5);
+        assert_eq!(plans[1].transition_alpha_at(8_000), 1.0);
+        // c dip-out: inside last 300ms of [8000,12000) → [11700,12000).
+        assert_eq!(plans[2].transition_alpha_at(11_700), 1.0);
+        assert!((plans[2].transition_alpha_at(11_850) - 0.5).abs() < 1e-6);
+        assert_eq!(plans[2].transition_alpha_at(12_000), 0.0);
+    }
+
+    #[test]
+    fn nonpositive_transition_drops() {
+        use crate::document::{ClipTransition, TransitionKind};
+        let mut c = clip("z", "z.mp4", 0, 2_000, 0);
+        c.transition_in = Some(ClipTransition { kind: TransitionKind::Crossfade, duration_ms: 0 });
+        let doc = doc_with_layers(vec![TrackLayer {
+            id: "L".into(), kind: LayerKind::Video, name: String::new(), enabled: true,
+            locked: false, opacity: 1.0, blend: "normal".into(), clips: vec![c],
+        }]);
+        let plans = resolve_clips(&doc);
+        assert!(plans[0].transition_in.is_none());
+        assert_eq!(plans[0].vis_end_ms, plans[0].out_end_ms);
     }
 
     #[test]

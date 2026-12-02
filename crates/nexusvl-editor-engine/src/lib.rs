@@ -37,11 +37,12 @@ pub use compositor::{
 };
 pub use contract::{load_project, validate_document, validate_project, CompatibilityReport, ResolvedProject};
 pub use document::{
-    AnnotationTrack, BurnMode, CameraLayout, CameraTrack, Canvas, CaptionTrack, ClickPulse, ClipSource,
-    ClipSourceKind, CursorRender, CursorSmoothing, CursorTrackRef, Deadzone, ExportMetadata,
-    ExportResolution, ExportSettings, ExportThumbnail, LayerKind, PreviewConfig, RenderDocument,
-    RenderMode, RenderSource, ScreenTrack, RenderTimeline, Segment, SpeedLimit, TrackClip, TrackLayer,
-    TrackRender, TrackSet, Transform, ZoomKeyframe, ZoomTrack, RENDER_SCHEMA_VERSION,
+    AnnotationTrack, BurnMode, CameraLayout, CameraTrack, Canvas, CaptionTrack, ClickPulse,
+    ClipSource, ClipSourceKind, ClipTransition, CursorRender, CursorSmoothing, CursorTrackRef,
+    Deadzone, ExportMetadata, ExportResolution, ExportSettings, ExportThumbnail, LayerKind,
+    PreviewConfig, RenderDocument, RenderMode, RenderSource, ScreenTrack, RenderTimeline, Segment,
+    SpeedLimit, TrackClip, TrackLayer, TrackRender, TrackSet, Transform, TransitionKind, ZoomKeyframe,
+    ZoomTrack, RENDER_SCHEMA_VERSION,
 };
 pub use error::EngineError;
 pub use export::{

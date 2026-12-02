@@ -177,6 +177,37 @@ pub enum LayerKind {
     Audio,
 }
 
+/// Transition applied at a clip seam (E5, additive v2 field).
+///
+/// Semantics (output-timeline ms, clamped to the clip's span at resolve):
+/// - `transitionIn`: alpha/gain ramp over the clip's FIRST `durationMs`.
+/// - `transitionOut` + [`TransitionKind::Crossfade`]: the clip stays
+///   visible `durationMs` PAST its nominal end (frozen/extended tail)
+///   while fading out — overlapping the next clip's fade-in on the same
+///   layer = true crossfade. Works even at layer end (fades to whatever
+///   is beneath).
+/// - `transitionOut` + [`TransitionKind::Dip`]: fade-out INSIDE the
+///   clip's last `durationMs`; the incoming clip then fades in alone —
+///   a dip through the layers below. No visibility extension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransitionKind {
+    #[default]
+    Crossfade,
+    Dip,
+}
+
+/// One edge transition: kind + duration in output-timeline ms.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipTransition {
+    #[serde(default)]
+    pub kind: TransitionKind,
+    /// Fade duration (ms); `<= 0` is ignored, `> clip span` clamps.
+    #[serde(default)]
+    pub duration_ms: i64,
+}
+
 /// One timed item on a media lane. Timing is absolute on the OUTPUT
 /// timeline: the clip is visible/audible over
 /// `[timelineStartMs, timelineStartMs + (srcOutMs - srcInMs) / speed)`.
@@ -219,6 +250,12 @@ pub struct TrackClip {
     pub fade_in_ms: i64,
     #[serde(default)]
     pub fade_out_ms: i64,
+    /// Edge transitions at clip seams (E5). Video/image → alpha ramp;
+    /// audio → gain ramp. `None` = hard cut. Additive v2 field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition_in: Option<ClipTransition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition_out: Option<ClipTransition>,
 }
 
 fn one_f64() -> f64 {

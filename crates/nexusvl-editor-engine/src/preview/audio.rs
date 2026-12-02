@@ -271,6 +271,11 @@ pub(crate) struct ClipBed {
     pub src_in_ms: i64,
     pub out_start_ms: f64,
     pub out_end_ms: f64,
+    /// Visibility end: `out_end` + crossfade-out extension (E5).
+    pub vis_end_ms: f64,
+    /// Edge transitions (clamped by the clip resolver).
+    pub transition_in: Option<crate::document::ClipTransition>,
+    pub transition_out: Option<crate::document::ClipTransition>,
     /// Source ms advanced per output ms (`speed`).
     pub speed: f64,
     pub gain: f64,
@@ -378,17 +383,21 @@ impl AudioMixer {
         // --- layer clips ---
         for bed in self.clips.clone() {
             let a = bed.out_start_ms.max(t0_ms);
-            let b = bed.out_end_ms.min(t1_ms);
+            let b = bed.vis_end_ms.min(t1_ms);
             if b <= a {
                 continue;
             }
-            // src at output ms `a`: linear speed map from the clip anchor.
+            // src at output ms `a`: linear speed map from the clip anchor
+            // (crossfade tails keep advancing past src_out — play-on,
+            // same as export's extended atrim).
             let src_a = bed.src_in_ms as f64 + (a - bed.out_start_ms) * bed.speed;
             let g_in = bed.gain;
             let fi = bed.fade_in_ms;
             let fo = bed.fade_out_ms;
             let os = bed.out_start_ms;
             let oe = bed.out_end_ms;
+            let tr_in = bed.transition_in;
+            let tr_out = bed.transition_out;
             let gain = move |ms: f64| {
                 let mut g = g_in;
                 if fi > 0 {
@@ -396,6 +405,30 @@ impl AudioMixer {
                 }
                 if fo > 0 {
                     g *= ((oe - ms) / fo as f64).clamp(0.0, 1.0);
+                }
+                // E5 transitions — quarter-sine (equal-power) ramps,
+                // preview mirror of export's afade curve=qsin.
+                if let Some(t) = tr_in {
+                    if t.duration_ms > 0 {
+                        let p = ((ms - os) / t.duration_ms as f64).clamp(0.0, 1.0);
+                        g *= (p * std::f64::consts::FRAC_PI_2).sin();
+                    }
+                }
+                if let Some(t) = tr_out {
+                    if t.duration_ms > 0 {
+                        match t.kind {
+                            crate::document::TransitionKind::Crossfade => {
+                                // Ramp down across [oe, oe_vis).
+                                let p = ((ms - oe) / t.duration_ms as f64).clamp(0.0, 1.0);
+                                g *= (p * std::f64::consts::FRAC_PI_2).cos();
+                            }
+                            crate::document::TransitionKind::Dip => {
+                                // Ramp down inside [oe-D, oe).
+                                let p = ((oe - ms) / t.duration_ms as f64).clamp(0.0, 1.0);
+                                g *= (p * std::f64::consts::FRAC_PI_2).sin();
+                            }
+                        }
+                    }
                 }
                 g
             };
@@ -541,6 +574,9 @@ mod tests {
             src_in_ms: 0,
             out_start_ms: t0,
             out_end_ms: t1,
+            vis_end_ms: t1,
+            transition_in: None,
+            transition_out: None,
             speed: 1.0,
             gain,
             fade_in_ms: 0,

@@ -181,7 +181,9 @@ pub fn plan(
             g.inputs.push(InputSpec::plain(path.clone()));
         }
         if is_image {
-            let span_s = (p.out_end_ms - p.out_start_ms).max(0) as f64 / 1000.0;
+            // Visible span incl. crossfade-out tails — the looped input
+            // must outlive the last fade frame.
+            let span_s = (p.vis_end_ms - p.out_start_ms).max(0) as f64 / 1000.0;
             let e = image_max_span.entry(key).or_insert(0.0);
             if span_s > *e {
                 *e = span_s;
@@ -250,15 +252,26 @@ pub fn plan(
 
         layer_set.insert(p.layer_index);
         if is_visual {
-            let span_s = (p.out_end_ms - p.out_start_ms).max(1) as f64 / 1000.0;
+            // E5 transitions: `vis_end` extends the enable window for
+            // crossfade-out tails; `ext_src_s` extends the source trim
+            // by the same output duration (play-on — media EOF degrades
+            // to the overlay's last-frame hold, same as preview's
+            // decode clamp).
             let t0 = p.out_start_ms as f64 / 1000.0;
             let t1 = p.out_end_ms as f64 / 1000.0;
+            let t1v = p.vis_end_ms as f64 / 1000.0;
+            // Source-domain extension for crossfade tails (output ms ×
+            // speed = source ms).
+            let ext_src_ms =
+                ((p.vis_end_ms - p.out_end_ms) as f64 * p.speed).round() as i64;
             let mut f = format!("[{input_idx}:v]");
             if is_image {
                 // Still image: input is already -loop/-t bounded; trim to
-                // this clip's span and place on the output timeline.
+                // this clip's VISIBLE span and place on the output
+                // timeline (crossfade tails show the same frame).
+                let vis_span_s = (p.vis_end_ms - p.out_start_ms).max(1) as f64 / 1000.0;
                 f.push_str(&format!(
-                    "trim=duration={span_s:.3},setpts=PTS-STARTPTS+{t0:.3}/TB"
+                    "trim=duration={vis_span_s:.3},setpts=PTS-STARTPTS+{t0:.3}/TB"
                 ));
             } else {
                 // speed != 1 compresses/expands the source timestamps —
@@ -272,7 +285,7 @@ pub fn plan(
                 f.push_str(&format!(
                     "trim=start={}:end={},{}",
                     secs(clip.src_in_ms),
-                    secs(clip.src_out_ms),
+                    secs(clip.src_out_ms + ext_src_ms),
                     pts
                 ));
             }
@@ -290,8 +303,40 @@ pub fn plan(
             f.push_str(&format!(
                 ",scale={tw}:{th}:force_original_aspect_ratio=decrease,pad={tw}:{th}:(ow-iw)/2:(oh-ih)/2,setsar=1"
             ));
+            // Alpha domain: needed for layer opacity and/or transitions.
+            // fade (alpha) SETS the alpha ramp; colorchannelmixer then
+            // multiplies layer opacity on top — order matters.
+            let has_tr = p.transition_in.is_some() || p.transition_out.is_some();
+            if layer.opacity < 1.0 || has_tr {
+                f.push_str(",format=rgba");
+            }
+            if let Some(t) = p.transition_in {
+                // st = clip head on the output-timeline PTS; d already
+                // clamped to the clip span by the resolver.
+                f.push_str(&format!(
+                    ",fade=t=in:st={t0:.3}:d={:.3}:alpha=1",
+                    t.duration_ms as f64 / 1000.0
+                ));
+            }
+            if let Some(t) = p.transition_out {
+                let d = t.duration_ms as f64 / 1000.0;
+                match t.kind {
+                    // Crossfade: ramp down across the extended tail
+                    // [t1, t1v) — overlaps the next clip's fade-in.
+                    crate::document::TransitionKind::Crossfade => {
+                        f.push_str(&format!(",fade=t=out:st={t1:.3}:d={d:.3}:alpha=1"));
+                    }
+                    // Dip: ramp down inside the clip's own tail.
+                    crate::document::TransitionKind::Dip => {
+                        f.push_str(&format!(
+                            ",fade=t=out:st={:.3}:d={d:.3}:alpha=1",
+                            t1 - d
+                        ));
+                    }
+                }
+            }
             if layer.opacity < 1.0 {
-                f.push_str(&format!(",format=rgba,colorchannelmixer=aa={:.3}", layer.opacity));
+                f.push_str(&format!(",colorchannelmixer=aa={:.3}", layer.opacity));
             }
             let label = format!("[lvc{vseq}]");
             f.push_str(&label);
@@ -302,13 +347,18 @@ pub fn plan(
                 x: ox,
                 y: oy,
                 t0_s: t0,
-                t1_s: t1,
+                t1_s: t1v,
             });
             vseq += 1;
         } else {
             // Audio clip chain.
+            // E5: crossfade-out extends the source trim by the tail
+            // duration (×speed) so real audio plays under the incoming
+            // clip's fade-in; media EOF → apad silence (same as preview).
+            let ext_src_ms =
+                ((p.vis_end_ms - p.out_end_ms) as f64 * p.speed).round() as i64;
             let si = secs(clip.src_in_ms);
-            let so = secs(clip.src_out_ms);
+            let so = secs(clip.src_out_ms + ext_src_ms);
             let clip_dur_s = ((clip.src_out_ms - clip.src_in_ms).max(1) as f64) / 1000.0;
             // Fades live on the OUTPUT timeline: the clip's audible span
             // is src_span/speed (ClipPlan.out_* already reflects that).
@@ -338,6 +388,34 @@ pub fn plan(
                     ",afade=t=out:st={:.3}:d={fo_s:.3}",
                     out_clip_dur_s - fo_s
                 ));
+            }
+            // E5 transitions — afade curve=qsin (quarter-sine ≈
+            // equal-power pair; preview mirrors with sin/cos ramps).
+            // st/d are clip-local seconds (post-asetpts timeline).
+            if let Some(t) = p.transition_in {
+                f.push_str(&format!(
+                    ",afade=t=in:st=0:d={:.3}:curve=qsin",
+                    t.duration_ms as f64 / 1000.0
+                ));
+            }
+            if let Some(t) = p.transition_out {
+                let d = t.duration_ms as f64 / 1000.0;
+                match t.kind {
+                    // Crossfade: ramp across the extended tail
+                    // [dur, dur+D) — overlaps the next clip's fade-in.
+                    crate::document::TransitionKind::Crossfade => {
+                        f.push_str(&format!(
+                            ",afade=t=out:st={out_clip_dur_s:.3}:d={d:.3}:curve=qsin"
+                        ));
+                    }
+                    // Dip: ramp inside the clip's own tail.
+                    crate::document::TransitionKind::Dip => {
+                        f.push_str(&format!(
+                            ",afade=t=out:st={:.3}:d={d:.3}:curve=qsin",
+                            (out_clip_dur_s - d).max(0.0)
+                        ));
+                    }
+                }
             }
             f.push_str(&format!(",adelay={t0_ms}|{t0_ms},apad,atrim=0:{out_s:.3},asetpts=PTS-STARTPTS"));
             let label = format!("[al{aseq}]");
@@ -395,6 +473,8 @@ mod tests {
             muted: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            transition_in: None,
+            transition_out: None,
         }
     }
 
@@ -485,6 +565,63 @@ mod tests {
         assert!(pre.windows(2).any(|w| w == ["-loop", "1"]), "{pre:?}");
         assert!(pre.windows(2).any(|w| w == ["-framerate", "10"]), "{pre:?}");
         assert!(g.video[0].filter.contains("trim=duration=1.500"), "{}", g.video[0].filter);
+    }
+
+    #[test]
+    fn transitions_emit_fades_enable_extension_and_audio_ramps() {
+        use crate::document::{ClipTransition, TransitionKind};
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        std::fs::write(dir.path().join("a.wav"), b"x").unwrap();
+        // video clip: crossfade-out 400ms on a 2s clip at t=0
+        let mut vc = clip("v1", "v.mp4", "project");
+        vc.src_out_ms = 2_000;
+        vc.transition_out = Some(ClipTransition { kind: TransitionKind::Crossfade, duration_ms: 400 });
+        vc.transition_in = Some(ClipTransition { kind: TransitionKind::Dip, duration_ms: 200 });
+        // audio clip: dip-out 300ms
+        let mut ac = clip("a1", "a.wav", "project");
+        ac.src_out_ms = 2_000;
+        ac.transition_out = Some(ClipTransition { kind: TransitionKind::Dip, duration_ms: 300 });
+        let mut d = doc_with(vec![
+            layer("L1", LayerKind::Video, vec![vc]),
+            layer("L2", LayerKind::Audio, vec![ac]),
+        ]);
+        d.timeline.duration_ms = 5_000; // room for the crossfade tail
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 5_000, &mut w);
+        assert_eq!(g.video.len(), 1);
+        let v = &g.video[0];
+        // enable window extends 400ms past nominal end (2.0 → 2.4)
+        assert!((v.t1_s - 2.4).abs() < 1e-6, "t1_s={}", v.t1_s);
+        // trim end extended by 400ms of source
+        assert!(v.filter.contains("end=2.400"), "{}", v.filter);
+        assert!(v.filter.contains("format=rgba"), "{}", v.filter);
+        assert!(v.filter.contains("fade=t=in:st=0.000:d=0.200:alpha=1"), "{}", v.filter);
+        assert!(v.filter.contains("fade=t=out:st=2.000:d=0.400:alpha=1"), "{}", v.filter);
+        // audio: dip-out inside own tail → st = 2.0-0.3 = 1.7
+        let a = &g.audio[0];
+        assert!(a.filter.contains("afade=t=out:st=1.700:d=0.300:curve=qsin"), "{}", a.filter);
+        // no crossfade → no atrim extension on audio
+        assert!(a.filter.contains("end=2.000"), "{}", a.filter);
+    }
+
+    #[test]
+    fn audio_crossfade_extends_atrim() {
+        use crate::document::{ClipTransition, TransitionKind};
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.wav"), b"x").unwrap();
+        let mut ac = clip("a1", "a.wav", "project");
+        ac.src_out_ms = 2_000;
+        ac.transition_out = Some(ClipTransition { kind: TransitionKind::Crossfade, duration_ms: 500 });
+        let mut d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
+        d.timeline.duration_ms = 4_000; // room for the crossfade tail
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 4_000, &mut w);
+        let a = &g.audio[0];
+        // atrim extended 500ms past src_out
+        assert!(a.filter.contains("end=2.500"), "{}", a.filter);
+        // fade-out starts at nominal clip-local end (2.0s)
+        assert!(a.filter.contains("afade=t=out:st=2.000:d=0.500:curve=qsin"), "{}", a.filter);
     }
 
     #[test]
