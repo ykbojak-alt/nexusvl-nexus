@@ -652,5 +652,12 @@
   "Outline color": "Color del contorno",
   "Shadow": "Sombra",
   "Bold": "Negrita",
-  "Italic": "Cursiva"
+  "Italic": "Cursiva",
+  "Add marker": "Añadir marcador",
+  "Chapter {n}": "Capítulo {n}",
+  "Chapters": "Capítulos",
+  "Go to chapter": "Ir al capítulo",
+  "No chapters yet": "Aún no hay capítulos",
+  "Remove chapter": "Quitar capítulo",
+  "Auto": "Automático"
 }

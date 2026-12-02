@@ -652,5 +652,12 @@
   "Outline color": "Couleur du contour",
   "Shadow": "Ombre",
   "Bold": "Gras",
-  "Italic": "Italique"
+  "Italic": "Italique",
+  "Add marker": "Ajouter un repère",
+  "Chapter {n}": "Chapitre {n}",
+  "Chapters": "Chapitres",
+  "Go to chapter": "Aller au chapitre",
+  "No chapters yet": "Aucun chapitre pour l'instant",
+  "Remove chapter": "Supprimer le chapitre",
+  "Auto": "Auto"
 }

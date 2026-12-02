@@ -652,5 +652,12 @@
   "Outline color": "외곽선 색상",
   "Shadow": "그림자",
   "Bold": "굵게",
-  "Italic": "기울임꼴"
+  "Italic": "기울임꼴",
+  "Add marker": "마커 추가",
+  "Chapter {n}": "챕터 {n}",
+  "Chapters": "챕터",
+  "Go to chapter": "챕터로 이동",
+  "No chapters yet": "아직 챕터가 없습니다",
+  "Remove chapter": "챕터 삭제",
+  "Auto": "자동"
 }

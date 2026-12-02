@@ -652,5 +652,12 @@
   "Outline color": "Konturfarbe",
   "Shadow": "Schatten",
   "Bold": "Fett",
-  "Italic": "Kursiv"
+  "Italic": "Kursiv",
+  "Add marker": "Markierung hinzufügen",
+  "Chapter {n}": "Kapitel {n}",
+  "Chapters": "Kapitel",
+  "Go to chapter": "Zum Kapitel springen",
+  "No chapters yet": "Noch keine Kapitel",
+  "Remove chapter": "Kapitel entfernen",
+  "Auto": "Automatisch"
 }

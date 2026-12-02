@@ -652,5 +652,12 @@
   "Outline color": "縁取りの色",
   "Shadow": "影",
   "Bold": "太字",
-  "Italic": "斜体"
+  "Italic": "斜体",
+  "Add marker": "マーカーを追加",
+  "Chapter {n}": "チャプター {n}",
+  "Chapters": "チャプター",
+  "Go to chapter": "チャプターへ移動",
+  "No chapters yet": "チャプターはまだありません",
+  "Remove chapter": "チャプターを削除",
+  "Auto": "自動"
 }
