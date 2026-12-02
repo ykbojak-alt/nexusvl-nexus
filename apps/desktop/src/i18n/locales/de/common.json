@@ -512,5 +512,10 @@
   "degraded": "reduziert",
   "native GPU": "native GPU",
   "overlays degraded": "Overlays reduziert",
-  "Native preview opens in a separate OS window.": "Die native Vorschau öffnet sich in einem separaten Fenster."
+  "Native preview opens in a separate OS window.": "Die native Vorschau öffnet sich in einem separaten Fenster.",
+  "Split": "Teilen",
+  "Split at playhead": "Am Abspielkopf teilen",
+  "Split completed": "Teilung abgeschlossen",
+  "Couldn't split": "Teilen fehlgeschlagen",
+  "Created two new assets": "Zwei neue Elemente erstellt"
 }

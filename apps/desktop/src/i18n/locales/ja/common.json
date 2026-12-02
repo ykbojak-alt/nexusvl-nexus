@@ -512,5 +512,10 @@
   "degraded": "縮退",
   "native GPU": "ネイティブ GPU",
   "overlays degraded": "オーバーレイ縮退",
-  "Native preview opens in a separate OS window.": "ネイティブプレビューは別の OS ウィンドウで開きます。"
+  "Native preview opens in a separate OS window.": "ネイティブプレビューは別の OS ウィンドウで開きます。",
+  "Split": "分割",
+  "Split at playhead": "再生ヘッドで分割",
+  "Split completed": "分割が完了しました",
+  "Couldn't split": "分割できませんでした",
+  "Created two new assets": "2 つの新しいアセットを作成しました"
 }

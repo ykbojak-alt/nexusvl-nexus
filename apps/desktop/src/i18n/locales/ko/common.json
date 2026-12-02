@@ -512,5 +512,10 @@
   "degraded": "저하됨",
   "native GPU": "네이티브 GPU",
   "overlays degraded": "오버레이 저하됨",
-  "Native preview opens in a separate OS window.": "네이티브 미리보기는 별도의 OS 창에서 열립니다."
+  "Native preview opens in a separate OS window.": "네이티브 미리보기는 별도의 OS 창에서 열립니다.",
+  "Split": "분할",
+  "Split at playhead": "재생 헤드에서 분할",
+  "Split completed": "분할 완료",
+  "Couldn't split": "분할할 수 없습니다",
+  "Created two new assets": "새 에셋 두 개를 만들었습니다"
 }

@@ -512,5 +512,10 @@
   "degraded": "dégradé",
   "native GPU": "GPU natif",
   "overlays degraded": "superpositions dégradées",
-  "Native preview opens in a separate OS window.": "L'aperçu natif s'ouvre dans une fenêtre système séparée."
+  "Native preview opens in a separate OS window.": "L'aperçu natif s'ouvre dans une fenêtre système séparée.",
+  "Split": "Diviser",
+  "Split at playhead": "Diviser à la tête de lecture",
+  "Split completed": "Division terminée",
+  "Couldn't split": "Impossible de diviser",
+  "Created two new assets": "Deux nouveaux éléments créés"
 }
