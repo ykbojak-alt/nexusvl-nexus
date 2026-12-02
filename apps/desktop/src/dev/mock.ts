@@ -930,6 +930,11 @@ export function createMock() {
     }),
     recorder_project_layers_save: async () => null,
     recorder_project_media_import: async ({ path }: { path?: string }) => `media/${String(path ?? "media.mp4").split(/[\\/]/).pop()}`,
+    recorder_project_media_relink: async ({ path, oldFile }: { path?: string; oldFile?: string }) => ({
+      relinked: 1,
+      file: `media/${String(path ?? "media.mp4").split(/[\\/]/).pop()}`,
+      oldFile: String(oldFile ?? ""),
+    }),
     recorder_project_media_pick: async () => ({
       path: "/Users/demo/Movies/NexusVL/broll.mp4",
       kind: "video",
@@ -955,9 +960,34 @@ export function createMock() {
       { id: "mp4-1080p30-balanced", label: "MP4 1080p30 balanced", description: "1920×1080 @ 30 fps, balanced quality" },
       { id: "mp4-1080p60-high", label: "MP4 1080p60 high", description: "1920×1080 @ 60 fps, high quality" },
     ],
-    editor_export: async () => {
+    editor_export: async ({ output_path, outputPath, quality, preset_id, presetId }: { output_path?: string; outputPath?: string; quality?: string; preset_id?: string; presetId?: string }) => {
       await sleep(STILL ? 0 : 1500);
-      return { ok: true, outputPath: "/Users/demo/Movies/NexusVL/projects/rec_1/export.mp4", output_path: "/Users/demo/Movies/NexusVL/projects/rec_1/export.mp4" };
+      const out = String(output_path ?? outputPath ?? "/Users/demo/Movies/NexusVL/projects/rec_1/export.mp4");
+      return {
+        ok: true,
+        outputPath: out,
+        output_path: out,
+        settings: {
+          preset_id: String(preset_id ?? presetId ?? "mp4-1080p30-balanced"),
+          preset_label: "MP4 1080p30 balanced",
+          container: "mp4",
+          video_codec: "h264",
+          audio_codec: "aac",
+          audio_policy: "copy_if_aac_else_aac",
+          encoder_preset: "veryfast",
+          quality: String(quality ?? "balanced"),
+          crf: null,
+          bitrate_kbps: null,
+          resolution: null,
+          fps: null,
+          aspect: null,
+          layout_template: null,
+          encoder_policy: "auto",
+          hw_accel: null,
+          metadata: null,
+          thumbnail: null,
+        },
+      };
     },
     recorder_export_annotated_many: async ({ paths }: { paths?: string[] }) => {
       await sleep(STILL ? 0 : 1500);
