@@ -231,5 +231,11 @@
   "Clip speed must be positive": "클립 속도는 양수여야 합니다",
   "Media source must be a video, audio or image file: {path}": "미디어 소스는 비디오, 오디오 또는 이미지 파일이어야 합니다: {path}",
   "Choose media": "미디어 선택",
-  "Media§file type in the media file picker": "미디어"
+  "Media§file type in the media file picker": "미디어",
+  "No captions found — transcribe the project first": "자막을 찾을 수 없습니다 — 먼저 프로젝트를 전사하세요",
+  "The transcript has no speech cues": "전사에 음성 구간이 없습니다",
+  "Generating narration…": "나레이션 생성 중…",
+  "Narration stopped at 300 cues": "나레이션이 300개 구간에서 중지되었습니다",
+  "Narration": "나레이션",
+  "layers.json: layers is not an array": "layers.json: layers가 배열이 아닙니다"
 }

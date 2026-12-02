@@ -226,5 +226,11 @@
   "Clip speed must be positive": "Скорость клипа должна быть положительной",
   "Media source must be a video, audio or image file: {path}": "Источник должен быть видео, аудио или изображением: {path}",
   "Choose media": "Выберите медиафайл",
-  "Media§file type in the media file picker": "Медиа"
+  "Media§file type in the media file picker": "Медиа",
+  "No captions found — transcribe the project first": "Субтитры не найдены — сначала расшифруйте проект",
+  "The transcript has no speech cues": "В транскрипте нет реплик",
+  "Generating narration…": "Генерация озвучки…",
+  "Narration stopped at 300 cues": "Озвучка остановлена на 300 репликах",
+  "Narration": "Озвучка",
+  "layers.json: layers is not an array": "layers.json: layers не является массивом"
 }

@@ -58,5 +58,11 @@
   "Clip speed must be positive": "Clip speed must be positive",
   "Media source must be a video, audio or image file: {path}": "Media source must be a video, audio or image file: {path}",
   "Choose media": "Choose media",
-  "Media§file type in the media file picker": "Media"
+  "Media§file type in the media file picker": "Media",
+  "No captions found — transcribe the project first": "No captions found — transcribe the project first",
+  "The transcript has no speech cues": "The transcript has no speech cues",
+  "Generating narration…": "Generating narration…",
+  "Narration stopped at 300 cues": "Narration stopped at 300 cues",
+  "Narration": "Narration",
+  "layers.json: layers is not an array": "layers.json: layers is not an array"
 }

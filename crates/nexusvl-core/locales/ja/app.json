@@ -231,5 +231,11 @@
   "Clip speed must be positive": "クリップの速度は正である必要があります",
   "Media source must be a video, audio or image file: {path}": "メディアソースは動画・音声・画像ファイルである必要があります: {path}",
   "Choose media": "メディアを選択",
-  "Media§file type in the media file picker": "メディア"
+  "Media§file type in the media file picker": "メディア",
+  "No captions found — transcribe the project first": "字幕が見つかりません — 先にプロジェクトを文字起こししてください",
+  "The transcript has no speech cues": "文字起こしに発話セグメントがありません",
+  "Generating narration…": "ナレーションを生成中…",
+  "Narration stopped at 300 cues": "ナレーションは300セグメントで停止しました",
+  "Narration": "ナレーション",
+  "layers.json: layers is not an array": "layers.json: layers が配列ではありません"
 }

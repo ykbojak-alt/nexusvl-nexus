@@ -1005,6 +1005,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             recorder_cmds::recorder_project_layers_get, recorder_cmds::recorder_project_layers_save,
             recorder_cmds::recorder_project_media_import,
             recorder_cmds::recorder_project_media_pick,
+            recorder_cmds::recorder_project_narrate,
             recorder_cmds::recorder_request_microphone_permission,
             recorder_cmds::recorder_open_screen_recording_settings,
             recorder_cmds::recorder_open_microphone_settings, recorder_cmds::recorder_open_camera_settings,

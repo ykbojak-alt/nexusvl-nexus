@@ -246,5 +246,11 @@
   "Clip speed must be positive": "La vitesse du clip doit être positive",
   "Media source must be a video, audio or image file: {path}": "La source doit être une vidéo, un audio ou une image : {path}",
   "Choose media": "Choisir un média",
-  "Media§file type in the media file picker": "Médias"
+  "Media§file type in the media file picker": "Médias",
+  "No captions found — transcribe the project first": "Aucun sous-titre trouvé — transcrivez d'abord le projet",
+  "The transcript has no speech cues": "La transcription ne contient aucune réplique",
+  "Generating narration…": "Génération de la narration…",
+  "Narration stopped at 300 cues": "Narration arrêtée à 300 répliques",
+  "Narration": "Narration",
+  "layers.json: layers is not an array": "layers.json : layers n'est pas un tableau"
 }

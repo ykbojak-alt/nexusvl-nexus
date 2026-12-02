@@ -511,6 +511,144 @@ pub async fn recorder_project_media_import(
     Ok(rel)
 }
 
+/// Narration track (0.7.0): synthesize each `captions.json` cue with the
+/// configured TTS provider (Fish Audio) and place the results as clips on
+/// a dedicated audio layer (`"narration"`) in `layers.json`, timed to the
+/// cue start. Re-running replaces that layer's clips — other layers and
+/// media files are untouched. Runs as a tracked task.
+#[tauri::command]
+pub async fn recorder_project_narrate(app: State<'_, App>, project_id: String) -> R<Value> {
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+    let captions_path = dir.join("captions.json");
+    let raw = tokio::fs::read_to_string(&captions_path)
+        .await
+        .map_err(|_| tr!("No captions found — transcribe the project first"))?;
+    let manifest: Value = serde_json::from_str(&raw).map_err(e)?;
+    let cues: Vec<nexusvl_core::subtitle::Cue> = manifest
+        .get("cues")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(e)?
+        .unwrap_or_default();
+    if cues.is_empty() {
+        return Err(tr!("The transcript has no speech cues"));
+    }
+    let media_dir = dir.join("media");
+    std::fs::create_dir_all(&media_dir).map_err(e)?;
+    let core = app.core.clone();
+    let c2 = core.clone();
+    let dir2 = dir.clone();
+    let title = tr!("Generating narration…");
+    let out = core
+        .run_task("narrate-project", title, None, |rep| async move {
+            let s = c2.settings();
+            let http = c2.http();
+            let media = dir2.join("media");
+            std::fs::create_dir_all(&media)?;
+            let mut clips = Vec::new();
+            let mut warnings: Vec<String> = Vec::new();
+            let total = cues.len() as f64;
+            for (i, cue) in cues.iter().enumerate() {
+                if i >= 300 {
+                    warnings.push(tr!("Narration stopped at 300 cues"));
+                    break;
+                }
+                let speech = match nexusvl_core::tts::synthesize(&http, &s, &cue.text).await {
+                    Ok(sp) => sp,
+                    Err(err) => {
+                        warnings.push(format!(
+                            "cue {}: {err}",
+                            cue.text.chars().take(40).collect::<String>()
+                        ));
+                        continue;
+                    }
+                };
+                let ext = if speech.content_type.contains("wav") {
+                    "wav"
+                } else if speech.content_type.contains("ogg") {
+                    "ogg"
+                } else {
+                    "mp3"
+                };
+                let mut n = 1u32;
+                let path = loop {
+                    let p = media.join(format!("narration_{n}.{ext}"));
+                    if !p.exists() {
+                        break p;
+                    }
+                    n += 1;
+                };
+                tokio::fs::write(&path, &speech.bytes).await?;
+                let dur_ms = nexusvl_core::ffmpeg::probe(&c2.toolbox(), &path)
+                    .await
+                    .ok()
+                    .and_then(|p| p.duration)
+                    .map(|d| (d * 1000.0).round() as i64)
+                    .unwrap_or_else(|| ((cue.end - cue.start).max(0.1) * 1000.0) as i64);
+                let rel = format!("media/{}", path.file_name().unwrap().to_string_lossy());
+                clips.push(json!({
+                    "id": format!("nar-{n}"),
+                    "source": {"kind": "project", "file": rel},
+                    "srcInMs": 0,
+                    "srcOutMs": dur_ms.max(1),
+                    "timelineStartMs": (cue.start.max(0.0) * 1000.0).round() as i64,
+                    "speed": 1.0,
+                    "muted": false,
+                }));
+                rep.pct(((i + 1) as f64 / total.max(1.0)) * 100.0);
+            }
+            Ok(json!({"clips": clips, "warnings": warnings}))
+        })
+        .await
+        .map_err(e)?;
+
+    // Upsert the dedicated narration layer into layers.json.
+    let clips = out
+        .get("clips")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut doc = store
+        .load_layers(&project_id)
+        .map_err(e)?
+        .unwrap_or_else(|| json!({"version": 1, "layers": []}));
+    if !doc.get("layers").map(Value::is_array).unwrap_or(false) {
+        doc["layers"] = json!([]);
+    }
+    let arr = doc["layers"]
+        .as_array_mut()
+        .ok_or_else(|| tr!("layers.json: layers is not an array"))?;
+    arr.retain(|l| l.get("id").and_then(Value::as_str) != Some("narration"));
+    arr.push(json!({
+        "id": "narration",
+        "kind": "audio",
+        "name": tr!("Narration"),
+        "enabled": true,
+        "locked": false,
+        "opacity": 1.0,
+        "blend": "normal",
+        "clips": clips,
+    }));
+    let clip_count = arr
+        .last()
+        .and_then(|l| l["clips"].as_array())
+        .map(|c| c.len())
+        .unwrap_or(0);
+    // Same wire validation as recorder_project_layers_save.
+    let _typed: Vec<nexusvl_editor_engine::TrackLayer> =
+        serde_json::from_value(Value::Array(arr.clone())).map_err(e)?;
+    store.save_layers(&project_id, &doc).map_err(e)?;
+    let warnings = out
+        .get("warnings")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    Ok(json!({ "clips": clip_count, "warnings": warnings }))
+}
+
 /// Transcribe `screen.mp4` of a recording project with the local
 /// speech-recognition component (faster-whisper). Writes `captions.json` + SRT
 /// next to the video inside `<project_dir>/` and stores the plain text in the
