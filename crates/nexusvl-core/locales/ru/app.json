@@ -242,5 +242,7 @@
   "Clip is missing an id": "У клипа отсутствует id",
   "Marker is missing an id": "У метки отсутствует id",
   "Marker position must not be negative": "Позиция метки не должна быть отрицательной",
-  "Invalid markers document: {e}": "Недопустимый документ меток: {e}"
+  "Invalid markers document: {e}": "Недопустимый документ меток: {e}",
+  "Invalid text clip styles: {e}": "Недопустимые стили текстовых клипов: {e}",
+  "Too many text clip styles (max 64)": "Слишком много стилей текстовых клипов (максимум 64)"
 }

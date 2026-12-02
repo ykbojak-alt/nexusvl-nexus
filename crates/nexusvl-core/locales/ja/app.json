@@ -247,5 +247,7 @@
   "Clip is missing an id": "クリップに id がありません",
   "Marker is missing an id": "マーカーに id がありません",
   "Marker position must not be negative": "マーカー位置は負にできません",
-  "Invalid markers document: {e}": "マーカードキュメントが無効です: {e}"
+  "Invalid markers document: {e}": "マーカードキュメントが無効です: {e}",
+  "Invalid text clip styles: {e}": "テキストクリップのスタイルが無効です: {e}",
+  "Too many text clip styles (max 64)": "テキストクリップのスタイルが多すぎます（最大64）"
 }

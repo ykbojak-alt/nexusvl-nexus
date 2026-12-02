@@ -262,5 +262,7 @@
   "Clip is missing an id": "Dem Clip fehlt eine ID",
   "Marker is missing an id": "Der Marker hat keine ID",
   "Marker position must not be negative": "Die Markerposition darf nicht negativ sein",
-  "Invalid markers document: {e}": "Ungültiges Marker-Dokument: {e}"
+  "Invalid markers document: {e}": "Ungültiges Marker-Dokument: {e}",
+  "Invalid text clip styles: {e}": "Ungültige Textclip-Stile: {e}",
+  "Too many text clip styles (max 64)": "Zu viele Textclip-Stile (max. 64)"
 }

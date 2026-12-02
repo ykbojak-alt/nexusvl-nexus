@@ -247,5 +247,7 @@
   "Clip is missing an id": "클립에 id가 없습니다",
   "Marker is missing an id": "마커에 id가 없습니다",
   "Marker position must not be negative": "마커 위치는 음수일 수 없습니다",
-  "Invalid markers document: {e}": "잘못된 마커 문서입니다: {e}"
+  "Invalid markers document: {e}": "잘못된 마커 문서입니다: {e}",
+  "Invalid text clip styles: {e}": "텍스트 클립 스타일이 올바르지 않습니다: {e}",
+  "Too many text clip styles (max 64)": "텍스트 클립 스타일이 너무 많습니다(최대 64)"
 }

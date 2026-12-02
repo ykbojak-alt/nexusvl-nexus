@@ -426,6 +426,7 @@ pub fn recorder_project_layers_save(
     project_id: String,
     layers: Vec<serde_json::Value>,
     markers: Option<Vec<serde_json::Value>>,
+    text_clip_styles: Option<serde_json::Value>,
 ) -> R<()> {
     // Structural validation via the engine type — serde enforces the wire
     // shape; the extra loop mirrors RenderDocument::validate's clip rules
@@ -485,14 +486,27 @@ pub fn recorder_project_layers_save(
             }
         }
     }
+    // textClipStyles: name → CaptionStyle. Validated against the engine
+    // type so a malformed style never reaches disk; capped to keep the
+    // document bounded.
+    if let Some(v) = &text_clip_styles {
+        let styles: std::collections::BTreeMap<String, nexusvl_editor_engine::captions::CaptionStyle> =
+            serde_json::from_value(v.clone())
+                .map_err(|e| tr!("Invalid text clip styles: {e}", e = e.to_string()))?;
+        if styles.len() > 64 {
+            return Err(tr!("Too many text clip styles (max 64)"));
+        }
+    }
     let recordings_root = app.core.paths.movies.join("Recordings");
     let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
     let mut doc = json!({"version": 1, "layers": layers});
     // Preserve textClipStyles/markers written by other tools — this
     // command only owns what the caller sends.
     if let Ok(Some(existing)) = store.load_layers(&project_id) {
-        if let Some(v) = existing.get("textClipStyles") {
-            doc["textClipStyles"] = v.clone();
+        if text_clip_styles.is_none() {
+            if let Some(v) = existing.get("textClipStyles") {
+                doc["textClipStyles"] = v.clone();
+            }
         }
         if markers.is_none() {
             if let Some(v) = existing.get("markers") {
@@ -502,6 +516,9 @@ pub fn recorder_project_layers_save(
     }
     if let Some(markers) = markers {
         doc["markers"] = Value::Array(markers);
+    }
+    if let Some(v) = text_clip_styles {
+        doc["textClipStyles"] = v;
     }
     store.save_layers(&project_id, &doc).map_err(e)
 }
