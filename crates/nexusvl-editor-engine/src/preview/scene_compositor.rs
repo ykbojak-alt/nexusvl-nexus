@@ -1,0 +1,331 @@
+//! [`SceneCompositor`] — preview scene composer (E4 §6.E adapter layer).
+//!
+//! Composites one output frame from decoded inputs, in canvas space:
+//!
+//! 1. canvas background color;
+//! 2. screen base frame into `screen_rect` — contain-fit (letterbox) or
+//!    cover+crop when the E5 [`LayoutPlan`] says `fill_crop`;
+//! 3. camera PiP into the resolved [`CameraPlacement`] rect;
+//! 4. overlay layer (annotations + captions) via the E3-B
+//!    [`crate::gpu::GpuOverlayCompositor`] — the same `frame_prims` +
+//!    `CanvasLayoutTransform` contract family export uses (HIGH-2/HIGH-3).
+//!
+//! When `wgpu`+`glyphon` are not compiled the overlay layer is skipped
+//! with a recorded warning — never silent (parity-protect: overlays are
+//! not disabled for performance, only for missing capability).
+
+use crate::compositor::FrameTarget;
+use crate::error::Result;
+use crate::gpu::shapes::parse_color;
+use crate::layout::CanvasLayoutTransform;
+use crate::scene::CameraPlacement;
+use nexusvl_recorder::project::AnnotationDocument;
+
+/// Everything the compositor needs that doesn't change per frame.
+pub struct SceneSpec {
+    pub canvas_w: u32,
+    pub canvas_h: u32,
+    /// Canvas background `#RRGGBB`.
+    pub background: String,
+    /// Effective screen rect in canvas px (plan + explicit transform
+    /// override already applied by the session — same as export).
+    pub screen_rect: (i64, i64, i64, i64),
+    /// `screen-fill-crop` → cover+crop instead of contain.
+    pub fill_crop: bool,
+    /// Resolved camera placement (C3) — `None` when camera disabled.
+    pub camera: Option<CameraPlacement>,
+    /// content-norm → canvas transform for annotation prims.
+    pub annotation_transform: CanvasLayoutTransform,
+    /// Remapped (output-timeline) annotation doc.
+    pub annotations: Option<AnnotationDocument>,
+    /// Remapped caption doc.
+    pub captions: Option<crate::captions::CaptionDocument>,
+}
+
+/// CPU scene composer + optional GPU overlay layer.
+pub struct SceneCompositor {
+    spec: SceneSpec,
+    /// `Some` only under `wgpu`+`glyphon` AND adapter available.
+    #[cfg(all(feature = "wgpu", feature = "glyphon"))]
+    gpu_overlay: Option<crate::gpu::GpuOverlayCompositor>,
+    /// Set once when overlays are skipped for missing capability.
+    pub overlays_degraded: bool,
+}
+
+/// One decoded input frame (from [`crate::preview::DecodedRaw`]).
+pub struct LayerFrame<'a> {
+    pub rgba: &'a [u8],
+    pub width: u32,
+    pub height: u32,
+}
+
+impl SceneCompositor {
+    /// Build the compositor. GPU overlay is attempted only when the
+    /// feature pair is compiled; failure → CPU-only + `overlays_degraded`.
+    pub fn new(spec: SceneSpec) -> Result<Self> {
+        #[cfg(all(feature = "wgpu", feature = "glyphon"))]
+        let gpu_overlay = Self::try_gpu_overlay(&spec);
+        let has_overlay_content = spec
+            .annotations
+            .as_ref()
+            .map(|d| !d.items.is_empty())
+            .unwrap_or(false)
+            || spec.captions.as_ref().map(|d| !d.items.is_empty()).unwrap_or(false);
+        #[cfg(all(feature = "wgpu", feature = "glyphon"))]
+        let degraded = gpu_overlay.is_none() && has_overlay_content;
+        #[cfg(not(all(feature = "wgpu", feature = "glyphon")))]
+        let degraded = has_overlay_content;
+        Ok(SceneCompositor {
+            spec,
+            #[cfg(all(feature = "wgpu", feature = "glyphon"))]
+            gpu_overlay,
+            overlays_degraded: degraded,
+        })
+    }
+
+    #[cfg(all(feature = "wgpu", feature = "glyphon"))]
+    fn try_gpu_overlay(spec: &SceneSpec) -> Option<crate::gpu::GpuOverlayCompositor> {
+        use crate::gpu::GpuOverlaySpec;
+        let has_content = spec.annotations.as_ref().map(|d| !d.items.is_empty()).unwrap_or(false)
+            || spec.captions.as_ref().map(|d| !d.items.is_empty()).unwrap_or(false);
+        if !has_content {
+            return None; // nothing to overlay — skip GPU context entirely
+        }
+        let s = GpuOverlaySpec {
+            canvas_w: spec.canvas_w,
+            canvas_h: spec.canvas_h,
+            annotations: spec.annotations.clone(),
+            annotation_transform: spec.annotation_transform,
+            captions: spec.captions.clone(),
+        };
+        crate::gpu::GpuOverlayCompositor::new(s).ok()
+    }
+
+    /// Render one output frame. `base`/`cam` are `None` for gaps/disabled
+    /// tracks — background fills those areas.
+    pub fn render(
+        &self,
+        base: Option<LayerFrame<'_>>,
+        cam: Option<LayerFrame<'_>>,
+        out_ms: i64,
+        target: &mut FrameTarget,
+    ) -> Result<()> {
+        #[cfg(not(all(feature = "wgpu", feature = "glyphon")))]
+        let _ = out_ms;
+        let (cw, ch) = (self.spec.canvas_w as usize, self.spec.canvas_h as usize);
+        if target.width != self.spec.canvas_w || target.height != self.spec.canvas_h {
+            target.width = self.spec.canvas_w;
+            target.height = self.spec.canvas_h;
+            target.rgba = vec![0u8; cw * ch * 4];
+        }
+        // 1. background
+        let bg = parse_color(&self.spec.background, 1.0);
+        for px in target.rgba.chunks_exact_mut(4) {
+            px[0] = (bg.r * 255.0) as u8;
+            px[1] = (bg.g * 255.0) as u8;
+            px[2] = (bg.b * 255.0) as u8;
+            px[3] = 255;
+        }
+        // 2. screen base
+        if let Some(b) = base {
+            self.blit_scaled(
+                &mut target.rgba,
+                b.rgba, b.width, b.height,
+                self.spec.screen_rect,
+                self.spec.fill_crop,
+            );
+        }
+        // 3. camera PiP
+        if let (Some(c), Some(place)) = (cam, &self.spec.camera) {
+            self.blit_scaled(
+                &mut target.rgba,
+                c.rgba, c.width, c.height,
+                (place.x, place.y, place.w as i64, place.h as i64),
+                false,
+            );
+        }
+        // 4. overlay layer (GPU when available)
+        #[cfg(all(feature = "wgpu", feature = "glyphon"))]
+        if let Some(gpu) = &self.gpu_overlay {
+            use crate::compositor::Compositor;
+            use std::time::Duration;
+            let mut ov = FrameTarget::new(self.spec.canvas_w, self.spec.canvas_h);
+            gpu.render_frame(None, Duration::from_millis(out_ms.max(0) as u64), &mut ov)?;
+            blend_over(&mut target.rgba, &ov.rgba);
+        }
+        Ok(())
+    }
+
+    /// Nearest-neighbor blit of `src` (src_w×src_h RGBA) into canvas rect
+    /// `(x,y,w,h)`. `fill_crop` → cover the rect cropping source edges;
+    /// otherwise contain-fit centered inside the rect.
+    fn blit_scaled(
+        &self,
+        dst: &mut [u8],
+        src: &[u8],
+        src_w: u32,
+        src_h: u32,
+        rect: (i64, i64, i64, i64),
+        fill_crop: bool,
+    ) {
+        let (cw, ch) = (self.spec.canvas_w as usize, self.spec.canvas_h as usize);
+        if src_w == 0 || src_h == 0 || rect.2 <= 0 || rect.3 <= 0 {
+            return;
+        }
+        // Destination rect clipped to canvas.
+        let dx0 = rect.0.max(0) as usize;
+        let dy0 = rect.1.max(0) as usize;
+        let dx1 = (rect.0 + rect.2).min(cw as i64).max(0) as usize;
+        let dy1 = (rect.1 + rect.3).min(ch as i64).max(0) as usize;
+        if dx1 <= dx0 || dy1 <= dy0 {
+            return;
+        }
+        // Contain path: fitted box centered in the rect; letterbox bars
+        // keep the background. Computed and returned early.
+        if !fill_crop {
+            let scale = (rect.2 as f64 / src_w as f64).min(rect.3 as f64 / src_h as f64);
+            let dw = src_w as f64 * scale;
+            let dh = src_h as f64 * scale;
+            let ox = rect.0 as f64 + (rect.2 as f64 - dw) / 2.0;
+            let oy = rect.1 as f64 + (rect.3 as f64 - dh) / 2.0;
+            let fdx0 = ox.round().max(0.0) as usize;
+            let fdy0 = oy.round().max(0.0) as usize;
+            let fdx1 = (ox + dw).round().min(cw as f64).max(0.0) as usize;
+            let fdy1 = (oy + dh).round().min(ch as f64).max(0.0) as usize;
+            if fdx1 <= fdx0 || fdy1 <= fdy0 {
+                return;
+            }
+            for dy in fdy0..fdy1 {
+                for dx in fdx0..fdx1 {
+                    // dst px → src px through the fitted box.
+                    let su = (((dx as f64 - ox) / dw) * src_w as f64)
+                        .round()
+                        .clamp(0.0, (src_w - 1) as f64) as usize;
+                    let sv = (((dy as f64 - oy) / dh) * src_h as f64)
+                        .round()
+                        .clamp(0.0, (src_h - 1) as f64) as usize;
+                    let si = (sv * src_w as usize + su) * 4;
+                    let di = (dy * cw + dx) * 4;
+                    dst[di..di + 4].copy_from_slice(&src[si..si + 4]);
+                }
+            }
+            return;
+        }
+
+        // Cover path (`screen-fill-crop`): the visible source window is a
+        // centered crop of `src` matching the destination rect's aspect.
+        let ra = rect.2 as f64 / rect.3.max(1) as f64;
+        let sa = src_w as f64 / src_h as f64;
+        let (vw, vh) = if sa > ra {
+            (src_h as f64 * ra, src_h as f64)
+        } else {
+            (src_w as f64, src_w as f64 / ra)
+        };
+        let map_sx = (src_w as f64 - vw) / 2.0;
+        let map_sy = (src_h as f64 - vh) / 2.0;
+        let map_sw = vw;
+        let map_sh = vh;
+
+        // Cover path: dst rect px → visible source window px.
+        for dy in dy0..dy1 {
+            for dx in dx0..dx1 {
+                let u = map_sx + (dx - dx0) as f64 / (dx1 - dx0).max(1) as f64 * map_sw;
+                let v = map_sy + (dy - dy0) as f64 / (dy1 - dy0).max(1) as f64 * map_sh;
+                let su = (u as u32).min(src_w - 1) as usize;
+                let sv = (v as u32).min(src_h - 1) as usize;
+                let si = (sv * src_w as usize + su) * 4;
+                let di = (dy * cw + dx) * 4;
+                dst[di..di + 4].copy_from_slice(&src[si..si + 4]);
+            }
+        }
+    }
+}
+
+/// Source-over alpha blend of `src` (RGBA, straight alpha) onto `dst`.
+fn blend_over(dst: &mut [u8], src: &[u8]) {
+    for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+        let a = s[3] as u32;
+        if a == 0 {
+            continue;
+        }
+        if a == 255 {
+            d.copy_from_slice(s);
+            continue;
+        }
+        let inv = 255 - a;
+        for c in 0..3 {
+            d[c] = ((s[c] as u32 * a + d[c] as u32 * inv + 127) / 255) as u8;
+        }
+        d[3] = 255;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::{CanvasLayoutTransform, RectF};
+
+    fn spec() -> SceneSpec {
+        SceneSpec {
+            canvas_w: 4,
+            canvas_h: 4,
+            background: "#000000".into(),
+            screen_rect: (0, 0, 4, 4),
+            fill_crop: false,
+            camera: None,
+            annotation_transform: CanvasLayoutTransform {
+                capture_rect: RectF { x: 0.0, y: 0.0, w: 4.0, h: 4.0 },
+                source_size: (4, 4),
+                content_rect: RectF { x: 0.0, y: 0.0, w: 4.0, h: 4.0 },
+                scale: 1.0,
+                crop_rect: None,
+            },
+            annotations: None,
+            captions: None,
+        }
+    }
+
+    #[test]
+    fn background_fills_without_inputs() {
+        let c = SceneCompositor::new(spec()).unwrap();
+        let mut t = FrameTarget::new(4, 4);
+        c.render(None, None, 0, &mut t).unwrap();
+        // "#000000" bg → rgb 0 with alpha 255.
+        assert!(
+            t.rgba.chunks_exact(4).all(|p| p[..3] == [0, 0, 0] && p[3] == 255),
+            "black bg"
+        );
+    }
+
+    #[test]
+    fn base_frame_blits_into_screen_rect() {
+        let mut s = spec();
+        s.screen_rect = (1, 1, 2, 2); // center 2x2 of 4x4
+        let c = SceneCompositor::new(s).unwrap();
+        // 2x2 red frame.
+        let red = vec![255u8, 0, 0, 255].repeat(4);
+        let mut t = FrameTarget::new(4, 4);
+        c.render(Some(LayerFrame { rgba: &red, width: 2, height: 2 }), None, 0, &mut t).unwrap();
+        // center pixels red
+        let i = (1 * 4 + 1) * 4;
+        assert_eq!(&t.rgba[i..i + 4], &[255, 0, 0, 255]);
+        // corner stays bg
+        assert_eq!(&t.rgba[0..4], &[0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn letterbox_keeps_bg_bars() {
+        // 2x1 source into 4x4 canvas → pillarbox bars left/right.
+        let mut s = spec();
+        s.screen_rect = (0, 0, 4, 4);
+        let c = SceneCompositor::new(s).unwrap();
+        let green = vec![0u8, 255, 0, 255].repeat(2);
+        let mut t = FrameTarget::new(4, 4);
+        c.render(Some(LayerFrame { rgba: &green, width: 2, height: 1 }), None, 0, &mut t).unwrap();
+        // fitted: scale=min(4/2,4/1)=2 → 4x2 centered vertically → rows 1-2 all green
+        let mid = (2 * 4 + 0) * 4;
+        assert_eq!(&t.rgba[mid..mid + 4], &[0, 255, 0, 255]);
+        let top = 0;
+        assert_eq!(&t.rgba[top..top + 4], &[0, 0, 0, 255], "top bar stays bg");
+    }
+}

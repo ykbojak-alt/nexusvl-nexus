@@ -6,10 +6,14 @@
 
 pub mod cache;
 pub mod clock;
+pub mod degrade;
 pub mod scheduler;
+pub mod scene_compositor;
 pub mod surface;
 
 pub use cache::{CacheKey, CacheLimits, CacheStats, CachedFrame, FrameCache, QualityTier};
 pub use clock::{ClockState, PlaybackClock, PlaybackEvent};
+pub use degrade::{DegradeController, DegradeLevel};
 pub use scheduler::{DecodedFrame, DecodeScheduler, DecodedRaw, FrameDecoder, PriorityDecodeScheduler};
+pub use scene_compositor::SceneCompositor;
 pub use surface::{BitmapSurface, PreviewSurface, SurfaceKind};

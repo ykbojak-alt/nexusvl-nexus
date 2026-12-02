@@ -81,7 +81,7 @@ fn fit_camera_in(cam_w: u32, cam_h: u32, bx: f64, by: f64, bw: f64, bh: f64) -> 
 ///    `camera.layout`/`camera.transform` are ignored upstream with a warning;
 /// 2. explicit `camera.transform` pixel rect on the hint path;
 /// 3. legacy `camera.layout` PiP hint.
-fn place_camera(
+pub(crate) fn place_camera(
     doc: &RenderDocument,
     canvas_w: u32,
     canvas_h: u32,
