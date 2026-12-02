@@ -321,6 +321,10 @@ pub struct TrackClip {
     pub transition_in: Option<ClipTransition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transition_out: Option<ClipTransition>,
+    /// Per-clip opacity multiplier for video/image/text clips
+    /// (0.0–1.0); combined with the layer's `opacity` at resolve time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f64>,
     /// Inline text payload — required on [`LayerKind::Text`] layers,
     /// ignored elsewhere (v1: media clips never carry text).
     #[serde(default, skip_serializing_if = "Option::is_none")]

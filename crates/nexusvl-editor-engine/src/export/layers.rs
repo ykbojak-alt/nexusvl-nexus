@@ -405,9 +405,9 @@ pub fn plan(
             }
             // Alpha domain: needed for layer opacity, alpha fades, or a
             // wipe mask. fade (alpha) ramps; geq multiplies the wipe
-            // reveal; colorchannelmixer then multiplies layer opacity —
-            // order matters.
-            let needs_rgba = layer.opacity < 1.0
+            // reveal; colorchannelmixer then multiplies combined
+            // layer×clip opacity — order matters.
+            let needs_rgba = p.opacity < 1.0
                 || fade_in_d.is_some()
                 || fade_out.is_some()
                 || !geq_factors.is_empty();
@@ -429,8 +429,8 @@ pub fn plan(
             if let Some((st, d)) = fade_out {
                 f.push_str(&format!(",fade=t=out:st={st:.3}:d={d:.3}:alpha=1"));
             }
-            if layer.opacity < 1.0 {
-                f.push_str(&format!(",colorchannelmixer=aa={:.3}", layer.opacity));
+            if p.opacity < 1.0 {
+                f.push_str(&format!(",colorchannelmixer=aa={:.3}", p.opacity));
             }
             // Animated overlay position: slide px terms + zoom recenter
             // (`w`/`h` = per-frame overlay dims from the eval=frame scale).
@@ -601,6 +601,7 @@ mod tests {
             fade_out_ms: 0,
             transition_in: None,
             transition_out: None,
+        opacity: None,
         text: None,
         }
     }

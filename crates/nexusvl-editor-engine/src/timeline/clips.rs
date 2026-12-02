@@ -43,7 +43,7 @@ pub struct ClipPlan {
     pub speed: f64,
     /// Inline text payload (`LayerKind::Text` clips); `None` for media.
     pub text: Option<TextClip>,
-    /// Layer-wide opacity (video/image only).
+    /// Combined layer×clip opacity (video/image/text; 0.0–1.0).
     pub opacity: f64,
     pub muted: bool,
 }
@@ -278,7 +278,10 @@ fn plan_clip(
         transition_out,
         speed: clip.speed,
         text: clip.text.clone(),
-        opacity: layer.opacity,
+        // Combined layer×clip opacity — every consumer (export filter
+        // chain, preview ClipDraw, text-clip caption item) multiplies
+        // once, so per-clip fades/transitions stay consistent.
+        opacity: layer.opacity * clip.opacity.unwrap_or(1.0).clamp(0.0, 1.0),
         muted: clip.muted,
     })
 }
@@ -387,6 +390,7 @@ mod tests {
             fade_out_ms: 0,
             transition_in: None,
             transition_out: None,
+        opacity: None,
         text: None,
         }
     }
@@ -469,6 +473,18 @@ mod tests {
         }]);
         let plans = resolve_clips(&doc);
         assert_eq!(plans[0].out_end_ms, 2_000);
+    }
+
+    #[test]
+    fn clip_opacity_combines_with_layer() {
+        let mut c = clip("op", "o.mp4", 0, 1_000, 0);
+        c.opacity = Some(0.5);
+        let doc = doc_with_layers(vec![TrackLayer {
+            id: "L".into(), kind: LayerKind::Video, name: String::new(), enabled: true,
+            locked: false, opacity: 0.5, blend: "normal".into(), clips: vec![c],
+        }]);
+        let plans = resolve_clips(&doc);
+        assert!((plans[0].opacity - 0.25).abs() < 1e-9);
     }
 
     #[test]

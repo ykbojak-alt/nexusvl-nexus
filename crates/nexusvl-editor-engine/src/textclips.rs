@@ -64,8 +64,7 @@ pub fn collect(
                     .unwrap_or_default(),
             );
         }
-        let layer = &doc.tracks.layers[p.layer_index];
-        let clip = &layer.clips[p.clip_index];
+        let clip = &doc.tracks.layers[p.layer_index].clips[p.clip_index];
         items.push(CaptionItem {
             id: format!("{}:{}", p.layer_id, p.clip_id),
             start_ms: p.out_start_ms,
@@ -75,9 +74,9 @@ pub fn collect(
             align: t.align,
             x: t.x,
             y: t.y,
-            // Layer opacity rides the item so both renderers multiply
-            // it into the glyph alpha identically.
-            opacity: (layer.opacity < 1.0).then_some(layer.opacity.clamp(0.0, 1.0)),
+            // Combined layer×clip opacity rides the item so both
+            // renderers multiply it into the glyph alpha identically.
+            opacity: (p.opacity < 1.0).then_some(p.opacity.clamp(0.0, 1.0)),
             fade_in_ms: clip.fade_in_ms.max(0),
             fade_out_ms: clip.fade_out_ms.max(0),
         });
@@ -196,6 +195,7 @@ mod tests {
             fade_out_ms: 0,
             transition_in: None,
             transition_out: None,
+            opacity: None,
             text: Some(TextClip {
                 text: text.into(),
                 style: None,
@@ -250,6 +250,7 @@ mod tests {
                 src_in_ms: 0, src_out_ms: 1_000, timeline_start_ms: 0, speed: 1.0,
                 transform: None, crop: None, volume: None, gain_db: None, muted: false,
                 fade_in_ms: 0, fade_out_ms: 0, transition_in: None, transition_out: None,
+                opacity: None,
                 text: None,
             }],
         });
@@ -268,6 +269,7 @@ mod tests {
             src_in_ms: 0, src_out_ms: 1_000, timeline_start_ms: 0, speed: 1.0,
             transform: None, crop: None, volume: None, gain_db: None, muted: false,
             fade_in_ms: 0, fade_out_ms: 0, transition_in: None, transition_out: None,
+            opacity: None,
             text: None,
         }]);
         assert!(doc.validate().is_err());

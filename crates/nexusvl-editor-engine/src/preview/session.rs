@@ -1646,6 +1646,7 @@ mod tests {
                 fade_out_ms: 0,
             transition_in: None,
             transition_out: None,
+            opacity: None,
             text: None,
             }],
         }];
@@ -1723,6 +1724,7 @@ mod tests {
                 fade_out_ms: 0,
             transition_in: None,
             transition_out: None,
+            opacity: None,
             text: None,
             }],
         }];
