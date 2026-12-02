@@ -115,6 +115,23 @@ export function Player() {
     }
   }, [seeking, abLoopActive, abPointA, abPointB]);
 
+  // AB-loop precision: timeupdate fires ~4Hz (up to ~250ms late); a rAF loop
+  // checks the playhead every frame while the loop is armed and playing.
+  useEffect(() => {
+    if (!abLoopActive || abPointA === null || abPointB === null || !playing) return;
+    let raf = 0;
+    const tick = () => {
+      const v = videoRef.current;
+      if (v && v.currentTime * 1000 >= abPointB) {
+        v.currentTime = abPointA / 1000;
+        setCurrentTime(abPointA);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [abLoopActive, abPointA, abPointB, playing]);
+
   const handleLoadedMetadata = useCallback(() => {
     if (videoRef.current) {
       setDuration(videoRef.current.duration * 1000);
