@@ -29,6 +29,7 @@ export function Player() {
   const [playbackRate, setPlaybackRate] = useState(1);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [waveform, setWaveform] = useState<number[]>([]);
   const [seeking, setSeeking] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [showTrim, setShowTrim] = useState(false);
@@ -63,6 +64,12 @@ export function Player() {
         setKeepRanges(v.keep ?? []);
       } catch {
         // silence scan not available yet
+      }
+      try {
+        const peaks = await invoke<number[]>("library_waveform", { id: assetId, n: 200 });
+        setWaveform(peaks);
+      } catch {
+        // waveform not available yet
       }
     } catch (e) {
       setError(String(e));
@@ -423,6 +430,17 @@ export function Player() {
                   else setTrimIn(ms);
                 }}>
                   <div className="cp-player-trim-track">
+                    {waveform.length > 0 && (
+                      <div className="cp-player-waveform" style={{ opacity: 0.7 }}>
+                        {waveform.map((peak, i) => (
+                          <div
+                            key={i}
+                            className="cp-player-wave-bar"
+                            style={{ height: `${Math.max(4, peak * 100)}%` }}
+                          />
+                        ))}
+                      </div>
+                    )}
                     {silenceData?.silences?.map((s, i) => (
                       <div
                         key={i}

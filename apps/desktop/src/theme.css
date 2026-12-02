@@ -2914,3 +2914,40 @@ button {
   color: var(--ink-3);
   font-weight: 400;
 }
+
+/* Waveform overlay for player trim */
+.cp-player-waveform {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cp-player-waveform .cp-player-wave-bar {
+  flex: 0 1 2px;
+  min-width: 2px;
+  background: rgba(255, 255, 255, 0.8);
+  border-radius: 2px;
+  height: 76%;
+  transform-origin: center;
+  transition: transform 300ms var(--ease-out-quint);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-player-waveform .cp-player-wave-bar {
+    transition: none;
+  }
+}
+
+/* Silence bands + keep-ranges overlay */
+.cp-player-silence {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(220, 53, 69, 0.5); /* red-500 with 50% opacity */
+  border-radius: 4px;
+}
+.cp-player-keep {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(39, 174, 96, 0.5); /* green-500 with 50% opacity */
+  border-radius: 4px;
+}
