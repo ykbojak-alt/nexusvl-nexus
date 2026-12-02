@@ -704,15 +704,18 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
     // Merge resolved text-clip items into the captions doc (fresh doc
     // when the captions track produced none), then route to the GPU
     // overlay doc or a generated .ass — whichever `cap_effective` says.
+    // Text clips are their OWN track: a captions `render.mode: "none"`
+    // (or disabled captions track) must not silence placed text — in
+    // that case pick GPU when available, else the ASS burn path.
     if !tc_items.is_empty() {
         if cap_effective == RenderMode::None {
-            warnings.push(
-                "text clips present but captions overlay render mode is 'none' — text not rendered"
-                    .into(),
-            );
-        } else {
-            cap_doc = crate::textclips::merge_into(cap_doc.take(), tc_items, tc_styles);
+            cap_effective = if gpu_overlay::compiled() && gpu_overlay::available() {
+                RenderMode::GpuCompositor
+            } else {
+                RenderMode::AssOverlay
+            };
         }
+        cap_doc = crate::textclips::merge_into(cap_doc.take(), tc_items, tc_styles);
     }
     if let Some(cd) = cap_doc {
         if cd.items.is_empty() {
