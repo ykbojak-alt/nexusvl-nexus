@@ -35,6 +35,7 @@ export function Player() {
   const [trimIn, setTrimIn] = useState(0);
   const [trimOut, setTrimOut] = useState(0);
   const [trimBusy, setTrimBusy] = useState(false);
+  const [replacementAudio, setReplacementAudio] = useState<string | null>(null);
   const [silenceData, setSilenceData] = useState<SilenceData | null>(null);
   const [silenceBusy, setSilenceBusy] = useState(false);
   const [silencePad, setSilencePad] = useState(0.4);
@@ -150,6 +151,62 @@ export function Player() {
     }
   }, [fullscreen]);
 
+  const handleReplaceAudio = useCallback(async () => {
+    if (!asset) return;
+    try {
+      const picked = await invoke<string | null>("pick_audio_file");
+      if (!picked) return;
+      notify(t("Picked audio file"), picked);
+      // Store picked for trim later
+      setReplacementAudio(picked);
+    } catch (e) {
+      notify(t("Couldn't pick audio"), String(e));
+    }
+  }, [asset]);
+
+  const handleSaveAudioOnly = useCallback(async () => {
+    if (!asset) return;
+    try {
+      // Use task_convert to convert to m4a (audio only)
+      const result = await invoke<{ path: string; assetId: number }>("task_convert", {
+        id: assetId,
+        format: "m4a",
+        height: undefined,
+        quality: "high",
+      });
+      notify(t("Audio saved"), t("Created new asset"));
+      go("library", { asset: result.assetId });
+    } catch (e) {
+      notify(t("Couldn't save audio"), String(e));
+    } finally {
+      // Do nothing
+    }
+  }, [asset, assetId]);
+
+  const handleTrimWithReplace = useCallback(async () => {
+    if (!asset || trimOut <= trimIn || !replacementAudio) return;
+    try {
+      setTrimBusy(true);
+      const opts = {
+        start: trimIn / 1000,
+        end: trimOut / 1000,
+        mute: false,
+        precise: true,
+        scale_height: undefined,
+        bitrate_kbps: undefined,
+        replace_audio: replacementAudio,
+      };
+      const result = await invoke<{ path: string; assetId: number }>("task_trim", { id: assetId, opts });
+      notify(t("Replaced audio"), t("Created new asset"));
+      setReplacementAudio(null);
+      go("library", { asset: result.assetId });
+    } catch (e) {
+      notify(t("Couldn't replace"), String(e));
+    } finally {
+      setTrimBusy(false);
+    }
+  }, [asset, assetId, trimIn, trimOut, replacementAudio]);
+
   const handleTrim = useCallback(async () => {
     if (!asset || trimOut <= trimIn) return;
     try {
@@ -161,7 +218,7 @@ export function Player() {
         precise: true,
         scale_height: undefined,
         bitrate_kbps: undefined,
-        replace_audio: undefined,
+        replace_audio: replacementAudio ?? undefined,
       };
       const result = await invoke<{ path: string; assetId: number }>("task_trim", { id: assetId, opts });
       notify(t("Trim completed"), t("Created new asset"));
@@ -171,7 +228,7 @@ export function Player() {
     } finally {
       setTrimBusy(false);
     }
-  }, [asset, assetId, trimIn, trimOut]);
+  }, [asset, assetId, trimIn, trimOut, replacementAudio]);
 
   const handleSilenceScan = useCallback(async () => {
     if (!asset) return;
@@ -292,6 +349,17 @@ export function Player() {
                 icon={muted || volume === 0 ? VolumeMute02Icon : Volume02Icon}
                 label={t("Volume")}
                 onClick={handleMuteToggle}
+              />
+              <IconButton
+                icon={SparklesIcon}
+                label={t("Replace audio…")}
+                onClick={() => handleReplaceAudio()}
+              />
+              <IconButton
+                icon={DeleteIcon}
+                label={t("Save audio only")}
+                variant="secondary"
+                onClick={() => handleSaveAudioOnly()}
               />
               <input
                 type="range"
@@ -433,6 +501,16 @@ export function Player() {
                         {t("Remove silences ({n})", { n: keepRanges.length })}
                       </Button>
                     </>
+                  )}
+                  {replacementAudio && (
+                    <Button
+                      size="sm"
+                      onClick={handleTrimWithReplace}
+                      loading={trimBusy}
+                      disabled={trimBusy}
+                    >
+                      {replacementAudio && t("Replace audio ({file})", { file: replacementAudio.split("\\").pop() ?? replacementAudio })}
+                    </Button>
                   )}
                 </div>
               </div>
