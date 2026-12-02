@@ -24,16 +24,24 @@ fn make_project(dir: &Path) {
 }
 
 fn make_project_secs(dir: &Path, secs: u32) {
+    make_project_av(dir, 64, 48, 10, secs)
+}
+
+/// Parametrized fixture: `secs`-second testsrc+sine at `w`x`h`@`fps`.
+/// `-preset veryfast` keeps fixture creation cheap at 1080p; output content
+/// is unaffected (testsrc is synthetic).
+fn make_project_av(dir: &Path, w: u32, h: u32, fps: u32, secs: u32) {
     let ff = ffmpeg().expect("ffmpeg required for e2e");
     let out = dir.join("screen.mp4");
-    let vsrc = format!("testsrc=size=64x48:rate=10:duration={secs}");
+    let vsrc = format!("testsrc=size={w}x{h}:rate={fps}:duration={secs}");
     let asrc = format!("sine=frequency=440:duration={secs}");
     let st = Command::new(&ff)
         .args([
             "-hide_banner", "-loglevel", "error", "-y",
             "-f", "lavfi", "-i", vsrc.as_str(),
             "-f", "lavfi", "-i", asrc.as_str(),
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+            "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-shortest",
         ])
         .arg(&out)
         .status()
@@ -55,9 +63,9 @@ fn make_project_secs(dir: &Path, secs: u32) {
             crop: None,
         },
         capture: ProjectCapture {
-            fps: 10,
-            width: 64,
-            height: 48,
+            fps,
+            width: w,
+            height: h,
             scale_factor: 1.0,
             captured_system_audio: false,
             captured_microphone: false,
@@ -998,6 +1006,270 @@ fn e2e_gpu_overlay_mov_timing() {
         frames as f64 / el.as_secs_f64(),
         el.as_secs_f64() * 1000.0 / frames as f64,
     );
+}
+
+// ---------------------------------------------------------------------------
+// W-070-E3B-S1-PREP: perceptual parity grade + long-render perf probes.
+// Both stay opt-in: #[ignore]d, GPU features only, real exports via ffmpeg.
+// ---------------------------------------------------------------------------
+
+#[cfg(all(feature = "wgpu", feature = "glyphon"))]
+/// Mean of `key:`-prefixed floats (or `All:` for ssim) across ffmpeg
+/// stats_file lines; `inf` parses as 99.0.
+fn grade_metric(stderr_and_stdout: &str, key: &str) -> f64 {
+    let mut vals = Vec::new();
+    for line in stderr_and_stdout.lines() {
+        if let Some(pos) = line.find(key) {
+            let rest = &line[pos + key.len()..];
+            let tok: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == 'i' || *c == 'n' || *c == 'f')
+                .collect();
+            if let Ok(v) = tok.parse::<f64>() {
+                vals.push(if tok == "inf" { 99.0 } else { v });
+            }
+        }
+    }
+    assert!(!vals.is_empty(), "no '{key}' stats lines in ffmpeg output");
+    vals.iter().sum::<f64>() / vals.len() as f64
+}
+
+#[cfg(all(feature = "wgpu", feature = "glyphon"))]
+/// Run ffmpeg `filter` (ssim/psnr stats_file=-) over two videos → mean score.
+fn ffmpeg_grade(a: &Path, b: &Path, filter: &str, key: &str) -> f64 {
+    let ff = ffmpeg().expect("ffmpeg required for e2e");
+    let o = Command::new(ff)
+        .args(["-hide_banner", "-v", "error", "-i"])
+        .arg(a)
+        .args(["-i"])
+        .arg(b)
+        .args(["-lavfi", filter])
+        .args(["-f", "null", "-"])
+        .output()
+        .expect("spawn ffmpeg grade");
+    assert!(
+        o.status.success(),
+        "grade {filter} failed: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    grade_metric(&text, key)
+}
+
+#[cfg(all(feature = "wgpu", feature = "glyphon"))]
+fn srt_ts(ms: i64) -> String {
+    let (h, rem) = (ms / 3_600_000, ms % 3_600_000);
+    let (m, rem) = (rem / 60_000, rem % 60_000);
+    let (s, milli) = (rem / 1_000, rem % 1_000);
+    format!("{h:02}:{m:02}:{s:02},{milli:03}")
+}
+
+#[cfg(all(feature = "wgpu", feature = "glyphon"))]
+/// Overlay fixtures scaled to the canvas: one box + one text annotation
+/// spanning the whole timeline, captions every ~`step_ms`.
+fn write_overlay_fixtures(proj: &Path, font_px: u32, end_ms: i64, step_ms: i64) {
+    std::fs::write(
+        proj.join("annotations.json"),
+        format!(
+            r##"{{"version":1,"items":[
+                {{"id":"b1","kind":"box","startMs":0,"endMs":{end_ms},
+                 "x":0.05,"y":0.05,"w":0.4,"h":0.4,"text":"","color":"#FF0000",
+                 "opacity":1.0,"strokePx":0,"fontSizePx":0,"filled":true}},
+                {{"id":"t1","kind":"text","startMs":0,"endMs":{end_ms},
+                 "x":0.1,"y":0.6,"w":0.0,"h":0.0,"text":"OVERLAY",
+                 "color":"#FFFFFF","opacity":1.0,"strokePx":0,"fontSizePx":{font_px},"filled":false}}
+            ]}}"##
+        ),
+    )
+    .unwrap();
+    let mut srt = String::new();
+    let mut n = 1i64;
+    let mut t = 0i64;
+    while t + step_ms / 2 < end_ms {
+        srt.push_str(&format!(
+            "{n}\n{} --> {}\nCAP{n}\n\n",
+            srt_ts(t),
+            srt_ts(t + step_ms * 3 / 4)
+        ));
+        n += 1;
+        t += step_ms;
+    }
+    std::fs::write(proj.join("captions.srt"), srt).unwrap();
+}
+
+#[cfg(all(feature = "wgpu", feature = "glyphon"))]
+fn overlay_doc(proj: &Path) -> nexusvl_editor_engine::RenderDocument {
+    let resolved = load_project(proj).expect("load_project");
+    let mut doc = build_render_document(&resolved);
+    let mode = |m| nexusvl_editor_engine::document::TrackRender {
+        mode: m,
+        fallback: Some(nexusvl_editor_engine::document::RenderMode::AssOverlay),
+        ..Default::default()
+    };
+    doc.tracks.annotations.enabled = true;
+    doc.tracks.annotations.file = Some("annotations.json".into());
+    doc.tracks.captions.enabled = true;
+    doc.tracks.captions.file = Some("captions.srt".into());
+    doc.tracks.captions.format = Some("srt".into());
+    doc.tracks.annotations.render =
+        Some(mode(nexusvl_editor_engine::document::RenderMode::AssOverlay));
+    doc.tracks.captions.render =
+        Some(mode(nexusvl_editor_engine::document::RenderMode::AssOverlay));
+    doc
+}
+
+/// S1-PREP (a): perceptual-diff parity grade GPU-vs-CPU on a realistic
+/// canvas (default 1280x720@30, NXV_S1_W/H/FPS/SECONDS to scale). Grades the
+/// two full exports with ffmpeg `ssim`/`psnr` and gates on documented
+/// thresholds — glyphon≠libass rasterization is expected, so the bar is
+/// "visually equivalent", not bit-identical.
+///
+/// Thresholds (measured 2026-12 farm run, RTX-class adapter, 720p30 6s):
+///   SSIM_All = 0.9780, PSNR_avg = 29.57 dB → bars set at 0.90 / 28 dB
+///   no GPU adapter → identical ASS fallback → SSIM ≥ 0.999
+#[cfg(all(feature = "wgpu", feature = "glyphon"))]
+#[test]
+#[ignore = "GPU parity grade — NXV_S1_W/H/FPS/SECONDS canvas + ffmpeg SSIM/PSNR"]
+fn e2e_gpu_cpu_parity_grade() {
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
+    let gpu_ok = nexusvl_editor_engine::export::gpu_overlay::available();
+    eprintln!("gpu adapter available: {gpu_ok}");
+    let env_u32 = |k: &str, d: u32| {
+        std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+    };
+    let (w, h) = (env_u32("NXV_S1_W", 1280), env_u32("NXV_S1_H", 720));
+    let fps = env_u32("NXV_S1_FPS", 30);
+    let secs = env_u32("NXV_S1_SECONDS", 6);
+    let end_ms = secs as i64 * 1_000;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project_av(&proj, w, h, fps, secs);
+    let font_px = (h / 45).max(14);
+    write_overlay_fixtures(&proj, font_px, end_ms, end_ms / 3);
+
+    let doc = overlay_doc(&proj);
+
+    let rep_cpu = export_doc(tmp.path(), &proj, doc.clone(), "grade_cpu.mp4");
+    assert!(rep_cpu.ok, "cpu export failed: {:?}", rep_cpu.warnings);
+    assert_eq!(rep_cpu.renderer.backend, RendererBackend::FfmpegFilter);
+
+    let mut gdoc = doc;
+    gdoc.tracks.annotations.render =
+        Some(nexusvl_editor_engine::document::TrackRender {
+            mode: nexusvl_editor_engine::document::RenderMode::GpuCompositor,
+            fallback: Some(nexusvl_editor_engine::document::RenderMode::AssOverlay),
+            ..Default::default()
+        });
+    gdoc.tracks.captions.render = gdoc.tracks.annotations.render.clone();
+    let rep_gpu = export_doc(tmp.path(), &proj, gdoc, "grade_gpu.mp4");
+    assert!(rep_gpu.ok, "gpu export failed: {:?}", rep_gpu.warnings);
+    if let Some(dir) = std::env::var_os("NXV_DUMP_FRAMES").map(std::path::PathBuf::from) {
+        std::fs::create_dir_all(&dir).unwrap();
+        for v in ["grade_cpu.mp4", "grade_gpu.mp4"] {
+            std::fs::copy(tmp.path().join(v), dir.join(v)).unwrap();
+        }
+    }
+    if gpu_ok {
+        assert_eq!(rep_gpu.renderer.backend, RendererBackend::GpuCompositor);
+    } else {
+        assert_eq!(rep_gpu.renderer.backend, RendererBackend::FfmpegFilter);
+    }
+
+    let a = tmp.path().join("grade_cpu.mp4");
+    let b = tmp.path().join("grade_gpu.mp4");
+    let ssim = ffmpeg_grade(&a, &b, "ssim=stats_file=-", "All:");
+    let psnr = ffmpeg_grade(&a, &b, "psnr=stats_file=-", "psnr_avg:");
+    eprintln!("grade {w}x{h}@{fps} {secs}s gpu_ok={gpu_ok}: SSIM={ssim:.4} PSNR={psnr:.2}dB");
+    if gpu_ok {
+        // Documented S1 bar: visually equivalent overlays (rasterizer
+        // differences are sub-perceptual at this canvas size).
+        assert!(ssim >= 0.90, "SSIM {ssim:.4} below S1 bar 0.90");
+        assert!(psnr >= 28.0, "PSNR {psnr:.2}dB below S1 bar 28dB");
+    } else {
+        assert!(ssim >= 0.999, "fallback must be identical: SSIM {ssim:.4}");
+    }
+}
+
+/// S1-PREP (b): long-render perf probe — ≥60s 1080p30 timeline (default
+/// 62s, NXV_PERF_SECONDS to shrink), overlay active for the whole duration.
+/// Exports the same doc through the CPU ASS-overlay path and the GPU
+/// compositor path and reports wall fps + ms/frame for each.
+#[cfg(all(feature = "wgpu", feature = "glyphon"))]
+#[test]
+#[ignore = "long-render perf probe — NXV_PERF_W/H/FPS/SECONDS, CPU-vs-GPU overlay"]
+fn e2e_gpu_overlay_perf_long() {
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
+    let gpu_ok = nexusvl_editor_engine::export::gpu_overlay::available();
+    let env_u32 = |k: &str, d: u32| {
+        std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+    };
+    let (w, h) = (env_u32("NXV_PERF_W", 1920), env_u32("NXV_PERF_H", 1080));
+    let fps = env_u32("NXV_PERF_FPS", 30);
+    let secs = env_u32("NXV_PERF_SECONDS", 62);
+    let frames = secs as u64 * fps as u64;
+    eprintln!("perf probe: {w}x{h}@{fps} {secs}s ({frames} frames) gpu_ok={gpu_ok}");
+
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project_av(&proj, w, h, fps, secs);
+    let end_ms = secs as i64 * 1_000;
+    write_overlay_fixtures(&proj, (h / 45).max(20), end_ms, 4_000);
+
+    let doc = overlay_doc(&proj);
+    // Fast encode isolates overlay-path cost: ultrafast + draft CRF on
+    // both legs so encoder differences don't pollute the comparison.
+    let mut base = doc;
+    base.export.encoder_preset = "ultrafast".into();
+    base.export.quality = Some("draft".into());
+
+    let t0 = std::time::Instant::now();
+    let rep_cpu = export_doc(tmp.path(), &proj, base.clone(), "perf_cpu.mp4");
+    let cpu_el = t0.elapsed();
+    assert!(rep_cpu.ok, "cpu export failed: {:?}", rep_cpu.warnings);
+    assert_eq!(rep_cpu.renderer.backend, RendererBackend::FfmpegFilter);
+    eprintln!(
+        "cpu overlay: {} frames in {:?} → {:.1} fps, {:.2} ms/frame",
+        frames, cpu_el,
+        frames as f64 / cpu_el.as_secs_f64(),
+        cpu_el.as_secs_f64() * 1000.0 / frames as f64,
+    );
+
+    if gpu_ok {
+        let mut gdoc = base;
+        gdoc.tracks.annotations.render =
+            Some(nexusvl_editor_engine::document::TrackRender {
+                mode: nexusvl_editor_engine::document::RenderMode::GpuCompositor,
+                fallback: Some(nexusvl_editor_engine::document::RenderMode::AssOverlay),
+                ..Default::default()
+            });
+        gdoc.tracks.captions.render = gdoc.tracks.annotations.render.clone();
+        let t0 = std::time::Instant::now();
+        let rep_gpu = export_doc(tmp.path(), &proj, gdoc, "perf_gpu.mp4");
+        let gpu_el = t0.elapsed();
+        assert!(rep_gpu.ok, "gpu export failed: {:?}", rep_gpu.warnings);
+        assert_eq!(rep_gpu.renderer.backend, RendererBackend::GpuCompositor);
+        eprintln!(
+            "gpu overlay: {} frames in {:?} → {:.1} fps, {:.2} ms/frame",
+            frames, gpu_el,
+            frames as f64 / gpu_el.as_secs_f64(),
+            gpu_el.as_secs_f64() * 1000.0 / frames as f64,
+        );
+        if let Some(dir) = std::env::var_os("NXV_DUMP_FRAMES").map(std::path::PathBuf::from) {
+            std::fs::create_dir_all(&dir).unwrap();
+            for v in ["perf_cpu.mp4", "perf_gpu.mp4"] {
+                std::fs::copy(tmp.path().join(v), dir.join(v)).unwrap();
+            }
+        }
+    } else {
+        eprintln!("gpu overlay: SKIPPED (no adapter) — cpu leg only");
+    }
 }
 
 // ---------------------------------------------------------------------------
