@@ -58,8 +58,9 @@ This note is informational (planning); it is **not** a substitute for the genera
   enabled in a shipped build.
 - **When E3 ships with `wgpu` on** (default feature or desktop feature wiring): run
   `python3 scripts/gen-licenses.py`, confirm the rows land, add matching attribution to
-  `THIRD_PARTY_NOTICES.md` §2. Enabling the feature adds **≈56 crates** (582 → 660 in the
-  desktop normal tree). All are permissive — see the copyleft note below. **Full step-by-step:
+  `THIRD_PARTY_NOTICES.md` §2. Enabling the feature adds **≈80 crates** (editor-engine normal
+  tree 47 → 127; measured `2026-12`, `cargo tree -p nexusvl-editor-engine [--features
+  wgpu,glyphon]`). All are permissive — see the copyleft note below. **Full step-by-step:
   [`docs/Licenses-E3B-ENABLE.md`](../docs/Licenses-E3B-ENABLE.md) runbook.**
 
 **Copyleft check for the GPU stack (AGPL project, static Rust linking):** the wgpu +

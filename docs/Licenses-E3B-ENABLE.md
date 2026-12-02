@@ -25,13 +25,14 @@ export RUSTUP_HOME='D:\tools\rustup' CARGO_HOME='D:\tools\cargo'
 export PATH="/d/tools/rustup/toolchains/stable-x86_64-pc-windows-msvc/bin:/d/tools/cargo/bin:$PATH"
 cargo tree -p nexusvl-desktop -e normal | grep -E "wgpu|glyphon|naga|cosmic-text" | head
 ```
-Expect a non-empty list (~56 new crates, 582 → ~660 in the desktop normal tree). If the grep
+Expect a non-empty list (~80 new crates; editor-engine normal tree 47 → 127 as measured
+2026-12 with `cargo tree -p nexusvl-editor-engine [--features wgpu,glyphon]`). If the grep
 is still empty, the feature did not take — **stop**, do not edit notices.
 
 ## 1. What FORGE already did (prep, in `master`)
 
 - **`licenses/README.md`** — "GPU stack" section updated: deps declared optional/off-by-default;
-  enabling adds ≈+56 crates (all permissive); copyleft rule recorded (reject
+  enabling adds ≈+80 crates (all permissive); copyleft rule recorded (reject
   GPL/LGPL/AGPL/SSPL-only; accept permissive and "permissive OR copyleft", elect permissive).
 - **Copyleft audit (done):** the wgpu+glyphon subtree (163 crates) has **no GPL-only / LGPL /
   MPL**; the only GPL-tagged entry is `self_cell 1.3.0` = `Apache-2.0 OR GPL-2.0-only` → used
@@ -54,7 +55,7 @@ Run in order; each step has a verification.
   ```
   - [ ] Verify `licenses/rust-crates.md` now **contains** `wgpu`, `glyphon`, `naga`,
         `cosmic-text`, `swash`, `fontdb`, `pollster`, `bytemuck` (grep).
-  - [ ] Verify the crate count grew (~582 → ~660; record the exact number in the PR/report).
+  - [ ] Verify the crate count grew (~80 new crates; record the exact number in the PR/report).
   - [ ] `licenses/rust-crates-mobile.md` unchanged (GPU path is desktop-only) unless mobile
         also enables it.
   - [ ] Commit `licenses/` regenerated output (do **not** hand-edit the table).
@@ -73,7 +74,7 @@ Run in order; each step has a verification.
         the numbers in the uncommented rows equal `Cargo.lock` (e.g. `wgpu 30.0.2`,
         `glyphon 0.12.0`).
   - [ ] If `wgpu`/`glyphon` minor bumped during the enable PR, update the row versions + the
-        `licenses/README.md` "≈+56 crates" note if the count moved materially.
+        `licenses/README.md` "≈+80 crates" note if the count moved materially.
 
 - [ ] **4. Sanity checks before tagging:**
   - [ ] `cargo tree -p nexusvl-desktop -e normal | grep -cE "wgpu|glyphon"` > 0.
