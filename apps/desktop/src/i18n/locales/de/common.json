@@ -624,5 +624,10 @@
   "Audio codec": "Audiocodec",
   "Encoder preset": "Encoder-Voreinstellung",
   "Aspect ratio": "Seitenverhältnis",
-  "Layout template": "Layout-Vorlage"
+  "Layout template": "Layout-Vorlage",
+  "Relink": "Neu verknüpfen",
+  "Media relinked": "Medium neu verknüpft",
+  "Media file is missing": "Mediendatei fehlt",
+  "Couldn't relink media": "Medium konnte nicht verknüpft werden",
+  "{count} clip(s) updated": "{count} Clip(s) aktualisiert"
 }

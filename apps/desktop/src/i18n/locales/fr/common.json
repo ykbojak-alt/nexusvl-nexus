@@ -624,5 +624,10 @@
   "Audio codec": "Codec audio",
   "Encoder preset": "Préréglage d'encodeur",
   "Aspect ratio": "Format d'image",
-  "Layout template": "Modèle de mise en page"
+  "Layout template": "Modèle de mise en page",
+  "Relink": "Relier",
+  "Media relinked": "Média relié",
+  "Media file is missing": "Le fichier média est manquant",
+  "Couldn't relink media": "Impossible de relier le média",
+  "{count} clip(s) updated": "{count} clip(s) mis à jour"
 }

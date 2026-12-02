@@ -624,5 +624,10 @@
   "Audio codec": "오디오 코덱",
   "Encoder preset": "인코더 프리셋",
   "Aspect ratio": "화면 비율",
-  "Layout template": "레이아웃 템플릿"
+  "Layout template": "레이아웃 템플릿",
+  "Relink": "다시 연결",
+  "Media relinked": "미디어를 다시 연결했습니다",
+  "Media file is missing": "미디어 파일이 없습니다",
+  "Couldn't relink media": "미디어를 다시 연결할 수 없습니다",
+  "{count} clip(s) updated": "클립 {count}개 업데이트됨"
 }

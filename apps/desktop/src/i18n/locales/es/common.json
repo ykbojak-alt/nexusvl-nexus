@@ -624,5 +624,10 @@
   "Audio codec": "Códec de audio",
   "Encoder preset": "Preajuste del codificador",
   "Aspect ratio": "Relación de aspecto",
-  "Layout template": "Plantilla de diseño"
+  "Layout template": "Plantilla de diseño",
+  "Relink": "Volver a vincular",
+  "Media relinked": "Recurso multimedia revinculado",
+  "Media file is missing": "Falta el archivo multimedia",
+  "Couldn't relink media": "No se pudo volver a vincular el recurso multimedia",
+  "{count} clip(s) updated": "{count} clip(s) actualizado(s)"
 }

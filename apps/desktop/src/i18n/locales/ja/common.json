@@ -624,5 +624,10 @@
   "Audio codec": "オーディオコーデック",
   "Encoder preset": "エンコーダープリセット",
   "Aspect ratio": "アスペクト比",
-  "Layout template": "レイアウトテンプレート"
+  "Layout template": "レイアウトテンプレート",
+  "Relink": "再リンク",
+  "Media relinked": "メディアを再リンクしました",
+  "Media file is missing": "メディアファイルが見つかりません",
+  "Couldn't relink media": "メディアを再リンクできませんでした",
+  "{count} clip(s) updated": "{count} 件のクリップを更新しました"
 }
