@@ -516,6 +516,11 @@ pub async fn editor_export(app: State<'_, App>, project_id: String, preset_id: S
     // Build document and conditionally disable annotations
     let resolved = load_project(&dir).map_err(|e| e.to_string())?;
     let mut doc = build_render_document(&resolved);
+    // The preset dropdown must actually drive the export: preset_id is
+    // the canonical field presets::resolve merges under explicit export.*
+    // overrides (E5). Previously it only named the output file — every
+    // export rendered with the default mp4-h264 preset.
+    doc.export.preset_id = preset.id.clone();
     if !include_annotations {
         doc.tracks.annotations.enabled = false;
         doc.source.annotations = None;
