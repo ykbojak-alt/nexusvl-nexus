@@ -517,5 +517,9 @@
   "Split at playhead": "Am Abspielkopf teilen",
   "Split completed": "Teilung abgeschlossen",
   "Couldn't split": "Teilen fehlgeschlagen",
-  "Created two new assets": "Zwei neue Elemente erstellt"
+  "Created two new assets": "Zwei neue Elemente erstellt",
+  "Quality": "Qualität",
+  "Draft": "Entwurf",
+  "High": "Hoch",
+  "Archive": "Archiv"
 }

@@ -501,7 +501,17 @@ pub fn editor_export_presets() -> R<Value> {
 /// channel via the engine's ExportHooks. Output: `<movies>/Recordings/
 /// exports/<project_id>/<preset>.mp4`.
 #[tauri::command]
-pub async fn editor_export(app: State<'_, App>, project_id: String, preset_id: String, include_annotations: bool) -> R<Value> {
+pub async fn editor_export(
+    app: State<'_, App>,
+    project_id: String,
+    preset_id: String,
+    include_annotations: bool,
+    // E4X export-UX: optional quality overrides (draft|balanced|high|archive),
+    // explicit crf/bitrate. `None` = preset/catalog defaults.
+    quality: Option<String>,
+    crf: Option<u32>,
+    bitrate_kbps: Option<u32>,
+) -> R<Value> {
     enabled(&app)?;
     let recordings_root = app.core.paths.movies.join("Recordings");
     let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
@@ -521,6 +531,15 @@ pub async fn editor_export(app: State<'_, App>, project_id: String, preset_id: S
     // overrides (E5). Previously it only named the output file — every
     // export rendered with the default mp4-h264 preset.
     doc.export.preset_id = preset.id.clone();
+    if let Some(q) = quality {
+        let q = q.trim().to_lowercase();
+        if !matches!(q.as_str(), "draft" | "balanced" | "high" | "archive") {
+            return Err(tr!("Unknown export quality: {q}", q = q));
+        }
+        doc.export.quality = Some(q);
+    }
+    doc.export.crf = crf;
+    doc.export.bitrate_kbps = bitrate_kbps;
     if !include_annotations {
         doc.tracks.annotations.enabled = false;
         doc.source.annotations = None;

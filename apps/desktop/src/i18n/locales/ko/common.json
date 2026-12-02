@@ -517,5 +517,9 @@
   "Split at playhead": "재생 헤드에서 분할",
   "Split completed": "분할 완료",
   "Couldn't split": "분할할 수 없습니다",
-  "Created two new assets": "새 에셋 두 개를 만들었습니다"
+  "Created two new assets": "새 에셋 두 개를 만들었습니다",
+  "Quality": "품질",
+  "Draft": "초안",
+  "High": "높음",
+  "Archive": "보관"
 }

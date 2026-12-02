@@ -517,5 +517,9 @@
   "Split at playhead": "Dividir en el cursor de reproducción",
   "Split completed": "División completada",
   "Couldn't split": "No se pudo dividir",
-  "Created two new assets": "Se crearon dos elementos nuevos"
+  "Created two new assets": "Se crearon dos elementos nuevos",
+  "Quality": "Calidad",
+  "Draft": "Borrador",
+  "High": "Alta",
+  "Archive": "Archivo"
 }

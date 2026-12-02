@@ -238,7 +238,6 @@
   "Start (s)": "Start (s)",
   "End (s)": "End (s)",
   "Saved": "Saved",
-  "Couldn't update": "Couldn't update",
   "Confirm": "Confirm",
   "Delete this annotation?": "Delete this annotation?",
   "Click to add text": "Click to add text",
@@ -474,5 +473,9 @@
   "Created two new assets": "Created two new assets",
   "System": "System",
   "Task submitted to WanGP": "Task submitted to WanGP",
-  "Include annotations": "Include annotations"
+  "Include annotations": "Include annotations",
+  "Quality": "Quality",
+  "Draft": "Draft",
+  "High": "High",
+  "Archive": "Archive"
 }

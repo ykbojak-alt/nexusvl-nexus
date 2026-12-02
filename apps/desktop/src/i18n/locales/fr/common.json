@@ -517,5 +517,9 @@
   "Split at playhead": "Diviser à la tête de lecture",
   "Split completed": "Division terminée",
   "Couldn't split": "Impossible de diviser",
-  "Created two new assets": "Deux nouveaux éléments créés"
+  "Created two new assets": "Deux nouveaux éléments créés",
+  "Quality": "Qualité",
+  "Draft": "Brouillon",
+  "High": "Haute",
+  "Archive": "Archive"
 }

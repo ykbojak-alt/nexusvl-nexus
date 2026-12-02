@@ -1,4 +1,4 @@
-import { t, tAny } from "@/i18n";
+import { t, tAny, type Key } from "@/i18n";
 import { listen } from "@tauri-apps/api/event";
 import "./editor.css";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -77,6 +77,7 @@ export function Editor() {
   const [transcribeDone, setTranscribeDone] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportPreset, setExportPreset] = useState("mp4-1080p30-balanced");
+  const [exportQuality, setExportQuality] = useState("balanced");
   const [exportPresets, setExportPresets] = useState<SelectOption[]>(EXPORT_PRESETS);
   const [exportDone, setExportDone] = useState(false);
   const [exportOutput, setExportOutput] = useState<string | null>(null);
@@ -176,7 +177,7 @@ export function Editor() {
     if (!projectId || exporting) return;
     try {
       setExporting(true);
-      const report = await invoke<ExportReport>("editor_export", { project_id: projectId, preset_id: exportPreset, include_annotations: includeAnnotations });
+      const report = await invoke<ExportReport>("editor_export", { project_id: projectId, preset_id: exportPreset, include_annotations: includeAnnotations, quality: exportQuality });
       setExportDone(true);
       setExportOutput(report?.output_path ?? null);
       notify(t("Export completed"), report?.ok ? t("Export saved") : t("Export failed"));
@@ -185,7 +186,7 @@ export function Editor() {
     } finally {
       setExporting(false);
     }
-  }, [projectId, exporting, exportPreset, includeAnnotations]);
+  }, [projectId, exporting, exportPreset, exportQuality, includeAnnotations]);
 
   const handleAdd = () => {
     setEditing(null);
@@ -494,6 +495,14 @@ export function Editor() {
                   onChange={(value) => setExportPreset(value)}
                   options={exportPresets}
                   placeholder={t("Choose export preset…")}
+                  disabled={exporting || !projectId || !project}
+                />
+                <Select
+                  size="sm"
+                  value={exportQuality}
+                  onChange={(value) => setExportQuality(value)}
+                  options={EXPORT_QUALITIES.map((o) => ({ ...o, label: t(o.label) }))}
+                  placeholder={t("Quality")}
                   disabled={exporting || !projectId || !project}
                 />
                 <label className="cp-editor-export-include-annotations">
@@ -1281,6 +1290,15 @@ function PreviewPanel({ projectId }: { projectId: string }) {
     </div>
   );
 }
+
+// E4X: export quality selector — maps to engine export.quality
+// (draft|balanced|high|archive → CRF/bitrate via presets::resolve).
+const EXPORT_QUALITIES: { value: string; label: Key }[] = [
+  { value: "draft", label: "Draft" },
+  { value: "balanced", label: "Balanced" },
+  { value: "high", label: "High" },
+  { value: "archive", label: "Archive" },
+];
 
 const EXPORT_PRESETS: SelectOption[] = [
   { value: "mp4-1080p30-balanced", label: "MP4 1080p30 balanced", description: "1920×1080 @ 30 fps, balanced quality" },

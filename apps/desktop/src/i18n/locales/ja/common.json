@@ -517,5 +517,9 @@
   "Split at playhead": "再生ヘッドで分割",
   "Split completed": "分割が完了しました",
   "Couldn't split": "分割できませんでした",
-  "Created two new assets": "2 つの新しいアセットを作成しました"
+  "Created two new assets": "2 つの新しいアセットを作成しました",
+  "Quality": "品質",
+  "Draft": "下書き",
+  "High": "高",
+  "Archive": "アーカイブ"
 }

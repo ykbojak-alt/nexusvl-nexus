@@ -49,5 +49,6 @@
     "other": "{n} items"
   },
   "Annotations§file type in the annotations file picker": "Annotations",
-  "Lets phones you paired on the same Wi-Fi find this computer": "Lets phones you paired on the same Wi-Fi find this computer"
+  "Lets phones you paired on the same Wi-Fi find this computer": "Lets phones you paired on the same Wi-Fi find this computer",
+  "Unknown export quality: {q}": "Unknown export quality: {q}"
 }

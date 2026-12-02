@@ -197,7 +197,6 @@
   "Start (s)": "Начало (с)",
   "End (s)": "Конец (с)",
   "Saved": "Сохранено",
-  "Couldn't update": "Не удалось обновить",
   "Confirm": "Подтвердить",
   "Delete this annotation?": "Удалить эту аннотацию?",
   "Click to add text": "Нажмите, чтобы добавить текст",
@@ -477,5 +476,9 @@
   "Split at playhead": "Разрезать на позиции",
   "Split completed": "Разрезание завершено",
   "Couldn't split": "Не удалось разрезать",
-  "Created two new assets": "Создано двух ассетов"
+  "Created two new assets": "Создано двух ассетов",
+  "Quality": "Качество",
+  "Draft": "Черновик",
+  "High": "Высокое",
+  "Archive": "Архивное"
 }
