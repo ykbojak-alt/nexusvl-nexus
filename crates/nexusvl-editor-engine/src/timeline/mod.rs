@@ -4,6 +4,14 @@
 //! disabled/empty segments drop out, times clamp to the media duration, and
 //! each kept segment gets contiguous `[out_start, out_end)` output times.
 //! Annotation/camera remapping builds on [`SegmentPlan::map_src_to_out`].
+//!
+//! v2 (0.7.0): [`clips`] resolves `tracks.layers[].clips[]` media lanes
+//! onto the same output timeline — a separate axis from screen
+//! keep-ranges, ordered bottom → top for z compositing.
+
+pub mod clips;
+
+pub use clips::{clips_at, resolve_clips, ClipPlan};
 
 use crate::document::Segment;
 use nexusvl_recorder::project::TimelineSegment;
