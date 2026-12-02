@@ -77,9 +77,11 @@ Check each; a ✅ means in `master` (origin); defer deliberately if unchecked. *
       `editor_export` → `build_render_document`): `CODEX-wannexp.md` **PASS**, pixel-verified
       (`annotations.rendered` 1 vs 0, distinct `document_rev`, red-left pixels 81 vs 63).
       *(Caveat: the checkbox lives on the **unmounted** editor page — see 2.1 blocker.)*
-- [x] **presets catalog — 12 presets** (`presets.json`; `1065c59` added 5 social/ladder → 7→12;
-      test `catalog_has_mvp_plus_social_layout_presets` asserts `len()==12`). *(Note: DEVIN's
-      report says "11"; the file + test say **12** — trust the test.)*
+- [x] **presets catalog — 12 presets** (`presets.json`; `1065c59` brought it to **11**,
+      `b2057c8` added `mp4-4x5-720x900-draft` → **12**; test
+      `catalog_has_mvp_plus_social_layout_presets` asserts `len()==12`). *(DEVIN's report for
+      `1065c59` said "11" — correct at that commit; the 12th came one commit later. Trust the
+      test, re-count at tag.)*
 - [x] **E5-layout/social — LANDED** (`698a544`, +1254 lines: templates, aspects, C3
       precedence, `export/layout_templates.rs`, e2e +219). Engine-only; editor UI wiring pending.
 - [x] **nits — F1 / D7 / N1 / N2 FIXED in `c5f7329`**; **E3-A review** (HIGH letterbox, MED-1/2/3)
