@@ -1027,3 +1027,197 @@ fn e2e_safe_margin_with_captions_exports() {
         "in-range margin must not warn: {:?}", rep.warnings
     );
 }
+
+// ---------------------------------------------------------------------------
+// W-070-E2: v2 media layers → ffmpeg overlay chain + amix audio bus
+// ---------------------------------------------------------------------------
+
+/// Mean gray value of a rect inside a WxH gray rawvideo frame.
+fn region_mean(frame: &[u8], w: usize, x: usize, y: usize, rw: usize, rh: usize) -> f64 {
+    let mut sum = 0u64;
+    let mut n = 0u64;
+    for yy in y..(y + rh).min(frame.len() / w) {
+        for xx in x..(x + rw).min(w) {
+            sum += frame[yy * w + xx] as u64;
+            n += 1;
+        }
+    }
+    sum as f64 / n.max(1) as f64
+}
+
+/// v2 layers end-to-end: two timed video overlays at different z-positions
+/// plus an audio bed — real ffmpeg must composite pixels and mix audio.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_layers_overlay_and_audio_mix() {
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
+    let ff = ffmpeg().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj); // 64x48 @10fps, 2s testsrc + 440Hz sine
+
+    // Layer fixtures: solid red (top-left quadrant, full duration), solid
+    // blue (bottom-right quadrant, second half only), 880Hz wav bed.
+    let mk = |name: &str, src: &str, extra: &[&str]| {
+        let out = proj.join(name);
+        let st = Command::new(&ff)
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", src])
+            .args(extra)
+            .arg(&out)
+            .status()
+            .unwrap();
+        assert!(st.success(), "fixture {name} failed");
+    };
+    mk("red.mp4", "color=c=red:size=16x12:rate=10:duration=2", &["-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+    mk("blue.mp4", "color=c=blue:size=16x12:rate=10:duration=2", &["-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+    mk("vo.wav", "sine=frequency=880:duration=2", &["-c:a", "pcm_s16le"]);
+
+    // layers.json — z-order: red (bottom) → blue (top) → audio bed.
+    std::fs::write(
+        proj.join("layers.json"),
+        r##"{"version":1,"layers":[
+            {"id":"L-red","kind":"video","enabled":true,"clips":[
+                {"id":"cr","source":{"file":"red.mp4"},"srcInMs":0,"srcOutMs":2000,
+                 "timelineStartMs":0,"transform":{"x":0,"y":0,"w":16,"h":12}}]},
+            {"id":"L-blue","kind":"video","enabled":true,"clips":[
+                {"id":"cb","source":{"file":"blue.mp4"},"srcInMs":0,"srcOutMs":1000,
+                 "timelineStartMs":1000,"transform":{"x":48,"y":36,"w":16,"h":12}}]},
+            {"id":"L-vo","kind":"audio","enabled":true,"clips":[
+                {"id":"ca","source":{"file":"vo.wav"},"srcInMs":0,"srcOutMs":2000,
+                 "timelineStartMs":0,"gainDb":-6}]}
+        ]}"##,
+    )
+    .unwrap();
+
+    let resolved = load_project(&proj).expect("load_project");
+    let doc = build_render_document(&resolved);
+    assert_eq!(doc.tracks.layers.len(), 3, "layers.json must flow into the doc");
+
+    // Baseline: same document with layers stripped → no overlays/mix.
+    let mut plain_doc = doc.clone();
+    plain_doc.tracks.layers.clear();
+    let rep_plain = export_doc(tmp.path(), &proj, plain_doc, "layers_plain.mp4");
+    assert!(rep_plain.ok, "plain export failed: {:?}", rep_plain.warnings);
+    assert!(rep_plain.layers.is_none(), "no layers → no layers report");
+
+    let rep = export_doc(tmp.path(), &proj, doc, "layers_on.mp4");
+    assert!(rep.ok, "layers export failed: {:?}", rep.warnings);
+    let li = rep.layers.expect("layers report");
+    assert_eq!((li.layers, li.clips, li.skipped), (3, 3, 0), "{li:?}");
+
+    // Filter graph sanity: overlay enable windows + amix bus in argv.
+    let cmd = rep.command.join(" ");
+    assert!(cmd.contains("overlay="), "no overlay in argv: {cmd}");
+    assert!(cmd.contains("enable='between(t,0.000,2.000)'"), "red window: {cmd}");
+    assert!(cmd.contains("enable='between(t,1.000,2.000)'"), "blue window: {cmd}");
+    assert!(cmd.contains("amix=inputs=2"), "screen+vo amix: {cmd}");
+    assert!(cmd.contains("alimiter"), "alimiter missing: {cmd}");
+    assert!(cmd.contains("volume=-6.00dB"), "gainDb→volume: {cmd}");
+
+    // Pixels: red covers top-left 16x12 whole time; blue covers
+    // bottom-right 16x12 only during [1s,2s].
+    let red_luma = region_mean(&frame_gray(&tmp.path().join("layers_on.mp4"), 0.5), 64, 0, 0, 16, 12);
+    let red_base = region_mean(&frame_gray(&tmp.path().join("layers_plain.mp4"), 0.5), 64, 0, 0, 16, 12);
+    // Red luma ≈ 76 (0.299·255); testsrc background there ≈ 65 — assert the
+    // red signature landed, not just "some diff".
+    assert!(
+        (55.0..=95.0).contains(&red_luma) && red_luma > red_base + 5.0,
+        "red overlay must land top-left: on={red_luma} plain={red_base}"
+    );
+    // Outside overlays the frames must be (near-)identical.
+    let mid_on = region_mean(&frame_gray(&tmp.path().join("layers_on.mp4"), 0.5), 64, 30, 20, 20, 12);
+    let mid_off = region_mean(&frame_gray(&tmp.path().join("layers_plain.mp4"), 0.5), 64, 30, 20, 20, 12);
+    assert!(
+        (mid_on - mid_off).abs() < 8.0,
+        "non-overlay region must match: on={mid_on} plain={mid_off}"
+    );
+    // Blue window: absent at 0.5s, present at 1.5s — same-time baselines
+    // (testsrc animates, so cross-time compares are meaningless).
+    let plain_early = frame_gray(&tmp.path().join("layers_plain.mp4"), 0.5);
+    let plain_late = frame_gray(&tmp.path().join("layers_plain.mp4"), 1.5);
+    let br_early = region_mean(&frame_gray(&tmp.path().join("layers_on.mp4"), 0.5), 64, 48, 36, 16, 12);
+    let br_late = region_mean(&frame_gray(&tmp.path().join("layers_on.mp4"), 1.5), 64, 48, 36, 16, 12);
+    let br_base_e = region_mean(&plain_early, 64, 48, 36, 16, 12);
+    let br_base_l = region_mean(&plain_late, 64, 48, 36, 16, 12);
+    assert!(
+        (br_early - br_base_e).abs() < 15.0,
+        "blue must NOT show at 0.5s: on={br_early} plain={br_base_e}"
+    );
+    // Blue luma ≈ 29 (0.114·255) — assert the blue signature at 1.5s.
+    assert!(
+        (15.0..=45.0).contains(&br_late) && br_late < br_base_l - 15.0,
+        "blue must show at 1.5s: on={br_late} plain={br_base_l}"
+    );
+}
+
+/// v2 caps + skip paths surface in the report without failing export.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_layers_caps_and_speed_skip_warn() {
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
+    let ff = ffmpeg().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+
+    let out = proj.join("v.mp4");
+    let st = Command::new(&ff)
+        .args([
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "color=c=green:size=8x8:rate=10:duration=2",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        ])
+        .arg(&out)
+        .status()
+        .unwrap();
+    assert!(st.success());
+
+    // 9 enabled video layers (> MAX_LAYERS=8) → bottom one shed + warning.
+    // One clip inside the kept set has speed=2 → skipped + warning.
+    let mut layers = String::new();
+    for i in 0..9 {
+        let speed = if i == 8 { 2.0 } else { 1.0 };
+        let src_out = if i == 8 { 2000 } else { 500 };
+        if i > 0 {
+            layers.push(',');
+        }
+        layers.push_str(&format!(
+            r#"{{"id":"L{i}","kind":"video","enabled":true,"clips":[{{"id":"c{i}","source":{{"file":"v.mp4"}},"srcInMs":0,"srcOutMs":{src_out},"timelineStartMs":{},"speed":{speed}}}]}}"#,
+            i * 100
+        ));
+    }
+    std::fs::write(
+        proj.join("layers.json"),
+        format!(r#"{{"version":1,"layers":[{layers}]}}"#),
+    )
+    .unwrap();
+
+    let resolved = load_project(&proj).expect("load_project");
+    let doc = build_render_document(&resolved);
+    let rep = export_doc(tmp.path(), &proj, doc, "caps.mp4");
+    assert!(rep.ok, "caps export failed: {:?}", rep.warnings);
+    let li = rep.layers.expect("layers report");
+    // Top 8 layers kept by the cap; L0's clip shed (1 skip). Of the kept
+    // set, L8's clip has speed=2 → skipped (2nd skip). L1–L7 each render
+    // one clip → 7 clips / 7 contributing layers.
+    assert_eq!(li.layers, 7, "{li:?}");
+    assert_eq!(li.clips, 7, "{li:?}");
+    assert_eq!(li.skipped, 2, "layer-cap clip + speed clip: {li:?}");
+    assert!(
+        rep.warnings.iter().any(|w| w.contains("MAX_LAYERS")),
+        "cap warning missing: {:?}", rep.warnings
+    );
+    assert!(
+        rep.warnings.iter().any(|w| w.contains("speed")),
+        "speed warning missing: {:?}", rep.warnings
+    );
+    assert!(tmp.path().join("caps.mp4").is_file());
+}

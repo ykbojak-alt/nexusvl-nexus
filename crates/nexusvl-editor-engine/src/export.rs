@@ -10,6 +10,7 @@
 pub mod annotations;
 pub mod cursor_overlay;
 pub mod encoder_probe;
+pub mod layers;
 pub mod gpu_overlay;
 pub mod job;
 pub mod layout_templates;
@@ -98,6 +99,18 @@ pub struct TrackCounts {
     pub format: Option<String>,
 }
 
+/// v2 multi-track layer accounting (`layers` sub-object, E2).
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayersInfo {
+    /// Distinct layers that contributed ≥1 rendered clip.
+    pub layers: u32,
+    /// Clips actually rendered into the filter graph.
+    pub clips: u32,
+    /// Clips skipped (caps, speed!=1, missing stream, muted n/a).
+    pub skipped: u32,
+}
+
 /// `metadata`/`thumbnail` sub-objects — E5 scope; present but empty in E1.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -164,6 +177,9 @@ pub struct ExportReport {
     pub cursor: Option<CursorInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub zoom: Option<ZoomInfo>,
+    /// v2 multi-track layers — present only when the document has layers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layers: Option<LayersInfo>,
     pub fallbacks: Vec<FallbackEntry>,
     pub warnings: Vec<String>,
     /// E5 job id that produced this report — set by [`crate::export::job::ExportJob::run`],
@@ -992,6 +1008,21 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         }
     }
 
+    // --- v2 multi-track layers (E2) ------------------------------------------
+    // Resolve tracks.layers[].clips[] into filter chains + input specs once —
+    // identical for every encoder attempt. Warnings (caps, speed, missing
+    // streams) are collected here; the graph itself is pure data.
+    let layer_graph = layers::plan(
+        &doc,
+        &base_dir,
+        tools.ffprobe.as_deref(),
+        doc.canvas.width,
+        doc.canvas.height,
+        doc.canvas.fps,
+        out_ms,
+        &mut warnings,
+    );
+
     // --- E5 encoder selection (§3) ---------------------------------------------
     // hw_accel:"none" forces sw_only; otherwise the preset/document policy
     // (auto|hw_prefer|sw_only) drives probe → smoke → sw fallback.
@@ -1081,6 +1112,7 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
             cursor_overlay_path.as_deref(),
             zoom_chain.as_ref().map(|(f, l)| (f.as_str(), l.as_str())),
             gpu_overlay_path.as_deref(),
+            &layer_graph,
         );
         if want_events {
             // -progress is a global option; pipe:1 carries out_time blocks.
@@ -1260,6 +1292,11 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         thumbnail: thumb_info,
         cursor: cursor_info,
         zoom: zoom_info,
+        layers: (!layer_graph.is_empty()).then(|| LayersInfo {
+            layers: layer_graph.layers_rendered,
+            clips: layer_graph.clips_rendered,
+            skipped: layer_graph.clips_skipped,
+        }),
         fallbacks,
         warnings,
         job_id: None,
@@ -1317,6 +1354,9 @@ fn build_argv(
     // E3-B: pre-rendered GPU overlay video (annotations/captions), extra
     // `-i` appended after cursor — index = 1 + camera? + cursor?.
     gpu_overlay: Option<&Path>,
+    // v2 (E2): resolved media-layer graph — inputs occupy ffmpeg indices
+    // 1..=N right after the screen input; camera/cursor/gpu follow.
+    layer_graph: &layers::LayerGraph,
 ) -> Vec<String> {
     let n = plans.len();
     let mut filters: Vec<String> = Vec::new();
@@ -1399,67 +1439,112 @@ fn build_argv(
         "[vbg]".to_string()
     };
 
-    // Annotations burn (ASS overlay — E1 truth path).
-    let vsub = if let Some(ass) = &scene.burn_ass {
-        let esc = annotations::escape_subtitles_path(Path::new(ass));
-        filters.push(format!("{vbg}subtitles={esc}[vsub]"));
-        "[vsub]".to_string()
+    // --- E2 z-order (v2): screen → layers(bottom→top) → camera → cursor →
+    // gpu-overlay → annotations → captions ---------------------------------
+    // Media layers composite first (plan order = z-order, owner rule: upper
+    // track wins). Each clip's secondary stream is PTS-aligned to its
+    // output window via setpts; `enable=between(t,…)` gates the draw.
+    let mut vcur = vbg;
+    for (i, c) in layer_graph.video.iter().enumerate() {
+        filters.push(c.filter.clone());
+        filters.push(format!(
+            "{vcur}{}overlay={}:{}:enable='between(t,{:.3},{:.3})':eof_action=pass:format=auto[lv{i}]",
+            c.label, c.x, c.y, c.t0_s, c.t1_s
+        ));
+        vcur = format!("[lv{i}]");
+    }
+
+    // Camera PiP — above media layers, below generated overlays/text.
+    let vcam = if let (Some(_cam), Some(place)) = (camera, scene.camera.as_ref()) {
+        let cam_idx = 1 + layer_graph.inputs.len();
+        let off_s = place.offset_ms as f64 / 1000.0;
+        filters.push(format!("[{cam_idx}:v]setpts=PTS{:+.3}/TB,scale={}: -2[cam]", off_s, place.w).replace(": -2", ":-2"));
+        filters.push(format!(
+            "{vcur}[cam]overlay={}:{}:eof_action=repeat:format=auto[vcam]",
+            place.x, place.y
+        ));
+        "[vcam]".to_string()
     } else {
-        vbg
+        vcur
     };
 
-    // E3-B GPU overlay sits BETWEEN the two ASS stages: anything it carries
-    // lands above annotations-ASS but below captions-ASS, which keeps
-    // "captions on top" true for every gpu/ass mix of the two tracks.
-    let vgpu = if let Some(g) = gpu_overlay {
+    // E2 cursor overlay: full-canvas RGBA intermediate overlaid at 0,0.
+    let vcur2 = if cursor_overlay.is_some() {
+        let idx = 1 + layer_graph.inputs.len() + camera.map(|_| 1usize).unwrap_or(0);
+        filters.push(format!(
+            "{vcam}[{idx}:v]overlay=0:0:format=auto:eof_action=pass[vcursor]"
+        ));
+        "[vcursor]".to_string()
+    } else {
+        vcam
+    };
+
+    // E3-B GPU overlay sits above cursor, below BOTH text stages.
+    let vgpu = if gpu_overlay.is_some() {
         let idx = 1
+            + layer_graph.inputs.len()
             + camera.map(|_| 1usize).unwrap_or(0)
             + cursor_overlay.map(|_| 1usize).unwrap_or(0);
-        let _ = g;
         filters.push(format!(
-            "{vsub}[{idx}:v]overlay=0:0:format=auto:eof_action=pass[vgpu]"
+            "{vcur2}[{idx}:v]overlay=0:0:format=auto:eof_action=pass[vgpu]"
         ));
         "[vgpu]".to_string()
     } else {
-        vsub
+        vcur2
     };
 
-    // Captions burn (E3) — chained AFTER annotations so captions sit on top.
-    let vcap = if let Some(ass) = &scene.captions_ass {
+    // Mixed-mode caveat: captions on GPU + annotations on ASS → the ASS
+    // burn lands ABOVE the GPU captions (gpu stage precedes both ASS
+    // stages). Rare config; surfaced, not silently wrong.
+    if gpu_overlay.is_some() && scene.burn_ass.is_some() && scene.captions_ass.is_none() {
+        warnings.push(
+            "mixed overlay modes: ASS annotations render above GPU captions — captions may be covered".into(),
+        );
+    }
+
+    // Annotations burn (ASS) — top text-adjacent stage under captions.
+    let vsub = if let Some(ass) = &scene.burn_ass {
         let esc = annotations::escape_subtitles_path(Path::new(ass));
-        filters.push(format!("{vgpu}subtitles={esc}[vcap]"));
-        "[vcap]".to_string()
+        filters.push(format!("{vgpu}subtitles={esc}[vsub]"));
+        "[vsub]".to_string()
     } else {
         vgpu
     };
 
-    // E2 cursor overlay: full-canvas RGBA intermediate overlaid at 0,0 —
-    // sits above subtitles/screen, below the camera PiP. `eof_action=pass`
-    // keeps main frames if the overlay ever runs short.
-    let vcursor = if cursor_overlay.is_some() {
-        let idx = 1 + camera.map(|_| 1usize).unwrap_or(0);
-        filters.push(format!(
-            "{vcap}[{idx}:v]overlay=0:0:format=auto:eof_action=pass[vcursor]"
-        ));
-        "[vcursor]".to_string()
+    // Captions burn (E3) — topmost stage: captions always on top.
+    let vcap = if let Some(ass) = &scene.captions_ass {
+        let esc = annotations::escape_subtitles_path(Path::new(ass));
+        filters.push(format!("{vsub}subtitles={esc}[vcap]"));
+        "[vcap]".to_string()
     } else {
-        vcap
+        vsub
     };
 
-    // Camera PiP overlay.
-    let vfinal = if let (Some(_cam), Some(place)) = (camera, scene.camera.as_ref()) {
-        let off_s = place.offset_ms as f64 / 1000.0;
-        filters.push(format!("[1:v]setpts=PTS{:+.3}/TB,scale={}: -2[cam]", off_s, place.w).replace(": -2", ":-2"));
-        filters.push(format!(
-            "{vcursor}[cam]overlay={}:{}:eof_action=repeat:format=auto,fps={},format=yuv420p[vout2]",
-            place.x, place.y, scene.fps
-        ));
-        "[vout2]".to_string()
+    filters.push(format!("{vcap}fps={},format=yuv420p[vout2]", scene.fps));
+
+    // --- audio bus -------------------------------------------------------------
+    // Screen concat ([acat]/[a0]) + v2 layer clip chains → amix
+    // (normalize=0 + alimiter). Without layer audio the v1 map is
+    // bit-identical (`-map [acat]` / `-an`).
+    let mut a_ins: Vec<String> = Vec::new();
+    if has_audio {
+        a_ins.push(acat.clone());
+    }
+    for a in &layer_graph.audio {
+        filters.push(a.filter.clone());
+        a_ins.push(a.label.clone());
+    }
+    let audio_map: Option<String> = if layer_graph.audio.is_empty() {
+        has_audio.then(|| acat.clone())
     } else {
-        filters.push(format!("{vcursor}fps={},format=yuv420p[vout2]", scene.fps));
-        "[vout2]".to_string()
+        filters.push(format!(
+            "{}amix=inputs={}:normalize=0:duration=longest,alimiter=limit=0.95,atrim=0:{},asetpts=PTS-STARTPTS[amix]",
+            a_ins.concat(),
+            a_ins.len(),
+            secs(out_ms)
+        ));
+        Some("[amix]".to_string())
     };
-    let _ = vfinal;
 
     // --- argv ------------------------------------------------------------------
     // C2: canon audioPolicy/legacy audio → effective mode. Stream copy is
@@ -1472,32 +1557,43 @@ fn build_argv(
         "none" => {}
         _ => {}
     }
-    let mut argv: Vec<String> = vec![
-        "-hide_banner".into(), "-loglevel".into(), "error".into(), "-y".into(),
-        "-i".into(), screen.display().to_string(),
-    ];
-    if camera.is_some() {
-        argv.push("-i".into());
-        argv.push(camera.unwrap().display().to_string());
+    // Input registry — every `-i` gets an InputSpec; filter chains
+    // reference the indices assigned here. Contractual order:
+    //   0 = screen, 1..=N = layer_graph.inputs (same order),
+    //   then camera, cursor overlay, gpu overlay.
+    // plan() assigns clip input_idx assuming exactly this layout.
+    let mut inputs: Vec<layers::InputSpec> =
+        Vec::with_capacity(4 + layer_graph.inputs.len());
+    inputs.push(layers::InputSpec { path: screen.to_path_buf(), pre_args: Vec::new() });
+    inputs.extend(layer_graph.inputs.iter().cloned());
+    if let Some(c) = camera {
+        inputs.push(layers::InputSpec { path: c.to_path_buf(), pre_args: Vec::new() });
     }
     if let Some(c) = cursor_overlay {
-        argv.push("-i".into());
-        argv.push(c.display().to_string());
+        inputs.push(layers::InputSpec { path: c.to_path_buf(), pre_args: Vec::new() });
     }
     if let Some(g) = gpu_overlay {
+        inputs.push(layers::InputSpec { path: g.to_path_buf(), pre_args: Vec::new() });
+    }
+    let mut argv: Vec<String> = vec![
+        "-hide_banner".into(), "-loglevel".into(), "error".into(), "-y".into(),
+    ];
+    for spec in &inputs {
+        argv.extend(spec.pre_args.iter().cloned());
         argv.push("-i".into());
-        argv.push(g.display().to_string());
+        argv.push(spec.path.display().to_string());
     }
     argv.push("-filter_complex".into());
     argv.push(filters.join(";"));
     argv.push("-map".into());
     argv.push("[vout2]".into());
-    if has_audio {
-        argv.push("-map".into());
-        argv.push(acat);
-        argv.extend(["-c:a".into(), audio_codec.into(), "-b:a".into(), "192k".into()]);
-    } else {
-        argv.push("-an".into());
+    match audio_map {
+        Some(lbl) => {
+            argv.push("-map".into());
+            argv.push(lbl);
+            argv.extend(["-c:a".into(), audio_codec.into(), "-b:a".into(), "192k".into()]);
+        }
+        None => argv.push("-an".into()),
     }
     argv.extend(venc_args.iter().cloned());
     argv.extend(["-t".into(), secs(out_ms)]);
@@ -1544,7 +1640,7 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (640, 360), None, None, None, &pl);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None);
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None, &layers::LayerGraph::default());
         let joined = argv.join(" ");
         assert!(joined.contains("trim=start=1.000:end=3.000"), "{joined}");
         assert!(joined.contains("-map [vout2]"));
@@ -1567,7 +1663,7 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (640, 360), Some((320, 240)), Some("/tmp/a.ass".into()), None, &pl);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), Some(Path::new("cam.mp4")), true, Path::new("out.mp4"), 3_000, &mut w, &venc, "aac", &[], None, None, None);
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), Some(Path::new("cam.mp4")), true, Path::new("out.mp4"), 3_000, &mut w, &venc, "aac", &[], None, None, None, &layers::LayerGraph::default());
         let joined = argv.join(" ");
         assert!(joined.contains("concat=n=2:v=1:a=1"), "{joined}");
         assert!(joined.contains("subtitles="), "ass burn present");
@@ -1587,7 +1683,7 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (64, 48), None, None, None, &pl);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None);
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None, &layers::LayerGraph::default());
         eprintln!("ARGV: {}", argv.join(" "));
     }
 
@@ -1599,7 +1695,7 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (640, 360), None, None, None, &pl);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("s.mp4"), None, false, Path::new("o.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None);
+        let argv = build_argv(&d, &sc, &plans, Path::new("s.mp4"), None, false, Path::new("o.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None, &layers::LayerGraph::default());
         let joined = argv.join(" ");
         assert!(joined.contains("-an"));
         assert!(!joined.contains("atrim"));

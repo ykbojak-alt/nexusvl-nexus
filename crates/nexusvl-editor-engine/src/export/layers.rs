@@ -1,0 +1,558 @@
+//! v2 multi-track layers → ffmpeg filter-graph planning (E2, Option A —
+//! DEVIN-w070tracks §4.1).
+//!
+//! [`plan`] turns `tracks.layers[].clips[]` (resolved by
+//! [`crate::timeline::resolve_clips`]) into:
+//!
+//! - [`LayerGraph::inputs`] — one [`InputSpec`] per unique media file
+//!   (dedup by path+loop-flag). These occupy ffmpeg input indices
+//!   `1..=N` immediately after the screen input (`0`); `build_argv`
+//!   appends camera/cursor/gpu-overlay inputs after them, so clip filter
+//!   chains can reference absolute `[{idx}:v]`/`[{idx}:a]` pads.
+//! - [`LayerGraph::video`] — per-clip secondary-stream chains
+//!   (`trim/setpts → crop → scale/pad → [lvK]`) plus overlay parameters
+//!   (`x`,`y`, `enable=between(t,t0,t1)`). Z-order = plan order
+//!   (bottom → top); `build_argv` chains them after the screen composite
+//!   and before camera/cursor/gpu/text overlays.
+//! - [`LayerGraph::audio`] — per-clip audio chains (`atrim/asetpts →
+//!   aresample/aformat → volume/gain → afade → adelay → apad/atrim`) that
+//!   `build_argv` mixes via `amix normalize=0 + alimiter`.
+//!
+//! Deliberate MVP limits (all surfaced as warnings, never silent):
+//! - `speed != 1.0` clips are SKIPPED (validate_document warns too) —
+//!   rendering them at 1x would be silently wrong timing.
+//! - `muted` audio clips are excluded from the mix (user intent).
+//! - Video/image clip `volume`/`gainDb`/`muted` are ignored — only
+//!   `LayerKind::Audio` clips feed the audio bus.
+//! - `blend` other than `"normal"` warns once and renders normal.
+//! - Caps: [`MAX_LAYERS`] enabled layers, [`MAX_CLIPS_PER_LAYER`] clips
+//!   per layer — excess clips are skipped with a warning.
+
+use crate::document::{LayerKind, RenderDocument, TrackClip, TrackLayer};
+use crate::timeline::{resolve_clips, ClipPlan};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+/// Enabled layers contributing clips beyond this are skipped (z-order
+/// tail-first? no — LATER layers win, so the TOP layers are kept and the
+/// BOTTOM excess is skipped… see [`plan`]).
+pub const MAX_LAYERS: usize = 8;
+/// Clips per layer beyond this are skipped.
+pub const MAX_CLIPS_PER_LAYER: usize = 64;
+
+/// One ffmpeg input: path + options emitted before `-i`.
+#[derive(Debug, Clone)]
+pub struct InputSpec {
+    pub path: PathBuf,
+    /// ffmpeg input options (e.g. `-loop 1 -framerate 30 -t 5.0` for
+    /// still images). Empty for regular media.
+    pub pre_args: Vec<String>,
+}
+
+impl InputSpec {
+    fn plain(path: PathBuf) -> Self {
+        InputSpec { path, pre_args: Vec::new() }
+    }
+}
+
+/// A resolved video/image clip ready to overlay.
+#[derive(Debug, Clone)]
+pub struct ClipChain {
+    /// Absolute ffmpeg input index (screen = 0, layer inputs start at 1).
+    pub input_idx: usize,
+    /// Secondary-stream filter fragment ending in its output label
+    /// (`[lvK]` — `label` holds that bracketed label).
+    pub filter: String,
+    /// Bracketed secondary label, e.g. `"[lv3]"`.
+    pub label: String,
+    /// Overlay origin on canvas (px).
+    pub x: i64,
+    pub y: i64,
+    /// `enable=between(t,…)` window seconds (output timeline).
+    pub t0_s: f64,
+    pub t1_s: f64,
+}
+
+/// A resolved audio clip ready to mix.
+#[derive(Debug, Clone)]
+pub struct AudioChain {
+    pub input_idx: usize,
+    pub filter: String,
+    /// Bracketed output label, e.g. `"[al2]"`.
+    pub label: String,
+}
+
+/// Everything `build_argv` needs for the v2 layer stage.
+#[derive(Debug, Default)]
+pub struct LayerGraph {
+    /// Layer media inputs in registry order — ffmpeg indices `1..=len`.
+    pub inputs: Vec<InputSpec>,
+    /// Video/image overlay chains, bottom → top.
+    pub video: Vec<ClipChain>,
+    /// Audio clip chains (mix inputs).
+    pub audio: Vec<AudioChain>,
+    /// Clips rendered (video chains + audio chains emitted).
+    pub clips_rendered: u32,
+    /// Clips skipped (caps, speed!=1, missing stream, muted n/a).
+    pub clips_skipped: u32,
+    /// Distinct layers that contributed ≥1 chain.
+    pub layers_rendered: u32,
+}
+
+impl LayerGraph {
+    pub fn is_empty(&self) -> bool {
+        self.inputs.is_empty() && self.video.is_empty() && self.audio.is_empty()
+    }
+}
+
+/// Plan the v2 layer stage for `doc`.
+///
+/// `ffprobe` enables per-file stream checks (has_video/has_audio) and
+/// duration warnings; `None` = blind include (ffmpeg errors surface
+/// honestly at encode time, same policy as the screen track).
+#[allow(clippy::too_many_arguments)]
+pub fn plan(
+    doc: &RenderDocument,
+    base_dir: &Path,
+    ffprobe: Option<&Path>,
+    canvas_w: u32,
+    canvas_h: u32,
+    fps: u32,
+    out_ms: i64,
+    warnings: &mut Vec<String>,
+) -> LayerGraph {
+    let mut g = LayerGraph::default();
+    let plans = resolve_clips(doc);
+    if plans.is_empty() {
+        return g;
+    }
+
+    // ---- caps --------------------------------------------------------------
+    // plans are ordered by layer_index (bottom→top) then clip order.
+    // Keep the TOP MAX_LAYERS layers when overflowing — the owner rule is
+    // "upper track has priority", so bottom layers are the ones to shed.
+    // Per-layer clip cap keeps the tail of each layer's clip list.
+    let mut layer_first_seen: Vec<usize> = Vec::new(); // layer_index in z-order
+    let mut per_layer: HashMap<usize, usize> = HashMap::new();
+    let mut kept: Vec<&ClipPlan> = Vec::with_capacity(plans.len());
+    let mut skipped = 0u32;
+    for p in &plans {
+        if !layer_first_seen.contains(&p.layer_index) {
+            layer_first_seen.push(p.layer_index);
+        }
+        let n = per_layer.entry(p.layer_index).or_insert(0);
+        *n += 1;
+        kept.push(p);
+    }
+    // Determine which layers survive the layer cap (top-most kept).
+    let overflow_layers = layer_first_seen.len().saturating_sub(MAX_LAYERS);
+    let allowed_layers: std::collections::HashSet<usize> = if overflow_layers > 0 {
+        layer_first_seen
+            .iter()
+            .skip(overflow_layers)
+            .copied()
+            .collect()
+    } else {
+        layer_first_seen.iter().copied().collect()
+    };
+    if overflow_layers > 0 {
+        warnings.push(format!(
+            "{overflow_layers} media layer(s) exceed MAX_LAYERS={MAX_LAYERS} — bottom layers skipped"
+        ));
+    }
+    // Rebuild `kept` honoring both caps; count skips.
+    let mut final_plans: Vec<&ClipPlan> = Vec::new();
+    let mut per_layer_kept: HashMap<usize, usize> = HashMap::new();
+    let mut clip_skips = 0u32;
+    for p in kept {
+        if !allowed_layers.contains(&p.layer_index) {
+            clip_skips += 1;
+            continue;
+        }
+        let n = per_layer_kept.entry(p.layer_index).or_insert(0);
+        if *n >= MAX_CLIPS_PER_LAYER {
+            clip_skips += 1;
+            continue;
+        }
+        *n += 1;
+        final_plans.push(p);
+    }
+    if clip_skips > 0 {
+        warnings.push(format!(
+            "{clip_skips} layer clip(s) skipped — caps MAX_LAYERS={MAX_LAYERS}/MAX_CLIPS_PER_LAYER={MAX_CLIPS_PER_LAYER}"
+        ));
+    }
+    skipped += clip_skips;
+
+    // ---- per-file probe cache ------------------------------------------------
+    // key = (path, is_image_loop) — an image-loop input and a plain input of
+    // the same file are distinct ffmpeg inputs (loop/t flags differ).
+    let mut probe_cache: HashMap<PathBuf, Option<crate::media::MediaInfo>> = HashMap::new();
+    let mut probe = |path: &Path| -> Option<crate::media::MediaInfo> {
+        if let Some(hit) = probe_cache.get(path) {
+            return hit.clone();
+        }
+        let info = ffprobe.and_then(|fp| crate::media::ffmpeg::probe(fp, path).ok());
+        probe_cache.insert(path.to_path_buf(), info.clone());
+        info
+    };
+
+    // ---- pass 1: input registry + eligibility --------------------------------
+    // input key → position; image-loop inputs get `-t` = max clip span.
+    let mut input_pos: HashMap<(String, bool), usize> = HashMap::new();
+    let mut image_max_span: HashMap<(String, bool), f64> = HashMap::new();
+    let mut eligible: Vec<(&ClipPlan, &TrackClip, &TrackLayer)> = Vec::new();
+    let mut non_normal_blend_warned = false;
+    let mut speed_skips = 0u32;
+
+    for p in &final_plans {
+        let layer = &doc.tracks.layers[p.layer_index];
+        let clip = &layer.clips[p.clip_index];
+        if layer.blend != "normal" && !non_normal_blend_warned {
+            non_normal_blend_warned = true;
+            warnings.push(format!(
+                "layer '{}' blend '{}' not supported — rendered normal",
+                layer.id, layer.blend
+            ));
+        }
+        // speed!=1: resolver already shaped the out-window for it; rendering
+        // at 1x would be silently wrong → skip honestly (validate warns too).
+        if (p.speed - 1.0).abs() > f64::EPSILON {
+            speed_skips += 1;
+            skipped += 1;
+            continue;
+        }
+        // muted audio clip = user intent, exclude silently. `muted` on
+        // visual clips is irrelevant — we don't take their audio anyway.
+        if p.layer_kind == LayerKind::Audio && p.muted {
+            continue;
+        }
+        let path = base_dir.join(&p.file);
+        if !path.is_file() {
+            skipped += 1;
+            continue; // validate_document already warned
+        }
+        let is_image = p.layer_kind == LayerKind::Image;
+        let key = (p.file.clone(), is_image);
+        if !input_pos.contains_key(&key) {
+            input_pos.insert(key.clone(), g.inputs.len());
+            // placeholder; pre_args finalized in pass 2 for images.
+            g.inputs.push(InputSpec::plain(path.clone()));
+        }
+        if is_image {
+            let span_s = (p.out_end_ms - p.out_start_ms).max(0) as f64 / 1000.0;
+            let e = image_max_span.entry(key).or_insert(0.0);
+            if span_s > *e {
+                *e = span_s;
+            }
+        }
+        eligible.push((p, clip, layer));
+    }
+
+    // finalize image input pre_args now that max spans are known
+    for ((file, is_image), &pos) in &input_pos {
+        if *is_image {
+            let span = image_max_span
+                .get(&(file.clone(), *is_image))
+                .copied()
+                .unwrap_or(1.0)
+                .max(0.1);
+            g.inputs[pos].pre_args = vec![
+                "-loop".into(),
+                "1".into(),
+                "-framerate".into(),
+                fps.max(1).to_string(),
+                "-t".into(),
+                format!("{span:.3}"),
+            ];
+            // -loop image input path may be relative — keep as stored.
+        }
+    }
+
+    // ---- pass 2: probe + chains ------------------------------------------------
+    let out_s = (out_ms.max(0) as f64 / 1000.0).max(0.001);
+    let mut vseq = 0usize;
+    let mut aseq = 0usize;
+    let mut layer_set: std::collections::HashSet<usize> = std::collections::HashSet::new();
+
+    for (p, clip, layer) in eligible {
+        let is_visual = matches!(p.layer_kind, LayerKind::Video | LayerKind::Image);
+        let path = base_dir.join(&p.file);
+        let is_image = p.layer_kind == LayerKind::Image;
+        let input_idx = 1 + input_pos[&(p.file.clone(), is_image)];
+
+        // Stream-kind check via probe (when available).
+        if let Some(info) = probe(&path) {
+            if is_visual && !info.has_video {
+                skipped += 1;
+                warnings.push(format!(
+                    "layer '{}' clip '{}': {} has no video stream — skipped",
+                    layer.id, clip.id, p.file
+                ));
+                continue;
+            }
+            if !is_visual && !info.has_audio {
+                skipped += 1;
+                warnings.push(format!(
+                    "layer '{}' clip '{}': {} has no audio stream — skipped",
+                    layer.id, clip.id, p.file
+                ));
+                continue;
+            }
+            if info.duration_ms > 0 && clip.src_out_ms > info.duration_ms {
+                warnings.push(format!(
+                    "layer '{}' clip '{}': srcOutMs {} beyond media duration {}ms — tail may be short",
+                    layer.id, clip.id, clip.src_out_ms, info.duration_ms
+                ));
+            }
+        }
+
+        layer_set.insert(p.layer_index);
+        if is_visual {
+            let span_s = (p.out_end_ms - p.out_start_ms).max(1) as f64 / 1000.0;
+            let t0 = p.out_start_ms as f64 / 1000.0;
+            let t1 = p.out_end_ms as f64 / 1000.0;
+            let mut f = format!("[{input_idx}:v]");
+            if is_image {
+                // Still image: input is already -loop/-t bounded; trim to
+                // this clip's span and place on the output timeline.
+                f.push_str(&format!(
+                    "trim=duration={span_s:.3},setpts=PTS-STARTPTS+{t0:.3}/TB"
+                ));
+            } else {
+                f.push_str(&format!(
+                    "trim=start={}:end={},setpts=PTS-STARTPTS+{t0:.3}/TB",
+                    secs(clip.src_in_ms),
+                    secs(clip.src_out_ms)
+                ));
+            }
+            if let Some(c) = clip.crop {
+                if c.w > 0 && c.h > 0 {
+                    f.push_str(&format!(",crop={}:{}:{}:{}", c.w, c.h, c.x, c.y));
+                }
+            }
+            // Placement: explicit transform rect wins; otherwise fit the
+            // whole canvas (same semantics as the screen track).
+            let (tw, th, ox, oy) = match clip.transform {
+                Some(t) if t.w > 0 && t.h > 0 => (t.w, t.h, t.x, t.y),
+                _ => (canvas_w as i64, canvas_h as i64, 0, 0),
+            };
+            f.push_str(&format!(
+                ",scale={tw}:{th}:force_original_aspect_ratio=decrease,pad={tw}:{th}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+            ));
+            if layer.opacity < 1.0 {
+                f.push_str(&format!(",format=rgba,colorchannelmixer=aa={:.3}", layer.opacity));
+            }
+            let label = format!("[lvc{vseq}]");
+            f.push_str(&label);
+            g.video.push(ClipChain {
+                input_idx,
+                filter: f,
+                label,
+                x: ox,
+                y: oy,
+                t0_s: t0,
+                t1_s: t1,
+            });
+            vseq += 1;
+        } else {
+            // Audio clip chain.
+            let si = secs(clip.src_in_ms);
+            let so = secs(clip.src_out_ms);
+            let clip_dur_s = ((clip.src_out_ms - clip.src_in_ms).max(1) as f64) / 1000.0;
+            let t0_ms = p.out_start_ms.max(0);
+            let mut f = format!(
+                "[{input_idx}:a]atrim=start={si}:end={so},asetpts=PTS-STARTPTS,aresample=async=1:first_pts=0,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
+            );
+            // Level: gainDb (dB) wins over linear volume when both set.
+            if let Some(db) = clip.gain_db {
+                f.push_str(&format!(",volume={db:.2}dB"));
+            } else if let Some(v) = clip.volume {
+                f.push_str(&format!(",volume={v:.3}"));
+            }
+            let fi_s = (clip.fade_in_ms.max(0) as f64 / 1000.0).min(clip_dur_s);
+            let fo_s = (clip.fade_out_ms.max(0) as f64 / 1000.0).min(clip_dur_s);
+            if fi_s > 0.0 {
+                f.push_str(&format!(",afade=t=in:st=0:d={fi_s:.3}"));
+            }
+            if fo_s > 0.0 && clip_dur_s - fo_s > 0.0 {
+                f.push_str(&format!(",afade=t=out:st={:.3}:d={fo_s:.3}", clip_dur_s - fo_s));
+            }
+            f.push_str(&format!(",adelay={t0_ms}|{t0_ms},apad,atrim=0:{out_s:.3},asetpts=PTS-STARTPTS"));
+            let label = format!("[al{aseq}]");
+            f.push_str(&label);
+            g.audio.push(AudioChain { input_idx, filter: f, label });
+            aseq += 1;
+        }
+        g.clips_rendered += 1;
+    }
+
+    if speed_skips > 0 {
+        warnings.push(format!(
+            "{speed_skips} layer clip(s) with speed != 1.0 skipped — variable speed not supported yet"
+        ));
+    }
+    g.clips_skipped += skipped;
+    g.layers_rendered = layer_set.len() as u32;
+    g
+}
+
+/// ffmpeg seconds with millisecond precision (same as export::secs).
+fn secs(ms: i64) -> String {
+    format!("{:.3}", ms as f64 / 1000.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::*;
+
+    fn clip(id: &str, file: &str, _kind_src: &str) -> TrackClip {
+        TrackClip {
+            id: id.into(),
+            source: ClipSource { kind: ClipSourceKind::Project, file: file.into() },
+            src_in_ms: 0,
+            src_out_ms: 2_000,
+            timeline_start_ms: 0,
+            speed: 1.0,
+            transform: None,
+            crop: None,
+            volume: None,
+            gain_db: None,
+            muted: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+        }
+    }
+
+    fn layer(id: &str, kind: LayerKind, clips: Vec<TrackClip>) -> TrackLayer {
+        TrackLayer {
+            id: id.into(),
+            kind,
+            name: String::new(),
+            enabled: true,
+            locked: false,
+            opacity: 1.0,
+            blend: "normal".into(),
+            clips,
+        }
+    }
+
+    fn doc_with(layers: Vec<TrackLayer>) -> RenderDocument {
+        RenderDocument {
+            schema_version: RENDER_SCHEMA_VERSION,
+            project_id: None,
+            source: Default::default(),
+            canvas: Canvas { width: 64, height: 48, fps: 10, background: "#000".into() },
+            timeline: RenderTimeline { duration_ms: 2_000, segments: vec![] },
+            tracks: TrackSet { layers, ..Default::default() },
+            export: ExportSettings::default(),
+            preview: PreviewConfig::default(),
+        }
+    }
+
+    #[test]
+    fn empty_layers_produce_empty_graph() {
+        let d = doc_with(vec![]);
+        let g = plan(&d, Path::new("."), None, 64, 48, 10, 2_000, &mut Vec::new());
+        assert!(g.is_empty());
+    }
+
+    #[test]
+    fn video_and_audio_chains_generate() {
+        let dir = tempfile::tempdir().unwrap();
+        // Blind mode (ffprobe=None): files must exist for eligibility.
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        std::fs::write(dir.path().join("a.wav"), b"x").unwrap();
+        let mut vc = clip("c1", "v.mp4", "project");
+        vc.transform = Some(Transform { x: 4, y: 4, w: 16, h: 16 });
+        vc.timeline_start_ms = 500;
+        let mut ac = clip("a1", "a.wav", "project");
+        ac.gain_db = Some(-3.0);
+        ac.fade_in_ms = 100;
+        ac.timeline_start_ms = 250;
+        let d = doc_with(vec![
+            layer("L1", LayerKind::Video, vec![vc]),
+            layer("L2", LayerKind::Audio, vec![ac]),
+        ]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert_eq!(g.inputs.len(), 2, "one input per unique file");
+        assert_eq!(g.video.len(), 1);
+        assert_eq!(g.audio.len(), 1);
+        assert_eq!(g.clips_rendered, 2);
+
+        let v = &g.video[0];
+        assert!(v.filter.contains("[1:v]trim=start=0.000:end=2.000"), "{}", v.filter);
+        assert!(v.filter.contains("setpts=PTS-STARTPTS+0.500/TB"), "{}", v.filter);
+        assert!(v.filter.contains("scale=16:16"), "{}", v.filter);
+        assert_eq!((v.x, v.y), (4, 4));
+        assert!((v.t0_s - 0.5).abs() < 1e-6 && (v.t1_s - 2.0).abs() < 1e-6);
+
+        let a = &g.audio[0];
+        assert!(a.filter.contains("[2:a]atrim=start=0.000:end=2.000"), "{}", a.filter);
+        assert!(a.filter.contains("volume=-3.00dB"), "{}", a.filter);
+        assert!(a.filter.contains("afade=t=in:st=0:d=0.100"), "{}", a.filter);
+        assert!(a.filter.contains("adelay=250|250"), "{}", a.filter);
+        assert!(a.filter.contains("apad,atrim=0:2.000"), "{}", a.filter);
+        assert!(a.filter.ends_with("[al0]"), "{}", a.filter);
+    }
+
+    #[test]
+    fn image_clip_gets_loop_input_and_trim() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("still.png"), b"x").unwrap();
+        let mut c = clip("c1", "still.png", "project");
+        c.src_out_ms = 1_500;
+        let d = doc_with(vec![layer("L1", LayerKind::Image, vec![c])]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert_eq!(g.inputs.len(), 1);
+        let pre = &g.inputs[0].pre_args;
+        assert!(pre.windows(2).any(|w| w == ["-loop", "1"]), "{pre:?}");
+        assert!(pre.windows(2).any(|w| w == ["-framerate", "10"]), "{pre:?}");
+        assert!(g.video[0].filter.contains("trim=duration=1.500"), "{}", g.video[0].filter);
+    }
+
+    #[test]
+    fn muted_audio_and_speed_clips_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.wav"), b"x").unwrap();
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        let mut muted = clip("m", "a.wav", "project");
+        muted.muted = true;
+        let mut fast = clip("f", "v.mp4", "project");
+        fast.speed = 2.0;
+        let d = doc_with(vec![
+            layer("LA", LayerKind::Audio, vec![muted]),
+            layer("LV", LayerKind::Video, vec![fast]),
+        ]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert!(g.audio.is_empty(), "muted clip excluded");
+        assert!(g.video.is_empty(), "speed!=1 clip skipped");
+        assert_eq!(g.clips_skipped, 1, "only speed skip counted; muted is intent");
+        assert!(w.iter().any(|x| x.contains("speed")), "speed skip should warn? {:?}", w);
+    }
+
+    #[test]
+    fn layer_and_clip_caps_warn_and_skip() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        // 10 layers > MAX_LAYERS=8 → bottom 2 shed.
+        let layers: Vec<TrackLayer> = (0..10)
+            .map(|i| {
+                let mut c = clip(&format!("c{i}"), "v.mp4", "project");
+                c.timeline_start_ms = i as i64 * 100;
+                layer(&format!("L{i}"), LayerKind::Video, vec![c])
+            })
+            .collect();
+        let d = doc_with(layers);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert_eq!(g.video.len(), MAX_LAYERS, "top {} layers kept", MAX_LAYERS);
+        assert!(w.iter().any(|x| x.contains("MAX_LAYERS")), "{w:?}");
+        // Top layer = L9 → its clip must be present.
+        assert!(g.video.iter().any(|c| c.t0_s >= 0.9), "top layer clip kept");
+    }
+}
