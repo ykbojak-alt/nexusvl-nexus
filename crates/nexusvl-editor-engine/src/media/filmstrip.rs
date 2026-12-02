@@ -35,7 +35,7 @@ pub fn thumbnails(
 ) -> Result<Vec<PathBuf>> {
     let count = count.clamp(1, MAX_COUNT);
     let width = width.clamp(MIN_WIDTH, MAX_WIDTH);
-    let span_ms = (src_out_ms - src_in_ms).max(1);
+    let span_ms = src_out_ms.saturating_sub(src_in_ms).max(1);
     let span_s = span_ms as f64 / 1000.0;
     let fps = count as f64 / span_s;
     std::fs::create_dir_all(out_dir)

@@ -377,7 +377,8 @@ pub fn plan(
                 ((p.vis_end_ms - p.out_end_ms) as f64 * p.speed).round() as i64;
             let si = secs(clip.src_in_ms);
             let so = secs(clip.src_out_ms.saturating_add(ext_src_ms));
-            let clip_dur_s = ((clip.src_out_ms - clip.src_in_ms).max(1) as f64) / 1000.0;
+            let clip_dur_s =
+                ((clip.src_out_ms.saturating_sub(clip.src_in_ms).max(1)) as f64) / 1000.0;
             // Fades live on the OUTPUT timeline: the clip's audible span
             // is src_span/speed (ClipPlan.out_* already reflects that).
             let out_clip_dur_s = clip_dur_s / p.speed.max(f64::EPSILON);

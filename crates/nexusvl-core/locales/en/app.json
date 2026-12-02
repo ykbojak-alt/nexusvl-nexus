@@ -56,6 +56,7 @@
   "Clip is missing an id or media file": "Clip is missing an id or media file",
   "Clip media file must be a path inside the project": "Clip media file must be a path inside the project",
   "Clip end must be after its start": "Clip end must be after its start",
+  "Clip start must not be negative": "Clip start must not be negative",
   "Clip speed must be positive": "Clip speed must be positive",
   "Media source must be a video, audio or image file: {path}": "Media source must be a video, audio or image file: {path}",
   "Choose media": "Choose media",

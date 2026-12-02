@@ -70,8 +70,9 @@ impl ClipPlan {
         let mut a = 1.0f64;
         if let Some(t) = self.transition_in {
             if t.duration_ms > 0 {
-                let p = ((out_ms - self.out_start_ms) as f64 / t.duration_ms as f64)
-                    .clamp(0.0, 1.0);
+                let p = (out_ms.saturating_sub(self.out_start_ms) as f64
+                    / t.duration_ms as f64)
+                .clamp(0.0, 1.0);
                 a *= p;
             }
         }
@@ -81,14 +82,16 @@ impl ClipPlan {
                     // Crossfade: ramp down across the extension tail
                     // [out_end, vis_end).
                     TransitionKind::Crossfade => {
-                        let p = ((out_ms - self.out_end_ms) as f64 / t.duration_ms as f64)
-                            .clamp(0.0, 1.0);
+                        let p = (out_ms.saturating_sub(self.out_end_ms) as f64
+                            / t.duration_ms as f64)
+                        .clamp(0.0, 1.0);
                         a *= 1.0 - p;
                     }
                     // Dip: ramp down inside [out_end-D, out_end).
                     TransitionKind::Dip => {
-                        let p = ((self.out_end_ms - out_ms) as f64 / t.duration_ms as f64)
-                            .clamp(0.0, 1.0);
+                        let p = (self.out_end_ms.saturating_sub(out_ms) as f64
+                            / t.duration_ms as f64)
+                        .clamp(0.0, 1.0);
                         a *= p;
                     }
                 }
@@ -133,7 +136,7 @@ fn plan_clip(
         return None;
     }
     // out span = src span / speed (speed-adjusted output duration).
-    let src_span = clip.src_out_ms - clip.src_in_ms;
+    let src_span = clip.src_out_ms.saturating_sub(clip.src_in_ms);
     let out_span = (src_span as f64 / clip.speed) as i64;
     if out_span <= 0 {
         return None;

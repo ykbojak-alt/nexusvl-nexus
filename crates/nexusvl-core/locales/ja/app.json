@@ -229,6 +229,7 @@
   "Clip is missing an id or media file": "クリップに id またはメディアファイルがありません",
   "Clip media file must be a path inside the project": "クリップのメディアファイルはプロジェクト内のパスである必要があります",
   "Clip end must be after its start": "クリップの終了は開始より後である必要があります",
+  "Clip start must not be negative": "クリップの開始は負にできません",
   "Clip speed must be positive": "クリップの速度は正である必要があります",
   "Media source must be a video, audio or image file: {path}": "メディアソースは動画・音声・画像ファイルである必要があります: {path}",
   "Choose media": "メディアを選択",

@@ -265,7 +265,8 @@ fn one_f64() -> f64 {
 impl TrackClip {
     /// Clip end on the output timeline (ms), speed-adjusted.
     pub fn out_end_ms(&self) -> i64 {
-        let dur = ((self.src_out_ms - self.src_in_ms) as f64 / self.speed.max(f64::EPSILON)) as i64;
+        let dur = ((self.src_out_ms.saturating_sub(self.src_in_ms) as f64)
+            / self.speed.max(f64::EPSILON)) as i64;
         self.timeline_start_ms + dur.max(0)
     }
 }
@@ -1073,6 +1074,12 @@ impl RenderDocument {
                 if !is_safe_project_rel(&clip.source.file) {
                     return Err(format!(
                         "layer '{}' clip '{}': source.file must be a safe project-relative path",
+                        layer.id, clip.id
+                    ));
+                }
+                if clip.src_in_ms < 0 {
+                    return Err(format!(
+                        "layer '{}' clip '{}': srcInMs must be >= 0",
                         layer.id, clip.id
                     ));
                 }

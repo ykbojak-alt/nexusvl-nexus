@@ -443,6 +443,9 @@ pub fn recorder_project_layers_save(
             if !nexusvl_editor_engine::is_safe_project_rel(&clip.source.file) {
                 return Err(tr!("Clip media file must be a path inside the project"));
             }
+            if clip.src_in_ms < 0 {
+                return Err(tr!("Clip start must not be negative"));
+            }
             if clip.src_out_ms <= clip.src_in_ms {
                 return Err(tr!("Clip end must be after its start"));
             }

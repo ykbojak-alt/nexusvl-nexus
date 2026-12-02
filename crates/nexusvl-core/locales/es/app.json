@@ -244,6 +244,7 @@
   "Clip is missing an id or media file": "Al clip le falta un id o archivo multimedia",
   "Clip media file must be a path inside the project": "El archivo multimedia del clip debe ser una ruta dentro del proyecto",
   "Clip end must be after its start": "El fin del clip debe ser posterior a su inicio",
+  "Clip start must not be negative": "El inicio del clip no puede ser negativo",
   "Clip speed must be positive": "La velocidad del clip debe ser positiva",
   "Media source must be a video, audio or image file: {path}": "La fuente debe ser vídeo, audio o imagen: {path}",
   "Choose media": "Elegir medio",
