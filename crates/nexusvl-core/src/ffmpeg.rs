@@ -376,6 +376,86 @@ pub async fn trim(tools: &Toolbox, src: &Path, o: &TrimOpts, out_dir: Option<&Pa
     Ok(out)
 }
 
+/// Cut several `[start, end)` ranges out of a video in one pass (e.g. the
+/// keep-ranges from a silence scan). Re-encodes both streams; ranges are
+/// sorted and merged first so overlaps can't produce empty segments.
+pub async fn cut_ranges(tools: &Toolbox, src: &Path, ranges: &[(f64, f64)], out_dir: Option<&Path>, on: impl FnMut(f64)) -> Result<PathBuf> {
+    if ranges.is_empty() {
+        bail!(tr!("No ranges to keep"));
+    }
+    let info = probe(tools, src).await?;
+    let has_video = info.width.is_some() && info.kind != "audio";
+    let has_audio = info.has_audio;
+    if !has_video && !has_audio {
+        bail!(tr!("The file has neither video nor audio"));
+    }
+    let dur = info.duration.unwrap_or(0.0);
+    // Clamp, sort, merge.
+    let mut rs: Vec<(f64, f64)> = ranges
+        .iter()
+        .map(|(a, b)| ((*a).max(0.0), (*b).min(if dur > 0.0 { dur } else { *b })))
+        .filter(|(a, b)| b - a > 0.05)
+        .collect();
+    rs.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap());
+    let mut merged: Vec<(f64, f64)> = Vec::new();
+    for (a, b) in rs {
+        if let Some(l) = merged.last_mut() {
+            if a <= l.1 {
+                l.1 = l.1.max(b);
+                continue;
+            }
+        }
+        merged.push((a, b));
+    }
+    if merged.is_empty() {
+        bail!(tr!("No ranges to keep"));
+    }
+    let total: f64 = merged.iter().map(|(a, b)| b - a).sum();
+    let ext = if has_video { "mp4" } else { "m4a" };
+    let out = out_path(src, out_dir, " cut", ext);
+
+    // filter_complex: per-range trim+setpts, then concat per stream.
+    let mut fc = String::new();
+    let mut maps: Vec<String> = Vec::new();
+    for (i, (a, b)) in merged.iter().enumerate() {
+        if has_video {
+            fc.push_str(&format!("[0:v]trim=start={a:.3}:end={b:.3},setpts=PTS-STARTPTS[v{i}];"));
+        }
+        if has_audio {
+            fc.push_str(&format!("[0:a]atrim=start={a:.3}:end={b:.3},asetpts=PTS-STARTPTS[a{i}];"));
+        }
+    }
+    if has_video {
+        let ins: Vec<String> = (0..merged.len()).map(|i| format!("[v{i}]")).collect();
+        fc.push_str(&format!("{}concat=n={}:v=1:a=0[vout]", ins.join(""), merged.len()));
+        maps.push("[vout]".into());
+    }
+    if has_audio {
+        let ins: Vec<String> = (0..merged.len()).map(|i| format!("[a{i}]")).collect();
+        fc.push_str(&format!("{}concat=n={}:v=0:a=1[aout]", ins.join(""), merged.len()));
+        maps.push("[aout]".into());
+    }
+    let mut mid: Vec<String> = vec!["-filter_complex".into(), fc];
+    if let Some(m) = maps.first() {
+        mid.extend(["-map".into(), m.clone()]);
+    }
+    if has_video && has_audio {
+        mid.extend(["-map".into(), "[aout]".into()]);
+    }
+    if has_video {
+        mid.extend(["-c:v".into(), "libx264".into(), "-preset".into(), "medium".into(), "-crf".into(), "20".into(), "-pix_fmt".into(), "yuv420p".into()]);
+    }
+    if has_audio {
+        mid.extend(["-c:a".into(), "aac".into(), "-b:a".into(), "192k".into()]);
+    }
+    if matches!(ext, "mp4" | "m4a") {
+        mid.extend(["-movflags".into(), "+faststart".into()]);
+    }
+    let pre = vec!["-i".to_string(), src.display().to_string()];
+    Job { tools, duration: Some(total), extra: vec![] }.run(&pre, &mid, &out, on).await?;
+    Ok(out)
+}
+
 /// Whether two videos can be joined without re-encoding: the same codec, resolution, frame rate and audio parameters.
 fn concat_compatible(infos: &[Probe]) -> bool {
     infos.windows(2).all(|w| {
