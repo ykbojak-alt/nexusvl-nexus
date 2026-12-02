@@ -180,6 +180,9 @@ pub struct ExportReport {
     /// v2 multi-track layers — present only when the document has layers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layers: Option<LayersInfo>,
+    /// E4X: the fully-resolved export settings actually used (preset +
+    /// explicit overrides merged) — lets the UI echo what will be written.
+    pub settings: presets::EffectiveExport,
     pub fallbacks: Vec<FallbackEntry>,
     pub warnings: Vec<String>,
     /// E5 job id that produced this report — set by [`crate::export::job::ExportJob::run`],
@@ -1303,6 +1306,7 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
             clips: layer_graph.clips_rendered,
             skipped: layer_graph.clips_skipped,
         }),
+        settings: eff.clone(),
         fallbacks,
         warnings,
         job_id: None,

@@ -80,7 +80,7 @@ pub fn find(id: &str) -> Option<ExportPreset> {
 ///
 /// Precedence: explicit document `export.*` value > preset value > engine
 /// default. `preset_id` records which preset (if any) was applied.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct EffectiveExport {
     pub preset_id: String,
     pub preset_label: Option<String>,
