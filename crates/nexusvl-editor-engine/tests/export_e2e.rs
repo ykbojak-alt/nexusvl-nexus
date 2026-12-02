@@ -1154,10 +1154,11 @@ fn e2e_layers_overlay_and_audio_mix() {
     );
 }
 
-/// v2 caps + skip paths surface in the report without failing export.
+/// v2 caps + speed render: layer-cap sheds bottom layer + warning; a
+/// speed=2 clip now renders via setpts (no longer skipped/warned).
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
-fn e2e_layers_caps_and_speed_skip_warn() {
+fn e2e_layers_caps_and_speed_render() {
     // These tests are #[ignore]d — running them with --ignored is an explicit
     // request for real ffmpeg coverage, so a missing binary must fail loudly
     // instead of silently passing (CODEX E0-review N6).
@@ -1181,7 +1182,7 @@ fn e2e_layers_caps_and_speed_skip_warn() {
     assert!(st.success());
 
     // 9 enabled video layers (> MAX_LAYERS=8) → bottom one shed + warning.
-    // One clip inside the kept set has speed=2 → skipped + warning.
+    // L8's clip has speed=2 → still renders (setpts), no skip.
     let mut layers = String::new();
     for i in 0..9 {
         let speed = if i == 8 { 2.0 } else { 1.0 };
@@ -1205,19 +1206,18 @@ fn e2e_layers_caps_and_speed_skip_warn() {
     let rep = export_doc(tmp.path(), &proj, doc, "caps.mp4");
     assert!(rep.ok, "caps export failed: {:?}", rep.warnings);
     let li = rep.layers.expect("layers report");
-    // Top 8 layers kept by the cap; L0's clip shed (1 skip). Of the kept
-    // set, L8's clip has speed=2 → skipped (2nd skip). L1–L7 each render
-    // one clip → 7 clips / 7 contributing layers.
-    assert_eq!(li.layers, 7, "{li:?}");
-    assert_eq!(li.clips, 7, "{li:?}");
-    assert_eq!(li.skipped, 2, "layer-cap clip + speed clip: {li:?}");
+    // Top 8 layers kept by the cap; L0's clip shed (1 skip). L8's
+    // speed=2 clip renders via setpts → 8 clips / 8 contributing layers.
+    assert_eq!(li.layers, 8, "{li:?}");
+    assert_eq!(li.clips, 8, "{li:?}");
+    assert_eq!(li.skipped, 1, "layer-cap clip only: {li:?}");
     assert!(
         rep.warnings.iter().any(|w| w.contains("MAX_LAYERS")),
         "cap warning missing: {:?}", rep.warnings
     );
     assert!(
-        rep.warnings.iter().any(|w| w.contains("speed")),
-        "speed warning missing: {:?}", rep.warnings
+        !rep.warnings.iter().any(|w| w.contains("speed")),
+        "speed must not warn anymore: {:?}", rep.warnings
     );
     assert!(tmp.path().join("caps.mp4").is_file());
 }
