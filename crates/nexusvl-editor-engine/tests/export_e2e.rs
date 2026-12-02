@@ -685,3 +685,97 @@ fn e2e_export_job_cancel_then_retry_completes() {
     assert_eq!(st, JobState::Completed, "retry after cancel: {st:?} err={:?}", job.error);
     assert!(out.is_file() && out.metadata().unwrap().len() > 500);
 }
+
+// ---------------------------------------------------------------------------
+// E3-B: GPU compositor export (wgpu+glyphon features; capability-adaptive)
+// ---------------------------------------------------------------------------
+
+/// E3-B/D5/D6: `render.mode=gpu_compositor` on annotations+captions exports
+/// through the wgpu overlay when an adapter exists; otherwise the export
+/// still succeeds via the honest ASS fallback with a recorded FallbackEntry.
+/// Either way overlay pixels must land and report counts must be populated.
+#[cfg(all(feature = "wgpu", feature = "glyphon"))]
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries + GPU adapter"]
+fn e2e_gpu_overlay_annotations_and_captions() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let gpu_ok = nexusvl_editor_engine::export::gpu_overlay::available();
+    eprintln!("gpu adapter available: {gpu_ok}");
+
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+    std::fs::write(
+        proj.join("annotations.json"),
+        r##"{"version":1,"items":[{"id":"b1","kind":"box","startMs":0,"endMs":2000,
+            "x":0.0,"y":0.0,"w":0.5,"h":1.0,"text":"","color":"#FF0000",
+            "opacity":1.0,"strokePx":0,"fontSizePx":0,"filled":true}]}"##,
+    )
+    .unwrap();
+    std::fs::write(
+        proj.join("captions.srt"),
+        "1\n00:00:00,500 --> 00:00:01,500\nGPUCAP\n",
+    )
+    .unwrap();
+
+    let resolved = load_project(&proj).expect("load_project");
+    let mut doc = build_render_document(&resolved);
+    let gpu_mode = nexusvl_editor_engine::document::TrackRender {
+        mode: nexusvl_editor_engine::document::RenderMode::GpuCompositor,
+        fallback: Some(nexusvl_editor_engine::document::RenderMode::AssOverlay),
+        ..Default::default()
+    };
+    doc.tracks.annotations.enabled = true;
+    doc.tracks.annotations.file = Some("annotations.json".into());
+    doc.tracks.annotations.render = Some(gpu_mode.clone());
+    doc.tracks.captions.enabled = true;
+    doc.tracks.captions.file = Some("captions.srt".into());
+    doc.tracks.captions.format = Some("srt".into());
+    doc.tracks.captions.render = Some(gpu_mode);
+
+    let rep_plain = export_doc(tmp.path(), &proj, {
+        let mut d = doc.clone();
+        d.tracks.annotations.enabled = false;
+        d.tracks.captions.enabled = false;
+        d
+    }, "gpu_plain.mp4");
+    assert!(rep_plain.ok);
+
+    let rep = export_doc(tmp.path(), &proj, doc, "gpu_on.mp4");
+    assert!(rep.ok, "warnings: {:?}", rep.warnings);
+
+    // Counts populated on whichever path ran.
+    assert_eq!(rep.annotations.rendered, 1, "{:?}", rep.annotations);
+    assert_eq!(rep.captions.rendered, 1, "{:?}", rep.captions);
+
+    if gpu_ok {
+        assert_eq!(
+            rep.renderer.backend,
+            RendererBackend::GpuCompositor,
+            "adapter present → GPU path must run: {:?}",
+            rep.renderer
+        );
+        assert!(
+            rep.fallbacks.iter().all(|f| f.layer != "renderer"),
+            "no renderer fallback expected with adapter: {:?}",
+            rep.fallbacks
+        );
+    } else {
+        assert_eq!(rep.renderer.backend, RendererBackend::FfmpegFilter);
+        assert!(
+            rep.fallbacks.iter().any(|f| f.layer == "renderer"),
+            "no adapter → honest ASS fallback must be recorded: {:?}",
+            rep.fallbacks
+        );
+    }
+
+    // Overlay pixels land regardless of backend: frame at 1.0s inside both
+    // the box (full duration) and caption cue windows.
+    let a = frame_gray(&tmp.path().join("gpu_on.mp4"), 1.0);
+    let b = frame_gray(&tmp.path().join("gpu_plain.mp4"), 1.0);
+    assert!(diff_count(&a, &b) > 0, "gpu/ass overlay produced no pixel diff");
+}

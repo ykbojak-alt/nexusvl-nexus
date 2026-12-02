@@ -17,3 +17,10 @@ pub use device::{probe, GpuOverlay};
 mod text;
 #[cfg(all(feature = "wgpu", feature = "glyphon"))]
 pub use text::TextStack;
+
+// Requires glyphon too: without the text stack, TextRequest prims would be
+// silently dropped — the export path gates on the same feature pair.
+#[cfg(all(feature = "wgpu", feature = "glyphon"))]
+mod compositor;
+#[cfg(all(feature = "wgpu", feature = "glyphon"))]
+pub use compositor::{GpuOverlayCompositor, GpuOverlaySpec};

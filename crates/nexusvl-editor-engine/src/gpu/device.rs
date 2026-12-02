@@ -17,12 +17,19 @@ struct Vin {
     @location(0) pos: vec2<f32>,
     @location(1) col: vec4<f32>,
 };
+struct VOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) col: vec4<f32>,
+};
 @vertex
-fn vs(v: Vin) -> @builtin(position) vec4<f32> {
-    return vec4(v.pos, 0.0, 1.0);
+fn vs(v: Vin) -> VOut {
+    var o: VOut;
+    o.pos = vec4(v.pos, 0.0, 1.0);
+    o.col = v.col;
+    return o;
 }
 @fragment
-fn fs(v: Vin) -> @location(0) vec4<f32> {
+fn fs(v: VOut) -> @location(0) vec4<f32> {
     return v.col;
 }
 "#;

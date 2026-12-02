@@ -239,6 +239,23 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
                 .into(),
         );
     }
+    // E3-B: surface GPU feature/runtime availability for gpu_compositor
+    // requests (accept §8 — validate reports fallback decisions).
+    let gpu_requested = (doc.tracks.annotations.enabled
+        && doc.tracks.annotations.effective_mode() == RenderMode::GpuCompositor)
+        || (doc.tracks.captions.enabled
+            && doc.tracks.captions.effective_mode() == RenderMode::GpuCompositor);
+    if gpu_requested {
+        if !crate::export::gpu_overlay::compiled() {
+            warnings.push(
+                "render.mode gpu_compositor requested but wgpu/glyphon features not compiled — export falls back to ass_overlay".into(),
+            );
+        } else if !crate::export::gpu_overlay::available() {
+            warnings.push(
+                "render.mode gpu_compositor requested but no usable GPU adapter — export falls back to ass_overlay".into(),
+            );
+        }
+    }
     if doc.tracks.captions.enabled {
         match doc.tracks.captions.file.as_ref() {
             Some(n) if base.join(n).is_file() => {}

@@ -156,11 +156,14 @@ pub fn compiled() -> bool {
     cfg!(all(feature = "wgpu", feature = "glyphon"))
 }
 
-/// Probe adapter availability — only meaningful when compiled.
+/// Probe adapter availability — only meaningful when compiled. Result is
+/// cached per process: adapter presence doesn't change mid-session and
+/// validate+export would otherwise probe twice.
 pub fn available() -> bool {
     #[cfg(all(feature = "wgpu", feature = "glyphon"))]
     {
-        crate::gpu::probe()
+        static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *AVAILABLE.get_or_init(crate::gpu::probe)
     }
     #[cfg(not(all(feature = "wgpu", feature = "glyphon")))]
     {
@@ -365,5 +368,84 @@ mod tests {
         let prims = frame_prims(&input, 500);
         assert!(matches!(prims[0], GpuPrim::FilledRect { .. }));
         assert!(matches!(prims[1], GpuPrim::Arrow { .. }));
+    }
+
+    /// GPU-gated pixel smoke (ARCH-wede3baccept §9): proves shape + text
+    /// prims actually rasterize on a real adapter. Capability-skips with a
+    /// printed reason when no GPU/adapter/fonts are available.
+    #[cfg(all(feature = "wgpu", feature = "glyphon"))]
+    #[test]
+    fn gpu_render_produces_annotation_and_caption_pixels() {
+        let mut gpu = match crate::gpu::GpuOverlay::new(200, 100) {
+            Ok(g) => g,
+            Err(e) => {
+                eprintln!("SKIP gpu smoke: {e}");
+                return;
+            }
+        };
+        if !gpu.text_enabled() {
+            eprintln!("SKIP gpu smoke: glyphon text stack unavailable");
+            return;
+        }
+        let mut box_ann = ann(ProjectAnnotationKind::Box);
+        box_ann.filled = true;
+        let ann_doc = AnnotationDocument { version: 1, items: vec![box_ann] };
+        let cap_doc = CaptionDocument {
+            version: 1,
+            items: vec![CaptionItem {
+                id: "c1".into(), start_ms: 0, end_ms: Some(1000),
+                text: "GPU".into(), style: None,
+            }],
+            styles: Default::default(),
+        };
+        let input = OverlayInput {
+            canvas_w: 200, canvas_h: 100,
+            annotations: Some(&ann_doc),
+            annotation_transform: transform(),
+            captions: Some(&cap_doc),
+        };
+        let prims = frame_prims(&input, 500);
+        assert!(!prims.is_empty());
+        let rgba = gpu.render(&prims).expect("gpu render");
+        assert_eq!(rgba.len(), 200 * 100 * 4);
+        // Filled box covers canvas (50,0)..(100,50) → center px gets the
+        // ASS-parity 35% fill (alpha ≈ 89).
+        let bi = (25 * 200 + 75) * 4;
+        assert!(rgba[bi + 3] > 50, "box pixel alpha, got {:?}", &rgba[bi..bi + 4]);
+        // Caption text near bottom-center — scan the bottom 20% band for
+        // any non-transparent pixel (glyph coverage is font-dependent).
+        let band = (80 * 200 * 4)..(100 * 200 * 4);
+        let lit = rgba[band].chunks(4).filter(|c| c[3] > 30).count();
+        assert!(lit > 0, "caption band should contain glyph pixels");
+    }
+
+    /// Same smoke through the [`crate::gpu::GpuOverlayCompositor`] trait —
+    /// proves the HIGH-2 Compositor contract end-to-end.
+    #[cfg(all(feature = "wgpu", feature = "glyphon"))]
+    #[test]
+    fn gpu_compositor_trait_renders_frame() {
+        use crate::compositor::{Compositor, FrameTarget};
+        let box_ann = ann(ProjectAnnotationKind::Box);
+        let ann_doc = AnnotationDocument { version: 1, items: vec![box_ann] };
+        let spec = crate::gpu::GpuOverlaySpec {
+            canvas_w: 200,
+            canvas_h: 100,
+            annotations: Some(ann_doc),
+            annotation_transform: transform(),
+            captions: None,
+        };
+        let comp = match crate::gpu::GpuOverlayCompositor::new(spec) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("SKIP gpu compositor smoke: {e}");
+                return;
+            }
+        };
+        assert_eq!(comp.backend(), crate::compositor::RendererBackend::GpuCompositor);
+        let mut target = FrameTarget::new(200, 100);
+        comp.render_frame(None, std::time::Duration::from_millis(500), &mut target)
+            .expect("render_frame");
+        let lit = target.rgba.chunks(4).filter(|c| c[3] > 30).count();
+        assert!(lit > 100, "compositor frame should contain box pixels, got {lit}");
     }
 }
