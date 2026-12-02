@@ -16,6 +16,10 @@ pub fn default_path(output: &Path) -> PathBuf {
     output.with_extension("jpg")
 }
 
+/// Bounded wait for the thumbnail ffmpeg — a corrupt output could hang a
+/// plain `wait()`; kill the child past the deadline (D8).
+const THUMB_TIMEOUT: Duration = Duration::from_secs(60);
+
 /// Extract one frame at `at_ms` (output timeline) from `input` into
 /// `dest`. Format is inferred from the extension (jpg/png/webp).
 pub fn extract(ffmpeg: &Path, input: &Path, at_ms: i64, dest: &Path) -> Result<()> {
@@ -33,28 +37,49 @@ pub fn extract(ffmpeg: &Path, input: &Path, at_ms: i64, dest: &Path) -> Result<(
         argv.extend(["-c:v".into(), "mjpeg".into()]);
     }
     argv.push(dest.display().to_string());
-    let out = Command::new(ffmpeg)
+    let mut child = Command::new(ffmpeg)
         .args(&argv)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
-        .output()
+        .spawn()
         .map_err(|e| EngineError::Media(format!("thumbnail spawn: {e}")))?;
-    if !out.status.success() || !dest.is_file() {
+    let deadline = std::time::Instant::now() + THUMB_TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(EngineError::Media(format!(
+                        "thumbnail extract timed out after {}s",
+                        THUMB_TIMEOUT.as_secs()
+                    )));
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => return Err(EngineError::Media(format!("thumbnail wait: {e}"))),
+        }
+    };
+    let stderr = child
+        .stderr
+        .take()
+        .map(|mut e| {
+            use std::io::Read;
+            let mut s = String::new();
+            let _ = e.read_to_string(&mut s);
+            s
+        })
+        .unwrap_or_default();
+    if !status.success() || !dest.is_file() {
         return Err(EngineError::Media(format!(
             "thumbnail extract failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
+            stderr.trim()
         )));
     }
     Ok(())
 }
-
-/// Run extraction bounded — ffmpeg shouldn't hang on a local file, but a
-/// corrupt output could; kill past the deadline via wait-timeout loop is
-/// overkill for `-frames:v 1`, a plain spawn+wait is acceptable. Kept as a
-/// named constant for future hardening.
-#[allow(dead_code)]
-const THUMB_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[cfg(test)]
 mod tests {

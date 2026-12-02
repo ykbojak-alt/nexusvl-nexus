@@ -166,6 +166,10 @@ pub struct ExportReport {
     pub zoom: Option<ZoomInfo>,
     pub fallbacks: Vec<FallbackEntry>,
     pub warnings: Vec<String>,
+    /// E5 job id that produced this report — set by [`crate::export::job::ExportJob::run`],
+    /// absent for direct `export_headless*` calls (D3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub job_id: Option<String>,
     /// Full ffmpeg argv (E1-T1 "ffmpeg_cmd_summary" — argv is the summary;
     /// no shell was involved so nothing is lost).
     pub command: Vec<String>,
@@ -1258,6 +1262,7 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         zoom: zoom_info,
         fallbacks,
         warnings,
+        job_id: None,
         command: last_argv,
     })
 }

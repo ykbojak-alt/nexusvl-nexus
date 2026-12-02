@@ -31,7 +31,7 @@
 //!   `tracks.camera.layout` when set — documented precedence, one winner.
 //! - **Report:** [`crate::ExportReport`] is the single report type;
 //!   `RenderReport` is a type alias (C4).
-//! - **`document_rev`:** [`RenderDocument::revision`] — FNV-1a/64 over the
+//! - **`document_rev`:** [`RenderDocument::revision`] — SHA-256 over the
 //!   canonical JSON of every render-affecting input (source file names,
 //!   canvas, timeline, tracks, export, preview; excluding `projectId` and
 //!   runtime `source.projectDir`). E4 cache keys and E5 job comparison

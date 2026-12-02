@@ -62,6 +62,14 @@ pub struct ExportJob {
     pub started_at_ms: i64,
     pub finished_at_ms: Option<i64>,
     pub error: Option<String>,
+    /// JobState the job was in when it failed (D6) — the stage floor of the
+    /// last emitted progress, so callers can tell probing/rendering/encoding
+    /// apart without parsing the message. `error` itself carries the ffmpeg
+    /// stderr tail (media layer attaches the last lines).
+    pub error_stage: Option<JobState>,
+    /// Encoder that produced a successful attempt — pinned into the next
+    /// `retry()` so `encoder:"auto"` doesn't re-probe/re-roll (§4.1, D5).
+    pinned_encoder: Option<String>,
     pub warnings: Vec<String>,
     pub attempt: u32,
     request: ExportRequest,
@@ -129,6 +137,8 @@ impl ExportJob {
             started_at_ms: 0,
             finished_at_ms: None,
             error: None,
+            error_stage: None,
+            pinned_encoder: None,
             warnings: Vec::new(),
             attempt: 0,
             request,
@@ -164,10 +174,14 @@ impl ExportJob {
         self.started_at_ms = now_ms();
         self.finished_at_ms = None;
         self.error = None;
+        self.error_stage = None;
 
         // Live progress cell — the single ExportEvent closure writes here;
         // self.progress mirrors it at the end (closures can't borrow self).
+        // D4: ffmpeg progress events are throttled to a ≥500ms cadence —
+        // stage transitions always emit immediately.
         let cell = RefCell::new((JobState::Queued, 0.0f64));
+        let last_ff = std::cell::Cell::new(std::time::Instant::now());
         let mut event_fn = |ev: ExportEvent| {
             let (state, pct) = {
                 let mut c = cell.borrow_mut();
@@ -186,6 +200,13 @@ impl ExportJob {
                         (js, c.1)
                     }
                     ExportEvent::Ffmpeg(p) => {
+                        let now = std::time::Instant::now();
+                        if now.duration_since(last_ff.get()) < std::time::Duration::from_millis(500)
+                            && p.percent < 100.0
+                        {
+                            return;
+                        }
+                        last_ff.set(now);
                         c.0 = JobState::Encoding;
                         c.1 = stage_floor(JobState::Encoding)
                             + (p.percent.clamp(0.0, 100.0) / 100.0) * 82.0;
@@ -216,6 +237,10 @@ impl ExportJob {
             Ok(rep) => {
                 self.document_rev = rep.document_rev.clone();
                 self.warnings = rep.warnings.clone();
+                // D5: remember the encoder that worked — retry pins it.
+                self.pinned_encoder = Some(rep.encoder.effective.clone());
+                let mut rep = rep;
+                rep.job_id = Some(self.id.clone());
                 self.report = Some(rep);
                 self.finish(JobState::Completed, on_event, None)
             }
@@ -224,6 +249,7 @@ impl ExportJob {
             }
             Err(e) => {
                 let msg = e.to_string();
+                self.error_stage = Some(cell.borrow().0);
                 self.finish(JobState::Failed, on_event, Some(msg))
             }
         }
@@ -259,10 +285,16 @@ impl ExportJob {
         self.state = JobState::Queued;
         self.finished_at_ms = None;
         self.error = None;
+        self.error_stage = None;
         self.cancel = Arc::new(AtomicBool::new(false));
         if let Some(req) = overrides {
             self.output_path = req.output_path.clone();
             self.request = req;
+        }
+        // D5: pin the encoder that succeeded last attempt — "auto" would
+        // re-probe and could roll to a different (possibly worse) encoder.
+        if let (Some(enc), Some(doc)) = (&self.pinned_encoder, self.request.document.as_mut()) {
+            doc.export.encoder = Some(enc.clone());
         }
         let mut sink = |_: &JobProgress| {};
         self.run(&mut sink)

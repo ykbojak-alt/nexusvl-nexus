@@ -93,10 +93,10 @@ fn make_project_secs(dir: &Path, secs: u32) {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn export_headless_produces_valid_mp4() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -158,10 +158,10 @@ fn export_headless_produces_valid_mp4() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn export_with_preset_metadata_and_thumbnail() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -233,10 +233,10 @@ fn export_with_preset_metadata_and_thumbnail() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn export_job_reports_progress_and_completes() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -280,10 +280,10 @@ fn export_job_reports_progress_and_completes() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn export_job_cancel_leaves_no_partial_output() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -397,10 +397,10 @@ fn export_doc(tmp: &Path, proj: &Path, doc: nexusvl_editor_engine::RenderDocumen
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_cursor_overlay_draws_sprite_and_pulse() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -443,10 +443,10 @@ fn e2e_cursor_overlay_draws_sprite_and_pulse() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_zoom_auto_follow_zooms_output() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -487,10 +487,10 @@ fn e2e_zoom_auto_follow_zooms_output() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_move_only_cursor_no_pulses() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -515,10 +515,10 @@ fn e2e_move_only_cursor_no_pulses() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_missing_cursor_json_warns_and_exports() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -543,10 +543,10 @@ fn e2e_missing_cursor_json_warns_and_exports() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_multi_segment_cursor_remap_no_drift() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -582,10 +582,10 @@ fn e2e_multi_segment_cursor_remap_no_drift() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_captions_srt_burns_and_counts() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -628,10 +628,10 @@ fn e2e_captions_srt_burns_and_counts() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_document_rev_stable_across_preset() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -653,10 +653,10 @@ fn e2e_document_rev_stable_across_preset() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_export_job_cancel_then_retry_completes() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -698,10 +698,10 @@ fn e2e_export_job_cancel_then_retry_completes() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries + GPU adapter"]
 fn e2e_gpu_overlay_annotations_and_captions() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let gpu_ok = nexusvl_editor_engine::export::gpu_overlay::available();
     eprintln!("gpu adapter available: {gpu_ok}");
 
@@ -808,10 +808,10 @@ fn probe_dims(video: &Path) -> (u32, u32) {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_social_aspects_produce_correct_canvas() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -850,10 +850,10 @@ fn e2e_social_aspects_produce_correct_canvas() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_preset_drives_real_social_canvas() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -879,10 +879,10 @@ fn e2e_preset_drives_real_social_canvas() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_preset_4x5_drives_real_canvas() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -908,10 +908,10 @@ fn e2e_preset_4x5_drives_real_canvas() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_layout_template_stack_c3_warning() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let ff = ffmpeg().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
@@ -969,10 +969,10 @@ fn e2e_layout_template_stack_c3_warning() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_blur_bg_fill_falls_back_cleanly() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
@@ -998,10 +998,10 @@ fn e2e_blur_bg_fill_falls_back_cleanly() {
 #[test]
 #[ignore = "requires ffmpeg/ffprobe binaries"]
 fn e2e_safe_margin_with_captions_exports() {
-    if ffmpeg().is_none() {
-        eprintln!("skip: no ffmpeg");
-        return;
-    }
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp.path().join("proj");
     std::fs::create_dir_all(&proj).unwrap();
