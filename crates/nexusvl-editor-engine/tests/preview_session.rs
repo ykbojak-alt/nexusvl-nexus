@@ -84,6 +84,7 @@ fn session() -> PreviewSession {
         1000,
         None,
         None,
+        Vec::new(),
         Some(Box::new(BitmapSurface::new(64, 48))),
     )
     .unwrap()
@@ -193,6 +194,7 @@ fn cache_respects_frame_cap() {
         1000,
         None,
         None,
+        Vec::new(),
         None,
     )
     .unwrap();
@@ -238,6 +240,7 @@ fn present_without_surface_still_composes() {
         1000,
         None,
         None,
+        Vec::new(),
         None,
     )
     .unwrap();
