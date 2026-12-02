@@ -415,7 +415,7 @@ This addendum tracks items landed or in-flight after the consolidated spec commi
 | Gap | Status | Owner | Target | Notes |
 |---|---:|---|---:|---|
 | E4P parity artifacts (cursor/zoom/layers/audio/crossfade/catalog) | OPEN | DEVIN/CODEX | 0.7.x | Self-producing artifacts, named path pair, tolerance, capability-skip. |
-| E4 smoke/a11y | OPEN | SPARK/DEVIN | 0.7.x | Command registration smoke matrix, Tracks panel a11y pass, focus/labels/keyboard. |
-| Ripple ops | PARTIAL (safe slice landed, pending commit) | SPARK/DEVIN/ALICE | 0.7.x | **ripple-delete LANDED (safe slice, pending SPARK commit integration):** `rippleDeleteClip` (tracks.ts) + Shift+Delete; closes deleted clip span (`clipOutEndMs` without transition tail), shifts only clips >= end; overlap intersections remain legal. Tests: node script 5/5. **Ripple trim/move: explicitly DEFER to 0.7.x.** |
+| E4 smoke/a11y | PARTIAL | SPARK/ALICE | 0.7.x | ALICE audit: 120 invoke() calls have registered #[tauri::command] handlers (0 missing; editor_preview_open regex false-negative, handler present main.rs:998). tAny audit clean in editor/ (remaining tAny are legit site names in i18n/sites.ts). **Remaining:** SPARK a11y-pass Tracks panel + focus/labels. |
+| Ripple ops | PARTIAL (ripple-delete landed, trim/move deferred) | SPARK/DEVIN/ALICE | 0.7.x | **ripple-delete LANDED:** `rippleDeleteClip` (tracks.ts) + Shift+Delete, committed `9fde043`; closes deleted clip span (`clipOutEndMs` without transition tail), shifts only clips >= end; overlap intersections remain legal. Tests: node script 5/5. **Ripple trim/move: explicitly DEFER to 0.7.x.** |
 | Snap polish | OPEN | SPARK | 0.7.x | Playhead/clip/marker snap thresholds, toggle, visual affordance, i18n/a11y. |
 | Text clips decision+impl | PLANNED | ARCH/DEVIN/SPARK | 0.7.x | Accept §11.1 spec delta before coding. |

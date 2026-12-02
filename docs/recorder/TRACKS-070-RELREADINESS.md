@@ -47,8 +47,8 @@
 | Blocker | Severity | Owner | Status | Notes |
 |---|---:|---|---:|---|
 | **E4P parity artifacts** | HIGH | DEVIN/CODEX | OPEN | Named path pair + tolerance + capability-skip artifacts for cursor/zoom/layers/audio/crossfade/catalog/text clips. |
-| **E4 smoke/a11y** | MED | SPARK/DEVIN | OPEN | Command registration smoke matrix, Tracks panel a11y pass, keyboard/focus/labels, no `tAny`. |
-| **Ripple ops decision** | MED | ALICE/ARCH/DEVIN | PARTIAL | Safe slice decided+implemented: `rippleDeleteClip` (tracks.ts) + Shift+Delete; closes deleted clip span (`clipOutEndMs` without transition tail), shifts only clips >= end; overlaps remain legal. Node tests 5/5. Commit pending SPARK (files mixed with style-editor WIP). **Ripple trim/move explicitly DEFER to 0.7.x.** |
+| **E4 smoke/a11y** | MED | SPARK/ALICE | PARTIAL | ALICE audit: 120 invoke() calls have registered #[tauri::command] handlers (0 missing; editor_preview_open regex false-negative, handler present main.rs:998). tAny audit clean in editor/ (other tAny are legit site names in i18n/sites.ts). Remaining: SPARK a11y-pass Tracks panel + focus/labels. |
+| **Ripple ops decision** | MED | ALICE/ARCH/DEVIN | PARTIAL | **ripple-delete LANDED:** `rippleDeleteClip` (tracks.ts) + Shift+Delete, committed `9fde043`; closes deleted clip span (`clipOutEndMs` without transition tail), shifts only clips >= end; overlaps remain legal. Node tests 5/5. **Ripple trim/move explicitly DEFER to 0.7.x.** |
 | **Snap polish** | LOW/MED | SPARK | OPEN | Playhead/clip/marker snap thresholds/toggle/affordance. Can defer if documented. |
 | **GPU S1 owner gate** | OWNER-GATED | Owner + DEVIN/FORGE | GATED | License/notices regen, cargo tree verify, CI/runtime capability matrix, real-window smoke, parity/perf. No default-on without owner approval. |
 | **Rebuild/signing gate** | OWNER-GATED | Owner | GATED | Signed `latest.json`/updater E2E key reuse, macOS notarization, Windows Authenticode, CI 3-platform green, release checklist. Unsigned alpha only by explicit owner decision. |
@@ -62,6 +62,6 @@
 2. **E4P parity artifacts:** self-producing artifacts for cursor/zoom/layers/audio/transitions/catalog/text clips with named path pair/tolerance/capability-skip.
 3. **E4 smoke/a11y + text clips UI/i18n:** command registration smoke, Tracks panel a11y, complete SPARK text-clip UI and FORGE i18n, review 4d83aae/c78b4d7.
 4. **E4X residual audit:** validate_document quality/container/codec, export report echo fields, save-path/overwrite error states, i18n/a11y.
-5. **Ripple/snap follow-up:** ripple-delete safe slice landed pending commit; ripple trim/move explicitly DEFER 0.7.x. Snap polish remains open/deferrable with owner sign-off.
+5. **Ripple/snap follow-up:** ripple-delete landed (`9fde043`); ripple trim/move explicitly DEFER 0.7.x. Snap polish remains open/deferrable with owner sign-off.
 6. **Owner gates:** GPU S1 decision package; signing/updater/rebuild decision package. No tag/build release without explicit owner command.
 7. **RC checklist:** migration matrix, final nit sweep, release notes, signed artifact verification (if owner approves signing).
