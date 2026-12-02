@@ -2951,3 +2951,19 @@ button {
   background: rgba(39, 174, 96, 0.5); /* green-500 with 50% opacity */
   border-radius: 4px;
 }
+
+/* Trim panel: checkboxes for remove-audio / precise cut */
+.cp-player-trim-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 2px 0;
+}
+.cp-player-trim-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: default;
+}

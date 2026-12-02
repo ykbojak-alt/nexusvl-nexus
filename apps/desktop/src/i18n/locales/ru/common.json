@@ -425,6 +425,8 @@
   "Out": "Вых",
   "Duration": "Продолжительность",
   "Trim (new asset)": "Обрезать (новый ассет)",
+  "Remove audio track": "Удалить аудиодорожку",
+  "Precise cut": "Точный разрез",
   "Re-scan silences": "Повторный скан тишины",
   "Remove silences ({n})": "Удалить тишину ({n})",
   "Silence scan complete": "Скан тишины завершён",

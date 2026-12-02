@@ -42,6 +42,8 @@ export function Player() {
   const [silencePad, setSilencePad] = useState(0.4);
   const [keepRanges, setKeepRanges] = useState<[number, number][]>([]);
   const [cutBusy, setCutBusy] = useState(false);
+  const [muteAudio, setMuteAudio] = useState(false);
+  const [preciseCut, setPreciseCut] = useState(true);
 
   useEffect(() => {
     if (!assetId) {
@@ -197,8 +199,8 @@ export function Player() {
       const opts = {
         start: trimIn / 1000,
         end: trimOut / 1000,
-        mute: false,
-        precise: true,
+        mute: muteAudio,
+        precise: preciseCut,
         scale_height: undefined,
         bitrate_kbps: undefined,
         replace_audio: replacementAudio,
@@ -212,7 +214,7 @@ export function Player() {
     } finally {
       setTrimBusy(false);
     }
-  }, [asset, assetId, trimIn, trimOut, replacementAudio]);
+  }, [asset, assetId, trimIn, trimOut, muteAudio, preciseCut, replacementAudio]);
 
   const handleTrim = useCallback(async () => {
     if (!asset || trimOut <= trimIn) return;
@@ -221,8 +223,8 @@ export function Player() {
       const opts = {
         start: trimIn / 1000,
         end: trimOut / 1000,
-        mute: false,
-        precise: true,
+        mute: muteAudio,
+        precise: preciseCut,
         scale_height: undefined,
         bitrate_kbps: undefined,
         replace_audio: replacementAudio ?? undefined,
@@ -235,7 +237,7 @@ export function Player() {
     } finally {
       setTrimBusy(false);
     }
-  }, [asset, assetId, trimIn, trimOut, replacementAudio]);
+  }, [asset, assetId, trimIn, trimOut, muteAudio, preciseCut, replacementAudio]);
 
   const handleSilenceScan = useCallback(async () => {
     if (!asset) return;
@@ -419,6 +421,25 @@ export function Player() {
                   </label>
                   <label>
                     {t("Duration")}: <strong>{fmt(Math.max(0, trimOut - trimIn))}</strong>
+                  </label>
+                </div>
+
+                <div className="cp-player-trim-opts">
+                  <label className="cp-player-trim-opt">
+                    <input
+                      type="checkbox"
+                      checked={muteAudio}
+                      onChange={(e) => setMuteAudio(e.target.checked)}
+                    />
+                    {t("Remove audio track")}
+                  </label>
+                  <label className="cp-player-trim-opt">
+                    <input
+                      type="checkbox"
+                      checked={preciseCut}
+                      onChange={(e) => setPreciseCut(e.target.checked)}
+                    />
+                    {t("Precise cut")}
                   </label>
                 </div>
 

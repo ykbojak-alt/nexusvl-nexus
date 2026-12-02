@@ -422,6 +422,8 @@
   "Out": "Out",
   "Duration": "Duration",
   "Trim (new asset)": "Trim (new asset)",
+  "Remove audio track": "Remove audio track",
+  "Precise cut": "Precise cut",
   "Re-scan silences": "Re-scan silences",
   "Remove silences ({n})": "Remove silences ({n})",
   "Silence scan complete": "Silence scan complete",
