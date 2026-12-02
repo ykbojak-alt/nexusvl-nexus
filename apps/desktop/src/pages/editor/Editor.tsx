@@ -462,6 +462,28 @@ export function Editor() {
     }
   }, [projectId]);
 
+  // Relink a clip whose source media went missing: pick a replacement file, let
+  // the backend rewrite every clip pointing at the old path, then reload.
+  const relinkClip = useCallback(
+    async (_layerId: string, _clipId: string, oldFile: string) => {
+      if (!projectId) return;
+      try {
+        const picked = await invoke<{ path: string } | null>("recorder_project_media_pick", {});
+        if (!picked) return;
+        const res = await invoke<{ relinked: number; file: string }>("recorder_project_media_relink", {
+          projectId,
+          oldFile,
+          path: picked.path,
+        });
+        await reloadLayers();
+        notify(t("Media relinked"), t("{count} clip(s) updated", { count: res?.relinked ?? 0 }));
+      } catch (e) {
+        notify(t("Couldn't relink media"), errText(e));
+      }
+    },
+    [projectId, reloadLayers],
+  );
+
   // Generate a narration audio layer from captions.json (tracked task). The
   // backend itself rejects when there is no transcript — we surface that error
   // rather than pre-checking, so the button stays simple.
@@ -900,6 +922,7 @@ export function Editor() {
                   onUndo={undo}
                   onRedo={redo}
                   onEndDrag={endLayersDrag}
+                  onRelinkClip={(layerId, clipId, file) => void relinkClip(layerId, clipId, file)}
                 />
                 <TrackInspector
                   layer={layers.find((l) => l.id === selectedTrackId) ?? null}

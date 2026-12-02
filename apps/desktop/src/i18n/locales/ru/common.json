@@ -598,5 +598,10 @@
   "Audio codec": "Аудиокодек",
   "Encoder preset": "Пресет кодера",
   "Aspect ratio": "Соотношение сторон",
-  "Layout template": "Шаблон раскладки"
+  "Layout template": "Шаблон раскладки",
+  "Media file is missing": "Файл медиа отсутствует",
+  "Relink": "Связать заново",
+  "Media relinked": "Медиа привязано заново",
+  "{count} clip(s) updated": "Обновлено клипов: {count}",
+  "Couldn't relink media": "Не удалось привязать медиа"
 }

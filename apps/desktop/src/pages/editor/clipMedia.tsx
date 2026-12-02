@@ -12,6 +12,11 @@ import type { TrackClip } from "./tracks";
 
 type PeaksResponse = { peaks: { peaks: number[]; blockMs: number } | number[] | null; cached?: boolean };
 
+// True when a backend error means the media file is gone (vs. "no audio stream").
+function isMissingError(e: unknown): boolean {
+  return /media file missing|not found|no such file/i.test(String(e));
+}
+
 const peaksCache = new Map<string, number[] | null>();
 const peaksInflight = new Map<string, Promise<number[] | null>>();
 
@@ -25,7 +30,7 @@ function extractPeaks(resp: PeaksResponse | null): number[] | null {
 }
 
 /** Fetch (and cache) waveform peaks for one project media file. */
-function loadPeaks(projectId: string, file: string): Promise<number[] | null> {
+function loadPeaks(projectId: string, file: string, onMissing?: () => void): Promise<number[] | null> {
   const key = `${projectId}\u0000${file}`;
   if (peaksCache.has(key)) return Promise.resolve(peaksCache.get(key) ?? null);
   const existing = peaksInflight.get(key);
@@ -36,7 +41,8 @@ function loadPeaks(projectId: string, file: string): Promise<number[] | null> {
       peaksCache.set(key, peaks);
       return peaks;
     })
-    .catch(() => {
+    .catch((e) => {
+      if (isMissingError(e)) onMissing?.();
       peaksCache.set(key, null);
       return null;
     })
@@ -49,18 +55,28 @@ function loadPeaks(projectId: string, file: string): Promise<number[] | null> {
  * Audio waveform drawn under a clip. Resamples the file's peaks into the clip's
  * own `[srcInMs, srcOutMs]` window so the drawn shape matches the trimmed clip.
  */
-export function Waveform({ projectId, clip }: { projectId: string; clip: TrackClip }) {
+export function Waveform({
+  projectId,
+  clip,
+  onMissing,
+}: {
+  projectId: string;
+  clip: TrackClip;
+  onMissing?: () => void;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [peaks, setPeaks] = useState<number[] | null | undefined>(undefined);
 
   useEffect(() => {
     let dead = false;
-    void loadPeaks(projectId, clip.source.file).then((p) => {
+    void loadPeaks(projectId, clip.source.file, onMissing).then((p) => {
       if (!dead) setPeaks(p);
     });
     return () => {
       dead = true;
     };
+    // onMissing is stable from the parent (useCallback); file drives reloads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, clip.source.file]);
 
   useEffect(() => {
@@ -117,7 +133,15 @@ function stripKey(clip: TrackClip): string {
  * Filmstrip thumbnails (base64 JPEG) painted across a video/image clip as its
  * background. Fetches ≤8 evenly spaced frames per clip, cached by src range.
  */
-export function Filmstrip({ projectId, clip }: { projectId: string; clip: TrackClip }) {
+export function Filmstrip({
+  projectId,
+  clip,
+  onMissing,
+}: {
+  projectId: string;
+  clip: TrackClip;
+  onMissing?: () => void;
+}) {
   const [thumbs, setThumbs] = useState<string[] | null | undefined>(undefined);
 
   useEffect(() => {
@@ -136,11 +160,15 @@ export function Filmstrip({ projectId, clip }: { projectId: string; clip: TrackC
         items: [{ file: clip.source.file, srcInMs: clip.srcInMs, srcOutMs: clip.srcOutMs, count: 8 }],
       })
         .then((resp) => {
-          const t = resp?.items?.[0]?.thumbs ?? null;
+          const entry = resp?.items?.[0];
+          // Per-item error (e.g. "media file missing: …") marks the clip missing.
+          if (entry?.error && isMissingError(entry.error)) onMissing?.();
+          const t = entry?.thumbs?.length ? entry.thumbs : null;
           stripCache.set(key, t);
           return t;
         })
-        .catch(() => {
+        .catch((e) => {
+          if (isMissingError(e)) onMissing?.();
           stripCache.set(key, null);
           return null;
         })

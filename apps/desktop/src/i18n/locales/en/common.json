@@ -595,5 +595,10 @@
   "Audio codec": "Audio codec",
   "Encoder preset": "Encoder preset",
   "Aspect ratio": "Aspect ratio",
-  "Layout template": "Layout template"
+  "Layout template": "Layout template",
+  "Media file is missing": "Media file is missing",
+  "Relink": "Relink",
+  "Media relinked": "Media relinked",
+  "{count} clip(s) updated": "{count} clip(s) updated",
+  "Couldn't relink media": "Couldn't relink media"
 }

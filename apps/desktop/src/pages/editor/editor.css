@@ -300,6 +300,30 @@
 .cp-editor-tracks-clip-tr-out {
   transform: scaleX(-1);
 }
+/* Missing media: a warm dashed outline + inline Relink button. */
+.cp-editor-tracks-clip.is-missing {
+  border-color: var(--warn, #c07f16);
+  border-style: dashed;
+}
+.cp-editor-tracks-clip-relink {
+  flex: none;
+  position: relative;
+  z-index: 1;
+  margin-right: 2px;
+  padding: 1px 6px;
+  border: 1px solid var(--warn, #c07f16);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--warn, #c07f16);
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cp-editor-tracks-clip-relink:hover {
+  background: var(--warn, #c07f16);
+  color: #fff;
+}
 .cp-editor-tracks-clip-handle {
   width: 6px;
   align-self: stretch;

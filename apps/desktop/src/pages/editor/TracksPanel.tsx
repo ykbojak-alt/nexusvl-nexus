@@ -92,6 +92,7 @@ export function TracksPanel({
   onUndo,
   onRedo,
   onEndDrag,
+  onRelinkClip,
 }: {
   projectId: string;
   layers: TrackLayer[];
@@ -114,6 +115,7 @@ export function TracksPanel({
   onUndo: () => void;
   onRedo: () => void;
   onEndDrag: () => void;
+  onRelinkClip: (layerId: string, clipId: string, file: string) => void;
 }) {
   const rulerRef = useRef<HTMLDivElement>(null);
   // Drag bookkeeping: raw pointer ms at grab + the grabbed clip's original
@@ -385,6 +387,7 @@ export function TracksPanel({
                       selected={clip.id === selectedClipId}
                       onBeginDrag={(e, edge) => beginDrag(e, layer.id, clip.id, edge)}
                       onDelete={() => onDeleteClip(layer.id, clip.id)}
+                      onRelink={() => onRelinkClip(layer.id, clip.id, clip.source.file)}
                     />
                   ))}
                   <span className="cp-editor-tracks-playhead-mini" style={{ left: `${playheadPct}%` }} />
@@ -406,6 +409,7 @@ function ClipView({
   selected,
   onBeginDrag,
   onDelete,
+  onRelink,
 }: {
   projectId: string;
   layerKind: TrackLayer["kind"];
@@ -414,22 +418,47 @@ function ClipView({
   selected: boolean;
   onBeginDrag: (e: React.PointerEvent, edge: "body" | "start" | "end") => void;
   onDelete: () => void;
+  onRelink: () => void;
 }) {
+  // Media gone → the waveform/filmstrip fetch reports it; show a Relink affordance.
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    setMissing(false);
+  }, [clip.source.file]);
+  const markMissing = useCallback(() => setMissing(true), []);
+
   const start = durationMs > 0 ? (clip.timelineStartMs / durationMs) * 100 : 0;
   const end = durationMs > 0 ? (clipOutEndMs(clip) / durationMs) * 100 : 0;
   const width = Math.max(0.5, end - start);
   const showThumbs = layerKind === "video" || layerKind === "image";
   return (
     <div
-      className={`cp-editor-tracks-clip${selected ? " is-selected" : ""}`}
+      className={`cp-editor-tracks-clip${selected ? " is-selected" : ""}${missing ? " is-missing" : ""}`}
       style={{ left: `${start}%`, width: `${width}%` }}
-      title={clip.source.file}
+      title={missing ? t("Media file is missing") : clip.source.file}
       onPointerDown={(e) => onBeginDrag(e, "body")}
     >
-      {showThumbs ? <Filmstrip projectId={projectId} clip={clip} /> : layerKind === "audio" ? <Waveform projectId={projectId} clip={clip} /> : null}
+      {showThumbs ? (
+        <Filmstrip projectId={projectId} clip={clip} onMissing={markMissing} />
+      ) : layerKind === "audio" ? (
+        <Waveform projectId={projectId} clip={clip} onMissing={markMissing} />
+      ) : null}
       <span className="cp-editor-tracks-clip-handle cp-editor-tracks-clip-handle-start" onPointerDown={(e) => onBeginDrag(e, "start")} />
       {clip.transitionIn && <span className="cp-editor-tracks-clip-tr cp-editor-tracks-clip-tr-in" title={transitionHint(clip.transitionIn)} />}
       <span className="cp-editor-tracks-clip-name">{clip.source.file}</span>
+      {missing && (
+        <button
+          type="button"
+          className="cp-editor-tracks-clip-relink"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRelink();
+          }}
+        >
+          {t("Relink")}
+        </button>
+      )}
       <button
         type="button"
         className="cp-editor-tracks-clip-del"
