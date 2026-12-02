@@ -629,5 +629,11 @@
   "Media relinked": "メディアを再リンクしました",
   "Media file is missing": "メディアファイルが見つかりません",
   "Couldn't relink media": "メディアを再リンクできませんでした",
-  "{count} clip(s) updated": "{count} 件のクリップを更新しました"
+  "{count} clip(s) updated": "{count} 件のクリップを更新しました",
+  "Undo": "元に戻す",
+  "Redo": "やり直す",
+  "Delete clip": "クリップを削除",
+  "Can't split here": "ここでは分割できません",
+  "Both halves must be at least 0.1 s": "両方の部分は少なくとも 0.1 秒必要です",
+  "Couldn't choose a folder": "フォルダーを選択できませんでした"
 }

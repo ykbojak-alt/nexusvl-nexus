@@ -629,5 +629,11 @@
   "Media relinked": "Média relié",
   "Media file is missing": "Le fichier média est manquant",
   "Couldn't relink media": "Impossible de relier le média",
-  "{count} clip(s) updated": "{count} clip(s) mis à jour"
+  "{count} clip(s) updated": "{count} clip(s) mis à jour",
+  "Undo": "Annuler",
+  "Redo": "Rétablir",
+  "Delete clip": "Supprimer le clip",
+  "Can't split here": "Impossible de diviser ici",
+  "Both halves must be at least 0.1 s": "Les deux moitiés doivent durer au moins 0,1 s",
+  "Couldn't choose a folder": "Impossible de choisir un dossier"
 }

@@ -629,5 +629,11 @@
   "Media relinked": "Recurso multimedia revinculado",
   "Media file is missing": "Falta el archivo multimedia",
   "Couldn't relink media": "No se pudo volver a vincular el recurso multimedia",
-  "{count} clip(s) updated": "{count} clip(s) actualizado(s)"
+  "{count} clip(s) updated": "{count} clip(s) actualizado(s)",
+  "Undo": "Deshacer",
+  "Redo": "Rehacer",
+  "Delete clip": "Eliminar clip",
+  "Can't split here": "No se puede dividir aquí",
+  "Both halves must be at least 0.1 s": "Ambas mitades deben durar al menos 0,1 s",
+  "Couldn't choose a folder": "No se pudo elegir una carpeta"
 }
