@@ -7,7 +7,7 @@ import { Select, type SelectOption } from "@/components/ui/select";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { t } from "@/i18n";
 import { clock } from "@/lib/format";
-import { invoke } from "@/lib/bridge";
+import { fileSrc, invoke, native, platform } from "@/lib/bridge";
 import { notify } from "@/lib/notify";
 import { go, useRoute } from "@/lib/route";
 import { useApp } from "@/lib/store";
@@ -40,7 +40,7 @@ export function Player() {
   const [silenceData, setSilenceData] = useState<SilenceData | null>(null);
   const [silenceBusy, setSilenceBusy] = useState(false);
   const [silencePad, setSilencePad] = useState(0.4);
-  const [keepRanges, setKeepRanges] = useState<[number, number][]>([]);
+  const [keepRanges, setKeepRanges] = useState<{ start: number; end: number }[]>([]);
   const [cutBusy, setCutBusy] = useState(false);
   const [muteAudio, setMuteAudio] = useState(false);
   const [preciseCut, setPreciseCut] = useState(true);
@@ -81,19 +81,23 @@ export function Player() {
   }, [assetId, silencePad]);
 
   const [mediaSrc, setMediaSrc] = useState("");
+  // Same rule as Detail.tsx: media_src only exists on Linux+native; elsewhere
+  // the asset protocol serves the file directly.
+  const directMedia = platform !== "linux" || !native;
   useEffect(() => {
     if (!asset) return;
-    const windowsPath = /^[A-Z]:/i.test(asset.path);
-    const isHttp = asset.path.startsWith("http://") || asset.path.startsWith("https://");
-    const isAsset = asset.path.startsWith("asset://");
-    if (!isHttp && !isAsset && !windowsPath) {
-      setMediaSrc(`asset://${asset.path}`);
-    } else {
-      invoke<string>("media_src", { path: asset.path })
-        .then(setMediaSrc)
-        .catch(() => undefined);
+    if (directMedia || asset.path.startsWith("http://") || asset.path.startsWith("https://")) {
+      setMediaSrc(fileSrc(asset.path));
+      return;
     }
-  }, [asset]);
+    let live = true;
+    invoke<string>("media_src", { path: asset.path })
+      .then((u) => live && setMediaSrc(u))
+      .catch(() => live && setMediaSrc(fileSrc(asset.path)));
+    return () => {
+      live = false;
+    };
+  }, [asset, directMedia]);
 
   const handleTimeUpdate = useCallback(() => {
     if (videoRef.current && !seeking) {
@@ -258,7 +262,7 @@ export function Player() {
     if (!asset || keepRanges.length === 0) return;
     try {
       setCutBusy(true);
-      const result = await invoke<{ path: string; assetId: number }>("task_cut_ranges", { id: assetId, ranges: keepRanges });
+      const result = await invoke<{ path: string; assetId: number }>("task_cut_ranges", { id: assetId, ranges: keepRanges.map((r) => [r.start, r.end]) });
       notify(t("Cut completed"), t("Created new asset"));
       go("library", { asset: result.assetId });
     } catch (e) {
@@ -477,8 +481,8 @@ export function Player() {
                         key={i}
                         className="cp-player-keep"
                         style={{
-                          left: `${(r[0] / (duration / 1000)) * 100}%`,
-                          width: `${((r[1] - r[0]) / (duration / 1000)) * 100}%`,
+                          left: `${(r.start / (duration / 1000)) * 100}%`,
+                          width: `${((r.end - r.start) / (duration / 1000)) * 100}%`,
                         }}
                       />
                     ))}
@@ -574,7 +578,7 @@ type SilenceData = {
   duration: number;
   pad: number;
   silences: { start: number; end: number }[];
-  keep: [number, number][];
+  keep: { start: number; end: number }[];
 };
 
 declare global {
