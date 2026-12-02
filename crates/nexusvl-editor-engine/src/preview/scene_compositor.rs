@@ -242,6 +242,9 @@ impl SceneCompositor {
 }
 
 /// Source-over alpha blend of `src` (RGBA, straight alpha) onto `dst`.
+/// Only the GPU-overlay path blends today; kept for a future CPU overlay
+/// fallback so it is not dead code under default features.
+#[cfg_attr(not(all(feature = "wgpu", feature = "glyphon")), allow(dead_code))]
 fn blend_over(dst: &mut [u8], src: &[u8]) {
     for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
         let a = s[3] as u32;
