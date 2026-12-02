@@ -233,5 +233,6 @@
   "Invalid {name}: {err}": "Ungültiges {name}: {err}",
   "No ranges to keep": "Keine Bereiche zum Behalten",
   "The file has neither video nor audio": "Die Datei hat weder Video noch Audio",
-  "Cut of {title}": "Zuschnitt von {title}"
+  "Cut of {title}": "Zuschnitt von {title}",
+  "Couldn't capture snapshot": "Schnappschuss konnte nicht erstellt werden"
 }

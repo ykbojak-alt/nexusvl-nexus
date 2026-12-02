@@ -213,5 +213,6 @@
   "Invalid {name}: {err}": "Некорректный {name}: {err}",
   "No ranges to keep": "Нет диапазонов для сохранения",
   "The file has neither video nor audio": "В файле нет ни видео, ни звука",
-  "Cut of {title}": "Нарезка: {title}"
+  "Cut of {title}": "Нарезка: {title}",
+  "Couldn't capture snapshot": "Не удалось сохранить снимок"
 }

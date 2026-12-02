@@ -483,5 +483,16 @@
   "Save audio only": "Enregistrer l'audio uniquement",
   "Open video": "Ouvrir la vidéo",
   "Open in player": "Ouvrir dans le lecteur",
-  "Include annotations": "Inclure les annotations"
+  "Include annotations": "Inclure les annotations",
+  "Snapshot saved": "Capture enregistrée",
+  "Couldn't save snapshot": "Impossible d'enregistrer la capture",
+  "Invalid loop point": "Point de boucle non valide",
+  "A must be before B": "A doit être avant B",
+  "B must be after A": "B doit être après A",
+  "Save frame": "Enregistrer l'image",
+  "AB-loop on": "Boucle AB activée",
+  "AB-loop A→B": "Boucle AB A→B",
+  "Set loop A": "Définir le point A",
+  "Set loop B": "Définir le point B",
+  "Open editor": "Ouvrir l'éditeur"
 }

@@ -483,5 +483,16 @@
   "Save audio only": "音声のみ保存",
   "Open video": "動画を開く",
   "Open in player": "プレーヤーで開く",
-  "Include annotations": "注釈を含める"
+  "Include annotations": "注釈を含める",
+  "Snapshot saved": "スナップショットを保存しました",
+  "Couldn't save snapshot": "スナップショットを保存できませんでした",
+  "Invalid loop point": "不正なループポイント",
+  "A must be before B": "A は B より前である必要があります",
+  "B must be after A": "B は A より後である必要があります",
+  "Save frame": "フレームを保存",
+  "AB-loop on": "AB ループオン",
+  "AB-loop A→B": "AB ループ A→B",
+  "Set loop A": "ループ A を設定",
+  "Set loop B": "ループ B を設定",
+  "Open editor": "エディターを開く"
 }

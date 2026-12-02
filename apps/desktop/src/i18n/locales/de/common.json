@@ -483,5 +483,16 @@
   "Save audio only": "Nur Audio speichern",
   "Open video": "Video öffnen",
   "Open in player": "Im Player öffnen",
-  "Include annotations": "Anmerkungen einbeziehen"
+  "Include annotations": "Anmerkungen einbeziehen",
+  "Snapshot saved": "Schnappschuss gespeichert",
+  "Couldn't save snapshot": "Schnappschuss konnte nicht gespeichert werden",
+  "Invalid loop point": "Ungültiger Schleifenpunkt",
+  "A must be before B": "A muss vor B liegen",
+  "B must be after A": "B muss nach A liegen",
+  "Save frame": "Frame speichern",
+  "AB-loop on": "AB-Schleife an",
+  "AB-loop A→B": "AB-Schleife A→B",
+  "Set loop A": "Schleifenpunkt A setzen",
+  "Set loop B": "Schleifenpunkt B setzen",
+  "Open editor": "Editor öffnen"
 }

@@ -233,5 +233,6 @@
   "Invalid {name}: {err}": "{name} invalide : {err}",
   "No ranges to keep": "Aucune plage à conserver",
   "The file has neither video nor audio": "Le fichier ne contient ni vidéo ni audio",
-  "Cut of {title}": "Découpe de {title}"
+  "Cut of {title}": "Découpe de {title}",
+  "Couldn't capture snapshot": "Impossible de capturer l'image"
 }

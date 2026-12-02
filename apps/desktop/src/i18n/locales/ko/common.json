@@ -483,5 +483,16 @@
   "Save audio only": "오디오만 저장",
   "Open video": "동영상 열기",
   "Open in player": "플레이어에서 열기",
-  "Include annotations": "주석 포함"
+  "Include annotations": "주석 포함",
+  "Snapshot saved": "스냅샷 저장됨",
+  "Couldn't save snapshot": "스냅샷을 저장할 수 없습니다",
+  "Invalid loop point": "잘못된 루프 지점",
+  "A must be before B": "A는 B보다 앞에 있어야 합니다",
+  "B must be after A": "B는 A보다 뒤에 있어야 합니다",
+  "Save frame": "프레임 저장",
+  "AB-loop on": "AB 루프 켜짐",
+  "AB-loop A→B": "AB 루프 A→B",
+  "Set loop A": "루프 A 설정",
+  "Set loop B": "루프 B 설정",
+  "Open editor": "편집기 열기"
 }
