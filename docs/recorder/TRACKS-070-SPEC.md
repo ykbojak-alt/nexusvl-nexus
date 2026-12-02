@@ -329,3 +329,25 @@ Global DoD rules for every phase:
 - **ALICE-w070model.md:** additive convergence, z-order owner rule, export MP4+quality owner requirement, validation/i18n gaps.
 - **CODEX-w070pre.md:** single-track hardcoding, z-order triplication, R1-R7 risks; R2 fixed by fd34fc1; cursor/zoom preview absence -> E4P.
 - **SPARK-w070ui.md:** current Editor reality, TrackSet fixed 6 tracks, missing persistence commands, Variant A UI proposal, backend dependency split.
+
+## 9. Addendum — 2026-12-03 (post-fcf7a6f, E5/media/narration/quickwins)
+
+This addendum tracks items landed or in-flight after the consolidated spec commit `fcf7a6f`. Status legend: **LANDED** = merged in master with commit evidence; **IN-FLIGHT** = actively being implemented, not final-accepted; **OWNER-GATED** = blocked on owner decision; **PLANNED** = scoped, not started.
+
+| Item | Status | Evidence / scope | DoD / gate notes |
+|---|---:|---|---|
+| **E5 clip transitions (engine)** | **LANDED** | `2e75821` `feat(editor-engine): clip transitions, waveform peaks, filmstrip (E5)`. `TrackClip.transitionIn/transitionOut: Option<ClipTransition>`; `ClipTransition { kind: crossfade|dip, durationMs }` (additive v2). `ClipPlan` exposes `vis_end_ms`, clamped transition fields, `transition_alpha_at()`. Export: video via `format=rgba` + fade alpha ramps and extended enable/trim windows for crossfade tails; audio via `afade curve=qsin` ramps (dip inside span, crossfade extended atrim) feeding amix. Preview parity: same alpha ramp per frame (clamped). | DoD: transition schema serde round-trip; clamped durations; crossfade extends vis_end only for crossfade-out; dip stays inside nominal span; export/preview alpha parity artifact; no silent wrong timing. |
+| **Media helpers: waveform + filmstrip** | **LANDED** | `2e75821`. `waveform.json` peaks cache (`crates/nexusvl-editor-engine/src/media/waveform.rs`) + filmstrip thumbnails (`media/filmstrip.rs`), desktop commands wired in `recorder_cmds.rs`/`main.rs`. | DoD: deterministic cache key/path, invalidation on source change, command registration+invoke smoke, error handling for missing/unsupported media, no blocking UI thread on large files. |
+| **Narration track (captions->TTS->audio layer)** | **LANDED** | `8f38590` `desktop: narration track — captions cues -> TTS -> audio layer clips`. Tauri command `recorder_project_narrate` in `recorder_cmds.rs` (138 LOC) + main registration; locale keys updated. | DoD: command registered; captions cues mapped deterministically to TTS segments/audio clips; output lands as audio layer clips with known source paths; failure surfaces clear error; i18n keys present in all locales; no overwrite without explicit intent. |
+| **Quickwins: splitClip / undo / redo / delete / snap** | **IN-FLIGHT** | SPARK in flight (not final-accepted in this addendum). | DoD: timeline ops are deterministic and rev-aware; undo/redo stack covers clip/layer edits with bounded memory; split preserves clip IDs/source/timing invariants; delete/snap have keyboard/a11y coverage; command/UI smoke; i18n; no regression to E4 Tracks panel save/load. |
+| **Transitions UI** | **PLANNED** | Engine landed (2e75821), UI wiring pending. | DoD: mounted in Editor; transitionIn/Out controls for crossfade/dip+duration; preview reflects same alpha semantics; i18n; command registration if needed; parity smoke for at least one crossfade and one dip case. |
+| **Narration UI button** | **PLANNED** | Command landed (8f38590), UI button/flow pending. | DoD: reachable in Editor; confirms captions source/voice; progress/error states; generated audio clips visible in track/layers; i18n; no `tAny` for shipped strings. |
+| **Text clips eval** | **PLANNED** | Product/engine evaluation not started. | DoD: decision doc (schema impact, render path ffmpeg/GPU, export/preview parity, i18n/font/licensing). No implementation before accepted spec delta. |
+| **E3-B enable** | **OWNER-GATED** | S0 OFF by default; runbook `docs/Licenses-E3B-ENABLE.md`; fd34fc1 CI compile-check mitigates R2. | Gate: owner approval + license/notices regen + cargo tree verify + CI matrix + real-window smoke + parity/perf evidence before default-on. |
+| **Rebuild gate** | **OWNER-GATED** | Release/rebuild/signing path remains owner-controlled. | Gate: owner decision on signed `latest.json`/updater E2E key reuse, macOS notarization, Windows Authenticode; CI 3-platform green; release checklist complete. Unsigned alpha only by explicit owner decision. |
+
+### 9.1 Delta to phase map
+
+- **E4P** still owns preview parity; transition alpha parity is partially landed in engine (2e75821) but needs artifact/e2e confirmation in preview/export parity runs.
+- **E4X** quality selector UI landed (6da2952); remaining E4X DoD items remain tracked in §4.2.
+- **New UI follow-ups** (transitions UI, narration UI button, quickwins completion) should be tracked as E4/E4X-adjacent UI slices with EDITOR-RETRO DoD: mounted/reachable, command registration smoke, i18n, no `tAny`, dirty-tree discipline.
