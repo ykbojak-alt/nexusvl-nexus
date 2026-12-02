@@ -358,5 +358,7 @@
  "\"The recording video is missing: {path}\"": "The recording video is missing: {path}",
  "\"Transcribing project…\"": "Transcribing project…",
  "The recording video is missing: {path}": "The recording video is missing: {path}",
- "Transcribing project…": "Transcribing project…"
+ "Transcribing project…": "Transcribing project…",
+ "Unknown export preset": "Unknown export preset",
+ "Exporting project…": "Exporting project…"
 }

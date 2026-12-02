@@ -1,6 +1,7 @@
 import { t } from "@/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Select, type SelectOption } from "@/components/ui/select";
 import { go, useRoute } from "@/lib/route";
 import { notify } from "@/lib/notify";
 
@@ -14,6 +15,10 @@ export function Editor() {
   const [error, setError] = useState<string | null>(null);
   const [transcribing, setTranscribing] = useState(false);
   const [transcribeDone, setTranscribeDone] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportPreset, setExportPreset] = useState("mp4-1080p30-balanced");
+  const [exportDone, setExportDone] = useState(false);
+  const [exportOutput, setExportOutput] = useState<string | null>(null);
 
   const loadProject = useCallback(async () => {
     if (!projectId) {
@@ -52,6 +57,21 @@ export function Editor() {
       setTranscribing(false);
     }
   }, [projectId, transcribing]);
+
+  const handleExport = useCallback(async () => {
+    if (!projectId || exporting) return;
+    try {
+      setExporting(true);
+      const report = await invoke<ExportReport>("editor_export", { project_id: projectId, preset_id: exportPreset });
+      setExportDone(true);
+      setExportOutput(report?.output_path ?? null);
+      notify(t("Export completed"), report?.ok ? t("Export saved") : t("Export failed"));
+    } catch (e) {
+      notify(t("Couldn't do that"), String(e));
+    } finally {
+      setExporting(false);
+    }
+  }, [projectId, exporting, exportPreset]);
 
   return (
     <main className="cp-main cp-editor">
@@ -94,6 +114,25 @@ export function Editor() {
                 </Button>
                 {transcribeDone && (
                   <span className="cp-editor-transcribe-status">{t("SRT")} · {t("VTT")}</span>
+                )}
+                <Select
+                  size="sm"
+                  value={exportPreset}
+                  onChange={(value) => setExportPreset(value)}
+                  options={EXPORT_PRESETS}
+                  placeholder={t("Choose export preset…")}
+                  disabled={exporting || !projectId || !project}
+                />
+                <Button
+                  size="sm"
+                  onClick={handleExport}
+                  loading={exporting}
+                  disabled={exporting || !projectId || !project}
+                >
+                  {exporting ? t("Exporting…") : exportDone ? t("Export again") : t("Export project")}
+                </Button>
+                {exportDone && (
+                  <span className="cp-editor-export-status">{t("MP4")}</span>
                 )}
               </div>
             </div>
@@ -276,6 +315,34 @@ function formatSecondsFn(s: number): string {
   const r = Math.round(s % 60);
   return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
 }
+
+type ExportReport = {
+  ok: boolean;
+  document_rev: string;
+  output_path: string;
+  duration_ms: number;
+  renderer: { requested: string; effective: string; backend: string; parity_grade: string };
+  encoder: { requested: string; effective: string; hw_accel: string };
+  layout: { template: string; canvas: { w: number; h: number }; aspect: string };
+  annotations: { total: number; rendered: number; skipped: number; format?: string };
+  captions: { total: number; rendered: number; skipped: number };
+  metadata: { written: string[] };
+  thumbnail?: { path?: string; at_ms: number };
+  cursor?: { samples: number; frames: number; pulses: number; sprite_pack: string; size_px: number };
+  zoom?: { mode: string; keyframes: number; segments: number; static_view: boolean };
+  fallbacks: { layer: string; requested: string; effective: string; reason: string }[];
+  warnings: string[];
+  command: string[];
+};
+
+const EXPORT_PRESETS: SelectOption[] = [
+  { value: "mp4-1080p30-balanced", label: "MP4 1080p30 balanced", description: "1920×1080 @ 30 fps, balanced quality" },
+  { value: "mp4-1080p60-high", label: "MP4 1080p60 high", description: "1920×1080 @ 60 fps, high quality" },
+  { value: "mp4-720p30-draft", label: "MP4 720p30 draft", description: "1280×720 @ 30 fps, draft quality" },
+  { value: "mp4-vertical-1080x1920", label: "MP4 vertical 1080x1920", description: "1080×1920 @ 30 fps, 9:16 aspect" },
+  { value: "mp4-square-1080", label: "MP4 square 1080", description: "1080×1080 @ 30 fps, 1:1 aspect" },
+  { value: "source-match-archive", label: "Source match archive", description: "Source resolution/FPS, archive quality" },
+];
 
 declare global {
   function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;

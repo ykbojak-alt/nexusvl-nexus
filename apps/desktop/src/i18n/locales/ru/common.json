@@ -397,5 +397,14 @@
   "SRT": "SRT",
   "VTT": "VTT",
   "No subtitles": "Нет субтитров",
-  "Transcript saved": "Субтитры сохранены"
+  "Transcript saved": "Субтитры сохранены",
+  "Export project": "Экспорт проекта",
+  "Exporting…": "Экспорт…",
+  "Export again": "Экспорт снова",
+  "Export completed": "Экспорт завершён",
+  "Export saved": "Экспорт сохранён",
+  "Export failed": "Экспорт не удался",
+  "MP4": "MP4",
+  "Choose export preset…": "Выбрать пресет экспорта…",
+  "\"Exporting project…\"": "Exporting project…"
 }

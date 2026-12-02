@@ -394,5 +394,14 @@
   "SRT": "SRT",
   "VTT": "VTT",
   "No subtitles": "No subtitles",
-  "Transcript saved": "Transcript saved"
+  "Transcript saved": "Transcript saved",
+  "Export project": "Export project",
+  "Exporting…": "Exporting…",
+  "Export again": "Export again",
+  "Export completed": "Export completed",
+  "Export saved": "Export saved",
+  "Export failed": "Export failed",
+  "MP4": "MP4",
+  "Choose export preset…": "Choose export preset…",
+  "\"Exporting project…\"": "Exporting project…"
 }

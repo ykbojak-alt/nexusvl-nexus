@@ -17,6 +17,10 @@ use tauri::State;
 
 use crate::recorder_native::NativeSlot;
 use crate::{e, App, R};
+use nexusvl_editor_engine::{
+    export::{export_headless_ex, ExportHooks, ExportRequest},
+    export::presets::find as find_preset, ExportReport,
+};
 
 /// The live recorder session (sidecar process), created lazily on the first `start`.
 /// tokio::Mutex (not std): the guard must stay Send across the `.await` in start/stop.
@@ -368,6 +372,74 @@ pub async fn recorder_project_transcribe(
                 "lang": language,
                 "cues": cues.len(),
             }))
+        })
+        .await
+        .map_err(e)?;
+    Ok(out)
+}
+
+/// Export a recording project through the editor engine
+/// (nexusvl-editor-engine, E0/E1): RenderDocument → ffmpeg MP4 (+ report).
+/// `preset_id` selects from the engine's built-in catalog (6 presets, see
+/// `export::presets::catalog`). Progress flows through the existing task
+/// channel via the engine's ExportHooks. Output: `<movies>/Recordings/
+/// exports/<project_id>/<preset>.mp4`.
+#[tauri::command]
+pub async fn editor_export(app: State<'_, App>, project_id: String, preset_id: String) -> R<Value> {
+    enabled(&app)?;
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+    let screen = dir.join("screen.mp4");
+    if !screen.is_file() {
+        return Err(tr!("The recording video is missing: {path}", path = screen.display()));
+    }
+    let preset = find_preset(&preset_id).ok_or_else(|| tr!("Unknown export preset"))?;
+    let out_dir = dir.parent().map(|p| p.join("exports")).map(|p| p.join(&project_id)).map(|p| p.to_path_buf()).unwrap_or_else(|| dir.clone());
+    let out_path = out_dir.join(format!("{}.mp4", preset.id));
+    let req = ExportRequest {
+        project_dir: Some(dir.clone()),
+        document: None,
+        output_path: out_path.clone(),
+        overwrite: true,
+        ffmpeg_path: None,
+        ffprobe_path: None,
+    };
+    let core = app.core.clone();
+    let title = tr!("Exporting project…");
+    let out = core
+        .run_task("export-project", title, None, |rep| async move {
+            // Build hooks that forward engine progress to the task reporter
+            let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let mut hooks = nexusvl_editor_engine::export::ExportHooks {
+                cancel: Some(cancel.clone()),
+                on_event: Some(&mut |ev: nexusvl_editor_engine::export::ExportEvent| {
+                    match ev {
+                        nexusvl_editor_engine::export::ExportEvent::Stage(s) => {
+                            // Stage transitions: map to rough percent
+                            let pct = match s {
+                                "probing" => 5.0,
+                                "rendering" => 10.0,
+                                "encoding" => 20.0,
+                                "muxing" => 95.0,
+                                "thumbnailing" => 98.0,
+                                _ => 0.0,
+                            };
+                            rep.pct(pct / 100.0);
+                        }
+                        nexusvl_editor_engine::export::ExportEvent::Ffmpeg(p) => {
+                            // ffmpeg progress during encoding (0-100 within encoding stage)
+                            // Engine's job.rs weights: encoding starts at 10%, goes to 92%
+                            // So map 0-100 ffmpeg pct to 10-92 job pct
+                            let pct = 10.0 + (p.percent.clamp(0.0, 100.0) / 100.0) * 82.0;
+                            rep.pct(pct / 100.0);
+                        }
+                    }
+                }),
+            };
+            let rep = nexusvl_editor_engine::export_headless_ex(&req, Some(&mut hooks))
+                .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+            Ok(serde_json::to_value(&rep).map_err(|e| anyhow::anyhow!(e.to_string()))?)
         })
         .await
         .map_err(e)?;
