@@ -4,8 +4,12 @@
 //! [`crate::document::RenderDocument`] that export renders. See the
 //! module docs for the full pipeline; this file grows per PR slice.
 
+pub mod cache;
 pub mod clock;
+pub mod scheduler;
 pub mod surface;
 
+pub use cache::{CacheKey, CacheLimits, CacheStats, CachedFrame, FrameCache, QualityTier};
 pub use clock::{ClockState, PlaybackClock, PlaybackEvent};
+pub use scheduler::{DecodedFrame, DecodeScheduler, DecodedRaw, FrameDecoder, PriorityDecodeScheduler};
 pub use surface::{BitmapSurface, PreviewSurface, SurfaceKind};
