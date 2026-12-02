@@ -68,6 +68,30 @@ rectangle** annotations over the video (on a timeline). On export they are burne
 video (an ASS overlay through ffmpeg). Vector marks (pen/arrows) are not supported yet —
 text/boxes only.
 
+**Annotations panel on the editor page** (`#/editor/:projectId`) — a full UI annotation
+editor over the video:
+
+- **Drawing on the canvas:** a transparent **overlay layer** (`cp-editor-canvas-overlay`)
+  sits over the preview. A **Text / Box** type switch:
+  - **Box** — drag on the video → a rectangle appears (normalized 0–1 coords, yellow
+    `#FFD400`, 3 px stroke, no fill);
+  - **Text** — click a point, type the text into the field → a text box at that spot.
+- **Time binding:** a new annotation has **Start** and **End** (seconds; empty `End` = to the
+  end of the clip). Annotations are shown on the preview when `playhead` falls in their
+  `[Start, End]` range (**playback sync** — `playheadMs` tracks video time / the seek bar,
+  `activeAnnotations` are filtered by it).
+- **Edit/delete:** clicking an annotation on the canvas selects it; a double click loads it
+  into the form for editing; a delete button (with a "Delete this annotation?" confirm).
+  The list is saved via `recorder_project_annotations_save`.
+- **List** of the project's annotations — in a side panel (start/end/kind, select, delete).
+
+> Status: the canvas editor + playback sync + edit/delete are **in `master`** (`f689a14`
+> panel, `731aea4` canvas drawing and sync). Export integration is **also in `master`**
+> (`d5ad410`, W-ED-ANNOTATED-EXPORT): the **Include annotations** checkbox on the export panel
+> passes `include_annotations` to the `editor_export` command, which sets
+> `doc.tracks.annotations.enabled = true/false`; when `true` the engine reads `annotations.json`
+> from the project itself and burns them in (ASS path / GPU when the feature is on).
+
 ## 3. Permissions
 
 At the bottom of the Record page is the **Permissions** panel — for each permission kind it

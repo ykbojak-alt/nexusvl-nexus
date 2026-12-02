@@ -29,6 +29,26 @@ The player works with any Library asset that has a video or audio track.
 - If the source is unavailable you get "Video source unavailable" instead of the video,
   and a playback error shows a clear message ("Playback error").
 
+### Audio assets: a dedicated UI (no video element)
+When the asset is **audio only** (`asset.type === "audio"`), the player shows a special
+audio interface instead of a `<video>`:
+
+- A **full-width waveform** with a **playhead**; clicking the waveform seeks (by click
+  position).
+- A large **Play/Pause** button, a `current / duration` time display, **‹5s / 5s›** buttons,
+  mute + volume slider, and the speed selector (0.5×–2×).
+- There is no video element at all — the waveform *is* the player's "picture".
+
+### Keyboard shortcuts
+Active when focus is not in an input (`input`/`textarea`/`select`):
+
+| Key | Action |
+|---|---|
+| **Space** | Play / Pause |
+| **← / →** | Seek −5 s / +5 s |
+| **↑ / ↓** | Volume +0.1 / −0.1 |
+| **[ / ]** | Speed −0.25× / +0.25× (clamped to 0.5×–2×) |
+
 ## 3. Trim: In/Out → a new asset
 
 Open the **Trim & Cut** panel (the expand button at its header — **Show trim / Hide trim**).
@@ -37,7 +57,8 @@ Open the **Trim & Cut** panel (the expand button at its header — **Show trim /
   (end); above the ruler you see **In**, **Out** and **Duration** (the selection length).
 - **Trim option checkboxes** (in the panel under the range):
   - **Remove audio track** — cut the range **without sound** (no audio track is written to
-    the result; `TrimOpts.mute`). The original is untouched.
+    the result; `TrimOpts.mute`). The original is untouched. **Shown only for video assets** —
+    an audio asset has no such checkbox (it has no video anyway).
   - **Precise cut** — frame-accurate trim with re-encoding (**on by default**). Uncheck it
     to cut at keyframes (faster, but the start may come a little early).
 - Press **Trim (new asset)** — a **new** video asset is created from the chosen range (the
