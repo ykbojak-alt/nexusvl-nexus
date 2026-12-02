@@ -38,6 +38,7 @@ import {
   type TrackClip,
   type TrackLayer,
   LAYER_KINDS,
+  TRANSITION_KINDS,
 } from "./tracks";
 import { Filmstrip, Waveform } from "./clipMedia";
 
@@ -478,7 +479,7 @@ function ClipView({
 }
 
 function transitionHint(tr: ClipTransition): string {
-  return `${tr.kind === "crossfade" ? t("Crossfade") : t("Dip")} · ${(tr.durationMs / 1000).toFixed(2)}s`;
+  return `${transitionKindLabel(tr.kind)} · ${(tr.durationMs / 1000).toFixed(2)}s`;
 }
 
 // ---------------------------------------------------------------------------
@@ -561,6 +562,21 @@ export function TrackInspector({
   );
 }
 
+function transitionKindLabel(kind: TransitionKind): string {
+  switch (kind) {
+    case "crossfade": return t("Crossfade");
+    case "dissolve": return t("Dissolve");
+    case "dip": return t("Dip");
+    case "slide_left": return t("Slide left");
+    case "slide_right": return t("Slide right");
+    case "slide_up": return t("Slide up");
+    case "slide_down": return t("Slide down");
+    case "wipe": return t("Wipe");
+    case "zoom_in": return t("Zoom in");
+    case "zoom_out": return t("Zoom out");
+  }
+}
+
 // One edge-transition editor: kind select + duration (s) + clear.
 function TransitionRow({
   label,
@@ -571,10 +587,7 @@ function TransitionRow({
   transition: ClipTransition | null;
   onChange: (tr: ClipTransition | null) => void;
 }) {
-  const kindOptions: SelectOption[] = [
-    { value: "crossfade", label: t("Crossfade") },
-    { value: "dip", label: t("Dip") },
-  ];
+  const kindOptions: SelectOption[] = TRANSITION_KINDS.map((k) => ({ value: k.value, label: transitionKindLabel(k.value) }));
   const kind: TransitionKind = transition?.kind ?? "crossfade";
   return (
     <div className="cp-editor-inspector-transition-row">

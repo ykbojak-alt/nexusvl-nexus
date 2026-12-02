@@ -13,13 +13,40 @@ export type LayerKind = "video" | "image" | "audio";
 export type ClipSource = { kind: "project"; file: string };
 
 /**
- * Transition kind at a clip seam (E5, additive v2 schema field).
- * - `crossfade`: the clip stays visible `durationMs` PAST its nominal end while
- *   fading out, overlapping the next clip's fade-in — a true crossfade.
- * - `dip`: fade-out INSIDE the clip's last `durationMs` (a dip through the
- *   layers below); no visibility extension.
+ * Transition kind at a clip seam (E5, additive v2 schema field). Matches the
+ * engine's TransitionKind catalog (serde snake_case, commit ce6c19f):
+ * - `crossfade`/`dissolve`: alpha ramp (axis-aligned crossfade; dissolve is a
+ *   film-term alias of crossfade today);
+ * - `dip`: fade through the layers below;
+ * - `slide_*`: content slides in from / out to an edge;
+ * - `wipe`: rectangular reveal sweep;
+ * - `zoom_in`/`zoom_out`: scale + fade.
  */
-export type TransitionKind = "crossfade" | "dip";
+export type TransitionKind =
+  | "crossfade"
+  | "dip"
+  | "dissolve"
+  | "slide_left"
+  | "slide_right"
+  | "slide_up"
+  | "slide_down"
+  | "wipe"
+  | "zoom_in"
+  | "zoom_out";
+
+/** All transition kinds with their i18n label (order = dropdown order). */
+export const TRANSITION_KINDS: { value: TransitionKind; label: string }[] = [
+  { value: "crossfade", label: "Crossfade" },
+  { value: "dissolve", label: "Dissolve" },
+  { value: "dip", label: "Dip" },
+  { value: "slide_left", label: "Slide left" },
+  { value: "slide_right", label: "Slide right" },
+  { value: "slide_up", label: "Slide up" },
+  { value: "slide_down", label: "Slide down" },
+  { value: "wipe", label: "Wipe" },
+  { value: "zoom_in", label: "Zoom in" },
+  { value: "zoom_out", label: "Zoom out" },
+];
 
 /** One edge transition: kind + duration in output-timeline ms (`<=0` ignored). */
 export type ClipTransition = { kind: TransitionKind; durationMs: number };
@@ -90,14 +117,15 @@ export function clipOutEndMs(c: TrackClip): number {
 }
 
 /**
- * Visible end of a clip including a `crossfade` tail (matches ClipPlan::vis_end_ms
- * on the engine side): a crossfade transitionOut keeps the clip visible
- * `durationMs` past its nominal end; `dip` stays inside. Clamped to the span.
+ * Visible end of a clip including a transition-out tail (matches ClipPlan::vis_end_ms
+ * on the engine side): every kind EXCEPT `dip` keeps the clip visible `durationMs`
+ * past its nominal end (crossfade/slide/wipe/zoom share the extended tail); `dip`
+ * fades inside the span. Tail clamped to the clip span.
  */
 export function clipVisEndMs(c: TrackClip): number {
   const outEnd = clipOutEndMs(c);
   const t = c.transitionOut;
-  if (!t || t.kind !== "crossfade" || t.durationMs <= 0) return outEnd;
+  if (!t || t.kind === "dip" || t.durationMs <= 0) return outEnd;
   return outEnd + Math.min(t.durationMs, Math.max(0, outEnd - c.timelineStartMs));
 }
 
