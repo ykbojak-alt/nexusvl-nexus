@@ -309,9 +309,23 @@ impl GpuOverlay {
             .map_err(|e| EngineError::Export(format!("gpu map range: {e}")))?;
         let mut out = Vec::with_capacity(self.width as usize * self.height as usize * 4);
         let stride = self.width as usize * 4;
+        // Unpremultiply: ALPHA_BLENDING over a cleared target stores
+        // premultiplied RGB (rgb·a) with straight alpha. ffmpeg `overlay`
+        // and the preview compositor expect STRAIGHT alpha — without
+        // this pass semi-transparent fills/glyph edges composite at
+        // ~α² (E4P-PARITY F1: 35% fill rendered as ~12%).
         for row in 0..self.height as usize {
             let s = row * self.bytes_per_row as usize;
-            out.extend_from_slice(&mapped[s..s + stride]);
+            let mut px = mapped[s..s + stride].to_vec();
+            for p in px.chunks_exact_mut(4) {
+                let a = p[3] as u32;
+                if a > 0 && a < 255 {
+                    for c in &mut p[..3] {
+                        *c = ((*c as u32 * 255 + a / 2) / a).min(255) as u8;
+                    }
+                }
+            }
+            out.extend_from_slice(&px);
         }
         drop(mapped);
         self.readback.unmap();
