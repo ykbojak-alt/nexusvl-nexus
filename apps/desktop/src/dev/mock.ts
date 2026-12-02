@@ -898,6 +898,47 @@ export function createMock() {
       const n = (paths ?? []).length;
       return { exported: n, skipped: 0, errors: [] };
     },
+
+    // Editor page (?mock&editor): minimal project so the multi-track Tracks
+    // panel and inspector render under mock. Read-only demo data.
+    recorder_project_get: () => ({
+      schemaVersion: 1,
+      id: "rec_1",
+      title: "Capptivo Demo",
+      createdAt: "2026-12-01T12:00:00Z",
+      updatedAt: "2026-12-01T12:05:00Z",
+      source: { kind: "display", sourceTitle: "Display 1" },
+      capture: { fps: 30, width: 1920, height: 1080, scaleFactor: 1, capturedSystemAudio: true, capturedMicrophone: false, capturedCamera: false, tracksCursor: false },
+      files: { screen: "screen.mp4", annotations: "annotations.json" },
+      timeline: { durationMs: 12_000, segments: [{ id: "s1", startMs: 0, endMs: 12_000, enabled: true }] },
+      editorState: { version: 1, playheadMs: 0, zoom: 1, annotationsVisible: true },
+    }),
+    recorder_project_meta_get: () => ({
+      width: 1920, height: 1080, fps: 30, durationSeconds: 12,
+      framesEncoded: 360, framesDropped: 0, scaleFactor: 1,
+      cameraOffsetMs: null, cameraFile: null, cameraNormalized: false,
+    }),
+    recorder_project_asset_id: () => null,
+    recorder_project_annotations_get: () => ({ items: [], version: 1, project_id: "rec_1" }),
+    recorder_project_annotations_save: async () => "/Users/demo/Movies/NexusVL/projects/rec_1/annotations.json",
+    recorder_project_layers_get: () => ({
+      version: 1,
+      layers: [
+        { id: "trk_1", kind: "video", name: "B-roll", enabled: true, locked: false, opacity: 1, blend: "normal", clips: [{ id: "c1", source: { kind: "project", file: "media/broll.mp4" }, srcInMs: 0, srcOutMs: 5000, timelineStartMs: 2000, speed: 1, transform: null, crop: null, volume: null, gainDb: null, muted: false, fadeInMs: 0, fadeOutMs: 0 }] },
+        { id: "trk_2", kind: "audio", name: "Voiceover", enabled: true, locked: false, opacity: 1, blend: "normal", clips: [{ id: "a1", source: { kind: "project", file: "media/vo.wav" }, srcInMs: 0, srcOutMs: 4000, timelineStartMs: 1000, speed: 1, transform: null, crop: null, volume: 1, gainDb: null, muted: false, fadeInMs: 200, fadeOutMs: 200 }] },
+      ],
+    }),
+    recorder_project_layers_save: async () => null,
+    recorder_project_media_import: async ({ path }: { path?: string }) => `media/${String(path ?? "media.mp4").split(/[\\/]/).pop()}`,
+    recorder_project_transcribe: async () => ({ srt: "", vtt: "", lang: "en", cues: 0 }),
+    editor_export_presets: () => [
+      { id: "mp4-1080p30-balanced", label: "MP4 1080p30 balanced", description: "1920×1080 @ 30 fps, balanced quality" },
+      { id: "mp4-1080p60-high", label: "MP4 1080p60 high", description: "1920×1080 @ 60 fps, high quality" },
+    ],
+    editor_export: async () => {
+      await sleep(STILL ? 0 : 1500);
+      return { ok: true, outputPath: "/Users/demo/Movies/NexusVL/projects/rec_1/export.mp4", output_path: "/Users/demo/Movies/NexusVL/projects/rec_1/export.mp4" };
+    },
     recorder_export_annotated_many: async ({ paths }: { paths?: string[] }) => {
       await sleep(STILL ? 0 : 1500);
       return { exported: (paths ?? []).length, skipped: 0, errors: [] };

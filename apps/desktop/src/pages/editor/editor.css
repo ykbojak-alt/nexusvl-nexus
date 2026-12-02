@@ -60,3 +60,220 @@
   font-size: 11px;
   color: var(--ink-3, rgba(128, 128, 128, 0.75));
 }
+
+/* ---------- W-070: multi-track Tracks panel (v2 layers) ---------- */
+/* Tracks panel + inspector sit side by side on wide windows, stack narrow. */
+.cp-editor-tracks-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+@media (min-width: 900px) {
+  .cp-editor-tracks-split {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    align-items: start;
+  }
+}
+
+/* Grid: [label column | time lane]. One shared width token keeps the ruler,
+   every lane and the playhead aligned. */
+.cp-editor-tracks {
+  --cp-trk-label-w: 190px;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 10px);
+  background: var(--card);
+  min-width: 0;
+}
+.cp-editor-tracks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.cp-editor-tracks-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cp-editor-tracks-hint {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.cp-editor-tracks-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.cp-editor-tracks-ruler-row {
+  display: grid;
+  grid-template-columns: var(--cp-trk-label-w) minmax(0, 1fr);
+  min-width: 0;
+}
+.cp-editor-tracks-label-spacer {
+  border-right: 1px solid var(--line);
+}
+.cp-editor-tracks-ruler {
+  position: relative;
+  height: 20px;
+  cursor: pointer;
+  border-left: 1px solid var(--line);
+}
+.cp-editor-tracks-tick {
+  position: absolute;
+  top: 3px;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.cp-editor-tracks-layers {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.cp-editor-tracks-row {
+  display: grid;
+  grid-template-columns: var(--cp-trk-label-w) minmax(0, 1fr);
+  align-items: stretch;
+  min-height: 34px;
+  border-radius: var(--r-sm, 8px);
+  cursor: default;
+}
+.cp-editor-tracks-row:hover {
+  background: var(--hover);
+}
+.cp-editor-tracks-row.is-selected {
+  background: var(--select);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.cp-editor-tracks-row.is-disabled .cp-editor-tracks-name,
+.cp-editor-tracks-row.is-disabled .cp-editor-tracks-lane {
+  opacity: 0.45;
+}
+.cp-editor-tracks-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+.cp-editor-tracks-kind {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-2);
+  flex: none;
+}
+.cp-editor-tracks-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.cp-editor-tracks-row-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+}
+.cp-editor-tracks-lane {
+  position: relative;
+  min-height: 30px;
+  border-left: 1px solid var(--line);
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent calc(12.5% - 1px),
+    var(--line) calc(12.5% - 1px),
+    var(--line) 12.5%
+  );
+  border-radius: 0 var(--r-sm, 8px) var(--r-sm, 8px) 0;
+}
+.cp-editor-tracks-clip {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+}
+.cp-editor-tracks-clip:active {
+  cursor: grabbing;
+}
+.cp-editor-tracks-clip-name {
+  flex: 1;
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--accent-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.cp-editor-tracks-clip-handle {
+  width: 6px;
+  align-self: stretch;
+  flex: none;
+  cursor: ew-resize;
+  background: var(--accent);
+  opacity: 0.55;
+}
+.cp-editor-tracks-clip-handle-start {
+  border-radius: 5px 0 0 5px;
+}
+.cp-editor-tracks-clip-handle-end {
+  border-radius: 0 5px 5px 0;
+}
+.cp-editor-tracks-playhead-mini {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--err);
+  opacity: 0.6;
+  pointer-events: none;
+  z-index: 2;
+}
+.cp-editor-tracks-empty {
+  padding: 14px 12px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+/* Inspector for the selected layer. */
+.cp-editor-inspector {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 10px);
+  background: var(--card);
+  min-width: 0;
+}
+.cp-editor-inspector-empty {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.cp-editor-inspector-head {
+  font-size: 13px;
+}
+.cp-editor-inspector-field {
+  min-width: 0;
+}
+

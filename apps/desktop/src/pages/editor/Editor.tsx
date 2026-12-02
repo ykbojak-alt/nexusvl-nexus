@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { go, useRoute } from "@/lib/route";
 import { notify } from "@/lib/notify";
+import { TracksPanel, TrackInspector } from "./TracksPanel";
+import type { TrackLayer } from "./tracks";
 
 // Format seconds as MM:SS helper
 function formatSeconds(s: number): string {
@@ -95,6 +97,42 @@ export function Editor() {
   const [newH, setNewH] = useState(0);
   const [busy, setBusy] = useState(false);
 
+  // W-070: shared playhead clock (video ↔ multi-track timeline) + layer state.
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [playheadMs, setPlayheadMs] = useState(0);
+  const [durationMs, setDurationMs] = useState(10000);
+  const seekTo = useCallback((ms: number) => {
+    const clamped = Math.max(0, ms);
+    if (videoRef.current) videoRef.current.currentTime = clamped / 1000;
+    setPlayheadMs(clamped);
+  }, []);
+  const setPlayhead = useCallback((ms: number) => setPlayheadMs(ms), []);
+  const setDuration = useCallback((ms: number) => setDurationMs(ms), []);
+
+  const [layers, setLayers] = useState<TrackLayer[]>([]);
+  const [layersDirty, setLayersDirty] = useState(false);
+  const [layersSaving, setLayersSaving] = useState(false);
+  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
+
+  const changeLayers = useCallback((next: TrackLayer[]) => {
+    setLayers(next);
+    setLayersDirty(true);
+  }, []);
+
+  const saveLayers = useCallback(async () => {
+    if (!projectId || layersSaving) return;
+    try {
+      setLayersSaving(true);
+      await invoke("recorder_project_layers_save", { projectId, layers });
+      setLayersDirty(false);
+      notify(t("Tracks saved"), t("Layer changes saved to the project"));
+    } catch (e) {
+      notify(t("Couldn't save tracks"), String(e));
+    } finally {
+      setLayersSaving(false);
+    }
+  }, [projectId, layers, layersSaving]);
+
   // Canvas drawing state
   const [isDrawing, setIsDrawing] = useState(false);
   const [drawingKind, setDrawingKind] = useState<"text" | "box">("text");
@@ -131,6 +169,14 @@ export function Editor() {
         const aid = await invoke<number | null>("recorder_project_asset_id", { projectId });
         if (aid) setAssetId(aid);
       } catch {}
+      // v2 multi-track layers (layers.json). Absent → empty array.
+      try {
+        const doc = await invoke<{ layers?: TrackLayer[] }>("recorder_project_layers_get", { projectId });
+        setLayers(Array.isArray(doc?.layers) ? doc.layers : []);
+        setLayersDirty(false);
+      } catch {
+        setLayers([]);
+      }
     } catch (e) {
       setError(String(e));
     } finally {
@@ -431,8 +477,6 @@ export function Editor() {
     setDrawingCurrent({ x: 0, y: 0 });
   };
 
-  const videoRef = useRef<HTMLVideoElement>(null);
-
   return (
     <main className="cp-main cp-editor">
       <div className="cp-col cp-page">
@@ -469,11 +513,42 @@ export function Editor() {
                 onCanvasClick={handleCanvasClick}
                 onCanvasDoubleClick={handleCanvasDoubleClick}
                 videoRef={videoRef}
+                playheadMs={playheadMs}
+                durationMs={durationMs}
+                onPlayhead={setPlayhead}
+                onDuration={setDuration}
+                onSeek={seekTo}
                 isDrawing={isDrawing}
                 drawingBox={drawingBox}
                 drawingText={drawingText}
               />
               <TimelineView project={project} />
+              <div className="cp-editor-tracks-split">
+                <TracksPanel
+                  layers={layers}
+                  selectedId={selectedTrackId}
+                  durationMs={durationMs}
+                  playheadMs={playheadMs}
+                  dirty={layersDirty}
+                  saving={layersSaving}
+                  onSelect={setSelectedTrackId}
+                  onChange={changeLayers}
+                  onSeek={seekTo}
+                  onSave={saveLayers}
+                />
+                <TrackInspector
+                  layer={layers.find((l) => l.id === selectedTrackId) ?? null}
+                  onChange={(patch) => {
+                    if (!selectedTrackId) return;
+                    changeLayers(layers.map((l) => (l.id === selectedTrackId ? { ...l, ...patch } : l)));
+                  }}
+                  onRemove={() => {
+                    if (!selectedTrackId) return;
+                    changeLayers(layers.filter((l) => l.id !== selectedTrackId));
+                    setSelectedTrackId(null);
+                  }}
+                />
+              </div>
               <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />
               <CursorOverlay project={project} />
               <PreviewPanel projectId={projectId} />
@@ -557,6 +632,11 @@ function VideoPreview({
   onCanvasClick,
   onCanvasDoubleClick,
   videoRef,
+  playheadMs,
+  durationMs,
+  onPlayhead,
+  onDuration,
+  onSeek,
   isDrawing,
   drawingBox,
   drawingText,
@@ -570,41 +650,40 @@ function VideoPreview({
   onCanvasClick: (e: React.MouseEvent<HTMLDivElement>) => void;
   onCanvasDoubleClick: (e: React.MouseEvent<HTMLDivElement>) => void;
   videoRef: React.RefObject<HTMLVideoElement | null>;
+  playheadMs: number;
+  durationMs: number;
+  onPlayhead: (ms: number) => void;
+  onDuration: (ms: number) => void;
+  onSeek: (ms: number) => void;
   isDrawing: boolean;
   drawingBox: { x: number; y: number; w: number; h: number } | null;
   drawingText: { x: number; y: number } | null;
 }) {
-  const [playheadMs, setPlayheadMs] = useState(0);
-  const [durationMs, setDurationMs] = useState(project.timeline.duration_ms ?? 10000);
-
   useEffect(() => {
     if (!videoRef.current) return;
     const video = videoRef.current;
     video.src = `./projects/${project.id}/${project.files.screen ?? "screen.mp4"}`;
     video.onloadedmetadata = () => {
-      setDurationMs(Math.max(1, Math.round(video.duration * 1000)));
+      onDuration(Math.max(1, Math.round(video.duration * 1000)));
       video.play().catch(() => undefined);
     };
     video.ontimeupdate = () => {
-      setPlayheadMs(Math.round(video.currentTime * 1000));
+      onPlayhead(Math.round(video.currentTime * 1000));
     };
     return () => {
       video.ontimeupdate = null;
       video.onloadedmetadata = null;
     };
-  }, [project.id, project.files.screen, videoRef]);
+  }, [project.id, project.files.screen, videoRef, onPlayhead, onDuration]);
 
   const handleSeek = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       const rect = e.currentTarget.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const pct = Math.max(0, Math.min(1, x / rect.width));
-      if (videoRef.current && durationMs > 0) {
-        videoRef.current.currentTime = pct * (durationMs / 1000);
-        setPlayheadMs(pct * durationMs);
-      }
+      onSeek(pct * durationMs);
     },
-    [durationMs, videoRef],
+    [durationMs, onSeek],
   );
 
   const activeAnnotations = annotations.filter((a) => {
