@@ -59,9 +59,15 @@ fn cursor_canvas_pos(spec: &OverlaySpec, i: usize) -> Option<DrawCursor> {
     if !f.visible {
         return None;
     }
+    // Cursor samples are capture-fractions; under tracks.screen.crop only
+    // the crop sub-rect is on screen — off-crop samples are hidden.
+    if !spec.transform.cursor_in_view(f.x, f.y) {
+        return None;
+    }
+    let (cnx, cny) = spec.transform.cursor_content_norm(f.x, f.y);
     let (nx, ny) = if let Some(z) = spec.zoom {
         let zf = z.frames.get(i).copied()?;
-        let (u, v) = content_to_view(&zf, f.x, f.y);
+        let (u, v) = content_to_view(&zf, cnx, cny);
         // Outside the zoomed window → off-frame, don't draw.
         if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
             return None;
@@ -82,18 +88,22 @@ fn rasterize(spec: &OverlaySpec, i: usize, buf: &mut [u8]) {
         if t_ms < p.t_ms || t_ms >= p.end_ms {
             continue;
         }
+        if !spec.transform.cursor_in_view(p.x, p.y) {
+            continue;
+        }
+        let (px, py) = spec.transform.cursor_content_norm(p.x, p.y);
         let (nx, ny) = if let Some(z) = spec.zoom {
             let zf = match z.frames.get(i) {
                 Some(z) => *z,
                 None => continue,
             };
-            let (u, v) = content_to_view(&zf, p.x, p.y);
+            let (u, v) = content_to_view(&zf, px, py);
             if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
                 continue;
             }
             (u, v)
         } else {
-            (p.x, p.y)
+            (px, py)
         };
         let (cx, cy) = spec.transform.content_norm_to_canvas(nx, ny);
         let r = pulse::pulse_radius(p, t_ms, spec.click.radius_px);
@@ -203,6 +213,7 @@ mod tests {
                 source_size: (64, 64),
                 content_rect: RectF { x: 0.0, y: 0.0, w: 64.0, h: 64.0 },
                 scale: 1.0,
+                crop_rect: None,
             },
             zoom, size_px: 12.0, pack: shape::DEFAULT_PACK, click,
         }

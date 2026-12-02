@@ -66,6 +66,10 @@ pub struct CanvasLayoutTransform {
     pub content_rect: RectF,
     /// `content_rect.w / visible source width` — px-per-source-px scale.
     pub scale: f64,
+    /// Editor crop (`tracks.screen.crop`) in source px — `None` = full
+    /// frame. Only affects cursor mapping: samples outside the crop are
+    /// off-frame (CODEX-wede2review MED).
+    pub crop_rect: Option<RectF>,
 }
 
 impl CanvasLayoutTransform {
@@ -83,6 +87,7 @@ impl CanvasLayoutTransform {
             source_size: (src_w.max(1), src_h.max(1)),
             content_rect: RectF { x: (cw - w) / 2.0, y: (ch - h) / 2.0, w, h },
             scale,
+            crop_rect: None,
         }
     }
 
@@ -100,14 +105,55 @@ impl CanvasLayoutTransform {
             source_size,
             content_rect,
             scale: content_rect.w / sw,
+            crop_rect: None,
         }
+    }
+
+    /// Attach the editor crop rect (source px) for cursor mapping.
+    pub fn with_crop(mut self, crop: Option<RectF>) -> Self {
+        self.crop_rect = crop;
+        self
     }
 
     /// cursor.json normalized coords (0..1 inside `capture_rect`) → canvas px.
     /// The captured region maps onto the drawn content — the cursor stays
-    /// glued to the picture under crop/letterbox.
+    /// glued to the picture under letterbox. With `tracks.screen.crop` the
+    /// sample is first renormalized into the crop sub-rect (source px);
+    /// points outside the crop land outside `content_rect` — callers should
+    /// gate on [`Self::cursor_in_view`] (CODEX-wede2review MED).
     pub fn cursor_norm_to_canvas(&self, nx: f64, ny: f64) -> (f64, f64) {
-        self.content_norm_to_canvas(nx, ny)
+        let (cx, cy) = self.cursor_content_norm(nx, ny);
+        self.content_norm_to_canvas(cx, cy)
+    }
+
+    /// Cursor sample (capture fraction) → screen-content normalized coords.
+    /// Without a crop this is the identity (capture fraction == content
+    /// fraction); with `tracks.screen.crop` the sample is renormalized into
+    /// the crop sub-rect and may land outside 0..1 — see
+    /// [`Self::cursor_in_view`].
+    pub fn cursor_content_norm(&self, nx: f64, ny: f64) -> (f64, f64) {
+        match self.crop_rect {
+            Some(c) if c.w > 0.0 && c.h > 0.0 => {
+                let (sw, sh) = (
+                    self.source_size.0.max(1) as f64,
+                    self.source_size.1.max(1) as f64,
+                );
+                ((nx * sw - c.x) / c.w, (ny * sh - c.y) / c.h)
+            }
+            _ => (nx, ny),
+        }
+    }
+
+    /// True when the cursor sample lands inside the visible (cropped)
+    /// content — crop-relative coords within 0..=1. Always true without crop.
+    pub fn cursor_in_view(&self, nx: f64, ny: f64) -> bool {
+        match self.crop_rect {
+            Some(c) if c.w > 0.0 && c.h > 0.0 => {
+                let (cx, cy) = self.cursor_content_norm(nx, ny);
+                (0.0..=1.0).contains(&cx) && (0.0..=1.0).contains(&cy)
+            }
+            _ => true,
+        }
     }
 
     /// Screen-content normalized coords (0..1 of `content_rect`) → canvas px.
@@ -208,5 +254,29 @@ mod tests {
         let t = CanvasLayoutTransform::fit(0, 0, 0, 0);
         assert!(t.content_rect.w >= 0.0);
         let _ = t.content_norm_to_canvas(0.5, 0.5);
+    }
+
+    #[test]
+    fn crop_renormalizes_cursor_and_hides_off_crop() {
+        // 1000x500 source, editor crop = right half (x 500..1000).
+        // Canvas 1000x500, content fills it 1:1.
+        let t = CanvasLayoutTransform::fit(1000, 500, 1000, 500)
+            .with_crop(Some(RectF { x: 500.0, y: 0.0, w: 500.0, h: 500.0 }));
+        // Capture fraction 0.75,0.5 = source px (750,250) → inside crop,
+        // crop-relative (0.5,0.5) → canvas center of cropped content.
+        assert!(t.cursor_in_view(0.75, 0.5));
+        let (cx, cy) = t.cursor_norm_to_canvas(0.75, 0.5);
+        // content_norm_to_canvas(0.5,0.5) with full-frame content_rect → center.
+        assert!((cx - 500.0).abs() < 0.01 && (cy - 250.0).abs() < 0.01);
+        // Crop left edge maps to content x=0 → canvas x=0.
+        let (ex, _) = t.cursor_norm_to_canvas(0.5, 0.5);
+        assert!(ex.abs() < 0.01, "crop left edge → content 0, got {ex}");
+        // Off-crop samples (left half) → hidden.
+        assert!(!t.cursor_in_view(0.25, 0.5));
+        assert!(!t.cursor_in_view(0.75, -0.1));
+        // No crop → identity, always in view.
+        let t2 = CanvasLayoutTransform::fit(1000, 500, 1000, 500);
+        assert!(t2.cursor_in_view(0.1, 0.9));
+        assert_eq!(t2.cursor_content_norm(0.3, 0.4), (0.3, 0.4));
     }
 }

@@ -1,0 +1,369 @@
+//! GPU overlay track renderer (E3-B): annotations + captions → wgpu/glyphon
+//! → RGBA frames → `qtrle` `.mov` intermediate → ffmpeg `overlay` input.
+//!
+//! Two layers:
+//! - [`frame_prims`] — pure CPU mapping of *remapped* annotation/caption
+//!   documents to [`GpuPrim`]s at output time `t_ms`. Always compiled,
+//!   unit-tested without GPU deps. Coordinate contracts (ARCH delta
+//!   D-E3B-3): annotations are normalized 0..1 in **screen-content** space
+//!   → [`annotations::layout::rect_to_canvas`] through
+//!   [`CanvasLayoutTransform`]; captions live in **output-canvas** space
+//!   (`bottomMarginPct`/`maxWidthPct`), same math as `ass_write::to_ass`.
+//! - [`render_overlay`] — feature-gated (`wgpu`+`glyphon`) frame loop that
+//!   feeds rawvideo RGBA to ffmpeg exactly like `cursor_overlay`.
+
+use crate::error::{EngineError, Result};
+use crate::gpu::shapes::{parse_color, GpuPrim, TextAnchor, TextRequest};
+use crate::layout::CanvasLayoutTransform;
+use nexusvl_recorder::project::{AnnotationDocument, ProjectAnnotation, ProjectAnnotationKind};
+use std::path::Path;
+use std::time::Duration;
+
+/// Everything needed to build one frame's prims.
+pub struct OverlayInput<'a> {
+    pub canvas_w: u32,
+    pub canvas_h: u32,
+    /// Remapped annotation doc (output timeline) — `None` skips the track.
+    pub annotations: Option<&'a AnnotationDocument>,
+    /// content-norm → canvas px for annotation rects.
+    pub annotation_transform: CanvasLayoutTransform,
+    /// Remapped caption doc (output timeline).
+    pub captions: Option<&'a CaptionDocument>,
+}
+
+use crate::captions::CaptionDocument;
+
+fn active(start: i64, end: Option<i64>, t: i64) -> bool {
+    start <= t && t < end.unwrap_or(i64::MAX)
+}
+
+/// Annotation item → prims in canvas px (called only when active).
+fn annotation_prims(a: &ProjectAnnotation, t: &CanvasLayoutTransform, cw: u32, ch: u32) -> Vec<GpuPrim> {
+    let r = crate::annotations::layout::rect_to_canvas(a, t);
+    let c = parse_color(&a.color, a.opacity);
+    match a.kind {
+        ProjectAnnotationKind::Text => {
+            if a.text.trim().is_empty() {
+                return Vec::new();
+            }
+            let size = if a.font_size_px == 0 { 32 } else { a.font_size_px };
+            let max_w = if r.w > 1.0 { r.w } else { cw as f64 - r.x };
+            let max_h = if r.h > 1.0 { r.h * 4.0 } else { ch as f64 - r.y };
+            vec![GpuPrim::Text(TextRequest {
+                x: r.x,
+                y: r.y,
+                max_w: max_w.max(8.0),
+                max_h: max_h.max(size as f64 * 1.3),
+                text: a.text.clone(),
+                size_px: size as f64,
+                c,
+                bold: false,
+                italic: false,
+                font_family: None,
+                anchor: TextAnchor::TopLeft,
+            })]
+        }
+        ProjectAnnotationKind::Box => {
+            if a.filled {
+                // ASS parity: filled box = ~35% opacity fill + edge.
+                let mut fill = c;
+                fill.a *= 0.35;
+                vec![
+                    GpuPrim::FilledRect { x: r.x, y: r.y, w: r.w, h: r.h, c: fill },
+                    GpuPrim::RectOutline {
+                        x: r.x, y: r.y, w: r.w, h: r.h, c,
+                        stroke_px: a.stroke_px.max(1) as f64,
+                    },
+                ]
+            } else {
+                vec![GpuPrim::RectOutline {
+                    x: r.x, y: r.y, w: r.w, h: r.h, c,
+                    stroke_px: a.stroke_px.max(1) as f64,
+                }]
+            }
+        }
+        ProjectAnnotationKind::Highlight => {
+            // Marker semantics: translucent fill (ASS can't express this —
+            // GPU path renders it where ASS counts it skipped).
+            let mut hc = c;
+            hc.a *= 0.4;
+            vec![GpuPrim::FilledRect { x: r.x, y: r.y, w: r.w, h: r.h, c: hc }]
+        }
+        ProjectAnnotationKind::Arrow => {
+            // Diagonal of the content-space rect, canvas px.
+            vec![GpuPrim::Arrow {
+                x0: r.x,
+                y0: r.y,
+                x1: r.x + r.w,
+                y1: r.y + r.h,
+                c,
+                width_px: a.stroke_px.max(2) as f64,
+            }]
+        }
+    }
+}
+
+/// Caption item → text prim in output-canvas space (bottom-center).
+fn caption_prims(doc: &CaptionDocument, item: &crate::captions::CaptionItem, cw: u32, ch: u32) -> Option<GpuPrim> {
+    let style = doc.style_for(item);
+    if item.text.trim().is_empty() {
+        return None;
+    }
+    // Same scaling as ass_write::to_ass (1080p reference height).
+    let fs = ((style.font_size_px.max(8) as f64) * ch as f64 / 1080.0).round().max(8.0);
+    let max_w = (cw as f64 * style.max_width_pct.clamp(10.0, 100.0) / 100.0).max(8.0);
+    let margin = ch as f64 * style.bottom_margin_pct.clamp(0.0, 50.0) / 100.0;
+    Some(GpuPrim::Text(TextRequest {
+        x: (cw as f64 - max_w) / 2.0,
+        y: margin,
+        max_w,
+        max_h: ch as f64,
+        text: item.text.clone(),
+        size_px: fs,
+        c: parse_color(&style.color, 1.0),
+        bold: style.bold,
+        italic: style.italic,
+        font_family: style.font_family.clone(),
+        anchor: TextAnchor::BottomCenter,
+    }))
+}
+
+/// Build all prims visible at output time `t_ms` (annotations first —
+/// captions draw on top, matching the ASS chain order).
+pub fn frame_prims(input: &OverlayInput<'_>, t_ms: i64) -> Vec<GpuPrim> {
+    let mut out = Vec::new();
+    if let Some(doc) = input.annotations {
+        for a in &doc.items {
+            if active(a.start_ms, a.end_ms, t_ms) {
+                out.extend(annotation_prims(a, &input.annotation_transform, input.canvas_w, input.canvas_h));
+            }
+        }
+    }
+    if let Some(doc) = input.captions {
+        for item in &doc.items {
+            if active(item.start_ms, item.end_ms, t_ms) {
+                if let Some(p) = caption_prims(doc, item, input.canvas_w, input.canvas_h) {
+                    out.push(p);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Whether the GPU path can run in this build (features compiled).
+pub fn compiled() -> bool {
+    cfg!(all(feature = "wgpu", feature = "glyphon"))
+}
+
+/// Probe adapter availability — only meaningful when compiled.
+pub fn available() -> bool {
+    #[cfg(all(feature = "wgpu", feature = "glyphon"))]
+    {
+        crate::gpu::probe()
+    }
+    #[cfg(not(all(feature = "wgpu", feature = "glyphon")))]
+    {
+        false
+    }
+}
+
+/// Render `frames` overlay frames to `out` (`.mov`, qtrle/rgba) — same
+/// intermediate contract as `cursor_overlay::render_overlay`.
+#[cfg(all(feature = "wgpu", feature = "glyphon"))]
+pub fn render_overlay(
+    ffmpeg: &Path,
+    input: &OverlayInput<'_>,
+    frames: usize,
+    fps: u32,
+    out: &Path,
+    timeout: Duration,
+    cancel: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> Result<()> {
+    use std::io::Write;
+    use std::process::ChildStdin;
+
+    let (w, h) = (input.canvas_w as usize, input.canvas_h as usize);
+    if w == 0 || h == 0 || frames == 0 {
+        return Err(EngineError::Export("gpu overlay: empty spec".into()));
+    }
+    let gpu = crate::gpu::GpuOverlay::new(input.canvas_w, input.canvas_h)?;
+    let text_ok = gpu.text_enabled();
+    if !text_ok {
+        return Err(EngineError::Export(
+            "gpu overlay: glyphon text stack unavailable".into(),
+        ));
+    }
+    let args: Vec<String> = vec![
+        "-hide_banner".into(), "-loglevel".into(), "error".into(), "-y".into(),
+        "-f".into(), "rawvideo".into(),
+        "-pix_fmt".into(), "rgba".into(),
+        "-s".into(), format!("{w}x{h}"),
+        "-r".into(), fps.max(1).to_string(),
+        "-i".into(), "pipe:0".into(),
+        "-an".into(),
+        "-c:v".into(), "qtrle".into(),
+        "-pix_fmt".into(), "rgba".into(),
+        out.display().to_string(),
+    ];
+    let mut gpu_owned = Some(gpu);
+    crate::media::ffmpeg::run_ffmpeg_feed(
+        ffmpeg,
+        &args,
+        move |stdin: &mut ChildStdin| -> std::io::Result<()> {
+            let gpu = gpu_owned.as_mut().unwrap();
+            let mut empty = Vec::new();
+            for i in 0..frames {
+                let t_ms = (i as f64 * 1000.0 / fps.max(1) as f64) as i64;
+                let prims = frame_prims(input, t_ms);
+                if prims.is_empty() {
+                    empty.resize(w * h * 4, 0);
+                    stdin.write_all(&empty)?;
+                } else {
+                    let rgba = gpu.render(&prims).map_err(|e| {
+                        std::io::Error::new(std::io::ErrorKind::Other, e.to_string())
+                    })?;
+                    stdin.write_all(&rgba)?;
+                }
+                stdin.flush()?;
+            }
+            Ok(())
+        },
+        timeout,
+        cancel.map(|c| c.as_ref()),
+    )
+}
+
+/// Non-feature stub — export falls back to ASS with a recorded reason.
+#[cfg(not(all(feature = "wgpu", feature = "glyphon")))]
+pub fn render_overlay(
+    _ffmpeg: &Path,
+    _input: &OverlayInput<'_>,
+    _frames: usize,
+    _fps: u32,
+    _out: &Path,
+    _timeout: Duration,
+    _cancel: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> Result<()> {
+    Err(EngineError::Unsupported(
+        "gpu overlay requires features wgpu+glyphon (not compiled)".into(),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::captions::model::CaptionItem;
+    use crate::layout::RectF;
+    use nexusvl_recorder::project::ProjectAnnotation;
+
+    fn transform() -> CanvasLayoutTransform {
+        // Canvas 200x100, content 100x100 letterboxed → x offset 50.
+        CanvasLayoutTransform {
+            capture_rect: RectF { x: 0.0, y: 0.0, w: 100.0, h: 100.0 },
+            source_size: (100, 100),
+            content_rect: RectF { x: 50.0, y: 0.0, w: 100.0, h: 100.0 },
+            scale: 1.0,
+            crop_rect: None,
+        }
+    }
+
+    fn ann(kind: ProjectAnnotationKind) -> ProjectAnnotation {
+        ProjectAnnotation {
+            id: "a1".into(),
+            kind,
+            start_ms: 0,
+            end_ms: Some(1000),
+            x: 0.0,
+            y: 0.0,
+            w: 0.5,
+            h: 0.5,
+            text: "hi".into(),
+            color: "#FF0000".into(),
+            opacity: 1.0,
+            stroke_px: 2,
+            font_size_px: 20,
+            filled: false,
+        }
+    }
+
+    #[test]
+    fn annotation_rect_maps_into_letterboxed_content() {
+        // content norm (0,0)..(0.5,0.5) → canvas (50,0)..(100,50).
+        let doc = AnnotationDocument { version: 1, items: vec![ann(ProjectAnnotationKind::Box)] };
+        let input = OverlayInput {
+            canvas_w: 200, canvas_h: 100,
+            annotations: Some(&doc),
+            annotation_transform: transform(),
+            captions: None,
+        };
+        let prims = frame_prims(&input, 500);
+        match &prims[0] {
+            GpuPrim::RectOutline { x, y, w, h, .. } => {
+                assert!((x - 50.0).abs() < 0.01 && (y - 0.0).abs() < 0.01);
+                assert!((w - 50.0).abs() < 0.01 && (h - 50.0).abs() < 0.01);
+            }
+            other => panic!("expected outline, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn annotation_inactive_outside_window() {
+        let doc = AnnotationDocument { version: 1, items: vec![ann(ProjectAnnotationKind::Box)] };
+        let input = OverlayInput {
+            canvas_w: 200, canvas_h: 100,
+            annotations: Some(&doc),
+            annotation_transform: transform(),
+            captions: None,
+        };
+        assert!(frame_prims(&input, 1500).is_empty());
+    }
+
+    #[test]
+    fn caption_bottom_center_canvas_space() {
+        let doc = CaptionDocument {
+            version: 1,
+            items: vec![CaptionItem {
+                id: "c1".into(), start_ms: 0, end_ms: Some(1000),
+                text: "hello".into(), style: None,
+            }],
+            styles: Default::default(),
+        };
+        let input = OverlayInput {
+            canvas_w: 200, canvas_h: 100,
+            annotations: None,
+            annotation_transform: transform(),
+            captions: Some(&doc),
+        };
+        let prims = frame_prims(&input, 500);
+        match &prims[0] {
+            GpuPrim::Text(t) => {
+                assert_eq!(t.anchor, TextAnchor::BottomCenter);
+                // max_w = 90% of 200 = 180; x centers the box: (200-180)/2=10.
+                assert!((t.x - 10.0).abs() < 0.01);
+                assert!((t.max_w - 180.0).abs() < 0.01);
+                // bottom margin 8% of 100 = 8px above bottom.
+                assert!((t.y - 8.0).abs() < 0.01);
+            }
+            other => panic!("expected text, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn highlight_and_arrow_kinds_supported() {
+        let mut h = ann(ProjectAnnotationKind::Highlight);
+        h.id = "h".into();
+        let mut ar = ann(ProjectAnnotationKind::Arrow);
+        ar.id = "ar".into();
+        let doc = AnnotationDocument { version: 1, items: vec![h, ar] };
+        let input = OverlayInput {
+            canvas_w: 200, canvas_h: 100,
+            annotations: Some(&doc),
+            annotation_transform: transform(),
+            captions: None,
+        };
+        let prims = frame_prims(&input, 500);
+        assert!(matches!(prims[0], GpuPrim::FilledRect { .. }));
+        assert!(matches!(prims[1], GpuPrim::Arrow { .. }));
+    }
+}

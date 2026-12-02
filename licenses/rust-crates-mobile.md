@@ -174,7 +174,7 @@
 | md-5 | 0.10.6 | iOS + Android | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/hashes | Copyright (c) 2006-2009 Graydon Hoare；Copyright (c) 2009-2013 Mozilla Foundation；Copyright (c) 2016 Artyom Pavlov |
 | memchr | 2.8.3 | iOS + Android | Unlicense OR MIT | MIT | https://github.com/BurntSushi/memchr | Copyright (c) 2015 Andrew Gallant |
 | mio | 1.2.3 | iOS + Android | MIT | MIT | https://github.com/tokio-rs/mio | Copyright (c) 2014 Carl Lerche and other MIO contributors |
-| nexusvl-remote | 0.4.0 | iOS + Android | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-remote | — |
+| nexusvl-remote | 0.5.0 | iOS + Android | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-remote | — |
 | nom | 8.0.0 | iOS + Android | MIT | MIT | https://github.com/rust-bakery/nom | Copyright (c) 2014-2019 Geoffroy Couprie |
 | num-bigint-dig | 0.8.6 | iOS + Android | MIT/Apache-2.0 | MIT | https://github.com/dignifiedquire/num-bigint | Copyright (c) 2014 The Rust Project Developers |
 | num-conv | 0.2.2 | iOS + Android | MIT OR Apache-2.0 | MIT | https://github.com/jhpratt/num-conv | Copyright (c) Jacob Pratt |
@@ -733,7 +733,7 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 ```
 
-### nexusvl-remote 0.4.0
+### nexusvl-remote 0.5.0
 
 ```
 这些包没有附许可证文件，许可证是 AGPL-3.0-or-later，标准文本见 https://spdx.org/licenses/AGPL-3.0-or-later.html ，版权归各自的作者（见上表）。

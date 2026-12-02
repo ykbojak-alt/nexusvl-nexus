@@ -23,6 +23,7 @@ pub mod cursor;
 pub mod document;
 pub mod error;
 pub mod export;
+pub mod gpu;
 pub mod layout;
 pub mod media;
 pub mod scene;

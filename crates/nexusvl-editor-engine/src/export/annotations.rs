@@ -57,6 +57,11 @@ pub fn remap_document(doc: &AnnotationDocument, plans: &[SegmentPlan], src_durat
 /// its path. `unrenderable` reports highlight/arrow items the ASS path skips
 /// (caller turns it into an export warning — same degradation contract as
 /// the recorder's burn path).
+///
+/// `layout` = screen-content → canvas transform. Annotation coords are
+/// content-normalized; without it `annotations_to_ass` would map them onto
+/// the whole canvas (wrong under letterbox/pillarbox — E3-A HIGH). Pass the
+/// same transform the GPU path uses.
 pub fn write_ass(
     doc: &AnnotationDocument,
     plans: &[SegmentPlan],
@@ -64,10 +69,19 @@ pub fn write_ass(
     width: u32,
     height: u32,
     dir: &Path,
+    layout: Option<&crate::layout::CanvasLayoutTransform>,
 ) -> Result<(PathBuf, AssCounts)> {
     let (remapped, dropped) = remap_document(doc, plans, src_duration_ms);
     let unrenderable = unrenderable_count(&remapped);
-    let ass = annotations_to_ass(&remapped, width, height, output_duration(plans).max(1));
+    let laid_out;
+    let doc_ref = match layout {
+        Some(t) => {
+            laid_out = crate::annotations::layout::to_canvas_space(&remapped, t, width, height);
+            &laid_out
+        }
+        None => &remapped,
+    };
+    let ass = annotations_to_ass(doc_ref, width, height, output_duration(plans).max(1));
     let path = dir.join("annotations.ass");
     std::fs::write(&path, ass)?;
     Ok((
@@ -167,5 +181,40 @@ mod tests {
         let p = Path::new(r"C:\tmp\my dir\ann.ass");
         let e = escape_subtitles_path(p);
         assert_eq!(e, "'C\\:/tmp/my dir/ann.ass'");
+    }
+
+    /// E3-A HIGH regression: annotation coords are screen-content-normalized;
+    /// under letterbox the ASS \pos must land inside the content rect, not
+    /// span the whole canvas.
+    #[test]
+    fn write_ass_maps_coords_through_layout_transform() {
+        use nexusvl_recorder::project::{ProjectAnnotation, ProjectAnnotationKind};
+        use crate::layout::{CanvasLayoutTransform, RectF};
+        // Canvas 100x100, content 50x50 centered → content (0,0) = canvas (25,25).
+        let t = CanvasLayoutTransform {
+            capture_rect: RectF { x: 0.0, y: 0.0, w: 50.0, h: 50.0 },
+            source_size: (50, 50),
+            content_rect: RectF { x: 25.0, y: 25.0, w: 50.0, h: 50.0 },
+            scale: 1.0,
+            crop_rect: None,
+        };
+        let doc = AnnotationDocument {
+            version: 1,
+            items: vec![ProjectAnnotation {
+                id: "t".into(), kind: ProjectAnnotationKind::Text,
+                start_ms: 2_500, end_ms: Some(3_500),
+                x: 0.0, y: 0.0, w: 0.0, h: 0.0,
+                text: "hi".into(), ..Default::default()
+            }],
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let (path, _) = write_ass(&doc, &plans()[..1], 10_000, 100, 100, dir.path(), Some(&t)).unwrap();
+        let ass = std::fs::read_to_string(&path).unwrap();
+        // \pos must be canvas px (25,25), not content-edge (0,0).
+        assert!(ass.contains("\\pos(25,25)"), "{ass}");
+        // Without layout the same doc maps to canvas origin — the bug.
+        let (path2, _) = write_ass(&doc, &plans()[..1], 10_000, 100, 100, dir.path(), None).unwrap();
+        let ass2 = std::fs::read_to_string(&path2).unwrap();
+        assert!(ass2.contains("\\pos(0,0)"), "{ass2}");
     }
 }

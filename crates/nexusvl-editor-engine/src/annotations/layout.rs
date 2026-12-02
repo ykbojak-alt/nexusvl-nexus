@@ -47,6 +47,40 @@ pub fn center_to_canvas(a: &nexusvl_recorder::project::ProjectAnnotation, t: &Ca
     t.content_norm_to_canvas(a.x + a.w / 2.0, a.y + a.h / 2.0)
 }
 
+/// Rewrite `doc` coords from screen-content-normalized space into
+/// **canvas-normalized** space (0..1 of the output canvas) via `t`.
+///
+/// The recorder's `annotations_to_ass` interprets `x/y/w/h` as fractions of
+/// the PlayRes (canvas) — feeding it content-space coords directly draws
+/// annotations across the whole canvas instead of inside the fitted screen
+/// rect (letterbox/pillarbox shift, CODEX-wede3areview HIGH). Mapping to
+/// canvas-normalized first makes `\pos`/drawing coords land exactly on the
+/// drawn content. `font_size_px`/`stroke_px` are canvas-px semantics already
+/// (same convention as the GPU path) — untouched.
+pub fn to_canvas_space(
+    doc: &nexusvl_recorder::project::AnnotationDocument,
+    t: &CanvasLayoutTransform,
+    canvas_w: u32,
+    canvas_h: u32,
+) -> nexusvl_recorder::project::AnnotationDocument {
+    let (cw, ch) = (canvas_w.max(1) as f64, canvas_h.max(1) as f64);
+    let items = doc
+        .items
+        .iter()
+        .map(|a| {
+            let (x0, y0) = t.content_norm_to_canvas(a.x, a.y);
+            let (x1, y1) = t.content_norm_to_canvas(a.x + a.w, a.y + a.h);
+            let mut b = a.clone();
+            b.x = x0.min(x1) / cw;
+            b.y = y0.min(y1) / ch;
+            b.w = (x1 - x0).abs() / cw;
+            b.h = (y1 - y0).abs() / ch;
+            b
+        })
+        .collect();
+    nexusvl_recorder::project::AnnotationDocument { version: doc.version, items }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -69,10 +103,42 @@ mod tests {
             source_size: (50, 50),
             content_rect: RectF { x: 25.0, y: 25.0, w: 50.0, h: 50.0 },
             scale: 1.0,
+            crop_rect: None,
         };
         let a = ProjectAnnotation { x: 0.0, y: 0.0, w: 1.0, h: 1.0, ..Default::default() };
         let r = rect_to_canvas(&a, &t);
         assert!((r.x - 25.0).abs() < 1e-6 && (r.y - 25.0).abs() < 1e-6);
         assert!((r.w - 50.0).abs() < 1e-6 && (r.h - 50.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn to_canvas_space_maps_content_norm_to_canvas_norm() {
+        // Canvas 100x100, content 50x50 centered at (25,25) — the E3-A HIGH
+        // letterbox case: content (0,0)..(1,1) must become canvas
+        // (0.25,0.25)..(0.75,0.75), NOT stay 0..1.
+        let t = CanvasLayoutTransform {
+            capture_rect: RectF { x: 0.0, y: 0.0, w: 50.0, h: 50.0 },
+            source_size: (50, 50),
+            content_rect: RectF { x: 25.0, y: 25.0, w: 50.0, h: 50.0 },
+            scale: 1.0,
+            crop_rect: None,
+        };
+        let a = ProjectAnnotation { x: 0.0, y: 0.0, w: 1.0, h: 1.0, ..Default::default() };
+        let doc = nexusvl_recorder::project::AnnotationDocument { version: 1, items: vec![a] };
+        let out = to_canvas_space(&doc, &t, 100, 100);
+        let b = &out.items[0];
+        assert!((b.x - 0.25).abs() < 1e-6 && (b.y - 0.25).abs() < 1e-6);
+        assert!((b.w - 0.5).abs() < 1e-6 && (b.h - 0.5).abs() < 1e-6);
+        // Identity transform → unchanged.
+        let id = CanvasLayoutTransform {
+            capture_rect: RectF { x: 0.0, y: 0.0, w: 100.0, h: 100.0 },
+            source_size: (100, 100),
+            content_rect: RectF { x: 0.0, y: 0.0, w: 100.0, h: 100.0 },
+            scale: 1.0,
+            crop_rect: None,
+        };
+        let same = to_canvas_space(&doc, &id, 100, 100);
+        assert_eq!(same.items[0].x, 0.0);
+        assert!((same.items[0].w - 1.0).abs() < 1e-6);
     }
 }

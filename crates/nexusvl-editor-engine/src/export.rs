@@ -10,6 +10,7 @@
 pub mod annotations;
 pub mod cursor_overlay;
 pub mod encoder_probe;
+pub mod gpu_overlay;
 pub mod job;
 pub mod metadata;
 pub mod presets;
@@ -203,6 +204,59 @@ pub fn export_headless(req: &ExportRequest) -> Result<ExportReport> {
 
 /// [`export_headless`] with E5 hooks (progress/cancel). Identical pipeline;
 /// hooks only observe and may cancel.
+/// C1 mode resolution for one overlay track (E3 §E3 contract):
+/// `gpu_compositor` is honored only when `gpu_ready`; otherwise the track's
+/// `render.fallback` decides — `ass_overlay` degrades with a recorded
+/// [`FallbackEntry`], `none` is a hard error, and `gpu_compositor` as a
+/// *fallback* is meaningless (the requested mode already failed) so it is
+/// coerced to `ass_overlay` with a warning instead of panicking
+/// (CODEX-wede3areview MED-1).
+fn resolve_render_mode(
+    requested: RenderMode,
+    fallback: RenderMode,
+    gpu_ready: bool,
+    gpu_reason: &str,
+    layer: &str,
+    fallbacks: &mut Vec<FallbackEntry>,
+    warnings: &mut Vec<String>,
+) -> Result<RenderMode> {
+    if requested != RenderMode::GpuCompositor {
+        return Ok(requested);
+    }
+    if gpu_ready {
+        return Ok(RenderMode::GpuCompositor);
+    }
+    match fallback {
+        RenderMode::AssOverlay => {
+            fallbacks.push(FallbackEntry {
+                layer: "renderer".into(),
+                requested: "gpu_compositor".into(),
+                effective: "ass_overlay".into(),
+                reason: gpu_reason.into(),
+            });
+            warnings.push(format!(
+                "{layer} requested gpu_compositor — fell back to ass_overlay ({gpu_reason})"
+            ));
+            Ok(RenderMode::AssOverlay)
+        }
+        RenderMode::None => Err(EngineError::Unsupported(format!(
+            "{layer} render.mode gpu_compositor without ass_overlay fallback"
+        ))),
+        RenderMode::GpuCompositor => {
+            fallbacks.push(FallbackEntry {
+                layer: "renderer".into(),
+                requested: "gpu_compositor".into(),
+                effective: "ass_overlay".into(),
+                reason: format!("{gpu_reason}; invalid fallback gpu_compositor coerced to ass_overlay"),
+            });
+            warnings.push(format!(
+                "{layer} render.fallback gpu_compositor is invalid — fell back to ass_overlay ({gpu_reason})"
+            ));
+            Ok(RenderMode::AssOverlay)
+        }
+    }
+}
+
 pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) -> Result<ExportReport> {
     let tools = Tools::resolve(req.ffmpeg_path.as_deref(), req.ffprobe_path.as_deref())?;
     let mut hooks = hooks;
@@ -287,36 +341,40 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
 
     // C1: `render.mode` is canonical; `burnMode` is the legacy alias —
     // effective_mode() applies the documented precedence. `gpu_compositor`
-    // falls back per `render.fallback` (E3 contract): ass_overlay proceeds
-    // with a recorded FallbackEntry; no/unsupported fallback is an error.
-    // `ann_effective` is the mode actually used downstream (burn gate and
-    // report) — distinct from the *requested* mode.
+    // (E3-B): with `wgpu`+`glyphon` compiled AND a usable adapter the GPU
+    // overlay path runs; otherwise it falls back per `render.fallback`
+    // with a recorded FallbackEntry; a `none` fallback stays a hard error.
+    // `*_effective` is the mode actually used downstream (burn gate, GPU
+    // prim selection and report) — distinct from the *requested* mode.
     let ann_requested = doc.tracks.annotations.effective_mode();
-    let ann_effective = match ann_requested {
-        RenderMode::GpuCompositor => {
-            match doc.tracks.annotations.effective_fallback() {
-                RenderMode::AssOverlay => {
-                    fallbacks.push(FallbackEntry {
-                        layer: "renderer".into(),
-                        requested: "gpu_compositor".into(),
-                        effective: "ass_overlay".into(),
-                        reason: "E1 headless export has no GPU compositor (E3)".into(),
-                    });
-                    warnings.push(
-                        "annotations requested gpu_compositor — fell back to ass_overlay (E1)".into(),
-                    );
-                    RenderMode::AssOverlay
-                }
-                RenderMode::None => {
-                    return Err(EngineError::Unsupported(
-                        "annotations render.mode gpu_compositor without ass_overlay fallback — E3 required".into(),
-                    ));
-                }
-                RenderMode::GpuCompositor => unreachable!(),
-            }
-        }
-        m => m,
+    let cap_requested = doc.tracks.captions.effective_mode();
+    let gpu_wanted = ann_requested == RenderMode::GpuCompositor
+        || cap_requested == RenderMode::GpuCompositor;
+    // One adapter probe per export, only when a track asked for GPU.
+    let gpu_ready = gpu_wanted && gpu_overlay::available();
+    let gpu_reason: &str = if gpu_overlay::compiled() {
+        "no usable GPU adapter"
+    } else {
+        "wgpu/glyphon features not compiled"
     };
+    let mut ann_effective = resolve_render_mode(
+        ann_requested,
+        doc.tracks.annotations.effective_fallback(),
+        gpu_ready,
+        gpu_reason,
+        "annotations",
+        &mut fallbacks,
+        &mut warnings,
+    )?;
+    let mut cap_effective = resolve_render_mode(
+        cap_requested,
+        doc.tracks.captions.effective_fallback(),
+        gpu_ready,
+        gpu_reason,
+        "captions",
+        &mut fallbacks,
+        &mut warnings,
+    )?;
     if !doc.tracks.screen.enabled {
         return Err(EngineError::Unsupported("screen track disabled — E1 requires screen".into()));
     }
@@ -343,6 +401,45 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
     };
     // Clamp segment ends to the probed duration when known.
     let clamp_ms = if screen_info.duration_ms > 0 { screen_info.duration_ms } else { doc.timeline.duration_ms };
+
+    // Screen-content → canvas transform, shared by the annotation ASS layout
+    // (E3-A HIGH fix), the GPU overlay prims and any ASS fallback write.
+    // Computed before the scene exists — identical inputs to build_scene +
+    // the explicit screen.transform override below.
+    let screen_rect_pre = {
+        let t = doc.tracks.screen.transform;
+        if t.w > 0 && t.h > 0 {
+            (t.x, t.y, t.w, t.h)
+        } else {
+            crate::scene::Scene {
+                canvas_w: doc.canvas.width,
+                canvas_h: doc.canvas.height,
+                fps: doc.canvas.fps,
+                background: doc.canvas.background.clone(),
+                screen_rect: (0, 0, 0, 0),
+                segments: vec![],
+                camera: None,
+                burn_ass: None,
+                captions_ass: None,
+            }
+            .fit_screen(screen_info.width, screen_info.height)
+        }
+    };
+    let content_transform = crate::layout::CanvasLayoutTransform::new(
+        crate::layout::RectF {
+            x: 0.0,
+            y: 0.0,
+            w: screen_info.width.max(1) as f64,
+            h: screen_info.height.max(1) as f64,
+        },
+        (screen_info.width.max(1), screen_info.height.max(1)),
+        crate::layout::RectF {
+            x: screen_rect_pre.0 as f64,
+            y: screen_rect_pre.1 as f64,
+            w: screen_rect_pre.2 as f64,
+            h: screen_rect_pre.3 as f64,
+        },
+    );
 
     let camera_path = camera_file(&doc, &base_dir);
     let camera_info = match (doc.tracks.camera.enabled, &camera_path) {
@@ -377,12 +474,15 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         return Err(EngineError::Export("effective timeline is empty".into()));
     }
 
-    // --- annotations → ASS ----------------------------------------------------
+    // --- annotations → ASS or GPU prims (E3-B) -------------------------------
+    // render.mode:none disables the track even when `enabled` is set.
+    // GPU-effective tracks are remapped once and kept for frame_prims;
+    // ASS-effective tracks go through write_ass as before (E3-A path).
     let tmp = tempfile::tempdir()?;
     let mut ass_path: Option<PathBuf> = None;
     let mut ann_counts = annotations::AssCounts::default();
-    // render.mode:none disables the burn even when `enabled` is set.
-    if doc.tracks.annotations.enabled && ann_effective == RenderMode::AssOverlay {
+    let mut ann_remapped: Option<nexusvl_recorder::project::AnnotationDocument> = None;
+    if doc.tracks.annotations.enabled && ann_effective != RenderMode::None {
         if let Some(name) = doc.tracks.annotations.file.as_ref().or(doc.source.annotations.as_ref()) {
             let p = base_dir.join(name);
             if p.is_file() {
@@ -397,55 +497,48 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
                             .into(),
                     );
                 }
-                let (ass, counts) = annotations::write_ass(
-                    &pa.doc, &plans, src_duration, doc.canvas.width, doc.canvas.height, tmp.path(),
-                )?;
-                ann_counts = counts;
-                if counts.skipped > 0 {
-                    warnings.push(format!(
-                        "{} annotation item(s) skipped (unsupported kind or outside kept segments)",
-                        counts.skipped
-                    ));
+                if ann_effective == RenderMode::GpuCompositor {
+                    // GPU path renders ALL spec kinds (text/box/highlight/
+                    // arrow) — nothing is "unrenderable" here.
+                    let (remapped, dropped) =
+                        annotations::remap_document(&pa.doc, &plans, src_duration);
+                    ann_counts = annotations::AssCounts {
+                        total: pa.doc.items.len() as u32,
+                        rendered: remapped.items.len() as u32,
+                        skipped: dropped as u32,
+                    };
+                    if dropped > 0 {
+                        warnings.push(format!(
+                            "{dropped} annotation item(s) fully inside disabled segments — dropped"
+                        ));
+                    }
+                    ann_remapped = Some(remapped);
+                } else {
+                    let (ass, counts) = annotations::write_ass(
+                        &pa.doc, &plans, src_duration, doc.canvas.width, doc.canvas.height, tmp.path(),
+                        Some(&content_transform),
+                    )?;
+                    ann_counts = counts;
+                    if counts.skipped > 0 {
+                        warnings.push(format!(
+                            "{} annotation item(s) skipped (unsupported kind or outside kept segments)",
+                            counts.skipped
+                        ));
+                    }
+                    ass_path = Some(ass);
                 }
-                ass_path = Some(ass);
             } else {
                 warnings.push(format!("annotations file missing: {}", p.display()));
             }
         }
     }
 
-    // --- captions → ASS (E3 §E3-C/D: import → normalize → remap → burn) ------
-    // Same C1 contract as annotations: render.mode canonical, ass_overlay
-    // fallback honored with a FallbackEntry, `none`/unsupported → error.
-    let cap_requested = doc.tracks.captions.effective_mode();
-    let cap_effective = match cap_requested {
-        RenderMode::GpuCompositor => {
-            match doc.tracks.captions.effective_fallback() {
-                RenderMode::AssOverlay => {
-                    fallbacks.push(FallbackEntry {
-                        layer: "renderer".into(),
-                        requested: "gpu_compositor".into(),
-                        effective: "ass_overlay".into(),
-                        reason: "E3A headless export has no GPU compositor".into(),
-                    });
-                    warnings.push(
-                        "captions requested gpu_compositor — fell back to ass_overlay (E3A)".into(),
-                    );
-                    RenderMode::AssOverlay
-                }
-                RenderMode::None => {
-                    return Err(EngineError::Unsupported(
-                        "captions render.mode gpu_compositor without ass_overlay fallback".into(),
-                    ));
-                }
-                RenderMode::GpuCompositor => unreachable!(),
-            }
-        }
-        m => m,
-    };
+    // --- captions → ASS or GPU prims (E3 §E3-C/D, E3-B) -----------------------
+    // Same C1 contract as annotations — `cap_effective` was resolved above.
     let mut cap_counts = crate::export::TrackCounts::default();
     let mut cap_ass_path: Option<PathBuf> = None;
-    if doc.tracks.captions.enabled && cap_effective == RenderMode::AssOverlay {
+    let mut cap_remapped: Option<crate::captions::CaptionDocument> = None;
+    if doc.tracks.captions.enabled && cap_effective != RenderMode::None {
         if let Some(name) = doc.tracks.captions.file.as_ref() {
             let p = base_dir.join(name);
             if p.is_file() {
@@ -464,7 +557,9 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
                     ));
                 }
                 let rendered = remapped.items.len();
-                if rendered > 0 {
+                if cap_effective == RenderMode::GpuCompositor {
+                    cap_remapped = Some(remapped);
+                } else if rendered > 0 {
                     let ass = crate::captions::ass_write::to_ass(
                         &remapped, doc.canvas.width, doc.canvas.height,
                     );
@@ -620,7 +715,13 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
                 w: scene.screen_rect.2 as f64,
                 h: scene.screen_rect.3 as f64,
             },
-        );
+        )
+        .with_crop(doc.tracks.screen.crop.map(|c| crate::layout::RectF {
+            x: c.x as f64,
+            y: c.y as f64,
+            w: c.w as f64,
+            h: c.h as f64,
+        }));
         let spec = cursor_overlay::OverlaySpec {
             canvas_w: doc.canvas.width as usize,
             canvas_h: doc.canvas.height as usize,
@@ -655,6 +756,118 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
                     effective: "none".into(),
                     reason: format!("{e}"),
                 });
+            }
+        }
+    }
+
+    // --- E3-B GPU overlay (annotations+captions via wgpu/glyphon) -------------
+    // Runs only for tracks whose effective mode is GpuCompositor. Produces a
+    // full-canvas RGBA qtrle .mov consumed as an `overlay` input between the
+    // annotations-ASS and captions-ASS stages — ordering stays correct for
+    // every gpu/ass mix (captions always land on top of annotations).
+    // Runtime failure degrades per-track to ASS when `render.fallback`
+    // allows; `none` fallback makes it a hard error (same C1 contract).
+    let mut gpu_overlay_path: Option<PathBuf> = None;
+    let mut gpu_ran = false;
+    let mut ann_on_gpu = false;
+    let want_gpu = ann_effective == RenderMode::GpuCompositor
+        || cap_effective == RenderMode::GpuCompositor;
+    if want_gpu {
+        let has_ann = ann_remapped.as_ref().map(|d| !d.items.is_empty()).unwrap_or(false);
+        let has_cap = cap_remapped.as_ref().map(|d| !d.items.is_empty()).unwrap_or(false);
+        if !has_ann && !has_cap {
+            // Nothing to draw — mode honored trivially, no overlay needed.
+        } else {
+            let input = gpu_overlay::OverlayInput {
+                canvas_w: doc.canvas.width,
+                canvas_h: doc.canvas.height,
+                annotations: if ann_effective == RenderMode::GpuCompositor {
+                    ann_remapped.as_ref()
+                } else {
+                    None
+                },
+                annotation_transform: content_transform,
+                captions: if cap_effective == RenderMode::GpuCompositor {
+                    cap_remapped.as_ref()
+                } else {
+                    None
+                },
+            };
+            let frames =
+                ((out_ms as f64 * doc.canvas.fps.max(1) as f64) / 1000.0).ceil() as usize;
+            let ov = tmp.path().join("gpu_overlay.mov");
+            match gpu_overlay::render_overlay(
+                &tools.ffmpeg, &input, frames, doc.canvas.fps.max(1), &ov,
+                EXPORT_TIMEOUT, cancel_flag.as_ref(),
+            ) {
+                Ok(()) => {
+                    gpu_overlay_path = Some(ov);
+                    gpu_ran = true;
+                    ann_on_gpu = ann_effective == RenderMode::GpuCompositor && has_ann;
+                }
+                Err(e) => {
+                    // Per-track fallback honoring render.fallback (C1) —
+                    // the two doc types differ, so this stays explicit.
+                    if ann_effective == RenderMode::GpuCompositor && ann_remapped.is_some() {
+                        match doc.tracks.annotations.effective_fallback() {
+                            RenderMode::AssOverlay => {
+                                fallbacks.push(FallbackEntry {
+                                    layer: "annotations".into(),
+                                    requested: "gpu_compositor".into(),
+                                    effective: "ass_overlay".into(),
+                                    reason: format!("gpu overlay render failed: {e}"),
+                                });
+                                let docu = ann_remapped.take().unwrap();
+                                let laid = crate::annotations::layout::to_canvas_space(
+                                    &docu, &content_transform,
+                                    doc.canvas.width, doc.canvas.height,
+                                );
+                                let ass = nexusvl_recorder::annotations_to_ass(
+                                    &laid, doc.canvas.width, doc.canvas.height, out_ms,
+                                );
+                                let p = tmp.path().join("annotations.ass");
+                                if std::fs::write(&p, ass).is_ok() {
+                                    scene.burn_ass = Some(p.display().to_string());
+                                }
+                                ann_effective = RenderMode::AssOverlay;
+                            }
+                            _ => {
+                                return Err(EngineError::Unsupported(format!(
+                                    "annotations gpu_compositor render failed and fallback is not ass_overlay: {e}"
+                                )));
+                            }
+                        }
+                    }
+                    if cap_effective == RenderMode::GpuCompositor && cap_remapped.is_some() {
+                        match doc.tracks.captions.effective_fallback() {
+                            RenderMode::AssOverlay => {
+                                fallbacks.push(FallbackEntry {
+                                    layer: "captions".into(),
+                                    requested: "gpu_compositor".into(),
+                                    effective: "ass_overlay".into(),
+                                    reason: format!("gpu overlay render failed: {e}"),
+                                });
+                                let docu = cap_remapped.take().unwrap();
+                                let ass = crate::captions::ass_write::to_ass(
+                                    &docu, doc.canvas.width, doc.canvas.height,
+                                );
+                                let p = tmp.path().join("captions.ass");
+                                if std::fs::write(&p, ass).is_ok() {
+                                    scene.captions_ass = Some(p.display().to_string());
+                                }
+                                cap_effective = RenderMode::AssOverlay;
+                            }
+                            _ => {
+                                return Err(EngineError::Unsupported(format!(
+                                    "captions gpu_compositor render failed and fallback is not ass_overlay: {e}"
+                                )));
+                            }
+                        }
+                    }
+                    warnings.push(format!(
+                        "gpu overlay render failed — affected tracks fell back to ASS: {e}"
+                    ));
+                }
             }
         }
     }
@@ -747,6 +960,7 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
             &venc, audio_codec, &meta_args,
             cursor_overlay_path.as_deref(),
             zoom_chain.as_ref().map(|(f, l)| (f.as_str(), l.as_str())),
+            gpu_overlay_path.as_deref(),
         );
         if want_events {
             // -progress is a global option; pipe:1 carries out_time blocks.
@@ -850,11 +1064,6 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         }
     }
 
-    let mode_str = |m: RenderMode| match m {
-        RenderMode::GpuCompositor => "gpu_compositor",
-        RenderMode::AssOverlay => "ass_overlay",
-        RenderMode::None => "none",
-    };
     // document_rev reflects the EFFECTIVE document: preset-resolved
     // layout/resolution are written back into doc.export before revision()
     // so two presets can't collide on the same rev (§E0.6 consumers).
@@ -866,15 +1075,43 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         h: doc.canvas.height,
     };
 
+    // Renderer report (C4/D-E3B-5): `requested`/`effective` describe the
+    // overlay renderer across BOTH tracks — gpu wins over ass, ass over
+    // none. `backend` is the pixel path actually used; parity stays
+    // Approximate (GPU-overlay vs ASS parity is not proven — HIGH-1).
+    let any_requested_gpu = ann_requested == RenderMode::GpuCompositor
+        || cap_requested == RenderMode::GpuCompositor;
+    let any_requested_ass = ann_requested == RenderMode::AssOverlay
+        || cap_requested == RenderMode::AssOverlay;
+    let rep_requested = if any_requested_gpu {
+        "gpu_compositor"
+    } else if any_requested_ass {
+        "ass_overlay"
+    } else {
+        "none"
+    };
+    let any_effective_ass = ann_effective == RenderMode::AssOverlay
+        || cap_effective == RenderMode::AssOverlay;
+    let rep_effective = if gpu_ran {
+        "gpu_compositor"
+    } else if any_effective_ass {
+        "ass_overlay"
+    } else {
+        "none"
+    };
     Ok(ExportReport {
         ok: true,
         document_rev: doc.revision(),
         output_path: req.output_path.clone(),
         duration_ms: out_ms,
         renderer: RendererInfo {
-            requested: mode_str(ann_requested).into(),
-            effective: mode_str(ann_effective).into(),
-            backend: crate::compositor::RendererBackend::FfmpegFilter,
+            requested: rep_requested.into(),
+            effective: rep_effective.into(),
+            backend: if gpu_ran {
+                crate::compositor::RendererBackend::GpuCompositor
+            } else {
+                crate::compositor::RendererBackend::FfmpegFilter
+            },
             parity_grade: crate::compositor::ParityGrade::Approximate,
         },
         encoder: EncoderInfo {
@@ -891,7 +1128,7 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
             total: ann_counts.total,
             rendered: ann_counts.rendered,
             skipped: ann_counts.skipped,
-            format: Some("ass".into()),
+            format: Some(if ann_on_gpu { "gpu".into() } else { "ass".into() }),
         },
         captions: cap_counts,
         metadata: MetadataInfo { written: meta_written },
@@ -951,6 +1188,9 @@ fn build_argv(
     // E2: zoom filter fragment + its output label (`[vzoom]`), inserted
     // between `[vfit]` and the background composite.
     zoom_chain: Option<(&str, &str)>,
+    // E3-B: pre-rendered GPU overlay video (annotations/captions), extra
+    // `-i` appended after cursor — index = 1 + camera? + cursor?.
+    gpu_overlay: Option<&Path>,
 ) -> Vec<String> {
     let n = plans.len();
     let mut filters: Vec<String> = Vec::new();
@@ -1035,13 +1275,29 @@ fn build_argv(
         vbg
     };
 
+    // E3-B GPU overlay sits BETWEEN the two ASS stages: anything it carries
+    // lands above annotations-ASS but below captions-ASS, which keeps
+    // "captions on top" true for every gpu/ass mix of the two tracks.
+    let vgpu = if let Some(g) = gpu_overlay {
+        let idx = 1
+            + camera.map(|_| 1usize).unwrap_or(0)
+            + cursor_overlay.map(|_| 1usize).unwrap_or(0);
+        let _ = g;
+        filters.push(format!(
+            "{vsub}[{idx}:v]overlay=0:0:format=auto:eof_action=pass[vgpu]"
+        ));
+        "[vgpu]".to_string()
+    } else {
+        vsub
+    };
+
     // Captions burn (E3) — chained AFTER annotations so captions sit on top.
     let vcap = if let Some(ass) = &scene.captions_ass {
         let esc = annotations::escape_subtitles_path(Path::new(ass));
-        filters.push(format!("{vsub}subtitles={esc}[vcap]"));
+        filters.push(format!("{vgpu}subtitles={esc}[vcap]"));
         "[vcap]".to_string()
     } else {
-        vsub
+        vgpu
     };
 
     // E2 cursor overlay: full-canvas RGBA intermediate overlaid at 0,0 —
@@ -1094,6 +1350,10 @@ fn build_argv(
     if let Some(c) = cursor_overlay {
         argv.push("-i".into());
         argv.push(c.display().to_string());
+    }
+    if let Some(g) = gpu_overlay {
+        argv.push("-i".into());
+        argv.push(g.display().to_string());
     }
     argv.push("-filter_complex".into());
     argv.push(filters.join(";"));
@@ -1150,7 +1410,7 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (640, 360), None, None, None);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None);
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None);
         let joined = argv.join(" ");
         assert!(joined.contains("trim=start=1.000:end=3.000"), "{joined}");
         assert!(joined.contains("-map [vout2]"));
@@ -1172,7 +1432,7 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (640, 360), Some((320, 240)), Some("/tmp/a.ass".into()), None);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), Some(Path::new("cam.mp4")), true, Path::new("out.mp4"), 3_000, &mut w, &venc, "aac", &[], None, None);
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), Some(Path::new("cam.mp4")), true, Path::new("out.mp4"), 3_000, &mut w, &venc, "aac", &[], None, None, None);
         let joined = argv.join(" ");
         assert!(joined.contains("concat=n=2:v=1:a=1"), "{joined}");
         assert!(joined.contains("subtitles="), "ass burn present");
@@ -1188,10 +1448,53 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (640, 360), None, None, None);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("s.mp4"), None, false, Path::new("o.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None);
+        let argv = build_argv(&d, &sc, &plans, Path::new("s.mp4"), None, false, Path::new("o.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None);
         let joined = argv.join(" ");
         assert!(joined.contains("-an"));
         assert!(!joined.contains("atrim"));
         assert!(!joined.contains("-c:a"));
+    }
+
+    /// CODEX-wede3areview MED-1: `fallback: gpu_compositor` must degrade to
+    /// ass_overlay with a recorded FallbackEntry — never panic.
+    #[test]
+    fn resolve_mode_gpu_fallback_coerces_to_ass() {
+        let mut fbs = Vec::new();
+        let mut warns = Vec::new();
+        let m = resolve_render_mode(
+            RenderMode::GpuCompositor, RenderMode::GpuCompositor, false,
+            "no adapter", "annotations", &mut fbs, &mut warns,
+        ).unwrap();
+        assert_eq!(m, RenderMode::AssOverlay);
+        assert_eq!(fbs.len(), 1);
+        assert_eq!(fbs[0].effective, "ass_overlay");
+        assert!(!warns.is_empty());
+    }
+
+    #[test]
+    fn resolve_mode_none_fallback_is_hard_error() {
+        let mut fbs = Vec::new();
+        let mut warns = Vec::new();
+        let r = resolve_render_mode(
+            RenderMode::GpuCompositor, RenderMode::None, false,
+            "no adapter", "captions", &mut fbs, &mut warns,
+        );
+        assert!(r.is_err());
+        assert!(fbs.is_empty());
+    }
+
+    #[test]
+    fn resolve_mode_gpu_ready_and_non_gpu_passthrough() {
+        let mut fbs = Vec::new();
+        let mut warns = Vec::new();
+        assert_eq!(
+            resolve_render_mode(RenderMode::GpuCompositor, RenderMode::None, true, "", "a", &mut fbs, &mut warns).unwrap(),
+            RenderMode::GpuCompositor
+        );
+        assert_eq!(
+            resolve_render_mode(RenderMode::AssOverlay, RenderMode::None, false, "", "a", &mut fbs, &mut warns).unwrap(),
+            RenderMode::AssOverlay
+        );
+        assert!(fbs.is_empty() && warns.is_empty());
     }
 }

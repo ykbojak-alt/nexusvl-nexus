@@ -9,10 +9,12 @@ description = "NexusVL editor/export engine: RenderDocument contract, R4 project
 # Headless document/timeline/export path — no GPU window required (E0/E1).
 default = ["headless"]
 headless = []
-# GPU compositor path (E2+ cursor/zoom FX). No deps yet — reserved.
-wgpu = []
-# Text/captions via glyphon (E3+). No deps yet — reserved.
-glyphon = []
+# GPU compositor path (E3-B): offscreen wgpu context + shape pipeline.
+# All desktop backends enabled so a headless adapter exists everywhere;
+# no windowing/surface deps — engine renders to a texture and reads back.
+wgpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
+# Text via glyphon (cosmic-text/fontdb). Depends on `wgpu`.
+glyphon = ["wgpu", "dep:glyphon"]
 # `nexusvl-render` CLI driver (validate/document/export subcommands).
 cli = []
 
@@ -29,3 +31,10 @@ sha2 = "0.10"
 tempfile = "3"
 thiserror.workspace = true
 tracing.workspace = true
+# E3-B optional GPU stack — OFF by default (spec §3: no default wgpu/glyphon).
+wgpu = { version = "30", optional = true, default-features = false, features = [
+    "wgsl", "vulkan", "dx12", "metal", "gles",
+] }
+glyphon = { version = "0.12", optional = true }
+pollster = { version = "0.4", optional = true }
+bytemuck = { version = "1", optional = true, features = ["derive"] }

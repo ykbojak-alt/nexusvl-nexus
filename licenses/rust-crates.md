@@ -7,7 +7,7 @@ Linux（x86_64 GNU）上真正编进去的第三方 crate，合成一张表，�
 把这个 crate 自带的许可证文件原样附在文末。所有 crate 都没有改过，源码在各自的仓库和 crates.io 上对应的版本里
 （MPL-2.0 的几个也一样：没有改动，源码见表里的仓库地址）。
 
-一共 580 个。许可证表达式的分布：
+一共 581 个。许可证表达式的分布：
 
 - MIT OR Apache-2.0：259
 - MIT：135
@@ -22,13 +22,13 @@ Linux（x86_64 GNU）上真正编进去的第三方 crate，合成一张表，�
 - BSL-1.0：3
 - Zlib：3
 - Apache-2.0 OR ISC OR MIT：3
+- AGPL-3.0-or-later：3
 - MIT OR Apache-2.0 OR Zlib：3
 - CC0-1.0 OR MIT-0 OR Apache-2.0：2
 - Apache-2.0/MIT：2
 - Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT：2
 - MIT OR Zlib OR Apache-2.0：2
 - BSD-3-Clause OR Apache-2.0：2
-- AGPL-3.0-or-later：2
 - BSD-3-Clause OR MIT OR Apache-2.0：2
 - ISC：2
 - Unlicense/MIT：2
@@ -125,14 +125,14 @@ Linux（x86_64 GNU）上真正编进去的第三方 crate，合成一张表，�
 | core-foundation-sys | 0.8.7 | macOS | MIT OR Apache-2.0 | MIT | https://github.com/servo/core-foundation-rs | Copyright (c) 2012-2013 Mozilla Foundation |
 | core-graphics | 0.25.0 | macOS | MIT OR Apache-2.0 | MIT | https://github.com/servo/core-foundation-rs | Copyright (c) 2012-2013 Mozilla Foundation |
 | core-graphics-types | 0.2.0 | macOS | MIT OR Apache-2.0 | MIT | https://github.com/servo/core-foundation-rs | Copyright (c) 2012-2013 Mozilla Foundation |
-| cpal | 0.17.3 | Windows | Apache-2.0 | Apache-2.0 | https://crates.io/crates/cpal | 作者：cpal authors |
+| cpal | 0.17.3 | Windows | Apache-2.0 | Apache-2.0 | https://github.com/RustAudio/cpal | — |
 | cpufeatures | 0.2.17 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/utils | Copyright (c) 2020-2025 The RustCrypto Project Developers |
 | cpufeatures | 0.3.1 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/utils | Copyright (c) 2020-2026 The RustCrypto Project Developers |
 | crc24 | 0.1.6 | 全部 | MIT/Apache-2.0 | MIT | https://github.com/sellibitze/crc24-rs.git | 作者：Sebastian Gesemann |
 | crc32fast | 1.5.2 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/srijs/rust-crc32fast | Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors |
 | crossbeam-channel | 0.5.17 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/crossbeam-rs/crossbeam | Copyright (c) 2019 The Crossbeam Project Developers；copyright protection under copyright law or other applicable laws.；Copyright (c) 2009 The Go Authors. All rights reserved. |
-| crossbeam-deque | 0.8.8 | Windows | MIT OR Apache-2.0 | MIT | https://crates.io/crates/crossbeam-deque | Copyright (c) 2019 The Crossbeam Project Developers |
-| crossbeam-epoch | 0.9.21 | Windows | MIT OR Apache-2.0 | MIT | https://crates.io/crates/crossbeam-epoch | Copyright (c) 2019 The Crossbeam Project Developers |
+| crossbeam-deque | 0.8.8 | Windows | MIT OR Apache-2.0 | MIT | https://github.com/crossbeam-rs/crossbeam | Copyright (c) 2019 The Crossbeam Project Developers |
+| crossbeam-epoch | 0.9.21 | Windows | MIT OR Apache-2.0 | MIT | https://github.com/crossbeam-rs/crossbeam | Copyright (c) 2019 The Crossbeam Project Developers |
 | crossbeam-utils | 0.8.23 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/crossbeam-rs/crossbeam | Copyright (c) 2019 The Crossbeam Project Developers |
 | crypto-bigint | 0.5.5 | 全部 | Apache-2.0 OR MIT | MIT | https://github.com/RustCrypto/crypto-bigint | Copyright (c) 2021 The RustCrypto Project Developers |
 | crypto-common | 0.1.7 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/traits | Copyright (c) 2021 RustCrypto Developers |
@@ -150,7 +150,7 @@ Linux（x86_64 GNU）上真正编进去的第三方 crate，合成一张表，�
 | darling_core | 0.24.1 | 全部 | MIT | MIT | https://github.com/TedDriggs/darling | Copyright (c) 2017 Ted Driggs |
 | darling_macro | 0.20.11 | 全部 | MIT | MIT | https://github.com/TedDriggs/darling | Copyright (c) 2017 Ted Driggs |
 | darling_macro | 0.24.1 | 全部 | MIT | MIT | https://github.com/TedDriggs/darling | Copyright (c) 2017 Ted Driggs |
-| dasp_sample | 0.11.0 | Windows | MIT OR Apache-2.0 | MIT | https://crates.io/crates/dasp_sample | 作者：dasp_sample authors |
+| dasp_sample | 0.11.0 | Windows | MIT OR Apache-2.0 | MIT | https://github.com/rustaudio/sample.git | 作者：mitchmindtree |
 | data-encoding | 2.11.1 | 全部 | MIT | MIT | https://github.com/ia0/data-encoding | Copyright (c) 2015-2020 Julien Cretin；Copyright (c) 2017-2020 Google Inc. |
 | dbl | 0.3.2 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/utils | Copyright (c) 2018-2019 The RustCrypto Project Developers |
 | dbus | 0.9.12 | Linux | Apache-2.0/MIT | MIT | https://github.com/diwic/dbus-rs | Copyright 2014-2018 David Henningsson <diwic@ubuntu.com> and other contributors；Copyright (c) 2014-2018 David Henningsson <diwic@ubuntu.com> and other contributors |
@@ -182,7 +182,7 @@ Linux（x86_64 GNU）上真正编进去的第三方 crate，合成一张表，�
 | ecdsa | 0.16.9 | 全部 | Apache-2.0 OR MIT | MIT | https://github.com/RustCrypto/signatures/tree/master/ecdsa | Copyright 2018-2022 RustCrypto Developers；Copyright (c) 2018-2022 RustCrypto Developers |
 | ed25519 | 2.2.3 | 全部 | Apache-2.0 OR MIT | MIT | https://github.com/RustCrypto/signatures/tree/master/ed25519 | Copyright 2018-2022 RustCrypto Developers；Copyright (c) 2018-2023 RustCrypto Developers |
 | ed25519-dalek | 2.2.0 | 全部 | BSD-3-Clause | BSD-3-Clause | https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek | Copyright (c) 2017-2019 isis agora lovecruft. All rights reserved. |
-| either | 1.19.0 | Windows | MIT OR Apache-2.0 | MIT | https://crates.io/crates/either | Copyright (c) 2015 |
+| either | 1.19.0 | Windows | MIT OR Apache-2.0 | MIT | https://github.com/rayon-rs/either | Copyright (c) 2015 |
 | elliptic-curve | 0.13.8 | 全部 | Apache-2.0 OR MIT | MIT | https://github.com/RustCrypto/traits/tree/master/elliptic-curve | Copyright (c) 2020-2022 RustCrypto Developers |
 | embed_plist | 1.2.2 | macOS | MIT OR Apache-2.0 | MIT | https://github.com/nvzqz/embed-plist-rs | Copyright (c) 2020 Nikolai Vazquez |
 | endi | 1.1.1 | Linux | MIT | MIT | https://github.com/zeenix/endi | 作者：Zeeshan Ali Khan |
@@ -318,8 +318,9 @@ Linux（x86_64 GNU）上真正编进去的第三方 crate，合成一张表，�
 | moxcms | 0.8.1 | 全部 | BSD-3-Clause OR Apache-2.0 | Apache-2.0 | https://github.com/awxkee/moxcms.git | Copyright 2024 Radzivon Bartoshyk；Copyright (c) Radzivon Bartoshyk. All rights reserved. |
 | muda | 0.20.0 | 全部 | Apache-2.0 OR MIT | MIT | https://github.com/tauri-apps/muda | Copyright (c) 2022-2022 Tauri Programme within The Commons Conservancy |
 | new_debug_unreachable | 1.0.6 | 全部 | MIT | MIT | https://github.com/mbrubeck/rust-debug-unreachable | Copyright (c) 2015 Jonathan Reem |
-| nexusvl-recorder | 0.4.0 | 全部 | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-recorder | — |
-| nexusvl-remote | 0.4.0 | 全部 | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-remote | — |
+| nexusvl-editor-engine | 0.5.0 | 全部 | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-editor-engine | — |
+| nexusvl-recorder | 0.5.0 | 全部 | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-recorder | — |
+| nexusvl-remote | 0.5.0 | 全部 | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-remote | — |
 | nom | 8.0.0 | 全部 | MIT | MIT | https://github.com/rust-bakery/nom | Copyright (c) 2014-2019 Geoffroy Couprie |
 | nu-ansi-term | 0.50.3 | 全部 | MIT | MIT | https://github.com/nushell/nu-ansi-term | Copyright (c) 2014 Benjamin Sago；Copyright (c) 2021-2022 The Nushell Project Developers |
 | num-bigint-dig | 0.8.6 | 全部 | MIT/Apache-2.0 | MIT | https://github.com/dignifiedquire/num-bigint | Copyright (c) 2014 The Rust Project Developers |
@@ -400,8 +401,8 @@ Linux（x86_64 GNU）上真正编进去的第三方 crate，合成一张表，�
 | rand_core | 0.6.4 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/rust-random/rand | Copyright 2018 Developers of the Rand project；Copyright (c) 2014 The Rust Project Developers |
 | rand_core | 0.9.5 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/rust-random/rand | Copyright 2018 Developers of the Rand project；Copyright (c) 2014 The Rust Project Developers |
 | raw-window-handle | 0.6.2 | 全部 | MIT OR Apache-2.0 OR Zlib | MIT | https://github.com/rust-windowing/raw-window-handle | Copyright (c) 2019 Osspial；Copyright (c) 2020 Osspial |
-| rayon | 1.12.0 | Windows | MIT OR Apache-2.0 | MIT | https://crates.io/crates/rayon | Copyright (c) 2010 The Rust Project Developers |
-| rayon-core | 1.13.0 | Windows | MIT OR Apache-2.0 | MIT | https://crates.io/crates/rayon-core | Copyright (c) 2010 The Rust Project Developers |
+| rayon | 1.12.0 | Windows | MIT OR Apache-2.0 | MIT | https://github.com/rayon-rs/rayon | Copyright (c) 2010 The Rust Project Developers |
+| rayon-core | 1.13.0 | Windows | MIT OR Apache-2.0 | MIT | https://github.com/rayon-rs/rayon | Copyright (c) 2010 The Rust Project Developers |
 | rcgen | 0.14.10 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/rustls/rcgen | Copyright (c) 2019-2026 est31 <MTest31@outlook.com> and contributors |
 | regex | 1.13.1 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/regex | Copyright (c) 2014 The Rust Project Developers |
 | regex-automata | 0.4.18 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/regex | Copyright (c) 2014 The Rust Project Developers |
@@ -564,7 +565,7 @@ Linux（x86_64 GNU）上真正编进去的第三方 crate，合成一张表，�
 | window-vibrancy | 0.8.1 | macOS + Windows | Apache-2.0 OR MIT | MIT | https://github.com/tauri-apps/tauri-plugin-vibrancy | Copyright (c) 2020-2022 Tauri Programme within The Commons Conservancy |
 | windows | 0.59.0 | Windows | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs | Copyright (c) Microsoft Corporation. |
 | windows | 0.62.2 | Windows | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs | Copyright (c) Microsoft Corporation. |
-| windows-capture | 2.0.1 | Windows | MIT | MIT | https://crates.io/crates/windows-capture | Copyright (c) 2023 NiiightmareXD |
+| windows-capture | 2.0.1 | Windows | MIT | MIT | https://github.com/NiiightmareXD/windows-capture | Copyright (c) 2023 NiiightmareXD |
 | windows-collections | 0.3.2 | Windows | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs | Copyright (c) Microsoft Corporation. |
 | windows-core | 0.59.0 | Windows | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs | Copyright (c) Microsoft Corporation. |
 | windows-core | 0.62.2 | Windows | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs | Copyright (c) Microsoft Corporation. |
@@ -1514,7 +1515,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### nexusvl-recorder 0.4.0、nexusvl-remote 0.4.0
+### nexusvl-editor-engine 0.5.0、nexusvl-recorder 0.5.0、nexusvl-remote 0.5.0
 
 ```
 这些包没有附许可证文件，许可证是 AGPL-3.0-or-later，标准文本见 https://spdx.org/licenses/AGPL-3.0-or-later.html ，版权归各自的作者（见上表）。

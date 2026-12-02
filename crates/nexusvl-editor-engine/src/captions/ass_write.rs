@@ -16,16 +16,26 @@ fn ass_time(ms: i64) -> String {
 }
 
 /// `#RRGGBB` → ASS `&H00BBGGRR&` (alpha 00 = opaque).
+/// Non-ASCII-hex input → white. Validation runs on BYTES before any str
+/// slicing — a multibyte char in a 6-byte string would otherwise panic on
+/// a non-char-boundary slice (CODEX-wede3areview MED-2).
 fn ass_color(hex: &str) -> String {
     let h = hex.trim_start_matches('#');
-    if h.len() == 6 {
-        let r = &h[0..2];
-        let g = &h[2..4];
-        let b = &h[4..6];
-        format!("&H00{b}{g}{r}&")
+    let b = h.as_bytes();
+    if b.len() == 6 && b.iter().all(|c| c.is_ascii_hexdigit()) {
+        // All-ASCII ⇒ byte slices are char-boundary safe.
+        let (r, g, bl) = (&h[0..2], &h[2..4], &h[4..6]);
+        format!("&H00{bl}{g}{r}&")
     } else {
         "&H00FFFFFF&".into()
     }
+}
+
+/// Sanitize a value interpolated into a comma-separated ASS field
+/// (style name, fontname): newlines would inject whole script lines and
+/// commas would shift every following field (CODEX-wede3areview MED-3).
+fn ass_field(s: &str) -> String {
+    s.replace(['\r', '\n', ','], " ")
 }
 
 /// Escape text for the Dialogue Text field: `\` → `\\` is NOT needed
@@ -75,9 +85,10 @@ pub fn to_ass(doc: &CaptionDocument, canvas_w: u32, canvas_h: u32) -> String {
         let margin_r = margin_l;
         let bold = if s.bold { -1 } else { 0 };
         let italic = if s.italic { -1 } else { 0 };
-        let font = s.font_family.clone().unwrap_or_else(|| "Arial".into());
+        let font = ass_field(&s.font_family.clone().unwrap_or_else(|| "Arial".into()));
         out.push_str(&format!(
-            "Style: {name},{font},{fs},{},{},{},{}, {},{},0,0,100,100,0,0,1,{outline},{shadow},2,{margin_l},{margin_r},{margin_v},1\n",
+            "Style: {},{font},{fs},{},{},{},{}, {},{},0,0,100,100,0,0,1,{outline},{shadow},2,{margin_l},{margin_r},{margin_v},1\n",
+            ass_field(name),
             ass_color(&s.color),
             "&H000000FF&", // secondary ( karaoke ) — unused
             ass_color(&s.outline_color),
@@ -97,12 +108,18 @@ pub fn to_ass(doc: &CaptionDocument, canvas_w: u32, canvas_h: u32) -> String {
         }
         let style_name = item.style.clone().unwrap_or_else(|| DEFAULT_STYLE.into());
         // Style must exist in [V4+ Styles] — unknown names fall back.
-        let style_name = if used.iter().any(|(n, _)| *n == style_name) { style_name } else { DEFAULT_STYLE.into() };
+        // Compare on the SANITIZED form so a hostile style name can't split
+        // the Dialogue line via ',' or '\n' (MED-3).
+        let style_name = if used.iter().any(|(n, _)| ass_field(n) == ass_field(&style_name)) {
+            style_name
+        } else {
+            DEFAULT_STYLE.into()
+        };
         out.push_str(&format!(
             "Dialogue: 0,{},{},{},,0,0,0,,{}\n",
             ass_time(item.start_ms),
             ass_time(end.min(i64::MAX / 2)),
-            style_name,
+            ass_field(&style_name),
             escape_text(&item.text),
         ));
     }
@@ -136,5 +153,48 @@ mod tests {
         assert_eq!(ass_time(0), "0:00:00.00");
         assert_eq!(ass_time(65_400), "0:01:05.40");
         assert_eq!(ass_time(3_723_000), "1:02:03.00");
+    }
+
+    /// CODEX-wede3areview MED-2: non-ASCII-hex colors must not panic the
+    /// byte-slice and must degrade to white.
+    #[test]
+    fn ass_color_survives_multibyte_and_garbage() {
+        assert_eq!(ass_color("#FFD400"), "&H0000D4FF&");
+        for bad in ["фыва", "ééééé", "#12345", "#1234567", "gggggg", ""] {
+            assert_eq!(ass_color(bad), "&H00FFFFFF&", "input {bad:?}");
+        }
+    }
+
+    /// CODEX-wede3areview MED-3: fontFamily/style names are interpolated
+    /// into comma-separated ASS fields — CR/LF/comma must be neutralized
+    /// so a hostile value can't inject lines or shift fields.
+    #[test]
+    fn ass_fields_neutralize_injection() {
+        let doc = CaptionDocument {
+            version: 1,
+            items: vec![CaptionItem {
+                id: "c1".into(), start_ms: 0, end_ms: Some(1000),
+                text: "hi".into(), style: Some("evil\nDialogue: 0,0:00:00.00,default,,0,0,0,,pwned".into()),
+            }],
+            styles: Default::default(),
+        };
+        let mut style = super::super::model::CaptionStyle::default();
+        style.font_family = Some("Evil,Font\nInjected: x".into());
+        let mut styles = std::collections::BTreeMap::new();
+        styles.insert("evil\nDialogue: 0,0:00:00.00,default,,0,0,0,,pwned".to_string(), style);
+        let doc = CaptionDocument { styles, ..doc };
+        let ass = to_ass(&doc, 1920, 1080);
+        // Exactly one injected-looking Dialogue? No — the hostile style name
+        // sanitizes to a single field; count real Dialogue lines = 1.
+        assert_eq!(ass.matches("Dialogue: 0,").count(), 1, "{ass}");
+        // No raw newline survived inside the Style/Dialogue fields: every
+        // line is a well-formed ASS record.
+        for line in ass.lines() {
+            if line.starts_with("Style:") {
+                assert_eq!(line.matches(',').count(), 22, "style field count: {line}");
+            }
+        }
+        // The injected payload must not become its own script line.
+        assert!(!ass.lines().any(|l| l.starts_with("Injected")), "{ass}");
     }
 }
