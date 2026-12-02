@@ -43,6 +43,13 @@ pub struct CaptionItem {
     /// Optional opacity multiplier 0.0–1.0 (text-clip layer opacity).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opacity: Option<f64>,
+    /// Linear fade-in/out ramps in ms (text clips); `0` = hard cut.
+    /// ASS renders via `\fad`; the GPU path multiplies glyph alpha by
+    /// the same linear envelope.
+    #[serde(default)]
+    pub fade_in_ms: i64,
+    #[serde(default)]
+    pub fade_out_ms: i64,
 }
 
 impl Default for CaptionItem {
@@ -57,6 +64,8 @@ impl Default for CaptionItem {
             x: None,
             y: None,
             opacity: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
         }
     }
 }

@@ -107,7 +107,7 @@ fn annotation_prims(a: &ProjectAnnotation, t: &CanvasLayoutTransform, cw: u32, c
 /// Items carrying placement fields (text clips) anchor at `x/y` canvas
 /// px with ASS `\an` semantics — the GPU mirror of `ass_write`'s
 /// `\an`+`\pos` override tags.
-fn caption_prims(doc: &CaptionDocument, item: &crate::captions::CaptionItem, cw: u32, ch: u32) -> Option<GpuPrim> {
+fn caption_prims(doc: &CaptionDocument, item: &crate::captions::CaptionItem, cw: u32, ch: u32, t_ms: i64) -> Option<GpuPrim> {
     let style = doc.style_for(item);
     if item.text.trim().is_empty() {
         return None;
@@ -130,6 +130,18 @@ fn caption_prims(doc: &CaptionDocument, item: &crate::captions::CaptionItem, cw:
             TextAnchor::BottomCenter,
         )
     };
+    // Linear fade envelope — the GPU mirror of ass_write's `\fad`.
+    let mut alpha = item.opacity.unwrap_or(1.0).clamp(0.0, 1.0);
+    let fi = item.fade_in_ms.max(0);
+    if fi > 0 {
+        alpha *= ((t_ms - item.start_ms) as f64 / fi as f64).clamp(0.0, 1.0);
+    }
+    let fo = item.fade_out_ms.max(0);
+    if fo > 0 {
+        if let Some(end) = item.end_ms {
+            alpha *= ((end - t_ms) as f64 / fo as f64).clamp(0.0, 1.0);
+        }
+    }
     Some(GpuPrim::Text(TextRequest {
         x,
         y,
@@ -137,7 +149,7 @@ fn caption_prims(doc: &CaptionDocument, item: &crate::captions::CaptionItem, cw:
         max_h: ch as f64,
         text: item.text.clone(),
         size_px: fs,
-        c: parse_color(&style.color, item.opacity.unwrap_or(1.0).clamp(0.0, 1.0)),
+        c: parse_color(&style.color, alpha),
         bold: style.bold,
         italic: style.italic,
         font_family: style.font_family.clone(),
@@ -159,7 +171,7 @@ pub fn frame_prims(input: &OverlayInput<'_>, t_ms: i64) -> Vec<GpuPrim> {
     if let Some(doc) = input.captions {
         for item in &doc.items {
             if active(item.start_ms, item.end_ms, t_ms) {
-                if let Some(p) = caption_prims(doc, item, input.canvas_w, input.canvas_h) {
+                if let Some(p) = caption_prims(doc, item, input.canvas_w, input.canvas_h, t_ms) {
                     out.push(p);
                 }
             }
@@ -386,6 +398,34 @@ mod tests {
             }
             other => panic!("expected text, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn caption_fade_envelope_scales_alpha() {
+        let doc = CaptionDocument {
+            version: 1,
+            items: vec![CaptionItem {
+                id: "c1".into(), start_ms: 0, end_ms: Some(1000),
+                text: "fade".into(), style: None,
+                fade_in_ms: 500, fade_out_ms: 500,
+            ..Default::default()
+            }],
+            styles: Default::default(),
+        };
+        let input = OverlayInput {
+            canvas_w: 200, canvas_h: 100,
+            annotations: None,
+            annotation_transform: transform(),
+            captions: Some(&doc),
+        };
+        let alpha_at = |t: i64| match &frame_prims(&input, t)[0] {
+            GpuPrim::Text(p) => p.c.a,
+            other => panic!("expected text, got {other:?}"),
+        };
+        assert!((alpha_at(250) - 0.5).abs() < 0.01);
+        assert!((alpha_at(500) - 1.0).abs() < 0.01);
+        assert!((alpha_at(750) - 0.5).abs() < 0.01);
+        assert!(alpha_at(0) < 0.01);
     }
 
     #[test]

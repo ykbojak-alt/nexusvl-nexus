@@ -13,8 +13,9 @@
 //! - overlapping text clips draw in caption-item order (sorted by
 //!   start/id), not layer order;
 //! - clip `transitionIn`/`transitionOut`, `speed`, `transform`, `crop`,
-//!   `muted`, fades and gain are ignored — `srcInMs..srcOutMs` is the
-//!   on-screen span. [`collect_warnings`] surfaces these.
+//!   `muted`, `volume`/`gainDb` are ignored — `srcInMs..srcOutMs` is the
+//!   on-screen span. `fadeInMs`/`fadeOutMs` ARE honored: they ride the
+//!   caption item as `\fad` (ASS) / alpha envelope (GPU).
 
 use std::collections::BTreeMap;
 
@@ -64,6 +65,7 @@ pub fn collect(
             );
         }
         let layer = &doc.tracks.layers[p.layer_index];
+        let clip = &layer.clips[p.clip_index];
         items.push(CaptionItem {
             id: format!("{}:{}", p.layer_id, p.clip_id),
             start_ms: p.out_start_ms,
@@ -76,6 +78,8 @@ pub fn collect(
             // Layer opacity rides the item so both renderers multiply
             // it into the glyph alpha identically.
             opacity: (layer.opacity < 1.0).then_some(layer.opacity.clamp(0.0, 1.0)),
+            fade_in_ms: clip.fade_in_ms.max(0),
+            fade_out_ms: clip.fade_out_ms.max(0),
         });
     }
     (items, styles)
@@ -131,13 +135,11 @@ pub fn clip_warnings(doc: &RenderDocument, plans: &[ClipPlan]) -> Vec<String> {
             .unwrap_or(false)
             || clip.crop.is_some()
             || clip.muted
-            || clip.fade_in_ms > 0
-            || clip.fade_out_ms > 0
             || clip.volume.is_some()
             || clip.gain_db.is_some()
         {
             w.push(format!(
-                "{tag}: transform/crop/mute/fades/gain ignored on text clips"
+                "{tag}: transform/crop/mute/gain ignored on text clips"
             ));
         }
         if clip.text.is_none() {
@@ -215,8 +217,19 @@ mod tests {
         assert_eq!(it.text, "Hello");
         assert_eq!(it.align, Some(8));
         assert_eq!(it.opacity, Some(0.5));
+        assert_eq!((it.fade_in_ms, it.fade_out_ms), (0, 0));
         assert!(styles.contains_key("tc:default"));
         assert_eq!(it.style.as_deref(), Some("tc:default"));
+    }
+
+    #[test]
+    fn collect_maps_clip_fades_onto_items() {
+        let mut doc = doc_with_text_layer(vec![tclip("c1", "Fade", 0, 2_000)]);
+        doc.tracks.layers[0].clips[0].fade_in_ms = 200;
+        doc.tracks.layers[0].clips[0].fade_out_ms = 400;
+        let plans = crate::timeline::resolve_clips(&doc);
+        let (items, _) = collect(&doc, &plans);
+        assert_eq!((items[0].fade_in_ms, items[0].fade_out_ms), (200, 400));
     }
 
     #[test]

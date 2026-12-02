@@ -129,6 +129,13 @@ pub fn to_ass(doc: &CaptionDocument, canvas_w: u32, canvas_h: u32) -> String {
             let a = ((1.0 - op.clamp(0.0, 1.0)) * 255.0).round() as u32;
             override_tags.push_str(&format!("\\1a&H{a:02X}&"));
         }
+        // Linear fades (text clips): `\fad(in,out)` — `out` counts back
+        // from the event's own end time, matching the GPU envelope.
+        let fi = item.fade_in_ms.max(0);
+        let fo = item.fade_out_ms.max(0);
+        if fi > 0 || fo > 0 {
+            override_tags.push_str(&format!("\\fad({fi},{fo})"));
+        }
         let text = if override_tags.is_empty() {
             escape_text(&item.text)
         } else {
@@ -217,5 +224,24 @@ mod tests {
         }
         // The injected payload must not become its own script line.
         assert!(!ass.lines().any(|l| l.starts_with("Injected")), "{ass}");
+    }
+
+    #[test]
+    fn text_clip_overrides_emit_an_pos_alpha_and_fad() {
+        let doc = CaptionDocument {
+            version: 1,
+            items: vec![CaptionItem {
+                id: "t1".into(), start_ms: 1000, end_ms: Some(3000),
+                text: "Title".into(), style: None,
+                align: Some(8), x: Some(100), y: Some(50),
+                opacity: Some(0.5), fade_in_ms: 200, fade_out_ms: 300,
+            ..Default::default()
+            }],
+            styles: Default::default(),
+        };
+        let ass = to_ass(&doc, 1920, 1080);
+        assert!(ass.contains("\\an8\\pos(100,50)"), "{ass}");
+        assert!(ass.contains("\\1a&H80&"), "{ass}");
+        assert!(ass.contains("\\fad(200,300)"), "{ass}");
     }
 }
