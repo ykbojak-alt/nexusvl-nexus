@@ -30,6 +30,7 @@ use crate::layout::CanvasLayoutTransform;
 use crate::media::ffmpeg::Tools;
 use crate::scene::CameraPlacement;
 use crate::timeline::{clips_at, output_duration, resolve_clips, resolve_segments, ClipPlan};
+use crate::zoom::ZoomPlan;
 use nexusvl_recorder::project::AnnotationDocument;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -85,6 +86,19 @@ impl FrameDecoder for StillDecoder {
         }
         Ok(self.frame.clone().expect("just filled"))
     }
+}
+
+/// Cursor overlay state for preview (E4P parity): the same solved inputs
+/// export feeds `cursor_overlay::render_overlay`, rasterized per frame
+/// through the shared `rasterize` — identical pixels, no .mov roundtrip.
+struct CursorOverlayRt {
+    /// content-capture → canvas transform (crop-aware, same as export).
+    transform: CanvasLayoutTransform,
+    frames: Vec<crate::cursor::smooth::CursorFrame>,
+    pulses: Vec<crate::cursor::pulse::Pulse>,
+    size_px: f64,
+    pack: String,
+    click: crate::document::ClickPulse,
 }
 
 /// Session-level events (clock events are forwarded inside).
@@ -153,6 +167,10 @@ pub struct PreviewSession {
     clip_draws: HashMap<(usize, usize), ClipDraw>,
     /// One decoder per unique visual clip source file.
     layer_decoders: HashMap<String, Box<dyn FrameDecoder>>,
+    /// Solved zoom plan (output frames); `None` = static min-scale view.
+    zoom_plan: Option<ZoomPlan>,
+    /// Cursor sprite+pulse overlay inputs; `None` = cursor disabled.
+    cursor_overlay: Option<CursorOverlayRt>,
     clock: PlaybackClock,
     cache: FrameCache,
     degrade: DegradeController,
@@ -494,6 +512,155 @@ impl PreviewSession {
             }
         }
 
+        // --- E2 cursor + zoom (preview parity with export) -------------
+        // Same pipeline as export_headless_ex §E2: load cursor.json →
+        // remap onto output timeline → smooth → pulses → solve zoom →
+        // rasterize per frame through the shared cursor_overlay raster.
+        let screen_crop = doc.tracks.screen.crop.map(|c| crate::layout::RectF {
+            x: c.x as f64,
+            y: c.y as f64,
+            w: c.w as f64,
+            h: c.h as f64,
+        });
+        let mut cursor_frames: Vec<crate::cursor::smooth::CursorFrame> = Vec::new();
+        let mut cursor_pulses: Vec<crate::cursor::pulse::Pulse> = Vec::new();
+        let mut cursor_rt: Option<crate::cursor::CursorTrackRt> = None;
+        let mut cursor_render = doc.tracks.cursor.render.clone().unwrap_or_default();
+
+        if doc.tracks.cursor.enabled {
+            if !cursor_render.visible {
+                warnings.push("cursor render.visible=false — cursor overlay disabled".into());
+            } else {
+                let name = doc.tracks.cursor.file.as_ref().or(doc.source.cursor.as_ref());
+                match name {
+                    Some(n) => {
+                        let p = project_dir.join(n);
+                        match crate::cursor::loader::load(&p) {
+                            Ok(l) => {
+                                warnings.extend(l.warnings);
+                                if l.samples.is_empty() {
+                                    warnings.push(
+                                        "cursor.json has no samples — cursor disabled".into(),
+                                    );
+                                } else {
+                                    let rt = crate::cursor::CursorTrackRt::remap(
+                                        l.samples,
+                                        l.capture_rect,
+                                        l.scale_factor,
+                                        resolver.plans(),
+                                    );
+                                    if rt.samples.is_empty() {
+                                        warnings.push(
+                                            "cursor.json has no samples inside kept segments — cursor disabled"
+                                                .into(),
+                                        );
+                                    } else {
+                                        cursor_frames = crate::cursor::smooth::smooth(
+                                            &rt.samples,
+                                            doc.canvas.fps,
+                                            duration_ms,
+                                            &cursor_render.smoothing,
+                                        );
+                                        cursor_pulses = crate::cursor::pulse::collect(
+                                            &rt.samples,
+                                            resolver.plans(),
+                                            &cursor_render.click_pulse,
+                                        );
+                                        cursor_rt = Some(rt);
+                                    }
+                                }
+                            }
+                            Err(e) => warnings
+                                .push(format!("cursor.json unusable — cursor disabled: {e}")),
+                        }
+                    }
+                    None => warnings
+                        .push("cursor track enabled but no cursor file — disabled".into()),
+                }
+            }
+        }
+
+        // Zoom solve needs per-frame cursor positions in content norm —
+        // identical inputs to export (crop-aware space, edge padding).
+        let mut zoom_plan: Option<ZoomPlan> = None;
+        if doc.tracks.zoom.enabled {
+            let zoom_space = content_transform.with_crop(screen_crop);
+            let positions: Vec<Option<(f64, f64)>> = cursor_frames
+                .iter()
+                .map(|f| {
+                    if !f.visible || !zoom_space.cursor_in_view(f.x, f.y) {
+                        return None;
+                    }
+                    let (nx, ny) = zoom_space.cursor_content_norm(f.x, f.y);
+                    Some((nx, ny))
+                })
+                .collect();
+            let mut plan =
+                crate::zoom::solve(&positions, &doc.tracks.zoom, doc.canvas.fps, duration_ms);
+            let pad_px = doc.tracks.zoom.padding_px.max(0.0);
+            if pad_px > 0.0 && !plan.frames.is_empty() {
+                let (sw, sh) = (
+                    screen_rect.2.max(1) as f64,
+                    screen_rect.3.max(1) as f64,
+                );
+                let (px, py) = (pad_px / sw, pad_px / sh);
+                for f in plan.frames.iter_mut() {
+                    *f = crate::zoom::bounds::apply_edge_padding(*f, px, py);
+                }
+            }
+            warnings.extend(plan.warnings.iter().cloned());
+            let static_view = plan
+                .frames
+                .first()
+                .map(|f| {
+                    plan.frames.iter().all(|g| {
+                        *g == *f
+                            && f.scale == plan.config.min_scale
+                            && f.cx == 0.5
+                            && f.cy == 0.5
+                    })
+                })
+                .unwrap_or(true);
+            if !static_view {
+                zoom_plan = Some(plan);
+            }
+        }
+
+        let cursor_overlay = if doc.tracks.cursor.enabled
+            && cursor_render.visible
+            && cursor_rt.is_some()
+            && !cursor_frames.is_empty()
+        {
+            let rt = cursor_rt.as_ref().unwrap();
+            let (pack_id, pack_warn) =
+                crate::cursor::shape::resolve_pack(&cursor_render.shape_sprites);
+            if let Some(w) = pack_warn {
+                warnings.push(w);
+            }
+            cursor_render.shape_sprites = pack_id.clone();
+            let transform = CanvasLayoutTransform::new(
+                rt.capture_rect,
+                (screen_size.0.max(1), screen_size.1.max(1)),
+                crate::layout::RectF {
+                    x: screen_rect.0 as f64,
+                    y: screen_rect.1 as f64,
+                    w: screen_rect.2 as f64,
+                    h: screen_rect.3 as f64,
+                },
+            )
+            .with_crop(screen_crop);
+            Some(CursorOverlayRt {
+                transform,
+                frames: cursor_frames,
+                pulses: cursor_pulses,
+                size_px: cursor_render.size_px.max(4) as f64,
+                pack: pack_id,
+                click: cursor_render.click_pulse.clone(),
+            })
+        } else {
+            None
+        };
+
         // --- preview config: validated/clamped, excluded from rev ---
         let (preview_cfg, cfg_warnings) = validate_config(&doc.preview);
         warnings.extend(cfg_warnings);
@@ -545,6 +712,8 @@ impl PreviewSession {
             clip_plans,
             clip_draws,
             layer_decoders,
+            zoom_plan,
+            cursor_overlay,
             clock,
             cache,
             degrade,
@@ -764,9 +933,54 @@ impl PreviewSession {
             })
             .collect();
 
+        // --- zoom window + cursor overlay for this frame ---------------
+        let frame_idx = idx as usize;
+        let zoom = self
+            .zoom_plan
+            .as_ref()
+            .and_then(|p| p.frames.get(frame_idx).or_else(|| p.frames.last()))
+            .copied();
+        let mut cursor_pixels: Vec<u8> = Vec::new();
+        if let Some(co) = &self.cursor_overlay {
+            if frame_idx < co.frames.len() {
+                let need = self.canvas_w as usize * self.canvas_h as usize * 4;
+                cursor_pixels.clear();
+                cursor_pixels.resize(need, 0);
+                let spec = crate::export::cursor_overlay::OverlaySpec {
+                    canvas_w: self.canvas_w as usize,
+                    canvas_h: self.canvas_h as usize,
+                    fps: self.doc.canvas.fps,
+                    frames: &co.frames,
+                    pulses: &co.pulses,
+                    transform: co.transform,
+                    zoom: self.zoom_plan.as_ref(),
+                    size_px: co.size_px,
+                    pack: &co.pack,
+                    click: &co.click,
+                };
+                crate::export::cursor_overlay::rasterize_frame(
+                    &spec,
+                    frame_idx,
+                    &mut cursor_pixels,
+                );
+            }
+        }
+        let cursor_slice = if cursor_pixels.iter().any(|&b| b != 0) {
+            Some(cursor_pixels.as_slice())
+        } else {
+            None
+        };
+
         let mut target = FrameTarget::new(self.canvas_w, self.canvas_h);
-        self.compositor
-            .render(base_frame, cam_frame, &layer_frames, out_ms, &mut target)?;
+        self.compositor.render(
+            base_frame,
+            cam_frame,
+            &layer_frames,
+            zoom,
+            cursor_slice,
+            out_ms,
+            &mut target,
+        )?;
         let latency = t0.elapsed().as_millis() as u64;
         self.stats.frames_decoded += 1;
         self.stats.decode_calls += 1;
@@ -1015,6 +1229,66 @@ mod tests {
         assert!(s.state().position_ms > 0);
         let st = s.stats();
         assert!(st.frames_presented >= 1);
+    }
+
+    struct PosDecoder {
+        w: u32,
+        h: u32,
+    }
+    impl FrameDecoder for PosDecoder {
+        fn decode(&mut self, src_ms: i64) -> Result<DecodedRaw> {
+            let mut rgba = Vec::with_capacity((self.w * self.h * 4) as usize);
+            for y in 0..self.h {
+                for x in 0..self.w {
+                    rgba.extend_from_slice(&[(x * 30) as u8, (y * 30) as u8, 100, 255]);
+                }
+            }
+            Ok(DecodedRaw { rgba, width: self.w, height: self.h, pts_ms: src_ms })
+        }
+    }
+
+    #[test]
+    fn manual_zoom_keyframes_change_render() {
+        use crate::document::{ZoomKeyframe, ZoomTrack};
+        let mk = |zoom: bool| {
+            let mut d = doc();
+            if zoom {
+                d.tracks.zoom = ZoomTrack {
+                    enabled: true,
+                    mode: "manual".into(),
+                    keyframes: vec![ZoomKeyframe {
+                        t_ms: 0,
+                        scale: 2.0,
+                        center_x: 0.5,
+                        center_y: 0.5,
+                        ease_ms: 0,
+                    }],
+                    ..ZoomTrack::auto_follow()
+                };
+            }
+            PreviewSession::open_with_decoders(
+                d,
+                PathBuf::from("."),
+                Box::new(PosDecoder { w: 8, h: 8 }),
+                None,
+                (8, 8),
+                None,
+                1000,
+                None,
+                None,
+                Vec::new(),
+                None,
+            )
+            .unwrap()
+        };
+        let mut plain = mk(false);
+        let mut zoomed = mk(true);
+        let a = plain.render_at(500).unwrap();
+        let b = zoomed.render_at(500).unwrap();
+        assert_ne!(
+            a.rgba, b.rgba,
+            "2x manual zoom must crop the screen content"
+        );
     }
 
     #[test]

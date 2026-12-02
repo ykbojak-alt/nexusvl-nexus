@@ -46,6 +46,9 @@ pub struct SceneSpec {
 /// CPU scene composer + optional GPU overlay layer.
 pub struct SceneCompositor {
     spec: SceneSpec,
+    /// Scratch buffer for the zoom path (fitted screen frame before the
+    /// windowed blit). `RefCell` keeps `render` `&self`.
+    zoom_scratch: std::cell::RefCell<Vec<u8>>,
     /// `Some` only under `wgpu`+`glyphon` AND adapter available.
     #[cfg(all(feature = "wgpu", feature = "glyphon"))]
     gpu_overlay: Option<crate::gpu::GpuOverlayCompositor>,
@@ -92,6 +95,7 @@ impl SceneCompositor {
         let degraded = has_overlay_content;
         Ok(SceneCompositor {
             spec,
+            zoom_scratch: std::cell::RefCell::new(Vec::new()),
             #[cfg(all(feature = "wgpu", feature = "glyphon"))]
             gpu_overlay,
             overlays_degraded: degraded,
@@ -120,13 +124,19 @@ impl SceneCompositor {
     /// tracks — background fills those areas. `layers` are the active
     /// media-layer clips at this output time, already in z-order
     /// (bottom → top); each entry pairs decoded pixels with its
-    /// [`ClipDraw`] placement. Composited between screen and camera —
-    /// the same slot the export filtergraph gives media layers.
+    /// [`ClipDraw`] placement. `zoom` is the solved zoom window for this
+    /// frame (`scale > 1` crops the fitted screen content, matching the
+    /// export zoompan window semantics); `cursor` is a canvas-sized RGBA
+    /// overlay rasterized by the caller (cursor sprite + click pulses),
+    /// blended between camera and the annotation/caption overlay — the
+    /// export z-order slot.
     pub fn render(
         &self,
         base: Option<LayerFrame<'_>>,
         cam: Option<LayerFrame<'_>>,
         layers: &[(LayerFrame<'_>, ClipDraw)],
+        zoom: Option<crate::zoom::ZoomFrame>,
+        cursor: Option<&[u8]>,
         out_ms: i64,
         target: &mut FrameTarget,
     ) -> Result<()> {
@@ -146,22 +156,60 @@ impl SceneCompositor {
             px[2] = (bg.b * 255.0) as u8;
             px[3] = 255;
         }
-        // 2. screen base
-        if let Some(b) = base {
-            self.blit_scaled(
-                &mut target.rgba,
-                b.rgba, b.width, b.height,
-                self.spec.screen_rect,
-                self.spec.fill_crop,
-                None,
-                1.0,
-            );
+        // 2. screen base — zoom-aware: a magnified frame first fits into
+        //    a screen_rect-sized buffer (the export `[vfit]` stage), then
+        //    the zoom window is blitted back into `screen_rect`.
+        match (base, zoom) {
+            (Some(b), Some(zf)) if zf.scale > 1.001 => {
+                let (_, _, sw, sh) = self.spec.screen_rect;
+                let (sw, sh) = (sw.max(1) as usize, sh.max(1) as usize);
+                {
+                    let mut scratch = self.zoom_scratch.borrow_mut();
+                    scratch.clear();
+                    scratch.resize(sw * sh * 4, 0);
+                    self.blit_scaled_buf(
+                        &mut scratch, sw, sh,
+                        b.rgba, b.width, b.height,
+                        (0, 0, sw as i64, sh as i64),
+                        self.spec.fill_crop,
+                        None,
+                        1.0,
+                    );
+                }
+                let scratch = self.zoom_scratch.borrow();
+                let (tx, ty) = crate::zoom::bounds::window_tl(&zf);
+                let crop = CropRect {
+                    x: (tx * sw as f64) as i64,
+                    y: (ty * sh as f64) as i64,
+                    w: (sw as f64 / zf.scale) as i64,
+                    h: (sh as f64 / zf.scale) as i64,
+                };
+                self.blit_scaled(
+                    &mut target.rgba, cw, ch,
+                    &scratch, sw as u32, sh as u32,
+                    self.spec.screen_rect,
+                    false,
+                    Some(crop),
+                    1.0,
+                );
+            }
+            (Some(b), _) => {
+                self.blit_scaled_buf(
+                    &mut target.rgba, cw, ch,
+                    b.rgba, b.width, b.height,
+                    self.spec.screen_rect,
+                    self.spec.fill_crop,
+                    None,
+                    1.0,
+                );
+            }
+            (None, _) => {}
         }
         // 3. media layers bottom → top (v2 clips; owner priority rule —
         //    later entries paint over earlier ones).
         for (lf, draw) in layers {
             self.blit_scaled(
-                &mut target.rgba,
+                &mut target.rgba, cw, ch,
                 lf.rgba, lf.width, lf.height,
                 draw.rect,
                 false,
@@ -172,13 +220,20 @@ impl SceneCompositor {
         // 4. camera PiP
         if let (Some(c), Some(place)) = (cam, &self.spec.camera) {
             self.blit_scaled(
-                &mut target.rgba,
+                &mut target.rgba, cw, ch,
                 c.rgba, c.width, c.height,
                 (place.x, place.y, place.w as i64, place.h as i64),
                 false,
                 None,
                 1.0,
             );
+        }
+        // 5. cursor overlay (rasterized by caller; export z-order slot:
+        //    above camera, below annotations/captions).
+        if let Some(buf) = cursor {
+            if buf.len() == target.rgba.len() {
+                blend_over(&mut target.rgba, buf);
+            }
         }
         // 4. overlay layer (GPU when available)
         #[cfg(all(feature = "wgpu", feature = "glyphon"))]
@@ -192,16 +247,15 @@ impl SceneCompositor {
         Ok(())
     }
 
-    /// Scaled blit of `src` (src_w×src_h RGBA) into canvas rect
-    /// `(x,y,w,h)`. `fill_crop` → cover the rect cropping source edges;
-    /// otherwise contain-fit centered inside the rect. `src_crop` selects
-    /// a pixel window inside the source frame (clamped to bounds) that is
-    /// treated as the image to fit; `opacity` (0–1) alpha-blends over
-    /// whatever is already in `dst`.
+    /// Canvas-sized blit — `dst_w`/`dst_h` are the destination buffer's
+    /// pixel dims (canvas for normal calls, `screen_rect` for the zoom
+    /// `[vfit]` scratch).
     #[allow(clippy::too_many_arguments)]
     fn blit_scaled(
         &self,
         dst: &mut [u8],
+        dst_w: usize,
+        dst_h: usize,
         src: &[u8],
         src_w: u32,
         src_h: u32,
@@ -210,7 +264,33 @@ impl SceneCompositor {
         src_crop: Option<CropRect>,
         opacity: f64,
     ) {
-        let (cw, ch) = (self.spec.canvas_w as usize, self.spec.canvas_h as usize);
+        self.blit_scaled_buf(
+            dst, dst_w, dst_h, src, src_w, src_h, rect, fill_crop, src_crop, opacity,
+        );
+    }
+
+    /// Scaled blit of `src` (src_w×src_h RGBA) into canvas rect
+    /// `(x,y,w,h)` of a `dst_w`×`dst_h` RGBA buffer. `fill_crop` → cover
+    /// the rect cropping source edges; otherwise contain-fit centered
+    /// inside the rect. `src_crop` selects a pixel window inside the
+    /// source frame (clamped to bounds) that is treated as the image to
+    /// fit; `opacity` (0–1) alpha-blends over whatever is already in
+    /// `dst`.
+    #[allow(clippy::too_many_arguments)]
+    fn blit_scaled_buf(
+        &self,
+        dst: &mut [u8],
+        dst_w: usize,
+        dst_h: usize,
+        src: &[u8],
+        src_w: u32,
+        src_h: u32,
+        rect: (i64, i64, i64, i64),
+        fill_crop: bool,
+        src_crop: Option<CropRect>,
+        opacity: f64,
+    ) {
+        let (cw, ch) = (dst_w, dst_h);
         if src_w == 0 || src_h == 0 || rect.2 <= 0 || rect.3 <= 0 {
             return;
         }
@@ -376,7 +456,7 @@ mod tests {
     fn background_fills_without_inputs() {
         let c = SceneCompositor::new(spec()).unwrap();
         let mut t = FrameTarget::new(4, 4);
-        c.render(None, None, &[], 0, &mut t).unwrap();
+        c.render(None, None, &[], None, None, 0, &mut t).unwrap();
         // "#000000" bg → rgb 0 with alpha 255.
         assert!(
             t.rgba.chunks_exact(4).all(|p| p[..3] == [0, 0, 0] && p[3] == 255),
@@ -392,7 +472,7 @@ mod tests {
         // 2x2 red frame.
         let red = vec![255u8, 0, 0, 255].repeat(4);
         let mut t = FrameTarget::new(4, 4);
-        c.render(Some(LayerFrame { rgba: &red, width: 2, height: 2 }), None, &[], 0, &mut t).unwrap();
+        c.render(Some(LayerFrame { rgba: &red, width: 2, height: 2 }), None, &[], None, None, 0, &mut t).unwrap();
         // center pixels red
         let i = (1 * 4 + 1) * 4;
         assert_eq!(&t.rgba[i..i + 4], &[255, 0, 0, 255]);
@@ -469,7 +549,7 @@ mod tests {
             return;
         }
         let mut preview_frame = FrameTarget::new(200, 100);
-        comp.render(None, None, &[], 500, &mut preview_frame).unwrap();
+        comp.render(None, None, &[], None, None, 500, &mut preview_frame).unwrap();
 
         // Export side: identical spec → identical overlay pixels.
         let export_comp = crate::gpu::GpuOverlayCompositor::new(crate::gpu::GpuOverlaySpec {
@@ -513,7 +593,7 @@ mod tests {
             (LayerFrame { rgba: &blue, width: 2, height: 2 }, draw(1, 1)),
         ];
         let mut t = FrameTarget::new(4, 4);
-        c.render(None, None, &layers, 0, &mut t).unwrap();
+        c.render(None, None, &layers, None, None, 0, &mut t).unwrap();
         let px = |x: usize, y: usize| {
             let i = (y * 4 + x) * 4;
             t.rgba[i..i + 4].to_vec()
@@ -538,7 +618,7 @@ mod tests {
         };
         let layers = [(LayerFrame { rgba: &src, width: 4, height: 1 }, draw)];
         let mut t = FrameTarget::new(4, 4);
-        c.render(None, None, &layers, 0, &mut t).unwrap();
+        c.render(None, None, &layers, None, None, 0, &mut t).unwrap();
         // dst (0,0) = red@50% over black ≈ (128,0,0); (1,0) = green@50%.
         let i0 = 0;
         let i1 = 4;
@@ -549,6 +629,36 @@ mod tests {
     }
 
     #[test]
+    fn zoom_window_crops_screen_content() {
+        // Position-encoded 4x4 source: r=x*60, g=y*60. Zoom 2x at center
+        // shows only the center 2x2 window → canvas(0,0) gets src(1,1).
+        let mut src = Vec::with_capacity(4 * 4 * 4);
+        for y in 0..4u8 {
+            for x in 0..4u8 {
+                src.extend_from_slice(&[x * 60, y * 60, 128, 255]);
+            }
+        }
+        let c = SceneCompositor::new(spec()).unwrap();
+        let zf = crate::zoom::bounds::clamp_view(2.0, 0.5, 0.5, 1.0, 4.0);
+        let mut t = FrameTarget::new(4, 4);
+        c.render(
+            Some(LayerFrame { rgba: &src, width: 4, height: 4 }),
+            None,
+            &[],
+            Some(zf),
+            None,
+            0,
+            &mut t,
+        )
+        .unwrap();
+        // dst(0,0) ← vfit px (1,1) → src(1,1) = r60 g60.
+        assert_eq!(&t.rgba[0..3], &[60, 60, 128], "zoomed corner shows center window");
+        // dst(3,3) ← vfit px (2,2) → src(2,2) = r120 g120.
+        let i = (3 * 4 + 3) * 4;
+        assert_eq!(&t.rgba[i..i + 3], &[120, 120, 128]);
+    }
+
+    #[test]
     fn letterbox_keeps_bg_bars() {
         // 2x1 source into 4x4 canvas → pillarbox bars left/right.
         let mut s = spec();
@@ -556,7 +666,7 @@ mod tests {
         let c = SceneCompositor::new(s).unwrap();
         let green = vec![0u8, 255, 0, 255].repeat(2);
         let mut t = FrameTarget::new(4, 4);
-        c.render(Some(LayerFrame { rgba: &green, width: 2, height: 1 }), None, &[], 0, &mut t).unwrap();
+        c.render(Some(LayerFrame { rgba: &green, width: 2, height: 1 }), None, &[], None, None, 0, &mut t).unwrap();
         // fitted: scale=min(4/2,4/1)=2 → 4x2 centered vertically → rows 1-2 all green
         let mid = (2 * 4 + 0) * 4;
         assert_eq!(&t.rgba[mid..mid + 4], &[0, 255, 0, 255]);

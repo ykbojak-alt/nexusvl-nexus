@@ -80,6 +80,13 @@ fn cursor_canvas_pos(spec: &OverlaySpec, i: usize) -> Option<DrawCursor> {
     Some(DrawCursor { x: cx, y: cy, kind: shape::kind_for(f.shape) })
 }
 
+/// Rasterize one output frame into `buf` (canvas-sized RGBA8, cleared by
+/// caller). Shared by the export overlay-video path and the preview CPU
+/// path (E4P) — same pixels either way.
+pub(crate) fn rasterize_frame(spec: &OverlaySpec, i: usize, buf: &mut [u8]) {
+    rasterize(spec, i, buf)
+}
+
 /// Rasterize frame `i` into `buf` (RGBA8, canvas-sized, cleared by caller).
 fn rasterize(spec: &OverlaySpec, i: usize, buf: &mut [u8]) {
     let t_ms = i as f64 * 1000.0 / spec.fps.max(1) as f64;
