@@ -705,7 +705,10 @@ pub async fn recorder_project_narrate(app: State<'_, App>, project_id: String) -
         .await
         .map_err(e)?;
 
-    // Upsert the dedicated narration layer into layers.json.
+    // Upsert the dedicated narration layer(s) into layers.json. A long
+    // transcript can exceed MAX_CLIPS_PER_LAYER, so clips are chunked
+    // across "narration", "narration-2", … — re-running replaces all of
+    // them (other layers untouched).
     let clips = out
         .get("clips")
         .and_then(Value::as_array)
@@ -721,22 +724,30 @@ pub async fn recorder_project_narrate(app: State<'_, App>, project_id: String) -
     let arr = doc["layers"]
         .as_array_mut()
         .ok_or_else(|| tr!("layers.json: layers is not an array"))?;
-    arr.retain(|l| l.get("id").and_then(Value::as_str) != Some("narration"));
-    arr.push(json!({
-        "id": "narration",
-        "kind": "audio",
-        "name": tr!("Narration"),
-        "enabled": true,
-        "locked": false,
-        "opacity": 1.0,
-        "blend": "normal",
-        "clips": clips,
-    }));
-    let clip_count = arr
-        .last()
-        .and_then(|l| l["clips"].as_array())
-        .map(|c| c.len())
-        .unwrap_or(0);
+    arr.retain(|l| {
+        let id = l.get("id").and_then(Value::as_str).unwrap_or("");
+        id != "narration" && !id.strip_prefix("narration-").map(|s| s.chars().all(|c| c.is_ascii_digit())).unwrap_or(false)
+    });
+    const MAX_CLIPS: usize = nexusvl_editor_engine::timeline::clips::MAX_CLIPS_PER_LAYER;
+    let mut clip_count = 0usize;
+    for (chunk_idx, chunk) in clips.chunks(MAX_CLIPS).enumerate() {
+        let id = if chunk_idx == 0 {
+            "narration".to_string()
+        } else {
+            format!("narration-{}", chunk_idx + 1)
+        };
+        clip_count += chunk.len();
+        arr.push(json!({
+            "id": id,
+            "kind": "audio",
+            "name": tr!("Narration"),
+            "enabled": true,
+            "locked": false,
+            "opacity": 1.0,
+            "blend": "normal",
+            "clips": chunk,
+        }));
+    }
     // Same wire validation as recorder_project_layers_save.
     let _typed: Vec<nexusvl_editor_engine::TrackLayer> =
         serde_json::from_value(Value::Array(arr.clone())).map_err(e)?;
