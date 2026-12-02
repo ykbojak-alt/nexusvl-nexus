@@ -1,0 +1,58 @@
+/* E4D3: engine preview transport panel (editor_preview_* commands). */
+.cp-editor-preview {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, rgba(128, 128, 128, 0.25));
+  border-radius: 10px;
+  background: var(--panel, rgba(128, 128, 128, 0.06));
+  min-width: 0;
+}
+.cp-editor-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.cp-editor-preview-body {
+  display: grid;
+  gap: 8px;
+}
+.cp-editor-preview-transport {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cp-editor-preview-transport input[type="range"] {
+  min-width: 0;
+}
+.cp-editor-preview-time {
+  flex: none;
+  font-size: 12px;
+  color: var(--ink-3, rgba(128, 128, 128, 0.8));
+  font-variant-numeric: tabular-nums;
+}
+.cp-editor-preview-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cp-editor-preview-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line, rgba(128, 128, 128, 0.3));
+  color: var(--ink-3, rgba(128, 128, 128, 0.9));
+}
+.cp-editor-preview-badge-warn {
+  color: var(--warn, #c07f16);
+  border-color: var(--warn, #c07f16);
+}
+.cp-editor-preview-warnings {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--ink-3, rgba(128, 128, 128, 0.85));
+}

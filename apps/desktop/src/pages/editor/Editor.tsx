@@ -1,4 +1,6 @@
-import { t } from "@/i18n";
+import { t, tAny } from "@/i18n";
+import { listen } from "@tauri-apps/api/event";
+import "./editor.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, type SelectOption } from "@/components/ui/select";
@@ -457,6 +459,7 @@ export function Editor() {
               <TimelineView project={project} />
               <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />
               <CursorOverlay project={project} />
+              <PreviewPanel projectId={projectId} />
               <div className="cp-editor-actions">
                 <Button
                   size="sm"
@@ -1030,6 +1033,209 @@ type ExportReport = {
   warnings: string[];
   command: string[];
 };
+
+// ---------------------------------------------------------------------------
+// E4D3: engine preview transport panel. Talks ONLY to `editor_preview_*`
+// commands + `editor://preview/*` events — no pixel logic here (spec §6.1).
+// The native surface presents into its own OS window; the bitmap fallback
+// is debug-only and never parity truth.
+// ---------------------------------------------------------------------------
+
+type PreviewSnap = {
+  state: string;
+  positionMs: number;
+  durationMs: number;
+  rate: number;
+  degradeLevel: string;
+  surfaceKind: string | null;
+  overlaysDegraded: boolean;
+};
+
+type PreviewOpenResult = {
+  sessionId: string;
+  mode: string;
+  warnings: string[];
+  state: PreviewSnap;
+};
+
+function PreviewPanel({ projectId }: { projectId: string }) {
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [snap, setSnap] = useState<PreviewSnap | null>(null);
+  const [mode, setMode] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [scrubMs, setScrubMs] = useState<number | null>(null);
+  const dragging = useRef(false);
+
+  const refresh = useCallback(async (sid: string) => {
+    try {
+      const res = await invoke<{ state: PreviewSnap }>("editor_preview_state", { session_id: sid });
+      setSnap(res.state);
+    } catch {
+      /* session may have closed */
+    }
+  }, []);
+
+  // Forward engine events → state refresh + warning list.
+  useEffect(() => {
+    if (!sessionId) return;
+    const offs: (() => void)[] = [];
+    let dead = false;
+    const reg = (p: Promise<() => void>) =>
+      p.then((u) => {
+        if (dead) u();
+        else offs.push(u);
+      });
+    reg(
+      listen<{ sessionId?: string; kind?: string }>("editor://preview/state", (e) => {
+        if (e.payload?.sessionId === sessionId) void refresh(sessionId);
+      }),
+    );
+    reg(
+      listen<{ sessionId?: string; message?: string }>("editor://preview/warning", (e) => {
+        if (e.payload?.sessionId === sessionId && e.payload.message) {
+          setWarnings((w) => [...w.slice(-4), e.payload.message!]);
+        }
+      }),
+    );
+    reg(
+      listen<{ sessionId?: string; message?: string }>("editor://preview/error", (e) => {
+        if (e.payload?.sessionId === sessionId && e.payload.message) {
+          notify(tAny("Preview error"), e.payload.message);
+        }
+      }),
+    );
+    return () => {
+      dead = true;
+      offs.forEach((u) => u());
+    };
+  }, [sessionId, refresh]);
+
+  const openPreview = useCallback(async () => {
+    if (busy || !projectId) return;
+    setBusy(true);
+    try {
+      const res = await invoke<PreviewOpenResult>("editor_preview_open", {
+        project_id: projectId,
+        mode: "auto",
+      });
+      setSessionId(res.sessionId);
+      setSnap(res.state);
+      setMode(res.mode);
+      setWarnings(res.warnings ?? []);
+    } catch (e) {
+      notify(tAny("Couldn't open preview"), String(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, projectId]);
+
+  const closePreview = useCallback(async () => {
+    if (!sessionId) return;
+    try {
+      await invoke("editor_preview_close", { session_id: sessionId });
+    } catch {
+      /* already gone */
+    }
+    setSessionId(null);
+    setSnap(null);
+    setMode(null);
+    setWarnings([]);
+  }, [sessionId]);
+
+  const cmd = useCallback(
+    async (name: string, args?: Record<string, unknown>) => {
+      if (!sessionId) return;
+      try {
+        const res = await invoke<{ state: PreviewSnap }>(name, { session_id: sessionId, ...args });
+        if (res?.state) setSnap(res.state);
+      } catch (e) {
+        notify(tAny("Preview command failed"), String(e));
+      }
+    },
+    [sessionId],
+  );
+
+  const playing = snap?.state === "playing";
+  const positionMs = scrubMs ?? snap?.positionMs ?? 0;
+  const durationMs = snap?.durationMs ?? 0;
+
+  return (
+    <div className="cp-editor-preview">
+      <div className="cp-editor-preview-head">
+        <b>{tAny("Live preview")}</b>
+        {sessionId ? (
+          <Button size="sm" variant="ghost" onClick={() => void closePreview()}>
+            {tAny("Close")}
+          </Button>
+        ) : (
+          <Button size="sm" variant="secondary" loading={busy} disabled={busy || !projectId} onClick={() => void openPreview()}>
+            {tAny("Open preview")}
+          </Button>
+        )}
+      </div>
+      {sessionId && snap && (
+        <div className="cp-editor-preview-body">
+          <div className="cp-editor-preview-transport">
+            <Button size="sm" variant="ghost" onClick={() => void cmd("editor_preview_step", { delta_frames: -1 })}>
+              {"−1"}
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => void cmd(playing ? "editor_preview_pause" : "editor_preview_play", playing ? {} : { rate: 1 })}
+            >
+              {playing ? tAny("Pause") : tAny("Play")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => void cmd("editor_preview_step", { delta_frames: 1 })}>
+              {"+1"}
+            </Button>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(1, durationMs)}
+              value={Math.min(positionMs, durationMs)}
+              onChange={(e) => {
+                dragging.current = true;
+                setScrubMs(Number(e.target.value));
+              }}
+              onPointerUp={() => {
+                if (dragging.current && scrubMs != null) {
+                  void cmd("editor_preview_scrub", { out_ms: scrubMs });
+                }
+                dragging.current = false;
+                setScrubMs(null);
+              }}
+              style={{ flex: 1 }}
+            />
+            <span className="cp-editor-preview-time">
+              {formatSeconds(positionMs / 1000)} / {formatSeconds(durationMs / 1000)}
+            </span>
+          </div>
+          <div className="cp-editor-preview-badges">
+            <span className="cp-editor-preview-badge">{mode === "native" ? tAny("native GPU") : tAny("bitmap fallback")}</span>
+            {snap.degradeLevel && snap.degradeLevel !== "full" && (
+              <span className="cp-editor-preview-badge cp-editor-preview-badge-warn">
+                {tAny("degraded")}: {snap.degradeLevel}
+              </span>
+            )}
+            {snap.overlaysDegraded && (
+              <span className="cp-editor-preview-badge cp-editor-preview-badge-warn">
+                {tAny("overlays degraded")}
+              </span>
+            )}
+          </div>
+          {warnings.length > 0 && (
+            <ul className="cp-editor-preview-warnings">
+              {warnings.slice(-3).map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const EXPORT_PRESETS: SelectOption[] = [
   { value: "mp4-1080p30-balanced", label: "MP4 1080p30 balanced", description: "1920×1080 @ 30 fps, balanced quality" },
