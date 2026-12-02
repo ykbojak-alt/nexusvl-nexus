@@ -5,6 +5,63 @@ import { Select, type SelectOption } from "@/components/ui/select";
 import { go, useRoute } from "@/lib/route";
 import { notify } from "@/lib/notify";
 
+// Format seconds as MM:SS helper
+function formatSeconds(s: number): string {
+  const m = Math.floor(s / 60);
+  const r = Math.round(s % 60);
+  return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+}
+
+type AnnotationItem = {
+  id: string;
+  kind: "text" | "box";
+  start_ms: number;
+  end_ms?: number;
+  text?: string;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  color?: string;
+  opacity?: number;
+  stroke_px?: number;
+  font_size_px?: number;
+  filled?: boolean;
+};
+
+type ProjectMeta = {
+  width: number;
+  height: number;
+  fps: number;
+  duration_seconds: number;
+  frames_encoded: number;
+  frames_dropped: number;
+  scale_factor: number;
+  camera_offset_ms?: number | null;
+  camera_file?: string | null;
+  camera_normalized: boolean;
+};
+
+type Project = {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  source: ProjectSource;
+  capture: ProjectCapture;
+  files: ProjectFiles;
+  timeline: Timeline;
+  editor_state: EditorState;
+};
+
+type ProjectSource = { kind: string; source_id?: string; source_title?: string; crop?: Rect | null };
+type Rect = { x: number; y: number; w: number; h: number };
+type ProjectCapture = { fps: number; width: number; height: number; scale_factor: number; captured_system_audio: boolean; captured_microphone: boolean; captured_camera: boolean; tracks_cursor: boolean };
+type ProjectFiles = { screen?: string; camera?: string; cursor?: string; annotations?: string; meta?: string };
+type Timeline = { duration_ms: number; segments: TimelineSegment[] };
+type TimelineSegment = { id: string; start_ms: number; end_ms: number; enabled: boolean };
+type EditorState = { version: number; playhead_ms: number; zoom: number; annotations_visible: boolean };
+
 export function Editor() {
   const route = useRoute();
   const projectId = route.params.get("projectId") ?? "";
@@ -20,6 +77,39 @@ export function Editor() {
   const [exportPreset, setExportPreset] = useState("mp4-1080p30-balanced");
   const [exportDone, setExportDone] = useState(false);
   const [exportOutput, setExportOutput] = useState<string | null>(null);
+  const [annotations, setAnnotations] = useState<AnnotationItem[]>([]);
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<AnnotationItem | null>(null);
+  const [newKind, setNewKind] = useState<"text" | "box">("text");
+  const [newText, setNewText] = useState("");
+  const [newStart, setNewStart] = useState(0);
+  const [newEnd, setNewEnd] = useState<number | null>(null);
+  const [newX, setNewX] = useState(0);
+  const [newY, setNewY] = useState(0);
+  const [newW, setNewW] = useState(0);
+  const [newH, setNewH] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  // Canvas drawing state
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [drawingKind, setDrawingKind] = useState<"text" | "box">("text");
+  const [drawingStart, setDrawingStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [drawingCurrent, setDrawingCurrent] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [drawingBox, setDrawingBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [drawingText, setDrawingText] = useState<{ x: number; y: number } | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await invoke<{ items: AnnotationItem[] }>("recorder_project_annotations_get", { projectId });
+      setAnnotations(data.items ?? []);
+    } catch {
+      setAnnotations([]);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const loadProject = useCallback(async () => {
     if (!projectId) {
@@ -78,6 +168,251 @@ export function Editor() {
     }
   }, [projectId, exporting, exportPreset]);
 
+  const handleAdd = () => {
+    setEditing(null);
+    setShowForm(true);
+    setNewKind("text");
+    setNewText("");
+    setNewStart(0);
+    setNewEnd(null);
+    setNewX(0);
+    setNewY(0);
+    setNewW(0);
+    setNewH(0);
+    setDrawingBox(null);
+    setDrawingText(null);
+  };
+
+  const handleSave = async () => {
+    if (!newText.trim() && newKind === "text") return;
+    if (newKind === "box" && (newW <= 0 || newH <= 0)) return;
+    setBusy(true);
+    const item: AnnotationItem = {
+      id: editing?.id ?? `a${Date.now()}`,
+      kind: newKind,
+      start_ms: newStart,
+      end_ms: newEnd ?? undefined,
+      text: newText.trim(),
+      x: newKind === "text" ? newX : newX,
+      y: newKind === "text" ? newY : newY,
+      w: newKind === "box" ? newW : 0,
+      h: newKind === "box" ? newH : 0,
+      color: editing?.color ?? "#FFD400",
+      opacity: editing?.opacity ?? 1,
+      stroke_px: editing?.stroke_px ?? 3,
+      font_size_px: editing?.font_size_px ?? 24,
+      filled: editing?.filled ?? false,
+    };
+    const items = editing
+      ? annotations.map((a) => (a.id === editing.id ? item : a))
+      : [...annotations, item];
+    try {
+      await invoke("recorder_project_annotations_save", { projectId, items });
+      setAnnotations(items);
+      setShowForm(false);
+      setEditing(null);
+      notify(t("Saved"), t("Annotations saved"));
+    } catch (e: any) {
+      notify(t("Couldn't save"), String(e).slice(0, 100));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEdit = (ann: AnnotationItem) => {
+    setEditing(ann);
+    setShowForm(true);
+    setNewKind(ann.kind);
+    setNewText(ann.text ?? "");
+    setNewStart(ann.start_ms);
+    setNewEnd(ann.end_ms ?? null);
+    setNewX(ann.x ?? 0);
+    setNewY(ann.y ?? 0);
+    setNewW(ann.w ?? 0);
+    setNewH(ann.h ?? 0);
+    setDrawingBox(null);
+    setDrawingText(null);
+  };
+
+  const handleDelete = async (id: string) => {
+    setBusy(true);
+    const items = annotations.filter((a) => a.id !== id);
+    try {
+      await invoke("recorder_project_annotations_save", { projectId, items });
+      setAnnotations(items);
+      notify(t("Deleted"), t("Annotation deleted"));
+    } catch (e: any) {
+      notify(t("Couldn't delete"), String(e).slice(0, 100));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Canvas drawing handlers
+  const handleCanvasMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = videoRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    setDrawingStart({ x, y });
+    setDrawingCurrent({ x, y });
+    setIsDrawing(true);
+    setDrawingKind(newKind);
+    if (newKind === "box") {
+      setDrawingBox({ x, y, w: 0, h: 0 });
+    } else {
+      setDrawingText({ x, y });
+    }
+  };
+
+  const handleCanvasMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isDrawing) return;
+    const rect = videoRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    setDrawingCurrent({ x, y });
+
+    if (drawingKind === "box") {
+      setDrawingBox({
+        x: Math.min(drawingStart.x, x),
+        y: Math.min(drawingStart.y, y),
+        w: Math.abs(x - drawingStart.x),
+        h: Math.abs(y - drawingStart.y),
+      });
+    } else {
+      setDrawingText({ x, y });
+    }
+  };
+
+  const handleCanvasMouseUp = () => {
+    if (!isDrawing) return;
+    setIsDrawing(false);
+
+    if (drawingKind === "box" && drawingBox) {
+      const item: AnnotationItem = {
+        id: `a${Date.now()}`,
+        kind: "box",
+        start_ms: newStart,
+        end_ms: newEnd ?? undefined,
+        text: "",
+        x: drawingBox.x,
+        y: drawingBox.y,
+        w: drawingBox.w,
+        h: drawingBox.h,
+        color: "#FFD400",
+        opacity: 1,
+        stroke_px: 3,
+        font_size_px: 24,
+        filled: false,
+      };
+      setAnnotations(prev => [...prev, item]);
+    }
+
+    if (drawingKind === "text" && drawingText) {
+      const item: AnnotationItem = {
+        id: `a${Date.now()}`,
+        kind: "text",
+        start_ms: newStart,
+        end_ms: newEnd ?? undefined,
+        text: newText.trim(),
+        x: drawingText.x,
+        y: drawingText.y,
+        w: 0,
+        h: 0,
+        color: "#FFD400",
+        opacity: 1,
+        stroke_px: 3,
+        font_size_px: 24,
+        filled: false,
+      };
+      setAnnotations(prev => [...prev, item]);
+    }
+
+    setDrawingBox(null);
+    setDrawingText(null);
+    setDrawingStart({ x: 0, y: 0 });
+    setDrawingCurrent({ x: 0, y: 0 });
+  };
+
+  const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = videoRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+
+    const clicked = annotations.find((a) => {
+      if (a.kind === "text" && a.text) {
+        const inside = x >= (a.x ?? 0) - 0.1 && x <= (a.x ?? 0) + 0.1 && y >= (a.y ?? 0) - 0.1 && y <= (a.y ?? 0) + 0.1;
+        return inside;
+      }
+      if (a.kind === "box" && a.w && a.h) {
+        const inside = x >= (a.x ?? 0) && x <= (a.x ?? 0) + (a.w ?? 0) && y >= (a.y ?? 0) && y <= (a.y ?? 0) + (a.h ?? 0);
+        return inside;
+      }
+      return false;
+    });
+
+    if (clicked && editing?.id !== clicked.id) {
+      handleEdit(clicked);
+    } else if (!clicked) {
+      setShowForm(true);
+      setEditing(null);
+    }
+  };
+
+  const handleCanvasDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    handleCanvasClick(e);
+    setShowForm(true);
+  };
+
+  const handleSaveNew = async () => {
+    if (!newText.trim() && newKind === "text") return;
+    if (newKind === "box" && (newW <= 0 || newH <= 0)) return;
+    setBusy(true);
+    const item: AnnotationItem = {
+      id: editing?.id ?? `a${Date.now()}`,
+      kind: newKind,
+      start_ms: newStart,
+      end_ms: newEnd ?? undefined,
+      text: newText.trim(),
+      x: newKind === "text" ? newX : newX,
+      y: newKind === "text" ? newY : newY,
+      w: newKind === "box" ? newW : 0,
+      h: newKind === "box" ? newH : 0,
+      color: editing?.color ?? "#FFD400",
+      opacity: editing?.opacity ?? 1,
+      stroke_px: editing?.stroke_px ?? 3,
+      font_size_px: editing?.font_size_px ?? 24,
+      filled: editing?.filled ?? false,
+    };
+    const items = editing
+      ? annotations.map((a) => (a.id === editing.id ? item : a))
+      : [...annotations, item];
+    try {
+      await invoke("recorder_project_annotations_save", { projectId, items });
+      setAnnotations(items);
+      setShowForm(false);
+      setEditing(null);
+      notify(t("Saved"), t("Annotations saved"));
+    } catch (e: any) {
+      notify(t("Couldn't save"), String(e).slice(0, 100));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleFormCancel = () => {
+    setShowForm(false);
+    setEditing(null);
+    setDrawingBox(null);
+    setDrawingText(null);
+    setDrawingStart({ x: 0, y: 0 });
+    setDrawingCurrent({ x: 0, y: 0 });
+  };
+
+  const videoRef = useRef<HTMLVideoElement>(null);
+
   return (
     <main className="cp-main cp-editor">
       <div className="cp-col cp-page">
@@ -104,9 +439,22 @@ export function Editor() {
             </div>
           ) : project ? (
             <div className="cp-editor-view">
-              <VideoPreview project={project} meta={meta} />
+              <VideoPreview
+                project={project}
+                meta={meta}
+                annotations={annotations}
+                onCanvasMouseDown={handleCanvasMouseDown}
+                onCanvasMouseMove={handleCanvasMouseMove}
+                onCanvasMouseUp={handleCanvasMouseUp}
+                onCanvasClick={handleCanvasClick}
+                onCanvasDoubleClick={handleCanvasDoubleClick}
+                videoRef={videoRef}
+                isDrawing={isDrawing}
+                drawingBox={drawingBox}
+                drawingText={drawingText}
+              />
               <TimelineView project={project} />
-              <AnnotationsPanel projectId={projectId} />
+              <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />
               <CursorOverlay project={project} />
               <div className="cp-editor-actions">
                 <Button
@@ -162,79 +510,35 @@ export function Editor() {
   );
 }
 
-type Project = {
-  id: string;
-  title: string;
-  created_at: string;
-  updated_at: string;
-  source: ProjectSource;
-  capture: ProjectCapture;
-  files: ProjectFiles;
-  timeline: Timeline;
-  editor_state: EditorState;
-};
-
-type ProjectSource = { kind: string; source_id?: string; source_title?: string; crop?: Rect | null };
-type Rect = { x: number; y: number; w: number; h: number };
-type ProjectCapture = { fps: number; width: number; height: number; scale_factor: number; captured_system_audio: boolean; captured_microphone: boolean; captured_camera: boolean; tracks_cursor: boolean };
-type ProjectFiles = { screen?: string; camera?: string; cursor?: string; annotations?: string; meta?: string };
-type Timeline = { duration_ms: number; segments: TimelineSegment[] };
-type TimelineSegment = { id: string; start_ms: number; end_ms: number; enabled: boolean };
-type EditorState = { version: number; playhead_ms: number; zoom: number; annotations_visible: boolean };
-
-type ProjectMeta = {
-  width: number;
-  height: number;
-  fps: number;
-  duration_seconds: number;
-  frames_encoded: number;
-  frames_dropped: number;
-  scale_factor: number;
-  camera_offset_ms?: number | null;
-  camera_file?: string | null;
-  camera_normalized: boolean;
-}
-
-type AnnotationItem = {
-  id: string;
-  kind: "text" | "box";
-  start_ms: number;
-  end_ms?: number;
-  text?: string;
-  x?: number;
-  y?: number;
-  w?: number;
-  h?: number;
-  color?: string;
-  opacity?: number;
-  stroke_px?: number;
-  font_size_px?: number;
-  filled?: boolean;
-};
-
-// Format seconds as MM:SS helper
-function formatSeconds(s: number): string {
-  const m = Math.floor(s / 60);
-  const r = Math.round(s % 60);
-  return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
-}
-
-function VideoPreview({ project, meta }: { project: Project; meta: ProjectMeta | null }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
+function VideoPreview({
+  project,
+  meta,
+  annotations,
+  onCanvasMouseDown,
+  onCanvasMouseMove,
+  onCanvasMouseUp,
+  onCanvasClick,
+  onCanvasDoubleClick,
+  videoRef,
+  isDrawing,
+  drawingBox,
+  drawingText,
+}: {
+  project: Project;
+  meta: ProjectMeta | null;
+  annotations: AnnotationItem[];
+  onCanvasMouseDown: (e: React.MouseEvent<HTMLDivElement>) => void;
+  onCanvasMouseMove: (e: React.MouseEvent<HTMLDivElement>) => void;
+  onCanvasMouseUp: () => void;
+  onCanvasClick: (e: React.MouseEvent<HTMLDivElement>) => void;
+  onCanvasDoubleClick: (e: React.MouseEvent<HTMLDivElement>) => void;
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  isDrawing: boolean;
+  drawingBox: { x: number; y: number; w: number; h: number } | null;
+  drawingText: { x: number; y: number } | null;
+}) {
   const [playheadMs, setPlayheadMs] = useState(0);
   const [durationMs, setDurationMs] = useState(project.timeline.duration_ms ?? 10000);
-  const [annotations, setAnnotations] = useState<AnnotationItem[]>([]);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const data = await invoke<{ items: AnnotationItem[] }>("recorder_project_annotations_get", { projectId: project.id });
-        setAnnotations(data.items ?? []);
-      } catch {
-        setAnnotations([]);
-      }
-    })();
-  }, [project.id]);
 
   useEffect(() => {
     if (!videoRef.current) return;
@@ -251,7 +555,7 @@ function VideoPreview({ project, meta }: { project: Project; meta: ProjectMeta |
       video.ontimeupdate = null;
       video.onloadedmetadata = null;
     };
-  }, [project.id, project.files.screen]);
+  }, [project.id, project.files.screen, videoRef]);
 
   const handleSeek = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
@@ -263,7 +567,7 @@ function VideoPreview({ project, meta }: { project: Project; meta: ProjectMeta |
         setPlayheadMs(pct * durationMs);
       }
     },
-    [durationMs],
+    [durationMs, videoRef],
   );
 
   const activeAnnotations = annotations.filter((a) => {
@@ -276,6 +580,47 @@ function VideoPreview({ project, meta }: { project: Project; meta: ProjectMeta |
     <div className="cp-editor-video">
       <div className="cp-editor-video-inner">
         <video ref={videoRef} autoPlay playsInline />
+        {/* Canvas overlay for drawing */}
+        <div
+          className="cp-editor-canvas-overlay"
+          onMouseDown={onCanvasMouseDown}
+          onMouseMove={onCanvasMouseMove}
+          onMouseUp={onCanvasMouseUp}
+          onClick={onCanvasClick}
+          onDoubleClick={onCanvasDoubleClick}
+          style={{ position: "absolute", inset: 0, pointerEvents: "auto" }}
+        >
+          {/* Drawing preview while dragging */}
+          {drawingBox && (
+            <div
+              className="cp-editor-ann-overlay cp-editor-ann-overlay-box"
+              style={{
+                left: `${drawingBox.x * 100}%`,
+                top: `${drawingBox.y * 100}%`,
+                width: `${drawingBox.w * 100}%`,
+                height: `${drawingBox.h * 100}%`,
+                border: "2px solid #FFD400",
+                borderRadius: 0,
+                background: "rgba(255, 255, 255, 0.1)",
+              }}
+            />
+          )}
+          {drawingText && (
+            <div
+              style={{
+                position: "absolute",
+                left: `${drawingText.x * 100}%`,
+                top: `${drawingText.y * 100}%`,
+                border: "1px dashed #FFD400",
+                padding: "4px",
+                background: "rgba(255, 255, 255, 0.2)",
+              }}
+            >
+              {t("Click to add text")}
+            </div>
+          )}
+        </div>
+        {/* Active annotations covering playhead */}
         {activeAnnotations.map((ann) => {
           if (ann.kind === "text" && ann.text) {
             return (
@@ -356,13 +701,26 @@ function TimelineView({ project }: { project: Project }) {
         ))}
         <div className="cp-editor-scrub-indicator" style={{ left: `${(scrub / project.timeline.duration_ms) * 100}%` }} />
       </div>
-      <div className="cp-editor-playhead" style={{ left: `${(scrub / project.timeline.duration_ms) * 100}%` }} />
     </div>
   );
 }
 
-function AnnotationsPanel({ projectId }: { projectId: string }) {
-  const [annotations, setAnnotations] = useState<AnnotationItem[]>([]);
+function AnnotationsPanel({
+  projectId,
+  annotations,
+  onEdit,
+  onDelete,
+  onSaveNew,
+  onCancel,
+}: {
+  projectId: string;
+  annotations: AnnotationItem[];
+  onEdit: (ann: AnnotationItem) => void;
+  onDelete: (id: string) => void;
+  onSaveNew: () => void;
+  onCancel: () => void;
+}) {
+  const [localAnnotations, setLocalAnnotations] = useState<AnnotationItem[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<AnnotationItem | null>(null);
   const [newKind, setNewKind] = useState<"text" | "box">("text");
@@ -374,13 +732,15 @@ function AnnotationsPanel({ projectId }: { projectId: string }) {
   const [newW, setNewW] = useState(0);
   const [newH, setNewH] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const data = await invoke<{ items: AnnotationItem[] }>("recorder_project_annotations_get", { projectId });
-      setAnnotations(data.items ?? []);
+      setLocalAnnotations(data.items ?? []);
     } catch {
-      setAnnotations([]);
+      setLocalAnnotations([]);
     }
   }, [projectId]);
 
@@ -422,16 +782,16 @@ function AnnotationsPanel({ projectId }: { projectId: string }) {
       filled: editing?.filled ?? false,
     };
     const items = editing
-      ? annotations.map((a) => (a.id === editing.id ? item : a))
-      : [...annotations, item];
+      ? localAnnotations.map((a) => (a.id === editing.id ? item : a))
+      : [...localAnnotations, item];
     try {
       await invoke("recorder_project_annotations_save", { projectId, items });
-      setAnnotations(items);
+      setLocalAnnotations(items);
       setShowForm(false);
       setEditing(null);
       notify(t("Saved"), t("Annotations saved"));
-    } catch (e) {
-      notify(t("Couldn't save"), String(e));
+    } catch (e: any) {
+      notify(t("Couldn't save"), String(e).slice(0, 100));
     } finally {
       setBusy(false);
     }
@@ -451,18 +811,61 @@ function AnnotationsPanel({ projectId }: { projectId: string }) {
   };
 
   const handleDelete = async (id: string) => {
+    if (!projectId) return;
+    setShowDeleteConfirm(true);
+    setDeleteId(id);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!projectId || !deleteId) return;
     setBusy(true);
-    const items = annotations.filter((a) => a.id !== id);
+    const items = localAnnotations.filter((a) => a.id !== deleteId);
     try {
       await invoke("recorder_project_annotations_save", { projectId, items });
-      setAnnotations(items);
+      setLocalAnnotations(items);
+      setShowDeleteConfirm(false);
+      setDeleteId(null);
       notify(t("Deleted"), t("Annotation deleted"));
-    } catch (e) {
-      notify(t("Couldn't delete"), String(e));
+    } catch (e: any) {
+      notify(t("Couldn't delete"), String(e).slice(0, 100));
     } finally {
       setBusy(false);
     }
   };
+
+  const handleUpdate = async () => {
+    if (!projectId || !editing) return;
+    setBusy(true);
+    const items = localAnnotations.map((a) =>
+      a.id === editing.id ? { ...editing, text: newText.trim() } : a
+    );
+    try {
+      await invoke("recorder_project_annotations_save", { projectId, items });
+      setLocalAnnotations(items);
+      setEditing(null);
+      notify(t("Saved"), t("Annotations saved"));
+    } catch (e: any) {
+      notify(t("Couldn't update"), String(e).slice(0, 100));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleFormCancel = () => {
+    setShowForm(false);
+    setEditing(null);
+  };
+
+  const confirmDeleteButtons = (
+    <div className="cp-editor-ann-confirm">
+      <Button size="sm" variant="destructive" onClick={handleConfirmDelete}>
+        {t("Confirm")}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => setShowDeleteConfirm(false)}>
+        {t("Cancel")}
+      </Button>
+    </div>
+  );
 
   return (
     <div className="cp-editor-annotations">
@@ -472,6 +875,13 @@ function AnnotationsPanel({ projectId }: { projectId: string }) {
           {t("Add")}
         </Button>
       </div>
+
+      {showDeleteConfirm && deleteId && (
+        <div className="cp-editor-ann-confirm-wrap">
+          <span>{t("Delete this annotation?")}</span>
+          {confirmDeleteButtons}
+        </div>
+      )}
 
       {showForm && (
         <div className="cp-editor-ann-form">
@@ -532,14 +942,14 @@ function AnnotationsPanel({ projectId }: { projectId: string }) {
                   Y: <input type="number" step="0.01" min="0" max="1" className="cp-editor-ann-input-num" value={newY} onChange={(e) => setNewY(parseFloat(e.target.value))} />
                 </label>
                 {newKind === "box" && (
-                  <>
+                  <div>
                     <label>
                       W: <input type="number" step="0.01" min="0" max="1" className="cp-editor-ann-input-num" value={newW} onChange={(e) => setNewW(parseFloat(e.target.value))} />
                     </label>
                     <label>
                       H: <input type="number" step="0.01" min="0" max="1" className="cp-editor-ann-input-num" value={newH} onChange={(e) => setNewH(parseFloat(e.target.value))} />
                     </label>
-                  </>
+                  </div>
                 )}
               </div>
             </>
@@ -555,19 +965,19 @@ function AnnotationsPanel({ projectId }: { projectId: string }) {
         </div>
       )}
 
-      {annotations.length > 0 ? (
-        annotations.map((ann) => (
+      {localAnnotations.length > 0 ? (
+        localAnnotations.map((ann) => (
           <div key={ann.id} className="cp-editor-annotation">
             <span className="cp-editor-ann-kind">{ann.kind}</span>
             <span className="cp-editor-ann-range">
-              {formatSeconds(ann.start_ms / 1000)} – {ann.end_ms ? formatSeconds(ann.end_ms / 1000) : t("—")}
+              {formatSeconds(ann.start_ms / 1000)} – {ann.end_ms !== undefined ? formatSeconds(ann.end_ms / 1000) : t("—")}
             </span>
             <span className="cp-editor-ann-text">{ann.text ?? ""}</span>
             <div className="cp-editor-ann-actions">
-              <Button size="sm" variant="ghost" onClick={() => handleEdit(ann)}>
+              <Button size="sm" variant="ghost" onClick={() => onEdit(ann)}>
                 {t("Edit")}
               </Button>
-              <Button size="sm" variant="destructive" onClick={() => handleDelete(ann.id)}>
+              <Button size="sm" variant="destructive" onClick={() => onDelete(ann.id)}>
                 {t("Delete")}
               </Button>
             </div>
