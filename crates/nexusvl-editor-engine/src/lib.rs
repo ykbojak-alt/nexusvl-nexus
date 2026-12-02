@@ -26,6 +26,7 @@ pub mod export;
 pub mod gpu;
 pub mod layout;
 pub mod media;
+pub mod preview;
 pub mod scene;
 pub mod timeline;
 pub mod zoom;

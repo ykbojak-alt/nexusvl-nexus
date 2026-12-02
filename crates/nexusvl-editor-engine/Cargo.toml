@@ -15,6 +15,10 @@ headless = []
 wgpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
 # Text via glyphon (cosmic-text/fontdb). Depends on `wgpu`.
 glyphon = ["wgpu", "dep:glyphon"]
+# E4 live preview: native wgpu surface present path. Reuses the same wgpu
+# 30 stack as E3-B — no second wgpu version (D-E4-5). Preview core
+# (clock/cache/scheduler/session CPU path) compiles without it.
+preview = ["wgpu"]
 # `nexusvl-render` CLI driver (validate/document/export subcommands).
 cli = []
 
