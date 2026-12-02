@@ -17,6 +17,10 @@ updates actually work, and sign everything.
 **v0.5.0 shipped WITHOUT recorder flip** (`recorder_enabled` still `false`) and
 **without signing** — B/C/`flip` are the work remaining after owner provides secrets.
 
+**После тега `v0.5.0` в `master` накопился багаж для следующего релиза** (flip `0bc0ec2`,
+editor shell + transcribe, TTS Fish Audio, silence-trim backend, editor-engine
+E0/E1/E2/E5-core). Он **не входит в 0.5.0** — см. `docs/ROADMAP-0.6.0.md` (черновик).
+
 ## Scope (owner decisions)
 
 | # | Item | Priority | Notes |

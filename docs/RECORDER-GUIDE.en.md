@@ -122,6 +122,7 @@ Project folder: `…/Recordings/projects/<id>/`:
 | `camera.mp4` | *(optional)* Normalized H.264 faststart camera track. |
 | `cursor.json` | *(optional)* Cursor track — 60 Hz positions in normalized 0..1 coordinates, for future cursor/zoom rendering. |
 | `annotations.json` | *(optional)* Timeline annotations in normalized coordinates (document version 1). |
+| `captions.json` + `captions.srt` | *(after Transcribe)* Subtitles from local speech recognition: cues in JSON (version 1) and the same text in SRT (see §8). |
 
 All JSON writes are atomic (temp file + rename). Flat recordings don't have these
 structures — just the video file (plus legacy annotations alongside).
@@ -150,6 +151,34 @@ structures — just the video file (plus legacy annotations alongside).
 | **Blank/grey preview while recording** | The preview "scene" on the page is a static placeholder (a gradient); it does **not** mirror your screen live, and on the **dark theme** it looks dark blue/grey. That's normal — the recording is still running. Go by the timer and the recording indicator; the result is in the Library after Stop. |
 | **Camera doesn't show** | The PiP shows "Camera unavailable" if the camera isn't found/taken by another app or there's no camera permission. Check the permission (Permissions panel) and whether the device is in use. |
 | **Microphone is silent** | Check "Microphone on" in the recording header and the system input; microphone permission is in the Permissions panel. |
+
+## 8. Transcribe
+
+Any recording project can be transcribed locally into subtitles and a transcript — audio
+is never uploaded (the same faster-whisper engine as "speech to text" in the Library).
+
+- **Where:** on the **project editor page** (Library → project → open, route
+  `#/editor/:projectId`), a **Transcribe project** button at the bottom (after the first
+  run it becomes **Transcribe again**).
+- **What happens:** NexusVL takes the project's `screen.mp4`, runs local speech
+  recognition, and writes two files next to it:
+  - **`captions.json`** — cues (version 1, language, model, `created_at`) for the
+    renderer/editor;
+  - **`captions.srt`** — the same text in standard SRT (also offered as VTT).
+  The text is also stored in the linked Library item's `transcript` field, so it is
+  searchable together with subtitles.
+- **Language:** automatic; a language code (`lang`) can be set when needed.
+- **No speech:** if recognition finds no speech, an error is shown ("Speech recognition
+  found no speech in this recording") and nothing is written.
+- **Status:** runs as a tracked task (progress through the common task channel); a
+  "Transcribe completed" notification follows.
+
+> The subtitles (`captions.srt`) can be **burned into the video** on export through the
+> editor engine (see [ROADMAP-EDITOR.md](ROADMAP-EDITOR.md)).
+
+> **Text to speech (TTS)** — the reverse task (speak text aloud) — is configured in
+> **Settings → Text-to-speech** through Fish Audio with your own key; it is not part of
+> screen recording, see the README ("Text to speech (Fish Audio)" section).
 
 ## See also
 

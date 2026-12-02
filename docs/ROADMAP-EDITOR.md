@@ -1,9 +1,10 @@
 # NexusVL — ROADMAP-EDITOR: editor/export engine (E0→E5) implementation plan
 
-Status: **planning** (specs complete `ARCH-wrec{editor,e0..e5}spec.md`; **E0 in progress @DEVIN**)
+Status: **in progress** — E0+E1+E5-core+E2 в `master`; E3 — impl-spec готов, код в работе.
+Спеки `ARCH-wrec{editor,e0..e5}spec.md` + accept-чеклисты E0–E5 (t4/ARCH) сданы.
 Базис: `docs/recorder/ARCH-wreceditor.md` (epic) + `ARCH-wrece0spec.md`…`ARCH-wrece5spec.md`
 (6 спеку) + R1–R4 recorder contracts. Реализация — отдельный эпик, не часть recorder-core.
-Собрано: 2026-12-02 (FORGE).
+Собрано: 2026-12-02 (FORGE); статус-синк: 2026-12-02 (FORGE, W-DOCS-STATUS-SYNC).
 
 > **NB по спекам:** отдельного `E1`-файла нет — **`ARCH-wrece0spec.md` покрывает E0+E1
 > вместе** (заголовок «E0+E1 impl spec»). Остальные фазы: E2, E3, E4, E5 — свои файлы.
@@ -90,35 +91,47 @@ GPU-путь (E3/E4) **введёт новые Rust-крейты**, которы
 
 ## 5. Порядок внедрения (рекомендация)
 
-1. **E0** (contracts) — @DEVIN, **уже в работе**. DoD: crate + RenderDocument v1 + resolver,
+1. **E0** (contracts) — ✅ **в master** (`ff4b7d9`): crate + RenderDocument v1 + resolver,
    без GPU deps.
-2. **E1** (headless export MVP) — после E0. DoD: детерминированный MP4 из R4-проекта, CLI,
-   golden-тесты. Это «фундамент паритета».
-3. **E2 ∥ E3** — параллельные треки после E1 (headless cursor vs GPU-композитор).
-   E3 — первый момент, где вводятся **wgpu+glyphon** → regen licenses.
-4. **E4** (live preview) — строго после E3; самый тяжёлый (surface+Tauri).
-5. **E5** (presets/polish) — по частям с E1, финализация после E2–E4.
+2. **E1** (headless export MVP) — ✅ **в master** (`519d38a`): детерминированный MP4 из
+   R4-проекта, CLI, атомарный ffmpeg-export. Это «фундамент паритета».
+3. **E5-core** (presets/encoder probe/jobs/metadata/thumbnail) — ✅ **в master**
+   (`30d4dd4`): политировал export поверх E1 (preset-каталог, `encoder_probe`,
+   export-jobs, metadata/thumbnail, C4 report). Полный E5 (layout/social) — ещё нет.
+4. **E2** (cursor+zoom, headless) — ✅ **в master** (`10f4e6d`): `cursor/` (loader,
+   smooth, shape, pulse) + `zoom/` (follow, keyframes, bounds) + `export/cursor_overlay.rs`
+   и `export/zoompan.rs`. Без wgpu.
+5. **E3 ∥ (E2 далее)** — **E3 — следующий**: impl-spec готов (`ARCH-wede3implspec.md`,
+   baseline `30d4dd4`); код GPU-композитора (wgpu+glyphon) — в работе. Это первый
+   момент, где вводятся **wgpu+glyphon** → regen `licenses/`.
+6. **E4** (live preview) — строго после E3; самый тяжёлый (surface+Tauri).
+7. **E5** (layout/social + polish) — поверх E1–E5-core; финализация после E2–E4.
 
 ## 6. Definition-of-done эпика (сквозное, из overview §9)
 
-- headless export даёт детерминированный MP4 из project-artifacts;
-- trim/cut-сегменты и раскладка камеры соответствуют timeline проекта;
-- cursor/zoom FX рендерятся из `cursor.json` без webview-рантайма;
-- export и preview используют **один** document-контракт;
-- hw-энкодер опционален, sw-fallback всегда работает при наличии ffmpeg;
-- для R4-MVP полный wgpu-engine не нужен; ASS-export — fallback до завершения E3.
+- headless export даёт детерминированный MP4 из project-artifacts; — ✅ E1
+- trim/cut-сегменты и раскладка камеры соответствуют timeline проекта; — ✅ E1
+- cursor/zoom FX рендерятся из `cursor.json` без webview-рантайма; — ✅ E2
+- export и preview используют **один** document-контракт; — 🟡 контракт один (E0), preview (E4) — впереди
+- hw-энкодер опционален, sw-fallback всегда работает при наличии ffmpeg; — ✅ E5-core (`encoder_probe`)
+- для R4-MVP полный wgpu-engine не нужен; ASS-export — fallback до завершения E3. — ✅ ASS-путь E1 жив
 
-## 7. Статус (2026-12-02)
+## 7. Статус (2026-12-02, статус-синк после тега v0.5.0)
 
-| Фаза | Статус |
-|---|---|
-| **E0** (contracts) | 🟡 **в работе у DEVIN** |
-| E1 (headless export) | ⚪ planned (ждёт E0) |
-| E2 (cursor+zoom) | ⚪ planned (после E1; ∥ E3) |
-| E3 (GPU annotations/captions) | ⚪ planned (после E1; вводит wgpu+glyphon → licenses) |
-| E4 (live preview) | ⚪ planned (строго после E3) |
-| E5 (presets/polish) | ⚪ planned (частично с E1) |
+| Фаза | Статус | Базис в `master` |
+|---|---|---|
+| **E0** (contracts) | 🟢 **в master** | `ff4b7d9` — crate `nexusvl-editor-engine`, RenderDocument v1 + resolver, ADR-E0-001…005 |
+| **E1** (headless export) | 🟢 **в master** | `519d38a` — ffmpeg MP4 из R4-проекта, trim/cut, ASS-вжигание, атомарный export, CLI |
+| **E2** (cursor+zoom) | 🟢 **в master** | `10f4e6d` — `cursor/` (loader/smooth/shape/pulse), `zoom/` (follow/keyframes/bounds), `cursor_overlay.rs` + `zoompan.rs`; без wgpu |
+| **E3** (GPU annotations/captions) | 🟡 **impl-spec готов, код в работе** | spec `ARCH-wede3implspec.md` (baseline `30d4dd4`); GPU-композитор (wgpu+glyphon) — ещё не в master |
+| **E4** (live preview) | ⚪ planned (строго после E3) | — |
+| **E5-core** (presets/polish) | 🟢 **в master** | `30d4dd4` — preset-каталог, `encoder_probe`, export-jobs, metadata/thumbnail, C4 report |
+| **E5** full (layout/social) | ⚪ pending (поверх E5-core) | не входит в E5-core |
 
-**Блокеров от recorder-core нет:** R1–R4 контракты стабильны и задеплоены (flip `0bc0ec2`).
-Единственная внешняя зависимость для E3+ — принять GPU-стек (wgpu/glyphon) → build-size
-и лицензии (regen).
+**Accept-чеклисты (t4/ARCH) для всех фаз сданы:** `ARCH-wede0accept`, `wede1accept`,
+`wede2accept`, `wede3accept`, `wede4accept`, `wede5accept` + self-check `wede5coreaccept`
+(в `D:\nexus\reports\`). E3 impl-spec `ARCH-wede3implspec.md` — DEVIN-ready.
+
+**Блокеров от recorder-core нет:** R1–R4 контракты стабильны и задеплоены (flip `0bc0ec2`,
+теперь default-on Windows). Единственная внешняя зависимость для E3+ — принять GPU-стек
+(wgpu/glyphon) → build-size и лицензии (regen `licenses/`, отдельный шаг в E3).
