@@ -390,5 +390,12 @@
   "Read text aloud with a cloud voice service": "Озвучивайте текст облачным сервисом",
   "Test": "Проверить",
   "Voice ID (optional)": "ID голоса (необязательно)",
-  "Couldn't play the sample": "Не удалось воспроизвести образец"
+  "Couldn't play the sample": "Не удалось воспроизвести образец",
+  "Transcribe project": "Транскрибировать проект",
+  "Transcribing…": "Транскрибировать…",
+  "Transcribe completed": "Транскрибация завершена",
+  "SRT": "SRT",
+  "VTT": "VTT",
+  "No subtitles": "Нет субтитров",
+  "Transcript saved": "Субтитры сохранены"
 }

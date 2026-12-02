@@ -12,6 +12,8 @@ export function Editor() {
   const [meta, setMeta] = useState<ProjectMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [transcribing, setTranscribing] = useState(false);
+  const [transcribeDone, setTranscribeDone] = useState(false);
 
   const loadProject = useCallback(async () => {
     if (!projectId) {
@@ -36,6 +38,20 @@ export function Editor() {
   }, [loadProject]);
 
   const handleBack = () => go("library");
+
+  const handleTranscribe = useCallback(async () => {
+    if (!projectId || transcribing) return;
+    try {
+      setTranscribing(true);
+      await invoke("recorder_project_transcribe", { projectId, lang: null });
+      setTranscribeDone(true);
+      notify(t("Transcribe completed"), t("Transcript saved"));
+    } catch (e) {
+      notify(t("Couldn't do that"), String(e));
+    } finally {
+      setTranscribing(false);
+    }
+  }, [projectId, transcribing]);
 
   return (
     <main className="cp-main cp-editor">
@@ -67,6 +83,19 @@ export function Editor() {
               <TimelineView project={project} />
               <AnnotationsPanel project={project} />
               <CursorOverlay project={project} />
+              <div className="cp-editor-actions">
+                <Button
+                  size="sm"
+                  onClick={handleTranscribe}
+                  loading={transcribing}
+                  disabled={transcribing || !projectId}
+                >
+                  {transcribing ? t("Transcribing…") : transcribeDone ? t("Transcribe again") : t("Transcribe project")}
+                </Button>
+                {transcribeDone && (
+                  <span className="cp-editor-transcribe-status">{t("SRT")} · {t("VTT")}</span>
+                )}
+              </div>
             </div>
           ) : (
             <div className="cp-pane cp-rec-hero">

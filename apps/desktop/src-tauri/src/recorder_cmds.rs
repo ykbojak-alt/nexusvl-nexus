@@ -308,6 +308,72 @@ pub fn recorder_project_meta_get(app: State<'_, App>, project_id: String) -> R<V
     read_project_json(&app, &project_id, "meta.json")
 }
 
+/// Transcribe `screen.mp4` of a recording project with the local
+/// speech-recognition component (faster-whisper). Writes `captions.json` + SRT
+/// next to the video inside `<project_dir>/` and stores the plain text in the
+/// linked library asset's `transcript` field. Runs as a tracked task.
+/// `lang`: optional language code ("" / None = auto).
+#[tauri::command]
+pub async fn recorder_project_transcribe(
+    app: State<'_, App>,
+    project_id: String,
+    lang: Option<String>,
+) -> R<Value> {
+    enabled(&app)?;
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+    let screen = dir.join("screen.mp4");
+    if !screen.is_file() {
+        return Err(tr!("The recording video is missing: {path}", path = screen.display()));
+    }
+    let model = app.core.settings().whisper_model;
+    let lang = lang.map(|l| l.trim().to_string()).filter(|l| !l.is_empty());
+    let core = app.core.clone();
+    let c2 = core.clone();
+    let lang2 = lang.clone();
+    let model2 = model.clone();
+    let p2 = screen.clone();
+    let dir2 = dir.clone();
+    let title = tr!("Transcribing project…");
+    let out = core
+        .run_task("transcribe-project", title, None, |rep| async move {
+            let (cues, language) = nexusvl_core::subtitle::whisper(&c2, &p2, lang2.as_deref(), &model2, |x| rep.pct(x)).await?;
+            if cues.is_empty() {
+                anyhow::bail!(tr!("Speech recognition found no speech in this recording"));
+            }
+            // Write captions.json (machine-readable) next to screen.mp4.
+            let (srt, _) = nexusvl_core::subtitle::render(&cues, "srt")?;
+            let srt_path = dir2.join("captions.srt");
+            tokio::fs::write(&srt_path, srt).await?;
+            // Also emit a JSON manifest with the cues.
+            let captions_path = dir2.join("captions.json");
+            let manifest = serde_json::json!({
+                "version": 1,
+                "language": language,
+                "source": "faster-whisper",
+                "model": model,
+                "cues": cues,
+                "created_at": nexusvl_core::util::now_ms(),
+            });
+            tokio::fs::write(&captions_path, serde_json::to_string_pretty(&manifest).unwrap_or_default()).await?;
+            // Store plain transcript in the linked library asset.
+            if let Some(id) = recorder::asset_id_for_path(&c2.lib, &screen).map_err(|x| anyhow::anyhow!(x.to_string()))? {
+                c2.lib.set_transcript(id, &nexusvl_core::subtitle::to_txt(&cues))?;
+                c2.emit_library();
+            }
+            Ok(json!({
+                "captions": captions_path.display().to_string(),
+                "srt": srt_path.display().to_string(),
+                "lang": language,
+                "cues": cues.len(),
+            }))
+        })
+        .await
+        .map_err(e)?;
+    Ok(out)
+}
+
 fn read_project_json(app: &App, project_id: &str, name: &str) -> R<Value> {
     let root = app.core.paths.movies.join("Recordings");
     let store = nexusvl_recorder::project::ProjectStore::new(&root);

@@ -387,5 +387,12 @@
   "Read text aloud with a cloud voice service": "Read text aloud with a cloud voice service",
   "Test": "Test",
   "Voice ID (optional)": "Voice ID (optional)",
-  "Couldn't play the sample": "Couldn't play the sample"
+  "Couldn't play the sample": "Couldn't play the sample",
+  "Transcribe project": "Transcribe project",
+  "Transcribing…": "Transcribing…",
+  "Transcribe completed": "Transcribe completed",
+  "SRT": "SRT",
+  "VTT": "VTT",
+  "No subtitles": "No subtitles",
+  "Transcript saved": "Transcript saved"
 }

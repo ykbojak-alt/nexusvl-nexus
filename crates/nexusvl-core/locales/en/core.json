@@ -1,69 +1,73 @@
 {
-  ", §list separator": ", ",
-  "{n} days ago": {
-    "one": "{n} day ago",
-    "other": "{n} days ago"
-  },
-  "Image§kind of one item found in the browser": "Image",
-  "Video§video found in the browser whose URL has no extension, so the format is unknown": "Video",
-  "a web page§context.md opening “This is a video from…” when there is no site name": "a web page",
-  "This is a video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
-    "one": "This is a video from {site}. Below are its transcript and {n} key frame, so you can understand it without opening the video.",
-    "other": "This is a video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video."
-  },
-  "This is a {dur} video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
-    "one": "This is a {dur} video from {site}. Below are its transcript and {n} key frame, so you can understand it without opening the video.",
-    "other": "This is a {dur} video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video."
-  },
-  "This is a video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
-    "one": "This is a video from {site} by {uploader}. Below are its transcript and {n} key frame, so you can understand it without opening the video.",
-    "other": "This is a video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video."
-  },
-  "This is a {dur} video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
-    "one": "This is a {dur} video from {site} by {uploader}. Below are its transcript and {n} key frame, so you can understand it without opening the video.",
-    "other": "This is a {dur} video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video."
-  },
-  "Transcript§context.md subheading": "Transcript",
-  "Key frames§context.md subheading": "Key frames",
-  "Done§progress wording when “Send to AI” has finished preparing": "Done",
-  "(converted)§converted file name suffix: “Sintel (converted).mp4”": "(converted)",
-  "(combined)§joined file name suffix: “Sintel (joined).mp4”": "(combined)",
-  "(subtitled)§file name suffix of a video with burned-in subtitles: “Sintel (subtitles).mp4”": "(subtitled)",
-  "Recording§file name for a live recording when there is no title": "Recording",
-  "No valid code signature, so a local signature was added to {n} program files": {
-    "one": "No valid code signature, so a local signature was added to {n} program file",
-    "other": "No valid code signature, so a local signature was added to {n} program files"
-  },
-  "Read the self-test video ({n} formats)": {
-    "one": "Read the self-test video ({n} format)",
-    "other": "Read the self-test video ({n} formats)"
-  },
-  "not found§update check when the current download engine cannot be found": "not found",
-  "Keep the first {n} minutes": {
-    "one": "Keep the first {n} minute",
-    "other": "Keep the first {n} minutes"
-  },
-  "Keep the first {n} seconds": {
-    "one": "Keep the first {n} second",
-    "other": "Keep the first {n} seconds"
-  },
-  "{name} ({preset})§output file name of a preset’s last step: original name (preset name)": "{name} ({preset})",
-  "There are {n} videos here. Call download again with the same url and list the entries to download in items (the id or number n from entries), or use [\"all\"] to download all of them.": {
-    "one": "There's {n} video here. Call download again with the same url and list the entries to download in items (the id or number n from entries), or use [\"all\"] to download all of them.",
-    "other": "There are {n} videos here. Call download again with the same url and list the entries to download in items (the id or number n from entries), or use [\"all\"] to download all of them."
-  },
-  "Combine {n} videos": {
-    "one": "Combine {n} video",
-    "other": "Combine {n} videos"
-  },
-  "Found {n} items": {
-    "one": "Found {n} item",
-    "other": "Found {n} items"
-  },
-  "Done§result of one agent call record": "Done",
-  "This post has {n} videos, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library": {
-    "one": "This post has {n} video, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library",
-    "other": "This post has {n} videos, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library"
-  },
-  "(annotated)§file name suffix of a video with annotations burned in: “Demo (annotated).mp4”": "(annotated)"
+ ", §list separator": ", ",
+ "{n} days ago": {
+  "one": "{n} day ago",
+  "other": "{n} days ago"
+ },
+ "Image§kind of one item found in the browser": "Image",
+ "Video§video found in the browser whose URL has no extension, so the format is unknown": "Video",
+ "a web page§context.md opening “This is a video from…” when there is no site name": "a web page",
+ "This is a video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
+  "one": "This is a video from {site}. Below are its transcript and {n} key frame, so you can understand it without opening the video.",
+  "other": "This is a video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video."
+ },
+ "This is a {dur} video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
+  "one": "This is a {dur} video from {site}. Below are its transcript and {n} key frame, so you can understand it without opening the video.",
+  "other": "This is a {dur} video from {site}. Below are its transcript and {n} key frames, so you can understand it without opening the video."
+ },
+ "This is a video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
+  "one": "This is a video from {site} by {uploader}. Below are its transcript and {n} key frame, so you can understand it without opening the video.",
+  "other": "This is a video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video."
+ },
+ "This is a {dur} video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video.": {
+  "one": "This is a {dur} video from {site} by {uploader}. Below are its transcript and {n} key frame, so you can understand it without opening the video.",
+  "other": "This is a {dur} video from {site} by {uploader}. Below are its transcript and {n} key frames, so you can understand it without opening the video."
+ },
+ "Transcript§context.md subheading": "Transcript",
+ "Key frames§context.md subheading": "Key frames",
+ "Done§progress wording when “Send to AI” has finished preparing": "Done",
+ "(converted)§converted file name suffix: “Sintel (converted).mp4”": "(converted)",
+ "(combined)§joined file name suffix: “Sintel (joined).mp4”": "(combined)",
+ "(subtitled)§file name suffix of a video with burned-in subtitles: “Sintel (subtitles).mp4”": "(subtitled)",
+ "Recording§file name for a live recording when there is no title": "Recording",
+ "No valid code signature, so a local signature was added to {n} program files": {
+  "one": "No valid code signature, so a local signature was added to {n} program file",
+  "other": "No valid code signature, so a local signature was added to {n} program files"
+ },
+ "Read the self-test video ({n} formats)": {
+  "one": "Read the self-test video ({n} format)",
+  "other": "Read the self-test video ({n} formats)"
+ },
+ "not found§update check when the current download engine cannot be found": "not found",
+ "Keep the first {n} minutes": {
+  "one": "Keep the first {n} minute",
+  "other": "Keep the first {n} minutes"
+ },
+ "Keep the first {n} seconds": {
+  "one": "Keep the first {n} second",
+  "other": "Keep the first {n} seconds"
+ },
+ "{name} ({preset})§output file name of a preset’s last step: original name (preset name)": "{name} ({preset})",
+ "There are {n} videos here. Call download again with the same url and list the entries to download in items (the id or number n from entries), or use [\"all\"] to download all of them.": {
+  "one": "There's {n} video here. Call download again with the same url and list the entries to download in items (the id or number n from entries), or use [\"all\"] to download all of them.",
+  "other": "There are {n} videos here. Call download again with the same url and list the entries to download in items (the id or number n from entries), or use [\"all\"] to download all of them."
+ },
+ "Combine {n} videos": {
+  "one": "Combine {n} video",
+  "other": "Combine {n} videos"
+ },
+ "Found {n} items": {
+  "one": "Found {n} item",
+  "other": "Found {n} items"
+ },
+ "Done§result of one agent call record": "Done",
+ "This post has {n} videos, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library": {
+  "one": "This post has {n} video, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library",
+  "other": "This post has {n} videos, and it's not clear which one to send to AI. Click “Send to AI” on that video on the page, or choose and download it in NexusVL first, then send it to AI from your Library"
+ },
+ "(annotated)§file name suffix of a video with annotations burned in: “Demo (annotated).mp4”": "(annotated)",
+ "The recording video is missing: {path}": "The recording video is missing: {path}",
+ "Transcribing project…": "Transcribing project…",
+ "\"The recording video is missing: {path}\"": "The recording video is missing: {path}",
+ "\"Transcribing project…\"": "Transcribing project…"
 }
