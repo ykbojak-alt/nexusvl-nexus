@@ -12,6 +12,7 @@ pub mod cursor_overlay;
 pub mod encoder_probe;
 pub mod gpu_overlay;
 pub mod job;
+pub mod layout_templates;
 pub mod metadata;
 pub mod presets;
 pub mod thumbnail;
@@ -303,9 +304,28 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
     // Output canvas/fps overrides come from preset/explicit export fields —
     // they change pixels, so they belong to document_rev already (§E0.6
     // exportLayout covers resolution/aspect/layoutTemplate/safeMarginPct).
-    if let Some(r) = eff.resolution {
-        doc.canvas.width = r.w;
-        doc.canvas.height = r.h;
+    // E5L-C: aspect resolves the canvas too — explicit resolution wins over
+    // a conflicting aspect (warning + mismatch flag); aspect alone fits
+    // inside the document canvas box. `canvas_res.aspect` is the DERIVED
+    // effective aspect reported in ExportReport.layout.
+    let canvas_res = layout_templates::resolve_canvas(
+        eff.aspect.as_deref(),
+        eff.resolution,
+        doc.canvas.width,
+        doc.canvas.height,
+    );
+    doc.canvas.width = canvas_res.w;
+    doc.canvas.height = canvas_res.h;
+    warnings.extend(canvas_res.warnings.iter().cloned());
+    if canvas_res.mismatch {
+        if let (Some(a), Some(r)) = (eff.aspect.as_deref(), eff.resolution) {
+            fallbacks.push(FallbackEntry {
+                layer: "layout".into(),
+                requested: a.to_string(),
+                effective: format!("{}x{}", r.w, r.h),
+                reason: "aspect conflicts with resolution — resolution wins".into(),
+            });
+        }
     }
     if let Some(f) = eff.fps {
         doc.canvas.fps = f;
@@ -402,27 +422,39 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
     // Clamp segment ends to the probed duration when known.
     let clamp_ms = if screen_info.duration_ms > 0 { screen_info.duration_ms } else { doc.timeline.duration_ms };
 
+    // --- E5L layout plan (template + safe margin) ---------------------------
+    // Resolved once here — screen_rect feeds the annotation/caption/GPU
+    // coordinate transforms below, the camera slot feeds build_scene, and
+    // `safe_margin` bumps caption margins. Template fallbacks
+    // (blur-bg-fill, unknown ids) are recorded, never fatal.
+    let layout_plan = layout_templates::resolve_layout(
+        eff.layout_template.as_deref(),
+        doc.canvas.width,
+        doc.canvas.height,
+        (screen_info.width.max(1), screen_info.height.max(1)),
+        doc.export.safe_margin_pct,
+    );
+    warnings.extend(layout_plan.warnings.iter().cloned());
+    if let Some((req, eff_t, reason)) = &layout_plan.fallback {
+        fallbacks.push(FallbackEntry {
+            layer: "layout".into(),
+            requested: req.clone(),
+            effective: eff_t.clone(),
+            reason: reason.clone(),
+        });
+    }
+
     // Screen-content → canvas transform, shared by the annotation ASS layout
     // (E3-A HIGH fix), the GPU overlay prims and any ASS fallback write.
     // Computed before the scene exists — identical inputs to build_scene +
-    // the explicit screen.transform override below.
+    // the explicit screen.transform override below. E5L: the rect comes
+    // from the layout plan (template-aware), not a bare fit-to-canvas.
     let screen_rect_pre = {
         let t = doc.tracks.screen.transform;
         if t.w > 0 && t.h > 0 {
             (t.x, t.y, t.w, t.h)
         } else {
-            crate::scene::Scene {
-                canvas_w: doc.canvas.width,
-                canvas_h: doc.canvas.height,
-                fps: doc.canvas.fps,
-                background: doc.canvas.background.clone(),
-                screen_rect: (0, 0, 0, 0),
-                segments: vec![],
-                camera: None,
-                burn_ass: None,
-                captions_ass: None,
-            }
-            .fit_screen(screen_info.width, screen_info.height)
+            layout_plan.screen_rect
         }
     };
     let content_transform = crate::layout::CanvasLayoutTransform::new(
@@ -470,6 +502,40 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         _ => None,
     };
     let camera_enabled = doc.tracks.camera.enabled && camera_info.is_some();
+
+    // --- C3 camera-slot warnings (E5L) ---------------------------------------
+    // Template-owned slot + explicit camera.layout/transform → ignored with
+    // structured warnings. Slot owned but camera absent → degraded warning.
+    if layout_plan.camera_slot.is_some() {
+        if !camera_enabled {
+            warnings.push(format!(
+                "layoutTemplate '{}' defines a camera slot but camera is disabled/missing — slot unused",
+                layout_plan.template
+            ));
+        }
+        if doc.tracks.camera.layout_explicit {
+            warnings.push(format!(
+                "camera.layout ignored by layoutTemplate '{}'",
+                layout_plan.template
+            ));
+            fallbacks.push(FallbackEntry {
+                layer: "layout".into(),
+                requested: "camera.layout".into(),
+                effective: format!("layoutTemplate:{}", layout_plan.template),
+                reason: "camera.layout ignored by layoutTemplate".into(),
+            });
+        }
+        if doc.tracks.camera.transform.is_some() {
+            warnings.push(format!(
+                "camera.transform ignored — layoutTemplate '{}' owns camera placement",
+                layout_plan.template
+            ));
+        }
+    } else if let Some(t) = doc.tracks.camera.transform {
+        if t.w <= 0 || t.h <= 0 {
+            warnings.push("camera.transform has non-positive size — ignored".into());
+        }
+    }
 
     // --- timeline ------------------------------------------------------------
     let plans = resolve_segments(&doc.timeline.segments, clamp_ms);
@@ -556,7 +622,7 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
                     .map_err(|e| EngineError::Media(format!("captions parse: {e}")))?;
                 warnings.extend(outcome.warnings.iter().map(|w| format!("captions: {w}")));
                 let total = outcome.doc.items.len();
-                let (remapped, dropped) =
+                let (mut remapped, dropped) =
                     crate::captions::remap::remap(&outcome.doc, &plans, src_duration);
                 if dropped > 0 {
                     warnings.push(format!(
@@ -564,6 +630,30 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
                     ));
                 }
                 let rendered = remapped.items.len();
+                // E5L-D: safeMarginPct reserves the bottom strip for social
+                // UI — captions must clear it. Bump every caption style's
+                // bottom margin to at least the safe margin (both the ASS
+                // writer and GPU prims read the same styles).
+                let safe_bottom_pct = layout_plan.safe_margin * 100.0;
+                if safe_bottom_pct > 0.0 {
+                    for s in remapped.styles.values_mut() {
+                        if s.bottom_margin_pct < safe_bottom_pct {
+                            s.bottom_margin_pct = safe_bottom_pct;
+                        }
+                    }
+                    remapped
+                        .styles
+                        .entry(crate::captions::model::DEFAULT_STYLE.to_string())
+                        .and_modify(|s| {
+                            if s.bottom_margin_pct < safe_bottom_pct {
+                                s.bottom_margin_pct = safe_bottom_pct;
+                            }
+                        })
+                        .or_insert_with(|| crate::captions::CaptionStyle {
+                            bottom_margin_pct: safe_bottom_pct.max(8.0),
+                            ..Default::default()
+                        });
+                }
                 if cap_effective == RenderMode::GpuCompositor {
                     cap_remapped = Some(remapped);
                 } else if rendered > 0 {
@@ -599,6 +689,7 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         camera_info.map(|i| (i.width, i.height)),
         ass_path.map(|p| p.display().to_string()),
         cap_ass_path.map(|p| p.display().to_string()),
+        &layout_plan,
     );
     // Explicit screen transform wins over fit-to-canvas.
     let t = doc.tracks.screen.transform;
@@ -1145,9 +1236,11 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
             hw_accel: final_hw_accel,
         },
         layout: LayoutInfo {
-            template: eff.layout_template.clone().unwrap_or_else(|| "screen-fit".into()),
+            // Effective (post-fallback) template + derived canvas aspect —
+            // E5L/D3: never the raw request, never "screen-fit".
+            template: layout_plan.template.clone(),
             canvas,
-            aspect: eff.aspect.clone().unwrap_or_else(|| "source".into()),
+            aspect: canvas_res.aspect.clone(),
         },
         annotations: TrackCounts {
             total: ann_counts.total,
@@ -1266,11 +1359,18 @@ fn build_argv(
         }
     }
 
-    // Fit screen into its canvas rect (aspect-preserved, letterboxed).
+    // Fit screen into its canvas rect. E5L `screen-fill-crop`: scale to
+    // cover + crop overflow (no letterbox); otherwise fit + pad.
     let (sx, sy, sw, sh) = scene.screen_rect;
-    filters.push(format!(
-        "{cur}scale={sw}:{sh}:force_original_aspect_ratio=decrease,pad={sw}:{sh}:(ow-iw)/2:(oh-ih)/2,setsar=1[vfit]"
-    ));
+    if scene.fill_crop {
+        filters.push(format!(
+            "{cur}scale={sw}:{sh}:force_original_aspect_ratio=increase,crop={sw}:{sh},setsar=1[vfit]"
+        ));
+    } else {
+        filters.push(format!(
+            "{cur}scale={sw}:{sh}:force_original_aspect_ratio=decrease,pad={sw}:{sh}:(ow-iw)/2:(oh-ih)/2,setsar=1[vfit]"
+        ));
+    }
     // E2 zoom: segmented zoompan chain consumes [vfit], emits [vzoom];
     // without zoom the fitted stream flows straight to the background.
     let vcontent: String = match zoom_chain {
@@ -1432,7 +1532,8 @@ mod tests {
     fn argv_single_segment_trim_and_maps() {
         let d = doc();
         let plans = resolve_segments(&d.timeline.segments, 4_000);
-        let sc = build_scene(&d, plans.clone(), (640, 360), None, None, None);
+        let pl = layout_templates::resolve_layout(None, 640, 360, (640, 360), 0.0);
+        let sc = build_scene(&d, plans.clone(), (640, 360), None, None, None, &pl);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
         let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None);
@@ -1454,7 +1555,8 @@ mod tests {
         d.tracks.camera.enabled = true;
         d.tracks.camera.offset_ms = 250;
         let plans = resolve_segments(&d.timeline.segments, 4_000);
-        let sc = build_scene(&d, plans.clone(), (640, 360), Some((320, 240)), Some("/tmp/a.ass".into()), None);
+        let pl = layout_templates::resolve_layout(None, 640, 360, (640, 360), 0.0);
+        let sc = build_scene(&d, plans.clone(), (640, 360), Some((320, 240)), Some("/tmp/a.ass".into()), None, &pl);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
         let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), Some(Path::new("cam.mp4")), true, Path::new("out.mp4"), 3_000, &mut w, &venc, "aac", &[], None, None, None);
@@ -1467,10 +1569,26 @@ mod tests {
     }
 
     #[test]
+    fn debug_argv_social_canvas() {
+        let mut d = doc();
+        d.canvas.width = 270;
+        d.canvas.height = 480;
+        let plans = resolve_segments(&d.timeline.segments, 4_000);
+        let pl = layout_templates::resolve_layout(None, 270, 480, (64, 48), 0.0);
+        eprintln!("plan.screen_rect={:?} fill_crop={}", pl.screen_rect, pl.fill_crop);
+        let sc = build_scene(&d, plans.clone(), (64, 48), None, None, None, &pl);
+        let mut w = Vec::new();
+        let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None);
+        eprintln!("ARGV: {}", argv.join(" "));
+    }
+
+    #[test]
     fn argv_no_audio_uses_an() {
         let d = doc();
         let plans = resolve_segments(&d.timeline.segments, 4_000);
-        let sc = build_scene(&d, plans.clone(), (640, 360), None, None, None);
+        let pl = layout_templates::resolve_layout(None, 640, 360, (640, 360), 0.0);
+        let sc = build_scene(&d, plans.clone(), (640, 360), None, None, None, &pl);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
         let argv = build_argv(&d, &sc, &plans, Path::new("s.mp4"), None, false, Path::new("o.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None);

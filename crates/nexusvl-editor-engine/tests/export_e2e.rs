@@ -779,3 +779,222 @@ fn e2e_gpu_overlay_annotations_and_captions() {
     let b = frame_gray(&tmp.path().join("gpu_plain.mp4"), 1.0);
     assert!(diff_count(&a, &b) > 0, "gpu/ass overlay produced no pixel diff");
 }
+
+// ---------------------------------------------------------------------------
+// W-ED-E5L: layout templates / social aspects / C3 camera-slot precedence
+// ---------------------------------------------------------------------------
+
+/// ffprobe video stream dims → (w,h).
+fn probe_dims(video: &Path) -> (u32, u32) {
+    let fp = nexusvl_recorder::encoder::find_ffprobe().expect("ffprobe required");
+    let o = Command::new(fp)
+        .args([
+            "-hide_banner", "-v", "error",
+            "-select_streams", "v:0",
+            "-show_entries", "stream=width,height",
+            "-of", "csv=p=0",
+        ])
+        .arg(video)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&o.stdout);
+    let mut it = text.trim().split(',');
+    let w: u32 = it.next().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+    let h: u32 = it.next().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+    (w, h)
+}
+
+/// E5L-C: aspect + resolution resolve to the real output canvas.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_social_aspects_produce_correct_canvas() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+
+    // (aspect, resolution, expected canvas, expected aspect label)
+    let cases: &[(&str, Option<(u32, u32)>, (u32, u32), &str)] = &[
+        ("9:16", Some((270, 480)), (270, 480), "9:16"),
+        ("1:1", Some((270, 270)), (270, 270), "1:1"),
+        ("4:5", Some((216, 270)), (216, 270), "4:5"),
+        // Aspect alone (anchor rule): 1:1 keeps doc width → 64x64.
+        ("1:1", None, (64, 64), "1:1"),
+    ];
+    for (i, (aspect, res, want_canvas, want_label)) in cases.iter().enumerate() {
+        let resolved = load_project(&proj).expect("load_project");
+        let mut doc = build_render_document(&resolved);
+        doc.export.aspect = Some((*aspect).to_string());
+        doc.export.resolution = res.map(|(w, h)| nexusvl_editor_engine::ExportResolution { w, h });
+        let rev_in = doc.revision();
+        let name = format!("aspect_{i}.mp4");
+        let rep = export_doc(tmp.path(), &proj, doc, &name);
+        assert!(rep.ok, "aspect {aspect} export failed: {:?}", rep.warnings);
+        assert_eq!(
+            (rep.layout.canvas.w, rep.layout.canvas.h),
+            *want_canvas,
+            "aspect {aspect} canvas"
+        );
+        assert_eq!(rep.layout.aspect, *want_label, "aspect {aspect} label");
+        assert_eq!(rep.document_rev, rev_in, "rev stability aspect {aspect}");
+        assert_eq!(probe_dims(&tmp.path().join(&name)), *want_canvas);
+    }
+}
+
+/// E5L-A/accept §2: a social preset must change the REAL rendered canvas —
+/// not just report metadata. `mp4-square-1080` → 1080x1080 + aspect 1:1.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_preset_drives_real_social_canvas() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+
+    let resolved = load_project(&proj).expect("load_project");
+    let mut doc = build_render_document(&resolved);
+    doc.export.preset_id = "mp4-square-1080".into();
+    let rev_in = doc.revision();
+
+    let rep = export_doc(tmp.path(), &proj, doc, "preset_square.mp4");
+    assert!(rep.ok, "preset export failed: {:?}", rep.warnings);
+    assert_eq!((rep.layout.canvas.w, rep.layout.canvas.h), (1080, 1080));
+    assert_eq!(rep.layout.aspect, "1:1");
+    assert_eq!(rep.layout.template, "screen-center");
+    assert_eq!(rep.document_rev, rev_in, "N1 rev stability across preset");
+    assert_eq!(probe_dims(&tmp.path().join("preset_square.mp4")), (1080, 1080));
+}
+
+/// E5L/C3: template-owned camera slot overrides explicit camera.layout —
+/// warning + structured FallbackEntry, camera still renders, safe-margin
+/// clamp warning surfaces, rev stays stable.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_layout_template_stack_c3_warning() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let ff = ffmpeg().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+    // Camera clip: small testsrc, video-only is fine for the overlay input.
+    let cam = proj.join("camera.mp4");
+    let st = Command::new(&ff)
+        .args([
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc=size=32x24:rate=10:duration=2",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        ])
+        .arg(&cam)
+        .status()
+        .unwrap();
+    assert!(st.success());
+
+    let resolved = load_project(&proj).expect("load_project");
+    let mut doc = build_render_document(&resolved);
+    doc.export.resolution = Some(nexusvl_editor_engine::ExportResolution { w: 270, h: 480 });
+    doc.export.layout_template = Some("screen-top-camera-bottom".into());
+    doc.export.safe_margin_pct = 0.5; // over MAX 0.2 → clamp warning
+    doc.tracks.camera.enabled = true;
+    doc.tracks.camera.file = Some("camera.mp4".into());
+    doc.tracks.camera.layout = nexusvl_editor_engine::CameraLayout::TopLeft;
+    doc.tracks.camera.layout_explicit = true; // as if parsed from JSON
+    let rev_in = doc.revision();
+
+    let rep = export_doc(tmp.path(), &proj, doc, "stack.mp4");
+    assert!(rep.ok, "stack export failed: {:?}", rep.warnings);
+    assert_eq!(rep.layout.template, "screen-top-camera-bottom");
+    assert_eq!((rep.layout.canvas.w, rep.layout.canvas.h), (270, 480));
+    assert_eq!(rep.layout.aspect, "9:16");
+    // C3: explicit camera.layout ignored → warning + structured fallback.
+    assert!(
+        rep.warnings.iter().any(|w| w.contains("camera.layout ignored by layoutTemplate")),
+        "warnings: {:?}", rep.warnings
+    );
+    assert!(
+        rep.fallbacks.iter().any(|f| f.layer == "layout" && f.requested == "camera.layout"),
+        "fallbacks: {:?}", rep.fallbacks
+    );
+    // safeMarginPct 0.5 → clamped to 0.2 with warning.
+    assert!(
+        rep.warnings.iter().any(|w| w.contains("safeMarginPct") && w.contains("clamped")),
+        "warnings: {:?}", rep.warnings
+    );
+    assert_eq!(rep.document_rev, rev_in);
+    assert_eq!(probe_dims(&tmp.path().join("stack.mp4")), (270, 480));
+}
+
+/// E5L: blur-bg-fill degrades to screen-center with a structured fallback —
+/// never a crash.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_blur_bg_fill_falls_back_cleanly() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+
+    let resolved = load_project(&proj).expect("load_project");
+    let mut doc = build_render_document(&resolved);
+    doc.export.layout_template = Some("blur-bg-fill".into());
+
+    let rep = export_doc(tmp.path(), &proj, doc, "blur.mp4");
+    assert!(rep.ok, "blur fallback export failed: {:?}", rep.warnings);
+    assert_eq!(rep.layout.template, "screen-center");
+    assert!(
+        rep.fallbacks.iter().any(|f| f.layer == "layout" && f.requested == "blur-bg-fill"),
+        "fallbacks: {:?}", rep.fallbacks
+    );
+    assert!(tmp.path().join("blur.mp4").is_file());
+}
+
+/// E5L-D: safeMarginPct lifts caption bottom margin — captions.srt +
+/// margin exports cleanly (pixel position verified by unit-level ASS math;
+/// here we assert the export path consumes the bumped styles without error).
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_safe_margin_with_captions_exports() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+    std::fs::write(
+        proj.join("captions.srt"),
+        "1\n00:00:00,000 --> 00:00:01,500\nHello safe margin\n",
+    )
+    .unwrap();
+
+    let resolved = load_project(&proj).expect("load_project");
+    let mut doc = build_render_document(&resolved);
+    doc.tracks.captions.enabled = true;
+    doc.tracks.captions.file = Some("captions.srt".into());
+    doc.export.resolution = Some(nexusvl_editor_engine::ExportResolution { w: 270, h: 480 });
+    doc.export.safe_margin_pct = 0.15; // inside clamp range → no warning
+
+    let rep = export_doc(tmp.path(), &proj, doc, "safe.mp4");
+    assert!(rep.ok, "safe-margin export failed: {:?}", rep.warnings);
+    assert_eq!(rep.captions.rendered, 1, "{:?}", rep.captions);
+    assert!(
+        !rep.warnings.iter().any(|w| w.contains("safeMarginPct")),
+        "in-range margin must not warn: {:?}", rep.warnings
+    );
+}

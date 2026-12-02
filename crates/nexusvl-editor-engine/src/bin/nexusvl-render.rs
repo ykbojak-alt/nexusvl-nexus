@@ -21,7 +21,7 @@ fn usage() -> ! {
     eprintln!("usage:");
     eprintln!("  nexusvl-render validate --project <dir>");
     eprintln!("  nexusvl-render document --project <dir> [--out render.json]");
-    eprintln!("  nexusvl-render export --project <dir> --out <file.mp4> [--document render.json] [--preset <id>] [--overwrite]");
+    eprintln!("  nexusvl-render export --project <dir> --out <file.mp4> [--document render.json] [--preset <id>] [--aspect <16:9|9:16|1:1|4:5|source>] [--layout <template>] [--overwrite]");
     eprintln!("  nexusvl-render presets");
     eprintln!("  nexusvl-render thumbnail --input <file.mp4> --at <ms> --out <poster.jpg>");
     eprintln!("  nexusvl-render captions import --in <file> --out <captions.json> [--format auto|srt|ass|ssa|json] [--duration-ms <ms>]");
@@ -127,30 +127,40 @@ fn main() -> ExitCode {
                 },
                 None => None,
             };
-            // --preset applies to project exports by stamping presetId on
-            // the built document (explicit --document already carries it).
+            // --preset/--aspect/--layout apply to project exports by
+            // stamping export.* on the built document (explicit
+            // --document already carries them).
             let mut document = document;
-            if let Some(pid) = get(&flags, "preset") {
-                match &mut document {
-                    Some(d) => d.export.preset_id = pid.to_string(),
-                    None => {
-                        let Some(dir) = &project else {
-                            eprintln!("--preset requires --project or --document");
+            let needs_doc = get(&flags, "preset").is_some()
+                || get(&flags, "aspect").is_some()
+                || get(&flags, "layout").is_some();
+            if needs_doc {
+                if document.is_none() {
+                    let Some(dir) = &project else {
+                        eprintln!("--preset/--aspect/--layout require --project or --document");
+                        return ExitCode::from(2);
+                    };
+                    match load_project(dir).map(|r| {
+                        let mut d = build_render_document(&r);
+                        d.source.project_dir = Some(dir.display().to_string());
+                        d
+                    }) {
+                        Ok(d) => document = Some(d),
+                        Err(e) => {
+                            eprintln!("project: {e}");
                             return ExitCode::from(2);
-                        };
-                        match load_project(dir).map(|r| {
-                            let mut d = build_render_document(&r);
-                            d.source.project_dir = Some(dir.display().to_string());
-                            d.export.preset_id = pid.to_string();
-                            d
-                        }) {
-                            Ok(d) => document = Some(d),
-                            Err(e) => {
-                                eprintln!("project: {e}");
-                                return ExitCode::from(2);
-                            }
                         }
                     }
+                }
+                let d = document.as_mut().unwrap();
+                if let Some(v) = get(&flags, "preset") {
+                    d.export.preset_id = v.to_string();
+                }
+                if let Some(v) = get(&flags, "aspect") {
+                    d.export.aspect = Some(v.to_string());
+                }
+                if let Some(v) = get(&flags, "layout") {
+                    d.export.layout_template = Some(v.to_string());
                 }
             }
             let req = ExportRequest {

@@ -284,6 +284,47 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
         let (_, zw) = crate::zoom::keyframes::sanitize(&doc.tracks.zoom);
         warnings.extend(zw);
     }
+    // E5L: aspect/layoutTemplate/safeMarginPct validation + C3 preview.
+    if let Some(a) = doc.export.aspect.as_deref() {
+        if matches!(
+            crate::export::layout_templates::parse_aspect(a),
+            crate::export::layout_templates::AspectParse::Unknown
+        ) {
+            warnings.push(format!(
+                "export.aspect '{a}' not recognized (16:9|9:16|1:1|4:5|source) — ignored"
+            ));
+        }
+    }
+    // Effective template = preset-resolved (same merge export uses).
+    let eff_tpl = crate::export::presets::resolve(&doc.export)
+        .ok()
+        .and_then(|e| e.layout_template)
+        .or_else(|| doc.export.layout_template.clone());
+    let tpl_owns_slot = eff_tpl
+        .as_deref()
+        .and_then(crate::export::layout_templates::LayoutTemplate::parse)
+        .map(|t| t.owns_camera_slot())
+        .unwrap_or(false);
+    if let Some(t) = eff_tpl.as_deref() {
+        if crate::export::layout_templates::LayoutTemplate::parse(t).is_none() {
+            warnings.push(format!(
+                "export.layoutTemplate '{t}' unknown — export falls back to screen-center"
+            ));
+        }
+    }
+    if tpl_owns_slot && doc.tracks.camera.layout_explicit {
+        warnings.push(format!(
+            "camera.layout will be ignored by layoutTemplate '{}' (C3)",
+            eff_tpl.as_deref().unwrap_or("?")
+        ));
+    }
+    if let Some(w) = crate::export::layout_templates::clamp_safe_margin(
+        doc.export.safe_margin_pct,
+    )
+    .1
+    {
+        warnings.push(w);
+    }
     CompatibilityReport { ok: errors.is_empty(), errors, warnings, resolved: None }
 }
 
@@ -330,6 +371,7 @@ pub fn build_render_document(r: &ResolvedProject) -> RenderDocument {
                 file: p.files.camera.clone(),
                 offset_ms: meta.and_then(|m| m.camera_offset_ms).unwrap_or(0),
                 layout: CameraLayout::BottomRight,
+                layout_explicit: false,
                 transform: None,
             },
             cursor: crate::document::CursorTrackRef {

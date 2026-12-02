@@ -190,8 +190,8 @@ impl Default for Transform {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CameraTrack {
     pub enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -200,8 +200,39 @@ pub struct CameraTrack {
     pub offset_ms: i64,
     #[serde(default)]
     pub layout: CameraLayout,
+    /// `true` when `layout` was explicitly present in the document — the
+    /// C3 rule warns when a layoutTemplate-owned camera slot overrides it.
+    /// Not serialized; reconstructed at parse time.
+    #[serde(skip)]
+    pub layout_explicit: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transform: Option<Transform>,
+}
+
+/// Wire shape for [`CameraTrack`]: `layout` is `Option` so parse can tell
+/// "explicitly set" (C3 warning) apart from the `BottomRight` default.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct CameraTrackWire {
+    enabled: bool,
+    file: Option<String>,
+    offset_ms: i64,
+    layout: Option<CameraLayout>,
+    transform: Option<Transform>,
+}
+
+impl<'de> Deserialize<'de> for CameraTrack {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let w = CameraTrackWire::deserialize(d)?;
+        Ok(CameraTrack {
+            enabled: w.enabled,
+            file: w.file,
+            offset_ms: w.offset_ms,
+            layout: w.layout.unwrap_or_default(),
+            layout_explicit: w.layout.is_some(),
+            transform: w.transform,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -812,8 +843,20 @@ impl RenderDocument {
     pub fn revision(&self) -> String {
         use sha2::Digest;
         let eff = crate::export::presets::resolve(&self.export).ok();
-        let eff_res = eff.as_ref().and_then(|e| e.resolution);
         let eff_fps = eff.as_ref().and_then(|e| e.fps);
+        // Effective canvas = aspect+resolution resolved exactly like export
+        // (E5L-C). The aspect-only rule is idempotent, so re-deriving on the
+        // export-mutated canvas yields the same dims — N1 stays stable.
+        let (eff_asp, eff_res) = match &eff {
+            Some(e) => (e.aspect.clone(), e.resolution),
+            None => (self.export.aspect.clone(), self.export.resolution),
+        };
+        let dims = crate::export::layout_templates::resolve_canvas(
+            eff_asp.as_deref(),
+            eff_res,
+            self.canvas.width,
+            self.canvas.height,
+        );
         let eff_layout = eff.as_ref().map(|e| {
             serde_json::json!({
                 "layoutTemplate": e.layout_template,
@@ -825,8 +868,8 @@ impl RenderDocument {
         let r = serde_json::json!({
             "schemaVersion": self.schema_version,
             "canvas": {
-                "width": eff_res.map(|r| r.w).unwrap_or(self.canvas.width),
-                "height": eff_res.map(|r| r.h).unwrap_or(self.canvas.height),
+                "width": dims.w,
+                "height": dims.h,
                 "fps": eff_fps.unwrap_or(self.canvas.fps),
                 "background": self.canvas.background,
             },
@@ -915,6 +958,23 @@ mod tests {
             export: ExportSettings::default(),
             preview: PreviewConfig::default(),
         }
+    }
+
+    #[test]
+    fn camera_layout_explicit_detected() {
+        // Explicit layout → layout_explicit=true (C3 warning input).
+        let with: CameraTrack = serde_json::from_str(r#"{"enabled":true,"layout":"top_left"}"#).unwrap();
+        assert_eq!(with.layout, CameraLayout::TopLeft);
+        assert!(with.layout_explicit);
+        // Absent layout → default BottomRight, explicit=false.
+        let without: CameraTrack = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        assert_eq!(without.layout, CameraLayout::BottomRight);
+        assert!(!without.layout_explicit);
+        // Round-trip never serializes the flag.
+        let json = serde_json::to_string(&with).unwrap();
+        assert!(!json.contains("layoutExplicit") && !json.contains("layout_explicit"));
+        let back: CameraTrack = serde_json::from_str(&json).unwrap();
+        assert!(back.layout_explicit);
     }
 
     #[test]
