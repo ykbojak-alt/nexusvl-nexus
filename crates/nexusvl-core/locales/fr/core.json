@@ -360,5 +360,6 @@
  "The recording video is missing: {path}": "The recording video is missing: {path}",
  "Transcribing project…": "Transcribing project…",
  "Unknown export preset": "Unknown export preset",
+ "Cannot create export folder: {err}": "Cannot create export folder: {err}",
  "Exporting project…": "Exporting project…"
 }

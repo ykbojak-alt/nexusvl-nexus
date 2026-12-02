@@ -763,6 +763,12 @@ pub async fn editor_export(
     quality: Option<String>,
     crf: Option<u32>,
     bitrate_kbps: Option<u32>,
+    // E4X: user-chosen save location (absolute path from the save dialog).
+    // Extension is forced to the preset container; parent dirs are created.
+    output_path: Option<String>,
+    // `false` surfaces the engine's "output exists" error so the UI can ask
+    // before overwriting; `None`/`true` keeps the legacy overwrite behavior.
+    overwrite: Option<bool>,
 ) -> R<Value> {
     enabled(&app)?;
     let recordings_root = app.core.paths.movies.join("Recordings");
@@ -773,8 +779,28 @@ pub async fn editor_export(
         return Err(tr!("The recording video is missing: {path}", path = screen.display()));
     }
     let preset = find_preset(&preset_id).ok_or_else(|| tr!("Unknown export preset"))?;
-    let out_dir = dir.parent().map(|p| p.join("exports")).map(|p| p.join(&project_id)).map(|p| p.to_path_buf()).unwrap_or_else(|| dir.clone());
-    let out_path = out_dir.join(format!("{}.mp4", preset.id));
+    let out_path = match output_path.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => {
+            let mut path = std::path::PathBuf::from(p);
+            // The preset owns the container — a mismatched/missing
+            // extension would produce a mislabeled file.
+            path.set_extension(preset.container.as_str());
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|err| tr!("Cannot create export folder: {err}", err = err.to_string()))?;
+            }
+            path
+        }
+        None => {
+            let out_dir = dir
+                .parent()
+                .map(|p| p.join("exports"))
+                .map(|p| p.join(&project_id))
+                .map(|p| p.to_path_buf())
+                .unwrap_or_else(|| dir.clone());
+            out_dir.join(format!("{}.{}", preset.id, preset.container))
+        }
+    };
     // Build document and conditionally disable annotations
     let resolved = load_project(&dir).map_err(|e| e.to_string())?;
     let mut doc = build_render_document(&resolved);
@@ -800,7 +826,7 @@ pub async fn editor_export(
         project_dir: Some(dir.clone()),
         document: Some(doc),
         output_path: out_path.clone(),
-        overwrite: true,
+        overwrite: overwrite.unwrap_or(true),
         ffmpeg_path: None,
         ffprobe_path: None,
     };
