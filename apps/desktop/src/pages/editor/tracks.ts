@@ -187,6 +187,58 @@ export function removeClip(layer: TrackLayer, clipId: string): TrackLayer {
   return { ...layer, clips: layer.clips.filter((c) => c.id !== clipId) };
 }
 
+/** Delete a clip by id (alias of removeClip with an explicit name for quick-wins). */
+export function deleteClip(layer: TrackLayer, clipId: string): TrackLayer {
+  return removeClip(layer, clipId);
+}
+
+/** Minimum output length of each half of a split, in ms (both sides must keep ≥ this). */
+export const MIN_SPLIT_MS = 100;
+
+/**
+ * Split a clip at an output-timeline ms into two clips that are adjacent
+ * (no gap, no overlap). The left keeps `[srcIn, srcIn+leftOut]`, the right
+ * starts at the split point with the matching source offset. Returns the
+ * layer unchanged when the split point leaves either half under
+ * `MIN_SPLIT_MS` (or falls outside the clip).
+ *
+ * Forward-compatible: the two halves keep all other clip fields; a future
+ * transition model can key off `left/right` adjacency without a schema change.
+ */
+export function splitClip(layer: TrackLayer, clipId: string, atMs: number): TrackLayer {
+  const c = layer.clips.find((x) => x.id === clipId);
+  if (!c) return layer;
+  const outEnd = clipOutEndMs(c);
+  const at = Math.round(atMs);
+  const leftOut = at - c.timelineStartMs;
+  const rightOut = outEnd - at;
+  if (leftOut < MIN_SPLIT_MS || rightOut < MIN_SPLIT_MS) return layer;
+  // Source offset for the split point (speed-aware via the same out-span ratio).
+  const srcAt = c.srcInMs + Math.round(leftOut * c.speed);
+  // Fades belong to the outer edges: the left half keeps fade_in, the right
+  // half keeps fade_out; the inner seam has no fade.
+  const left: TrackClip = { ...c, srcOutMs: srcAt, fadeOutMs: 0 };
+  const right: TrackClip = {
+    ...c,
+    id: newId("clip"),
+    srcInMs: srcAt,
+    timelineStartMs: at,
+    fadeInMs: 0,
+  };
+  return {
+    ...layer,
+    clips: layer.clips.flatMap((x) => (x.id === clipId ? [left, right] : [x])),
+  };
+}
+
+/** Snap a ms to the playhead when within `thresholdMs`, else to a `gridMs` multiple (grid 0 = off). */
+export function snapMs(ms: number, opts: { playheadMs?: number; thresholdMs?: number; gridMs?: number }): number {
+  const { playheadMs, thresholdMs = 120, gridMs = 0 } = opts;
+  if (playheadMs !== undefined && Math.abs(ms - playheadMs) <= thresholdMs) return Math.round(playheadMs);
+  if (gridMs > 0) return Math.round(ms / gridMs) * gridMs;
+  return Math.round(ms);
+}
+
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }

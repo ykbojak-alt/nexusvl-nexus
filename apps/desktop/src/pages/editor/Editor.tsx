@@ -8,7 +8,7 @@ import { go, useRoute } from "@/lib/route";
 import { notify } from "@/lib/notify";
 import { TracksPanel, TrackInspector } from "./TracksPanel";
 import type { LayerKind, TrackLayer } from "./tracks";
-import { addLayer, appendClip, newClip } from "./tracks";
+import { addLayer, appendClip, deleteClip, newClip, splitClip } from "./tracks";
 
 // Format seconds as MM:SS helper
 function formatSeconds(s: number): string {
@@ -114,10 +114,90 @@ export function Editor() {
   const [layersDirty, setLayersDirty] = useState(false);
   const [layersSaving, setLayersSaving] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
 
-  const changeLayers = useCallback((next: TrackLayer[]) => {
+  // Undo/redo history for the layers state. `layersRef` mirrors the current
+  // state so we can push snapshots outside the setState updater (safe under
+  // StrictMode double-invoke). Capped at HISTORY_CAP.
+  const HISTORY_CAP = 50;
+  const historyRef = useRef<TrackLayer[][]>([]);
+  const futureRef = useRef<TrackLayer[][]>([]);
+  const layersRef = useRef<TrackLayer[]>(layers);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const syncHistoryFlags = () => {
+    setCanUndo(historyRef.current.length > 0);
+    setCanRedo(futureRef.current.length > 0);
+  };
+  // Keep the ref in sync with the rendered state (and the initial load).
+  useEffect(() => {
+    layersRef.current = layers;
+  }, [layers]);
+
+  // Baseline for an in-progress transient edit (a pointer drag). Captured on
+  // the first transient change and committed as ONE undo entry when the drag
+  // ends, so a whole drag is a single Ctrl+Z — not one per pointermove.
+  const pendingHistoryRef = useRef<TrackLayer[] | null>(null);
+
+  const commitHistory = useCallback((base: TrackLayer[]) => {
+    historyRef.current.push(base);
+    if (historyRef.current.length > HISTORY_CAP) historyRef.current.shift();
+    futureRef.current = [];
+    syncHistoryFlags();
+  }, []);
+
+  // Apply a layers change. `transient` defers the history push: the first
+  // transient change records the pre-edit baseline, and `endLayersDrag`
+  // commits it (once) when the gesture finishes.
+  const changeLayers = useCallback(
+    (next: TrackLayer[], transient = false) => {
+      if (next === layersRef.current) return;
+      if (transient) {
+        if (pendingHistoryRef.current === null) pendingHistoryRef.current = layersRef.current;
+      } else {
+        // A real edit — flush any pending transient baseline first so the
+        // pre-drag state is the one that gets recorded.
+        const base = pendingHistoryRef.current ?? layersRef.current;
+        pendingHistoryRef.current = null;
+        commitHistory(base);
+      }
+      layersRef.current = next;
+      setLayers(next);
+      setLayersDirty(true);
+    },
+    [commitHistory],
+  );
+
+  // End a transient gesture (pointer-up after a drag): commit the captured
+  // baseline as a single undo step if the drag actually changed something.
+  const endLayersDrag = useCallback(() => {
+    const base = pendingHistoryRef.current;
+    pendingHistoryRef.current = null;
+    if (base && base !== layersRef.current) commitHistory(base);
+  }, [commitHistory]);
+
+  const undo = useCallback(() => {
+    const prev = historyRef.current.pop();
+    if (prev === undefined) return;
+    pendingHistoryRef.current = null;
+    futureRef.current.push(layersRef.current);
+    if (futureRef.current.length > HISTORY_CAP) futureRef.current.shift();
+    layersRef.current = prev;
+    setLayers(prev);
+    setLayersDirty(true);
+    syncHistoryFlags();
+  }, []);
+
+  const redo = useCallback(() => {
+    const next = futureRef.current.pop();
+    if (next === undefined) return;
+    pendingHistoryRef.current = null;
+    historyRef.current.push(layersRef.current);
+    if (historyRef.current.length > HISTORY_CAP) historyRef.current.shift();
+    layersRef.current = next;
     setLayers(next);
     setLayersDirty(true);
+    syncHistoryFlags();
   }, []);
 
   const saveLayers = useCallback(async () => {
@@ -126,6 +206,11 @@ export function Editor() {
       setLayersSaving(true);
       await invoke("recorder_project_layers_save", { projectId, layers });
       setLayersDirty(false);
+      // A saved state is the new baseline — drop the undo/redo history.
+      historyRef.current = [];
+      futureRef.current = [];
+      pendingHistoryRef.current = null;
+      syncHistoryFlags();
       notify(t("Tracks saved"), t("Layer changes saved to the project"));
     } catch (e) {
       notify(t("Couldn't save tracks"), String(e));
@@ -133,6 +218,71 @@ export function Editor() {
       setLayersSaving(false);
     }
   }, [projectId, layers, layersSaving]);
+
+  // Split the selected clip at the playhead (both halves ≥0.1s in the model).
+  const splitSelectedClip = useCallback(
+    (layerId: string, clipId: string, atMs: number) => {
+      const next = layers.map((l) => (l.id === layerId ? splitClip(l, clipId, atMs) : l));
+      // splitClip returns the layer unchanged when the split point is invalid;
+      // every layer keeping its identity ⇒ nothing to split.
+      if (next.every((l, i) => l === layers[i])) {
+        notify(t("Can't split here"), t("Both halves must be at least 0.1 s"));
+        return;
+      }
+      changeLayers(next);
+      setSelectedClipId(null);
+    },
+    [layers, changeLayers],
+  );
+
+  const deleteClipFromLayer = useCallback(
+    (layerId: string, clipId: string) => {
+      changeLayers(layers.map((l) => (l.id === layerId ? deleteClip(l, clipId) : l)));
+      if (selectedClipId === clipId) setSelectedClipId(null);
+    },
+    [layers, changeLayers, selectedClipId],
+  );
+
+  // Quick-wins keyboard: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z (or Ctrl+Y) redo,
+  // Delete/Backspace removes the selected clip, S splits it at the playhead.
+  // Skipped while typing in a field.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (mod && key === "y") {
+        e.preventDefault();
+        redo();
+        return;
+      }
+      if ((e.key === "Delete" || e.key === "Backspace") && selectedClipId) {
+        // Find which layer owns the selected clip.
+        const owner = layers.find((l) => l.clips.some((c) => c.id === selectedClipId));
+        if (owner) {
+          e.preventDefault();
+          deleteClipFromLayer(owner.id, selectedClipId);
+        }
+        return;
+      }
+      if (!mod && key === "s" && selectedClipId) {
+        const owner = layers.find((l) => l.clips.some((c) => c.id === selectedClipId));
+        if (owner) {
+          e.preventDefault();
+          splitSelectedClip(owner.id, selectedClipId, playheadMs);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo, redo, selectedClipId, layers, deleteClipFromLayer, splitSelectedClip, playheadMs]);
 
   // W-070 CLIP-ADD: pick a media file → import into <project>/media/ → probe
   // (kind + duration) → append a clip to the target layer. The target layer
@@ -229,6 +379,12 @@ export function Editor() {
         const doc = await invoke<{ layers?: TrackLayer[] }>("recorder_project_layers_get", { projectId });
         setLayers(Array.isArray(doc?.layers) ? doc.layers : []);
         setLayersDirty(false);
+        // Fresh load is the baseline — no history to undo back to.
+        historyRef.current = [];
+        futureRef.current = [];
+        pendingHistoryRef.current = null;
+        setCanUndo(false);
+        setCanRedo(false);
       } catch {
         setLayers([]);
       }
@@ -582,15 +738,24 @@ export function Editor() {
                 <TracksPanel
                   layers={layers}
                   selectedId={selectedTrackId}
+                  selectedClipId={selectedClipId}
                   durationMs={durationMs}
                   playheadMs={playheadMs}
                   dirty={layersDirty}
                   saving={layersSaving}
+                  canUndo={canUndo}
+                  canRedo={canRedo}
                   onSelect={setSelectedTrackId}
+                  onSelectClip={setSelectedClipId}
                   onChange={changeLayers}
                   onSeek={seekTo}
                   onSave={saveLayers}
                   onAddClip={(layerId) => void importClip(layerId)}
+                  onDeleteClip={deleteClipFromLayer}
+                  onSplitClip={splitSelectedClip}
+                  onUndo={undo}
+                  onRedo={redo}
+                  onEndDrag={endLayersDrag}
                 />
                 <TrackInspector
                   layer={layers.find((l) => l.id === selectedTrackId) ?? null}

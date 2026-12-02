@@ -529,5 +529,10 @@
   "Add clip": "Добавить клип",
   "Clip added": "Клип добавлен",
   "Media imported into the project": "Медиафайл импортирован в проект",
-  "Couldn't add clip": "Не удалось добавить клип"
+  "Couldn't add clip": "Не удалось добавить клип",
+  "Undo": "Отменить",
+  "Redo": "Повторить",
+  "Delete clip": "Удалить клип",
+  "Can't split here": "Здесь разрезать нельзя",
+  "Both halves must be at least 0.1 s": "Обе части должны быть не короче 0,1 с"
 }

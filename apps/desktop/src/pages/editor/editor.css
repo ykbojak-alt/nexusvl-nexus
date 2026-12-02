@@ -214,6 +214,37 @@
 .cp-editor-tracks-clip:active {
   cursor: grabbing;
 }
+/* Selected clip: a brighter ring, matching the track row's selection idea. */
+.cp-editor-tracks-clip.is-selected {
+  box-shadow: 0 0 0 1.5px var(--accent-ink);
+  border-color: var(--accent-ink);
+}
+/* Small "delete clip" × in the clip's corner (shown on hover / when selected). */
+.cp-editor-tracks-clip-del {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--accent-ink);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--t-hover) ease, background-color var(--t-hover) ease;
+}
+.cp-editor-tracks-clip:hover .cp-editor-tracks-clip-del,
+.cp-editor-tracks-clip.is-selected .cp-editor-tracks-clip-del {
+  opacity: 1;
+}
+.cp-editor-tracks-clip-del:hover {
+  background: var(--err);
+  color: #fff;
+}
 .cp-editor-tracks-clip-name {
   flex: 1;
   min-width: 0;

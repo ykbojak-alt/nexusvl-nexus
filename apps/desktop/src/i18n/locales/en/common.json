@@ -526,5 +526,10 @@
   "Add clip": "Add clip",
   "Clip added": "Clip added",
   "Media imported into the project": "Media imported into the project",
-  "Couldn't add clip": "Couldn't add clip"
+  "Couldn't add clip": "Couldn't add clip",
+  "Undo": "Undo",
+  "Redo": "Redo",
+  "Delete clip": "Delete clip",
+  "Can't split here": "Can't split here",
+  "Both halves must be at least 0.1 s": "Both halves must be at least 0.1 s"
 }

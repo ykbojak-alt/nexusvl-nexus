@@ -12,6 +12,7 @@ import {
   Add01Icon,
   ArrowDown01Icon,
   ArrowUp01Icon,
+  Cancel01Icon,
   Delete02Icon,
   EyeIcon,
   Film01Icon,
@@ -19,6 +20,9 @@ import {
   LockIcon,
   MusicNote01Icon,
   PlusIcon,
+  RedoIcon,
+  ScissorIcon,
+  UndoIcon,
   ViewOffSlashIcon,
 } from "@hugeicons/core-free-icons";
 import {
@@ -27,6 +31,7 @@ import {
   moveClip,
   moveLayer,
   removeLayer,
+  snapMs,
   trimClip,
   type TrackClip,
   type TrackLayer,
@@ -60,36 +65,58 @@ function kindLabel(kind: TrackLayer["kind"]): "Video" | "Image" | "Audio" {
 // events — no dnd dependency.
 // ---------------------------------------------------------------------------
 
-type Change = (next: TrackLayer[]) => void;
+type Change = (next: TrackLayer[], transient?: boolean) => void;
 
 export function TracksPanel({
   layers,
   selectedId,
+  selectedClipId,
   durationMs,
   playheadMs,
   dirty,
   saving,
+  canUndo,
+  canRedo,
   onSelect,
+  onSelectClip,
   onChange,
   onSeek,
   onSave,
   onAddClip,
+  onDeleteClip,
+  onSplitClip,
+  onUndo,
+  onRedo,
+  onEndDrag,
 }: {
   layers: TrackLayer[];
   selectedId: string | null;
+  selectedClipId: string | null;
   durationMs: number;
   playheadMs: number;
   dirty: boolean;
   saving: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
   onSelect: (id: string) => void;
+  onSelectClip: (clipId: string | null) => void;
   onChange: Change;
   onSeek: (ms: number) => void;
   onSave: () => void;
   onAddClip: (layerId: string) => void;
+  onDeleteClip: (layerId: string, clipId: string) => void;
+  onSplitClip: (layerId: string, clipId: string, atMs: number) => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  onEndDrag: () => void;
 }) {
   const rulerRef = useRef<HTMLDivElement>(null);
-  const dragStartMs = useRef(0);
+  // Drag bookkeeping: raw pointer ms at grab + the grabbed clip's original
+  // start, so snapping applies to the *result*, not the delta.
+  const dragRawBegin = useRef(0);
+  const dragOrigStart = useRef(0);
   const [drag, setDrag] = useState<{ layerId: string; clipId: string; edge: "body" | "start" | "end" } | null>(null);
+
 
   // UI shows the highest-priority layer at the top = reverse of the data array.
   const ordered = useMemo(() => layers.slice().reverse(), [layers]);
@@ -107,31 +134,45 @@ export function TracksPanel({
 
   useEffect(() => {
     if (!drag) return;
+    const snap = (ms: number, bypass: boolean) =>
+      bypass ? Math.round(ms) : snapMs(ms, { playheadMs, gridMs: 100 });
     const onMove = (e: PointerEvent) => {
+      const bypass = e.shiftKey;
       const layer = layers.find((l) => l.id === drag.layerId);
       const clip = layer?.clips.find((c) => c.id === drag.clipId);
       if (!layer || !clip) return;
-      const at = pctToMs(e.clientX);
+      const raw = pctToMs(e.clientX);
+      const delta = raw - dragRawBegin.current;
       const nextLayer =
         drag.edge === "body"
-          ? moveClip(layer, clip.id, clip.timelineStartMs + (at - dragStartMs.current))
-          : trimClip(layer, clip.id, drag.edge, at, { durationMs });
-      onChange(layers.map((l) => (l.id === layer.id ? nextLayer : l)));
-      dragStartMs.current = at;
+          ? moveClip(layer, clip.id, snap(dragOrigStart.current + delta, bypass))
+          : trimClip(layer, clip.id, drag.edge, snap(raw, bypass), { durationMs });
+      // Transient: the whole gesture becomes one undo step (committed on up).
+      onChange(
+        layers.map((l) => (l.id === layer.id ? nextLayer : l)),
+        true,
+      );
     };
-    const onUp = () => setDrag(null);
+    const onUp = () => {
+      setDrag(null);
+      onEndDrag();
+    };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp, { once: true });
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
-  }, [drag, layers, durationMs, pctToMs, onChange]);
+  }, [drag, layers, durationMs, pctToMs, onChange, playheadMs, onEndDrag]);
 
   const beginDrag = (e: React.PointerEvent, layerId: string, clipId: string, edge: "body" | "start" | "end") => {
     e.preventDefault();
     e.stopPropagation();
-    dragStartMs.current = pctToMs(e.clientX);
+    onSelectClip(clipId);
+    dragRawBegin.current = pctToMs(e.clientX);
+    const layer = layers.find((l) => l.id === layerId);
+    const clip = layer?.clips.find((c) => c.id === clipId);
+    dragOrigStart.current = clip?.timelineStartMs ?? dragRawBegin.current;
     setDrag({ layerId, clipId, edge });
   };
 
@@ -156,6 +197,22 @@ export function TracksPanel({
   const move = (id: string, dir: "up" | "down") => onChange(moveLayer(layers, id, dir));
   const remove = (id: string) => onChange(removeLayer(layers, id));
 
+  // Selected clip (across all layers) → for Split / Delete buttons.
+  const selected = useMemo(() => {
+    if (!selectedClipId) return null;
+    for (const l of layers) {
+      const c = l.clips.find((x) => x.id === selectedClipId);
+      if (c) return { layer: l, clip: c };
+    }
+    return null;
+  }, [layers, selectedClipId]);
+  // Split is valid only when the playhead sits inside the clip with ≥0.1s each side.
+  const canSplit =
+    !!selected &&
+    !drag &&
+    playheadMs - selected.clip.timelineStartMs >= 100 &&
+    clipOutEndMs(selected.clip) - playheadMs >= 100;
+
   const ticks = useMemo(() => Array.from({ length: 9 }).map((_, i) => (i / 8) * durationMs), [durationMs]);
   const playheadPct = durationMs > 0 ? (playheadMs / durationMs) * 100 : 0;
 
@@ -170,6 +227,31 @@ export function TracksPanel({
       <div className="cp-editor-tracks-head">
         <b>{t("Tracks")}</b>
         <div className="cp-editor-tracks-head-actions">
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon={UndoIcon}
+            label={t("Undo")}
+            disabled={!canUndo}
+            onClick={onUndo}
+          />
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon={RedoIcon}
+            label={t("Redo")}
+            disabled={!canRedo}
+            onClick={onRedo}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Icon icon={ScissorIcon} size={15} />}
+            disabled={!canSplit}
+            onClick={() => selected && onSplitClip(selected.layer.id, selected.clip.id, playheadMs)}
+          >
+            {t("Split")}
+          </Button>
           <Button
             size="sm"
             variant={dirty ? "primary" : "ghost"}
@@ -293,7 +375,9 @@ export function TracksPanel({
                       key={clip.id}
                       clip={clip}
                       durationMs={durationMs}
+                      selected={clip.id === selectedClipId}
                       onBeginDrag={(e, edge) => beginDrag(e, layer.id, clip.id, edge)}
+                      onDelete={() => onDeleteClip(layer.id, clip.id)}
                     />
                   ))}
                   <span className="cp-editor-tracks-playhead-mini" style={{ left: `${playheadPct}%` }} />
@@ -310,24 +394,40 @@ export function TracksPanel({
 function ClipView({
   clip,
   durationMs,
+  selected,
   onBeginDrag,
+  onDelete,
 }: {
   clip: TrackClip;
   durationMs: number;
+  selected: boolean;
   onBeginDrag: (e: React.PointerEvent, edge: "body" | "start" | "end") => void;
+  onDelete: () => void;
 }) {
   const start = durationMs > 0 ? (clip.timelineStartMs / durationMs) * 100 : 0;
   const end = durationMs > 0 ? (clipOutEndMs(clip) / durationMs) * 100 : 0;
   const width = Math.max(0.5, end - start);
   return (
     <div
-      className="cp-editor-tracks-clip"
+      className={`cp-editor-tracks-clip${selected ? " is-selected" : ""}`}
       style={{ left: `${start}%`, width: `${width}%` }}
       title={clip.source.file}
       onPointerDown={(e) => onBeginDrag(e, "body")}
     >
       <span className="cp-editor-tracks-clip-handle cp-editor-tracks-clip-handle-start" onPointerDown={(e) => onBeginDrag(e, "start")} />
       <span className="cp-editor-tracks-clip-name">{clip.source.file}</span>
+      <button
+        type="button"
+        className="cp-editor-tracks-clip-del"
+        aria-label={t("Delete clip")}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          onDelete();
+        }}
+      >
+        <Icon icon={Cancel01Icon} size={11} />
+      </button>
       <span className="cp-editor-tracks-clip-handle cp-editor-tracks-clip-handle-end" onPointerDown={(e) => onBeginDrag(e, "end")} />
     </div>
   );
