@@ -15,6 +15,7 @@
 //! not disabled for performance, only for missing capability).
 
 use crate::compositor::FrameTarget;
+use crate::document::CropRect;
 use crate::error::Result;
 use crate::gpu::shapes::parse_color;
 use crate::layout::CanvasLayoutTransform;
@@ -57,6 +58,20 @@ pub struct LayerFrame<'a> {
     pub rgba: &'a [u8],
     pub width: u32,
     pub height: u32,
+}
+
+/// Canvas placement for one active media-layer clip (v2 tracks.layers).
+/// Resolved once per session from the clip's `transform`/`crop` and the
+/// layer's `opacity`; the per-frame path only swaps in decoded pixels.
+#[derive(Debug, Clone, Copy)]
+pub struct ClipDraw {
+    /// Pixel rect on canvas. Full-canvas contain when the clip has no
+    /// explicit transform (same fit rule as the screen track).
+    pub rect: (i64, i64, i64, i64),
+    /// Pixel-space crop inside the source frame; `None` = full frame.
+    pub crop: Option<CropRect>,
+    /// Layer opacity multiplier (0.0–1.0) applied at blend time.
+    pub opacity: f64,
 }
 
 impl SceneCompositor {
@@ -102,11 +117,16 @@ impl SceneCompositor {
     }
 
     /// Render one output frame. `base`/`cam` are `None` for gaps/disabled
-    /// tracks — background fills those areas.
+    /// tracks — background fills those areas. `layers` are the active
+    /// media-layer clips at this output time, already in z-order
+    /// (bottom → top); each entry pairs decoded pixels with its
+    /// [`ClipDraw`] placement. Composited between screen and camera —
+    /// the same slot the export filtergraph gives media layers.
     pub fn render(
         &self,
         base: Option<LayerFrame<'_>>,
         cam: Option<LayerFrame<'_>>,
+        layers: &[(LayerFrame<'_>, ClipDraw)],
         out_ms: i64,
         target: &mut FrameTarget,
     ) -> Result<()> {
@@ -133,15 +153,31 @@ impl SceneCompositor {
                 b.rgba, b.width, b.height,
                 self.spec.screen_rect,
                 self.spec.fill_crop,
+                None,
+                1.0,
             );
         }
-        // 3. camera PiP
+        // 3. media layers bottom → top (v2 clips; owner priority rule —
+        //    later entries paint over earlier ones).
+        for (lf, draw) in layers {
+            self.blit_scaled(
+                &mut target.rgba,
+                lf.rgba, lf.width, lf.height,
+                draw.rect,
+                false,
+                draw.crop,
+                draw.opacity,
+            );
+        }
+        // 4. camera PiP
         if let (Some(c), Some(place)) = (cam, &self.spec.camera) {
             self.blit_scaled(
                 &mut target.rgba,
                 c.rgba, c.width, c.height,
                 (place.x, place.y, place.w as i64, place.h as i64),
                 false,
+                None,
+                1.0,
             );
         }
         // 4. overlay layer (GPU when available)
@@ -156,9 +192,13 @@ impl SceneCompositor {
         Ok(())
     }
 
-    /// Nearest-neighbor blit of `src` (src_w×src_h RGBA) into canvas rect
+    /// Scaled blit of `src` (src_w×src_h RGBA) into canvas rect
     /// `(x,y,w,h)`. `fill_crop` → cover the rect cropping source edges;
-    /// otherwise contain-fit centered inside the rect.
+    /// otherwise contain-fit centered inside the rect. `src_crop` selects
+    /// a pixel window inside the source frame (clamped to bounds) that is
+    /// treated as the image to fit; `opacity` (0–1) alpha-blends over
+    /// whatever is already in `dst`.
+    #[allow(clippy::too_many_arguments)]
     fn blit_scaled(
         &self,
         dst: &mut [u8],
@@ -167,9 +207,29 @@ impl SceneCompositor {
         src_h: u32,
         rect: (i64, i64, i64, i64),
         fill_crop: bool,
+        src_crop: Option<CropRect>,
+        opacity: f64,
     ) {
         let (cw, ch) = (self.spec.canvas_w as usize, self.spec.canvas_h as usize);
         if src_w == 0 || src_h == 0 || rect.2 <= 0 || rect.3 <= 0 {
+            return;
+        }
+        // Effective source window: full frame, or `src_crop` clamped into
+        // the frame (degenerate crops fall back to the full frame).
+        let (mut ex, mut ey, mut ew, mut eh) = (0i64, 0i64, src_w as i64, src_h as i64);
+        if let Some(c) = src_crop {
+            if c.w > 0 && c.h > 0 {
+                let x0 = c.x.clamp(0, src_w as i64 - 1);
+                let y0 = c.y.clamp(0, src_h as i64 - 1);
+                let x1 = (c.x + c.w).clamp(x0 + 1, src_w as i64);
+                let y1 = (c.y + c.h).clamp(y0 + 1, src_h as i64);
+                ex = x0;
+                ey = y0;
+                ew = x1 - x0;
+                eh = y1 - y0;
+            }
+        }
+        if ew <= 0 || eh <= 0 {
             return;
         }
         // Destination rect clipped to canvas.
@@ -180,12 +240,13 @@ impl SceneCompositor {
         if dx1 <= dx0 || dy1 <= dy0 {
             return;
         }
+        let op = opacity.clamp(0.0, 1.0);
         // Contain path: fitted box centered in the rect; letterbox bars
         // keep the background. Computed and returned early.
         if !fill_crop {
-            let scale = (rect.2 as f64 / src_w as f64).min(rect.3 as f64 / src_h as f64);
-            let dw = src_w as f64 * scale;
-            let dh = src_h as f64 * scale;
+            let scale = (rect.2 as f64 / ew as f64).min(rect.3 as f64 / eh as f64);
+            let dw = ew as f64 * scale;
+            let dh = eh as f64 * scale;
             let ox = rect.0 as f64 + (rect.2 as f64 - dw) / 2.0;
             let oy = rect.1 as f64 + (rect.3 as f64 - dh) / 2.0;
             let fdx0 = ox.round().max(0.0) as usize;
@@ -197,48 +258,71 @@ impl SceneCompositor {
             }
             for dy in fdy0..fdy1 {
                 for dx in fdx0..fdx1 {
-                    // dst px → src px through the fitted box.
-                    let su = (((dx as f64 - ox) / dw) * src_w as f64)
-                        .round()
-                        .clamp(0.0, (src_w - 1) as f64) as usize;
-                    let sv = (((dy as f64 - oy) / dh) * src_h as f64)
-                        .round()
-                        .clamp(0.0, (src_h - 1) as f64) as usize;
+                    // dst px → src px through the fitted box (virtual
+                    // coords inside the crop window, then + offset).
+                    let su = ex as usize
+                        + (((dx as f64 - ox) / dw) * ew as f64)
+                            .round()
+                            .clamp(0.0, (ew - 1) as f64) as usize;
+                    let sv = ey as usize
+                        + (((dy as f64 - oy) / dh) * eh as f64)
+                            .round()
+                            .clamp(0.0, (eh - 1) as f64) as usize;
                     let si = (sv * src_w as usize + su) * 4;
                     let di = (dy * cw + dx) * 4;
-                    dst[di..di + 4].copy_from_slice(&src[si..si + 4]);
+                    put_px(dst, di, src, si, op);
                 }
             }
             return;
         }
 
         // Cover path (`screen-fill-crop`): the visible source window is a
-        // centered crop of `src` matching the destination rect's aspect.
+        // centered crop of the effective window matching the destination
+        // rect's aspect.
         let ra = rect.2 as f64 / rect.3.max(1) as f64;
-        let sa = src_w as f64 / src_h as f64;
+        let sa = ew as f64 / eh.max(1) as f64;
         let (vw, vh) = if sa > ra {
-            (src_h as f64 * ra, src_h as f64)
+            (eh as f64 * ra, eh as f64)
         } else {
-            (src_w as f64, src_w as f64 / ra)
+            (ew as f64, ew as f64 / ra)
         };
-        let map_sx = (src_w as f64 - vw) / 2.0;
-        let map_sy = (src_h as f64 - vh) / 2.0;
+        let map_sx = (ew as f64 - vw) / 2.0;
+        let map_sy = (eh as f64 - vh) / 2.0;
         let map_sw = vw;
         let map_sh = vh;
 
         // Cover path: dst rect px → visible source window px.
         for dy in dy0..dy1 {
             for dx in dx0..dx1 {
-                let u = map_sx + (dx - dx0) as f64 / (dx1 - dx0).max(1) as f64 * map_sw;
-                let v = map_sy + (dy - dy0) as f64 / (dy1 - dy0).max(1) as f64 * map_sh;
-                let su = (u as u32).min(src_w - 1) as usize;
-                let sv = (v as u32).min(src_h - 1) as usize;
+                let u = ex as f64
+                    + map_sx
+                    + (dx - dx0) as f64 / (dx1 - dx0).max(1) as f64 * map_sw;
+                let v = ey as f64
+                    + map_sy
+                    + (dy - dy0) as f64 / (dy1 - dy0).max(1) as f64 * map_sh;
+                let su = (u as i64).clamp(ex, ex + ew - 1) as usize;
+                let sv = (v as i64).clamp(ey, ey + eh - 1) as usize;
                 let si = (sv * src_w as usize + su) * 4;
                 let di = (dy * cw + dx) * 4;
-                dst[di..di + 4].copy_from_slice(&src[si..si + 4]);
+                put_px(dst, di, src, si, op);
             }
         }
     }
+}
+
+/// Write one source pixel into `dst` at byte offset `di`, alpha-blending
+/// by `opacity` (1.0 = straight copy, the common path).
+#[inline]
+fn put_px(dst: &mut [u8], di: usize, src: &[u8], si: usize, opacity: f64) {
+    if opacity >= 0.999 {
+        dst[di..di + 4].copy_from_slice(&src[si..si + 4]);
+        return;
+    }
+    for c in 0..3 {
+        dst[di + c] =
+            (src[si + c] as f64 * opacity + dst[di + c] as f64 * (1.0 - opacity)).round() as u8;
+    }
+    dst[di + 3] = 255;
 }
 
 /// Source-over alpha blend of `src` (RGBA, straight alpha) onto `dst`.
@@ -292,7 +376,7 @@ mod tests {
     fn background_fills_without_inputs() {
         let c = SceneCompositor::new(spec()).unwrap();
         let mut t = FrameTarget::new(4, 4);
-        c.render(None, None, 0, &mut t).unwrap();
+        c.render(None, None, &[], 0, &mut t).unwrap();
         // "#000000" bg → rgb 0 with alpha 255.
         assert!(
             t.rgba.chunks_exact(4).all(|p| p[..3] == [0, 0, 0] && p[3] == 255),
@@ -308,7 +392,7 @@ mod tests {
         // 2x2 red frame.
         let red = vec![255u8, 0, 0, 255].repeat(4);
         let mut t = FrameTarget::new(4, 4);
-        c.render(Some(LayerFrame { rgba: &red, width: 2, height: 2 }), None, 0, &mut t).unwrap();
+        c.render(Some(LayerFrame { rgba: &red, width: 2, height: 2 }), None, &[], 0, &mut t).unwrap();
         // center pixels red
         let i = (1 * 4 + 1) * 4;
         assert_eq!(&t.rgba[i..i + 4], &[255, 0, 0, 255]);
@@ -385,7 +469,7 @@ mod tests {
             return;
         }
         let mut preview_frame = FrameTarget::new(200, 100);
-        comp.render(None, None, 500, &mut preview_frame).unwrap();
+        comp.render(None, None, &[], 500, &mut preview_frame).unwrap();
 
         // Export side: identical spec → identical overlay pixels.
         let export_comp = crate::gpu::GpuOverlayCompositor::new(crate::gpu::GpuOverlaySpec {
@@ -418,6 +502,53 @@ mod tests {
     }
 
     #[test]
+    fn media_layers_composite_bottom_to_top() {
+        // Owner priority rule: later layer entries paint over earlier.
+        let c = SceneCompositor::new(spec()).unwrap();
+        let red = vec![255u8, 0, 0, 255].repeat(4);
+        let blue = vec![0u8, 0, 255, 255].repeat(4);
+        let draw = |x, y| ClipDraw { rect: (x, y, 2, 2), crop: None, opacity: 1.0 };
+        let layers = [
+            (LayerFrame { rgba: &red, width: 2, height: 2 }, draw(0, 0)),
+            (LayerFrame { rgba: &blue, width: 2, height: 2 }, draw(1, 1)),
+        ];
+        let mut t = FrameTarget::new(4, 4);
+        c.render(None, None, &layers, 0, &mut t).unwrap();
+        let px = |x: usize, y: usize| {
+            let i = (y * 4 + x) * 4;
+            t.rgba[i..i + 4].to_vec()
+        };
+        assert_eq!(px(0, 0), vec![255, 0, 0, 255], "bottom layer");
+        assert_eq!(px(1, 1), vec![0, 0, 255, 255], "top layer wins overlap");
+        assert_eq!(px(0, 1), vec![255, 0, 0, 255], "bottom still visible");
+        assert_eq!(px(3, 3), vec![0, 0, 0, 255], "outside layers = bg");
+    }
+
+    #[test]
+    fn layer_opacity_and_crop_apply() {
+        let c = SceneCompositor::new(spec()).unwrap();
+        // 4x1 source: black | red | green | blue. Crop x=1,w=2 → red+green.
+        let src = vec![
+            0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
+        ];
+        let draw = ClipDraw {
+            rect: (0, 0, 2, 1),
+            crop: Some(CropRect { x: 1, y: 0, w: 2, h: 1 }),
+            opacity: 0.5,
+        };
+        let layers = [(LayerFrame { rgba: &src, width: 4, height: 1 }, draw)];
+        let mut t = FrameTarget::new(4, 4);
+        c.render(None, None, &layers, 0, &mut t).unwrap();
+        // dst (0,0) = red@50% over black ≈ (128,0,0); (1,0) = green@50%.
+        let i0 = 0;
+        let i1 = 4;
+        assert_eq!(t.rgba[i0], 128, "red channel blended");
+        assert_eq!(t.rgba[i0 + 1], 0);
+        assert_eq!(t.rgba[i1 + 1], 128, "green channel blended");
+        assert_eq!(t.rgba[i1], 0, "no red leak from crop offset");
+    }
+
+    #[test]
     fn letterbox_keeps_bg_bars() {
         // 2x1 source into 4x4 canvas → pillarbox bars left/right.
         let mut s = spec();
@@ -425,7 +556,7 @@ mod tests {
         let c = SceneCompositor::new(s).unwrap();
         let green = vec![0u8, 255, 0, 255].repeat(2);
         let mut t = FrameTarget::new(4, 4);
-        c.render(Some(LayerFrame { rgba: &green, width: 2, height: 1 }), None, 0, &mut t).unwrap();
+        c.render(Some(LayerFrame { rgba: &green, width: 2, height: 1 }), None, &[], 0, &mut t).unwrap();
         // fitted: scale=min(4/2,4/1)=2 → 4x2 centered vertically → rows 1-2 all green
         let mid = (2 * 4 + 0) * 4;
         assert_eq!(&t.rgba[mid..mid + 4], &[0, 255, 0, 255]);

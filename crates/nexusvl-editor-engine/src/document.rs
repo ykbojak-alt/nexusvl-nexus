@@ -233,6 +233,13 @@ impl TrackClip {
     }
 }
 
+impl LayerKind {
+    /// Whether clips of this kind contribute pixels (video/image).
+    pub fn is_visual(&self) -> bool {
+        matches!(self, LayerKind::Video | LayerKind::Image)
+    }
+}
+
 /// A z-ordered media lane. Array order in [`TrackSet::layers`] is the
 /// render order bottom → top; the LAST enabled visible layer has the
 /// highest visual priority (owner rule).

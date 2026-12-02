@@ -22,24 +22,24 @@
 //! cached frames are identical regardless of decode scheduling.
 
 use crate::compositor::{AssetContext, FrameTarget, SegmentResolver};
-use crate::document::{RenderDocument, RenderMode};
+use crate::document::{LayerKind, RenderDocument, RenderMode};
 use crate::error::{EngineError, Result};
 use crate::export::layout_templates::{self, LayoutPlan};
 use crate::export::presets;
 use crate::layout::CanvasLayoutTransform;
 use crate::media::ffmpeg::Tools;
 use crate::scene::CameraPlacement;
-use crate::timeline::{output_duration, resolve_segments};
+use crate::timeline::{clips_at, output_duration, resolve_clips, resolve_segments, ClipPlan};
 use nexusvl_recorder::project::AnnotationDocument;
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::time::Instant;
 
 use super::cache::{CacheKey, CacheLimits, CachedFrame, FrameCache, QualityTier};
 use super::clock::{ClockState, PlaybackClock, PlaybackEvent};
 use super::degrade::{validate_config, DegradeController, DegradeLevel, PressureSample};
-use super::scheduler::{DecodedFrame, DecodeScheduler, FfmpegDecoder, FrameDecoder, PriorityDecodeScheduler};
-use super::scene_compositor::{LayerFrame, SceneCompositor, SceneSpec};
+use super::scheduler::{DecodedFrame, DecodedRaw, DecodeScheduler, FfmpegDecoder, FrameDecoder, PriorityDecodeScheduler};
+use super::scene_compositor::{ClipDraw, LayerFrame, SceneCompositor, SceneSpec};
 use super::surface::{PreviewSurface, SurfaceKind};
 use crate::captions::CaptionDocument;
 
@@ -55,6 +55,36 @@ pub struct PreviewOpenRequest {
     pub captions: Option<CaptionDocument>,
     /// Optional surface to present into.
     pub surface: Option<Box<dyn PreviewSurface>>,
+}
+
+/// Caller-supplied decoder for one media-layer source file (v2
+/// `tracks.layers[].clips[]`). Keyed by the project-relative
+/// `ClipSource.file` the clips reference.
+pub struct LayerDecoderSpec {
+    pub file: String,
+    pub decoder: Box<dyn FrameDecoder>,
+}
+
+/// [`FrameDecoder`] for still images: decodes once, then replays the
+/// cached frame for any source timestamp (image clips have no timeline).
+struct StillDecoder {
+    inner: Box<dyn FrameDecoder>,
+    frame: Option<DecodedRaw>,
+}
+
+impl StillDecoder {
+    fn new(inner: Box<dyn FrameDecoder>) -> Self {
+        StillDecoder { inner, frame: None }
+    }
+}
+
+impl FrameDecoder for StillDecoder {
+    fn decode(&mut self, _src_ms: i64) -> Result<DecodedRaw> {
+        if self.frame.is_none() {
+            self.frame = Some(self.inner.decode(0)?);
+        }
+        Ok(self.frame.clone().expect("just filled"))
+    }
 }
 
 /// Session-level events (clock events are forwarded inside).
@@ -117,6 +147,12 @@ pub struct PreviewSession {
     scheduler: PriorityDecodeScheduler<SegmentResolver, Box<dyn FrameDecoder>>,
     cam_decoder: Option<Box<dyn FrameDecoder>>,
     cam_offset_ms: i64,
+    /// v2 media layers resolved onto the output timeline (z-order kept).
+    clip_plans: Vec<ClipPlan>,
+    /// Canvas placement per clip, keyed `(layer_index, clip_index)`.
+    clip_draws: HashMap<(usize, usize), ClipDraw>,
+    /// One decoder per unique visual clip source file.
+    layer_decoders: HashMap<String, Box<dyn FrameDecoder>>,
     clock: PlaybackClock,
     cache: FrameCache,
     degrade: DegradeController,
@@ -206,6 +242,52 @@ impl PreviewSession {
             })
         });
 
+        // v2 media layers: one decoder per unique visual clip source.
+        // Still images get a caching decoder (image files have no
+        // meaningful `-ss` timeline). Missing files warn, never block.
+        let mut layer_specs: Vec<LayerDecoderSpec> = Vec::new();
+        {
+            let mut seen = HashSet::new();
+            for layer in &document.tracks.layers {
+                if !layer.enabled || !layer.is_visual() {
+                    continue;
+                }
+                for clip in &layer.clips {
+                    if !seen.insert(clip.source.file.clone()) {
+                        continue;
+                    }
+                    let path = base.join(&clip.source.file);
+                    if !path.is_file() {
+                        warnings.push(format!(
+                            "layer media missing: {}",
+                            clip.source.file
+                        ));
+                        continue;
+                    }
+                    let still = layer.kind == LayerKind::Image;
+                    let size = tools
+                        .ffprobe
+                        .as_deref()
+                        .and_then(|f| crate::media::ffmpeg::probe(f, &path).ok())
+                        .map(|i| (i.width.max(1), i.height.max(1)))
+                        .unwrap_or((document.canvas.width.max(1), document.canvas.height.max(1)));
+                    let dec: Box<dyn FrameDecoder> = Box::new(FfmpegDecoder::new(
+                        tools.ffmpeg.clone(),
+                        path,
+                        size,
+                    ));
+                    layer_specs.push(LayerDecoderSpec {
+                        file: clip.source.file.clone(),
+                        decoder: if still {
+                            Box::new(StillDecoder::new(dec))
+                        } else {
+                            dec
+                        },
+                    });
+                }
+            }
+        }
+
         Self::assemble(
             document,
             req.project_dir,
@@ -217,6 +299,7 @@ impl PreviewSession {
             src_duration,
             req.annotations,
             req.captions,
+            layer_specs,
             req.surface,
             warnings,
         )
@@ -235,6 +318,7 @@ impl PreviewSession {
         src_duration_ms: i64,
         annotations: Option<AnnotationDocument>,
         captions: Option<CaptionDocument>,
+        layer_decoders: Vec<LayerDecoderSpec>,
         surface: Option<Box<dyn PreviewSurface>>,
     ) -> Result<Self> {
         Self::assemble(
@@ -248,6 +332,7 @@ impl PreviewSession {
             src_duration_ms,
             annotations,
             captions,
+            layer_decoders,
             surface,
             Vec::new(),
         )
@@ -265,6 +350,7 @@ impl PreviewSession {
         src_duration: i64,
         annotations: Option<AnnotationDocument>,
         captions: Option<CaptionDocument>,
+        layer_decoder_specs: Vec<LayerDecoderSpec>,
         surface: Option<Box<dyn PreviewSurface>>,
         mut warnings: Vec<String>,
     ) -> Result<Self> {
@@ -375,6 +461,39 @@ impl PreviewSession {
             _ => None,
         };
 
+        // --- v2 media layers: clip plans + canvas draw specs ----------
+        // Same `resolve_clips`/`clips_at` seam export's layer graph uses;
+        // placement = clip.transform rect (full-canvas contain fallback)
+        // + pixel crop + layer opacity.
+        let clip_plans = resolve_clips(&doc);
+        let mut clip_draws: HashMap<(usize, usize), ClipDraw> = HashMap::new();
+        for p in &clip_plans {
+            let clip = &doc.tracks.layers[p.layer_index].clips[p.clip_index];
+            let rect = match clip.transform {
+                Some(t) if t.w > 0 && t.h > 0 => (t.x, t.y, t.w, t.h),
+                _ => (0, 0, canvas_w as i64, canvas_h as i64),
+            };
+            clip_draws.insert(
+                (p.layer_index, p.clip_index),
+                ClipDraw { rect, crop: clip.crop, opacity: p.opacity },
+            );
+        }
+        let layer_decoders: HashMap<String, Box<dyn FrameDecoder>> = layer_decoder_specs
+            .into_iter()
+            .map(|s| (s.file, s.decoder))
+            .collect();
+        {
+            let mut missing = HashSet::new();
+            for p in clip_plans.iter().filter(|p| p.layer_kind.is_visual()) {
+                if !layer_decoders.contains_key(&p.file) && missing.insert(p.file.clone()) {
+                    warnings.push(format!(
+                        "no preview decoder for layer media: {}",
+                        p.file
+                    ));
+                }
+            }
+        }
+
         // --- preview config: validated/clamped, excluded from rev ---
         let (preview_cfg, cfg_warnings) = validate_config(&doc.preview);
         warnings.extend(cfg_warnings);
@@ -423,6 +542,9 @@ impl PreviewSession {
             scheduler,
             cam_decoder: camera_decoder,
             cam_offset_ms,
+            clip_plans,
+            clip_draws,
+            layer_decoders,
             clock,
             cache,
             degrade,
@@ -602,8 +724,49 @@ impl PreviewSession {
             None => None,
         };
 
+        // --- v2 media layers: clips_at → decode → z-ordered blits -----
+        let active: Vec<&ClipPlan> = clips_at(&self.clip_plans, out_ms)
+            .into_iter()
+            .filter(|p| p.layer_kind.is_visual())
+            .collect();
+        let mut layer_raws: Vec<Option<DecodedRaw>> = Vec::with_capacity(active.len());
+        for p in &active {
+            let raw = match p.map_out_to_src(out_ms) {
+                Some(src_ms) => match self.layer_decoders.get_mut(&p.file) {
+                    Some(dec) => match dec.decode(src_ms) {
+                        Ok(r) => Some(r),
+                        Err(e) => {
+                            self.warnings
+                                .push(format!("layer decode failed ({}): {e}", p.file));
+                            None
+                        }
+                    },
+                    None => None,
+                },
+                None => None,
+            };
+            layer_raws.push(raw);
+        }
+        let layer_frames: Vec<(LayerFrame, ClipDraw)> = active
+            .iter()
+            .zip(layer_raws.iter())
+            .filter_map(|(p, r)| {
+                let raw = r.as_ref()?;
+                let draw = *self.clip_draws.get(&(p.layer_index, p.clip_index))?;
+                Some((
+                    LayerFrame {
+                        rgba: raw.rgba.as_slice(),
+                        width: raw.width,
+                        height: raw.height,
+                    },
+                    draw,
+                ))
+            })
+            .collect();
+
         let mut target = FrameTarget::new(self.canvas_w, self.canvas_h);
-        self.compositor.render(base_frame, cam_frame, out_ms, &mut target)?;
+        self.compositor
+            .render(base_frame, cam_frame, &layer_frames, out_ms, &mut target)?;
         let latency = t0.elapsed().as_millis() as u64;
         self.stats.frames_decoded += 1;
         self.stats.decode_calls += 1;
@@ -780,6 +943,7 @@ mod tests {
             1000,
             None,
             None,
+            Vec::new(),
             Some(Box::new(BitmapSurface::new(16, 16))),
         )
         .unwrap()
@@ -851,5 +1015,68 @@ mod tests {
         assert!(s.state().position_ms > 0);
         let st = s.stats();
         assert!(st.frames_presented >= 1);
+    }
+
+    #[test]
+    fn media_layer_clip_renders_over_screen() {
+        use crate::document::{
+            ClipSource, ClipSourceKind, LayerKind, RENDER_SCHEMA_VERSION, TrackClip, TrackLayer,
+            Transform,
+        };
+        let mut d = doc();
+        d.schema_version = RENDER_SCHEMA_VERSION;
+        d.tracks.layers = vec![TrackLayer {
+            id: "L1".into(),
+            kind: LayerKind::Video,
+            name: String::new(),
+            enabled: true,
+            locked: false,
+            opacity: 1.0,
+            blend: "normal".into(),
+            clips: vec![TrackClip {
+                id: "c1".into(),
+                source: ClipSource {
+                    kind: ClipSourceKind::Project,
+                    file: "broll.mp4".into(),
+                },
+                src_in_ms: 0,
+                src_out_ms: 1000,
+                timeline_start_ms: 0,
+                speed: 1.0,
+                transform: Some(Transform { x: 0, y: 0, w: 16, h: 16 }),
+                crop: None,
+                volume: None,
+                gain_db: None,
+                muted: false,
+                fade_in_ms: 0,
+                fade_out_ms: 0,
+            }],
+        }];
+        let mut s = PreviewSession::open_with_decoders(
+            d,
+            PathBuf::from("."),
+            Box::new(MockDecoder { w: 8, h: 8, shade: 200 }),
+            None,
+            (8, 8),
+            None,
+            1000,
+            None,
+            None,
+            vec![LayerDecoderSpec {
+                file: "broll.mp4".into(),
+                decoder: Box::new(MockDecoder { w: 8, h: 8, shade: 40 }),
+            }],
+            Some(Box::new(BitmapSurface::new(16, 16))),
+        )
+        .unwrap();
+        let f = s.render_at(500).unwrap();
+        // Layer covers the whole canvas → center px is the layer shade,
+        // not the screen's 200.
+        let mid = (8 * 16 + 8) * 4;
+        assert!(
+            f.rgba[mid] < 100,
+            "layer clip should cover center, got {}",
+            f.rgba[mid]
+        );
     }
 }

@@ -823,6 +823,7 @@ mod tests {
             1000,
             None,
             None,
+            Vec::new(),
             Some(Box::new(BitmapSurface::new(64, 48))),
         )
         .unwrap()
