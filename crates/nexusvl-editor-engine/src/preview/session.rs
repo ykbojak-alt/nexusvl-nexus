@@ -74,7 +74,8 @@ pub enum PreviewEvent {
 }
 
 /// Observable counters for `editor_preview_stats` / reports.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PreviewSessionStats {
     pub frames_presented: u64,
     pub frames_from_cache: u64,
@@ -665,6 +666,15 @@ impl PreviewSession {
     /// Swap the presentation surface (desktop attach/detach).
     pub fn set_surface(&mut self, surface: Option<Box<dyn PreviewSurface>>) {
         self.surface = surface;
+    }
+
+    /// Resize the attached surface (window resize / DPI change).
+    /// No-op when no surface is attached.
+    pub fn resize_surface(&mut self, width: u32, height: u32) -> Result<()> {
+        if let Some(s) = &mut self.surface {
+            s.resize(width, height)?;
+        }
+        Ok(())
     }
 
     pub fn surface_kind(&self) -> Option<SurfaceKind> {

@@ -22,6 +22,7 @@ mod app_update;
 mod asset_scope;
 mod category_cmds;
 mod clip_ask;
+mod editor_preview_cmds;
 mod ext_cmds;
 mod login;
 mod media_server;
@@ -437,6 +438,48 @@ async fn task_cut_ranges(st: State<'_, App>, id: i64, ranges: Vec<(f64, f64)>) -
     Ok(json!({"path": out, "assetId": nid}))
 }
 
+/// Split video at playhead time_ms into two separate assets: [0,t] and [t,duration].
+#[tauri::command]
+async fn task_split(st: State<'_, App>, id: i64, time_ms: i64) -> R<Value> {
+    let core = st.core.clone();
+    let (a, p) = asset_path(&core, id)?;
+    let tools = core.toolbox();
+    let title = tr!("Split of {title}", title = a.title);
+    let t = time_ms as f64 / 1000.0;
+    // Clamp split point to valid range
+    let dur = a.duration.unwrap_or(0.0);
+    let t_sec = t.clamp(0.0, dur);
+    if t_sec <= 0.0 || t_sec >= dur {
+        return Err(tr!("Split point must be inside the video"));
+    }
+    let (tools1, p1, title1) = (tools.clone(), p.clone(), title.clone());
+    let out1 = core
+        .run_task("split-first", title1, Some(id), |rep| async move {
+            let o = nexusvl_core::ffmpeg::cut_ranges(&tools1, &p1, &[(0.0, t_sec)], None, |x| rep.pct(x)).await?;
+            Ok(json!(o))
+        })
+        .await
+        .map_err(e)?;
+    let out1: PathBuf = serde_json::from_value(out1).map_err(e)?;
+    let nid1 = core.import_file(&out1, Some(id), None).await.map_err(e)?;
+    let out2 = core
+        .run_task("split-second", title, Some(id), |rep| async move {
+            let o = nexusvl_core::ffmpeg::cut_ranges(&tools, &p, &[(t_sec, dur)], None, |x| rep.pct(x)).await?;
+            Ok(json!(o))
+        })
+        .await
+        .map_err(e)?;
+    let out2: PathBuf = serde_json::from_value(out2).map_err(e)?;
+    let nid2 = core.import_file(&out2, Some(id), None).await.map_err(e)?;
+    Ok(json!({
+        "assetId1": nid1,
+        "assetId2": nid2,
+        "path1": out1.to_string_lossy().to_string(),
+        "path2": out2.to_string_lossy().to_string(),
+        "splitAtMs": time_ms
+    }))
+}
+
 fn show_main(app: &tauri::AppHandle) {
     // Dev/debug: the test build does not bring the window to the front (when testing the extension, "View in NexusVL" / "Open NexusVL" would pop the test build to the top of the screen and steal focus,
     // disturbing the user and even being mistaken for their own NexusVL). The page still jumps to where it should; the debug entry point reads the page to verify. Not in release builds
@@ -678,6 +721,9 @@ fn main() {
             // Native in-process capture session (W-REC-R1; stays empty unless the
             // `native-recorder` feature compiled a backend in and it was used)
             app.manage(recorder_native::NativeSlot::default());
+            // E4D1: live preview sessions (engine PreviewSession; bitmap
+            // surface until the native wgpu attach lands in E4D2)
+            app.manage(editor_preview_cmds::PreviewRegistry::default());
             // M4 auto-import: a configured recordings folder is scanned once at launch,
             // in the background as a tracked task (progress shows in Downloads; the UI never blocks)
             {
@@ -908,7 +954,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
     let handler = typed(tauri::generate_handler![
             boot, set_settings, set_presets, preset_check, take_sniffed, library_count, add_job, job_action, set_variant, pause_all, resume_all,
             reveal, open_path, copy_text, read_clipboard, clip_ask::clip_check, media_server::media_src, choose_save_dir, save_dir_label, window_ctl, library_query, library_tags,
-            task_convert, task_subtitle, task_trim, task_cut_ranges, js_log, deps_status, open_url, install_whisper, extension_path, extension_install_help,
+            task_convert, task_subtitle, task_trim, task_cut_ranges, task_split, js_log, deps_status, open_url, install_whisper, extension_path, extension_install_help,
             library_cmds::library_get, library_cmds::library_remove, library_cmds::library_trash, library_cmds::library_share,
             library_cmds::library_frames, library_cmds::library_waveform, library_cmds::library_silence_scan, library_cmds::library_snapshot, library_cmds::subtitle_tracks, library_cmds::pick_audio_file,
             library_cmds::task_concat, library_cmds::site_open, library_cmds::site_project_dir, library_cmds::site_open_project, library_cmds::site_snapshot,
@@ -936,6 +982,12 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             recorder_cmds::recorder_sources, recorder_cmds::recorder_config,
             recorder_cmds::recorder_permissions, recorder_cmds::recorder_request_screen_permission,
             recorder_cmds::recorder_project_get, recorder_cmds::recorder_project_meta_get, recorder_cmds::recorder_project_transcribe, recorder_cmds::editor_export,
+            editor_preview_cmds::editor_preview_open, editor_preview_cmds::editor_preview_play,
+            editor_preview_cmds::editor_preview_pause, editor_preview_cmds::editor_preview_seek,
+            editor_preview_cmds::editor_preview_scrub, editor_preview_cmds::editor_preview_step,
+            editor_preview_cmds::editor_preview_frame, editor_preview_cmds::editor_preview_state,
+            editor_preview_cmds::editor_preview_stats, editor_preview_cmds::editor_preview_tick,
+            editor_preview_cmds::editor_preview_resize, editor_preview_cmds::editor_preview_close,
             recorder_cmds::recorder_project_asset_id, recorder_cmds::recorder_project_annotations_get, recorder_cmds::recorder_project_annotations_save,
             recorder_cmds::recorder_request_microphone_permission,
             recorder_cmds::recorder_open_screen_recording_settings,

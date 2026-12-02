@@ -24,7 +24,8 @@ pub enum SurfaceKind {
 }
 
 /// Presentation surface contract (accept §6).
-pub trait PreviewSurface {
+/// `Send` so sessions can live in the desktop's managed command state.
+pub trait PreviewSurface: Send {
     /// Resize the drawable (window resize / DPI change).
     fn resize(&mut self, width: u32, height: u32) -> Result<()>;
     /// Present one canvas-size RGBA8 frame.

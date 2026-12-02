@@ -32,8 +32,9 @@ pub struct DecodedRaw {
 }
 
 /// Decode one source frame at `src_ms`. Implementations: ffmpeg
-/// (`FfmpegDecoder`), test mocks.
-pub trait FrameDecoder {
+/// (`FfmpegDecoder`), test mocks. `Send` so sessions can live in the
+/// desktop's managed command state.
+pub trait FrameDecoder: Send {
     fn decode(&mut self, src_ms: i64) -> Result<DecodedRaw>;
 }
 
