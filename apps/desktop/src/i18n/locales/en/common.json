@@ -504,5 +504,21 @@
   "Save tracks": "Save tracks",
   "Tracks saved": "Tracks saved",
   "Layer changes saved to the project": "Layer changes saved to the project",
-  "Couldn't save tracks": "Couldn't save tracks"
+  "Couldn't save tracks": "Couldn't save tracks",
+  "Preview error": "Preview error",
+  "Couldn't open preview": "Couldn't open preview",
+  "Preview command failed": "Preview command failed",
+  "Open preview": "Open preview",
+  "Preview transport": "Preview transport",
+  "Previous frame": "Previous frame",
+  "Pause preview": "Pause preview",
+  "Play preview": "Play preview",
+  "Play": "Play",
+  "Next frame": "Next frame",
+  "Seek preview": "Seek preview",
+  "native GPU": "native GPU",
+  "bitmap fallback": "bitmap fallback",
+  "degraded": "degraded",
+  "overlays degraded": "overlays degraded",
+  "Native preview opens in a separate OS window.": "Native preview opens in a separate OS window."
 }

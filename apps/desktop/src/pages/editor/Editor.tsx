@@ -1,4 +1,4 @@
-import { t, tAny, type Key } from "@/i18n";
+import { t, type Key } from "@/i18n";
 import { listen } from "@tauri-apps/api/event";
 import "./editor.css";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -1205,7 +1205,7 @@ function PreviewPanel({ projectId }: { projectId: string }) {
     reg(
       listen<{ sessionId?: string; message?: string }>("editor://preview/error", (e) => {
         if (e.payload?.sessionId === sessionId && e.payload.message) {
-          notify(tAny("Preview error"), e.payload.message);
+          notify(t("Preview error"), e.payload.message);
         }
       }),
     );
@@ -1228,7 +1228,7 @@ function PreviewPanel({ projectId }: { projectId: string }) {
       setMode(res.mode);
       setWarnings(res.warnings ?? []);
     } catch (e) {
-      notify(tAny("Couldn't open preview"), String(e));
+      notify(t("Couldn't open preview"), String(e));
     } finally {
       setBusy(false);
     }
@@ -1254,7 +1254,7 @@ function PreviewPanel({ projectId }: { projectId: string }) {
         const res = await invoke<{ state: PreviewSnap }>(name, { session_id: sessionId, ...args });
         if (res?.state) setSnap(res.state);
       } catch (e) {
-        notify(tAny("Preview command failed"), String(e));
+        notify(t("Preview command failed"), String(e));
       }
     },
     [sessionId],
@@ -1289,36 +1289,36 @@ function PreviewPanel({ projectId }: { projectId: string }) {
   return (
     <div className="cp-editor-preview">
       <div className="cp-editor-preview-head">
-        <b>{tAny("Live preview")}</b>
+        <b>{t("Live preview")}</b>
         {sessionId ? (
           <Button size="sm" variant="ghost" onClick={() => void closePreview()}>
-            {tAny("Close")}
+            {t("Close")}
           </Button>
         ) : (
           <Button size="sm" variant="secondary" loading={busy} disabled={busy || !projectId} onClick={() => void openPreview()}>
-            {tAny("Open preview")}
+            {t("Open preview")}
           </Button>
         )}
       </div>
       {sessionId && snap && (
         <div className="cp-editor-preview-body">
-          <div className="cp-editor-preview-transport" role="group" aria-label={tAny("Preview transport")}>
-            <Button size="sm" variant="ghost" aria-label={tAny("Previous frame")} onClick={() => void cmd("editor_preview_step", { delta_frames: -1 })}>
+          <div className="cp-editor-preview-transport" role="group" aria-label={t("Preview transport")}>
+            <Button size="sm" variant="ghost" aria-label={t("Previous frame")} onClick={() => void cmd("editor_preview_step", { delta_frames: -1 })}>
               {"−1"}
             </Button>
             <Button
               size="sm"
-              aria-label={playing ? tAny("Pause preview") : tAny("Play preview")}
+              aria-label={playing ? t("Pause preview") : t("Play preview")}
               onClick={() => void cmd(playing ? "editor_preview_pause" : "editor_preview_play", playing ? {} : { rate: 1 })}
             >
-              {playing ? tAny("Pause") : tAny("Play")}
+              {playing ? t("Pause") : t("Play")}
             </Button>
-            <Button size="sm" variant="ghost" aria-label={tAny("Next frame")} onClick={() => void cmd("editor_preview_step", { delta_frames: 1 })}>
+            <Button size="sm" variant="ghost" aria-label={t("Next frame")} onClick={() => void cmd("editor_preview_step", { delta_frames: 1 })}>
               {"+1"}
             </Button>
             <input
               type="range"
-              aria-label={tAny("Seek preview")}
+              aria-label={t("Seek preview")}
               min={0}
               max={Math.max(1, durationMs)}
               value={Math.min(positionMs, durationMs)}
@@ -1340,21 +1340,21 @@ function PreviewPanel({ projectId }: { projectId: string }) {
             </span>
           </div>
           <div className="cp-editor-preview-badges">
-            <span className="cp-editor-preview-badge">{mode === "native" ? tAny("native GPU") : tAny("bitmap fallback")}</span>
+            <span className="cp-editor-preview-badge">{mode === "native" ? t("native GPU") : t("bitmap fallback")}</span>
             {snap.degradeLevel && snap.degradeLevel !== "full" && (
               <span className="cp-editor-preview-badge cp-editor-preview-badge-warn">
-                {tAny("degraded")}: {snap.degradeLevel}
+                {t("degraded")}: {snap.degradeLevel}
               </span>
             )}
             {snap.overlaysDegraded && (
               <span className="cp-editor-preview-badge cp-editor-preview-badge-warn">
-                {tAny("overlays degraded")}
+                {t("overlays degraded")}
               </span>
             )}
           </div>
           {mode === "native" && (
             <div className="cp-editor-preview-hint">
-              {tAny("Native preview opens in a separate OS window.")}
+              {t("Native preview opens in a separate OS window.")}
             </div>
           )}
           {warnings.length > 0 && (

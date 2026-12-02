@@ -507,5 +507,21 @@
   "Save tracks": "Сохранить дорожки",
   "Tracks saved": "Дорожки сохранены",
   "Layer changes saved to the project": "Изменения дорожек сохранены в проекте",
-  "Couldn't save tracks": "Не удалось сохранить дорожки"
+  "Couldn't save tracks": "Не удалось сохранить дорожки",
+  "Preview error": "Ошибка превью",
+  "Couldn't open preview": "Не удалось открыть превью",
+  "Preview command failed": "Команда превью не выполнена",
+  "Open preview": "Открыть превью",
+  "Preview transport": "Управление превью",
+  "Previous frame": "Предыдущий кадр",
+  "Pause preview": "Приостановить превью",
+  "Play preview": "Воспроизвести превью",
+  "Play": "Воспроизвести",
+  "Next frame": "Следующий кадр",
+  "Seek preview": "Позиция превью",
+  "native GPU": "нативный GPU",
+  "bitmap fallback": "растровый рендер",
+  "degraded": "Снижено качество",
+  "overlays degraded": "оверлеи упрощены",
+  "Native preview opens in a separate OS window.": "Нативное превью открывается в отдельном окне ОС."
 }
