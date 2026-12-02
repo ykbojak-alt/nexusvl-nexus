@@ -370,3 +370,66 @@ This addendum tracks items landed or in-flight after the consolidated spec commi
 - §9 "Transitions UI, narration UI button, waveform/filmstrip UI" are now **LANDED** by `bb24d5a` (with i18n `a5d6651`), except extended catalog Slide/Wipe/Zoom/Dissolve which remains **IN-FLIGHT**.
 - §9 "E4X remaining gaps" reduced by `98b1676`/`7328083`; keep validate_document/report/i18n/a11y audit as residual verify items until acceptance evidence is attached.
 - §9 quickwins `4d83aae` remain landed in git, pending final accept/review.
+
+## 11. Addendum — 2026-12-03 (W-070-SPEC-E7, post-catalog / text clips proposal)
+
+| Item | Status | Evidence / scope | DoD / gate notes |
+|---|---:|---|---|
+| **Transition catalog (engine+export+preview)** | **LANDED** | `ce6c19f` `feat(engine): W-070 transition catalog — slide/wipe/zoom/dissolve kinds`. Catalog extends beyond crossfade/dip: Dissolve, Slide x4, Wipe, Zoom x2 (per commit scope) across engine/export/preview paths. | DoD: serde-stable additive kind enum/validation; preview/export parity artifacts for each catalog kind; deterministic clamping; explicit fallback/warning for unsupported kind; i18n labels/UX strings complete (`f61e4be` covers locale gaps). |
+| **E4X export UX** | **LANDED** | `c241970` `feat(editor): export UX — save location, overwrite confirm, progress, settings echo (W-070-E4X)`. Builds on 98b1676/7328083 backend slices. | DoD: mounted/reachable; save location/overwrite confirm/progress/settings echo wired; command registration+invoke smoke; i18n complete; export report echoes effective settings; validate_document residual audit closed or tracked. |
+| **Narration chunking** | **LANDED** | `6646373` `fix(recorder): chunk narration clips across layers at MAX_CLIPS_PER_LAYER`. | DoD: respects shared layer caps (51f59f6); deterministic chunk/layer naming; no clip loss/overlap regression; command/UI surfaces clear result/errors. |
+| **Media relink UI (SPARK)** | **IN-FLIGHT** | SPARK in flight; command/backend relink landed earlier (`a76757b`). | DoD: mounted in Editor; picks replacement media, updates clip source safely (AssetContext/project-relative), refreshes preview/waveform/filmstrip; i18n/a11y; no `tAny`; regression test. |
+
+### 11.1 TEXT CLIPS — spec proposal (PLANNED, not landed)
+
+**Status:** PROPOSAL / PLANNED. No implementation before accepted spec delta.
+
+#### Model
+- Add layer kind `text` (or `overlay_text`) in v2 `tracks.layers[]`; alternatively text clip kind inside a visual/overlay lane — decision to finalize at spec acceptance. MVP proposal: `LayerKind::Text` with text clips.
+- Clip fields (additive, serde camelCase):
+  - `text: String` (required, non-empty after trim for render)
+  - `font?: String` (project/font-family id; default UI font stack)
+  - `size?: number` (px/pt normalized by canvas; default e.g. 48)
+  - `color?: String` (`#RRGGBB`/`#RRGGBBAA`)
+  - `bg?: String | null` (optional background box color)
+  - `align?: "left"|"center"|"right"` (default center)
+  - `outline?: { color?: String, width?: number } | null`
+  - common clip timing fields: `id, srcInMs/srcOutMs or timelineStartMs/durationMs` per final clip model, `enabled`, `opacity`, `transform/crop` as applicable.
+
+#### Resolver
+- Static span on output timeline (no media decode). `ClipResolver`/timeline mapping returns active text clip for `out_ms` like any visual clip; no src media seek.
+
+#### Export
+- **ffmpeg drawtext** for simple single-line/static styling.
+- **ASS subtitles/libass** for multi-line, richer styling, outline/shadow/bg box, Unicode shaping fallback, or when drawtext filter availability/font handling is risky.
+- Export path selection must be deterministic and recorded in export report/warnings; no silent downgrade except explicit warning+fallback.
+
+#### Preview
+- Reuse scene compositor text path / glyphon path where available; fallback to CPU/bitmap text render for debug only, never parity-truth unless explicitly labeled. Preview/export must share layout/anchor semantics.
+
+#### Validation rules
+- `validate_document`: reject/normalize invalid color, non-positive size, unknown align, empty text (warn or skip), missing font fallback, oversize duration/negative timing.
+- AssetContext: font files, if project-relative, must pass project-relative/no-`..`/no-absolute rules.
+- `document_rev` includes effective text/style/timing fields (N1 rule).
+
+#### i18n / UX needs
+- UI labels for text tool, font/size/color/bg/align/outline controls, validation errors.
+- All locales required; no `tAny` for shipped strings.
+- A11y: keyboard focus, labels, contrast warning (non-blocking).
+
+#### DoD (proposal acceptance)
+- [ ] Spec delta accepted (schema + migration + N1 rev matrix).
+- [ ] Export parity artifacts for drawtext/ASS path pair; capability-skip explicit.
+- [ ] Preview parity for text layout/anchors.
+- [ ] Font licensing/fallback documented.
+- [ ] i18n keys all locales + a11y pass.
+
+### 11.2 Remaining wave gaps
+
+| Gap | Status | Owner | Target | Notes |
+|---|---:|---|---:|---|
+| E4P parity artifacts (cursor/zoom/layers/audio/crossfade/catalog) | OPEN | DEVIN/CODEX | 0.7.x | Self-producing artifacts, named path pair, tolerance, capability-skip. |
+| E4 smoke/a11y | OPEN | SPARK/DEVIN | 0.7.x | Command registration smoke matrix, Tracks panel a11y pass, focus/labels/keyboard. |
+| Ripple ops | OPEN | SPARK/DEVIN | 0.7.x | Ripple trim/move/delete semantics; deterministic timeline compaction; undo/redo coverage. |
+| Snap polish | OPEN | SPARK | 0.7.x | Playhead/clip/marker snap thresholds, toggle, visual affordance, i18n/a11y. |
+| Text clips decision+impl | PLANNED | ARCH/DEVIN/SPARK | 0.7.x | Accept §11.1 spec delta before coding. |
