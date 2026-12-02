@@ -440,5 +440,9 @@
   "Replaced audio": "Replaced audio",
   "Couldn't replace": "Couldn't replace",
   "Replace audio…": "Replace audio…",
-  "Save audio only": "Save audio only"
+  "Save audio only": "Save audio only",
+  "Open video": "Open video",
+  "Open in player": "Open in player",
+  "Open asset": "Open asset",
+  "\"Open asset\"": "Open asset"
 }

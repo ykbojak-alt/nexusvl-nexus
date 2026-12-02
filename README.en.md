@@ -15,6 +15,7 @@ A local media downloader and manager for **Windows, macOS, Linux, Android and iO
   You can have your own AI model (DeepSeek, OpenAI, a local Ollama..., with your own key) sort items into categories by content and tag them. Rename or merge the categories as you like, and new downloads are filed automatically.
 - **Local video generation (WanGP)**: the "Generate" tab makes short clips on your own graphics card through WanGP (WAN 2.1), from a text description, with no cloud. Choose model, resolution, duration and steps, with a rough time estimate; the 1.3B model runs on an 8 GB card.
 - **Speech to text**: videos without subtitles are transcribed on your computer into subtitles and a transcript (faster-whisper; audio is never uploaded).
+- **Player with editing**: a built-in player (speed, volume, fullscreen) with in/out trim, audio replacement, audio-only extraction (`.m4a`) and automatic silence removal — every result is saved as a new file, the source is untouched ([guide](docs/PLAYER-GUIDE.en.md)).
 - **Text to speech**: read text aloud through Fish Audio with your own key — pick the provider in **Settings → Text-to-speech**, and the **Test** button checks a voice on a short phrase.
 - **Send to AI**: turns a video into a transcript plus key frames on your clipboard. Paste it into an AI chat and the AI can understand the video.
 - **Browser extension**: a download button and a quality menu appear next to videos on web pages, with progress in the corner. The toolbar panel lists the videos, audio and images you can download from the page, and recent finds also show up in NexusVL's sidebar.
@@ -28,6 +29,24 @@ A local media downloader and manager for **Windows, macOS, Linux, Android and iO
 | ![Settings: Signed-in sites](screenshots/settings.png) | ![AI assistant](screenshots/agent.png) |
 | ![Browser extension](screenshots/extension.png) | ![Extension panel](screenshots/popup.png) |
 | ![First open](screenshots/empty.png) | ![Welcome tour](screenshots/onboarding.jpg) |
+
+## Player and editing (trim, audio, silence)
+
+The built-in player opens from the Library (**Library → card → "Open in player"**, address
+`#/player?asset=ID`) and works with any video/audio asset. Everything runs locally through
+ffmpeg; every edit writes a **new asset**, the original is not overwritten.
+
+- **Playback:** play/pause, seeking (slider + ‹5s/5s›), **Mute/Volume**, **Speed**
+  (0.5×–2×), **Fullscreen**.
+- **Trim & Cut:** set **In** (click) and **Out** (Shift+click) on the ruler → **Trim (new
+  asset)** creates a new video asset of the range. `precise` mode trims frame-accurately.
+- **Replace audio…** — swap the audio track with the picked file (`replace_audio`); a
+  shorter file is padded with silence.
+- **Save audio only** — extract the sound to `.m4a` (AAC 256k) as a new asset.
+- **Remove silences ({n})** — automatic silence detection (−35 dB, pauses ≥0.5 s), keep
+  ranges with a **pad** (sec, default 0.4), cuts all pauses in one `cut_ranges` pass.
+- **Guide:** [docs/PLAYER-GUIDE.en.md](docs/PLAYER-GUIDE.en.md) — full guide (player,
+  trim, audio, silence, troubleshooting).
 
 ## Text to speech (Fish Audio)
 

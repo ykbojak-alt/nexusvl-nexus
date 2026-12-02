@@ -185,6 +185,7 @@
 
 ## См. также
 
+- [PLAYER-GUIDE.md](PLAYER-GUIDE.md) — встроенный плеер: воспроизведение, обрезка, аудио, удаление тишины.
 - [RECORDER-LIMITATIONS.md](RECORDER-LIMITATIONS.md) — полный список ограничений.
 - [ROADMAP-RECORDER.md](ROADMAP-RECORDER.md) — статус и планы рекордера.
 - [ROADMAP-EDITOR.md](ROADMAP-EDITOR.md) — редактор/движок экспорта (E0–E5).

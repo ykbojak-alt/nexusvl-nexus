@@ -68,6 +68,7 @@ export function assetMenu(a: Asset, h: MenuHandlers): DropdownMenuItem[] {
     { label: t(REVEAL), icon: Folder01Icon, onSelect: () => revealFile(a) },
     ...(!isImage(a) && !isWeb(a) ? [{ label: t("Send to AI"), description: t("Copies the transcript and key frames"), icon: AiBrain01Icon, onSelect: () => shareToAI(a) }] : []),
     ...tools,
+    ...(a.type === "video" ? [{ label: t("Open in player"), icon: ScissorIcon, onSelect: () => window.location.hash = `#/player?asset=${a.id}` }] : []),
     ...src,
     { label: t("Copy file path"), icon: Copy01Icon, divider: !url, onSelect: () => copyPath(a) },
     ...pick,

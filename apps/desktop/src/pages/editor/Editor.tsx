@@ -11,6 +11,7 @@ export function Editor() {
 
   const [project, setProject] = useState<Project | null>(null);
   const [meta, setMeta] = useState<ProjectMeta | null>(null);
+  const [assetId, setAssetId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [transcribing, setTranscribing] = useState(false);
@@ -31,6 +32,13 @@ export function Editor() {
       setProject(proj);
       const m = await invoke<ProjectMeta>("recorder_project_meta_get", { projectId });
       setMeta(m);
+      // Try to find the asset_id for the screen.mp4
+      try {
+        const aid = await invoke<number | null>("recorder_project_asset_id", { projectId });
+        if (aid) setAssetId(aid);
+      } catch {
+        // ignore, asset_id may not be available
+      }
     } catch (e) {
       setError(String(e));
     } finally {
@@ -134,6 +142,14 @@ export function Editor() {
                 {exportDone && (
                   <span className="cp-editor-export-status">{t("MP4")}</span>
                 )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => assetId && go("player", { asset: String(assetId) })}
+                  disabled={!assetId || !projectId}
+                >
+                  {t("Open video")}
+                </Button>
               </div>
             </div>
           ) : (

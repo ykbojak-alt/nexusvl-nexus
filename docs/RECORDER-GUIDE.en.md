@@ -182,6 +182,7 @@ is never uploaded (the same faster-whisper engine as "speech to text" in the Lib
 
 ## See also
 
+- [PLAYER-GUIDE.en.md](PLAYER-GUIDE.en.md) — the built-in player: playback, trim, audio, silence removal.
 - [RECORDER-LIMITATIONS.md](RECORDER-LIMITATIONS.md) — the full limitations list.
 - [ROADMAP-RECORDER.md](ROADMAP-RECORDER.md) — recorder status and plans.
 - [ROADMAP-EDITOR.md](ROADMAP-EDITOR.md) — editor/export engine (E0–E5).
