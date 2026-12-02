@@ -873,6 +873,35 @@ fn e2e_preset_drives_real_social_canvas() {
     assert_eq!(probe_dims(&tmp.path().join("preset_square.mp4")), (1080, 1080));
 }
 
+/// W-ED-PRESETS-CATALOG: the 4:5 preset must produce a real 1080x1350
+/// canvas (spec §135 ffprobe check) and carry its layout template into
+/// the report.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_preset_4x5_drives_real_canvas() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+
+    let resolved = load_project(&proj).expect("load_project");
+    let mut doc = build_render_document(&resolved);
+    doc.export.preset_id = "mp4-4x5-1080x1350".into();
+    let rev_in = doc.revision();
+
+    let rep = export_doc(tmp.path(), &proj, doc, "preset_4x5.mp4");
+    assert!(rep.ok, "4:5 preset export failed: {:?}", rep.warnings);
+    assert_eq!((rep.layout.canvas.w, rep.layout.canvas.h), (1080, 1350));
+    assert_eq!(rep.layout.aspect, "4:5");
+    assert_eq!(rep.layout.template, "screen-center");
+    assert_eq!(rep.document_rev, rev_in, "N1 rev stability across preset");
+    assert_eq!(probe_dims(&tmp.path().join("preset_4x5.mp4")), (1080, 1350));
+}
+
 /// E5L/C3: template-owned camera slot overrides explicit camera.layout —
 /// warning + structured FallbackEntry, camera still renders, safe-margin
 /// clamp warning surfaces, rev stays stable.

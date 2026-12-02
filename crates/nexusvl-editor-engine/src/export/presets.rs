@@ -186,18 +186,46 @@ mod tests {
     use super::*;
 
     #[test]
-    fn catalog_has_six_mvp_presets() {
+    fn catalog_has_mvp_plus_social_layout_presets() {
         let c = catalog();
-        assert_eq!(c.len(), 6);
+        assert_eq!(c.len(), 11);
         for id in [
             "mp4-1080p30-balanced",
             "mp4-1080p60-high",
             "mp4-720p30-draft",
             "mp4-vertical-1080x1920",
             "mp4-square-1080",
+            "mp4-4x5-1080x1350",
+            "mp4-4x5-1080x1350-topcam",
+            "mp4-vertical-1080x1920-topcam",
+            "mp4-vertical-1080x1920-pip",
+            "mp4-square-1080-pip",
             "source-match-archive",
         ] {
             assert!(find(id).is_some(), "missing preset {id}");
+        }
+    }
+
+    #[test]
+    fn social_layout_presets_carry_template_and_aspect() {
+        // W-ED-PRESETS-CATALOG: 4:5 canvas + ladder templates must be
+        // reachable via preset ids, not only --aspect/--layout flags.
+        let p45 = find("mp4-4x5-1080x1350").unwrap();
+        let r = p45.resolution().unwrap();
+        assert_eq!((r.w, r.h), (1080, 1350));
+        assert_eq!(p45.aspect().as_deref(), Some("4:5"));
+        assert_eq!(p45.layout_template.as_deref(), Some("screen-center"));
+
+        for (id, template) in [
+            ("mp4-4x5-1080x1350-topcam", "screen-top-camera-bottom"),
+            ("mp4-vertical-1080x1920-topcam", "screen-top-camera-bottom"),
+            ("mp4-vertical-1080x1920-pip", "camera-pip"),
+            ("mp4-square-1080-pip", "camera-pip"),
+        ] {
+            let p = find(id).unwrap();
+            assert_eq!(p.layout_template.as_deref(), Some(template), "{id}");
+            // Every ladder preset must also pin a concrete social aspect.
+            assert!(p.aspect().is_some(), "{id} aspect");
         }
     }
 
