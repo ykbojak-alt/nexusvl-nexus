@@ -15,7 +15,8 @@ A local media downloader and manager for **Windows, macOS, Linux, Android and iO
   You can have your own AI model (DeepSeek, OpenAI, a local Ollama..., with your own key) sort items into categories by content and tag them. Rename or merge the categories as you like, and new downloads are filed automatically.
 - **Local video generation (WanGP)**: the "Generate" tab makes short clips on your own graphics card through WanGP (WAN 2.1), from a text description, with no cloud. Choose model, resolution, duration and steps, with a rough time estimate; the 1.3B model runs on an 8 GB card.
 - **Speech to text**: videos without subtitles are transcribed on your computer into subtitles and a transcript (faster-whisper; audio is never uploaded).
-- **Player with editing**: a built-in player (speed, volume, fullscreen) with in/out trim, audio replacement, audio-only extraction (`.m4a`) and automatic silence removal — every result is saved as a new file, the source is untouched ([guide](docs/PLAYER-GUIDE.en.md)).
+- **Player with editing**: a built-in player (speed, volume, fullscreen) with in/out trim, audio replacement, audio-only extraction (`.m4a`), automatic silence removal, frame snapshot and an A→B loop — every result is saved as a new file, the source is untouched ([guide](docs/PLAYER-GUIDE.en.md)).
+- **Recording project editor**: from a recording project (**Record → project → "Open editor"**) — an annotations panel with box/text drawing over the video, project transcription to subtitles and a transcript, export through the engine with presets (vertical 9:16, square 1:1, 4:5 and "ladder" layouts) and annotation burn-in, plus a live preview panel.
 - **Text to speech**: read text aloud through Fish Audio with your own key — pick the provider in **Settings → Text-to-speech**, and the **Test** button checks a voice on a short phrase.
 - **Send to AI**: turns a video into a transcript plus key frames on your clipboard. Paste it into an AI chat and the AI can understand the video.
 - **Browser extension**: a download button and a quality menu appear next to videos on web pages, with progress in the corner. The toolbar panel lists the videos, audio and images you can download from the page, and recent finds also show up in NexusVL's sidebar.
@@ -45,8 +46,34 @@ ffmpeg; every edit writes a **new asset**, the original is not overwritten.
 - **Save audio only** — extract the sound to `.m4a` (AAC 256k) as a new asset.
 - **Remove silences ({n})** — automatic silence detection (−35 dB, pauses ≥0.5 s), keep
   ranges with a **pad** (sec, default 0.4), cuts all pauses in one `cut_ranges` pass.
+- **Snapshot and loop:** **Save frame** saves the current position as a new asset;
+  **AB-loop A→B** repeats the segment between points A and B during playback.
 - **Guide:** [docs/PLAYER-GUIDE.en.md](docs/PLAYER-GUIDE.en.md) — full guide (player,
   trim, audio, silence, troubleshooting).
+
+## Recording project editor (annotations, transcription, export)
+
+The editor page opens from a recording project (**Record → project → "Open editor"**,
+address `#/editor`) and works with a native recorder project. Everything runs locally
+through the export engine; every export writes a **new file** (atomically, no partial
+files).
+
+- **Annotations over the video:** the **Annotations** panel — list, add/edit (text,
+  Start/End in seconds), delete; draw **boxes** and **text** right on the preview,
+  synced with playback.
+- **Transcription:** the **Transcribe project** button transcribes the project locally
+  (faster-whisper): it writes `captions.json` and `captions.srt` next to the recording,
+  and the plain text goes into the Library item's `transcript` field — searchable with
+  subtitles.
+- **Export:** **Export project** through the engine — pick a preset → headless ffmpeg MP4 +
+  a report; the **Include annotations** checkbox burns the annotations into the video.
+- **Presets (12):** 1080p30/1080p60/720p-draft, vertical 9:16, square 1:1, **4:5**
+  (720×900 draft, 1080×1350, 1080×1350 topcam) and "ladder" layouts (topcam/pip),
+  auto-matched to the source.
+- **Preview:** the **Live preview** panel — play/pause, frame stepping, a scrub slider,
+  timecode; a mode badge (**native GPU** with the feature on, otherwise **bitmap
+  fallback**) and a degradation level. The GPU path (`wgpu`) is off by default — the
+  bitmap fallback runs; enabling the GPU compositor is a separate build.
 
 ## Text to speech (Fish Audio)
 
