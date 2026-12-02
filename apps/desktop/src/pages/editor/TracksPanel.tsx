@@ -22,6 +22,7 @@ import {
   PlusIcon,
   RedoIcon,
   ScissorIcon,
+  TextFontIcon,
   UndoIcon,
   ViewOffSlashIcon,
 } from "@hugeicons/core-free-icons";
@@ -39,6 +40,9 @@ import {
   type TrackLayer,
   LAYER_KINDS,
   TRANSITION_KINDS,
+  type TextClip,
+  type CaptionStyle,
+  type TextAlign,
 } from "./tracks";
 import { Filmstrip, Waveform } from "./clipMedia";
 
@@ -52,12 +56,14 @@ function formatMs(ms: number): string {
 function kindIcon(kind: TrackLayer["kind"]): HugeIcon {
   if (kind === "audio") return MusicNote01Icon;
   if (kind === "image") return Image02Icon;
+  if (kind === "text") return TextFontIcon;
   return Film01Icon;
 }
 
-function kindLabel(kind: TrackLayer["kind"]): "Video" | "Image" | "Audio" {
+function kindLabel(kind: TrackLayer["kind"]): "Video" | "Image" | "Audio" | "Text" {
   if (kind === "audio") return "Audio";
   if (kind === "image") return "Image";
+  if (kind === "text") return "Text";
   return "Video";
 }
 
@@ -94,6 +100,7 @@ export function TracksPanel({
   onRedo,
   onEndDrag,
   onRelinkClip,
+  onAddTextClip,
 }: {
   projectId: string;
   layers: TrackLayer[];
@@ -117,6 +124,7 @@ export function TracksPanel({
   onRedo: () => void;
   onEndDrag: () => void;
   onRelinkClip: (layerId: string, clipId: string, file: string) => void;
+  onAddTextClip: () => void;
 }) {
   const rulerRef = useRef<HTMLDivElement>(null);
   // Drag bookkeeping: raw pointer ms at grab + the grabbed clip's original
@@ -259,6 +267,14 @@ export function TracksPanel({
             onClick={() => selected && onSplitClip(selected.layer.id, selected.clip.id, playheadMs)}
           >
             {t("Split")}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Icon icon={TextFontIcon} size={15} />}
+            onClick={onAddTextClip}
+          >
+            {t("Add text clip")}
           </Button>
           <Button
             size="sm"
@@ -446,8 +462,8 @@ function ClipView({
       ) : null}
       <span className="cp-editor-tracks-clip-handle cp-editor-tracks-clip-handle-start" onPointerDown={(e) => onBeginDrag(e, "start")} />
       {clip.transitionIn && <span className="cp-editor-tracks-clip-tr cp-editor-tracks-clip-tr-in" title={transitionHint(clip.transitionIn)} />}
-      <span className="cp-editor-tracks-clip-name">{clip.source.file}</span>
-      {missing && (
+      <span className="cp-editor-tracks-clip-name">{clip.text ? clip.text.text || t("Text clip") : clip.source.file}</span>
+      {missing && !clip.text && (
         <button
           type="button"
           className="cp-editor-tracks-clip-relink"
@@ -489,15 +505,21 @@ function transitionHint(tr: ClipTransition): string {
 export function TrackInspector({
   layer,
   clip,
+  textClipStyles,
   onChange,
   onRemove,
   onTransition,
+  onTextChange,
+  onClipPatch,
 }: {
   layer: TrackLayer | null;
   clip: TrackClip | null;
+  textClipStyles: Record<string, CaptionStyle>;
   onChange: (patch: Partial<TrackLayer>) => void;
   onRemove: () => void;
   onTransition: (edge: "in" | "out", tr: ClipTransition | null) => void;
+  onTextChange: (patch: Partial<TextClip>) => void;
+  onClipPatch: (patch: { opacity?: number | null; fadeInMs?: number; fadeOutMs?: number }) => void;
 }) {
   if (!layer) {
     return (
@@ -536,6 +558,104 @@ export function TrackInspector({
           onValueChange={(v) => onChange({ opacity: Math.max(0, Math.min(1, (v ?? 100) / 100)) })}
         />
       </div>
+      {clip?.text && (
+        <div className="cp-editor-inspector-text">
+          <div className="cp-editor-inspector-subhead">
+            <b>{t("Text")}</b>
+          </div>
+          <div className="cp-editor-inspector-field">
+            <label className="cp-editor-inspector-textarea-label" htmlFor="cp-text-clip">
+              {t("Text")}
+            </label>
+            <textarea
+              id="cp-text-clip"
+              className="cp-editor-inspector-textarea"
+              value={clip.text.text}
+              rows={3}
+              maxLength={4000}
+              onChange={(e) => onTextChange({ text: e.target.value })}
+            />
+          </div>
+          <div className="cp-editor-inspector-field">
+            <span className="cp-editor-inspector-textarea-label">{t("Alignment")}</span>
+            <AlignGrid value={clip.text.align ?? 5} onChange={(n) => onTextChange({ align: n })} />
+          </div>
+          <div className="cp-editor-inspector-text-pos">
+            <NumberInput
+              size="sm"
+              label={t("X")}
+              value={clip.text.x ?? 0}
+              min={0}
+              step={1}
+              onValueChange={(v) => onTextChange({ x: v === null ? null : Math.round(v) })}
+            />
+            <NumberInput
+              size="sm"
+              label={t("Y")}
+              value={clip.text.y ?? 0}
+              min={0}
+              step={1}
+              onValueChange={(v) => onTextChange({ y: v === null ? null : Math.round(v) })}
+            />
+          </div>
+          <div className="cp-editor-inspector-field">
+            <Select
+              size="sm"
+              label={t("Style")}
+              value={clip.text.style ?? "default"}
+              onChange={(v) => onTextChange({ style: v === "default" ? null : v })}
+              options={[
+                { value: "default", label: t("Default style") },
+                ...Object.keys(textClipStyles)
+                  .filter((k) => k !== "default")
+                  .map((k) => ({ value: k, label: k })),
+              ]}
+            />
+          </div>
+        </div>
+      )}
+      {clip && (
+        <div className="cp-editor-inspector-clipfx">
+          <div className="cp-editor-inspector-subhead">
+            <b>{t("Clip opacity & fades")}</b>
+          </div>
+          <div className="cp-editor-inspector-field">
+            <NumberInput
+              size="sm"
+              label={t("Clip opacity")}
+              value={Math.round((clip.opacity ?? 1) * 100)}
+              min={0}
+              max={100}
+              step={5}
+              unit="%"
+              onValueChange={(v) => {
+                const pct = v ?? 100;
+                onClipPatch({ opacity: pct >= 100 ? null : Math.max(0, Math.min(1, pct / 100)) });
+              }}
+            />
+          </div>
+          <div className="cp-editor-inspector-text-pos">
+            <NumberInput
+              size="sm"
+              label={t("Fade in")}
+              value={Math.round(clip.fadeInMs / 10) / 100}
+              min={0}
+              step={0.1}
+              unit="s"
+              onValueChange={(v) => onClipPatch({ fadeInMs: Math.max(0, Math.round((v ?? 0) * 1000)) })}
+            />
+            <NumberInput
+              size="sm"
+              label={t("Fade out")}
+              value={Math.round(clip.fadeOutMs / 10) / 100}
+              min={0}
+              step={0.1}
+              unit="s"
+              onValueChange={(v) => onClipPatch({ fadeOutMs: Math.max(0, Math.round((v ?? 0) * 1000)) })}
+            />
+          </div>
+        </div>
+      )}
       {clip && (
         <div className="cp-editor-inspector-transitions">
           <div className="cp-editor-inspector-subhead">
@@ -616,6 +736,27 @@ function TransitionRow({
           onChange(ms <= 0 ? null : { kind: transition.kind, durationMs: ms });
         }}
       />
+    </div>
+  );
+}
+
+// 9-cell ASS alignment picker (numpad layout: 1=bottom-left … 9=top-right).
+function AlignGrid({ value, onChange }: { value: number; onChange: (n: TextAlign) => void }) {
+  // Rows top→bottom = 7,8,9 / 4,5,6 / 1,2,3 (numpad order).
+  const cells: TextAlign[] = [7, 8, 9, 4, 5, 6, 1, 2, 3];
+  return (
+    <div className="cp-editor-align-grid" role="radiogroup" aria-label={t("Alignment")}>
+      {cells.map((n) => (
+        <button
+          key={n}
+          type="button"
+          role="radio"
+          aria-checked={value === n}
+          aria-label={String(n)}
+          className={`cp-editor-align-cell${value === n ? " is-active" : ""}`}
+          onClick={() => onChange(n)}
+        />
+      ))}
     </div>
   );
 }

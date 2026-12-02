@@ -8,9 +8,49 @@
 // No backend save command exists yet (E-phase); callers hold this in React
 // state and persist later. All helpers are pure and immutable-friendly.
 
-export type LayerKind = "video" | "image" | "audio";
+export type LayerKind = "video" | "image" | "audio" | "text";
 
 export type ClipSource = { kind: "project"; file: string };
+
+// Text-clip payload + style types are defined here (self-contained so the model
+// stays runnable under plain `node` for unit tests). They mirror the public
+// contract in `@/lib/types` (engine document.rs TextClip / captions CaptionStyle,
+// serde camelCase). Keep the two in sync.
+export type TextAlign = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+
+export type TextClip = {
+  text: string;
+  style: string | null;
+  align: TextAlign | null;
+  x: number | null;
+  y: number | null;
+};
+
+export type CaptionStyle = {
+  fontFamily: string | null;
+  fontSizePx: number;
+  color: string;
+  outlineColor: string;
+  outlinePx: number;
+  shadowPx: number;
+  bottomMarginPct: number;
+  maxWidthPct: number;
+  bold: boolean;
+  italic: boolean;
+};
+
+export const DEFAULT_CAPTION_STYLE: CaptionStyle = {
+  fontFamily: null,
+  fontSizePx: 42,
+  color: "#FFFFFF",
+  outlineColor: "#000000",
+  outlinePx: 2,
+  shadowPx: 1,
+  bottomMarginPct: 8,
+  maxWidthPct: 90,
+  bold: false,
+  italic: false,
+};
 
 /**
  * Transition kind at a clip seam (E5, additive v2 schema field). Matches the
@@ -70,6 +110,13 @@ export type TrackClip = {
   transitionIn: ClipTransition | null;
   /** Transition at the clip's end edge; null = hard cut (schema additive). */
   transitionOut: ClipTransition | null;
+  /**
+   * Inline text payload — required on `kind:"text"` layers, null elsewhere.
+   * On text clips `source.file` is empty and timing = on-screen span.
+   */
+  text: TextClip | null;
+  /** Per-clip opacity 0..1; multiplies layer.opacity at resolve (null = inherit). */
+  opacity: number | null;
 };
 
 /** A z-ordered media lane. */
@@ -88,6 +135,7 @@ export const LAYER_KINDS: { value: LayerKind; label: string }[] = [
   { value: "video", label: "Video" },
   { value: "image", label: "Image" },
   { value: "audio", label: "Audio" },
+  { value: "text", label: "Text" },
 ];
 
 let seq = 0;
@@ -147,6 +195,35 @@ export function newClip(file: string, srcOutMs: number, timelineStartMs = 0): Tr
     fadeOutMs: 0,
     transitionIn: null,
     transitionOut: null,
+    text: null,
+    opacity: null,
+  };
+}
+
+/**
+ * A text clip on a `kind:"text"` layer: empty source file (unused), spans
+ * `[0, durationMs)` of the source = on-screen from `timelineStartMs`, speed 1,
+ * and an inline `text` payload (align defaults to 5 = middle-center).
+ */
+export function newTextClip(text: string, durationMs: number, timelineStartMs = 0): TrackClip {
+  return {
+    id: newId("clip"),
+    source: { kind: "project", file: "" },
+    srcInMs: 0,
+    srcOutMs: Math.max(1, Math.round(durationMs)),
+    timelineStartMs: Math.max(0, Math.round(timelineStartMs)),
+    speed: 1,
+    transform: null,
+    crop: null,
+    volume: null,
+    gainDb: null,
+    muted: false,
+    fadeInMs: 0,
+    fadeOutMs: 0,
+    transitionIn: null,
+    transitionOut: null,
+    text: { text, style: null, align: 5, x: null, y: null },
+    opacity: null,
   };
 }
 
@@ -214,6 +291,8 @@ export function normalizeLayers(raw: TrackLayer[]): TrackLayer[] {
       fadeOutMs: c.fadeOutMs ?? 0,
       transitionIn: c.transitionIn ?? null,
       transitionOut: c.transitionOut ?? null,
+      text: c.text ?? null,
+      opacity: c.opacity ?? null,
     })),
   }));
 }
@@ -307,6 +386,32 @@ export function setTransition(
 
 /** Minimum output length of each half of a split, in ms (both sides must keep ≥ this). */
 export const MIN_SPLIT_MS = 100;
+
+/**
+ * Patch a text clip's inline payload. Pure + undo-friendly: returns the same
+ * layer when the clip isn't a text clip or nothing changes. Fields set to
+ * `undefined` in `patch` are left untouched; `null` clears (engine defaults).
+ */
+export function setTextClip(layer: TrackLayer, clipId: string, patch: Partial<TextClip>): TrackLayer {
+  const c = layer.clips.find((x) => x.id === clipId);
+  if (!c || !c.text) return layer;
+  const next: TextClip = { ...c.text };
+  if (patch.text !== undefined) next.text = patch.text;
+  if (patch.style !== undefined) next.style = patch.style;
+  if (patch.align !== undefined) next.align = patch.align;
+  if (patch.x !== undefined) next.x = patch.x;
+  if (patch.y !== undefined) next.y = patch.y;
+  if (
+    next.text === c.text.text &&
+    next.style === c.text.style &&
+    next.align === c.text.align &&
+    next.x === c.text.x &&
+    next.y === c.text.y
+  ) {
+    return layer;
+  }
+  return { ...layer, clips: layer.clips.map((x) => (x.id === clipId ? { ...x, text: next } : x)) };
+}
 
 /**
  * Split a clip at an output-timeline ms into two clips that are adjacent

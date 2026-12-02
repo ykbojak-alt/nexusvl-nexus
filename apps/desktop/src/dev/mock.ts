@@ -568,9 +568,24 @@ function manySniffed(): Sniffed[] {
 
 
 
+// Mutable layers document for the editor mock: `layers_save` writes here and
+// `layers_get` reads it back, so text clips + style picks survive a re-read.
+type MockClip = Record<string, unknown>;
+type MockLayer = Record<string, unknown> & { clips?: MockClip[] };
+const mockLayersDoc: { version: number; layers: MockLayer[]; textClipStyles: Record<string, unknown> } = {
+  version: 1,
+  layers: [
+    { id: "trk_1", kind: "video", name: "B-roll", enabled: true, locked: false, opacity: 1, blend: "normal", clips: [{ id: "c1", source: { kind: "project", file: "media/broll.mp4" }, srcInMs: 0, srcOutMs: 5000, timelineStartMs: 2000, speed: 1, transform: null, crop: null, volume: null, gainDb: null, muted: false, fadeInMs: 0, fadeOutMs: 0 }] },
+    { id: "trk_2", kind: "audio", name: "Voiceover", enabled: true, locked: false, opacity: 1, blend: "normal", clips: [{ id: "a1", source: { kind: "project", file: "media/vo.wav" }, srcInMs: 0, srcOutMs: 4000, timelineStartMs: 1000, speed: 1, transform: null, crop: null, volume: 1, gainDb: null, muted: false, fadeInMs: 200, fadeOutMs: 200 }] },
+  ],
+  textClipStyles: {
+    default: { fontFamily: null, fontSizePx: 42, color: "#FFFFFF", outlineColor: "#000000", outlinePx: 2, shadowPx: 1, bottomMarginPct: 8, maxWidthPct: 90, bold: false, italic: false },
+    title: { fontFamily: null, fontSizePx: 72, color: "#FFD400", outlineColor: "#000000", outlinePx: 3, shadowPx: 2, bottomMarginPct: 20, maxWidthPct: 90, bold: true, italic: false },
+  },
+};
+
 export function createMock() {
-  const state: MockState = {
-    settings: { ...SETTINGS, cookiesFromBrowser: q.get("browser") ?? "", language: q.get("lang") ?? "" },
+  const state: MockState = {    settings: { ...SETTINGS, cookiesFromBrowser: q.get("browser") ?? "", language: q.get("lang") ?? "" },
     jobs: new Map(EMPTY ? [] : demoJobs().map((j) => [j.id, j])),
     sniffed: EMPTY
       ? []
@@ -923,12 +938,15 @@ export function createMock() {
     recorder_project_annotations_save: async () => "/Users/demo/Movies/NexusVL/projects/rec_1/annotations.json",
     recorder_project_layers_get: () => ({
       version: 1,
-      layers: [
-        { id: "trk_1", kind: "video", name: "B-roll", enabled: true, locked: false, opacity: 1, blend: "normal", clips: [{ id: "c1", source: { kind: "project", file: "media/broll.mp4" }, srcInMs: 0, srcOutMs: 5000, timelineStartMs: 2000, speed: 1, transform: null, crop: null, volume: null, gainDb: null, muted: false, fadeInMs: 0, fadeOutMs: 0 }] },
-        { id: "trk_2", kind: "audio", name: "Voiceover", enabled: true, locked: false, opacity: 1, blend: "normal", clips: [{ id: "a1", source: { kind: "project", file: "media/vo.wav" }, srcInMs: 0, srcOutMs: 4000, timelineStartMs: 1000, speed: 1, transform: null, crop: null, volume: 1, gainDb: null, muted: false, fadeInMs: 200, fadeOutMs: 200 }] },
-      ],
+      textClipStyles: mockLayersDoc.textClipStyles,
+      layers: mockLayersDoc.layers,
     }),
-    recorder_project_layers_save: async () => null,
+    recorder_project_layers_save: async ({ layers }: { layers?: unknown[] }) => {
+      // Roundtrip: keep textClipStyles (the real backend preserves the key) and
+      // store the layers the UI sent, so text clips/style picks survive re-read.
+      if (Array.isArray(layers)) mockLayersDoc.layers = layers as typeof mockLayersDoc.layers;
+      return null;
+    },
     recorder_project_media_import: async ({ path }: { path?: string }) => `media/${String(path ?? "media.mp4").split(/[\\/]/).pop()}`,
     recorder_project_media_relink: async ({ path, oldFile }: { path?: string; oldFile?: string }) => ({
       relinked: 1,

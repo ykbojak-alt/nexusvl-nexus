@@ -600,5 +600,16 @@
   "Relink": "Relink",
   "Media relinked": "Media relinked",
   "{count} clip(s) updated": "{count} clip(s) updated",
-  "Couldn't relink media": "Couldn't relink media"
+  "Couldn't relink media": "Couldn't relink media",
+  "Alignment": "Alignment",
+  "Style": "Style",
+  "X": "X",
+  "Y": "Y",
+  "Add text clip": "Add text clip",
+  "Text clip": "Text clip",
+  "Default style": "Default style",
+  "Clip opacity & fades": "Clip opacity & fades",
+  "Clip opacity": "Clip opacity",
+  "Fade in": "Fade in",
+  "Fade out": "Fade out"
 }

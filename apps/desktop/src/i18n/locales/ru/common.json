@@ -603,5 +603,16 @@
   "Relink": "Связать заново",
   "Media relinked": "Медиа привязано заново",
   "{count} clip(s) updated": "Обновлено клипов: {count}",
-  "Couldn't relink media": "Не удалось привязать медиа"
+  "Couldn't relink media": "Не удалось привязать медиа",
+  "Alignment": "Выравнивание",
+  "Style": "Стиль",
+  "X": "X",
+  "Y": "Y",
+  "Add text clip": "Добавить текстовый клип",
+  "Text clip": "Текстовый клип",
+  "Default style": "Стиль по умолчанию",
+  "Clip opacity & fades": "Непрозрачность и фейды клипа",
+  "Clip opacity": "Непрозрачность клипа",
+  "Fade in": "Плавное появление",
+  "Fade out": "Плавное исчезновение"
 }

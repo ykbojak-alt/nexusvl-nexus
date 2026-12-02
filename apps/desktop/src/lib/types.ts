@@ -537,3 +537,48 @@ export type ProxyStatus = {
 
   aria2?: boolean;
 };
+
+// ---------------------------------------------------------------------------
+// Text clips (engine 65b95fc): a `kind:"text"` layer clip carries this inline
+// payload; styles live in `tracks.textClipStyles` keyed by name. Mirrors the
+// engine's `document::TextClip` + `captions::CaptionStyle` (serde camelCase).
+// ---------------------------------------------------------------------------
+
+/** ASS numpad alignment 1–9 (5 = middle-center at the anchor point). */
+export type TextAlign = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+
+/** Inline text payload for a text-layer clip. `x`/`y` are canvas px. */
+export type TextClip = {
+  text: string;
+  style: string | null;
+  align: TextAlign | null;
+  x: number | null;
+  y: number | null;
+};
+
+/** Caption/text style block (font, color, outline, shadow, layout). */
+export type CaptionStyle = {
+  fontFamily: string | null;
+  fontSizePx: number;
+  color: string;
+  outlineColor: string;
+  outlinePx: number;
+  shadowPx: number;
+  bottomMarginPct: number;
+  maxWidthPct: number;
+  bold: boolean;
+  italic: boolean;
+};
+
+export const DEFAULT_CAPTION_STYLE: CaptionStyle = {
+  fontFamily: null,
+  fontSizePx: 42,
+  color: "#FFFFFF",
+  outlineColor: "#000000",
+  outlinePx: 2,
+  shadowPx: 1,
+  bottomMarginPct: 8,
+  maxWidthPct: 90,
+  bold: false,
+  italic: false,
+};

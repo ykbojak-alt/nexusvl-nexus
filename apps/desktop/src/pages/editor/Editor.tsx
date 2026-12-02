@@ -10,8 +10,18 @@ import { onEvent } from "@/lib/store";
 import { errText, reveal } from "@/lib/bridge";
 import { AlertDialog } from "@/components/ui/dialog";
 import { TracksPanel, TrackInspector } from "./TracksPanel";
-import type { LayerKind, TrackLayer } from "./tracks";
-import { addLayer, appendClip, deleteClip, newClip, normalizeLayers, setTransition, splitClip } from "./tracks";
+import type { LayerKind, TrackLayer, TextClip, CaptionStyle } from "./tracks";
+import {
+  addLayer,
+  appendClip,
+  deleteClip,
+  newClip,
+  newTextClip,
+  normalizeLayers,
+  setTextClip,
+  setTransition,
+  splitClip,
+} from "./tracks";
 
 // Format seconds as MM:SS helper
 function formatSeconds(s: number): string {
@@ -125,6 +135,9 @@ export function Editor() {
   const setDuration = useCallback((ms: number) => setDurationMs(ms), []);
 
   const [layers, setLayers] = useState<TrackLayer[]>([]);
+  // Named text-clip styles from layers.json `textClipStyles` (read-only for now —
+  // the layers_save command doesn't accept them; editing needs a backend cmd).
+  const [textClipStyles, setTextClipStyles] = useState<Record<string, CaptionStyle>>({});
   const [layersDirty, setLayersDirty] = useState(false);
   const [layersSaving, setLayersSaving] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
@@ -390,8 +403,12 @@ export function Editor() {
       } catch {}
       // v2 multi-track layers (layers.json). Absent → empty array.
       try {
-        const doc = await invoke<{ layers?: TrackLayer[] }>("recorder_project_layers_get", { projectId });
+        const doc = await invoke<{ layers?: TrackLayer[]; textClipStyles?: Record<string, CaptionStyle> }>(
+          "recorder_project_layers_get",
+          { projectId },
+        );
         setLayers(Array.isArray(doc?.layers) ? normalizeLayers(doc.layers) : []);
+        setTextClipStyles(doc?.textClipStyles ?? {});
         setLayersDirty(false);
         // Fresh load is the baseline — no history to undo back to.
         historyRef.current = [];
@@ -448,10 +465,14 @@ export function Editor() {
   const reloadLayers = useCallback(async () => {
     if (!projectId) return;
     try {
-      const doc = await invoke<{ layers?: TrackLayer[] }>("recorder_project_layers_get", { projectId });
+      const doc = await invoke<{ layers?: TrackLayer[]; textClipStyles?: Record<string, CaptionStyle> }>(
+        "recorder_project_layers_get",
+        { projectId },
+      );
       const next = Array.isArray(doc?.layers) ? normalizeLayers(doc.layers) : [];
       layersRef.current = next;
       setLayers(next);
+      setTextClipStyles(doc?.textClipStyles ?? {});
       setLayersDirty(false);
       historyRef.current = [];
       futureRef.current = [];
@@ -482,6 +503,63 @@ export function Editor() {
       }
     },
     [projectId, reloadLayers],
+  );
+
+  // Add a text clip at the playhead. Reuses the first `kind:"text"` layer, or
+  // creates one; the clip spans the whole timeline and carries an inline payload.
+  const addTextClip = useCallback(() => {
+    const srcOut = Math.max(1, durationMs);
+    const start = Math.min(playheadMs, Math.max(0, durationMs - 1));
+    const clip = newTextClip(t("Text"), srcOut, start);
+    let textLayer = layers.find((l) => l.kind === "text");
+    let next: TrackLayer[];
+    if (textLayer) {
+      next = appendClip(layers, textLayer.id, clip);
+    } else {
+      const base = t("Text");
+      const taken = layers.map((l) => l.name);
+      let name = base;
+      let n = 2;
+      while (taken.includes(name)) name = `${base} ${n++}`;
+      next = addLayer(layers, "text", name);
+      textLayer = next[next.length - 1];
+      next = appendClip(next, textLayer.id, clip);
+    }
+    changeLayers(next);
+    setSelectedTrackId(textLayer.id);
+    setSelectedClipId(clip.id);
+  }, [layers, durationMs, playheadMs, changeLayers]);
+
+  // Update the selected text clip's inline payload.
+  const changeTextClip = useCallback(
+    (patch: Partial<TextClip>) => {
+      if (!selectedClipId) return;
+      const owner = layers.find((l) => l.clips.some((c) => c.id === selectedClipId));
+      if (!owner) return;
+      const next = layers.map((l) => (l.id === owner.id ? setTextClip(l, selectedClipId, patch) : l));
+      if (next.some((l, i) => l !== layers[i])) changeLayers(next);
+    },
+    [layers, selectedClipId, changeLayers],
+  );
+
+  // Update the selected clip's opacity / fades (engine fd75afe: opacity
+  // multiplies layer.opacity; fadeIn/OutMs drive ASS \fad + preview alpha).
+  const changeClipFx = useCallback(
+    (patch: { opacity?: number | null; fadeInMs?: number; fadeOutMs?: number }) => {
+      if (!selectedClipId) return;
+      const owner = layers.find((l) => l.clips.some((c) => c.id === selectedClipId));
+      if (!owner) return;
+      const next = layers.map((l) =>
+        l.id === owner.id
+          ? {
+              ...l,
+              clips: l.clips.map((c) => (c.id === selectedClipId ? { ...c, ...patch } : c)),
+            }
+          : l,
+      );
+      changeLayers(next);
+    },
+    [layers, selectedClipId, changeLayers],
   );
 
   // Generate a narration audio layer from captions.json (tracked task). The
@@ -923,6 +1001,7 @@ export function Editor() {
                   onRedo={redo}
                   onEndDrag={endLayersDrag}
                   onRelinkClip={(layerId, clipId, file) => void relinkClip(layerId, clipId, file)}
+                  onAddTextClip={addTextClip}
                 />
                 <TrackInspector
                   layer={layers.find((l) => l.id === selectedTrackId) ?? null}
@@ -931,6 +1010,7 @@ export function Editor() {
                       ? layers.flatMap((l) => l.clips).find((c) => c.id === selectedClipId) ?? null
                       : null
                   }
+                  textClipStyles={textClipStyles}
                   onChange={(patch) => {
                     if (!selectedTrackId) return;
                     changeLayers(layers.map((l) => (l.id === selectedTrackId ? { ...l, ...patch } : l)));
@@ -949,6 +1029,8 @@ export function Editor() {
                     );
                     if (next.some((l, i) => l !== layers[i])) changeLayers(next);
                   }}
+                  onTextChange={changeTextClip}
+                  onClipPatch={changeClipFx}
                 />
               </div>
               <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />
