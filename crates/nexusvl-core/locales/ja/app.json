@@ -244,5 +244,8 @@
   "Narration": "ナレーション",
   "layers.json: layers is not an array": "layers.json: layers が配列ではありません",
   "Text clip is missing its text": "テキストクリップにテキストがありません",
-  "Clip is missing an id": "クリップに id がありません"
+  "Clip is missing an id": "クリップに id がありません",
+  "Marker is missing an id": "マーカーに id がありません",
+  "Marker position must not be negative": "マーカー位置は負にできません",
+  "Invalid markers document: {e}": "マーカードキュメントが無効です: {e}"
 }

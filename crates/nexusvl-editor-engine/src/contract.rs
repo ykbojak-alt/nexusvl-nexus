@@ -32,6 +32,9 @@ pub struct ResolvedProject {
     /// Named styles for text clips (`tracks.textClipStyles`), also from
     /// `layers.json` — empty when absent.
     pub text_clip_styles: std::collections::BTreeMap<String, crate::captions::CaptionStyle>,
+    /// Timeline markers → chapters (`tracks.markers`), also from
+    /// `layers.json` — empty when absent.
+    pub markers: Vec<crate::document::TrackMarker>,
     /// Parse error text when `layers.json` existed but failed to parse.
     pub layers_error: Option<String>,
 }
@@ -70,7 +73,7 @@ pub fn load_project(dir: &Path) -> Result<ResolvedProject> {
     let resolve = |name: &Option<String>| -> Option<PathBuf> {
         name.as_ref().map(|n| dir.join(n)).filter(|p| p.is_file())
     };
-    let (layers, text_clip_styles, layers_error) = load_layers_json(&dir);
+    let (layers, text_clip_styles, markers, layers_error) = load_layers_json(&dir);
     Ok(ResolvedProject {
         dir: dir.to_path_buf(),
         screen: dir.join(screen_name),
@@ -80,6 +83,7 @@ pub fn load_project(dir: &Path) -> Result<ResolvedProject> {
         annotations_doc: None, // loaded lazily by the exporter
         layers,
         text_clip_styles,
+        markers,
         layers_error,
         project,
         meta: None,
@@ -95,11 +99,12 @@ fn load_layers_json(
 ) -> (
     Vec<TrackLayer>,
     std::collections::BTreeMap<String, crate::captions::CaptionStyle>,
+    Vec<crate::document::TrackMarker>,
     Option<String>,
 ) {
     let path = dir.join("layers.json");
     let Ok(raw) = std::fs::read_to_string(&path) else {
-        return (Vec::new(), Default::default(), None);
+        return (Vec::new(), Default::default(), Vec::new(), None);
     };
     #[derive(Default, serde::Deserialize)]
     #[serde(rename_all = "camelCase", default)]
@@ -109,10 +114,17 @@ fn load_layers_json(
         layers: Vec<TrackLayer>,
         /// Named styles for `LayerKind::Text` clips (W-070 text clips).
         text_clip_styles: std::collections::BTreeMap<String, crate::captions::CaptionStyle>,
+        /// Timeline markers → chapters (W-070 markers).
+        markers: Vec<crate::document::TrackMarker>,
     }
     match serde_json::from_str::<LayersDoc>(&raw) {
-        Ok(d) => (d.layers, d.text_clip_styles, None),
-        Err(e) => (Vec::new(), Default::default(), Some(format!("layers.json unparsable: {e}"))),
+        Ok(d) => (d.layers, d.text_clip_styles, d.markers, None),
+        Err(e) => (
+            Vec::new(),
+            Default::default(),
+            Vec::new(),
+            Some(format!("layers.json unparsable: {e}")),
+        ),
     }
 }
 
@@ -535,6 +547,7 @@ pub fn build_render_document(r: &ResolvedProject) -> RenderDocument {
             // v2: user media layers persisted in layers.json (0.7.0).
             layers: r.layers.clone(),
             text_clip_styles: r.text_clip_styles.clone(),
+            markers: r.markers.clone(),
         },
         export: ExportSettings::default(),
         preview: PreviewConfig::default(),
@@ -653,6 +666,29 @@ mod tests {
         // Clip file is fingerprinted → renaming it changes document_rev.
         let mut doc2 = build_render_document(&r);
         doc2.tracks.layers[0].clips[0].source.file = "media/other.mp4".into();
+        assert_ne!(doc.revision(), doc2.revision());
+    }
+
+    #[test]
+    fn markers_json_flows_into_render_document() {
+        let dir = tempfile::tempdir().unwrap();
+        manifest_json(dir.path(), ProjectFiles {
+            screen: Some("screen.mp4".into()),
+            ..Default::default()
+        });
+        std::fs::write(dir.path().join("screen.mp4"), b"x").unwrap();
+        std::fs::write(dir.path().join("layers.json"), r##"{
+            "version": 1, "layers": [],
+            "markers": [{"id": "m1", "atMs": 500, "name": "Intro"}]
+        }"##).unwrap();
+        let r = load_project(dir.path()).unwrap();
+        assert_eq!(r.markers.len(), 1);
+        let doc = build_render_document(&r);
+        assert_eq!(doc.tracks.markers[0].name, "Intro");
+        doc.validate().unwrap();
+        // Chapters change the output file → markers DO bump document_rev.
+        let mut doc2 = build_render_document(&r);
+        doc2.tracks.markers.clear();
         assert_ne!(doc.revision(), doc2.revision());
     }
 

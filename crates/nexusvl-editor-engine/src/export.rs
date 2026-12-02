@@ -8,6 +8,7 @@
 //! paths are argv elements — never shell strings (spec §4 guard).
 
 pub mod annotations;
+pub mod chapters;
 pub mod cursor_overlay;
 pub mod encoder_probe;
 pub mod layers;
@@ -1096,7 +1097,7 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
     let mut final_hw_accel = sel.hw_accel.clone();
 
     // Metadata args (§5.1) — computed once, appended to every attempt.
-    let (meta_args, meta_written) = metadata::args(eff.metadata.as_ref(), None);
+    let (meta_args, mut meta_written) = metadata::args(eff.metadata.as_ref(), None);
 
     // Atomic output (E1.6): ffmpeg writes a sibling temp file; only a
     // successful run is renamed over the requested path — a failed or
@@ -1117,6 +1118,24 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "export".into())
         )),
+    };
+
+    // Timeline markers → chapters: ffmetadata input mapped via
+    // `-map_chapters`. Temp file lives next to the output and is removed
+    // as soon as the ffmpeg run ends (success or failure).
+    let chapters_tmp = if chapters::has_chapters(&doc.tracks.markers, out_ms) {
+        match chapters::write_temp(&doc.tracks.markers, out_ms, &tmp_out) {
+            Ok(p) => {
+                meta_written.push("chapters".into());
+                Some(p)
+            }
+            Err(e) => {
+                warnings.push(format!("chapters temp file failed: {e}"));
+                None
+            }
+        }
+    } else {
+        None
     };
 
     // --- ffmpeg argv + run -------------------------------------------------------
@@ -1149,6 +1168,7 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
             zoom_chain.as_ref().map(|(f, l)| (f.as_str(), l.as_str())),
             gpu_overlay_path.as_deref(),
             &layer_graph,
+            chapters_tmp.as_deref(),
         );
         if want_events {
             // -progress is a global option; pipe:1 carries out_time blocks.
@@ -1201,6 +1221,9 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
                 break;
             }
         }
+    }
+    if let Some(p) = &chapters_tmp {
+        let _ = std::fs::remove_file(p);
     }
     if let Some(e) = run_err {
         let _ = std::fs::remove_file(&tmp_out);
@@ -1394,6 +1417,8 @@ fn build_argv(
     // v2 (E2): resolved media-layer graph — inputs occupy ffmpeg indices
     // 1..=N right after the screen input; camera/cursor/gpu follow.
     layer_graph: &layers::LayerGraph,
+    // Timeline markers → ffmetadata input (chapters); appended LAST.
+    chapters: Option<&Path>,
 ) -> Vec<String> {
     let n = plans.len();
     let mut filters: Vec<String> = Vec::new();
@@ -1603,10 +1628,10 @@ fn build_argv(
     // Input registry — every `-i` gets an InputSpec; filter chains
     // reference the indices assigned here. Contractual order:
     //   0 = screen, 1..=N = layer_graph.inputs (same order),
-    //   then camera, cursor overlay, gpu overlay.
+    //   then camera, cursor overlay, gpu overlay, chapters (ffmetadata).
     // plan() assigns clip input_idx assuming exactly this layout.
     let mut inputs: Vec<layers::InputSpec> =
-        Vec::with_capacity(4 + layer_graph.inputs.len());
+        Vec::with_capacity(5 + layer_graph.inputs.len());
     inputs.push(layers::InputSpec { path: screen.to_path_buf(), pre_args: Vec::new() });
     inputs.extend(layer_graph.inputs.iter().cloned());
     if let Some(c) = camera {
@@ -1618,6 +1643,15 @@ fn build_argv(
     if let Some(g) = gpu_overlay {
         inputs.push(layers::InputSpec { path: g.to_path_buf(), pre_args: Vec::new() });
     }
+    // Chapters input is ALWAYS last so clip/camera/cursor/gpu indices
+    // stay stable; `-f ffmetadata` makes ffmpeg parse it as tags only.
+    let chapters_idx = chapters.map(|p| {
+        inputs.push(layers::InputSpec {
+            path: p.to_path_buf(),
+            pre_args: vec!["-f".into(), "ffmetadata".into()],
+        });
+        inputs.len() - 1
+    });
     let mut argv: Vec<String> = vec![
         "-hide_banner".into(), "-loglevel".into(), "error".into(), "-y".into(),
     ];
@@ -1640,6 +1674,9 @@ fn build_argv(
     }
     argv.extend(venc_args.iter().cloned());
     argv.extend(["-t".into(), secs(out_ms)]);
+    if let Some(idx) = chapters_idx {
+        argv.extend(["-map_chapters".into(), idx.to_string()]);
+    }
     argv.extend(meta_args.iter().cloned());
     argv.extend([
         "-movflags".into(), "+faststart".into(),
@@ -1683,7 +1720,7 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (640, 360), None, None, None, &pl);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None, &layers::LayerGraph::default());
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None, &layers::LayerGraph::default(), None);
         let joined = argv.join(" ");
         assert!(joined.contains("trim=start=1.000:end=3.000"), "{joined}");
         assert!(joined.contains("-map [vout2]"));
@@ -1706,7 +1743,7 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (640, 360), Some((320, 240)), Some("/tmp/a.ass".into()), None, &pl);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), Some(Path::new("cam.mp4")), true, Path::new("out.mp4"), 3_000, &mut w, &venc, "aac", &[], None, None, None, &layers::LayerGraph::default());
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), Some(Path::new("cam.mp4")), true, Path::new("out.mp4"), 3_000, &mut w, &venc, "aac", &[], None, None, None, &layers::LayerGraph::default(), None);
         let joined = argv.join(" ");
         assert!(joined.contains("concat=n=2:v=1:a=1"), "{joined}");
         assert!(joined.contains("subtitles="), "ass burn present");
@@ -1726,7 +1763,7 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (64, 48), None, None, None, &pl);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None, &layers::LayerGraph::default());
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None, &layers::LayerGraph::default(), None);
         eprintln!("ARGV: {}", argv.join(" "));
     }
 
@@ -1738,7 +1775,7 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (640, 360), None, None, None, &pl);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("s.mp4"), None, false, Path::new("o.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None, &layers::LayerGraph::default());
+        let argv = build_argv(&d, &sc, &plans, Path::new("s.mp4"), None, false, Path::new("o.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None, &layers::LayerGraph::default(), None);
         let joined = argv.join(" ");
         assert!(joined.contains("-an"));
         assert!(!joined.contains("atrim"));

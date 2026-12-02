@@ -152,6 +152,21 @@ pub struct TrackSet {
     /// glyphon overlay) already honor it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub text_clip_styles: BTreeMap<String, CaptionStyle>,
+    /// Timeline markers → MP4/MOV chapters on export (`layers.json`
+    /// `"markers"`). Persisted with the rest of the track document.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<TrackMarker>,
+}
+
+/// A named point on the output timeline; exports as a chapter.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackMarker {
+    pub id: String,
+    /// Position on the output timeline (ms).
+    pub at_ms: i64,
+    /// Chapter title.
+    pub name: String,
 }
 
 // ---------------------------------------------------------------------------
@@ -1189,6 +1204,19 @@ impl RenderDocument {
                         layer.id, clip.id
                     ));
                 }
+            }
+        }
+        // Timeline markers → chapters: bounds-checked; empty names are
+        // skipped at export, never fatal.
+        for m in &self.tracks.markers {
+            if m.id.is_empty() {
+                return Err("markers[] entry missing id".into());
+            }
+            if m.at_ms < 0 || m.at_ms > self.timeline.duration_ms.max(0) {
+                return Err(format!(
+                    "marker '{}': atMs must be within [0, {}]",
+                    m.id, self.timeline.duration_ms.max(0)
+                ));
             }
         }
         Ok(())

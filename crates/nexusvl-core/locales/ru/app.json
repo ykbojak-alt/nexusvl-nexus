@@ -239,5 +239,8 @@
   "Narration": "Озвучка",
   "layers.json: layers is not an array": "layers.json: layers не является массивом",
   "Text clip is missing its text": "У текстового клипа отсутствует текст",
-  "Clip is missing an id": "У клипа отсутствует id"
+  "Clip is missing an id": "У клипа отсутствует id",
+  "Marker is missing an id": "У метки отсутствует id",
+  "Marker position must not be negative": "Позиция метки не должна быть отрицательной",
+  "Invalid markers document: {e}": "Недопустимый документ меток: {e}"
 }

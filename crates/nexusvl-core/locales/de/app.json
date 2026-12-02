@@ -259,5 +259,8 @@
   "Narration": "Erzählung",
   "layers.json: layers is not an array": "layers.json: layers ist kein Array",
   "Text clip is missing its text": "Dem Text-Clip fehlt der Text",
-  "Clip is missing an id": "Dem Clip fehlt eine ID"
+  "Clip is missing an id": "Dem Clip fehlt eine ID",
+  "Marker is missing an id": "Der Marker hat keine ID",
+  "Marker position must not be negative": "Die Markerposition darf nicht negativ sein",
+  "Invalid markers document: {e}": "Ungültiges Marker-Dokument: {e}"
 }

@@ -425,6 +425,7 @@ pub fn recorder_project_layers_save(
     app: State<'_, App>,
     project_id: String,
     layers: Vec<serde_json::Value>,
+    markers: Option<Vec<serde_json::Value>>,
 ) -> R<()> {
     // Structural validation via the engine type — serde enforces the wire
     // shape; the extra loop mirrors RenderDocument::validate's clip rules
@@ -470,15 +471,37 @@ pub fn recorder_project_layers_save(
             }
         }
     }
+    // Timeline markers → chapters: same wire validation as clips.
+    if let Some(markers) = &markers {
+        let typed: Vec<nexusvl_editor_engine::TrackMarker> =
+            serde_json::from_value(Value::Array(markers.clone()))
+                .map_err(|e| tr!("Invalid markers document: {e}", e = e.to_string()))?;
+        for m in &typed {
+            if m.id.is_empty() {
+                return Err(tr!("Marker is missing an id"));
+            }
+            if m.at_ms < 0 {
+                return Err(tr!("Marker position must not be negative"));
+            }
+        }
+    }
     let recordings_root = app.core.paths.movies.join("Recordings");
     let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
     let mut doc = json!({"version": 1, "layers": layers});
-    // Preserve textClipStyles written by other tools — this command only
-    // owns the layers array.
+    // Preserve textClipStyles/markers written by other tools — this
+    // command only owns what the caller sends.
     if let Ok(Some(existing)) = store.load_layers(&project_id) {
         if let Some(v) = existing.get("textClipStyles") {
             doc["textClipStyles"] = v.clone();
         }
+        if markers.is_none() {
+            if let Some(v) = existing.get("markers") {
+                doc["markers"] = v.clone();
+            }
+        }
+    }
+    if let Some(markers) = markers {
+        doc["markers"] = Value::Array(markers);
     }
     store.save_layers(&project_id, &doc).map_err(e)
 }
