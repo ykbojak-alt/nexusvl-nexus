@@ -3640,6 +3640,7 @@ dependencies = [
  "block2",
  "clipboard-rs",
  "nexusvl-core",
+ "nexusvl-editor-engine",
  "nexusvl-recorder",
  "nexusvl-remote",
  "objc2",

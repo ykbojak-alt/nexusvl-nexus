@@ -6,6 +6,7 @@
 //! nexusvl-render export  --project <dir> --out <file.mp4> [--document render.json] [--preset <id>] [--overwrite]
 //! nexusvl-render presets
 //! nexusvl-render thumbnail --input <file.mp4> --at <ms> --out <poster.jpg>
+//! nexusvl-render captions import --in <captions.srt|.ass|.json> --out <captions.json> [--format auto|srt|ass|ssa|json] [--duration-ms <ms>]
 //! ```
 //! Exit codes: 0 ok, 2 validation error, 3 export error.
 
@@ -23,6 +24,7 @@ fn usage() -> ! {
     eprintln!("  nexusvl-render export --project <dir> --out <file.mp4> [--document render.json] [--preset <id>] [--overwrite]");
     eprintln!("  nexusvl-render presets");
     eprintln!("  nexusvl-render thumbnail --input <file.mp4> --at <ms> --out <poster.jpg>");
+    eprintln!("  nexusvl-render captions import --in <file> --out <captions.json> [--format auto|srt|ass|ssa|json] [--duration-ms <ms>]");
     std::process::exit(64);
 }
 
@@ -61,7 +63,16 @@ fn has(flags: &[(String, Option<String>)], key: &str) -> bool {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (cmd, flags) = parse_args(&args);
+    // `captions import …` is a two-word subcommand — fold it into one cmd.
+    let (cmd, flags) = if args.first().map(String::as_str) == Some("captions")
+        && args.get(1).map(String::as_str) == Some("import")
+    {
+        let mut v = vec!["captions-import".to_string()];
+        v.extend(args[2..].iter().cloned());
+        parse_args(&v)
+    } else {
+        parse_args(&args)
+    };
 
     match cmd.as_str() {
         "validate" => {
@@ -161,6 +172,52 @@ fn main() -> ExitCode {
                 Err(e) => {
                     eprintln!("export failed: {e}");
                     ExitCode::from(3)
+                }
+            }
+        }
+        "captions-import" => {
+            let (Some(input), Some(out)) = (get(&flags, "in"), get(&flags, "out")) else {
+                usage()
+            };
+            let format = get(&flags, "format").unwrap_or("auto");
+            let duration_ms: i64 = match get(&flags, "duration-ms") {
+                Some(v) => match v.parse() {
+                    Ok(n) => n,
+                    Err(_) => {
+                        eprintln!("--duration-ms must be milliseconds");
+                        return ExitCode::from(2);
+                    }
+                },
+                None => 0,
+            };
+            let text = match std::fs::read_to_string(input) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("read {input}: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            match nexusvl_editor_engine::captions::parse(&text, format, duration_ms) {
+                Ok(o) => {
+                    for w in &o.warnings {
+                        eprintln!("warning: {w}");
+                    }
+                    let json = serde_json::to_string_pretty(&o.doc).unwrap();
+                    if let Err(e) = std::fs::write(out, &json) {
+                        eprintln!("write {out}: {e}");
+                        return ExitCode::from(3);
+                    }
+                    println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+                        "ok": true,
+                        "format": o.format,
+                        "items": o.doc.items.len(),
+                        "out": out,
+                    })).unwrap());
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("captions import: {e}");
+                    ExitCode::from(2)
                 }
             }
         }

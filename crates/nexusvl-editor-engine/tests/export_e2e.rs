@@ -180,6 +180,9 @@ fn export_with_preset_metadata_and_thumbnail() {
         at_ms: 500,
         path: None,
     });
+    // N1 regression: input-doc rev must equal report.document_rev even
+    // though the preset writeback mutates canvas/export mid-export.
+    let rev_in = doc.revision();
 
     let out = tmp.path().join("preset.mp4");
     let rep = export_headless(&ExportRequest {
@@ -193,6 +196,7 @@ fn export_with_preset_metadata_and_thumbnail() {
     .expect("export_headless preset");
 
     assert!(rep.ok);
+    assert_eq!(rep.document_rev, rev_in, "preset writeback must not change document_rev");
     // Preset canvas: 1280x720 (§2.2 mp4-720p30-draft).
     assert_eq!(rep.layout.canvas.w, 1280);
     assert_eq!(rep.layout.canvas.h, 720);
@@ -567,4 +571,117 @@ fn e2e_multi_segment_cursor_remap_no_drift() {
     assert_eq!(ci.samples, 2, "gap sample must be dropped, got {}", ci.samples);
     // Output is 2s (two 1s segments), not 3s.
     assert_eq!(rep.duration_ms, 2_000);
+}
+
+// ---------------------------------------------------------------------------
+// E3-A: captions SRT burn + report counts (ARCH-wede3implspec §E3-C/D)
+// ---------------------------------------------------------------------------
+
+/// E3 §E3-D: an SRT cue burns via the ASS fallback and lands in
+/// `report.captions` counts; pixels differ from a no-caption export.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_captions_srt_burns_and_counts() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+    std::fs::write(
+        proj.join("captions.srt"),
+        "1\n00:00:00,500 --> 00:00:01,500\nHELLO\n",
+    )
+    .unwrap();
+
+    let resolved = load_project(&proj).expect("load_project");
+    let mut doc = build_render_document(&resolved);
+    // Baseline: no captions.
+    let rep_plain = export_doc(tmp.path(), &proj, doc.clone(), "plain.mp4");
+    assert!(rep_plain.ok);
+    assert_eq!(rep_plain.captions.total, 0);
+
+    doc.tracks.captions.enabled = true;
+    doc.tracks.captions.file = Some("captions.srt".into());
+    doc.tracks.captions.format = Some("srt".into());
+    let rep = export_doc(tmp.path(), &proj, doc, "caps.mp4");
+    assert!(rep.ok, "warnings: {:?}", rep.warnings);
+    assert_eq!(rep.captions.total, 1, "{:?}", rep.captions);
+    assert_eq!(rep.captions.rendered, 1, "{:?}", rep.captions);
+    assert_eq!(rep.captions.skipped, 0);
+    assert_eq!(rep.captions.format.as_deref(), Some("srt"));
+
+    // Frame at 1.0s sits inside the cue window → caption pixels present.
+    let a = frame_gray(&tmp.path().join("caps.mp4"), 1.0);
+    let b = frame_gray(&tmp.path().join("plain.mp4"), 1.0);
+    assert!(diff_count(&a, &b) > 0, "caption burn produced no pixel diff");
+    // Outside the cue (1.8s) frames must be identical again.
+    let a2 = frame_gray(&tmp.path().join("caps.mp4"), 1.8);
+    let b2 = frame_gray(&tmp.path().join("plain.mp4"), 1.8);
+    assert_eq!(diff_count(&a2, &b2), 0, "caption leaked outside its window");
+}
+
+/// N1 regression: `report.document_rev` equals `revision()` of the INPUT
+/// document even when an export preset resolves different canvas/layout.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_document_rev_stable_across_preset() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+
+    let resolved = load_project(&proj).expect("load_project");
+    let mut doc = build_render_document(&resolved);
+    doc.export.preset_id = "mp4-720p30-draft".into();
+    let rev_input = doc.revision();
+    let rep = export_doc(tmp.path(), &proj, doc, "preset.mp4");
+    assert!(rep.ok, "warnings: {:?}", rep.warnings);
+    assert_eq!(
+        rep.document_rev, rev_input,
+        "document_rev must be the stable input-document snapshot"
+    );
+}
+
+/// F1 regression: cancel → retry reaches Completed (fresh cancel token).
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_export_job_cancel_then_retry_completes() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project_secs(&proj, 30);
+
+    let resolved = load_project(&proj).expect("load_project");
+    let doc = build_render_document(&resolved);
+    let out = tmp.path().join("retry.mp4");
+    let mut job = ExportJob::new(ExportRequest {
+        project_dir: Some(proj.clone()),
+        document: Some(doc),
+        output_path: out.clone(),
+        overwrite: true,
+        ffmpeg_path: None,
+        ffprobe_path: None,
+    });
+    let token = job.cancel_handle();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        token.store(true, std::sync::atomic::Ordering::Relaxed);
+    });
+    assert_eq!(job.run(&mut |_| {}), JobState::Cancelled);
+
+    // Retry must escape the sticky cancel and complete the export.
+    let st = job.retry(None);
+    assert_eq!(st, JobState::Completed, "retry after cancel: {st:?} err={:?}", job.error);
+    assert!(out.is_file() && out.metadata().unwrap().len() > 500);
 }

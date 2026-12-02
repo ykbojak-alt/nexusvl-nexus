@@ -19,6 +19,9 @@ pub struct Scene {
     pub segments: Vec<SegmentPlan>,
     pub camera: Option<CameraPlacement>,
     pub burn_ass: Option<String>, // path to generated .ass, when annotations enabled
+    /// Second ASS burn for the captions track (E3) — applied after
+    /// `burn_ass` so captions sit above annotations.
+    pub captions_ass: Option<String>,
 }
 
 /// Camera PiP placement resolved to concrete canvas coords.
@@ -60,6 +63,7 @@ pub fn build_scene(
     screen_size: (u32, u32),
     camera_size: Option<(u32, u32)>,
     burn_ass: Option<String>,
+    captions_ass: Option<String>,
 ) -> Scene {
     let canvas_w = doc.canvas.width;
     let canvas_h = doc.canvas.height;
@@ -68,6 +72,7 @@ pub fn build_scene(
             canvas_w, canvas_h, fps: doc.canvas.fps,
             background: doc.canvas.background.clone(),
             screen_rect: (0, 0, 0, 0), segments: vec![], camera: None, burn_ass: None,
+            captions_ass: None,
         };
         s.fit_screen(screen_size.0, screen_size.1)
     };
@@ -88,7 +93,7 @@ pub fn build_scene(
     Scene {
         canvas_w, canvas_h, fps: doc.canvas.fps,
         background: doc.canvas.background.clone(),
-        screen_rect, segments, camera, burn_ass,
+        screen_rect, segments, camera, burn_ass, captions_ass,
     }
 }
 
@@ -101,6 +106,7 @@ mod tests {
         let s = Scene {
             canvas_w: 1920, canvas_h: 1080, fps: 30, background: "#000".into(),
             screen_rect: (0, 0, 0, 0), segments: vec![], camera: None, burn_ass: None,
+            captions_ass: None,
         };
         // 1280x720 into 1920x1080 → exact fit.
         assert_eq!(s.fit_screen(1280, 720), (0, 0, 1920, 1080));

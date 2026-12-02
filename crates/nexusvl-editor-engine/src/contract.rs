@@ -7,7 +7,7 @@
 //! crate's public serde types: the engine consumes artifact files, never
 //! recorder runtime internals (ADR-E0-004).
 
-use crate::document::{BurnMode, CameraLayout, RenderDocument, RenderMode, RenderSource, RenderTimeline,
+use crate::document::{CameraLayout, RenderDocument, RenderMode, RenderSource, RenderTimeline,
                       Segment, TrackSet, Canvas, ExportSettings, PreviewConfig};
 use crate::error::{EngineError, Result};
 use nexusvl_recorder::project::{AnnotationDocument, Project, ProjectMeta, PROJECT_SCHEMA_VERSION};
@@ -137,39 +137,33 @@ pub fn validate_project(dir: &Path) -> CompatibilityReport {
     }
 
     // annotations.json — optional; referenced-but-missing warns; version check.
-    // MED-4: two on-disk forms are disambiguated by shape —
+    // MED-4/N2: ONE shared parse path (`crate::annotations::load`) — the same
+    //   function export uses, so validate and export can never diverge:
     //   object with "version" → normalized timed doc (v1; >1 hard error);
-    //   top-level array → LEGACY per-video pixel-space list → converted via
-    //   `AnnotationDocument::from_legacy` + warning (never silently dropped).
+    //   top-level array → LEGACY per-video pixel-space list → from_legacy.
     if let Some(p) = &r.annotations_path {
-        let parsed = std::fs::read_to_string(p)
-            .map_err(|e| e.to_string())
-            .and_then(|s| {
-                let v: Value = serde_json::from_str(&s).map_err(|e| e.to_string())?;
-                if v.is_array() {
-                    // Legacy per-video pixel coords → normalized doc.
-                    let legacy: Vec<nexusvl_recorder::Annotation> =
-                        serde_json::from_value(v).map_err(|e| e.to_string())?;
-                    let (w, h) = (r.project.capture.width.max(1), r.project.capture.height.max(1));
+        let parsed = crate::annotations::load(
+            p,
+            r.project.capture.width.max(1),
+            r.project.capture.height.max(1),
+        );
+        match parsed {
+            Ok(pa) => {
+                if pa.was_legacy {
                     warnings.push(
                         "annotations.json is a legacy pixel-space array — converted via from_legacy"
                             .into(),
                     );
-                    return Ok(AnnotationDocument::from_legacy(&legacy, w, h));
                 }
-                let doc: AnnotationDocument =
-                    serde_json::from_value(v).map_err(|e| e.to_string())?;
-                if doc.version > 1 {
-                    return Err(format!("annotations.json version {} > 1 — hard error", doc.version));
+                if pa.doc.version > 1 {
+                    errors.push(format!(
+                        "annotations.json version {} > 1 — hard error",
+                        pa.doc.version
+                    ));
+                } else if pa.doc.version != 1 {
+                    warnings.push(format!("annotations.json version {} != 1", pa.doc.version));
                 }
-                if doc.version != 1 {
-                    warnings.push(format!("annotations.json version {} != 1", doc.version));
-                }
-                Ok(doc)
-            });
-        match parsed {
-            Ok(doc) => {
-                r.annotations_doc = Some(doc);
+                r.annotations_doc = Some(pa.doc);
             }
             Err(e) if e.contains("version") => errors.push(e),
             Err(e) => warnings.push(format!("annotations.json unreadable: {e}")),
@@ -235,6 +229,25 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
                 .into(),
         );
     }
+    // E3: same C1 contract for captions.
+    if doc.tracks.captions.enabled
+        && doc.tracks.captions.effective_mode() == RenderMode::GpuCompositor
+        && doc.tracks.captions.effective_fallback() != RenderMode::AssOverlay
+    {
+        warnings.push(
+            "captions render.mode gpu_compositor without ass_overlay fallback — export will fail"
+                .into(),
+        );
+    }
+    if doc.tracks.captions.enabled {
+        match doc.tracks.captions.file.as_ref() {
+            Some(n) if base.join(n).is_file() => {}
+            Some(n) => warnings.push(format!("captions enabled but file missing: {n}")),
+            None => warnings.push("captions track enabled but no file configured".into()),
+        }
+    }
+    // D7: legacy/canonical export key conflicts (canon won at parse).
+    warnings.extend(doc.export.legacy_conflicts.iter().cloned());
     if doc.tracks.cursor.enabled {
         // E2: cursor FX is live — validate file presence + render config.
         let name = doc.tracks.cursor.file.as_ref().or(doc.source.cursor.as_ref());
@@ -310,7 +323,7 @@ pub fn build_render_document(r: &ResolvedProject) -> RenderDocument {
             annotations: crate::document::AnnotationTrack {
                 enabled: r.annotations_path.is_some(),
                 file: p.files.annotations.clone(),
-                burn_mode: BurnMode::AssOverlay,
+                burn_mode: None,
                 render: None,
             },
             // E2/E3 tracks: off by default; documents opt in explicitly.

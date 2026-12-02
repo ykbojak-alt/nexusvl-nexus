@@ -404,10 +404,12 @@ pub struct AnnotationTrack {
     pub enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
-    /// Legacy E0/E1 field — kept for wire compat. Canonical mode lives in
-    /// `render.mode`; see [`AnnotationTrack::effective_mode`] (C1).
-    #[serde(default)]
-    pub burn_mode: BurnMode,
+    /// Legacy E0/E1 field — wire-compat ONLY: deserializes `burnMode`,
+    /// never serialized by new docs, and [`AnnotationTrack::effective_mode`]
+    /// gives `render.mode` precedence (C1). `Some` only when the document
+    /// actually carried the field — used for the mismatch warning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub burn_mode: Option<BurnMode>,
     /// E3 render config (mode/fallback/fonts). `None` → E1 ASS overlay.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub render: Option<TrackRender>,
@@ -421,8 +423,8 @@ impl AnnotationTrack {
             return r.mode;
         }
         match self.burn_mode {
-            BurnMode::AssOverlay => RenderMode::AssOverlay,
-            BurnMode::GpuCompositor => RenderMode::GpuCompositor,
+            Some(BurnMode::GpuCompositor) => RenderMode::GpuCompositor,
+            _ => RenderMode::AssOverlay,
         }
     }
 
@@ -462,23 +464,30 @@ impl CaptionTrack {
     pub fn effective_mode(&self) -> RenderMode {
         self.render.as_ref().map(|r| r.mode).unwrap_or(RenderMode::AssOverlay)
     }
+
+    /// Effective fallback when `mode` can't be honored — parity with
+    /// [`AnnotationTrack::effective_fallback`] (E3 §E3-A).
+    pub fn effective_fallback(&self) -> RenderMode {
+        self.render
+            .as_ref()
+            .and_then(|r| r.fallback)
+            .unwrap_or(RenderMode::AssOverlay)
+    }
 }
 
 // ---------------------------------------------------------------------------
 // E5 additions — export preset surface + E4 preview config
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ExportSettings {
     /// Canonical preset id (`presetId` on the wire). Legacy E0 `preset`
-    /// deserializes into this field via alias but is never re-serialized
-    /// (E0 §E0.10 rule 4).
-    #[serde(alias = "preset")]
+    /// deserializes into this field when `presetId` is absent (E0 §E0.10
+    /// rule 3 — canon wins, conflict recorded in [`Self::legacy_conflicts`]).
     pub preset_id: String,
     /// ffmpeg `-preset` for libx264/libx265 (`ultrafast..veryslow`).
-    /// Legacy E0 `speed` maps here via alias (C2).
-    #[serde(alias = "speed")]
+    /// Legacy E0 `speed` maps here when `encoderPreset` is absent.
     pub encoder_preset: String,
     /// E5 codec choice; `None` = derive (E1: aac for re-encode, stream copy
     /// for `audio_policy = copy`).
@@ -536,6 +545,96 @@ pub struct ExportSettings {
     pub metadata: Option<ExportMetadata>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thumbnail: Option<ExportThumbnail>,
+    /// Legacy/canonical key conflicts seen at parse time (E0 §E0.10
+    /// rule 3): canon won, legacy value dropped. Callers surface these as
+    /// warnings — never serialized.
+    #[serde(skip)]
+    pub legacy_conflicts: Vec<String>,
+}
+
+/// Wire shape for [`ExportSettings`]: legacy (`preset`, `speed`) and
+/// canonical (`presetId`, `encoderPreset`) keys are DISTINCT fields so a
+/// document carrying both does not trip serde's duplicate-field error —
+/// the merge below applies canon-wins (D7 / E0 §E0.10 rule 3).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportSettingsWire {
+    preset_id: Option<String>,
+    preset: Option<String>,
+    encoder_preset: Option<String>,
+    speed: Option<String>,
+    audio_codec: Option<String>,
+    audio_policy: Option<String>,
+    audio: Option<String>,
+    crf: Option<u32>,
+    container: Option<String>,
+    video_codec: Option<String>,
+    quality: Option<String>,
+    bitrate_kbps: Option<u32>,
+    fps: Option<u32>,
+    resolution: Option<ExportResolution>,
+    aspect: Option<String>,
+    layout_template: Option<String>,
+    safe_margin_pct: Option<f64>,
+    hw_accel: Option<String>,
+    encoder: Option<String>,
+    metadata: Option<ExportMetadata>,
+    thumbnail: Option<ExportThumbnail>,
+}
+
+impl<'de> Deserialize<'de> for ExportSettings {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let w = ExportSettingsWire::deserialize(d)?;
+        let dflt = ExportSettings::default();
+        let mut legacy_conflicts = Vec::new();
+
+        // Canon-wins merge for the two duplicated key pairs.
+        let preset_id = match (w.preset_id, w.preset) {
+            (Some(c), Some(l)) if c != l => {
+                legacy_conflicts.push(format!(
+                    "export: presetId '{c}' overrides legacy preset '{l}'"
+                ));
+                c
+            }
+            (Some(c), _) => c,
+            (None, Some(l)) => l,
+            (None, None) => dflt.preset_id,
+        };
+        let encoder_preset = match (w.encoder_preset, w.speed) {
+            (Some(c), Some(l)) if c != l => {
+                legacy_conflicts.push(format!(
+                    "export: encoderPreset '{c}' overrides legacy speed '{l}'"
+                ));
+                c
+            }
+            (Some(c), _) => c,
+            (None, Some(l)) => l,
+            (None, None) => dflt.encoder_preset,
+        };
+
+        Ok(ExportSettings {
+            preset_id,
+            encoder_preset,
+            audio_codec: w.audio_codec,
+            audio_policy: w.audio_policy.unwrap_or(dflt.audio_policy),
+            audio: w.audio,
+            crf: w.crf,
+            container: w.container,
+            video_codec: w.video_codec,
+            quality: w.quality,
+            bitrate_kbps: w.bitrate_kbps,
+            fps: w.fps,
+            resolution: w.resolution,
+            aspect: w.aspect,
+            layout_template: w.layout_template,
+            safe_margin_pct: w.safe_margin_pct.unwrap_or(dflt.safe_margin_pct),
+            hw_accel: w.hw_accel,
+            encoder: w.encoder,
+            metadata: w.metadata,
+            thumbnail: w.thumbnail,
+            legacy_conflicts,
+        })
+    }
 }
 
 impl ExportSettings {
@@ -584,6 +683,7 @@ impl Default for ExportSettings {
             encoder: None,
             metadata: None,
             thumbnail: None,
+            legacy_conflicts: Vec::new(),
         }
     }
 }
@@ -683,33 +783,61 @@ impl RenderDocument {
     }
 
     /// `document_rev` (C5/E0 §E0.6): SHA-256 hex of canonical JSON of
-    /// **pixel-affecting inputs only** — `schemaVersion`, `canvas`,
-    /// `timeline`, all `tracks.*`, `export.{layoutTemplate,safeMarginPct,
-    /// resolution,aspect}` and `sourceFingerprints` (per referenced media
-    /// file `{name,size,mtimeMs}`).
+    /// **pixel-affecting inputs only** — `schemaVersion`, EFFECTIVE
+    /// `canvas`, `timeline`, all `tracks.*`, EFFECTIVE
+    /// `export.{layoutTemplate,safeMarginPct,resolution,aspect}` and
+    /// `sourceFingerprints` (per referenced media file
+    /// `{name,size,mtimeMs}`).
+    ///
+    /// "Effective" = after E5 preset resolution (`export.presetId` merged
+    /// under explicit `export.*` fields). Hashing the resolved values —
+    /// not the raw document fields — keeps the rev **stable across the
+    /// export preset writeback**: `doc.revision()` on the input document
+    /// equals `report.document_rev` (CODEX E0-review N1), while two
+    /// presets that produce different canvases still get different revs.
+    /// Preset resolution failure (unknown id) falls back to raw fields —
+    /// the export itself errors on that path anyway.
     ///
     /// Explicitly EXCLUDED: all other `export.*` encode params
     /// (presetId/quality/crf/bitrateKbps/encoderPreset/encoder/hwAccel/
-    /// fps/metadata/thumbnail/audio*), `preview.*`, `projectId`,
+    /// metadata/thumbnail/audio*), `preview.*`, `projectId`,
     /// `source.projectDir`. Changing crf or a preview hint does NOT bump
-    /// the rev; changing layoutTemplate or a track does.
+    /// the rev; changing the effective layout or a track does.
+    /// (`export.fps`/`export.resolution` DO bump the rev — they override
+    /// `canvas.*` during preset resolution, i.e. they are pixel-affecting.)
     ///
     /// E4 cache keys and E5 job identity MUST call this; do not
     /// reimplement. Canonicalization: serde struct order + `json!` object
     /// order (insertion order preserved by `preserve_order` feature).
     pub fn revision(&self) -> String {
         use sha2::Digest;
+        let eff = crate::export::presets::resolve(&self.export).ok();
+        let eff_res = eff.as_ref().and_then(|e| e.resolution);
+        let eff_fps = eff.as_ref().and_then(|e| e.fps);
+        let eff_layout = eff.as_ref().map(|e| {
+            serde_json::json!({
+                "layoutTemplate": e.layout_template,
+                "safeMarginPct": self.export.safe_margin_pct,
+                "resolution": e.resolution,
+                "aspect": e.aspect,
+            })
+        });
         let r = serde_json::json!({
             "schemaVersion": self.schema_version,
-            "canvas": self.canvas,
+            "canvas": {
+                "width": eff_res.map(|r| r.w).unwrap_or(self.canvas.width),
+                "height": eff_res.map(|r| r.h).unwrap_or(self.canvas.height),
+                "fps": eff_fps.unwrap_or(self.canvas.fps),
+                "background": self.canvas.background,
+            },
             "timeline": self.timeline,
             "tracks": self.tracks,
-            "exportLayout": {
+            "exportLayout": eff_layout.unwrap_or_else(|| serde_json::json!({
                 "layoutTemplate": self.export.layout_template,
                 "safeMarginPct": self.export.safe_margin_pct,
                 "resolution": self.export.resolution,
                 "aspect": self.export.aspect,
-            },
+            })),
             "sourceFingerprints": self.source_fingerprints(),
         });
         let bytes = serde_json::to_vec(&r).unwrap_or_default();
@@ -803,7 +931,7 @@ mod tests {
         assert_eq!(back.canvas.width, 1920);
         assert_eq!(back.tracks.screen.transform.w, -1);
         assert_eq!(back.tracks.camera.layout, CameraLayout::BottomRight);
-        assert_eq!(back.tracks.annotations.burn_mode, BurnMode::AssOverlay);
+        assert_eq!(back.tracks.annotations.burn_mode, None);
         assert_eq!(back.tracks.annotations.effective_mode(), RenderMode::AssOverlay);
     }
 
@@ -878,12 +1006,42 @@ mod tests {
     fn burnmode_is_legacy_alias_for_render_mode() {
         // C1: render.mode wins when both present.
         let mut t = AnnotationTrack::default();
-        t.burn_mode = BurnMode::AssOverlay;
+        t.burn_mode = Some(BurnMode::AssOverlay);
         assert_eq!(t.effective_mode(), RenderMode::AssOverlay);
         t.render = Some(TrackRender { mode: RenderMode::GpuCompositor, ..Default::default() });
         assert_eq!(t.effective_mode(), RenderMode::GpuCompositor);
-        t.burn_mode = BurnMode::GpuCompositor; // legacy field disagrees — render still wins
+        t.burn_mode = Some(BurnMode::GpuCompositor); // legacy field disagrees — render still wins
         assert_eq!(t.effective_mode(), RenderMode::GpuCompositor);
+    }
+
+    #[test]
+    fn legacy_and_canon_export_keys_canon_wins_with_warning() {
+        // D7: preset+presetId / speed+encoderPreset must NOT hard-error —
+        // canon wins, conflict recorded for the warning channel.
+        let j = r##"{
+            "schemaVersion": 1,
+            "source": {"screen": "screen.mp4"},
+            "canvas": {"width": 640, "height": 360, "fps": 30, "background": "#000"},
+            "timeline": {"durationMs": 1000, "segments": []},
+            "export": {"preset": "mp4-720p30-draft", "presetId": "mp4-1080p30-balanced",
+                       "speed": "slow", "encoderPreset": "fast"}
+        }"##;
+        let doc: RenderDocument = serde_json::from_str(j).unwrap();
+        assert_eq!(doc.export.preset_id, "mp4-1080p30-balanced");
+        assert_eq!(doc.export.encoder_preset, "fast");
+        assert_eq!(doc.export.legacy_conflicts.len(), 2, "{:?}", doc.export.legacy_conflicts);
+        // Legacy-only documents still work.
+        let j2 = r##"{"schemaVersion":1,"source":{"screen":"s.mp4"},"canvas":{"width":1,"height":1,"fps":30,"background":"#000"},"timeline":{"durationMs":1,"segments":[]},"export":{"preset":"mp4-720p30-draft","speed":"slow"}}"##;
+        let d2: RenderDocument = serde_json::from_str(j2).unwrap();
+        assert_eq!(d2.export.preset_id, "mp4-720p30-draft");
+        assert_eq!(d2.export.encoder_preset, "slow");
+        assert!(d2.export.legacy_conflicts.is_empty());
+        // Re-serialization emits canon names only.
+        let back = serde_json::to_string(&doc.export).unwrap();
+        assert!(back.contains("presetId"), "{back}");
+        assert!(back.contains("encoderPreset"), "{back}");
+        assert!(!back.contains("\"preset\""), "{back}");
+        assert!(!back.contains("\"speed\""), "{back}");
     }
 
     #[test]
@@ -916,16 +1074,53 @@ mod tests {
         e.timeline.segments[0].end_ms = 9_000;
         assert_ne!(a.revision(), e.revision());
         // Encode params are EXCLUDED from rev (E0 §E0.6): crf/encoderPreset/
-        // fps/audio do not change pixels on the canvas grid.
+        // audio do not change pixels on the canvas grid.
         let mut f = sample();
         f.export.crf = Some(18);
         f.export.encoder_preset = "medium".into();
-        f.export.fps = Some(60);
         assert_eq!(a.revision(), f.revision(), "encode params must not bump rev");
+        // export.fps/resolution override canvas.* at preset resolution —
+        // pixel-affecting, so they DO bump rev (N1: hashed as effective).
+        let mut f2 = sample();
+        f2.export.fps = Some(60);
+        assert_ne!(a.revision(), f2.revision(), "export.fps changes output timing");
         // ...but layout-affecting export fields DO.
         let mut g = sample();
         g.export.layout_template = Some("screen-center".into());
         assert_ne!(a.revision(), g.revision());
+    }
+
+    #[test]
+    fn document_rev_stable_across_preset_writeback() {
+        // CODEX E0-review N1: rev(input) must equal rev(doc after the
+        // export preset writeback) — E4 cache keys and E5 job equality
+        // key off the same rev the report carries.
+        let mut doc = sample();
+        doc.export.preset_id = "mp4-720p30-draft".into();
+        let rev_in = doc.revision();
+        // Simulate export.rs writeback verbatim.
+        let eff = crate::export::presets::resolve(&doc.export).unwrap();
+        if let Some(r) = eff.resolution {
+            doc.canvas.width = r.w;
+            doc.canvas.height = r.h;
+        }
+        if let Some(f) = eff.fps {
+            doc.canvas.fps = f;
+        }
+        doc.export.resolution = eff.resolution;
+        doc.export.aspect = eff.aspect.clone();
+        doc.export.layout_template = eff.layout_template.clone();
+        assert_eq!(rev_in, doc.revision(), "preset writeback must not change rev");
+        // A preset with a different effective layout → different rev.
+        let mut doc2 = sample();
+        doc2.export.preset_id = "mp4-vertical-1080x1920".into();
+        assert_ne!(rev_in, doc2.revision());
+        // Same effective canvas via explicit fields → same rev as preset.
+        let mut doc3 = sample();
+        doc3.export.preset_id = "mp4-720p30-draft".into();
+        doc3.export.resolution = Some(ExportResolution { w: 1280, h: 720 });
+        doc3.export.fps = Some(30);
+        assert_eq!(rev_in, doc3.revision(), "explicit == preset effective → same rev");
     }
 
     #[test]

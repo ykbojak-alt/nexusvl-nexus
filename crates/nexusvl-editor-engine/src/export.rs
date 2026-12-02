@@ -22,7 +22,6 @@ use crate::error::{EngineError, Result};
 use crate::media::{self, MediaInfo, Tools};
 use crate::scene::{self, build_scene};
 use crate::timeline::{output_duration, resolve_segments, SegmentPlan};
-use nexusvl_recorder::project::AnnotationDocument;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -236,6 +235,9 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
 
     let mut warnings = Vec::new();
     let mut fallbacks: Vec<FallbackEntry> = Vec::new();
+    // D7: legacy/canonical key conflicts resolved at parse (canon won) —
+    // surface them as warnings, never silently.
+    warnings.extend(doc.export.legacy_conflicts.iter().cloned());
 
     // --- E5 preset resolution (§2) ------------------------------------------
     // Explicit export.* fields win over preset defaults; the merged result
@@ -384,12 +386,19 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         if let Some(name) = doc.tracks.annotations.file.as_ref().or(doc.source.annotations.as_ref()) {
             let p = base_dir.join(name);
             if p.is_file() {
-                let ann_doc: AnnotationDocument = serde_json::from_str(
-                    &std::fs::read_to_string(&p)
-                        .map_err(|e| EngineError::Media(format!("annotations read: {e}")))?,
-                )?;
+                // N2: same loader as validate — legacy pixel array converts
+                // via from_legacy against the PROBED source size (not the
+                // output canvas, which presets may change).
+                let pa = crate::annotations::load(&p, screen_info.width.max(1), screen_info.height.max(1))
+                    .map_err(|e| EngineError::Media(format!("annotations read: {e}")))?;
+                if pa.was_legacy {
+                    warnings.push(
+                        "annotations.json is a legacy pixel-space array — converted via from_legacy"
+                            .into(),
+                    );
+                }
                 let (ass, counts) = annotations::write_ass(
-                    &ann_doc, &plans, src_duration, doc.canvas.width, doc.canvas.height, tmp.path(),
+                    &pa.doc, &plans, src_duration, doc.canvas.width, doc.canvas.height, tmp.path(),
                 )?;
                 ann_counts = counts;
                 if counts.skipped > 0 {
@@ -405,6 +414,79 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         }
     }
 
+    // --- captions → ASS (E3 §E3-C/D: import → normalize → remap → burn) ------
+    // Same C1 contract as annotations: render.mode canonical, ass_overlay
+    // fallback honored with a FallbackEntry, `none`/unsupported → error.
+    let cap_requested = doc.tracks.captions.effective_mode();
+    let cap_effective = match cap_requested {
+        RenderMode::GpuCompositor => {
+            match doc.tracks.captions.effective_fallback() {
+                RenderMode::AssOverlay => {
+                    fallbacks.push(FallbackEntry {
+                        layer: "renderer".into(),
+                        requested: "gpu_compositor".into(),
+                        effective: "ass_overlay".into(),
+                        reason: "E3A headless export has no GPU compositor".into(),
+                    });
+                    warnings.push(
+                        "captions requested gpu_compositor — fell back to ass_overlay (E3A)".into(),
+                    );
+                    RenderMode::AssOverlay
+                }
+                RenderMode::None => {
+                    return Err(EngineError::Unsupported(
+                        "captions render.mode gpu_compositor without ass_overlay fallback".into(),
+                    ));
+                }
+                RenderMode::GpuCompositor => unreachable!(),
+            }
+        }
+        m => m,
+    };
+    let mut cap_counts = crate::export::TrackCounts::default();
+    let mut cap_ass_path: Option<PathBuf> = None;
+    if doc.tracks.captions.enabled && cap_effective == RenderMode::AssOverlay {
+        if let Some(name) = doc.tracks.captions.file.as_ref() {
+            let p = base_dir.join(name);
+            if p.is_file() {
+                let text = std::fs::read_to_string(&p)
+                    .map_err(|e| EngineError::Media(format!("captions read: {e}")))?;
+                let hint = doc.tracks.captions.format.as_deref().unwrap_or("auto");
+                let outcome = crate::captions::parse(&text, hint, src_duration)
+                    .map_err(|e| EngineError::Media(format!("captions parse: {e}")))?;
+                warnings.extend(outcome.warnings.iter().map(|w| format!("captions: {w}")));
+                let total = outcome.doc.items.len();
+                let (remapped, dropped) =
+                    crate::captions::remap::remap(&outcome.doc, &plans, src_duration);
+                if dropped > 0 {
+                    warnings.push(format!(
+                        "{dropped} caption item(s) fully inside disabled segments — dropped"
+                    ));
+                }
+                let rendered = remapped.items.len();
+                if rendered > 0 {
+                    let ass = crate::captions::ass_write::to_ass(
+                        &remapped, doc.canvas.width, doc.canvas.height,
+                    );
+                    let ass_path = tmp.path().join("captions.ass");
+                    std::fs::write(&ass_path, ass)
+                        .map_err(|e| EngineError::Media(format!("captions ass write: {e}")))?;
+                    cap_ass_path = Some(ass_path);
+                }
+                cap_counts = crate::export::TrackCounts {
+                    total: total as u32,
+                    rendered: rendered as u32,
+                    skipped: dropped as u32,
+                    format: Some(outcome.format),
+                };
+            } else {
+                warnings.push(format!("captions file missing: {}", p.display()));
+            }
+        } else {
+            warnings.push("captions track enabled but no file configured".into());
+        }
+    }
+
     emit_stage(&mut hooks, "rendering");
 
     // --- scene ----------------------------------------------------------------
@@ -414,6 +496,7 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         (screen_info.width, screen_info.height),
         camera_info.map(|i| (i.width, i.height)),
         ass_path.map(|p| p.display().to_string()),
+        cap_ass_path.map(|p| p.display().to_string()),
     );
     // Explicit screen transform wins over fit-to-canvas.
     let t = doc.tracks.screen.transform;
@@ -810,7 +893,7 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
             skipped: ann_counts.skipped,
             format: Some("ass".into()),
         },
-        captions: TrackCounts::default(),
+        captions: cap_counts,
         metadata: MetadataInfo { written: meta_written },
         thumbnail: thumb_info,
         cursor: cursor_info,
@@ -952,17 +1035,26 @@ fn build_argv(
         vbg
     };
 
+    // Captions burn (E3) — chained AFTER annotations so captions sit on top.
+    let vcap = if let Some(ass) = &scene.captions_ass {
+        let esc = annotations::escape_subtitles_path(Path::new(ass));
+        filters.push(format!("{vsub}subtitles={esc}[vcap]"));
+        "[vcap]".to_string()
+    } else {
+        vsub
+    };
+
     // E2 cursor overlay: full-canvas RGBA intermediate overlaid at 0,0 —
     // sits above subtitles/screen, below the camera PiP. `eof_action=pass`
     // keeps main frames if the overlay ever runs short.
     let vcursor = if cursor_overlay.is_some() {
         let idx = 1 + camera.map(|_| 1usize).unwrap_or(0);
         filters.push(format!(
-            "{vsub}[{idx}:v]overlay=0:0:format=auto:eof_action=pass[vcursor]"
+            "{vcap}[{idx}:v]overlay=0:0:format=auto:eof_action=pass[vcursor]"
         ));
         "[vcursor]".to_string()
     } else {
-        vsub
+        vcap
     };
 
     // Camera PiP overlay.
@@ -1055,7 +1147,7 @@ mod tests {
     fn argv_single_segment_trim_and_maps() {
         let d = doc();
         let plans = resolve_segments(&d.timeline.segments, 4_000);
-        let sc = build_scene(&d, plans.clone(), (640, 360), None, None);
+        let sc = build_scene(&d, plans.clone(), (640, 360), None, None, None);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
         let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None);
@@ -1077,7 +1169,7 @@ mod tests {
         d.tracks.camera.enabled = true;
         d.tracks.camera.offset_ms = 250;
         let plans = resolve_segments(&d.timeline.segments, 4_000);
-        let sc = build_scene(&d, plans.clone(), (640, 360), Some((320, 240)), Some("/tmp/a.ass".into()));
+        let sc = build_scene(&d, plans.clone(), (640, 360), Some((320, 240)), Some("/tmp/a.ass".into()), None);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
         let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), Some(Path::new("cam.mp4")), true, Path::new("out.mp4"), 3_000, &mut w, &venc, "aac", &[], None, None);
@@ -1093,7 +1185,7 @@ mod tests {
     fn argv_no_audio_uses_an() {
         let d = doc();
         let plans = resolve_segments(&d.timeline.segments, 4_000);
-        let sc = build_scene(&d, plans.clone(), (640, 360), None, None);
+        let sc = build_scene(&d, plans.clone(), (640, 360), None, None, None);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
         let argv = build_argv(&d, &sc, &plans, Path::new("s.mp4"), None, false, Path::new("o.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None);

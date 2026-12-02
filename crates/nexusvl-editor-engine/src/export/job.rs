@@ -251,10 +251,15 @@ impl ExportJob {
     /// §4.2 retry: new attempt, same request; encoder is re-probed each
     /// attempt (no pinning in CORE — `encoder:"auto"` re-resolves).
     /// `overrides.output_path` may redirect the output.
+    ///
+    /// A fresh cancel token is installed per attempt (F1): the previous
+    /// attempt's `cancel()` must not leak into the retry — cancel→retry
+    /// must be able to reach `Completed`.
     pub fn retry(&mut self, overrides: Option<ExportRequest>) -> JobState {
         self.state = JobState::Queued;
         self.finished_at_ms = None;
         self.error = None;
+        self.cancel = Arc::new(AtomicBool::new(false));
         if let Some(req) = overrides {
             self.output_path = req.output_path.clone();
             self.request = req;
@@ -299,6 +304,27 @@ mod tests {
         let b = job_id();
         assert_ne!(a, b);
         assert!(a.starts_with("exp_"));
+    }
+
+    #[test]
+    fn retry_after_cancel_uses_fresh_token() {
+        // F1: cancel → run → Cancelled → retry must NOT stay Cancelled.
+        // The retried request fails fast (missing dir) → Failed proves the
+        // new attempt actually ran instead of short-circuiting on the
+        // sticky token.
+        let mut job = ExportJob::new(ExportRequest {
+            project_dir: Some(PathBuf::from("D:\\definitely\\missing\\dir")),
+            document: None,
+            output_path: PathBuf::from("x.mp4"),
+            overwrite: true,
+            ffmpeg_path: None,
+            ffprobe_path: None,
+        });
+        job.cancel();
+        assert_eq!(job.run(&mut |_: &JobProgress| {}), JobState::Cancelled);
+        let st = job.retry(None);
+        assert_ne!(st, JobState::Cancelled, "retry must escape sticky cancel");
+        assert!(matches!(st, JobState::Failed | JobState::Completed));
     }
 
     #[test]

@@ -15,6 +15,8 @@
 //! recorder runtime internals. Export truth is the ffmpeg/engine output,
 //! not any webview preview (ADR-E0-002).
 
+pub mod annotations;
+pub mod captions;
 pub mod compositor;
 pub mod contract;
 pub mod cursor;
