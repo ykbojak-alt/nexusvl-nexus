@@ -7,7 +7,8 @@ import { Select, type SelectOption } from "@/components/ui/select";
 import { go, useRoute } from "@/lib/route";
 import { notify } from "@/lib/notify";
 import { TracksPanel, TrackInspector } from "./TracksPanel";
-import type { TrackLayer } from "./tracks";
+import type { LayerKind, TrackLayer } from "./tracks";
+import { addLayer, appendClip, newClip } from "./tracks";
 
 // Format seconds as MM:SS helper
 function formatSeconds(s: number): string {
@@ -132,6 +133,60 @@ export function Editor() {
       setLayersSaving(false);
     }
   }, [projectId, layers, layersSaving]);
+
+  // W-070 CLIP-ADD: pick a media file → import into <project>/media/ → probe
+  // (kind + duration) → append a clip to the target layer. The target layer
+  // is the selected one, or the first layer whose kind matches the probed kind.
+  const [clipImporting, setClipImporting] = useState(false);
+  const importClip = useCallback(
+    async (layerId?: string) => {
+      if (!projectId || clipImporting) return;
+      try {
+        setClipImporting(true);
+        const picked = await invoke<{ path: string; kind: string; durationMs: number } | null>(
+          "recorder_project_media_pick",
+          {},
+        );
+        if (!picked) return;
+        const rel = await invoke<string>("recorder_project_media_import", {
+          projectId,
+          path: picked.path,
+        });
+        // Resolve the destination layer: explicit id, else a same-kind layer,
+        // else the selected one, else append a fresh layer of that kind.
+        const kind: LayerKind =
+          picked.kind === "audio" ? "audio" : picked.kind === "image" ? "image" : "video";
+        let target = layerId ? layers.find((l) => l.id === layerId) : undefined;
+        if (!target) target = layers.find((l) => l.kind === kind);
+        if (!target) target = layers.find((l) => l.id === selectedTrackId);
+        let next = layers;
+        let destId: string;
+        if (target) {
+          destId = target.id;
+        } else {
+          const base = t(kind === "audio" ? "Audio track" : kind === "image" ? "Image track" : "Video track");
+          const taken = layers.map((l) => l.name);
+          let name = base;
+          let n = 2;
+          while (taken.includes(name)) name = `${base} ${n++}`;
+          next = addLayer(layers, kind, name);
+          destId = next[next.length - 1].id;
+        }
+        const srcOut = Math.max(1, picked.durationMs || (kind === "image" ? 5000 : 3000));
+        // Place the clip at the playhead (clamped to the output duration).
+        const start = Math.min(playheadMs, Math.max(0, durationMs - 1));
+        const clip = newClip(rel, srcOut, start);
+        changeLayers(appendClip(next, destId, clip));
+        setSelectedTrackId(destId);
+        notify(t("Clip added"), t("Media imported into the project"));
+      } catch (e) {
+        notify(t("Couldn't add clip"), String(e));
+      } finally {
+        setClipImporting(false);
+      }
+    },
+    [projectId, clipImporting, layers, selectedTrackId, playheadMs, durationMs, changeLayers],
+  );
 
   // Canvas drawing state
   const [isDrawing, setIsDrawing] = useState(false);
@@ -535,6 +590,7 @@ export function Editor() {
                   onChange={changeLayers}
                   onSeek={seekTo}
                   onSave={saveLayers}
+                  onAddClip={(layerId) => void importClip(layerId)}
                 />
                 <TrackInspector
                   layer={layers.find((l) => l.id === selectedTrackId) ?? null}
@@ -1153,6 +1209,8 @@ type PreviewSnap = {
   degradeLevel: string;
   surfaceKind: string | null;
   overlaysDegraded: boolean;
+  hasAudio?: boolean;
+  canvas?: [number, number, number];
 };
 
 type PreviewOpenResult = {
@@ -1161,6 +1219,108 @@ type PreviewOpenResult = {
   warnings: string[];
   state: PreviewSnap;
 };
+
+// --- E4P preview audio -----------------------------------------------------
+// Pulls mixed PCM chunks from `editor_preview_audio` (one doc-fps frame
+// each) and schedules them on a Web Audio clock anchored at play time.
+// Loop-safe: chunks are pure functions of their frame index; seek/pause
+// stops all sources and re-anchors on the next play.
+
+type PreviewAudioChunk = { sampleRate: number; frames: number; pcm: number[] };
+
+type PreviewAudioState = {
+  ctx: AudioContext | null;
+  gain: GainNode | null;
+  /** AudioContext time at which the next chunk should start. */
+  nextTime: number;
+  /** Output-timeline frame index of the next chunk. */
+  nextFrame: number;
+  timer: number | null;
+  live: Set<AudioBufferSourceNode>;
+  inflight: number;
+};
+
+const AUDIO_HORIZON_S = 0.15; // schedule ~5 frames ahead @30fps
+const AUDIO_MAX_INFLIGHT = 6;
+
+/// Stop all scheduled sources without touching the scheduler timer.
+function haltPreviewAudioSources(st: PreviewAudioState) {
+  st.live.forEach((s) => {
+    try {
+      s.stop();
+    } catch {
+      /* already ended */
+    }
+  });
+  st.live.clear();
+}
+
+/// Fetch one frame's PCM and schedule it at absolute `when`.
+/// Out-of-order resolves are fine — Web Audio `start(when)` is absolute.
+function schedulePreviewChunk(
+  st: PreviewAudioState,
+  sid: string,
+  frame: number,
+  when: number,
+  fps: number,
+  rate: number,
+) {
+  const ctx = st.ctx;
+  if (!ctx) {
+    st.inflight -= 1;
+    return;
+  }
+  const frameMs = 1000 / Math.max(1, fps);
+  void invoke<PreviewAudioChunk>("editor_preview_audio", {
+    session_id: sid,
+    out_ms: Math.round(frame * frameMs),
+  })
+    .then((res) => {
+      if (!res || res.frames <= 0 || res.pcm.length < res.frames * 2) return;
+      const buf = ctx.createBuffer(2, res.frames, res.sampleRate);
+      const l = buf.getChannelData(0);
+      const r = buf.getChannelData(1);
+      const pcm = new Int16Array(res.pcm);
+      for (let i = 0; i < res.frames; i++) {
+        l[i] = pcm[i * 2] / 32768;
+        r[i] = pcm[i * 2 + 1] / 32768;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = Math.max(0.01, rate);
+      src.connect(st.gain ?? ctx.destination);
+      src.onended = () => st.live.delete(src);
+      st.live.add(src);
+      // Late chunks start immediately rather than in the past.
+      src.start(Math.max(when, ctx.currentTime));
+    })
+    .catch(() => {
+      /* session closed or decode error — drop the chunk */
+    })
+    .finally(() => {
+      st.inflight -= 1;
+    });
+}
+
+/// Keep the schedule horizon filled; skip frames whose slot already passed.
+function pumpPreviewAudio(st: PreviewAudioState, sid: string, fps: number, rate: number) {
+  const ctx = st.ctx;
+  if (!ctx) return;
+  const step = 1 / Math.max(1, fps) / Math.max(0.01, rate); // sec of ctx time per frame
+  // Catch up after IPC stalls: drop frames whose slot already passed.
+  while (st.nextTime < ctx.currentTime - 0.03) {
+    st.nextTime += step;
+    st.nextFrame += 1;
+  }
+  while (st.nextTime < ctx.currentTime + AUDIO_HORIZON_S && st.inflight < AUDIO_MAX_INFLIGHT) {
+    const when = st.nextTime;
+    const frame = st.nextFrame;
+    st.nextTime += step;
+    st.nextFrame += 1;
+    st.inflight += 1;
+    schedulePreviewChunk(st, sid, frame, when, fps, rate);
+  }
+}
 
 function PreviewPanel({ projectId }: { projectId: string }) {
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -1286,6 +1446,88 @@ function PreviewPanel({ projectId }: { projectId: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [sessionId, playing, cmd]);
 
+  // --- E4P preview audio ---------------------------------------------------
+  // Pulls mixed PCM chunks from `editor_preview_audio` (one doc-fps frame
+  // each) and schedules them on a Web Audio clock anchored at play time.
+  const audioRef = useRef<PreviewAudioState | null>(null);
+  const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(false);
+  mutedRef.current = muted;
+  const posRef = useRef({ ms: 0, fps: 30, rate: 1 });
+  useEffect(() => {
+    posRef.current = {
+      ms: snap?.positionMs ?? 0,
+      fps: snap?.canvas?.[2] ?? 30,
+      rate: snap?.rate || 1,
+    };
+  }, [snap]);
+
+  const stopAudio = useCallback(() => {
+    const st = audioRef.current;
+    if (!st) return;
+    if (st.timer != null) {
+      window.clearInterval(st.timer);
+      st.timer = null;
+    }
+    haltPreviewAudioSources(st);
+    st.inflight = 0;
+  }, []);
+
+  const startAudio = useCallback(
+    (sid: string) => {
+      const st = (audioRef.current ??= {
+        ctx: null,
+        gain: null,
+        nextTime: 0,
+        nextFrame: 0,
+        timer: null,
+        live: new Set(),
+        inflight: 0,
+      });
+      if (!st.ctx) {
+        st.ctx = new AudioContext();
+        st.gain = st.ctx.createGain();
+        st.gain.gain.value = mutedRef.current ? 0 : 1;
+        st.gain.connect(st.ctx.destination);
+      }
+      void st.ctx.resume();
+      const { ms, fps } = posRef.current;
+      st.nextFrame = Math.round((ms / 1000) * fps);
+      st.nextTime = st.ctx.currentTime + 0.08; // ~2-3 frames of lead
+      haltPreviewAudioSources(st);
+      st.inflight = 0;
+      st.timer = window.setInterval(
+        () => pumpPreviewAudio(st, sid, posRef.current.fps, posRef.current.rate),
+        50,
+      );
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  // Schedule ahead while playing; stop everything otherwise.
+  const hasAudio = !!snap?.hasAudio;
+  useEffect(() => {
+    if (sessionId && playing && hasAudio) startAudio(sessionId);
+    else stopAudio();
+    return () => stopAudio();
+  }, [sessionId, playing, hasAudio, startAudio, stopAudio]);
+
+  // Mute is a gain node — scheduled chunks keep flowing so unmute is instant.
+  useEffect(() => {
+    const st = audioRef.current;
+    if (st?.gain) st.gain.gain.value = muted ? 0 : 1;
+  }, [muted]);
+
+  // Release the AudioContext when the panel unmounts.
+  useEffect(() => {
+    return () => {
+      const st = audioRef.current;
+      if (st?.ctx) void st.ctx.close();
+      audioRef.current = null;
+    };
+  }, []);
+
   return (
     <div className="cp-editor-preview">
       <div className="cp-editor-preview-head">
@@ -1338,6 +1580,17 @@ function PreviewPanel({ projectId }: { projectId: string }) {
             <span className="cp-editor-preview-time">
               {formatSeconds(positionMs / 1000)} / {formatSeconds(durationMs / 1000)}
             </span>
+            {hasAudio && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-pressed={muted}
+                aria-label={muted ? t("Unmute preview") : t("Mute preview")}
+                onClick={() => setMuted((m) => !m)}
+              >
+                {muted ? t("Unmute preview") : t("Mute preview")}
+              </Button>
+            )}
           </div>
           <div className="cp-editor-preview-badges">
             <span className="cp-editor-preview-badge">{mode === "native" ? t("native GPU") : t("bitmap fallback")}</span>

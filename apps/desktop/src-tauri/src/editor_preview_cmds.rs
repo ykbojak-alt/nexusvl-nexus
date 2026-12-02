@@ -120,9 +120,13 @@ fn default_fps() -> u32 {
 
 fn state_payload(session: &PreviewSession, session_id: &str) -> Value {
     let snap = session.state();
+    // Fold `hasAudio` into the snapshot object — the frontend only keeps
+    // `res.state`, so a top-level field would be invisible to it.
+    let mut state = serde_json::to_value(&snap).unwrap_or_else(|_| json!({}));
+    state["hasAudio"] = json!(session.has_audio());
     json!({
         "sessionId": session_id,
-        "state": snap,
+        "state": state,
         "stats": session.stats(),
         "cacheStats": session.cache_stats(),
         "degradeLevel": snap.degrade_level,
@@ -130,6 +134,7 @@ fn state_payload(session: &PreviewSession, session_id: &str) -> Value {
         "surfaceKind": snap.surface_kind,
         "overlaysDegraded": snap.overlays_degraded,
         "documentRev": session.document_rev(),
+        "hasAudio": session.has_audio(),
     })
 }
 
@@ -673,6 +678,34 @@ pub fn editor_preview_state(
     session_id: String,
 ) -> R<Value> {
     with_session(reg.inner(), &session_id, |s| state_payload(s, &session_id)).map_err(e)
+}
+
+/// E4P audio bus: mixed PCM for the frame containing `out_ms`.
+/// Returns interleaved stereo i16 @48kHz (engine emits f32 — quantized
+/// here to halve IPC; Web Audio dequantizes on the frontend). The host
+/// schedules each chunk at the doc-fps cadence — see Editor.tsx.
+#[tauri::command]
+pub fn editor_preview_audio(
+    reg: State<'_, PreviewRegistry>,
+    session_id: String,
+    out_ms: i64,
+) -> R<Value> {
+    with_session(reg.inner(), &session_id, |s| {
+        let w = s.audio_frame(out_ms).map_err(|err| err.to_string())?;
+        let pcm: Vec<i16> = w
+            .samples
+            .iter()
+            .map(|&x| (x.clamp(-1.0, 1.0) * 32767.0) as i16)
+            .collect();
+        Ok(json!({
+            "sampleRate": w.sample_rate,
+            "frames": w.frames(),
+            "clipped": w.clipped_samples,
+            "hasAudio": s.has_audio(),
+            "pcm": pcm,
+        }))
+    })
+    .map_err(e)?
 }
 
 #[tauri::command]

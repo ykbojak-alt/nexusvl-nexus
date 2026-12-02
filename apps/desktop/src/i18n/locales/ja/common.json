@@ -508,6 +508,8 @@
   "Play": "再生",
   "Preview command failed": "プレビューコマンドに失敗しました",
   "Preview error": "プレビューエラー",
+  "Mute preview": "プレビューをミュート",
+  "Unmute preview": "プレビューのミュートを解除",
   "bitmap fallback": "ビットマップフォールバック",
   "degraded": "縮退",
   "native GPU": "ネイティブ GPU",

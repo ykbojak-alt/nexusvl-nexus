@@ -508,6 +508,8 @@
   "Play": "재생",
   "Preview command failed": "미리보기 명령 실패",
   "Preview error": "미리보기 오류",
+  "Mute preview": "미리보기 음소거",
+  "Unmute preview": "미리보기 음소거 해제",
   "bitmap fallback": "비트맵 대체",
   "degraded": "저하됨",
   "native GPU": "네이티브 GPU",

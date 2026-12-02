@@ -508,6 +508,8 @@
   "Play": "Reproducir",
   "Preview command failed": "El comando de vista previa falló",
   "Preview error": "Error de vista previa",
+  "Mute preview": "Silenciar vista previa",
+  "Unmute preview": "Activar sonido de vista previa",
   "bitmap fallback": "respaldo de mapa de bits",
   "degraded": "degradado",
   "native GPU": "GPU nativa",

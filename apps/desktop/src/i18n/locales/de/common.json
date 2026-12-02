@@ -508,6 +508,8 @@
   "Play": "Abspielen",
   "Preview command failed": "Vorschau-Befehl fehlgeschlagen",
   "Preview error": "Vorschau-Fehler",
+  "Mute preview": "Vorschau stummschalten",
+  "Unmute preview": "Ton der Vorschau einschalten",
   "bitmap fallback": "Bitmap-Fallback",
   "degraded": "reduziert",
   "native GPU": "native GPU",
