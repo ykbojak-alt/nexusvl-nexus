@@ -8,7 +8,7 @@
 //! recorder runtime internals (ADR-E0-004).
 
 use crate::document::{CameraLayout, RenderDocument, RenderMode, RenderSource, RenderTimeline,
-                      Segment, TrackSet, Canvas, ExportSettings, PreviewConfig};
+                      Segment, TrackLayer, TrackSet, Canvas, ExportSettings, PreviewConfig};
 use crate::error::{EngineError, Result};
 use nexusvl_recorder::project::{AnnotationDocument, Project, ProjectMeta, PROJECT_SCHEMA_VERSION};
 use nexusvl_recorder::encoder::find_ffprobe;
@@ -26,6 +26,11 @@ pub struct ResolvedProject {
     pub cursor: Option<PathBuf>,
     pub annotations_path: Option<PathBuf>,
     pub annotations_doc: Option<AnnotationDocument>,
+    /// v2 (0.7.0): user media layers from `layers.json` — empty when the
+    /// artifact is absent or unparsable (warn surfaced by validate_project).
+    pub layers: Vec<TrackLayer>,
+    /// Parse error text when `layers.json` existed but failed to parse.
+    pub layers_error: Option<String>,
 }
 
 /// Validation outcome per spec: `ok` + machine-readable errors/warnings +
@@ -62,6 +67,7 @@ pub fn load_project(dir: &Path) -> Result<ResolvedProject> {
     let resolve = |name: &Option<String>| -> Option<PathBuf> {
         name.as_ref().map(|n| dir.join(n)).filter(|p| p.is_file())
     };
+    let (layers, layers_error) = load_layers_json(&dir);
     Ok(ResolvedProject {
         dir: dir.to_path_buf(),
         screen: dir.join(screen_name),
@@ -69,9 +75,33 @@ pub fn load_project(dir: &Path) -> Result<ResolvedProject> {
         cursor: resolve(&project.files.cursor),
         annotations_path: resolve(&project.files.annotations),
         annotations_doc: None, // loaded lazily by the exporter
+        layers,
+        layers_error,
         project,
         meta: None,
     })
+}
+
+/// `layers.json` artifact (v2 multi-track): `{"version":1,"layers":[…]}`
+/// with [`TrackLayer`] wire shape. Missing file → empty; parse failure →
+/// empty + error string for the compatibility report (never a hard fail —
+/// a corrupt layers file must not block opening the project).
+fn load_layers_json(dir: &Path) -> (Vec<TrackLayer>, Option<String>) {
+    let path = dir.join("layers.json");
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return (Vec::new(), None);
+    };
+    #[derive(Default, serde::Deserialize)]
+    #[serde(rename_all = "camelCase", default)]
+    struct LayersDoc {
+        #[allow(dead_code)]
+        version: u32,
+        layers: Vec<TrackLayer>,
+    }
+    match serde_json::from_str::<LayersDoc>(&raw) {
+        Ok(d) => (d.layers, None),
+        Err(e) => (Vec::new(), Some(format!("layers.json unparsable: {e}"))),
+    }
 }
 
 /// Full compatibility check: resolve + artifact table from spec §E0.3.
@@ -170,6 +200,11 @@ pub fn validate_project(dir: &Path) -> CompatibilityReport {
         }
     } else if r.project.files.annotations.is_some() {
         warnings.push("annotations referenced but file missing — annotations disabled".into());
+    }
+
+    // v2 layers.json: surface parse failure as a warning (project still opens).
+    if let Some(e) = &r.layers_error {
+        warnings.push(format!("{e} — media layers disabled"));
     }
 
     CompatibilityReport { ok: errors.is_empty(), errors, warnings, resolved }
@@ -415,8 +450,8 @@ pub fn build_render_document(r: &ResolvedProject) -> RenderDocument {
             // E2/E3 tracks: off by default; documents opt in explicitly.
             zoom: crate::document::ZoomTrack::default(),
             captions: crate::document::CaptionTrack::default(),
-            // v2: no user media layers yet — projects opt in via editor UI.
-            layers: Vec::new(),
+            // v2: user media layers persisted in layers.json (0.7.0).
+            layers: r.layers.clone(),
         },
         export: ExportSettings::default(),
         preview: PreviewConfig::default(),

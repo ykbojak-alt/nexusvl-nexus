@@ -461,6 +461,32 @@ impl ProjectStore {
         Ok(doc)
     }
 
+    /// v2 (0.7.0): `layers.json` — user media layers for the editor.
+    /// Stored as opaque JSON here: the typed shape ([`TrackLayer`]) lives
+    /// in `nexusvl-editor-engine` which depends on this crate, so the
+    /// recorder store keeps the artifact value-level only.
+    /// Missing file → `None`; parse failure → error.
+    pub fn load_layers(&self, id: &str) -> Result<Option<serde_json::Value>> {
+        let path = self.project_dir(id)?.join("layers.json");
+        match std::fs::read(&path) {
+            Ok(raw) => serde_json::from_slice(&raw)
+                .map(Some)
+                .with_context(|| format!("layers.json is not valid: {}", path.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e).with_context(|| format!("cannot read {}", path.display())),
+        }
+    }
+
+    /// Atomically write `layers.json` (`{"version":1,"layers":[…]}` shape
+    /// is the caller's contract — the engine defines it).
+    pub fn save_layers(&self, id: &str, doc: &serde_json::Value) -> Result<()> {
+        let dir = self.project_dir(id)?;
+        std::fs::create_dir_all(&dir)?;
+        let bytes = serde_json::to_vec_pretty(doc)?;
+        atomic_write(&dir.join("layers.json"), &bytes)?;
+        Ok(())
+    }
+
     /// Atomically write `meta.json`.
     pub fn save_meta(&self, id: &str, meta: &ProjectMeta) -> Result<()> {
         let dir = self.project_dir(id)?;

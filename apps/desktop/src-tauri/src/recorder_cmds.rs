@@ -400,6 +400,117 @@ pub async fn recorder_project_annotations_save(
     Ok(ann_path)
 }
 
+// ---------------------------------------------------------------------------
+// v2 media layers (0.7.0 multi-track): layers.json artifact + media imports
+// ---------------------------------------------------------------------------
+
+/// Read `layers.json` for a recording project. Returns the raw document
+/// (`{"version":1,"layers":[…]}`) or `{"version":1,"layers":[]}` when absent.
+#[tauri::command]
+pub fn recorder_project_layers_get(app: State<'_, App>, project_id: String) -> R<Value> {
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    match store.load_layers(&project_id).map_err(e)? {
+        Some(v) => Ok(v),
+        None => Ok(json!({"version": 1, "layers": []})),
+    }
+}
+
+/// Save `layers.json` for a recording project. The payload is validated
+/// against the engine's `TrackLayer` schema before writing — a malformed
+/// document never reaches disk (the engine would only warn-and-disable on
+/// load anyway, but rejecting early keeps the UI honest).
+#[tauri::command]
+pub fn recorder_project_layers_save(
+    app: State<'_, App>,
+    project_id: String,
+    layers: Vec<serde_json::Value>,
+) -> R<()> {
+    // Structural validation via the engine type — serde enforces the wire
+    // shape; the extra loop mirrors RenderDocument::validate's clip rules
+    // so bad clips fail at save time, not at export.
+    let typed: Vec<nexusvl_editor_engine::TrackLayer> =
+        serde_json::from_value(Value::Array(layers.clone()))
+            .map_err(|e| tr!("Invalid layers document: {e}", e = e.to_string()))?;
+    for layer in &typed {
+        if layer.id.is_empty() {
+            return Err(tr!("Layer is missing an id"));
+        }
+        for clip in &layer.clips {
+            if clip.id.is_empty() || clip.source.file.is_empty() {
+                return Err(tr!("Clip is missing an id or media file"));
+            }
+            if clip.src_out_ms <= clip.src_in_ms {
+                return Err(tr!("Clip end must be after its start"));
+            }
+            if clip.speed <= 0.0 {
+                return Err(tr!("Clip speed must be positive"));
+            }
+        }
+    }
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    store
+        .save_layers(&project_id, &json!({"version": 1, "layers": layers}))
+        .map_err(e)
+}
+
+/// Import a user-picked media file into a recording project for use as a
+/// layer clip source. Copies into `<project_dir>/media/` with a deduped
+/// name and returns the project-relative path (`"media/<name>"`).
+#[tauri::command]
+pub async fn recorder_project_media_import(
+    app: State<'_, App>,
+    project_id: String,
+    path: String,
+) -> R<String> {
+    const MEDIA_EXTS: &[&str] = &[
+        "mp4", "m4v", "mov", "webm", "mkv", "avi", "mp3", "wav", "aac", "m4a", "flac", "ogg",
+        "png", "jpg", "jpeg", "webp", "gif",
+    ];
+    let src = PathBuf::from(&path);
+    let ok_ext = src
+        .extension()
+        .and_then(|x| x.to_str())
+        .map(|x| MEDIA_EXTS.contains(&x.to_ascii_lowercase().as_str()))
+        .unwrap_or(false);
+    if !ok_ext || !src.is_file() {
+        return Err(tr!("Media source must be a video, audio or image file: {path}", path = path));
+    }
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+    let media_dir = dir.join("media");
+    std::fs::create_dir_all(&media_dir).map_err(e)?;
+
+    // Sanitize the file name (keep stem + ext, strip unsafe chars).
+    let orig = src
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "media".into());
+    let safe: String = orig
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
+        .collect();
+    let mut candidate = media_dir.join(&safe);
+    if candidate.exists() {
+        // Dedupe: "<stem>-2.<ext>", "<stem>-3.<ext>", …
+        let stem = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "media".into());
+        let ext = src.extension().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+        for n in 2..1000u32 {
+            let name = if ext.is_empty() { format!("{stem}-{n}") } else { format!("{stem}-{n}.{ext}") };
+            let p = media_dir.join(name);
+            if !p.exists() {
+                candidate = p;
+                break;
+            }
+        }
+    }
+    tokio::fs::copy(&src, &candidate).await.map_err(e)?;
+    let rel = format!("media/{}", candidate.file_name().unwrap().to_string_lossy());
+    Ok(rel)
+}
+
 /// Transcribe `screen.mp4` of a recording project with the local
 /// speech-recognition component (faster-whisper). Writes `captions.json` + SRT
 /// next to the video inside `<project_dir>/` and stores the plain text in the

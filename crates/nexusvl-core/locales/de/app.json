@@ -238,5 +238,11 @@
   "Split of {title}": "Teilung von {title}",
   "Split point must be inside the video": "Der Teilungspunkt muss innerhalb des Videos liegen",
   "Split of {title} · part {part}/{total}": "Teilung von {title} · Teil {part}/{total}",
-  "Unknown export quality: {q}": "Unbekannte Exportqualität: {q}"
+  "Unknown export quality: {q}": "Unbekannte Exportqualität: {q}",
+  "Invalid layers document: {e}": "Ungültiges Ebenen-Dokument: {e}",
+  "Layer is missing an id": "Ebene hat keine ID",
+  "Clip is missing an id or media file": "Clip hat keine ID oder Mediendatei",
+  "Clip end must be after its start": "Clip-Ende muss nach seinem Start liegen",
+  "Clip speed must be positive": "Clip-Geschwindigkeit muss positiv sein",
+  "Media source must be a video, audio or image file: {path}": "Medienquelle muss Video, Audio oder Bild sein: {path}"
 }

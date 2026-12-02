@@ -223,5 +223,11 @@
   "Split of {title}": "{title} の分割",
   "Split point must be inside the video": "分割点は動画の範囲内である必要があります",
   "Split of {title} · part {part}/{total}": "{title} の分割 · パート {part}/{total}",
-  "Unknown export quality: {q}": "不明なエクスポート品質: {q}"
+  "Unknown export quality: {q}": "不明なエクスポート品質: {q}",
+  "Invalid layers document: {e}": "レイヤードキュメントが無効です: {e}",
+  "Layer is missing an id": "レイヤーに id がありません",
+  "Clip is missing an id or media file": "クリップに id またはメディアファイルがありません",
+  "Clip end must be after its start": "クリップの終了は開始より後である必要があります",
+  "Clip speed must be positive": "クリップの速度は正である必要があります",
+  "Media source must be a video, audio or image file: {path}": "メディアソースは動画・音声・画像ファイルである必要があります: {path}"
 }

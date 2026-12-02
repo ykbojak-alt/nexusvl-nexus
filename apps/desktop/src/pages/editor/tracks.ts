@@ -1,0 +1,233 @@
+// W-070 multi-track montage: frontend model for the engine's RenderDocument
+// schema v2 `tracks.layers[] → clips[]` (crates/nexusvl-editor-engine/src/document.rs,
+// commit 5120121). Data order = render order bottom → top: the LAST enabled
+// visible layer wins overlaps (owner rule "upper track has priority"). The UI
+// shows the list top→bottom, i.e. reversed against the data — keep the mapping
+// in one place (see `uiOrder`).
+//
+// No backend save command exists yet (E-phase); callers hold this in React
+// state and persist later. All helpers are pure and immutable-friendly.
+
+export type LayerKind = "video" | "image" | "audio";
+
+export type ClipSource = { kind: "project"; file: string };
+
+/** One timed item on a media lane; timing is absolute on the output timeline. */
+export type TrackClip = {
+  id: string;
+  source: ClipSource;
+  srcInMs: number;
+  srcOutMs: number;
+  timelineStartMs: number;
+  speed: number;
+  transform: null;
+  crop: null;
+  volume: number | null;
+  gainDb: number | null;
+  muted: boolean;
+  fadeInMs: number;
+  fadeOutMs: number;
+};
+
+/** A z-ordered media lane. */
+export type TrackLayer = {
+  id: string;
+  kind: LayerKind;
+  name: string;
+  enabled: boolean;
+  locked: boolean;
+  opacity: number;
+  blend: string;
+  clips: TrackClip[];
+};
+
+export const LAYER_KINDS: { value: LayerKind; label: string }[] = [
+  { value: "video", label: "Video" },
+  { value: "image", label: "Image" },
+  { value: "audio", label: "Audio" },
+];
+
+let seq = 0;
+/** Stable-enough local id (no crypto needed; the engine only needs uniqueness). */
+function newId(prefix: string): string {
+  seq += 1;
+  return `${prefix}_${Date.now().toString(36)}_${seq}`;
+}
+
+export function newLayer(kind: LayerKind, name: string): TrackLayer {
+  return {
+    id: newId("trk"),
+    kind,
+    name,
+    enabled: true,
+    locked: false,
+    opacity: 1,
+    blend: "normal",
+    clips: [],
+  };
+}
+
+/** Output-timeline length of a clip (speed-adjusted), matching TrackClip::out_end_ms. */
+export function clipOutEndMs(c: TrackClip): number {
+  const span = Math.max(0, c.srcOutMs - c.srcInMs);
+  return c.timelineStartMs + Math.floor(span / Math.max(c.speed, Number.EPSILON));
+}
+
+/** An empty clip on a lane, spanning the given source range at timelineStart. */
+export function newClip(file: string, srcOutMs: number, timelineStartMs = 0): TrackClip {
+  return {
+    id: newId("clip"),
+    source: { kind: "project", file },
+    srcInMs: 0,
+    srcOutMs: Math.max(1, Math.round(srcOutMs)),
+    timelineStartMs,
+    speed: 1,
+    transform: null,
+    crop: null,
+    volume: null,
+    gainDb: null,
+    muted: false,
+    fadeInMs: 0,
+    fadeOutMs: 0,
+  };
+}
+
+// ---- list operations (pure, always return a new array) ----
+
+export function addLayer(layers: TrackLayer[], kind: LayerKind, name: string): TrackLayer[] {
+  // Append = new layer on top (highest priority), matching "create new track" intent.
+  return [...layers, newLayer(kind, name)];
+}
+
+export function removeLayer(layers: TrackLayer[], id: string): TrackLayer[] {
+  return layers.filter((l) => l.id !== id);
+}
+
+/**
+ * Move a layer within the canonical bottom→top array.
+ * `dir = "up"` raises render priority (later in array); `"down"` lowers it.
+ */
+export function moveLayer(layers: TrackLayer[], id: string, dir: "up" | "down"): TrackLayer[] {
+  const i = layers.findIndex((l) => l.id === id);
+  if (i < 0) return layers;
+  const j = dir === "up" ? i + 1 : i - 1;
+  if (j < 0 || j >= layers.length) return layers;
+  const next = layers.slice();
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
+
+export function updateLayer(layers: TrackLayer[], id: string, patch: Partial<TrackLayer>): TrackLayer[] {
+  return layers.map((l) => (l.id === id ? { ...l, ...patch } : l));
+}
+
+export function toggleLayerEnabled(layers: TrackLayer[], id: string): TrackLayer[] {
+  return layers.map((l) => (l.id === id ? { ...l, enabled: !l.enabled } : l));
+}
+
+export function toggleLayerLocked(layers: TrackLayer[], id: string): TrackLayer[] {
+  return layers.map((l) => (l.id === id ? { ...l, locked: !l.locked } : l));
+}
+
+/** UI order: top of the panel = last array element (highest render priority). */
+export function uiOrder(layers: TrackLayer[]): TrackLayer[] {
+  return layers.slice().reverse();
+}
+
+/** Move a clip's whole time span (drag body); keeps duration, clamps start ≥ 0. */
+export function moveClip(layer: TrackLayer, clipId: string, timelineStartMs: number): TrackLayer {
+  return {
+    ...layer,
+    clips: layer.clips.map((c) =>
+      c.id === clipId ? { ...c, timelineStartMs: Math.max(0, Math.round(timelineStartMs)) } : c,
+    ),
+  };
+}
+
+/**
+ * Trim one edge of a clip (drag handle).
+ * `edge = "start"` moves `timelineStartMs` and `srcInMs` together so the visible
+ * media stays put — but only within the source's own bounds; `"end"` changes
+ * `srcOutMs` (hence the clip's output length).
+ */
+export function trimClip(
+  layer: TrackLayer,
+  clipId: string,
+  edge: "start" | "end",
+  valueMs: number,
+  opts: { durationMs: number },
+): TrackLayer {
+  return {
+    ...layer,
+    clips: layer.clips.map((c) => {
+      if (c.id !== clipId) return c;
+      if (edge === "start") {
+        // Don't let the start cross the clip's current end or the output duration.
+        const maxStart = Math.min(clipOutEndMs(c) - 1, Math.max(0, opts.durationMs));
+        const start = clamp(Math.round(valueMs), 0, Math.max(0, maxStart));
+        const deltaOut = start - c.timelineStartMs;
+        return {
+          ...c,
+          timelineStartMs: start,
+          srcInMs: Math.max(0, c.srcInMs + deltaOut),
+        };
+      }
+      const srcSpan = Math.max(1, Math.round(valueMs - c.timelineStartMs));
+      return { ...c, srcOutMs: c.srcInMs + srcSpan };
+    }),
+  };
+}
+
+export function removeClip(layer: TrackLayer, clipId: string): TrackLayer {
+  return { ...layer, clips: layer.clips.filter((c) => c.id !== clipId) };
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, v));
+}
+
+/**
+ * Mirror of the engine's `timeline::clips::resolve_clips`: flatten enabled
+ * layers' clips onto the output timeline, clamped to `[0, durationMs]`, in
+ * bottom→top order. Used to draw overlapping clips and to answer "what is on
+ * screen at t". Keep in sync with crates/nexusvl-editor-engine/src/timeline/clips.rs.
+ */
+export type ClipPlan = {
+  layerIndex: number;
+  layerId: string;
+  layerKind: LayerKind;
+  clipId: string;
+  file: string;
+  outStartMs: number;
+  outEndMs: number;
+  opacity: number;
+  muted: boolean;
+};
+
+export function resolveClips(layers: TrackLayer[], durationMs: number): ClipPlan[] {
+  const dur = Math.max(0, durationMs);
+  const out: ClipPlan[] = [];
+  layers.forEach((layer, layerIndex) => {
+    if (!layer.enabled) return;
+    for (const c of layer.clips) {
+      if (c.srcOutMs <= c.srcInMs || c.speed <= 0) continue;
+      const outSpan = Math.floor((c.srcOutMs - c.srcInMs) / c.speed);
+      if (outSpan <= 0) continue;
+      const outStart = clamp(c.timelineStartMs, 0, dur);
+      const outEnd = Math.min(outStart + outSpan, dur);
+      if (outEnd <= outStart) continue;
+      out.push({
+        layerIndex,
+        layerId: layer.id,
+        layerKind: layer.kind,
+        clipId: c.id,
+        file: c.source.file,
+        outStartMs: outStart,
+        outEndMs: outEnd,
+        opacity: layer.opacity,
+        muted: c.muted,
+      });
+    }
+  });
+  return out;
+}

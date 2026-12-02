@@ -50,5 +50,11 @@
   },
   "Annotations§file type in the annotations file picker": "Annotations",
   "Lets phones you paired on the same Wi-Fi find this computer": "Lets phones you paired on the same Wi-Fi find this computer",
-  "Unknown export quality: {q}": "Unknown export quality: {q}"
+  "Unknown export quality: {q}": "Unknown export quality: {q}",
+  "Invalid layers document: {e}": "Invalid layers document: {e}",
+  "Layer is missing an id": "Layer is missing an id",
+  "Clip is missing an id or media file": "Clip is missing an id or media file",
+  "Clip end must be after its start": "Clip end must be after its start",
+  "Clip speed must be positive": "Clip speed must be positive",
+  "Media source must be a video, audio or image file: {path}": "Media source must be a video, audio or image file: {path}"
 }

@@ -238,5 +238,11 @@
   "Split of {title}": "División de {title}",
   "Split point must be inside the video": "El punto de división debe estar dentro del video",
   "Split of {title} · part {part}/{total}": "División de {title} · parte {part}/{total}",
-  "Unknown export quality: {q}": "Calidad de exportación desconocida: {q}"
+  "Unknown export quality: {q}": "Calidad de exportación desconocida: {q}",
+  "Invalid layers document: {e}": "Documento de capas no válido: {e}",
+  "Layer is missing an id": "A la capa le falta un id",
+  "Clip is missing an id or media file": "Al clip le falta un id o archivo multimedia",
+  "Clip end must be after its start": "El fin del clip debe ser posterior a su inicio",
+  "Clip speed must be positive": "La velocidad del clip debe ser positiva",
+  "Media source must be a video, audio or image file: {path}": "La fuente debe ser vídeo, audio o imagen: {path}"
 }
