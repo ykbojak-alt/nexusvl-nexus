@@ -11,6 +11,7 @@ import { TextField } from "@/components/ui/text-field";
 import { t } from "@/i18n";
 import { errText, invoke, reveal } from "@/lib/bridge";
 import { bytes, clock, whenLabel } from "@/lib/format";
+import { go, useRoute } from "@/lib/route";
 import { notify } from "@/lib/notify";
 import { modKey } from "@/lib/os";
 import { useApp } from "@/lib/store";
@@ -629,6 +630,14 @@ export function Record() {
                       >
                         {t("Show in folder")}
                       </button>
+                      <Button
+                        variant="ghost"
+                        onClick={() => void go("editor", { projectId: r.id })}
+                        loading={busy === "launch"}
+                        disabled={!!busy || !enabled}
+                      >
+                        {t("Open editor")}
+                      </Button>
                     </div>
                   ))
                 )}
