@@ -20,29 +20,24 @@ differed (`ass_overlay` vs `gpu_compositor`, fallback `ass_overlay`).
 
 ## Findings
 
-### F1 — CONFIRMED BUG: premultiplied-alpha double application (GPU path)
+### F1 — FIXED (b43ae38): premultiplied-alpha double application
 
-The GPU overlay intermediate stores **premultiplied RGB with straight
-alpha**. Decoded `.mov` probe frame (64×48, box fill): pixel =
-`(89,0,0,89)` — RGB already scaled by α=0.35 (would be `(255,0,0,89)`
-for straight alpha). ffmpeg `overlay` treats the input as straight
-alpha, so semi-transparent fills contribute `fill·α²` instead of
-`fill·α`.
+**Original finding (pre-fix artifacts superseded — metrics.json/PNGs below
+are the POST-FIX re-run):** the GPU `.mov` intermediate stored
+premultiplied RGB + straight alpha; ffmpeg `overlay` composited it as
+straight → semi-transparent prims contributed `fill·α²`.
 
-Pixel-level proof (t=2.5, box interior, src=(0,255,255)):
-- intended 35% red blend → `(89,184,184)` — **CPU/ASS output matches
-  exactly**;
-- observed GPU `(31,171,172)` = `src·0.65 + (89,18,18)·0.35` — i.e.
-  premultiplied RGB re-blended as straight. Effective fill ≈ 12% instead
-  of 35%.
+Post-fix verification (ALICE `b43ae38`, unpremultiply on GPU readback):
+- box interior pixel now `(88,181,182)` GPU vs `(88,184,184)` CPU —
+  intended ~35% fill on both paths;
+- whole-frame %px>16 dropped **11.8–19.0% → 1.75–8.63%**;
+- box region %px>16 dropped **99.4–99.7% → 4.3–14.0%** (residual =
+  outline style: ASS dark `\bord` vs GPU colored stroke, plus edge AA);
+- far-field noise floor unchanged (~0.5–0.8%) — no new artifacts.
 
-Consequence: every semi-transparent prim is too faint — filled boxes
-(~3× too transparent), highlight fills, and **all antialiased glyph
-edges** (text looks thinner/dimmer vs libass). Opaque content unaffected.
-Root cause candidate: `wgpu::BlendState::ALPHA_BLENDING` in
-`gpu/device.rs` produces premultiplied RGB in the target; readback →
-rawvideo rgba → qtrle → `overlay` never unpremultiplies. Fix direction:
-unpremultiply on readback (rgb/a where a>0) or emit straight-alpha.
+Original evidence retained for the record: decoded `.mov` probe frame
+showed fill pixel `(89,0,0,89)` (premultiplied RGB); buggy GPU output
+`(31,171,172)` = `src·0.65 + premult(89,18,18)·0.35` exactly.
 
 ### F2 — Expected rasterization divergence (glyphon vs libass)
 
