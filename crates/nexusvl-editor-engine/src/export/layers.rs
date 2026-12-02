@@ -19,8 +19,9 @@
 //!   `build_argv` mixes via `amix normalize=0 + alimiter`.
 //!
 //! Deliberate MVP limits (all surfaced as warnings, never silent):
-//! - `speed != 1.0` clips are SKIPPED (validate_document warns too) —
-//!   rendering them at 1x would be silently wrong timing.
+//! - `speed != 1.0` is supported: video via `setpts=PTS/speed`, audio via
+//!   chained `atempo` (0.5–2.0 per instance). Extreme ratios render but
+//!   may judder (no minterpolate) — documented, not silent.
 //! - `muted` audio clips are excluded from the mix (user intent).
 //! - Video/image clip `volume`/`gainDb`/`muted` are ignored — only
 //!   `LayerKind::Audio` clips feed the audio bus.
@@ -93,7 +94,7 @@ pub struct LayerGraph {
     pub audio: Vec<AudioChain>,
     /// Clips rendered (video chains + audio chains emitted).
     pub clips_rendered: u32,
-    /// Clips skipped (caps, speed!=1, missing stream, muted n/a).
+    /// Clips skipped (caps, missing stream, muted n/a).
     pub clips_skipped: u32,
     /// Distinct layers that contributed ≥1 chain.
     pub layers_rendered: u32,
@@ -203,7 +204,6 @@ pub fn plan(
     let mut image_max_span: HashMap<(String, bool), f64> = HashMap::new();
     let mut eligible: Vec<(&ClipPlan, &TrackClip, &TrackLayer)> = Vec::new();
     let mut non_normal_blend_warned = false;
-    let mut speed_skips = 0u32;
 
     for p in &final_plans {
         let layer = &doc.tracks.layers[p.layer_index];
@@ -214,13 +214,6 @@ pub fn plan(
                 "layer '{}' blend '{}' not supported — rendered normal",
                 layer.id, layer.blend
             ));
-        }
-        // speed!=1: resolver already shaped the out-window for it; rendering
-        // at 1x would be silently wrong → skip honestly (validate warns too).
-        if (p.speed - 1.0).abs() > f64::EPSILON {
-            speed_skips += 1;
-            skipped += 1;
-            continue;
         }
         // muted audio clip = user intent, exclude silently. `muted` on
         // visual clips is irrelevant — we don't take their audio anyway.
@@ -320,10 +313,19 @@ pub fn plan(
                     "trim=duration={span_s:.3},setpts=PTS-STARTPTS+{t0:.3}/TB"
                 ));
             } else {
+                // speed != 1 compresses/expands the source timestamps —
+                // output span becomes src_span/speed (ClipPlan already
+                // shaped the enable window the same way).
+                let pts = if (p.speed - 1.0).abs() > f64::EPSILON {
+                    format!("setpts=(PTS-STARTPTS)/{:.6}+{t0:.3}/TB", p.speed)
+                } else {
+                    format!("setpts=PTS-STARTPTS+{t0:.3}/TB")
+                };
                 f.push_str(&format!(
-                    "trim=start={}:end={},setpts=PTS-STARTPTS+{t0:.3}/TB",
+                    "trim=start={}:end={},{}",
                     secs(clip.src_in_ms),
-                    secs(clip.src_out_ms)
+                    secs(clip.src_out_ms),
+                    pts
                 ));
             }
             if let Some(c) = clip.crop {
@@ -360,23 +362,34 @@ pub fn plan(
             let si = secs(clip.src_in_ms);
             let so = secs(clip.src_out_ms);
             let clip_dur_s = ((clip.src_out_ms - clip.src_in_ms).max(1) as f64) / 1000.0;
+            // Fades live on the OUTPUT timeline: the clip's audible span
+            // is src_span/speed (ClipPlan.out_* already reflects that).
+            let out_clip_dur_s = clip_dur_s / p.speed.max(f64::EPSILON);
             let t0_ms = p.out_start_ms.max(0);
             let mut f = format!(
                 "[{input_idx}:a]atrim=start={si}:end={so},asetpts=PTS-STARTPTS,aresample=async=1:first_pts=0,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
             );
+            // Variable speed: chained atempo (each instance covers
+            // 0.5–2.0×; wider ratios cascade).
+            if (p.speed - 1.0).abs() > f64::EPSILON {
+                f.push_str(&atempo_chain(p.speed));
+            }
             // Level: gainDb (dB) wins over linear volume when both set.
             if let Some(db) = clip.gain_db {
                 f.push_str(&format!(",volume={db:.2}dB"));
             } else if let Some(v) = clip.volume {
                 f.push_str(&format!(",volume={v:.3}"));
             }
-            let fi_s = (clip.fade_in_ms.max(0) as f64 / 1000.0).min(clip_dur_s);
-            let fo_s = (clip.fade_out_ms.max(0) as f64 / 1000.0).min(clip_dur_s);
+            let fi_s = (clip.fade_in_ms.max(0) as f64 / 1000.0).min(out_clip_dur_s);
+            let fo_s = (clip.fade_out_ms.max(0) as f64 / 1000.0).min(out_clip_dur_s);
             if fi_s > 0.0 {
                 f.push_str(&format!(",afade=t=in:st=0:d={fi_s:.3}"));
             }
-            if fo_s > 0.0 && clip_dur_s - fo_s > 0.0 {
-                f.push_str(&format!(",afade=t=out:st={:.3}:d={fo_s:.3}", clip_dur_s - fo_s));
+            if fo_s > 0.0 && out_clip_dur_s - fo_s > 0.0 {
+                f.push_str(&format!(
+                    ",afade=t=out:st={:.3}:d={fo_s:.3}",
+                    out_clip_dur_s - fo_s
+                ));
             }
             f.push_str(&format!(",adelay={t0_ms}|{t0_ms},apad,atrim=0:{out_s:.3},asetpts=PTS-STARTPTS"));
             let label = format!("[al{aseq}]");
@@ -387,14 +400,26 @@ pub fn plan(
         g.clips_rendered += 1;
     }
 
-    if speed_skips > 0 {
-        warnings.push(format!(
-            "{speed_skips} layer clip(s) with speed != 1.0 skipped — variable speed not supported yet"
-        ));
-    }
     g.clips_skipped += skipped;
     g.layers_rendered = layer_set.len() as u32;
     g
+}
+
+/// `atempo` filter chain covering `speed` — each instance handles
+/// 0.5–2.0×, wider ratios cascade (e.g. 4× → `atempo=2,atempo=2`).
+fn atempo_chain(speed: f64) -> String {
+    let mut s = speed;
+    let mut parts: Vec<String> = Vec::new();
+    while s > 2.0 {
+        parts.push("atempo=2.000".into());
+        s /= 2.0;
+    }
+    while s < 0.5 {
+        parts.push("atempo=0.500".into());
+        s /= 0.5;
+    }
+    parts.push(format!("atempo={s:.3}"));
+    format!(",{}", parts.join(","))
 }
 
 /// ffmpeg seconds with millisecond precision (same as export::secs).
@@ -515,7 +540,7 @@ mod tests {
     }
 
     #[test]
-    fn muted_audio_and_speed_clips_skipped() {
+    fn muted_audio_excluded_speed_clips_render() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("a.wav"), b"x").unwrap();
         std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
@@ -523,16 +548,37 @@ mod tests {
         muted.muted = true;
         let mut fast = clip("f", "v.mp4", "project");
         fast.speed = 2.0;
+        let mut slow_a = clip("s", "a.wav", "project");
+        slow_a.speed = 0.5;
         let d = doc_with(vec![
-            layer("LA", LayerKind::Audio, vec![muted]),
+            layer("LA", LayerKind::Audio, vec![muted, slow_a]),
             layer("LV", LayerKind::Video, vec![fast]),
         ]);
         let mut w = Vec::new();
         let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
-        assert!(g.audio.is_empty(), "muted clip excluded");
-        assert!(g.video.is_empty(), "speed!=1 clip skipped");
-        assert_eq!(g.clips_skipped, 1, "only speed skip counted; muted is intent");
-        assert!(w.iter().any(|x| x.contains("speed")), "speed skip should warn? {:?}", w);
+        assert_eq!(g.audio.len(), 1, "muted excluded, slow audio kept");
+        assert_eq!(g.video.len(), 1, "speed!=1 video now renders");
+        assert_eq!(g.clips_rendered, 2);
+        // 2x video: timestamps compressed → setpts division by speed.
+        assert!(
+            g.video[0].filter.contains("setpts=(PTS-STARTPTS)/2.000000"),
+            "{}",
+            g.video[0].filter
+        );
+        // 0.5x audio: atempo=0.500 stretches; out span doubles to 4s but
+        // clamps at doc duration 2s via resolver.
+        assert!(
+            g.audio[0].filter.contains("atempo=0.500"),
+            "{}",
+            g.audio[0].filter
+        );
+    }
+
+    #[test]
+    fn atempo_chain_cascades_wide_ratios() {
+        assert_eq!(atempo_chain(1.5), ",atempo=1.500");
+        assert_eq!(atempo_chain(4.0), ",atempo=2.000,atempo=2.000");
+        assert_eq!(atempo_chain(0.25), ",atempo=0.500,atempo=0.500");
     }
 
     #[test]

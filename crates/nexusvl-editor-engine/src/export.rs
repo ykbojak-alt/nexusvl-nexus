@@ -107,7 +107,7 @@ pub struct LayersInfo {
     pub layers: u32,
     /// Clips actually rendered into the filter graph.
     pub clips: u32,
-    /// Clips skipped (caps, speed!=1, missing stream, muted n/a).
+    /// Clips skipped (caps, missing stream, muted n/a).
     pub skipped: u32,
 }
 

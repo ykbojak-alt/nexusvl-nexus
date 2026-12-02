@@ -311,12 +311,7 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
                     layer.id, clip.id, clip.source.file
                 ));
             }
-            if clip.speed != 1.0 {
-                warnings.push(format!(
-                    "layer '{}' clip '{}': speed {:.2}x not supported yet — clip skipped at export",
-                    layer.id, clip.id, clip.speed
-                ));
-            }
+            // speed != 1.0 renders via setpts/atempo — no warning needed.
             if clip.out_end_ms() > doc.timeline.duration_ms {
                 warnings.push(format!(
                     "layer '{}' clip '{}': ends at {}ms beyond timeline duration {}ms — clamped at export",

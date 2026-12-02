@@ -193,9 +193,9 @@ pub struct TrackClip {
     /// Placement on the output timeline (ms).
     #[serde(default)]
     pub timeline_start_ms: i64,
-    /// Playback speed multiplier. `!= 1.0` is schema-allowed but the
-    /// engine rejects it with a structured warning until E-phase support
-    /// lands — never silently wrong timing.
+    /// Playback speed multiplier. `!= 1.0` is supported: video retimestamps
+    /// via `setpts`, audio via chained `atempo`; extreme ratios may judder
+    /// (no minterpolate) — documented limitation, not an error.
     #[serde(default = "one_f64")]
     pub speed: f64,
     /// Video/image placement: pixel rect on canvas. `None` = fit into
