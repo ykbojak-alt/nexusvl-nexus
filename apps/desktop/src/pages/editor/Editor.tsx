@@ -7,6 +7,8 @@ import { Select, type SelectOption } from "@/components/ui/select";
 import { go, useRoute } from "@/lib/route";
 import { notify } from "@/lib/notify";
 import { onEvent } from "@/lib/store";
+import { errText, reveal } from "@/lib/bridge";
+import { AlertDialog } from "@/components/ui/dialog";
 import { TracksPanel, TrackInspector } from "./TracksPanel";
 import type { LayerKind, TrackLayer } from "./tracks";
 import { addLayer, appendClip, deleteClip, newClip, normalizeLayers, setTransition, splitClip } from "./tracks";
@@ -87,6 +89,15 @@ export function Editor() {
   const [exportPresets, setExportPresets] = useState<SelectOption[]>(EXPORT_PRESETS);
   const [exportDone, setExportDone] = useState(false);
   const [exportOutput, setExportOutput] = useState<string | null>(null);
+  const [exportReport, setExportReport] = useState<ExportReport | null>(null);
+  const [exportStage, setExportStage] = useState<string | null>(null);
+  const [exportPct, setExportPct] = useState(0);
+  const [exportTaskId, setExportTaskId] = useState<number | null>(null);
+  // Save location: chosen folder + file name; null path = engine default.
+  const [exportFolder, setExportFolder] = useState<string | null>(null);
+  const [exportName, setExportName] = useState("");
+  // Non-null ⇒ a file already exists at this path; show the overwrite confirm.
+  const [overwriteAsk, setOverwriteAsk] = useState<string | null>(null);
   const [includeAnnotations, setIncludeAnnotations] = useState(false);
   const [annotations, setAnnotations] = useState<AnnotationItem[]>([]);
   const [showForm, setShowForm] = useState(false);
@@ -479,20 +490,103 @@ export function Editor() {
     }
   }, [projectId, narrating, reloadLayers]);
 
-  const handleExport = useCallback(async () => {
-    if (!projectId || exporting) return;
-    try {
-      setExporting(true);
-      const report = await invoke<ExportReport>("editor_export", { project_id: projectId, preset_id: exportPreset, include_annotations: includeAnnotations, quality: exportQuality });
-      setExportDone(true);
-      setExportOutput(report?.output_path ?? null);
-      notify(t("Export completed"), report?.ok ? t("Export saved") : t("Export failed"));
-    } catch (e) {
-      notify(t("Couldn't do that"), String(e));
-    } finally {
-      setExporting(false);
+  // Map the engine's export stage to a localized label (names from recorder_cmds).
+  const stageLabel = (stage: string | null): string => {
+    switch (stage) {
+      case "probing": return t("Preparing export…");
+      case "rendering": return t("Rendering…");
+      case "encoding": return t("Encoding…");
+      case "muxing": return t("Muxing…");
+      case "thumbnailing": return t("Finalizing…");
+      default: return t("Exporting…");
     }
-  }, [projectId, exporting, exportPreset, exportQuality, includeAnnotations]);
+  };
+
+  // Compute the absolute output path from the chosen folder + name (engine
+  // forces the preset's extension, so the name need not carry one).
+  const resolvedOutputPath = (): string | null => {
+    if (!exportFolder) return null;
+    const name = exportName.trim().replace(/[\\/]/g, "-") || exportPreset;
+    return `${exportFolder.replace(/[\\/]+$/, "")}/${name}`;
+  };
+
+  const runExport = useCallback(
+    async (outputPath: string | null, overwrite: boolean) => {
+      if (!projectId) return;
+      setExporting(true);
+      setExportStage(null);
+      setExportPct(0);
+      setExportTaskId(null);
+      // Track the export task for stage progress + cancel.
+      const off = onEvent("task", (ev) => {
+        if (ev.task.kind !== "export-project") return;
+        if (ev.task.st === "run") {
+          setExportTaskId(ev.task.id);
+          const pct = Math.round(ev.task.pct ?? 0);
+          setExportPct(pct);
+          // The backend reports stages only as coarse percents (recorder_cmds):
+          // probing 5 · rendering 10 · encoding 20–92 · muxing 95 · final 98.
+          setExportStage(
+            pct < 8 ? "probing" : pct < 20 ? "rendering" : pct < 93 ? "encoding" : pct < 97 ? "muxing" : "thumbnailing",
+          );
+        }
+      });
+      try {
+        const report = await invoke<ExportReport>("editor_export", {
+          project_id: projectId,
+          preset_id: exportPreset,
+          include_annotations: includeAnnotations,
+          quality: exportQuality,
+          output_path: outputPath,
+          overwrite,
+        });
+        setExportDone(true);
+        setExportReport(report ?? null);
+        setExportOutput(report?.output_path ?? null);
+        notify(t("Export completed"), report?.ok ? t("Export saved") : t("Export failed"));
+      } catch (e) {
+        const msg = errText(e);
+        // Backend signals a pre-existing file with "output exists" — ask to replace.
+        if (/output exists/i.test(msg)) {
+          setOverwriteAsk(outputPath ?? "");
+        } else {
+          notify(t("Couldn't do that"), msg);
+        }
+      } finally {
+        off();
+        setExporting(false);
+        setExportStage(null);
+        setExportPct(0);
+        setExportTaskId(null);
+      }
+    },
+    [projectId, exportPreset, exportQuality, includeAnnotations],
+  );
+
+  const handleExport = useCallback(() => {
+    if (!projectId || exporting) return;
+    // overwrite=false first: if the file exists the backend refuses so we can ask.
+    void runExport(resolvedOutputPath(), false);
+  }, [projectId, exporting, runExport, exportFolder, exportName, exportPreset]);
+
+  const pickExportFolder = useCallback(async () => {
+    try {
+      const dir = await invoke<string | null>("pick_folder", { title: t("Choose where to save") });
+      if (dir) setExportFolder(dir);
+    } catch (e) {
+      notify(t("Couldn't choose a folder"), errText(e));
+    }
+  }, []);
+
+  const cancelExport = useCallback(async () => {
+    if (exportTaskId == null) return;
+    try {
+      await invoke("task_cancel", { id: exportTaskId });
+      notify(t("Export canceled"));
+    } catch {
+      /* best-effort */
+    }
+  }, [exportTaskId]);
 
   const handleAdd = () => {
     setEditing(null);
@@ -884,14 +978,43 @@ export function Editor() {
                 </label>
                 <Button
                   size="sm"
+                  variant="ghost"
+                  onClick={pickExportFolder}
+                  disabled={exporting || !projectId || !project}
+                >
+                  {t("Save to…")}
+                </Button>
+                {exportFolder && (
+                  <input
+                    type="text"
+                    className="cp-editor-export-name"
+                    value={exportName}
+                    placeholder={`${exportPreset}`}
+                    onChange={(e) => setExportName(e.target.value)}
+                    disabled={exporting}
+                    aria-label={t("Output file")}
+                    title={resolvedOutputPath() ?? exportFolder}
+                  />
+                )}
+                <Button
+                  size="sm"
                   onClick={handleExport}
                   loading={exporting}
                   disabled={exporting || !projectId || !project}
                 >
                   {exporting ? t("Exporting…") : exportDone ? t("Export again") : t("Export project")}
                 </Button>
+                {exporting && (
+                  <span className="cp-editor-export-progress" role="status">
+                    <span className="cp-editor-export-progress-label">{stageLabel(exportStage)}</span>
+                    <span className="cp-editor-export-progress-pct">{exportPct}%</span>
+                    <Button size="sm" variant="ghost" onClick={() => void cancelExport()} disabled={exportTaskId == null}>
+                      {t("Cancel export")}
+                    </Button>
+                  </span>
+                )}
                 {exportDone && (
-                  <span className="cp-editor-export-status">{t("MP4")}</span>
+                  <span className="cp-editor-export-status">{exportReport?.settings?.container?.toUpperCase() ?? t("MP4")}</span>
                 )}
                 <Button
                   size="sm"
@@ -902,6 +1025,38 @@ export function Editor() {
                   {t("Open video")}
                 </Button>
               </div>
+              {exportDone && exportReport?.settings && (
+                <div className="cp-editor-export-report">
+                  <div className="cp-editor-export-report-head">
+                    <b>{t("Effective settings")}</b>
+                    {exportOutput && (
+                      <a
+                        className="cp-editor-export-report-path"
+                        href="#"
+                        title={exportOutput}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          void reveal(exportOutput);
+                        }}
+                      >
+                        {t("Exported to {path}", { path: exportOutput })}
+                      </a>
+                    )}
+                  </div>
+                  <dl className="cp-editor-export-report-grid">
+                    <ReportRow label={t("Preset")} value={exportReport.settings.preset_label ?? exportReport.settings.preset_id} />
+                    <ReportRow label={t("Quality: {quality}", { quality: exportReport.settings.quality })} value={exportReport.settings.encoder_preset} />
+                    <ReportRow label={t("Container")} value={exportReport.settings.container} />
+                    <ReportRow label={t("Video codec")} value={exportReport.settings.video_codec} />
+                    {exportReport.settings.crf != null && <ReportRow label={t("CRF")} value={String(exportReport.settings.crf)} />}
+                    {exportReport.settings.bitrate_kbps != null && <ReportRow label={t("Bitrate (kbps)")} value={String(exportReport.settings.bitrate_kbps)} />}
+                    <ReportRow
+                      label={t("Hardware acceleration")}
+                      value={exportReport.settings.hw_accel ?? exportReport.settings.encoder_policy}
+                    />
+                  </dl>
+                </div>
+              )}
             </div>
           ) : (
             <div className="cp-pane cp-rec-hero">
@@ -912,7 +1067,30 @@ export function Editor() {
           )}
         </div>
       </div>
+
+      <AlertDialog
+        open={overwriteAsk !== null}
+        title={t("Overwrite existing file?")}
+        description={t("The file already exists. Replace it?")}
+        confirmLabel={t("Overwrite")}
+        cancelLabel={t("Pick another name")}
+        onCancel={() => setOverwriteAsk(null)}
+        onConfirm={async () => {
+          const path = overwriteAsk;
+          setOverwriteAsk(null);
+          await runExport(path, true);
+        }}
+      />
     </main>
+  );
+}
+
+function ReportRow({ label, value }: { label: string; value: string }) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </>
   );
 }
 
@@ -1418,6 +1596,7 @@ type ExportReport = {
   document_rev: string;
   output_path: string;
   duration_ms: number;
+  settings?: EffectiveExport;
   renderer: { requested: string; effective: string; backend: string; parity_grade: string };
   encoder: { requested: string; effective: string; hw_accel: string };
   layout: { template: string; canvas: { w: number; h: number }; aspect: string };
@@ -1430,6 +1609,26 @@ type ExportReport = {
   fallbacks: { layer: string; requested: string; effective: string; reason: string }[];
   warnings: string[];
   command: string[];
+};
+
+/** Effective encoding settings echoed by the engine (E4X, commit 7328083). */
+type EffectiveExport = {
+  preset_id: string;
+  preset_label?: string | null;
+  container: string;
+  video_codec: string;
+  audio_codec: string;
+  audio_policy: string;
+  encoder_preset: string;
+  quality: string;
+  crf?: number | null;
+  bitrate_kbps?: number | null;
+  resolution?: { w?: number; h?: number } | null;
+  fps?: number | null;
+  aspect?: string | null;
+  layout_template?: string | null;
+  encoder_policy: string;
+  hw_accel?: string | null;
 };
 
 // ---------------------------------------------------------------------------
