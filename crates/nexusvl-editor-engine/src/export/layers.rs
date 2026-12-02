@@ -31,7 +31,7 @@
 //!   clips per layer — excess clips are skipped with a warning.
 
 use crate::document::{LayerKind, RenderDocument, TrackClip, TrackLayer};
-use crate::timeline::clips::{apply_layer_caps, MAX_LAYERS};
+use crate::timeline::clips::apply_layer_caps;
 use crate::timeline::{resolve_clips, ClipPlan};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -168,6 +168,17 @@ pub fn plan(
         if p.layer_kind == LayerKind::Audio && p.muted {
             continue;
         }
+        // Defense in depth: validate() rejects unsafe paths, but a doc can
+        // reach plan() unvalidated — never join an unsafe project-relative
+        // file onto the filesystem.
+        if !crate::document::is_safe_project_rel(&p.file) {
+            skipped += 1;
+            warnings.push(format!(
+                "layer '{}' clip '{}': unsafe source.file — skipped",
+                p.layer_id, p.clip_id
+            ));
+            continue;
+        }
         let path = base_dir.join(&p.file);
         if !path.is_file() {
             skipped += 1;
@@ -285,13 +296,20 @@ pub fn plan(
                 f.push_str(&format!(
                     "trim=start={}:end={},{}",
                     secs(clip.src_in_ms),
-                    secs(clip.src_out_ms + ext_src_ms),
+                    secs(clip.src_out_ms.saturating_add(ext_src_ms)),
                     pts
                 ));
             }
             if let Some(c) = clip.crop {
                 if c.w > 0 && c.h > 0 {
-                    f.push_str(&format!(",crop={}:{}:{}:{}", c.w, c.h, c.x, c.y));
+                    // Negative crop offsets make ffmpeg abort — clamp to 0.
+                    f.push_str(&format!(
+                        ",crop={}:{}:{}:{}",
+                        c.w,
+                        c.h,
+                        c.x.max(0),
+                        c.y.max(0)
+                    ));
                 }
             }
             // Placement: explicit transform rect wins; otherwise fit the
@@ -358,7 +376,7 @@ pub fn plan(
             let ext_src_ms =
                 ((p.vis_end_ms - p.out_end_ms) as f64 * p.speed).round() as i64;
             let si = secs(clip.src_in_ms);
-            let so = secs(clip.src_out_ms + ext_src_ms);
+            let so = secs(clip.src_out_ms.saturating_add(ext_src_ms));
             let clip_dur_s = ((clip.src_out_ms - clip.src_in_ms).max(1) as f64) / 1000.0;
             // Fades live on the OUTPUT timeline: the clip's audible span
             // is src_span/speed (ClipPlan.out_* already reflects that).
@@ -456,6 +474,7 @@ fn secs(ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::timeline::clips::MAX_LAYERS;
     use crate::document::*;
 
     fn clip(id: &str, file: &str, _kind_src: &str) -> TrackClip {

@@ -295,6 +295,7 @@ impl PreviewSession {
                 for clip in &layer.clips {
                     if !seen.insert(clip.source.file.clone())
                         || !kept_visual_files.contains(&clip.source.file)
+                        || !crate::document::is_safe_project_rel(&clip.source.file)
                     {
                         continue;
                     }
@@ -361,6 +362,7 @@ impl PreviewSession {
                 for clip in &layer.clips {
                     if !seen.insert(clip.source.file.clone())
                         || !kept_audio_files.contains(&clip.source.file)
+                        || !crate::document::is_safe_project_rel(&clip.source.file)
                     {
                         continue;
                     }

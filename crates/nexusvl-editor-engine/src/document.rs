@@ -307,6 +307,27 @@ fn normal_blend() -> String {
     "normal".into()
 }
 
+/// True when `file` is a safe project-relative media path: relative only,
+/// no `..`/root/prefix components, no backslashes (a `\` is a separator on
+/// Windows but a literal char elsewhere — rejecting it keeps one document
+/// safe on every platform). Every render path joins `file` onto the
+/// project dir, so unsafe values must never reach the filesystem.
+pub fn is_safe_project_rel(file: &str) -> bool {
+    if file.is_empty() || file.contains('\\') {
+        return false;
+    }
+    // `X:` drive prefix is absolute on Windows but a plain name elsewhere —
+    // reject it everywhere so one document is safe on every platform.
+    let b = file.as_bytes();
+    if b.len() >= 2 && b[1] == b':' {
+        return false;
+    }
+    let p = std::path::Path::new(file);
+    !p.is_absolute()
+        && p.components()
+            .all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir))
+}
+
 impl TrackLayer {
     /// Whether this layer contributes pixels (video/image kind).
     pub fn is_visual(&self) -> bool {
@@ -1017,6 +1038,25 @@ impl RenderDocument {
         if self.source.screen.is_empty() {
             return Err("source.screen is required".into());
         }
+        // Every project-relative media path must stay inside the project
+        // dir — render paths join these names onto it unchecked.
+        let rel_files = [
+            Some(self.source.screen.as_str()),
+            self.source.camera.as_deref(),
+            self.source.cursor.as_deref(),
+            self.source.annotations.as_deref(),
+            self.source.captions.as_deref(),
+            self.source.meta.as_deref(),
+            self.tracks.camera.file.as_deref(),
+            self.tracks.cursor.file.as_deref(),
+            self.tracks.annotations.file.as_deref(),
+            self.tracks.captions.file.as_deref(),
+        ];
+        for f in rel_files.into_iter().flatten() {
+            if !is_safe_project_rel(f) {
+                return Err(format!("unsafe project-relative path: {f}"));
+            }
+        }
         // v2 layers: structural checks only — file existence/probe is the
         // contract validator's job (same split as the fixed tracks).
         for layer in &self.tracks.layers {
@@ -1029,6 +1069,12 @@ impl RenderDocument {
                 }
                 if clip.source.file.is_empty() {
                     return Err(format!("layer '{}' clip '{}' missing source.file", layer.id, clip.id));
+                }
+                if !is_safe_project_rel(&clip.source.file) {
+                    return Err(format!(
+                        "layer '{}' clip '{}': source.file must be a safe project-relative path",
+                        layer.id, clip.id
+                    ));
                 }
                 if clip.src_out_ms <= clip.src_in_ms {
                     return Err(format!(
@@ -1592,5 +1638,30 @@ mod tests {
         let mut e: RenderDocument = serde_json::from_str(layer_json()).unwrap();
         e.tracks.layers[1].clips[0].gain_db = Some(-6.0);
         assert_ne!(b.revision(), e.revision());
+    }
+
+    #[test]
+    fn unsafe_project_paths_rejected() {
+        assert!(is_safe_project_rel("media/a.mp4"));
+        assert!(is_safe_project_rel("./media/a.mp4"));
+        for bad in [
+            "../evil.mp4",
+            "media/../../etc/passwd",
+            "/abs/path.mp4",
+            "C:/Windows/x.mp4",
+            "C:\\Windows\\x.mp4",
+            "media\\win.mp4",
+            "",
+        ] {
+            assert!(!is_safe_project_rel(bad), "should reject {bad:?}");
+        }
+        let mut doc: RenderDocument = serde_json::from_str(layer_json()).unwrap();
+        doc.tracks.layers[0].clips[0].source.file = "../evil.mp4".into();
+        assert!(doc.validate().unwrap_err().contains("safe project-relative"));
+        let mut doc: RenderDocument = serde_json::from_str(layer_json()).unwrap();
+        doc.source.screen = "sub/dir/screen.mp4".into();
+        doc.validate().unwrap(); // nested relative dirs stay legal
+        doc.source.screen = "../screen.mp4".into();
+        assert!(doc.validate().unwrap_err().contains("unsafe project-relative"));
     }
 }

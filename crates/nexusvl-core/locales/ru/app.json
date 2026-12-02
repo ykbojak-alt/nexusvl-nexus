@@ -222,6 +222,7 @@
   "Invalid layers document: {e}": "Некорректный документ слоёв: {e}",
   "Layer is missing an id": "У слоя отсутствует id",
   "Clip is missing an id or media file": "У клипа отсутствует id или медиафайл",
+  "Clip media file must be a path inside the project": "Медиафайл клипа должен быть путём внутри проекта",
   "Clip end must be after its start": "Конец клипа должен быть позже его начала",
   "Clip speed must be positive": "Скорость клипа должна быть положительной",
   "Media source must be a video, audio or image file: {path}": "Источник должен быть видео, аудио или изображением: {path}",

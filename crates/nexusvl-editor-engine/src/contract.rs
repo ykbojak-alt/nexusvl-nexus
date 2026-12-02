@@ -304,6 +304,13 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
             continue;
         }
         for clip in &layer.clips {
+            if !crate::document::is_safe_project_rel(&clip.source.file) {
+                warnings.push(format!(
+                    "layer '{}' clip '{}': unsafe source.file '{}' — clip skipped",
+                    layer.id, clip.id, clip.source.file
+                ));
+                continue;
+            }
             let p = base.join(&clip.source.file);
             if !p.is_file() {
                 warnings.push(format!(

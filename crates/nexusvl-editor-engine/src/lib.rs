@@ -42,7 +42,7 @@ pub use document::{
     Deadzone, ExportMetadata, ExportResolution, ExportSettings, ExportThumbnail, LayerKind,
     PreviewConfig, RenderDocument, RenderMode, RenderSource, ScreenTrack, RenderTimeline, Segment,
     SpeedLimit, TrackClip, TrackLayer, TrackRender, TrackSet, Transform, TransitionKind, ZoomKeyframe,
-    ZoomTrack, RENDER_SCHEMA_VERSION,
+    ZoomTrack, RENDER_SCHEMA_VERSION, is_safe_project_rel,
 };
 pub use error::EngineError;
 pub use export::{

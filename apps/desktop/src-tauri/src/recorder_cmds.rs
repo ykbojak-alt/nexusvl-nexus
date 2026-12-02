@@ -440,6 +440,9 @@ pub fn recorder_project_layers_save(
             if clip.id.is_empty() || clip.source.file.is_empty() {
                 return Err(tr!("Clip is missing an id or media file"));
             }
+            if !nexusvl_editor_engine::is_safe_project_rel(&clip.source.file) {
+                return Err(tr!("Clip media file must be a path inside the project"));
+            }
             if clip.src_out_ms <= clip.src_in_ms {
                 return Err(tr!("Clip end must be after its start"));
             }

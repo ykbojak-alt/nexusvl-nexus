@@ -54,6 +54,7 @@
   "Invalid layers document: {e}": "Invalid layers document: {e}",
   "Layer is missing an id": "Layer is missing an id",
   "Clip is missing an id or media file": "Clip is missing an id or media file",
+  "Clip media file must be a path inside the project": "Clip media file must be a path inside the project",
   "Clip end must be after its start": "Clip end must be after its start",
   "Clip speed must be positive": "Clip speed must be positive",
   "Media source must be a video, audio or image file: {path}": "Media source must be a video, audio or image file: {path}",
