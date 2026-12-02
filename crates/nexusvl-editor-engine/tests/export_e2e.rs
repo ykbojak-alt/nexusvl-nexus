@@ -780,6 +780,226 @@ fn e2e_gpu_overlay_annotations_and_captions() {
     assert!(diff_count(&a, &b) > 0, "gpu/ass overlay produced no pixel diff");
 }
 
+/// E3-B S0: same document rendered through the ASS (CPU) overlay path and
+/// the wgpu/glyphon GPU path — frame-level parity report. Text rasters
+/// differ by design (libass vs glyphon), so the bound is loose; the test
+/// asserts the exports differ where overlays live and prints stats.
+#[cfg(all(feature = "wgpu", feature = "glyphon"))]
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries + GPU adapter"]
+fn e2e_gpu_cpu_overlay_parity() {
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
+    let gpu_ok = nexusvl_editor_engine::export::gpu_overlay::available();
+    eprintln!("gpu adapter available: {gpu_ok}");
+
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+    std::fs::write(
+        proj.join("annotations.json"),
+        r##"{"version":1,"items":[
+            {"id":"b1","kind":"box","startMs":0,"endMs":2000,
+             "x":0.0,"y":0.0,"w":0.5,"h":1.0,"text":"","color":"#FF0000",
+             "opacity":1.0,"strokePx":0,"fontSizePx":0,"filled":true},
+            {"id":"t1","kind":"text","startMs":200,"endMs":1800,
+             "x":0.1,"y":0.1,"w":0.0,"h":0.0,"text":"PARITY",
+             "color":"#FFFFFF","opacity":1.0,"strokePx":0,"fontSizePx":12,"filled":false}
+        ]}"##,
+    )
+    .unwrap();
+    std::fs::write(
+        proj.join("captions.srt"),
+        "1\n00:00:00,500 --> 00:00:01,500\nGPUCAP\n",
+    )
+    .unwrap();
+
+    let resolved = load_project(&proj).expect("load_project");
+    let mut doc = build_render_document(&resolved);
+    let mode = |m| nexusvl_editor_engine::document::TrackRender {
+        mode: m,
+        fallback: Some(nexusvl_editor_engine::document::RenderMode::AssOverlay),
+        ..Default::default()
+    };
+    for d in [&mut doc] {
+        d.tracks.annotations.enabled = true;
+        d.tracks.annotations.file = Some("annotations.json".into());
+        d.tracks.captions.enabled = true;
+        d.tracks.captions.file = Some("captions.srt".into());
+        d.tracks.captions.format = Some("srt".into());
+    }
+    doc.tracks.annotations.render = Some(mode(nexusvl_editor_engine::document::RenderMode::AssOverlay));
+    doc.tracks.captions.render = Some(mode(nexusvl_editor_engine::document::RenderMode::AssOverlay));
+
+    let rep_cpu = export_doc(tmp.path(), &proj, doc.clone(), "parity_cpu.mp4");
+    assert!(rep_cpu.ok, "cpu export failed: {:?}", rep_cpu.warnings);
+    assert_eq!(rep_cpu.renderer.backend, RendererBackend::FfmpegFilter);
+
+    doc.tracks.annotations.render =
+        Some(mode(nexusvl_editor_engine::document::RenderMode::GpuCompositor));
+    doc.tracks.captions.render =
+        Some(mode(nexusvl_editor_engine::document::RenderMode::GpuCompositor));
+    let rep_gpu = export_doc(tmp.path(), &proj, doc, "parity_gpu.mp4");
+    assert!(rep_gpu.ok, "gpu export failed: {:?}", rep_gpu.warnings);
+    if let Some(dir) = std::env::var_os("NXV_DUMP_FRAMES").map(std::path::PathBuf::from) {
+        std::fs::create_dir_all(&dir).unwrap();
+        for v in ["parity_cpu.mp4", "parity_gpu.mp4"] {
+            std::fs::copy(tmp.path().join(v), dir.join(v)).unwrap();
+        }
+    }
+    if gpu_ok {
+        assert_eq!(
+            rep_gpu.renderer.backend,
+            RendererBackend::GpuCompositor,
+            "adapter present → GPU path must run: {:?}",
+            rep_gpu.renderer
+        );
+    } else {
+        // No adapter → honest ASS fallback: frames must be ~identical.
+        assert_eq!(rep_gpu.renderer.backend, RendererBackend::FfmpegFilter);
+    }
+
+    // Frame-level sanity for the GPU export:
+    //  (a) not frozen — the source is testsrc (moves every frame);
+    //  (b) temporally aligned — each output frame matches the source at
+    //      the SAME timestamp better than at ±0.4s (overlay regions are
+    //      excluded by comparing luma over the whole frame: overlays are
+    //      static so they cancel in the comparison only if aligned);
+    //  (c) parity metric vs the ASS path is REPORTED, not gated — ASS is
+    //      the documented approximation (GpuCompositor is the E4 parity
+    //      reference), and at 64x48 test canvas the overlay coverage is
+    //      large enough that rasterizer differences dominate raw diff.
+    let dump = std::env::var_os("NXV_DUMP_FRAMES").map(std::path::PathBuf::from);
+    let src_video = proj.join("screen.mp4");
+    let mut total_diff = 0usize;
+    let mut total_px = 0usize;
+    for t in [0.3f64, 0.75, 1.25] {
+        if let Some(dir) = &dump {
+            std::fs::create_dir_all(dir).unwrap();
+            for (tag, v) in [("cpu", "parity_cpu.mp4"), ("gpu", "parity_gpu.mp4")] {
+                let ff = ffmpeg().unwrap();
+                let out = Command::new(ff)
+                    .args([
+                        "-hide_banner", "-v", "error", "-y", "-ss", &format!("{t:.3}"),
+                        "-i",
+                    ])
+                    .arg(tmp.path().join(v))
+                    .args(["-frames:v", "1"])
+                    .arg(dir.join(format!("{tag}_{t:.2}.png")))
+                    .output()
+                    .unwrap();
+                assert!(out.status.success());
+            }
+        }
+        let a = frame_gray(&tmp.path().join("parity_cpu.mp4"), t);
+        let b = frame_gray(&tmp.path().join("parity_gpu.mp4"), t);
+        let d = diff_count(&a, &b);
+        let mean: f64 = a
+            .iter()
+            .zip(&b)
+            .map(|(x, y)| (*x as f64 - *y as f64).abs())
+            .sum::<f64>()
+            / a.len() as f64;
+        eprintln!("t={t:.2} diff_px={} mean_abs={mean:.2}", d);
+        total_diff += d;
+        total_px += a.len();
+
+        if gpu_ok {
+            // (a)+(b): GPU frame at t must be closer to the source at t
+            // than to the source half a second away — catches frozen
+            // video and gross A/V sync drift.
+            let g = frame_gray(&tmp.path().join("parity_gpu.mp4"), t);
+            let s_same = frame_gray(&src_video, t);
+            let s_late = frame_gray(&src_video, t + 0.4);
+            let d_same: u64 = g.iter().zip(&s_same).map(|(x, y)| (*x as i64 - *y as i64).unsigned_abs()).sum();
+            let d_late: u64 = g.iter().zip(&s_late).map(|(x, y)| (*x as i64 - *y as i64).unsigned_abs()).sum();
+            eprintln!("  align t={t:.2} same={d_same} late={d_late}");
+            assert!(
+                d_same < d_late,
+                "gpu frame at {t}s matches shifted source better — timing drift"
+            );
+        }
+    }
+    let frac = total_diff as f64 / total_px as f64;
+    eprintln!("parity: gpu_ok={gpu_ok} diff_frac={frac:.4}");
+    if gpu_ok {
+        // Sanity bound only: overlay coverage at this canvas size is
+        // large and glyphon≠libass by design — S1 owns tightening this
+        // into a perceptual-diff grade.
+        assert!(frac < 0.60, "gpu/cpu overlay parity broke catastrophically: {frac}");
+        assert!(total_diff > 0, "gpu and cpu overlays produced identical frames — suspicious");
+    } else {
+        // Fallback → same ASS path → near-identical frames.
+        assert!(frac < 0.001, "fallback should match cpu path: {frac}");
+    }
+}
+
+/// S0 diagnostic: render the GPU overlay .mov standalone so its container
+/// timing can be probed with ffprobe (the export tempdir is deleted).
+#[cfg(all(feature = "wgpu", feature = "glyphon"))]
+#[test]
+#[ignore = "GPU probe — writes gpu_overlay_probe.mov under NXV_DUMP_FRAMES"]
+fn e2e_gpu_overlay_mov_timing() {
+    use nexusvl_editor_engine::export::gpu_overlay::{render_overlay, OverlayInput};
+    use nexusvl_editor_engine::layout::CanvasLayoutTransform;
+    use nexusvl_recorder::project::{AnnotationDocument, ProjectAnnotation, ProjectAnnotationKind};
+    use std::time::Duration;
+
+    let ff = ffmpeg().expect("ffmpeg required");
+    let dir = std::env::var_os("NXV_DUMP_FRAMES")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("nxv-gpu-probe"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ann = AnnotationDocument {
+        version: 1,
+        items: vec![ProjectAnnotation {
+            id: "b1".into(),
+            kind: ProjectAnnotationKind::Box,
+            start_ms: 0,
+            end_ms: Some(2000),
+            x: 0.0, y: 0.0, w: 0.5, h: 1.0,
+            text: String::new(),
+            color: "#FF0000".into(),
+            opacity: 1.0,
+            stroke_px: 0,
+            font_size_px: 0,
+            filled: true,
+        }],
+    };
+    let input = OverlayInput {
+        canvas_w: 64,
+        canvas_h: 48,
+        annotations: Some(&ann),
+        annotation_transform: CanvasLayoutTransform::fit(64, 48, 64, 48),
+        captions: None,
+    };
+    // Optional perf probe: NXV_PROBE_W/H/FPS/FRAMES/DURATION_MS scale the
+    // render (defaults keep the 64x48 timing check small and fast).
+    let env_u32 = |k: &str, d: u32| {
+        std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+    };
+    let (w, h) = (env_u32("NXV_PROBE_W", 64), env_u32("NXV_PROBE_H", 48));
+    let fps = env_u32("NXV_PROBE_FPS", 10);
+    let frames = env_u32("NXV_PROBE_FRAMES", 20) as usize;
+    let input = OverlayInput {
+        annotation_transform: CanvasLayoutTransform::fit(w, h, w, h),
+        canvas_w: w,
+        canvas_h: h,
+        ..input
+    };
+    let out = dir.join("gpu_overlay_probe.mov");
+    let t0 = std::time::Instant::now();
+    render_overlay(&ff, &input, frames, fps, &out, Duration::from_secs(600), None)
+        .expect("render_overlay");
+    let el = t0.elapsed();
+    eprintln!(
+        "wrote {} — {}x{} @{}fps, {} frames in {:?} ({:.1} fps render, {:.2} ms/frame)",
+        out.display(), w, h, fps, frames, el,
+        frames as f64 / el.as_secs_f64(),
+        el.as_secs_f64() * 1000.0 / frames as f64,
+    );
+}
+
 // ---------------------------------------------------------------------------
 // W-ED-E5L: layout templates / social aspects / C3 camera-slot precedence
 // ---------------------------------------------------------------------------

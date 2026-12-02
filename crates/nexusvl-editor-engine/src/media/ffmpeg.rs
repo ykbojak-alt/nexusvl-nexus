@@ -142,13 +142,13 @@ pub fn run_ffmpeg(ffmpeg: &Path, args: &[String], timeout: Duration) -> Result<(
                     use std::io::Read;
                     let _ = e.read_to_string(&mut stderr);
                 }
+                if std::env::var_os("NEXUSVL_DEBUG_FFMPEG_STDERR").is_some() {
+                    eprintln!("=== ffmpeg stderr ===\n{stderr}\n=== argv ===\n{}", args.join(" "));
+                }
                 if st.success() {
                     return Ok(());
                 }
                 let tail: String = stderr.lines().rev().take(8).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
-                if std::env::var_os("NEXUSVL_DEBUG_FFMPEG_STDERR").is_some() {
-                    eprintln!("=== ffmpeg stderr (full) ===\n{stderr}\n=== argv ===\n{}", args.join(" "));
-                }
                 return Err(EngineError::Export(format!(
                     "ffmpeg exited {st}: {}",
                     if tail.is_empty() { stderr.trim().to_string() } else { tail }
@@ -375,6 +375,9 @@ pub fn run_ffmpeg_progress(
                     .collect::<Vec<_>>()
                     .join("\n");
                 if st.success() {
+                    if std::env::var_os("NEXUSVL_DEBUG_FFMPEG_STDERR").is_some() {
+                        eprintln!("=== ffmpeg argv ===\n{}", args.join(" "));
+                    }
                     on_progress(FfmpegProgress { out_time_us: out_us.load(Ordering::Relaxed), percent: 100.0 });
                     return Ok(());
                 }

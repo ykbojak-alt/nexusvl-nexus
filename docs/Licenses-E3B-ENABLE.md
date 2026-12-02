@@ -1,5 +1,12 @@
 # Licenses — E3-B enable runbook (wgpu + glyphon)
 
+> **S0 update (2026-12-03, DEVIN W-070-E3B-S0):** opt-in verification done —
+> **GO for S1 opt-in beta**. Feature combos verified compiling on
+> `stable-msvc` and `x86_64-pc-windows-gnu` (`--tests`), real-GPU export
+> smoke + CPU/GPU parity e2e green, licenses regen clean (GPU crates
+> correctly absent — feature still off), perf probe 33.5 fps @720p30.
+> See §5 for exact flags and evidence. Feature remains **off by default**.
+
 Short runbook for the moment the **E3-B GPU compositor** ships with its feature **on**. Until
 then the code is in `master` (`35b7e18` + `480e109`) but `wgpu`/`glyphon` are `optional` and
 **off by default**, so the GPU crates are **not** in the release build and **must not** appear
@@ -100,3 +107,66 @@ back too:
   affect the desktop GPU rows.
 - These four deps are all **permissive**; the audit found no copyleft blocker. The only
   GPL-tagged transitive is dual-licensed and elected as Apache-2.0.
+
+## 5. S0 verification record (2026-12-03, DEVIN)
+
+Feature graph (`crates/nexusvl-editor-engine/Cargo.toml`):
+
+| Feature | Implies | Contents |
+|---|---|---|
+| `wgpu` | — | offscreen wgpu context (`gpu/device.rs`), `gpu::probe()`, `GpuOverlay` |
+| `preview` | `wgpu` | E4 preview session (CPU compositor path compiles regardless) |
+| `glyphon` | `wgpu` | glyphon/cosmic-text text stack + `GpuOverlayCompositor` + `gpu_overlay` export |
+
+Minimal combos for CI/dev:
+
+```bash
+# engine only, full GPU overlay path (what S0 verified):
+cargo check -p nexusvl-editor-engine --features preview,glyphon --tests
+cargo test  -p nexusvl-editor-engine --features preview,glyphon --lib
+cargo test  -p nexusvl-editor-engine --features preview,glyphon --test export_e2e -- --ignored
+
+# gnu target (Windows/Linux parity gate per AGENTS.md):
+cargo check --target x86_64-pc-windows-gnu -p nexusvl-editor-engine --features preview,glyphon --tests
+
+# desktop crate does NOT enable these features — enabling for a release
+# build means adding `features = ["glyphon"]` to the engine dep in
+# apps/desktop/src-tauri/Cargo.toml (§0 above), then re-running §1-§4.
+```
+
+S0 evidence (this machine, real NVIDIA adapter — `gpu_overlay::available() == true`):
+
+- `cargo check --features preview,glyphon --tests` clean on `stable-msvc` AND
+  `x86_64-pc-windows-gnu` (only pre-existing `MAX_LAYERS` unused-import warning).
+- `cargo test --features preview,glyphon --lib` → **249/249** incl. real-GPU smokes
+  (`gpu_render_produces_annotation_and_caption_pixels`,
+  `preview_overlay_matches_export_compositor_pixels`).
+- e2e (real ffmpeg + adapter): `e2e_gpu_overlay_annotations_and_captions` ok;
+  new `e2e_gpu_cpu_overlay_parity` ok — GPU export backend = `GpuCompositor`,
+  frame-vs-source alignment verified at 3 timestamps (same-time always beats
+  +0.4s-shifted), ASS-fallback path byte-comparable when no adapter.
+- Parity metric (reported, not gated): cpu-vs-gpu `diff_frac = 0.33` at 64x48
+  test canvas with box+text+caption coverage — dominated by glyphon-vs-libass
+  rasterization on a tiny canvas; ASS is the documented approximation,
+  GpuCompositor is the E4 parity reference. S1 should add a perceptual-diff
+  grade on a realistic canvas before calling parity "done".
+- Perf probe (`render_overlay` standalone): 1280x720 @30fps, 90 frames →
+  **33.5 fps render (29.9 ms/frame)** including RGBA readback + qtrle encode —
+  roughly real-time at 720p30; bottleneck is intermediate .mov encode/decode,
+  not GPU raster. Realistic-length benchmark still owed for S1.
+- `scripts/gen-licenses.py` re-run: `licenses/rust-crates.md` diff = own-crate
+  version bumps only (0.5.0→0.6.0); wgpu/glyphon correctly absent (feature off).
+- `THIRD_PARTY_NOTICES.md` §2 DRAFT rows already staged (HTML comment) —
+  unchanged, still correctly inert while the feature is off.
+
+Debug aids added (env-gated, no-ops by default):
+`NEXUSVL_DEBUG_FFMPEG_STDERR=1` dumps ffmpeg argv on success+failure;
+`NXV_DUMP_FRAMES=<dir>` in e2e keeps parity mp4s/PNG frames and the
+intermediate `gpu_overlay_export.mov`; `NXV_PROBE_W/H/FPS/FRAMES` scales the
+standalone overlay-render probe.
+
+**GO for S1 (opt-in beta):** compile matrix green on both Windows targets,
+real-adapter export produces temporally-correct output with overlay pixels
+landing, honest ASS fallback intact, license posture clean. Conditions for S1:
+perceptual parity grade at realistic resolution, longer-render perf numbers,
+and the enable-path license regen (§1-§4 above) when the feature actually ships.

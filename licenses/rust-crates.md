@@ -318,9 +318,9 @@ Linux（x86_64 GNU）上真正编进去的第三方 crate，合成一张表，�
 | moxcms | 0.8.1 | 全部 | BSD-3-Clause OR Apache-2.0 | Apache-2.0 | https://github.com/awxkee/moxcms.git | Copyright 2024 Radzivon Bartoshyk；Copyright (c) Radzivon Bartoshyk. All rights reserved. |
 | muda | 0.20.0 | 全部 | Apache-2.0 OR MIT | MIT | https://github.com/tauri-apps/muda | Copyright (c) 2022-2022 Tauri Programme within The Commons Conservancy |
 | new_debug_unreachable | 1.0.6 | 全部 | MIT | MIT | https://github.com/mbrubeck/rust-debug-unreachable | Copyright (c) 2015 Jonathan Reem |
-| nexusvl-editor-engine | 0.5.0 | 全部 | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-editor-engine | — |
-| nexusvl-recorder | 0.5.0 | 全部 | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-recorder | — |
-| nexusvl-remote | 0.5.0 | 全部 | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-remote | — |
+| nexusvl-editor-engine | 0.6.0 | 全部 | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-editor-engine | — |
+| nexusvl-recorder | 0.6.0 | 全部 | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-recorder | — |
+| nexusvl-remote | 0.6.0 | 全部 | AGPL-3.0-or-later | AGPL-3.0-or-later | https://crates.io/crates/nexusvl-remote | — |
 | nom | 8.0.0 | 全部 | MIT | MIT | https://github.com/rust-bakery/nom | Copyright (c) 2014-2019 Geoffroy Couprie |
 | nu-ansi-term | 0.50.3 | 全部 | MIT | MIT | https://github.com/nushell/nu-ansi-term | Copyright (c) 2014 Benjamin Sago；Copyright (c) 2021-2022 The Nushell Project Developers |
 | num-bigint-dig | 0.8.6 | 全部 | MIT/Apache-2.0 | MIT | https://github.com/dignifiedquire/num-bigint | Copyright (c) 2014 The Rust Project Developers |
@@ -1515,7 +1515,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### nexusvl-editor-engine 0.5.0、nexusvl-recorder 0.5.0、nexusvl-remote 0.5.0
+### nexusvl-editor-engine 0.6.0、nexusvl-recorder 0.6.0、nexusvl-remote 0.6.0
 
 ```
 这些包没有附许可证文件，许可证是 AGPL-3.0-or-later，标准文本见 https://spdx.org/licenses/AGPL-3.0-or-later.html ，版权归各自的作者（见上表）。

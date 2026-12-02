@@ -937,6 +937,12 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
                 EXPORT_TIMEOUT, cancel_flag.as_ref(),
             ) {
                 Ok(()) => {
+                    // Debug aid: keep the intermediate for container-timing
+                    // inspection (S0 parity work). No-op unless env is set.
+                    if let Some(dir) = std::env::var_os("NXV_DUMP_FRAMES").map(std::path::PathBuf::from) {
+                        let _ = std::fs::create_dir_all(&dir);
+                        let _ = std::fs::copy(&ov, dir.join("gpu_overlay_export.mov"));
+                    }
                     gpu_overlay_path = Some(ov);
                     gpu_ran = true;
                     ann_on_gpu = ann_effective == RenderMode::GpuCompositor && has_ann;
