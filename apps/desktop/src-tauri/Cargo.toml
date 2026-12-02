@@ -7,6 +7,12 @@ description = "NexusVL desktop app"
 
 [features]
 default = ["native-recorder"]
+# E4D2: native wgpu preview surface. Reuses the SAME wgpu 30 stack as the
+# engine (nexusvl-editor-engine/preview → engine wgpu) — no second wgpu
+# version, no second raw-window-handle (tauri::Window implements the
+# handles directly). OFF by default: the preview command path works with
+# the bitmap fallback without this feature.
+preview = ["dep:wgpu", "dep:pollster", "nexusvl-editor-engine/preview"]
 # Native in-process screen capture: enables nexusvl-recorder/wgc-capture
 # (Windows WGC video + cpal loopback/mic). Compile-time gate on top of the
 # runtime `recorderEnabled` setting — without it recorder_start/stop fall back
@@ -57,6 +63,14 @@ trash = "5"
 axum = "0.8"
 tokio-util = { version = "0.7", features = ["io"] }
 rand = "0.9"
+# E4D2 native preview surface (feature `preview`): wgpu 30 — same version
+# and backend features as nexusvl-editor-engine's optional stack, so the
+# types unify (one wgpu in the tree, D-E4-5). pollster blocks on the
+# async adapter/device requests.
+wgpu = { version = "30", optional = true, default-features = false, features = [
+    "wgsl", "vulkan", "dx12", "metal", "gles",
+] }
+pollster = { version = "0.4", optional = true }
 
 # Sign-in storage: read and delete cookies directly in WKWebsiteDataStore (Tauri's cookie API can't delete a dotted cookie like .youtube.com; see docs/DESIGN.md section 5.1 “Sign-in storage”).
 # wry already uses these packages; versions and features follow it

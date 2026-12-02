@@ -1,12 +1,13 @@
 //! `editor_preview_*` commands — E4D1 Tauri binding for engine
 //! [`PreviewSession`] (ARCH-we4dspec §4).
 //!
-//! E4D1 scope: session registry + full transport (open/play/pause/seek/
-//! scrub/step/frame/state/stats/resize/close) with the **bitmap fallback
-//! surface** — no native window attach yet (E4D2). `mode: "native"` is
-//! accepted but degrades to bitmap with an explicit warning until the
-//! wgpu surface path lands; the warning is surfaced via
-//! `editor://preview/warning` and the open response.
+//! E4D1+E4D2 scope: session registry + full transport (open/play/pause/
+//! seek/scrub/step/frame/state/stats/tick/resize/close), event drain to
+//! `editor://preview/*`, the playback pump thread, and the native wgpu
+//! surface path behind the desktop `preview` cargo feature (OFF by
+//! default — no default-build regression). Without the feature,
+//! `mode: "auto"/"native"` degrades to bitmap with an explicit warning;
+//! the bitmap surface is debug-only and never parity truth.
 //!
 //! All session work is synchronous inside the command (Tauri runs
 //! commands off the UI thread); the ffmpeg-feed decode is already
@@ -19,17 +20,17 @@ use nexusvl_editor_engine::document::{Canvas, RenderDocument};
 use nexusvl_editor_engine::export::presets::find as find_preset;
 use nexusvl_editor_engine::load_project;
 use nexusvl_editor_engine::media::ffmpeg::Tools;
-use nexusvl_editor_engine::preview::clock::PlaybackEvent;
+use nexusvl_editor_engine::preview::clock::{ClockState, PlaybackEvent};
 use nexusvl_editor_engine::preview::session::{
     PreviewEvent, PreviewOpenRequest, PreviewSession,
 };
-use nexusvl_editor_engine::preview::surface::BitmapSurface;
+use nexusvl_editor_engine::preview::surface::{BitmapSurface, PreviewSurface};
 use nexusvl_recorder::project::ProjectStore;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager, State};
 
@@ -41,6 +42,9 @@ const TIME_EVENT_DEBOUNCE: Duration = Duration::from_millis(100);
 struct PreviewEntry {
     session: PreviewSession,
     project_id: String,
+    /// Generation of the playback pump thread — bumped on every `play`
+    /// so a stale pump exits instead of double-ticking.
+    pump_gen: u64,
     last_time_emit: Instant,
 }
 
@@ -49,7 +53,8 @@ struct PreviewEntry {
 /// (documented choice per spec §4.2).
 #[derive(Default)]
 pub struct PreviewRegistry {
-    sessions: Mutex<HashMap<String, PreviewEntry>>,
+    /// `Arc` so the playback pump thread can lock the same map.
+    sessions: Arc<Mutex<HashMap<String, PreviewEntry>>>,
     next_id: AtomicU64,
 }
 
@@ -196,7 +201,10 @@ fn probe_screen(tools: &Tools, doc: &RenderDocument, dir: &std::path::Path) -> (
 }
 
 #[tauri::command]
-pub fn editor_preview_open(
+// async: window creation for the native surface must not run in a sync
+// command handler (WebView2 deadlock, tauri WindowBuilder docs).
+#[allow(clippy::unused_async)]
+pub async fn editor_preview_open(
     app: tauri::AppHandle,
     reg: State<'_, PreviewRegistry>,
     project_id: String,
@@ -281,22 +289,37 @@ pub fn editor_preview_open(
         }
     }
 
-    // E4D1: bitmap fallback only — native wgpu attach is E4D2. An
-    // explicit `mode: "native"` request degrades honestly.
-    let surface_mode = "bitmap".to_string();
-    if mode.as_deref() == Some("native") {
-        warnings.push(
-            "native preview surface attach is not wired yet (E4D2) — bitmap fallback active"
-                .into(),
-        );
+    // Surface: bitmap fallback by default; `mode: "native"` (or auto with
+    // the `preview` feature) attaches a real wgpu surface to a dedicated
+    // plain window. Any native failure degrades honestly to bitmap.
+    let mode_arg = mode.as_deref().unwrap_or("auto");
+    let mut warnings_native: Vec<String> = Vec::new();
+    let mut surface: Box<dyn PreviewSurface> =
+        Box::new(BitmapSurface::new(doc.canvas.width, doc.canvas.height));
+    let mut surface_mode = "bitmap".to_string();
+    if mode_arg != "bitmap" {
+        match try_native_surface(&app, doc.canvas.width, doc.canvas.height) {
+            Ok(native) => {
+                surface = native;
+                surface_mode = "native".into();
+            }
+            Err(reason) => {
+                // Explicit capability-skip (spec gate): every failed native
+                // attempt — auto or forced — surfaces a warning; the bitmap
+                // fallback itself is debug-only, never parity truth.
+                warnings_native.push(format!(
+                    "native preview surface unavailable: {reason} — bitmap fallback"
+                ));
+            }
+        }
     }
+    warnings.extend(warnings_native);
 
     let session_id = format!(
         "preview-{}",
         reg.next_id.fetch_add(1, Ordering::Relaxed)
     );
 
-    let surface = BitmapSurface::new(doc.canvas.width, doc.canvas.height);
     let req = PreviewOpenRequest {
         project_dir: dir,
         document: doc,
@@ -304,7 +327,7 @@ pub fn editor_preview_open(
         ffprobe_path: None,
         annotations,
         captions,
-        surface: Some(Box::new(surface)),
+        surface: Some(surface),
     };
     let session = PreviewSession::open(req).map_err(|err| err.to_string())?;
     warnings.extend(session.warnings().iter().cloned());
@@ -327,6 +350,7 @@ pub fn editor_preview_open(
             PreviewEntry {
                 session,
                 project_id,
+                pump_gen: 0,
                 last_time_emit: Instant::now(),
             },
         );
@@ -353,6 +377,140 @@ fn emit_events_into(app: &tauri::AppHandle, reg: &PreviewRegistry, session_id: &
     Ok(())
 }
 
+// ------------------------------------------------- native surface (E4D2)
+
+/// Label of the dedicated preview window — a plain `tauri::Window`
+/// (WindowBuilder, NO webview) so the wgpu surface is actually visible.
+#[cfg(feature = "preview")]
+const PREVIEW_WINDOW: &str = "nexus-preview";
+
+/// Build a native wgpu present surface on the dedicated preview window.
+/// `tauri::Window` implements `HasWindowHandle`+`HasDisplayHandle`, so the
+/// surface target needs no raw-window-handle dep of our own and shares
+/// the engine's wgpu 30 types (one stack, D-E4-5).
+#[cfg(feature = "preview")]
+fn try_native_surface(
+    app: &tauri::AppHandle,
+    width: u32,
+    height: u32,
+) -> Result<Box<dyn PreviewSurface>, String> {
+    use nexusvl_editor_engine::preview::surface::WgpuSurface;
+
+    let window = match app.get_window(PREVIEW_WINDOW) {
+        Some(w) => w,
+        None => tauri::window::WindowBuilder::new(app, PREVIEW_WINDOW)
+            .title("NexusVL Preview")
+            .inner_size(f64::from(width.max(2)), f64::from(height.max(2)))
+            .build()
+            .map_err(|err| format!("preview window: {err}"))?,
+    };
+    let _ = window.show();
+
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    // Surface first: the adapter request can then require compatibility
+    // with this exact surface (wgpu 30 API).
+    let surface = instance
+        .create_surface(window)
+        .map_err(|err| format!("wgpu surface: {err}"))?;
+    let request = |low_power: bool, fallback: bool| wgpu::RequestAdapterOptions {
+        power_preference: if low_power {
+            wgpu::PowerPreference::LowPower
+        } else {
+            wgpu::PowerPreference::HighPerformance
+        },
+        force_fallback_adapter: fallback,
+        compatible_surface: Some(&surface),
+        apply_limit_buckets: false,
+    };
+    let adapter = pollster::block_on(instance.request_adapter(&request(false, false)))
+        .or_else(|_| pollster::block_on(instance.request_adapter(&request(true, true))))
+        .map_err(|err| format!("wgpu adapter: {err}"))?;
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("nexusvl-preview"),
+        required_features: wgpu::Features::empty(),
+        required_limits: wgpu::Limits::default(),
+        experimental_features: wgpu::ExperimentalFeatures::disabled(),
+        memory_hints: wgpu::MemoryHints::Performance,
+        trace: wgpu::Trace::Off,
+    }))
+    .map_err(|err| format!("wgpu device: {err}"))?;
+    WgpuSurface::attach(surface, &adapter, device, queue, width, height)
+        .map(|s| Box::new(s) as Box<dyn PreviewSurface>)
+        .map_err(|err| err.to_string())
+}
+
+/// Without the `preview` feature there is no native path — callers get an
+/// honest error and keep the bitmap fallback.
+#[cfg(not(feature = "preview"))]
+fn try_native_surface(
+    _app: &tauri::AppHandle,
+    _width: u32,
+    _height: u32,
+) -> Result<Box<dyn PreviewSurface>, String> {
+    Err("native preview requires the desktop `preview` cargo feature".into())
+}
+
+// --------------------------------------------------------- frame pump
+
+/// Per-session playback pump (spec §5.3): ticks the session at canvas
+/// cadence while `Playing`, drains events to the frontend, and exits on
+/// pause/seek-away/close or when a newer pump generation replaces it.
+/// Command-driven `editor_preview_tick` remains for manual/scrub use.
+fn pump_loop(
+    app: tauri::AppHandle,
+    sessions: Arc<Mutex<HashMap<String, PreviewEntry>>>,
+    session_id: String,
+    gen: u64,
+) {
+    loop {
+        let frame = {
+            let mut map = match sessions.lock() {
+                Ok(m) => m,
+                Err(_) => return,
+            };
+            let Some(entry) = map.get_mut(&session_id) else { return };
+            if entry.pump_gen != gen {
+                return;
+            }
+            let snap = entry.session.state();
+            if snap.state != ClockState::Playing {
+                return;
+            }
+            let dt_ms = (1000 / snap.canvas.2.max(1)) as i64;
+            let t0 = Instant::now();
+            if let Err(err) = entry.session.tick(dt_ms) {
+                let _ = app.emit(
+                    "editor://preview/error",
+                    json!({ "sessionId": session_id, "message": err.to_string() }),
+                );
+                return;
+            }
+            emit_events(&app, &session_id, entry);
+            let target = Duration::from_millis(dt_ms.max(1) as u64);
+            target.saturating_sub(t0.elapsed())
+        };
+        if !frame.is_zero() {
+            std::thread::sleep(frame);
+        }
+    }
+}
+
+/// Spawn (or replace) the pump for a session. Called after `play`.
+fn spawn_pump(app: &tauri::AppHandle, reg: &PreviewRegistry, session_id: &str) {
+    let mut map = match reg.sessions.lock() {
+        Ok(m) => m,
+        Err(_) => return,
+    };
+    let Some(entry) = map.get_mut(session_id) else { return };
+    entry.pump_gen += 1;
+    let gen = entry.pump_gen;
+    let sessions = reg.sessions.clone();
+    let app2 = app.clone();
+    let sid = session_id.to_string();
+    drop(map);
+    std::thread::spawn(move || pump_loop(app2, sessions, sid, gen));
+}
+
 // ------------------------------------------------------------- transport
 
 #[tauri::command]
@@ -365,6 +523,7 @@ pub fn editor_preview_play(
     with_session_emit(&app, reg.inner(), &session_id, |s| {
         s.play(rate.unwrap_or(1.0)).map_err(|err| err.to_string())
     })?;
+    spawn_pump(&app, reg.inner(), &session_id);
     with_session(reg.inner(), &session_id, |s| state_payload(s, &session_id)).map_err(e)
 }
 
@@ -509,6 +668,13 @@ pub fn editor_preview_close(
     if let Some(mut entry) = map.remove(&session_id) {
         entry.session.close();
         emit_events(&app, &session_id, &mut entry);
+    }
+    // Last preview gone → close the dedicated native window too.
+    if map.is_empty() {
+        drop(map);
+        if let Some(w) = app.get_window("nexus-preview") {
+            let _ = w.destroy();
+        }
     }
     Ok(json!({ "ok": true }))
 }
