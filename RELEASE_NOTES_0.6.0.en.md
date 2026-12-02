@@ -43,21 +43,17 @@ never uploaded).
   (the same text in SRT); the plain text is stored in the linked Library item's
   `transcript` field → searchable with subtitles.
 - No speech → a clear error, nothing is written; the run is a tracked task.
-- A **Transcribe project** button lives on the project editor page (`#/editor/:projectId`);
-  see the note on editor-page availability below.
+- A **Transcribe project** button lives on the project editor page (`#/editor/:projectId`),
+  opened from a recording project (**Record → project → "Open editor"**).
 
 ### Project editor page + export
-- Page `#/editor/:projectId`: video preview, timeline segments, annotations panel,
-  cursor-overlay toggle, Transcribe button.
+- Page `#/editor/:projectId`, opened from a recording project (**Record → project →
+  "Open editor"**): video preview + a **Live preview** panel (play/pause, frame stepping,
+  scrub, timecode; mode badge — **bitmap fallback** in this build, **native GPU** with the
+  feature on), timeline segments, annotations panel, cursor-overlay toggle, Transcribe button.
 - **Export project** — export the project through the editor engine right from the page
   (pick a preset → headless ffmpeg MP4 + a report; the **Include annotations** checkbox burns
   the project's annotations in).
-
-> **Note (important):** everything above is **implemented in the engine and UI code**, but the
-> `#/editor` page is wired into navigation by a separate fix (SPARK, W-ED-MOUNT). Until that
-> fix lands, the editor page is not reachable from the menu; the corresponding buttons
-> (Transcribe, Export, annotations panel) become available right after it. The engine, export,
-> transcription and annotations all work — only the navigation entry point is missing.
 
 ### Editor/export engine (editor-engine, E0–E5)
 New crate `nexusvl-editor-engine` — a separate epic that does not touch the recorder core:
@@ -107,16 +103,16 @@ creates a **new asset**; the original is untouched.
 - **Waveform + silence bands** in the trim timeline; **Remove audio track** and **Precise
   cut** checkboxes; **audio assets** get their own UI (full-width waveform + play, no video
   element); **keyboard shortcuts** (Space, ←/→, ↑/↓ volume, `[`/`]` speed).
-- **Coming soon (WIP):** frame snapshot (**Snapshot**) and **A-B loop** — in development, not
-  enabled in this build.
+- **Snapshot, loop and split:** **Save frame** saves the current frame as a new asset;
+  **AB-loop A→B** repeats the segment between points A and B; **Split at playhead** splits
+  the video at the playhead into two new assets.
 - Details in `docs/PLAYER-GUIDE.md` (+ `.en.md`).
 
 ### Annotations panel in the editor (annotations UI)
 An **Annotations** panel (`AnnotationsPanel`) on the editor page: list the project's
 annotations, add/edit (text, Start/End in seconds), save/delete
 (`recorder_project_annotations_get/save`), canvas drawing of boxes/text over the preview with
-playback sync. Layered over the E3-A annotations data path. *(Available on the editor page —
-see the note about mounting `#/editor` above.)*
+playback sync. Layered over the E3-A annotations data path.
 
 ### Precision / multi-range cut (`cut_ranges`)
 - `cut_ranges` — cut several ranges in one ffmpeg pass; the `task_cut_ranges` command
@@ -160,7 +156,6 @@ see the note about mounting `#/editor` above.)*
    player's Remove silences button). Every edit writes a **new file** (temporary double
    disk usage).
 7. **Player editing** — MVP-level over ffmpeg (no result preview before saving).
-   Snapshot/A-B loop are WIP (not in this build).
-8. **Editor page** (`#/editor`) — all functionality is implemented; the navigation entry point
-   is added by a separate fix (W-ED-MOUNT); until then Transcribe/Export/annotations panel are
-   not reachable from the menu.
+8. **Editor page** (`#/editor`) — opened from a recording project (**Record → project →
+   "Open editor"**). The live **native-GPU** preview widget (behind a feature) is off in
+   this build — the **bitmap fallback** runs; enabling the GPU path is a separate build.
