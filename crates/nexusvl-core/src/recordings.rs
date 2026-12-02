@@ -162,7 +162,8 @@ mod tests {
                 age(&e.path(), ago);
             }
         }
-        std::fs::File::open(p).unwrap().set_modified(t).unwrap();
+        // File::set_modified can't open a directory on Windows; fs::set_times can
+        std::fs::set_times(p, std::fs::FileTimes::new().set_modified(t)).unwrap();
     }
 
     fn raw_dir(p: &Path) -> PathBuf {

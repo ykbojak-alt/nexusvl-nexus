@@ -1346,6 +1346,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let o = opts(dir.path());
         let _clean = RegCleanup(o.reg_prefix.clone());
+ // browsers() checks real install locations (Program Files, /opt, …) for exes: on a host that has
+ // Chromium browsers the "browser isn't installed" assertions below can't hold — skip there.
+        if browsers(&o.home).iter().any(|b| b.installed(&o.app_dirs)) {
+            eprintln!("host has browsers installed; install_into_temp_home needs a clean host, skipping");
+            return;
+        }
  // : Chrome
         assert!(!status(&o).ok);
         assert!(ensure(&o).unwrap());

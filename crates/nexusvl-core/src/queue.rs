@@ -2006,7 +2006,9 @@ mod tests {
         core.login_mark("bilibili", login::How::Login, Some(1));
         let a = core.auth_for(&bili, false).await;
         assert_eq!(a.cookies.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["SESSDATA"]);
-        assert!(a.user_agent.as_deref().is_some_and(|u| u.contains("Safari/605.1.15")));
+        // login_user_agent() is platform-dependent: Safari's on macOS/Linux, Edge/WebView2's on Windows
+        let ua = a.user_agent.as_deref().unwrap_or_default();
+        assert!(ua.contains(if cfg!(windows) { "Edg/" } else { "Safari/605.1.15" }), "{ua}");
  // YouTube , / ; Google cookie 
         let yt = add("https://www.youtube.com/watch?v=mC73amqYFpQ");
         core.login_mark("youtube", login::How::Login, Some(1));

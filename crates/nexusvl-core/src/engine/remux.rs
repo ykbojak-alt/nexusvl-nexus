@@ -1614,7 +1614,18 @@ mod tests {
     }
 
     fn ffmpeg(args: &[&str]) -> bool {
-        std::process::Command::new("ffmpeg").args(["-hide_banner", "-loglevel", "error", "-y"]).args(args).status().is_ok_and(|s| s.success())
+        ffmpeg_in(None, args)
+    }
+
+    /// ffmpeg resolves `-hls_fmp4_init_filename` (default "init.mp4") against the process cwd, not the playlist dir —
+    /// run fixtures that need it inside the tempdir.
+    fn ffmpeg_in(dir: Option<&Path>, args: &[&str]) -> bool {
+        let mut c = std::process::Command::new("ffmpeg");
+        c.args(["-hide_banner", "-loglevel", "error", "-y"]).args(args);
+        if let Some(d) = dir {
+            c.current_dir(d);
+        }
+        c.status().is_ok_and(|s| s.success())
     }
 
     /// What ffprobe reports: (codec list, duration, width, height)
@@ -1744,7 +1755,7 @@ mod tests {
         }
         let d = tempfile::tempdir().unwrap();
         let m3u8 = d.path().join("v.m3u8");
-        assert!(ffmpeg(&[&SRC[..], &["-c:v", "libx264", "-g", "25", "-c:a", "aac", "-f", "hls", "-hls_time", "1", "-hls_segment_type", "fmp4", "-hls_playlist_type", "vod", m3u8.to_str().unwrap()]].concat()));
+        assert!(ffmpeg_in(Some(d.path()), &[&SRC[..], &["-c:v", "libx264", "-g", "25", "-c:a", "aac", "-f", "hls", "-hls_time", "1", "-hls_segment_type", "fmp4", "-hls_playlist_type", "vod", m3u8.to_str().unwrap()]].concat()));
         let list = std::fs::read_to_string(&m3u8).unwrap();
         let mut joined = std::fs::read(d.path().join("init.mp4")).unwrap();
         for l in list.lines().filter(|l| l.ends_with(".m4s")) {
@@ -1776,7 +1787,7 @@ mod tests {
             let sub = d.path().join(tag);
             std::fs::create_dir_all(&sub).unwrap();
             let m3u8 = sub.join("x.m3u8");
-            assert!(ffmpeg(&[&SRC[..], &["-map", map, "-c:v", "libx264", "-bf", "2", "-g", "25", "-c:a", "aac", "-f", "hls", "-hls_time", "1", "-hls_segment_type", "fmp4", "-hls_playlist_type", "vod", m3u8.to_str().unwrap()]].concat()));
+            assert!(ffmpeg_in(Some(&sub), &[&SRC[..], &["-map", map, "-c:v", "libx264", "-bf", "2", "-g", "25", "-c:a", "aac", "-f", "hls", "-hls_time", "1", "-hls_segment_type", "fmp4", "-hls_playlist_type", "vod", m3u8.to_str().unwrap()]].concat()));
             let list = std::fs::read_to_string(&m3u8).unwrap();
             let mut joined = std::fs::read(sub.join("init.mp4")).unwrap();
             for l in list.lines().filter(|l| l.ends_with(".m4s")) {

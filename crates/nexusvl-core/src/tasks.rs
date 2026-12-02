@@ -496,7 +496,8 @@ mod scratch_tests {
         let dir = tempfile::tempdir().unwrap();
         let w = dir.path();
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 3600);
-        let age = |p: &std::path::Path| std::fs::File::open(p).unwrap().set_modified(old).unwrap();
+        // fs::set_times works on directories too (File::set_modified doesn't on Windows)
+        let age = |p: &std::path::Path| std::fs::set_times(p, std::fs::FileTimes::new().set_modified(old)).unwrap();
         std::fs::create_dir_all(w.join("preset-1")).unwrap();
         age(&w.join("preset-1"));
         std::fs::write(w.join("burn-1.srt"), b"1").unwrap();

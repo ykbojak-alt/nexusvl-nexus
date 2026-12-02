@@ -1,0 +1,2 @@
+# Signed fixtures must keep their exact bytes — CRLF conversion breaks PGP verification
+crates/nexusvl-core/testdata/** -text
