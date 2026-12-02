@@ -1224,6 +1224,11 @@ function PreviewPanel({ projectId }: { projectId: string }) {
               </span>
             )}
           </div>
+          {mode === "native" && (
+            <div className="cp-editor-preview-hint">
+              {tAny("Native preview opens in a separate OS window.")}
+            </div>
+          )}
           {warnings.length > 0 && (
             <ul className="cp-editor-preview-warnings">
               {warnings.slice(-3).map((w, i) => (

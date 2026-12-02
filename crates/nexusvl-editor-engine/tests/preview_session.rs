@@ -338,6 +338,49 @@ fn frame_gray(video: &Path, at_secs: f64) -> Vec<u8> {
     o.stdout
 }
 
+// ------------------------------------------------------ evidence output
+// W-ED-E4D-PARITY-EVIDENCE: when NEXUSVL_E4_EVIDENCE_DIR is set, each
+// parity run writes <case>_metrics.json + <case>_preview.png /
+// <case>_export.png / <case>_diff.png (abs-diff ×4) next to the report.
+
+fn evidence_dir() -> Option<PathBuf> {
+    std::env::var("NEXUSVL_E4_EVIDENCE_DIR").ok().map(PathBuf::from)
+}
+
+/// Encode a gray frame to PNG through ffmpeg (keeps the artifact real,
+/// no image crate needed).
+fn gray_png(gray: &[u8], w: usize, h: usize, path: &Path) {
+    use std::io::Write;
+    let ff = ffmpeg().expect("ffmpeg required for evidence png");
+    let mut child = std::process::Command::new(ff)
+        .args([
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "rawvideo", "-pix_fmt", "gray",
+            "-s", &format!("{w}x{h}"), "-i", "-",
+            "-frames:v", "1",
+        ])
+        .arg(path)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn ffmpeg png encode");
+    child
+        .stdin
+        .as_mut()
+        .expect("ffmpeg stdin")
+        .write_all(gray)
+        .expect("write gray frame");
+    let st = child.wait().expect("wait ffmpeg png");
+    assert!(st.success(), "ffmpeg png encode failed for {}", path.display());
+}
+
+/// |a-b| amplified ×4 (clamped) — makes sub-threshold drift visible.
+fn diff_x4(a: &[u8], b: &[u8]) -> Vec<u8> {
+    a.iter()
+        .zip(b.iter())
+        .map(|(x, y)| ((*x as i32 - *y as i32).abs() * 4).min(255) as u8)
+        .collect()
+}
+
 fn rgba_to_gray(rgba: &[u8]) -> Vec<u8> {
     rgba
         .chunks_exact(4)
@@ -422,13 +465,64 @@ fn assert_preview_export_parity(
     let cells = 8usize;
     let pm = cell_means(&prev_gray, w, h, cells);
     let em = cell_means(&exp_gray, w, h, cells);
-    let max_cell_diff = pm
-        .iter()
-        .zip(&em)
-        .map(|(a, b)| (a - b).abs())
-        .fold(0.0f64, f64::max);
-    let mean_cell_diff = pm.iter().zip(&em).map(|(a, b)| (a - b).abs()).sum::<f64>()
-        / pm.len() as f64;
+    let cell_deltas: Vec<f64> = pm.iter().zip(&em).map(|(a, b)| (a - b).abs()).collect();
+    let max_cell_diff = cell_deltas.iter().cloned().fold(0.0f64, f64::max);
+    let mean_cell_diff = cell_deltas.iter().sum::<f64>() / cell_deltas.len() as f64;
+
+    // Layout-structure metrics (computed before asserts so the evidence
+    // artifact is written even when a parity assertion fails).
+    let row_mean = |g: &[u8], y: usize| -> f64 {
+        g[y * w..y * w + w].iter().map(|&v| v as f64).sum::<f64>() / w as f64
+    };
+    let top_prev = row_mean(&prev_gray, 0);
+    let top_exp = row_mean(&exp_gray, 0);
+    let bot_prev = row_mean(&prev_gray, h - 1);
+    let bot_exp = row_mean(&exp_gray, h - 1);
+    let mid_prev = row_mean(&prev_gray, h / 2);
+    let mid_exp = row_mean(&exp_gray, h / 2);
+    let corner_delta = (pm[0] - em[0]).abs();
+
+    // ---- evidence artifact (NEXUSVL_E4_EVIDENCE_DIR) ----
+    if let Some(dir) = evidence_dir() {
+        std::fs::create_dir_all(&dir).unwrap();
+        let prefix = name.trim_end_matches(".mp4");
+        gray_png(&prev_gray, w, h, &dir.join(format!("{prefix}_preview.png")));
+        gray_png(&exp_gray, w, h, &dir.join(format!("{prefix}_export.png")));
+        gray_png(&diff_x4(&prev_gray, &exp_gray), w, h, &dir.join(format!("{prefix}_diff.png")));
+        let metrics = serde_json::json!({
+            "case": prefix,
+            "layout": if fill_crop { "screen-fill-crop" } else { "screen-center" },
+            "aspect": "1:1",
+            "timestamp_ms": 500,
+            "canvas": { "w": cw, "h": ch, "fps": st.canvas.2 },
+            "export_mp4": { "w": info.width, "h": info.height },
+            "dims_match": (info.width, info.height) == (cw, ch),
+            "cell_mean_luma": {
+                "grid": cells,
+                "mean_abs_delta": mean_cell_diff,
+                "max_abs_delta": max_cell_diff,
+                "preview": pm,
+                "export": em,
+            },
+            "structure": {
+                "background_luma": bg,
+                "top_row": { "preview": top_prev, "export": top_exp },
+                "bottom_row": { "preview": bot_prev, "export": bot_exp },
+                "mid_row": { "preview": mid_prev, "export": mid_exp },
+                "corner_cell_delta": corner_delta,
+                "fill_crop": fill_crop,
+            },
+            "tolerance": { "mean_cell_diff_max": 18.0, "max_cell_diff_max": 48.0 },
+            "gpu_overlay_features": cfg!(all(feature = "wgpu", feature = "glyphon")),
+            "note": "preview blits nearest-neighbor, export scales in ffmpeg — cell-mean luma is the parity metric; GPU overlay parity is proven pixel-exact by preview_overlay_matches_export_compositor_pixels",
+        });
+        std::fs::write(
+            dir.join(format!("{prefix}_metrics.json")),
+            serde_json::to_string_pretty(&metrics).unwrap(),
+        )
+        .unwrap();
+    }
+
     assert!(
         mean_cell_diff < 18.0 && max_cell_diff < 48.0,
         "preview vs export cell-mean drift too large: mean={mean_cell_diff:.1} max={max_cell_diff:.1}"
@@ -436,36 +530,25 @@ fn assert_preview_export_parity(
 
     // Layout structure: letterbox keeps background bars top/bottom;
     // fill-crop covers the whole canvas with content.
-    let row_mean = |g: &[u8], y: usize| -> f64 {
-        g[y * w..y * w + w].iter().map(|&v| v as f64).sum::<f64>() / w as f64
-    };
     if fill_crop {
         // Cover: no guaranteed background bar — corners carry source
         // pixels on BOTH paths. Compare corner cells instead of bars.
-        let corner_prev = pm[0];
-        let corner_exp = em[0];
         assert!(
-            (corner_prev - corner_exp).abs() < 48.0,
-            "fill-crop corner mismatch prev={corner_prev:.0} exp={corner_exp:.0}"
+            corner_delta < 48.0,
+            "fill-crop corner mismatch prev={:.0} exp={:.0}",
+            pm[0], em[0]
         );
-        let _ = bg;
     } else {
         // Letterbox: top+bottom bars are canvas background on both paths.
-        let top_prev = row_mean(&prev_gray, 0);
-        let top_exp = row_mean(&exp_gray, 0);
         assert!(
             (top_prev - bg).abs() < 24.0 && (top_exp - bg).abs() < 24.0,
             "letterbox top bar must be background: prev={top_prev:.0} exp={top_exp:.0} bg={bg:.0}"
         );
-        let bot_prev = row_mean(&prev_gray, h - 1);
-        let bot_exp = row_mean(&exp_gray, h - 1);
         assert!(
             (bot_prev - bg).abs() < 24.0 && (bot_exp - bg).abs() < 24.0,
             "letterbox bottom bar must be background"
         );
         // Center rows carry the source picture (differ from background).
-        let mid_prev = row_mean(&prev_gray, h / 2);
-        let mid_exp = row_mean(&exp_gray, h / 2);
         assert!(
             (mid_prev - bg).abs() > 12.0 && (mid_exp - bg).abs() > 12.0,
             "center must hold picture content"
@@ -503,6 +586,10 @@ fn e2e_preview_matches_export_letterbox() {
 
     let resolved = load_project(&proj).expect("load_project");
     let mut doc = nexusvl_editor_engine::contract::build_render_document(&resolved);
+    // Larger canvas so the evidence frames are readable; aspect 1:1
+    // anchors on width → 320x320 square.
+    doc.canvas.width = 320;
+    doc.canvas.height = 240;
     doc.export.aspect = Some("1:1".into()); // 4:3 source → square canvas
     doc.export.layout_template = Some("screen-center".into());
 
@@ -525,6 +612,8 @@ fn e2e_preview_matches_export_fill_crop() {
 
     let resolved = load_project(&proj).expect("load_project");
     let mut doc = nexusvl_editor_engine::contract::build_render_document(&resolved);
+    doc.canvas.width = 320;
+    doc.canvas.height = 240;
     doc.export.aspect = Some("1:1".into());
     doc.export.layout_template = Some("screen-fill-crop".into());
 
