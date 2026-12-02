@@ -26,6 +26,7 @@
 //! Everything except the `wgpu` surface compiles in the default build —
 //! no mandatory GPU deps (accept §9).
 
+pub mod audio;
 pub mod cache;
 pub mod clock;
 pub mod degrade;
@@ -34,6 +35,10 @@ pub mod scene_compositor;
 pub mod session;
 pub mod surface;
 
+pub use audio::{
+    AudioDecoder, AudioDecoderSet, AudioDecoderSpec, AudioWindow, FfmpegAudioDecoder,
+    SAMPLE_RATE as AUDIO_SAMPLE_RATE,
+};
 pub use cache::{CacheKey, CacheLimits, CacheStats, CachedFrame, FrameCache, QualityTier};
 pub use clock::{ClockState, PlaybackClock, PlaybackEvent};
 pub use degrade::{DegradeController, DegradeLevel};

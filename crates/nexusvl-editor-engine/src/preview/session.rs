@@ -37,6 +37,10 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::time::Instant;
 
+use super::audio::{
+    AudioDecoder, AudioDecoderSet, AudioDecoderSpec, AudioMixer, AudioWindow, ClipBed,
+    FfmpegAudioDecoder, PcmSource, SAMPLE_RATE as AUDIO_RATE,
+};
 use super::cache::{CacheKey, CacheLimits, CachedFrame, FrameCache, QualityTier};
 use super::clock::{ClockState, PlaybackClock, PlaybackEvent};
 use super::degrade::{validate_config, DegradeController, DegradeLevel, PressureSample};
@@ -168,6 +172,8 @@ pub struct PreviewSession {
     clip_draws: HashMap<(usize, usize), ClipDraw>,
     /// One decoder per unique visual clip source file.
     layer_decoders: HashMap<String, Box<dyn FrameDecoder>>,
+    /// E4P audio bus — `None` when the document has no audible content.
+    audio: Option<AudioMixer>,
     /// Solved zoom plan (output frames); `None` = static min-scale view.
     zoom_plan: Option<ZoomPlan>,
     /// Cursor sprite+pulse overlay inputs; `None` = cursor disabled.
@@ -247,7 +253,7 @@ impl PreviewSession {
 
         let screen_dec: Box<dyn FrameDecoder> = Box::new(FfmpegDecoder::new(
             tools.ffmpeg.clone(),
-            screen_path,
+            screen_path.clone(),
             screen_size,
         ));
         let cam_size = cam_info.as_ref().map(|c| (c.width, c.height));
@@ -266,14 +272,19 @@ impl PreviewSession {
         // meaningful `-ss` timeline). Missing files warn, never block.
         // Only files referenced by cap-surviving visual plans get a
         // decoder — same shed set as export.
-        let kept_visual_files: HashSet<String> = {
-            let (plans, _) = apply_layer_caps(&resolve_clips(&document));
-            plans
-                .iter()
-                .filter(|p| p.layer_kind.is_visual())
-                .map(|p| p.file.clone())
-                .collect()
-        };
+        let (capped_plans, _) = apply_layer_caps(&resolve_clips(&document));
+        let kept_visual_files: HashSet<String> = capped_plans
+            .iter()
+            .filter(|p| p.layer_kind.is_visual())
+            .map(|p| p.file.clone())
+            .collect();
+        // Audio bus: files referenced by cap-surviving, unmuted
+        // audio-kind plans (muted clips never reach the mix).
+        let kept_audio_files: HashSet<String> = capped_plans
+            .iter()
+            .filter(|p| p.layer_kind == LayerKind::Audio && !p.muted)
+            .map(|p| p.file.clone())
+            .collect();
         let mut layer_specs: Vec<LayerDecoderSpec> = Vec::new();
         {
             let mut seen = HashSet::new();
@@ -319,6 +330,76 @@ impl PreviewSession {
             }
         }
 
+        // --- E4P audio bus decoders -------------------------------------
+        // Screen bed gated by audioPolicy (same rule as export's
+        // has_audio); camera bed when the probed camera file has audio;
+        // one decoder per unique audio-layer clip file. Files that probe
+        // as audio-less get a warning instead of a decoder (export parity).
+        let screen_audio: Option<Box<dyn AudioDecoder>> =
+            if screen_info.has_audio && document.export.effective_audio_mode() != "none" {
+                Some(Box::new(FfmpegAudioDecoder::new(
+                    tools.ffmpeg.clone(),
+                    screen_path,
+                )))
+            } else {
+                None
+            };
+        let camera_audio: Option<Box<dyn AudioDecoder>> = match (&cam_info, &cam_path) {
+            (Some(ci), Some(p)) if ci.has_audio => Some(Box::new(FfmpegAudioDecoder::new(
+                tools.ffmpeg.clone(),
+                p.clone(),
+            ))),
+            _ => None,
+        };
+        let mut audio_specs: Vec<AudioDecoderSpec> = Vec::new();
+        {
+            let mut seen = HashSet::new();
+            for layer in &document.tracks.layers {
+                if !layer.enabled || layer.kind != LayerKind::Audio {
+                    continue;
+                }
+                for clip in &layer.clips {
+                    if !seen.insert(clip.source.file.clone())
+                        || !kept_audio_files.contains(&clip.source.file)
+                    {
+                        continue;
+                    }
+                    let path = base.join(&clip.source.file);
+                    if !path.is_file() {
+                        warnings.push(format!(
+                            "layer media missing: {}",
+                            clip.source.file
+                        ));
+                        continue;
+                    }
+                    let has_audio = tools
+                        .ffprobe
+                        .as_deref()
+                        .and_then(|f| crate::media::ffmpeg::probe(f, &path).ok())
+                        .map(|i| i.has_audio);
+                    if has_audio == Some(false) {
+                        warnings.push(format!(
+                            "layer media has no audio stream: {}",
+                            clip.source.file
+                        ));
+                        continue;
+                    }
+                    audio_specs.push(AudioDecoderSpec {
+                        file: clip.source.file.clone(),
+                        decoder: Box::new(FfmpegAudioDecoder::new(
+                            tools.ffmpeg.clone(),
+                            path,
+                        )),
+                    });
+                }
+            }
+        }
+        let audio_set = AudioDecoderSet {
+            screen: screen_audio,
+            camera: camera_audio,
+            layers: audio_specs,
+        };
+
         Self::assemble(
             document,
             req.project_dir,
@@ -331,6 +412,7 @@ impl PreviewSession {
             req.annotations,
             req.captions,
             layer_specs,
+            audio_set,
             req.surface,
             warnings,
         )
@@ -338,6 +420,8 @@ impl PreviewSession {
 
     /// Assemble with caller-supplied decoders/sizes — used by tests and by
     /// hosts that already probed media. Skips ffmpeg entirely.
+    /// No audio bus (silent preview); use
+    /// [`PreviewSession::open_with_decoders_and_audio`] to inject one.
     #[allow(clippy::too_many_arguments)]
     pub fn open_with_decoders(
         document: RenderDocument,
@@ -352,6 +436,39 @@ impl PreviewSession {
         layer_decoders: Vec<LayerDecoderSpec>,
         surface: Option<Box<dyn PreviewSurface>>,
     ) -> Result<Self> {
+        Self::open_with_decoders_and_audio(
+            document,
+            project_dir,
+            screen_decoder,
+            camera_decoder,
+            screen_size,
+            camera_size,
+            src_duration_ms,
+            annotations,
+            captions,
+            layer_decoders,
+            AudioDecoderSet::default(),
+            surface,
+        )
+    }
+
+    /// [`PreviewSession::open_with_decoders`] plus an [`AudioDecoderSet`]
+    /// for the E4P audio bus (screen/camera beds + per-file layer audio).
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_with_decoders_and_audio(
+        document: RenderDocument,
+        project_dir: PathBuf,
+        screen_decoder: Box<dyn FrameDecoder>,
+        camera_decoder: Option<Box<dyn FrameDecoder>>,
+        screen_size: (u32, u32),
+        camera_size: Option<(u32, u32)>,
+        src_duration_ms: i64,
+        annotations: Option<AnnotationDocument>,
+        captions: Option<CaptionDocument>,
+        layer_decoders: Vec<LayerDecoderSpec>,
+        audio_set: AudioDecoderSet,
+        surface: Option<Box<dyn PreviewSurface>>,
+    ) -> Result<Self> {
         Self::assemble(
             document,
             project_dir,
@@ -364,6 +481,7 @@ impl PreviewSession {
             annotations,
             captions,
             layer_decoders,
+            audio_set,
             surface,
             Vec::new(),
         )
@@ -382,6 +500,7 @@ impl PreviewSession {
         annotations: Option<AnnotationDocument>,
         captions: Option<CaptionDocument>,
         layer_decoder_specs: Vec<LayerDecoderSpec>,
+        audio_set: AudioDecoderSet,
         surface: Option<Box<dyn PreviewSurface>>,
         mut warnings: Vec<String>,
     ) -> Result<Self> {
@@ -526,6 +645,110 @@ impl PreviewSession {
                 }
             }
         }
+
+        // --- E4P audio bus ------------------------------------------------
+        // Same ClipPlan seam as video; beds mirror export's amix inputs:
+        // screen (segment-mapped, audioPolicy-gated), camera (offset-mapped,
+        // preview-only — export does not mix camera audio yet), and
+        // LayerKind::Audio clips (muted excluded, gainDb > volume, fades,
+        // speed resample). Sources dedup by file; missing decoders warn.
+        let audio_mode_none = doc.export.effective_audio_mode() == "none";
+        let mut audio_sources: Vec<PcmSource> = Vec::new();
+        let screen_src = if audio_mode_none {
+            None
+        } else {
+            audio_set.screen.map(|d| {
+                audio_sources.push(PcmSource::new(d, AUDIO_RATE));
+                0usize
+            })
+        };
+        let camera_src = if doc.tracks.camera.enabled {
+            audio_set.camera.map(|d| {
+                audio_sources.push(PcmSource::new(d, AUDIO_RATE));
+                audio_sources.len() - 1
+            })
+        } else {
+            None
+        };
+        if camera_src.is_some() {
+            warnings.push(
+                "camera audio is preview-only — export does not mix camera audio yet".into(),
+            );
+        }
+        // Unique audio files among unmuted audio-kind plans, plan order.
+        let mut audio_files: Vec<String> = Vec::new();
+        for p in clip_plans
+            .iter()
+            .filter(|p| p.layer_kind == LayerKind::Audio && !p.muted)
+        {
+            if !audio_files.contains(&p.file) {
+                audio_files.push(p.file.clone());
+            }
+        }
+        let mut layer_audio_decoders: HashMap<String, Box<dyn AudioDecoder>> = audio_set
+            .layers
+            .into_iter()
+            .map(|s| (s.file, s.decoder))
+            .collect();
+        let mut audio_src_for_file: HashMap<String, usize> = HashMap::new();
+        for f in &audio_files {
+            match layer_audio_decoders.remove(f) {
+                Some(d) => {
+                    audio_src_for_file.insert(f.clone(), audio_sources.len());
+                    audio_sources.push(PcmSource::new(d, AUDIO_RATE));
+                }
+                None => warnings.push(format!(
+                    "no preview audio decoder for layer media: {f}"
+                )),
+            }
+        }
+        let mut clip_beds: Vec<ClipBed> = Vec::new();
+        for p in clip_plans
+            .iter()
+            .filter(|p| p.layer_kind == LayerKind::Audio && !p.muted)
+        {
+            let Some(&src) = audio_src_for_file.get(&p.file) else {
+                continue;
+            };
+            let clip = &doc.tracks.layers[p.layer_index].clips[p.clip_index];
+            // gainDb (dB) wins over linear volume — ffmpeg volume=dB
+            // semantics: gain = 10^(db/20).
+            let gain = match clip.gain_db {
+                Some(db) => 10f64.powf(db / 20.0),
+                None => clip.volume.unwrap_or(1.0),
+            };
+            clip_beds.push(ClipBed {
+                src,
+                src_in_ms: p.src_in_ms,
+                out_start_ms: p.out_start_ms as f64,
+                out_end_ms: p.out_end_ms as f64,
+                speed: p.speed,
+                gain,
+                fade_in_ms: clip.fade_in_ms,
+                fade_out_ms: clip.fade_out_ms,
+            });
+        }
+        let screen_resolver = if screen_src.is_some() {
+            Some(resolver.clone())
+        } else {
+            None
+        };
+        let audio = if screen_src.is_none()
+            && camera_src.is_none()
+            && clip_beds.is_empty()
+        {
+            None
+        } else {
+            Some(AudioMixer::new(
+                AUDIO_RATE,
+                audio_sources,
+                screen_src,
+                screen_resolver,
+                camera_src,
+                cam_offset_ms,
+                clip_beds,
+            ))
+        };
 
         // --- E2 cursor + zoom (preview parity with export) -------------
         // Same pipeline as export_headless_ex §E2: load cursor.json →
@@ -727,6 +950,7 @@ impl PreviewSession {
             clip_plans,
             clip_draws,
             layer_decoders,
+            audio,
             zoom_plan,
             cursor_overlay,
             clock,
@@ -1048,6 +1272,44 @@ impl PreviewSession {
         &self.document_rev
     }
 
+    // -- audio bus (E4P) -----------------------------------------------------
+
+    /// Whether the session has an audio bus (screen/camera/layer clips).
+    pub fn has_audio(&self) -> bool {
+        self.audio.is_some()
+    }
+
+    /// Mixed preview audio for `[t0_ms, t1_ms)` on the output timeline —
+    /// interleaved stereo f32 @ [`AUDIO_RATE`] Hz. Pull-based and
+    /// loop-safe: pure function of the window, safe to call in any
+    /// order. Returns silence when the document has no audio bus.
+    pub fn audio_window(&mut self, t0_ms: i64, t1_ms: i64) -> Result<AudioWindow> {
+        self.audio_window_f64(t0_ms as f64, t1_ms as f64)
+    }
+
+    /// Audio for the frame containing `out_ms`: the window
+    /// `[frame_idx·1000/fps, (frame_idx+1)·1000/fps)` — the doc-fps
+    /// cadence the host plays back. Consecutive calls tile the timeline
+    /// exactly; loop-safe.
+    pub fn audio_frame(&mut self, out_ms: i64) -> Result<AudioWindow> {
+        let idx = self.frame_index(out_ms);
+        let frame_ms = 1000.0 / self.fps as f64;
+        self.audio_window_f64(idx as f64 * frame_ms, (idx + 1) as f64 * frame_ms)
+    }
+
+    fn audio_window_f64(&mut self, t0_ms: f64, t1_ms: f64) -> Result<AudioWindow> {
+        match &mut self.audio {
+            Some(m) => {
+                let w = m.mix(t0_ms, t1_ms)?;
+                for warn in m.take_warnings() {
+                    self.warnings.push(warn);
+                }
+                Ok(w)
+            }
+            None => Ok(AudioWindow::silence(AUDIO_RATE, t0_ms, t1_ms)),
+        }
+    }
+
     pub fn warnings(&self) -> &[String] {
         &self.warnings
     }
@@ -1367,5 +1629,169 @@ mod tests {
             "layer clip should cover center, got {}",
             f.rgba[mid]
         );
+    }
+
+    // -- E4P audio bus -------------------------------------------------------
+
+    /// Constant-level stereo audio decoder for session tests.
+    struct ConstAudio(f32);
+    impl AudioDecoder for ConstAudio {
+        fn decode_span(&mut self, src_ms: i64, dur_ms: i64) -> Result<Vec<f32>> {
+            let frames =
+                (dur_ms.max(0) as f64 * AUDIO_RATE as f64 / 1000.0).round() as usize;
+            let _ = src_ms;
+            Ok(vec![self.0; frames * 2])
+        }
+    }
+
+    fn audio_doc(muted: bool, gain_db: Option<f64>) -> RD {
+        use crate::document::{
+            ClipSource, ClipSourceKind, LayerKind, RENDER_SCHEMA_VERSION, TrackClip, TrackLayer,
+        };
+        let mut d = doc();
+        d.schema_version = RENDER_SCHEMA_VERSION;
+        d.tracks.layers = vec![TrackLayer {
+            id: "A1".into(),
+            kind: LayerKind::Audio,
+            name: String::new(),
+            enabled: true,
+            locked: false,
+            opacity: 1.0,
+            blend: "normal".into(),
+            clips: vec![TrackClip {
+                id: "vo".into(),
+                source: ClipSource {
+                    kind: ClipSourceKind::Project,
+                    file: "vo.wav".into(),
+                },
+                src_in_ms: 0,
+                src_out_ms: 1000,
+                timeline_start_ms: 0,
+                speed: 1.0,
+                transform: None,
+                crop: None,
+                volume: None,
+                gain_db,
+                muted,
+                fade_in_ms: 0,
+                fade_out_ms: 0,
+            }],
+        }];
+        d
+    }
+
+    fn audio_session(d: RD, audio: AudioDecoderSet) -> PreviewSession {
+        PreviewSession::open_with_decoders_and_audio(
+            d,
+            PathBuf::from("."),
+            Box::new(MockDecoder { w: 8, h: 8, shade: 200 }),
+            None,
+            (8, 8),
+            None,
+            1000,
+            None,
+            None,
+            Vec::new(),
+            audio,
+            None,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn audio_silent_without_bus() {
+        let mut s = session(); // open_with_decoders → no audio set
+        assert!(!s.has_audio());
+        let w = s.audio_window(0, 100).unwrap();
+        assert_eq!(w.frames(), 4800, "100ms @48k");
+        assert!(w.samples.iter().all(|&x| x == 0.0));
+    }
+
+    #[test]
+    fn audio_layer_clip_mixes_at_gain() {
+        let d = audio_doc(false, Some(-6.0)); // -6dB → gain ≈ 0.501
+        let mut s = audio_session(
+            d,
+            AudioDecoderSet {
+                layers: vec![AudioDecoderSpec {
+                    file: "vo.wav".into(),
+                    decoder: Box::new(ConstAudio(0.5)),
+                }],
+                ..Default::default()
+            },
+        );
+        assert!(s.has_audio());
+        let w = s.audio_window(0, 100).unwrap();
+        // 0.5 * 10^(-6/20) ≈ 0.2505
+        let expect = 0.5 * 10f32.powf(-6.0 / 20.0);
+        assert!(
+            (w.samples[0] - expect).abs() < 0.01,
+            "got {} expect ~{expect}",
+            w.samples[0]
+        );
+        // Outside clip? clip covers 0..1000 → window 100..200 also hot.
+        let w2 = s.audio_frame(0).unwrap(); // frame 0 @10fps = [0,100ms)
+        assert_eq!(w2.frames(), 4800);
+        assert!(w2.samples.iter().any(|&x| x != 0.0));
+    }
+
+    #[test]
+    fn audio_muted_clip_is_silent() {
+        let d = audio_doc(true, None);
+        let mut s = audio_session(
+            d,
+            AudioDecoderSet {
+                layers: vec![AudioDecoderSpec {
+                    file: "vo.wav".into(),
+                    decoder: Box::new(ConstAudio(0.5)),
+                }],
+                ..Default::default()
+            },
+        );
+        // Muted → no beds → no bus at all.
+        assert!(!s.has_audio());
+        let w = s.audio_window(0, 100).unwrap();
+        assert!(w.samples.iter().all(|&x| x == 0.0));
+    }
+
+    #[test]
+    fn audio_missing_decoder_warns_and_stays_silent() {
+        let d = audio_doc(false, None);
+        let mut s = audio_session(d, AudioDecoderSet::default());
+        assert!(!s.has_audio(), "no decoder → no bed");
+        let _ = s.audio_window(0, 100).unwrap();
+        // Warning is emitted at assemble time (before mix).
+        assert!(
+            s.warnings().iter().any(|w| w.contains("no preview audio decoder")),
+            "{:?}",
+            s.warnings()
+        );
+    }
+
+    #[test]
+    fn audio_screen_bed_and_policy_none() {
+        // Screen decoder supplied → bed exists even without layers.
+        let mut s = audio_session(
+            doc(),
+            AudioDecoderSet {
+                screen: Some(Box::new(ConstAudio(0.5))),
+                ..Default::default()
+            },
+        );
+        assert!(s.has_audio());
+        let w = s.audio_window(0, 100).unwrap();
+        assert!(w.samples.iter().all(|&x| (x - 0.5).abs() < 1e-6));
+
+        // audioPolicy "none" → screen bed dropped → silent.
+        let mut d = doc();
+        d.export.audio_policy = "none".into();
+        let s2 = audio_session(
+            d,
+            AudioDecoderSet {
+                screen: Some(Box::new(ConstAudio(0.5))),
+                ..Default::default()
+            },
+        );
+        assert!(!s2.has_audio(), "audioPolicy none must drop screen bed");
     }
 }
