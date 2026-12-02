@@ -18,8 +18,9 @@ use tauri::State;
 use crate::recorder_native::NativeSlot;
 use crate::{e, App, R};
 use nexusvl_editor_engine::{
-    export::{export_headless_ex, ExportHooks, ExportRequest},
-    export::presets::find as find_preset, ExportReport,
+    contract::{build_render_document, load_project},
+    export::{export_headless_ex, ExportRequest, ExportHooks, ExportReport},
+    export::presets::find as find_preset,
 };
 
 /// The live recorder session (sidecar process), created lazily on the first `start`.
@@ -472,7 +473,7 @@ pub async fn recorder_project_transcribe(
 /// channel via the engine's ExportHooks. Output: `<movies>/Recordings/
 /// exports/<project_id>/<preset>.mp4`.
 #[tauri::command]
-pub async fn editor_export(app: State<'_, App>, project_id: String, preset_id: String) -> R<Value> {
+pub async fn editor_export(app: State<'_, App>, project_id: String, preset_id: String, include_annotations: bool) -> R<Value> {
     enabled(&app)?;
     let recordings_root = app.core.paths.movies.join("Recordings");
     let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
@@ -484,9 +485,16 @@ pub async fn editor_export(app: State<'_, App>, project_id: String, preset_id: S
     let preset = find_preset(&preset_id).ok_or_else(|| tr!("Unknown export preset"))?;
     let out_dir = dir.parent().map(|p| p.join("exports")).map(|p| p.join(&project_id)).map(|p| p.to_path_buf()).unwrap_or_else(|| dir.clone());
     let out_path = out_dir.join(format!("{}.mp4", preset.id));
+    // Build document and conditionally disable annotations
+    let resolved = load_project(&dir).map_err(|e| e.to_string())?;
+    let mut doc = build_render_document(&resolved);
+    if !include_annotations {
+        doc.tracks.annotations.enabled = false;
+        doc.source.annotations = None;
+    }
     let req = ExportRequest {
         project_dir: Some(dir.clone()),
-        document: None,
+        document: Some(doc),
         output_path: out_path.clone(),
         overwrite: true,
         ffmpeg_path: None,

@@ -77,6 +77,7 @@ export function Editor() {
   const [exportPreset, setExportPreset] = useState("mp4-1080p30-balanced");
   const [exportDone, setExportDone] = useState(false);
   const [exportOutput, setExportOutput] = useState<string | null>(null);
+  const [includeAnnotations, setIncludeAnnotations] = useState(false);
   const [annotations, setAnnotations] = useState<AnnotationItem[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<AnnotationItem | null>(null);
@@ -157,7 +158,7 @@ export function Editor() {
     if (!projectId || exporting) return;
     try {
       setExporting(true);
-      const report = await invoke<ExportReport>("editor_export", { project_id: projectId, preset_id: exportPreset });
+      const report = await invoke<ExportReport>("editor_export", { project_id: projectId, preset_id: exportPreset, include_annotations: includeAnnotations });
       setExportDone(true);
       setExportOutput(report?.output_path ?? null);
       notify(t("Export completed"), report?.ok ? t("Export saved") : t("Export failed"));
@@ -166,7 +167,7 @@ export function Editor() {
     } finally {
       setExporting(false);
     }
-  }, [projectId, exporting, exportPreset]);
+  }, [projectId, exporting, exportPreset, includeAnnotations]);
 
   const handleAdd = () => {
     setEditing(null);
@@ -476,6 +477,14 @@ export function Editor() {
                   placeholder={t("Choose export preset…")}
                   disabled={exporting || !projectId || !project}
                 />
+                <label className="cp-editor-export-include-annotations">
+                  <input
+                    type="checkbox"
+                    checked={includeAnnotations}
+                    onChange={(e) => setIncludeAnnotations(e.target.checked)}
+                  />
+                  {t("Include annotations")}
+                </label>
                 <Button
                   size="sm"
                   onClick={handleExport}
