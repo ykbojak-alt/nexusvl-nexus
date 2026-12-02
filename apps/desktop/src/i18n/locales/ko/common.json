@@ -44,7 +44,7 @@
   "Choose items": "Choose items",
   "Choose the quality once it loads. Saved as MP4.": "로드됨을 불하지 후 기반을 선택합니다. MP4로 저장되어 입니다.",
   "Click to download · {meta}": "Click to download · {meta}",
-  "Color": "Color",
+  "Color": "색상",
   "Connected: {names}§legacy-fc9d739e": "Connected: {names}",
   "Connected§legacy-365d1b9d": "Connected",
   "Connected§legacy-55e00037": "Connected",
@@ -99,7 +99,7 @@
     "other": "Finish verifying, then click “Done” to continue {n} downloads"
   },
   "First run on an 8 GB graphics card can take up to 10 minutes while the model loads into memory. Subsequent runs are faster.": "First run on an 8 GB graphics card can take up to 10 minutes while the model loads into memory. Subsequent runs are faster.",
-  "Font size": "Font size",
+  "Font size": "글꼴 크기",
   "For 8 GB graphics cards, 1.3B is recommended": "For 8 GB graphics cards, 1.3B is recommended",
   "Found in browser": "Found in browser",
   "Frame rate": "프렌트 속도",
@@ -234,7 +234,7 @@
   "Task submitted to WanGP": "Task submitted to WanGP",
   "Tencent Video": "Tencent Video",
   "Test connection": "Test connection",
-  "Text": "Text",
+  "Text": "텍스트",
   "That model isn't available in WanGP. Pick another one in the list.": "That model isn't available in WanGP. Pick another one in the list.",
   "The box is too small": "The box is too small",
   "The clipboard isn't available": "The clipboard isn't available",
@@ -646,5 +646,11 @@
   "Clip opacity": "클립 불투명도",
   "Clip opacity & fades": "클립 불투명도 및 페이드",
   "Fade in": "페이드 인",
-  "Fade out": "페이드 아웃"
+  "Fade out": "페이드 아웃",
+  "Edit style": "스타일 편집",
+  "Outline": "외곽선",
+  "Outline color": "외곽선 색상",
+  "Shadow": "그림자",
+  "Bold": "굵게",
+  "Italic": "기울임꼴"
 }

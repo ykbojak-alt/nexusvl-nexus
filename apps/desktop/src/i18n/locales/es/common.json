@@ -99,7 +99,7 @@
     "other": "Finish verifying, then click “Done” to continue {n} downloads"
   },
   "First run on an 8 GB graphics card can take up to 10 minutes while the model loads into memory. Subsequent runs are faster.": "First run on an 8 GB graphics card can take up to 10 minutes while the model loads into memory. Subsequent runs are faster.",
-  "Font size": "Font size",
+  "Font size": "Tamaño de fuente",
   "For 8 GB graphics cards, 1.3B is recommended": "For 8 GB graphics cards, 1.3B is recommended",
   "Found in browser": "Found in browser",
   "Frame rate": "Tasa de fotogramas",
@@ -234,7 +234,7 @@
   "Task submitted to WanGP": "Task submitted to WanGP",
   "Tencent Video": "Tencent Video",
   "Test connection": "Test connection",
-  "Text": "Text",
+  "Text": "Texto",
   "That model isn't available in WanGP. Pick another one in the list.": "That model isn't available in WanGP. Pick another one in the list.",
   "The box is too small": "The box is too small",
   "The clipboard isn't available": "The clipboard isn't available",
@@ -646,5 +646,11 @@
   "Clip opacity": "Opacidad del clip",
   "Clip opacity & fades": "Opacidad y fundidos del clip",
   "Fade in": "Fundido de entrada",
-  "Fade out": "Fundido de salida"
+  "Fade out": "Fundido de salida",
+  "Edit style": "Editar estilo",
+  "Outline": "Contorno",
+  "Outline color": "Color del contorno",
+  "Shadow": "Sombra",
+  "Bold": "Negrita",
+  "Italic": "Cursiva"
 }

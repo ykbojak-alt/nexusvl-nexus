@@ -44,7 +44,7 @@
   "Choose items": "Choose items",
   "Choose the quality once it loads. Saved as MP4.": "読み込み後に画質を選択。MP4として保存されます。",
   "Click to download · {meta}": "Click to download · {meta}",
-  "Color": "Color",
+  "Color": "色",
   "Connected: {names}§legacy-fc9d739e": "Connected: {names}",
   "Connected§legacy-365d1b9d": "Connected",
   "Connected§legacy-55e00037": "Connected",
@@ -99,7 +99,7 @@
     "other": "Finish verifying, then click “Done” to continue {n} downloads"
   },
   "First run on an 8 GB graphics card can take up to 10 minutes while the model loads into memory. Subsequent runs are faster.": "First run on an 8 GB graphics card can take up to 10 minutes while the model loads into memory. Subsequent runs are faster.",
-  "Font size": "Font size",
+  "Font size": "フォントサイズ",
   "For 8 GB graphics cards, 1.3B is recommended": "For 8 GB graphics cards, 1.3B is recommended",
   "Found in browser": "Found in browser",
   "Frame rate": "フレームレート",
@@ -234,7 +234,7 @@
   "Task submitted to WanGP": "Task submitted to WanGP",
   "Tencent Video": "Tencent Video",
   "Test connection": "Test connection",
-  "Text": "Text",
+  "Text": "テキスト",
   "That model isn't available in WanGP. Pick another one in the list.": "That model isn't available in WanGP. Pick another one in the list.",
   "The box is too small": "The box is too small",
   "The clipboard isn't available": "The clipboard isn't available",
@@ -646,5 +646,11 @@
   "Clip opacity": "クリップの不透明度",
   "Clip opacity & fades": "クリップの不透明度とフェード",
   "Fade in": "フェードイン",
-  "Fade out": "フェードアウト"
+  "Fade out": "フェードアウト",
+  "Edit style": "スタイルを編集",
+  "Outline": "縁取り",
+  "Outline color": "縁取りの色",
+  "Shadow": "影",
+  "Bold": "太字",
+  "Italic": "斜体"
 }
