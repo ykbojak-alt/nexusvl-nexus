@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/parts";
-import { PlayIcon, PauseIcon, SkipBackIcon, SkipForwardIcon, Volume02Icon, VolumeMute02Icon, ExpandIcon, CollapseIcon, SettingsIcon, DeleteIcon, SparklesIcon, ChevronLeftIcon, ChevronRightIcon, VolumeLowIcon, VolumeHighIcon, ImageIcon, RepeatIcon } from "@hugeicons/core-free-icons";
+import { PlayIcon, PauseIcon, SkipBackIcon, SkipForwardIcon, Volume02Icon, VolumeMute02Icon, ExpandIcon, CollapseIcon, SettingsIcon, DeleteIcon, SparklesIcon, ChevronLeftIcon, ChevronRightIcon, VolumeLowIcon, VolumeHighIcon, ImageIcon, RepeatIcon, ScissorIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Select, type SelectOption } from "@/components/ui/select";
@@ -264,6 +264,21 @@ export function Player() {
       notify(t("Couldn't save snapshot"), String(e));
     } finally {
       setSnapshotBusy(false);
+    }
+  }, [asset, assetId, currentTime]);
+
+  const [splitBusy, setSplitBusy] = useState(false);
+  const handleSplit = useCallback(async () => {
+    if (!asset) return;
+    try {
+      setSplitBusy(true);
+      const result = await invoke<{ assetId1: number; assetId2: number }>("task_split", { id: assetId, timeMs: currentTime });
+      notify(t("Split completed"), t("Created two new assets"));
+      go("library", { asset: result.assetId1 });
+    } catch (e) {
+      notify(t("Couldn't split"), String(e));
+    } finally {
+      setSplitBusy(false);
     }
   }, [asset, assetId, currentTime]);
 
@@ -564,7 +579,13 @@ export function Player() {
                     label={t("Save frame")}
                     variant="secondary"
                     onClick={handleSnapshot}
-                    
+                  />
+                  <IconButton
+                    icon={ScissorIcon}
+                    label={t("Split at playhead")}
+                    variant="secondary"
+                    onClick={handleSplit}
+                    disabled={splitBusy || playing || currentTime < 1000 || duration - currentTime < 1000}
                   />
                   <IconButton
                     icon={abLoopActive ? RepeatIcon : ChevronLeftIcon}

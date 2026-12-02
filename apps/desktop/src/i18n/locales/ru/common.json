@@ -472,5 +472,10 @@
   "Open video": "Открыть видео",
   "Open in player": "Открыть в плеере",
   "Open editor": "Открыть редактор",
-  "Include annotations": "Включить аннотации"
+  "Include annotations": "Включить аннотации",
+  "Split": "Разрезать",
+  "Split at playhead": "Разрезать на позиции",
+  "Split completed": "Разрезание завершено",
+  "Couldn't split": "Не удалось разрезать",
+  "Created two new assets": "Создано двух ассетов"
 }

@@ -467,6 +467,11 @@
   "Open video": "Open video",
   "Open in player": "Open in player",
   "Open editor": "Open editor",
+  "Split": "Split",
+  "Split at playhead": "Split at playhead",
+  "Split completed": "Split completed",
+  "Couldn't split": "Couldn't split",
+  "Created two new assets": "Created two new assets",
   "System": "System",
   "Task submitted to WanGP": "Task submitted to WanGP",
   "Include annotations": "Include annotations"
