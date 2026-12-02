@@ -29,6 +29,7 @@ use crate::export::presets;
 use crate::layout::CanvasLayoutTransform;
 use crate::media::ffmpeg::Tools;
 use crate::scene::CameraPlacement;
+use crate::timeline::clips::apply_layer_caps;
 use crate::timeline::{clips_at, output_duration, resolve_clips, resolve_segments, ClipPlan};
 use crate::zoom::ZoomPlan;
 use nexusvl_recorder::project::AnnotationDocument;
@@ -263,6 +264,16 @@ impl PreviewSession {
         // v2 media layers: one decoder per unique visual clip source.
         // Still images get a caching decoder (image files have no
         // meaningful `-ss` timeline). Missing files warn, never block.
+        // Only files referenced by cap-surviving visual plans get a
+        // decoder — same shed set as export.
+        let kept_visual_files: HashSet<String> = {
+            let (plans, _) = apply_layer_caps(&resolve_clips(&document));
+            plans
+                .iter()
+                .filter(|p| p.layer_kind.is_visual())
+                .map(|p| p.file.clone())
+                .collect()
+        };
         let mut layer_specs: Vec<LayerDecoderSpec> = Vec::new();
         {
             let mut seen = HashSet::new();
@@ -271,7 +282,9 @@ impl PreviewSession {
                     continue;
                 }
                 for clip in &layer.clips {
-                    if !seen.insert(clip.source.file.clone()) {
+                    if !seen.insert(clip.source.file.clone())
+                        || !kept_visual_files.contains(&clip.source.file)
+                    {
                         continue;
                     }
                     let path = base.join(&clip.source.file);
@@ -480,10 +493,12 @@ impl PreviewSession {
         };
 
         // --- v2 media layers: clip plans + canvas draw specs ----------
-        // Same `resolve_clips`/`clips_at` seam export's layer graph uses;
-        // placement = clip.transform rect (full-canvas contain fallback)
-        // + pixel crop + layer opacity.
-        let clip_plans = resolve_clips(&doc);
+        // Same `resolve_clips`/`clips_at` seam export's layer graph uses,
+        // plus the SAME caps (`apply_layer_caps`) so preview sheds exactly
+        // the clips export would. Placement = clip.transform rect
+        // (full-canvas contain fallback) + pixel crop + layer opacity.
+        let (clip_plans, cap_warnings) = apply_layer_caps(&resolve_clips(&doc));
+        warnings.extend(cap_warnings);
         let mut clip_draws: HashMap<(usize, usize), ClipDraw> = HashMap::new();
         for p in &clip_plans {
             let clip = &doc.tracks.layers[p.layer_index].clips[p.clip_index];

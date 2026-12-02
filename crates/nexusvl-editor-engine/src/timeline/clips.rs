@@ -8,9 +8,8 @@
 //!
 //! Timing rule (DEVIN §2.3): `timeline.durationMs` is authoritative —
 //! clip output ranges are clamped to `[0, durationMs]`; `validate_document`
-//! already warns on overflow. `speed != 1.0` maps src↔out linearly but
-//! the render paths treat it as unsupported until the E-phase lands
-//! (schema allows the field; warnings, never silent wrong timing).
+//! already warns on overflow. `speed != 1.0` maps src↔out linearly and
+//! renders via `setpts`/`atempo` retimestamping on both paths.
 
 use crate::document::{LayerKind, RenderDocument, TrackClip};
 
@@ -123,6 +122,65 @@ pub fn clips_at<'a>(plans: &'a [ClipPlan], out_ms: i64) -> Vec<&'a ClipPlan> {
         .iter()
         .filter(|p| out_ms >= p.out_start_ms && out_ms < p.out_end_ms)
         .collect()
+}
+
+/// Enabled contributing layers beyond this are shed, bottom-first
+/// (owner rule: the upper track has priority).
+pub const MAX_LAYERS: usize = 8;
+/// Clips per layer beyond this are shed, tail-first.
+pub const MAX_CLIPS_PER_LAYER: usize = 64;
+
+/// Apply the render caps shared by export and preview so both paths shed
+/// exactly the same clips. Plans are ordered bottom → top; when more
+/// than [`MAX_LAYERS`] layers contribute clips the BOTTOM excess is
+/// dropped, and each layer keeps at most the first
+/// [`MAX_CLIPS_PER_LAYER`] of its clips (authored order preserved).
+///
+/// Returns the kept plans (z-order preserved) plus warning strings —
+/// callers push them into their own warning channel.
+pub fn apply_layer_caps(plans: &[ClipPlan]) -> (Vec<ClipPlan>, Vec<String>) {
+    let mut layer_first_seen: Vec<usize> = Vec::new();
+    for p in plans {
+        if !layer_first_seen.contains(&p.layer_index) {
+            layer_first_seen.push(p.layer_index);
+        }
+    }
+    let overflow_layers = layer_first_seen.len().saturating_sub(MAX_LAYERS);
+    let allowed: std::collections::HashSet<usize> = layer_first_seen
+        .iter()
+        .skip(overflow_layers)
+        .copied()
+        .collect();
+    let mut warnings = Vec::new();
+    if overflow_layers > 0 {
+        warnings.push(format!(
+            "{overflow_layers} media layer(s) exceed MAX_LAYERS={MAX_LAYERS} — bottom layers skipped"
+        ));
+    }
+
+    let mut kept = Vec::with_capacity(plans.len());
+    let mut per_layer_kept: std::collections::HashMap<usize, usize> =
+        std::collections::HashMap::new();
+    let mut clip_skips = 0u32;
+    for p in plans {
+        if !allowed.contains(&p.layer_index) {
+            clip_skips += 1;
+            continue;
+        }
+        let n = per_layer_kept.entry(p.layer_index).or_insert(0);
+        if *n >= MAX_CLIPS_PER_LAYER {
+            clip_skips += 1;
+            continue;
+        }
+        *n += 1;
+        kept.push(p.clone());
+    }
+    if clip_skips > 0 {
+        warnings.push(format!(
+            "{clip_skips} layer clip(s) skipped — caps MAX_LAYERS={MAX_LAYERS}/MAX_CLIPS_PER_LAYER={MAX_CLIPS_PER_LAYER}"
+        ));
+    }
+    (kept, warnings)
 }
 
 #[cfg(test)]
@@ -239,5 +297,40 @@ mod tests {
         }]);
         let plans = resolve_clips(&doc);
         assert_eq!(plans[0].out_end_ms, 2_000);
+    }
+
+    #[test]
+    fn apply_layer_caps_sheds_bottom_layers_and_clip_tail() {
+        // 10 contributing layers → bottom 2 shed, top 8 kept.
+        let layers: Vec<TrackLayer> = (0..10)
+            .map(|i| TrackLayer {
+                id: format!("L{i}"), kind: LayerKind::Video, name: String::new(),
+                enabled: true, locked: false, opacity: 1.0, blend: "normal".into(),
+                clips: vec![clip(&format!("c{i}"), "v.mp4", 0, 1_000, i as i64 * 100)],
+            })
+            .collect();
+        let plans = resolve_clips(&doc_with_layers(layers));
+        let (kept, w) = apply_layer_caps(&plans);
+        assert_eq!(kept.len(), MAX_LAYERS);
+        assert_eq!(kept[0].layer_id, "L2", "bottom layers shed first");
+        assert_eq!(kept.last().unwrap().layer_id, "L9");
+        assert!(w.iter().any(|x| x.contains("MAX_LAYERS")), "{w:?}");
+    }
+
+    #[test]
+    fn apply_layer_caps_keeps_first_clips_per_layer() {
+        let many: Vec<TrackClip> = (0..(MAX_CLIPS_PER_LAYER + 3))
+            .map(|i| clip(&format!("c{i}"), "v.mp4", 0, 100, i as i64 * 100))
+            .collect();
+        let doc = doc_with_layers(vec![TrackLayer {
+            id: "L".into(), kind: LayerKind::Video, name: String::new(), enabled: true,
+            locked: false, opacity: 1.0, blend: "normal".into(), clips: many,
+        }]);
+        let plans = resolve_clips(&doc);
+        let (kept, w) = apply_layer_caps(&plans);
+        assert_eq!(kept.len(), MAX_CLIPS_PER_LAYER);
+        assert_eq!(kept[0].clip_id, "c0");
+        assert_eq!(kept.last().unwrap().clip_id, "c63");
+        assert!(w.iter().any(|x| x.contains("clip")), "{w:?}");
     }
 }

@@ -26,20 +26,15 @@
 //! - Video/image clip `volume`/`gainDb`/`muted` are ignored — only
 //!   `LayerKind::Audio` clips feed the audio bus.
 //! - `blend` other than `"normal"` warns once and renders normal.
-//! - Caps: [`MAX_LAYERS`] enabled layers, [`MAX_CLIPS_PER_LAYER`] clips
-//!   per layer — excess clips are skipped with a warning.
+//! - Caps: [`MAX_LAYERS`] enabled layers,
+//!   [`MAX_CLIPS_PER_LAYER`](crate::timeline::clips::MAX_CLIPS_PER_LAYER)
+//!   clips per layer — excess clips are skipped with a warning.
 
 use crate::document::{LayerKind, RenderDocument, TrackClip, TrackLayer};
+use crate::timeline::clips::{apply_layer_caps, MAX_LAYERS};
 use crate::timeline::{resolve_clips, ClipPlan};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-
-/// Enabled layers contributing clips beyond this are skipped (z-order
-/// tail-first? no — LATER layers win, so the TOP layers are kept and the
-/// BOTTOM excess is skipped… see [`plan`]).
-pub const MAX_LAYERS: usize = 8;
-/// Clips per layer beyond this are skipped.
-pub const MAX_CLIPS_PER_LAYER: usize = 64;
 
 /// One ffmpeg input: path + options emitted before `-i`.
 #[derive(Debug, Clone)]
@@ -127,63 +122,16 @@ pub fn plan(
     if plans.is_empty() {
         return g;
     }
+    let mut skipped = 0u32;
 
     // ---- caps --------------------------------------------------------------
-    // plans are ordered by layer_index (bottom→top) then clip order.
-    // Keep the TOP MAX_LAYERS layers when overflowing — the owner rule is
-    // "upper track has priority", so bottom layers are the ones to shed.
-    // Per-layer clip cap keeps the tail of each layer's clip list.
-    let mut layer_first_seen: Vec<usize> = Vec::new(); // layer_index in z-order
-    let mut per_layer: HashMap<usize, usize> = HashMap::new();
-    let mut kept: Vec<&ClipPlan> = Vec::with_capacity(plans.len());
-    let mut skipped = 0u32;
-    for p in &plans {
-        if !layer_first_seen.contains(&p.layer_index) {
-            layer_first_seen.push(p.layer_index);
-        }
-        let n = per_layer.entry(p.layer_index).or_insert(0);
-        *n += 1;
-        kept.push(p);
-    }
-    // Determine which layers survive the layer cap (top-most kept).
-    let overflow_layers = layer_first_seen.len().saturating_sub(MAX_LAYERS);
-    let allowed_layers: std::collections::HashSet<usize> = if overflow_layers > 0 {
-        layer_first_seen
-            .iter()
-            .skip(overflow_layers)
-            .copied()
-            .collect()
-    } else {
-        layer_first_seen.iter().copied().collect()
-    };
-    if overflow_layers > 0 {
-        warnings.push(format!(
-            "{overflow_layers} media layer(s) exceed MAX_LAYERS={MAX_LAYERS} — bottom layers skipped"
-        ));
-    }
-    // Rebuild `kept` honoring both caps; count skips.
-    let mut final_plans: Vec<&ClipPlan> = Vec::new();
-    let mut per_layer_kept: HashMap<usize, usize> = HashMap::new();
-    let mut clip_skips = 0u32;
-    for p in kept {
-        if !allowed_layers.contains(&p.layer_index) {
-            clip_skips += 1;
-            continue;
-        }
-        let n = per_layer_kept.entry(p.layer_index).or_insert(0);
-        if *n >= MAX_CLIPS_PER_LAYER {
-            clip_skips += 1;
-            continue;
-        }
-        *n += 1;
-        final_plans.push(p);
-    }
-    if clip_skips > 0 {
-        warnings.push(format!(
-            "{clip_skips} layer clip(s) skipped — caps MAX_LAYERS={MAX_LAYERS}/MAX_CLIPS_PER_LAYER={MAX_CLIPS_PER_LAYER}"
-        ));
-    }
-    skipped += clip_skips;
+    // Shared with preview via `apply_layer_caps`: keep the TOP
+    // MAX_LAYERS contributing layers (upper track has priority → bottom
+    // shed first) and the first MAX_CLIPS_PER_LAYER clips per layer.
+    let (capped, cap_warnings) = apply_layer_caps(&plans);
+    warnings.extend(cap_warnings);
+    skipped += (plans.len() - capped.len()) as u32;
+    let final_plans: Vec<&ClipPlan> = capped.iter().collect();
 
     // ---- per-file probe cache ------------------------------------------------
     // key = (path, is_image_loop) — an image-loop input and a plain input of
