@@ -436,11 +436,27 @@ pub fn recorder_project_layers_save(
         if layer.id.is_empty() {
             return Err(tr!("Layer is missing an id"));
         }
+        let is_text_layer = layer.kind == nexusvl_editor_engine::LayerKind::Text;
         for clip in &layer.clips {
-            if clip.id.is_empty() || clip.source.file.is_empty() {
+            if clip.id.is_empty() {
+                return Err(tr!("Clip is missing an id"));
+            }
+            // Text-layer clips carry an inline payload instead of a file.
+            if is_text_layer {
+                if clip
+                    .text
+                    .as_ref()
+                    .map(|t| t.text.trim().is_empty())
+                    .unwrap_or(true)
+                {
+                    return Err(tr!("Text clip is missing its text"));
+                }
+            } else if clip.source.file.is_empty() {
                 return Err(tr!("Clip is missing an id or media file"));
             }
-            if !nexusvl_editor_engine::is_safe_project_rel(&clip.source.file) {
+            if !clip.source.file.is_empty()
+                && !nexusvl_editor_engine::is_safe_project_rel(&clip.source.file)
+            {
                 return Err(tr!("Clip media file must be a path inside the project"));
             }
             if clip.src_in_ms < 0 {
@@ -456,9 +472,15 @@ pub fn recorder_project_layers_save(
     }
     let recordings_root = app.core.paths.movies.join("Recordings");
     let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
-    store
-        .save_layers(&project_id, &json!({"version": 1, "layers": layers}))
-        .map_err(e)
+    let mut doc = json!({"version": 1, "layers": layers});
+    // Preserve textClipStyles written by other tools — this command only
+    // owns the layers array.
+    if let Ok(Some(existing)) = store.load_layers(&project_id) {
+        if let Some(v) = existing.get("textClipStyles") {
+            doc["textClipStyles"] = v.clone();
+        }
+    }
+    store.save_layers(&project_id, &doc).map_err(e)
 }
 
 const MEDIA_EXTS: &[&str] = &[

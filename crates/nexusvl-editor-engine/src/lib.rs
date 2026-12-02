@@ -29,6 +29,7 @@ pub mod media;
 pub mod preview;
 pub mod scene;
 pub mod timeline;
+pub mod textclips;
 pub mod zoom;
 
 pub use compositor::{

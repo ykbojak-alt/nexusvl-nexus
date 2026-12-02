@@ -548,6 +548,7 @@ mod tests {
             items: vec![CaptionItem {
                 id: "c1".into(), start_ms: 0, end_ms: Some(1000),
                 text: "PARITY".into(), style: None,
+            ..Default::default()
             }],
             styles: Default::default(),
         };

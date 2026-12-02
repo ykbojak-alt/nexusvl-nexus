@@ -103,6 +103,16 @@ impl TextStack {
                     let cx = t.x as f32 + (max_w - w).max(0.0) / 2.0;
                     (cx, top)
                 }
+                TextAnchor::AssAnchor { align } => {
+                    // Numpad alignment: col 0/1/2 = left/center/right,
+                    // row 0/1/2 = bottom/middle/top of the bounds.
+                    let a = align.clamp(1, 9);
+                    let col = ((a - 1) % 3) as f32;
+                    let row = ((a - 1) / 3) as f32;
+                    let left = t.x as f32 - w * col / 2.0;
+                    let top = t.y as f32 - h * (2.0 - row) / 2.0;
+                    (left.max(0.0), top.max(0.0))
+                }
             };
             placed.push(Placed { left, top, color: t.c });
             buffers.push(buf);

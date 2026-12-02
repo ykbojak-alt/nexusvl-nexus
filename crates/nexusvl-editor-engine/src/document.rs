@@ -39,6 +39,9 @@
 //!   must use this exact function (C5).
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+use crate::captions::CaptionStyle;
 
 /// Current RenderDocument schema version.
 ///
@@ -49,6 +52,9 @@ use serde::{Deserialize, Serialize};
 pub const RENDER_SCHEMA_VERSION: u32 = 2;
 /// Oldest schema version still accepted on input.
 pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 1;
+
+/// Per-clip text payload cap (chars) — bounds ASS/GPU text layout work.
+pub const MAX_TEXT_CLIP_CHARS: usize = 4_000;
 
 /// The full render contract: what to draw, from which artifacts, how to export.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -140,6 +146,12 @@ pub struct TrackSet {
     /// priority). Empty = v1 behavior, bit-identical output.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<TrackLayer>,
+    /// Named styles for [`LayerKind::Text`] clips (`clip.text.style`
+    /// lookups, `"default"` fallback). Reuses the caption
+    /// [`CaptionStyle`] shape — both render paths (ASS subtitles,
+    /// glyphon overlay) already honor it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub text_clip_styles: BTreeMap<String, CaptionStyle>,
 }
 
 // ---------------------------------------------------------------------------
@@ -175,6 +187,12 @@ pub enum LayerKind {
     Image,
     /// Audio-only clip (no pixels; mixed into the output audio bus).
     Audio,
+    /// Timed text clip layer — clips carry an inline [`TextClip`] payload
+    /// and render through the caption/overlay path (ASS subtitles on
+    /// export, glyphon overlay on preview), ABOVE all media layers
+    /// (v1: layer z-order among text clips is not honored — items draw
+    /// in timeline order, like captions).
+    Text,
 }
 
 /// Transition applied at a clip seam (E5, additive v2 field).
@@ -220,6 +238,28 @@ pub enum TransitionKind {
     ZoomIn,
     /// Scale shrinks through the transition (1.5→1 in, 1→0.5 out) + fade.
     ZoomOut,
+}
+
+/// Inline text payload for [`LayerKind::Text`] layer clips. The clip's
+/// `srcInMs`/`srcOutMs` span is the on-screen duration (`speed` must be
+/// 1.0); `source.file` is unused.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextClip {
+    /// Clip text; `\n` produces line breaks.
+    pub text: String,
+    /// Style name into `tracks.textClipStyles`; absent → `"default"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    /// ASS alignment 1–9 (numpad: 1=bottom-left … 9=top-right);
+    /// absent → 5 (middle-center at the anchor point).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<u8>,
+    /// Anchor point x/y in canvas px; absent → canvas center.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<i64>,
 }
 
 /// One edge transition: kind + duration in output-timeline ms.
@@ -281,6 +321,10 @@ pub struct TrackClip {
     pub transition_in: Option<ClipTransition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transition_out: Option<ClipTransition>,
+    /// Inline text payload — required on [`LayerKind::Text`] layers,
+    /// ignored elsewhere (v1: media clips never carry text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<TextClip>,
 }
 
 fn one_f64() -> f64 {
@@ -1093,10 +1137,25 @@ impl RenderDocument {
                 if clip.id.is_empty() {
                     return Err(format!("layer '{}' clip missing id", layer.id));
                 }
-                if clip.source.file.is_empty() {
+                let is_text_layer = layer.kind == LayerKind::Text;
+                if is_text_layer {
+                    match &clip.text {
+                        Some(t) if !t.text.trim().is_empty()
+                            && t.text.chars().count() <= MAX_TEXT_CLIP_CHARS => {}
+                        _ => {
+                            return Err(format!(
+                                "layer '{}' clip '{}': text layer clips require a non-empty text payload (<= {MAX_TEXT_CLIP_CHARS} chars)",
+                                layer.id, clip.id
+                            ))
+                        }
+                    }
+                }
+                // Media file is required for non-text clips; text clips
+                // may carry an (ignored) file name — still path-check it.
+                if clip.text.is_none() && clip.source.file.is_empty() {
                     return Err(format!("layer '{}' clip '{}' missing source.file", layer.id, clip.id));
                 }
-                if !is_safe_project_rel(&clip.source.file) {
+                if !clip.source.file.is_empty() && !is_safe_project_rel(&clip.source.file) {
                     return Err(format!(
                         "layer '{}' clip '{}': source.file must be a safe project-relative path",
                         layer.id, clip.id

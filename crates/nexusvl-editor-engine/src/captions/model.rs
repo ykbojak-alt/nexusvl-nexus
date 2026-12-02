@@ -29,6 +29,20 @@ pub struct CaptionItem {
     /// Style name into `styles`; absent/unknown → `"default"`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
+    /// Optional free placement (text clips): ASS `\an` alignment 1–9.
+    /// When `align`/`x`/`y` are all absent the item renders in the
+    /// style's default position (bottom-center captions).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<u8>,
+    /// Anchor point x/y in canvas px (with `align`); absent → canvas
+    /// center when placement fields are used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<i64>,
+    /// Optional opacity multiplier 0.0–1.0 (text-clip layer opacity).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f64>,
 }
 
 impl Default for CaptionItem {
@@ -39,6 +53,10 @@ impl Default for CaptionItem {
             end_ms: None,
             text: String::new(),
             style: None,
+            align: None,
+            x: None,
+            y: None,
+            opacity: None,
         }
     }
 }
@@ -119,6 +137,7 @@ mod tests {
                 end_ms: Some(1500),
                 text: "hello".into(),
                 style: Some("pop".into()),
+            ..Default::default()
             }],
             styles: BTreeMap::from([(
                 "pop".into(),

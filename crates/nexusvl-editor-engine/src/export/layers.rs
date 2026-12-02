@@ -160,6 +160,11 @@ pub fn plan(
     for p in &final_plans {
         let layer = &doc.tracks.layers[p.layer_index];
         let clip = &layer.clips[p.clip_index];
+        // Text clips carry no media — they render through the caption
+        // overlay stage (textclips::collect), never the layer graph.
+        if p.layer_kind == LayerKind::Text {
+            continue;
+        }
         if layer.blend != "normal" && !non_normal_blend_warned {
             non_normal_blend_warned = true;
             warnings.push(format!(
@@ -596,6 +601,7 @@ mod tests {
             fade_out_ms: 0,
             transition_in: None,
             transition_out: None,
+        text: None,
         }
     }
 

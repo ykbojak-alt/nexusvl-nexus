@@ -29,6 +29,9 @@ pub struct ResolvedProject {
     /// v2 (0.7.0): user media layers from `layers.json` — empty when the
     /// artifact is absent or unparsable (warn surfaced by validate_project).
     pub layers: Vec<TrackLayer>,
+    /// Named styles for text clips (`tracks.textClipStyles`), also from
+    /// `layers.json` — empty when absent.
+    pub text_clip_styles: std::collections::BTreeMap<String, crate::captions::CaptionStyle>,
     /// Parse error text when `layers.json` existed but failed to parse.
     pub layers_error: Option<String>,
 }
@@ -67,7 +70,7 @@ pub fn load_project(dir: &Path) -> Result<ResolvedProject> {
     let resolve = |name: &Option<String>| -> Option<PathBuf> {
         name.as_ref().map(|n| dir.join(n)).filter(|p| p.is_file())
     };
-    let (layers, layers_error) = load_layers_json(&dir);
+    let (layers, text_clip_styles, layers_error) = load_layers_json(&dir);
     Ok(ResolvedProject {
         dir: dir.to_path_buf(),
         screen: dir.join(screen_name),
@@ -76,6 +79,7 @@ pub fn load_project(dir: &Path) -> Result<ResolvedProject> {
         annotations_path: resolve(&project.files.annotations),
         annotations_doc: None, // loaded lazily by the exporter
         layers,
+        text_clip_styles,
         layers_error,
         project,
         meta: None,
@@ -86,10 +90,16 @@ pub fn load_project(dir: &Path) -> Result<ResolvedProject> {
 /// with [`TrackLayer`] wire shape. Missing file → empty; parse failure →
 /// empty + error string for the compatibility report (never a hard fail —
 /// a corrupt layers file must not block opening the project).
-fn load_layers_json(dir: &Path) -> (Vec<TrackLayer>, Option<String>) {
+fn load_layers_json(
+    dir: &Path,
+) -> (
+    Vec<TrackLayer>,
+    std::collections::BTreeMap<String, crate::captions::CaptionStyle>,
+    Option<String>,
+) {
     let path = dir.join("layers.json");
     let Ok(raw) = std::fs::read_to_string(&path) else {
-        return (Vec::new(), None);
+        return (Vec::new(), Default::default(), None);
     };
     #[derive(Default, serde::Deserialize)]
     #[serde(rename_all = "camelCase", default)]
@@ -97,10 +107,12 @@ fn load_layers_json(dir: &Path) -> (Vec<TrackLayer>, Option<String>) {
         #[allow(dead_code)]
         version: u32,
         layers: Vec<TrackLayer>,
+        /// Named styles for `LayerKind::Text` clips (W-070 text clips).
+        text_clip_styles: std::collections::BTreeMap<String, crate::captions::CaptionStyle>,
     }
     match serde_json::from_str::<LayersDoc>(&raw) {
-        Ok(d) => (d.layers, None),
-        Err(e) => (Vec::new(), Some(format!("layers.json unparsable: {e}"))),
+        Ok(d) => (d.layers, d.text_clip_styles, None),
+        Err(e) => (Vec::new(), Default::default(), Some(format!("layers.json unparsable: {e}"))),
     }
 }
 
@@ -304,18 +316,35 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
             continue;
         }
         for clip in &layer.clips {
-            if !crate::document::is_safe_project_rel(&clip.source.file) {
-                warnings.push(format!(
-                    "layer '{}' clip '{}': unsafe source.file '{}' — clip skipped",
-                    layer.id, clip.id, clip.source.file
-                ));
-                continue;
+            let is_text_layer = layer.kind == crate::document::LayerKind::Text;
+            // Text clips carry no media file (payload on `clip.text`);
+            // an (ignored) file name still gets the safety check.
+            if !is_text_layer || !clip.source.file.is_empty() {
+                if !crate::document::is_safe_project_rel(&clip.source.file) {
+                    warnings.push(format!(
+                        "layer '{}' clip '{}': unsafe source.file '{}' — clip skipped",
+                        layer.id, clip.id, clip.source.file
+                    ));
+                    continue;
+                }
+                let p = base.join(&clip.source.file);
+                if !is_text_layer && !p.is_file() {
+                    warnings.push(format!(
+                        "layer '{}' clip '{}': media file missing: {}",
+                        layer.id, clip.id, clip.source.file
+                    ));
+                }
             }
-            let p = base.join(&clip.source.file);
-            if !p.is_file() {
+            if is_text_layer
+                && clip
+                    .text
+                    .as_ref()
+                    .map(|t| t.text.trim().is_empty())
+                    .unwrap_or(true)
+            {
                 warnings.push(format!(
-                    "layer '{}' clip '{}': media file missing: {}",
-                    layer.id, clip.id, clip.source.file
+                    "layer '{}' clip '{}': text layer clip has no text payload — skipped",
+                    layer.id, clip.id
                 ));
             }
             // speed != 1.0 renders via setpts/atempo — no warning needed.
@@ -368,6 +397,15 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
                 }
             }
         }
+    }
+    // Text clips: warn on ignored fields (transitions/speed/transform on
+    // text layers, text payload on media layers) — same list preview
+    // emits, resolved through the shared clip seam.
+    {
+        let (plans, _) = crate::timeline::clips::apply_layer_caps(
+            &crate::timeline::resolve_clips(doc),
+        );
+        warnings.extend(crate::textclips::clip_warnings(doc, &plans));
     }
     // D7: legacy/canonical export key conflicts (canon won at parse).
     warnings.extend(doc.export.legacy_conflicts.iter().cloned());
@@ -496,6 +534,7 @@ pub fn build_render_document(r: &ResolvedProject) -> RenderDocument {
             captions: crate::document::CaptionTrack::default(),
             // v2: user media layers persisted in layers.json (0.7.0).
             layers: r.layers.clone(),
+            text_clip_styles: r.text_clip_styles.clone(),
         },
         export: ExportSettings::default(),
         preview: PreviewConfig::default(),

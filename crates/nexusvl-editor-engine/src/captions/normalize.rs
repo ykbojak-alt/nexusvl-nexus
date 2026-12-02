@@ -69,6 +69,7 @@ fn parse_srt(text: &str, src_duration_ms: i64) -> Result<ParseOutcome, String> {
                 end_ms: Some(c.end_ms),
                 text: c.text,
                 style: None,
+                ..Default::default()
             })
             .collect(),
         styles: BTreeMap::new(),
@@ -91,6 +92,7 @@ fn parse_ass(text: &str, src_duration_ms: i64) -> Result<ParseOutcome, String> {
                 end_ms: Some(c.end_ms),
                 text: c.text,
                 style: None,
+                ..Default::default()
             })
             .collect(),
         styles: BTreeMap::new(),

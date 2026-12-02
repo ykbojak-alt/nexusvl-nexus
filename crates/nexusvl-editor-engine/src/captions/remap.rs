@@ -58,11 +58,11 @@ mod tests {
             version: 1,
             items: vec![
                 // fully inside kept seg a
-                crate::captions::CaptionItem { id: "a".into(), start_ms: 500, end_ms: Some(900), text: "a".into(), style: None },
+                crate::captions::CaptionItem { id: "a".into(), start_ms: 500, end_ms: Some(900), text: "a".into(), style: None, ..Default::default() },
                 // crosses the disabled gap → split/clipped
-                crate::captions::CaptionItem { id: "b".into(), start_ms: 1_500, end_ms: Some(2_500), text: "b".into(), style: None },
+                crate::captions::CaptionItem { id: "b".into(), start_ms: 1_500, end_ms: Some(2_500), text: "b".into(), style: None, ..Default::default() },
                 // fully inside disabled gap → dropped
-                crate::captions::CaptionItem { id: "c".into(), start_ms: 2_500, end_ms: Some(3_500), text: "c".into(), style: None },
+                crate::captions::CaptionItem { id: "c".into(), start_ms: 2_500, end_ms: Some(3_500), text: "c".into(), style: None, ..Default::default() },
             ],
             styles: Default::default(),
         }
@@ -106,6 +106,7 @@ mod tests {
             version: 1,
             items: vec![crate::captions::CaptionItem {
                 id: "x".into(), start_ms: 1_000, end_ms: Some(5_000), text: "x".into(), style: None,
+            ..Default::default()
             }],
             styles: Default::default(),
         };

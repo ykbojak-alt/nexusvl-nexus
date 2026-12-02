@@ -61,6 +61,11 @@ pub enum TextAnchor {
     /// Centered horizontally inside `[x, x+max_w]`; the text bottom sits
     /// `y` px above the canvas bottom (captions, bottomMarginPct).
     BottomCenter,
+    /// ASS-style anchor point: `x/y` is the canvas-px point where the
+    /// `align` (numpad 1–9) position of the shaped text bounds lands —
+    /// the GPU mirror of the `\an`+`\pos` override tags `ass_write`
+    /// emits for the same items.
+    AssAnchor { align: u8 },
 }
 
 /// Text draw request consumed by the glyphon stack.

@@ -11,7 +11,7 @@
 //! already warns on overflow. `speed != 1.0` maps src↔out linearly and
 //! renders via `setpts`/`atempo` retimestamping on both paths.
 
-use crate::document::{ClipTransition, LayerKind, RenderDocument, TrackClip, TransitionKind};
+use crate::document::{ClipTransition, LayerKind, RenderDocument, TextClip, TrackClip, TransitionKind};
 
 /// One clip resolved onto the output timeline.
 #[derive(Debug, Clone, PartialEq)]
@@ -41,6 +41,8 @@ pub struct ClipPlan {
     pub transition_out: Option<ClipTransition>,
     /// Playback speed multiplier (1.0 = realtime).
     pub speed: f64,
+    /// Inline text payload (`LayerKind::Text` clips); `None` for media.
+    pub text: Option<TextClip>,
     /// Layer-wide opacity (video/image only).
     pub opacity: f64,
     pub muted: bool,
@@ -275,6 +277,7 @@ fn plan_clip(
         transition_in,
         transition_out,
         speed: clip.speed,
+        text: clip.text.clone(),
         opacity: layer.opacity,
         muted: clip.muted,
     })
@@ -384,6 +387,7 @@ mod tests {
             fade_out_ms: 0,
             transition_in: None,
             transition_out: None,
+        text: None,
         }
     }
 

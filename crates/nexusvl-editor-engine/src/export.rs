@@ -24,7 +24,8 @@ use crate::document::{RenderDocument, RenderMode};
 use crate::error::{EngineError, Result};
 use crate::media::{self, MediaInfo, Tools};
 use crate::scene::{self, build_scene};
-use crate::timeline::{output_duration, resolve_segments, SegmentPlan};
+use crate::timeline::{output_duration, resolve_clips, resolve_segments, SegmentPlan};
+use crate::timeline::clips::apply_layer_caps;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -634,6 +635,12 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
     let mut cap_counts = crate::export::TrackCounts::default();
     let mut cap_ass_path: Option<PathBuf> = None;
     let mut cap_remapped: Option<crate::captions::CaptionDocument> = None;
+    // Text clips (W-070) ride the same overlay: resolved clip plans →
+    // caption items merged into whichever doc the captions track yields
+    // (or a fresh doc when captions are off). Same cap set as preview.
+    let (tc_plans, _) = apply_layer_caps(&resolve_clips(&doc));
+    let (tc_items, tc_styles) = crate::textclips::collect(&doc, &tc_plans);
+    let mut cap_doc: Option<crate::captions::CaptionDocument> = None;
     if doc.tracks.captions.enabled && cap_effective != RenderMode::None {
         if let Some(name) = doc.tracks.captions.file.as_ref() {
             let p = base_dir.join(name);
@@ -677,17 +684,7 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
                             ..Default::default()
                         });
                 }
-                if cap_effective == RenderMode::GpuCompositor {
-                    cap_remapped = Some(remapped);
-                } else if rendered > 0 {
-                    let ass = crate::captions::ass_write::to_ass(
-                        &remapped, doc.canvas.width, doc.canvas.height,
-                    );
-                    let ass_path = tmp.path().join("captions.ass");
-                    std::fs::write(&ass_path, ass)
-                        .map_err(|e| EngineError::Media(format!("captions ass write: {e}")))?;
-                    cap_ass_path = Some(ass_path);
-                }
+                cap_doc = Some(remapped);
                 cap_counts = crate::export::TrackCounts {
                     total: total as u32,
                     rendered: rendered as u32,
@@ -699,6 +696,36 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
             }
         } else {
             warnings.push("captions track enabled but no file configured".into());
+        }
+    }
+
+    // --- text clips → caption overlay (W-070) --------------------------------
+    // Merge resolved text-clip items into the captions doc (fresh doc
+    // when the captions track produced none), then route to the GPU
+    // overlay doc or a generated .ass — whichever `cap_effective` says.
+    if !tc_items.is_empty() {
+        if cap_effective == RenderMode::None {
+            warnings.push(
+                "text clips present but captions overlay render mode is 'none' — text not rendered"
+                    .into(),
+            );
+        } else {
+            cap_doc = crate::textclips::merge_into(cap_doc.take(), tc_items, tc_styles);
+        }
+    }
+    if let Some(cd) = cap_doc {
+        if cd.items.is_empty() {
+            // Nothing survived remap — no overlay needed.
+        } else if cap_effective == RenderMode::GpuCompositor {
+            cap_remapped = Some(cd);
+        } else {
+            let ass = crate::captions::ass_write::to_ass(
+                &cd, doc.canvas.width, doc.canvas.height,
+            );
+            let ass_path = tmp.path().join("captions.ass");
+            std::fs::write(&ass_path, ass)
+                .map_err(|e| EngineError::Media(format!("captions ass write: {e}")))?;
+            cap_ass_path = Some(ass_path);
         }
     }
 

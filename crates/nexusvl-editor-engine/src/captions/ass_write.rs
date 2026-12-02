@@ -115,12 +115,31 @@ pub fn to_ass(doc: &CaptionDocument, canvas_w: u32, canvas_h: u32) -> String {
         } else {
             DEFAULT_STYLE.into()
         };
+        // Free placement (text clips): `\an`+`\pos` pin the text block's
+        // alignment point at canvas px; absent coords default to center.
+        // `opacity` maps to primary-alpha `\1a` (ASS alpha: 00=opaque).
+        let mut override_tags = String::new();
+        if item.align.is_some() || item.x.is_some() || item.y.is_some() {
+            let align = item.align.unwrap_or(5).clamp(1, 9);
+            let x = item.x.unwrap_or((w / 2) as i64);
+            let y = item.y.unwrap_or((h / 2) as i64);
+            override_tags.push_str(&format!("\\an{align}\\pos({x},{y})"));
+        }
+        if let Some(op) = item.opacity {
+            let a = ((1.0 - op.clamp(0.0, 1.0)) * 255.0).round() as u32;
+            override_tags.push_str(&format!("\\1a&H{a:02X}&"));
+        }
+        let text = if override_tags.is_empty() {
+            escape_text(&item.text)
+        } else {
+            format!("{{{override_tags}}}{}", escape_text(&item.text))
+        };
         out.push_str(&format!(
             "Dialogue: 0,{},{},{},,0,0,0,,{}\n",
             ass_time(item.start_ms),
             ass_time(end.min(i64::MAX / 2)),
             ass_field(&style_name),
-            escape_text(&item.text),
+            text,
         ));
     }
     out
@@ -138,6 +157,7 @@ mod tests {
             items: vec![CaptionItem {
                 id: "c1".into(), start_ms: 1500, end_ms: Some(3000),
                 text: "Hello {world}\nline2".into(), style: None,
+            ..Default::default()
             }],
             styles: Default::default(),
         };
@@ -175,6 +195,7 @@ mod tests {
             items: vec![CaptionItem {
                 id: "c1".into(), start_ms: 0, end_ms: Some(1000),
                 text: "hi".into(), style: Some("evil\nDialogue: 0,0:00:00.00,default,,0,0,0,,pwned".into()),
+            ..Default::default()
             }],
             styles: Default::default(),
         };

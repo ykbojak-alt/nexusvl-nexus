@@ -104,6 +104,9 @@ fn annotation_prims(a: &ProjectAnnotation, t: &CanvasLayoutTransform, cw: u32, c
 }
 
 /// Caption item → text prim in output-canvas space (bottom-center).
+/// Items carrying placement fields (text clips) anchor at `x/y` canvas
+/// px with ASS `\an` semantics — the GPU mirror of `ass_write`'s
+/// `\an`+`\pos` override tags.
 fn caption_prims(doc: &CaptionDocument, item: &crate::captions::CaptionItem, cw: u32, ch: u32) -> Option<GpuPrim> {
     let style = doc.style_for(item);
     if item.text.trim().is_empty() {
@@ -112,19 +115,33 @@ fn caption_prims(doc: &CaptionDocument, item: &crate::captions::CaptionItem, cw:
     // Same scaling as ass_write::to_ass (1080p reference height).
     let fs = ((style.font_size_px.max(8) as f64) * ch as f64 / 1080.0).round().max(8.0);
     let max_w = (cw as f64 * style.max_width_pct.clamp(10.0, 100.0) / 100.0).max(8.0);
-    let margin = ch as f64 * style.bottom_margin_pct.clamp(0.0, 50.0) / 100.0;
+    let placed = item.align.is_some() || item.x.is_some() || item.y.is_some();
+    let (x, y, anchor) = if placed {
+        (
+            item.x.unwrap_or(cw as i64 / 2) as f64,
+            item.y.unwrap_or(ch as i64 / 2) as f64,
+            TextAnchor::AssAnchor { align: item.align.unwrap_or(5) },
+        )
+    } else {
+        let margin = ch as f64 * style.bottom_margin_pct.clamp(0.0, 50.0) / 100.0;
+        (
+            (cw as f64 - max_w) / 2.0,
+            margin,
+            TextAnchor::BottomCenter,
+        )
+    };
     Some(GpuPrim::Text(TextRequest {
-        x: (cw as f64 - max_w) / 2.0,
-        y: margin,
+        x,
+        y,
         max_w,
         max_h: ch as f64,
         text: item.text.clone(),
         size_px: fs,
-        c: parse_color(&style.color, 1.0),
+        c: parse_color(&style.color, item.opacity.unwrap_or(1.0).clamp(0.0, 1.0)),
         bold: style.bold,
         italic: style.italic,
         font_family: style.font_family.clone(),
-        anchor: TextAnchor::BottomCenter,
+        anchor,
     }))
 }
 
@@ -347,6 +364,7 @@ mod tests {
             items: vec![CaptionItem {
                 id: "c1".into(), start_ms: 0, end_ms: Some(1000),
                 text: "hello".into(), style: None,
+            ..Default::default()
             }],
             styles: Default::default(),
         };
@@ -413,6 +431,7 @@ mod tests {
             items: vec![CaptionItem {
                 id: "c1".into(), start_ms: 0, end_ms: Some(1000),
                 text: "GPU".into(), style: None,
+            ..Default::default()
             }],
             styles: Default::default(),
         };

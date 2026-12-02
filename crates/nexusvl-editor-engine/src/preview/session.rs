@@ -620,6 +620,17 @@ impl PreviewSession {
         // (full-canvas contain fallback) + pixel crop + layer opacity.
         let (clip_plans, cap_warnings) = apply_layer_caps(&resolve_clips(&doc));
         warnings.extend(cap_warnings);
+        // Text clips (W-070): same clip→caption-item conversion export
+        // uses, merged into the overlay doc so preview and export share
+        // one styling/placement model. Text layers are not `is_visual`
+        // — they never reach the decoder/draw loops.
+        let (tc_items, tc_styles) = crate::textclips::collect(&doc, &clip_plans);
+        warnings.extend(crate::textclips::clip_warnings(&doc, &clip_plans));
+        let cap_remapped = if tc_items.is_empty() {
+            cap_remapped
+        } else {
+            crate::textclips::merge_into(cap_remapped, tc_items, tc_styles)
+        };
         let mut clip_draws: HashMap<(usize, usize), ClipDraw> = HashMap::new();
         for p in &clip_plans {
             let clip = &doc.tracks.layers[p.layer_index].clips[p.clip_index];
@@ -1635,6 +1646,7 @@ mod tests {
                 fade_out_ms: 0,
             transition_in: None,
             transition_out: None,
+            text: None,
             }],
         }];
         let mut s = PreviewSession::open_with_decoders(
@@ -1711,6 +1723,7 @@ mod tests {
                 fade_out_ms: 0,
             transition_in: None,
             transition_out: None,
+            text: None,
             }],
         }];
         d
