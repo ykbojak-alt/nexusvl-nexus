@@ -313,7 +313,7 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
             }
             if clip.speed != 1.0 {
                 warnings.push(format!(
-                    "layer '{}' clip '{}': speed {:.2}x not supported yet — treated as 1.0",
+                    "layer '{}' clip '{}': speed {:.2}x not supported yet — clip skipped at export",
                     layer.id, clip.id, clip.speed
                 ));
             }
@@ -542,5 +542,51 @@ mod tests {
         assert!(!doc.tracks.annotations.enabled);
         // Round-trip through JSON keeps it valid.
         doc.validate().unwrap();
+    }
+
+    #[test]
+    fn layers_json_flows_into_render_document() {
+        let dir = tempfile::tempdir().unwrap();
+        manifest_json(dir.path(), ProjectFiles {
+            screen: Some("screen.mp4".into()),
+            ..Default::default()
+        });
+        std::fs::write(dir.path().join("screen.mp4"), b"x").unwrap();
+        // v2 layers artifact (same wire shape recorder_project_layers_save writes).
+        std::fs::write(dir.path().join("layers.json"), r##"{
+            "version": 1,
+            "layers": [{
+                "id": "L1", "kind": "video", "name": "B-roll", "enabled": true,
+                "clips": [{"id": "c1", "source": {"file": "media/broll.mp4"},
+                           "srcInMs": 0, "srcOutMs": 4000, "timelineStartMs": 1000}]
+            }]
+        }"##).unwrap();
+        let r = load_project(dir.path()).unwrap();
+        assert_eq!(r.layers.len(), 1);
+        let doc = build_render_document(&r);
+        assert_eq!(doc.tracks.layers.len(), 1);
+        assert_eq!(doc.tracks.layers[0].clips[0].source.file, "media/broll.mp4");
+        doc.validate().unwrap();
+        // Clip file is fingerprinted → renaming it changes document_rev.
+        let mut doc2 = build_render_document(&r);
+        doc2.tracks.layers[0].clips[0].source.file = "media/other.mp4".into();
+        assert_ne!(doc.revision(), doc2.revision());
+    }
+
+    #[test]
+    fn corrupt_layers_json_warns_not_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        manifest_json(dir.path(), ProjectFiles {
+            screen: Some("screen.mp4".into()),
+            ..Default::default()
+        });
+        std::fs::write(dir.path().join("screen.mp4"), b"x").unwrap();
+        std::fs::write(dir.path().join("layers.json"), b"{not json").unwrap();
+        let rep = validate_project(dir.path());
+        assert!(rep.warnings.iter().any(|w| w.contains("layers.json")), "{:?}", rep.warnings);
+        // Project still resolves; layers come back empty.
+        let r = rep.resolved.unwrap();
+        assert!(r.layers.is_empty());
+        assert!(r.layers_error.is_some());
     }
 }
