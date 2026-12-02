@@ -428,7 +428,6 @@
   "Export failed": "エクスポート失敗",
   "MP4": "MP4",
   "Choose export preset…": "エクスポートプリセットを選択…",
-  "\"Exporting project…\"": "プロジェクトをエクスポート中…",
   "No asset selected": "アセットが選択されていません",
   "Couldn't load asset": "アセットを読み込めませんでした",
   "Asset not found": "アセットが見つかりません",

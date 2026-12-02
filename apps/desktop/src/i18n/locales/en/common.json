@@ -403,11 +403,9 @@
   "Export failed": "Export failed",
   "MP4": "MP4",
   "Choose export preset…": "Choose export preset…",
-  "\"Exporting project…\"": "Exporting project…",
   "No asset selected": "No asset selected",
   "Couldn't load asset": "Couldn't load asset",
   "Asset not found": "Asset not found",
-  "Back to Library": "Back to Library",
   "Loading player…": "Loading player…",
   "Video source unavailable": "Video source unavailable",
   "Playback error": "Playback error",
@@ -433,5 +431,14 @@
   "Created new asset": "Created new asset",
   "Couldn't cut": "Couldn't cut",
   "Trim completed": "Trim completed",
-  "Couldn't trim": "Couldn't trim"
+  "Couldn't trim": "Couldn't trim",
+  "Replace audio ({file})": "Replace audio ({file})",
+  "Picked audio file": "Picked audio file",
+  "Couldn't pick audio": "Couldn't pick audio",
+  "Audio saved": "Audio saved",
+  "Couldn't save audio": "Couldn't save audio",
+  "Replaced audio": "Replaced audio",
+  "Couldn't replace": "Couldn't replace",
+  "Replace audio…": "Replace audio…",
+  "Save audio only": "Save audio only"
 }

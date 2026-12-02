@@ -406,11 +406,9 @@
   "Export failed": "Экспорт не удался",
   "MP4": "MP4",
   "Choose export preset…": "Выбрать пресет экспорта…",
-  "\"Exporting project…\"": "Exporting project…",
   "No asset selected": "Ассет не выбран",
   "Couldn't load asset": "Не удалось загрузить ассет",
   "Asset not found": "Ассет не найден",
-  "Back to Library": "Назад в библиотеку",
   "Loading player…": "Загрузка плеера…",
   "Video source unavailable": "Источник видео недоступен",
   "Playback error": "Ошибка воспроизведения",
@@ -436,5 +434,14 @@
   "Created new asset": "Создан новый ассет",
   "Couldn't cut": "Не удалось нарезать",
   "Trim completed": "Обрезка завершена",
-  "Couldn't trim": "Не удалось обрезать"
+  "Couldn't trim": "Не удалось обрезать",
+  "Replace audio ({file})": "Заменить аудио ({file})",
+  "Picked audio file": "Выбрано аудио",
+  "Couldn't pick audio": "Не удалось выбрать аудио",
+  "Audio saved": "Аудио сохранено",
+  "Couldn't save audio": "Не удалось сохранить аудио",
+  "Replaced audio": "Аудио заменено",
+  "Couldn't replace": "Не удалось заменить",
+  "Replace audio…": "Заменить аудио…",
+  "Save audio only": "Сохранить только аудио"
 }
