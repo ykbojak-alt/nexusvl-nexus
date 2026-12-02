@@ -1771,3 +1771,51 @@ fn e2e_text_clips_and_chapters() {
     let off = frame_gray(&tmp.path().join("tc_plain.mp4"), 1.0);
     assert!(diff_count(&on, &off) > 30, "text clip produced no pixels");
 }
+
+/// CODEX REVIEW3 MED regression: text clips must render even when the
+/// captions track requests `render.mode: "none"` — they own a path
+/// (GPU when compiled+available, else ASS burn). Asserted on pixels so
+/// the test is backend-agnostic.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_text_clips_survive_captions_mode_none() {
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+
+    std::fs::write(
+        proj.join("layers.json"),
+        r##"{"version":1,"layers":[{"id":"L-txt","kind":"text","enabled":true,"clips":[
+            {"id":"tc1","source":{"file":""},"srcInMs":0,"srcOutMs":2000,
+             "timelineStartMs":0,
+             "text":{"text":"HELLO","align":5,"x":32,"y":24}}]}]}"##,
+    )
+    .unwrap();
+
+    let resolved = load_project(&proj).expect("load_project");
+    let mut doc = build_render_document(&resolved);
+    // Captions track explicitly silenced — text clips are their own track.
+    doc.tracks.captions.enabled = true;
+    doc.tracks.captions.render = Some(nexusvl_editor_engine::document::TrackRender {
+        mode: nexusvl_editor_engine::document::RenderMode::None,
+        fallback: None,
+        ..Default::default()
+    });
+
+    let rep = export_doc(tmp.path(), &proj, doc.clone(), "tc_none_on.mp4");
+    assert!(rep.ok, "export failed: {:?}", rep.warnings);
+
+    let mut plain_doc = doc.clone();
+    plain_doc.tracks.layers.clear();
+    let plain = export_doc(tmp.path(), &proj, plain_doc, "tc_none_plain.mp4");
+    assert!(plain.ok, "plain export failed: {:?}", plain.warnings);
+
+    let on = frame_gray(&tmp.path().join("tc_none_on.mp4"), 1.0);
+    let off = frame_gray(&tmp.path().join("tc_none_plain.mp4"), 1.0);
+    assert!(
+        diff_count(&on, &off) > 30,
+        "text clip must render despite captions render.mode=none"
+    );
+}
