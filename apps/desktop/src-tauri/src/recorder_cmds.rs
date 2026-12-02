@@ -337,7 +337,7 @@ pub async fn recorder_project_annotations_get(app: State<'_, App>, project_id: S
                 "kind": match a.kind {
                     nexusvl_recorder::project::ProjectAnnotationKind::Text => "text",
                     nexusvl_recorder::project::ProjectAnnotationKind::Box => "box",
-                    _ => "text",
+                    _ => "box",
                 },
                 "start_ms": a.start_ms,
                 "end_ms": a.end_ms,
@@ -374,7 +374,7 @@ pub async fn recorder_project_annotations_save(
             let project_kind = match kind {
                 "text" => nexusvl_recorder::project::ProjectAnnotationKind::Text,
                 "box" => nexusvl_recorder::project::ProjectAnnotationKind::Box,
-                _ => nexusvl_recorder::project::ProjectAnnotationKind::Text,
+                _ => nexusvl_recorder::project::ProjectAnnotationKind::Box,
             };
             Some(nexusvl_recorder::project::ProjectAnnotation {
                 id: v.get("id")?.as_str()?.to_string(),

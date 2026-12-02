@@ -377,6 +377,11 @@ function Info({ a, onOpenAsset }: { a: Asset; onOpenAsset: (id: number) => void 
             {placeOf(a.path)}
           </span>
         )}
+        {a.type === "video" && (
+          <button className="lib-play" title={t("Open in player")} onClick={() => onOpenAsset(a.id)}>
+            <Icon icon={PlayIcon} size={14} />
+          </button>
+        )}
       </dd>
       {parent && (
         <>

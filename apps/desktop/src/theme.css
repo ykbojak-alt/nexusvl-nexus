@@ -2936,6 +2936,87 @@ button {
   }
 }
 
+/* Audio player: full-length waveform */
+.cp-player-audio {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+}
+.cp-player-audio-waveform {
+  position: relative;
+  width: 100%;
+  height: 120px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.cp-player-audio-waveform .cp-player-waveform {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 8px;
+}
+.cp-player-audio-waveform .cp-player-wave-bar {
+  flex: 1 1 0;
+  background: rgba(255, 212, 0, 0.85);
+  border-radius: 2px;
+}
+.cp-player-audio-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #FFD400;
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: 2;
+}
+.cp-player-audio-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+}
+.cp-player-audio-controls .cp-player-audio-play-btn {
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  min-width: 72px;
+  min-height: 72px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cp-player-audio-controls .cp-player-audio-play-btn .Icon {
+  font-size: 32px !important;
+}
+.cp-player-audio-time {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 16px;
+  color: var(--ink-1);
+}
+.cp-player-audio-time span:nth-child(2) {
+  color: var(--ink-3);
+}
+.cp-player-audio-btns {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  justify-content: center;
+}
+.cp-player-audio-btns .cp-player-volume {
+  width: 120px;
+}
+
 /* Silence bands + keep-ranges overlay */
 .cp-player-silence {
   position: absolute;

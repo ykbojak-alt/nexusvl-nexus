@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/parts";
-import { PlayIcon, PauseIcon, SkipBackIcon, SkipForwardIcon, Volume02Icon, VolumeMute02Icon, ExpandIcon, CollapseIcon, SettingsIcon, DeleteIcon, SparklesIcon } from "@hugeicons/core-free-icons";
+import { PlayIcon, PauseIcon, SkipBackIcon, SkipForwardIcon, Volume02Icon, VolumeMute02Icon, ExpandIcon, CollapseIcon, SettingsIcon, DeleteIcon, SparklesIcon, ChevronLeftIcon, ChevronRightIcon, VolumeLowIcon, VolumeHighIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Select, type SelectOption } from "@/components/ui/select";
@@ -276,6 +276,51 @@ export function Player() {
 
   const fmt = (ms: number) => clock(ms / 1000);
 
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ignore if user is typing in an input
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) {
+        return;
+      }
+      if (!asset) return;
+
+      switch (e.code) {
+        case "Space":
+          e.preventDefault();
+          handleTogglePlay();
+          break;
+        case "ArrowLeft":
+          e.preventDefault();
+          handleSeek(Math.max(0, currentTime - 5000));
+          break;
+        case "ArrowRight":
+          e.preventDefault();
+          handleSeek(Math.min(duration, currentTime + 5000));
+          break;
+        case "ArrowUp":
+          e.preventDefault();
+          handleVolumeChange(Math.min(1, volume + 0.1));
+          break;
+        case "ArrowDown":
+          e.preventDefault();
+          handleVolumeChange(Math.max(0, volume - 0.1));
+          break;
+        case "BracketLeft":
+          e.preventDefault();
+          handleSpeedChange(Math.max(0.5, playbackRate - 0.25));
+          break;
+        case "BracketRight":
+          e.preventDefault();
+          handleSpeedChange(Math.min(2, playbackRate + 0.25));
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [asset, currentTime, duration, playing, volume, playbackRate, handleTogglePlay, handleSeek, handleVolumeChange, handleSpeedChange]);
+
   if (loading) {
     return (
       <main className="cp-main cp-player">
@@ -312,97 +357,182 @@ export function Player() {
         </div>
 
         <div className="cp-player-body">
-          <div className="cp-player-video-wrap">
-            <video
-              ref={videoRef}
-              src={mediaSrc}
-              controls={false}
-              playsInline
-              onTimeUpdate={handleTimeUpdate}
-              onLoadedMetadata={handleLoadedMetadata}
-              onPlay={handlePlay}
-              onPause={handlePause}
-              onError={() => notify(t("Playback error"), t("Couldn't play this video"))}
-            />
-            {!mediaSrc && (
-              <div className="cp-player-no-src">{t("Video source unavailable")}</div>
-            )}
-          </div>
-
-          <div className="cp-player-controls">
-            <div className="cp-player-seekbar">
-              <input
-                type="range"
-                className="cp-player-slider"
-                min={0}
-                max={duration || 1000}
-                value={currentTime}
-                onChange={(e) => handleSeek(parseInt(e.target.value, 10))}
-                onMouseDown={handleSeekStart}
-                onMouseUp={handleSeekEnd}
-              />
-              <div className="cp-player-time">{fmt(currentTime)} / {fmt(duration)}</div>
+          {asset.type === "audio" ? (
+            // Audio-only UI: full-length waveform, large play button, time display
+            <div className="cp-player-audio">
+              <div className="cp-player-audio-waveform" onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const pct = (e.clientX - rect.left) / rect.width;
+                const ms = pct * duration;
+                handleSeek(ms);
+              }}>
+                {waveform.length > 0 && (
+                  <div className="cp-player-waveform">
+                    {waveform.map((peak, i) => (
+                      <div
+                        key={i}
+                        className="cp-player-wave-bar"
+                        style={{ height: `${Math.max(4, peak * 100)}%` }}
+                      />
+                    ))}
+                  </div>
+                )}
+                <div
+                  className="cp-player-audio-playhead"
+                  style={{ left: `${duration > 0 ? (currentTime / duration) * 100 : 0}%` }}
+                />
+              </div>
+              <div className="cp-player-audio-controls">
+                <Button
+                  variant={playing ? "secondary" : "primary"}
+                  size="lg"
+                  onClick={handleTogglePlay}
+                  className="cp-player-audio-play-btn"
+                >
+                  <Icon icon={playing ? PauseIcon : PlayIcon} size={32} />
+                </Button>
+                <div className="cp-player-audio-time">
+                  <span>{fmt(currentTime)}</span>
+                  <span>/</span>
+                  <span>{fmt(duration)}</span>
+                </div>
+                <div className="cp-player-audio-btns">
+                  <IconButton
+                    icon={ChevronLeftIcon}
+                    label={t("Backward 5s")}
+                    onClick={() => handleSeek(Math.max(0, currentTime - 5000))}
+                  />
+                  <IconButton
+                    icon={ChevronRightIcon}
+                    label={t("Forward 5s")}
+                    onClick={() => handleSeek(Math.min(duration, currentTime + 5000))}
+                  />
+                  <IconButton
+                    icon={muted || volume === 0 ? VolumeMute02Icon : Volume02Icon}
+                    label={t("Volume")}
+                    onClick={handleMuteToggle}
+                  />
+                  <input
+                    type="range"
+                    className="cp-player-volume"
+                    value={volume}
+                    onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
+                    min={0}
+                    max={1}
+                    step={0.1}
+                  />
+                  <Select
+                    size="sm"
+                    value={String(playbackRate)}
+                    onChange={(v) => handleSpeedChange(parseFloat(v))}
+                    options={[
+                      { value: "0.5", label: "0.5×" },
+                      { value: "0.75", label: "0.75×" },
+                      { value: "1", label: "1×" },
+                      { value: "1.25", label: "1.25×" },
+                      { value: "1.5", label: "1.5×" },
+                      { value: "2", label: "2×" },
+                    ]}
+                  />
+                </div>
+              </div>
             </div>
+          ) : (
+            // Video UI (existing)
+            <>
+              <div className="cp-player-video-wrap">
+                <video
+                  ref={videoRef}
+                  src={mediaSrc}
+                  controls={false}
+                  playsInline
+                  onTimeUpdate={handleTimeUpdate}
+                  onLoadedMetadata={handleLoadedMetadata}
+                  onPlay={handlePlay}
+                  onPause={handlePause}
+                  onError={() => notify(t("Playback error"), t("Couldn't play this video"))}
+                />
+                {!mediaSrc && (
+                  <div className="cp-player-no-src">{t("Video source unavailable")}</div>
+                )}
+              </div>
 
-            <div className="cp-player-btns">
-              <IconButton
-                icon={SkipBackIcon}
-                label={t("Backward 5s")}
-                onClick={() => handleSeek(Math.max(0, currentTime - 5000))}
-              />
-              <Button variant={playing ? "secondary" : "primary"} size="lg" onClick={handleTogglePlay} className="cp-player-play-btn">
-                <Icon icon={playing ? PauseIcon : PlayIcon} size={24} />
-              </Button>
-              <IconButton
-                icon={SkipForwardIcon}
-                label={t("Forward 5s")}
-                onClick={() => handleSeek(Math.min(duration, currentTime + 5000))}
-              />
-              <IconButton
-                icon={muted || volume === 0 ? VolumeMute02Icon : Volume02Icon}
-                label={t("Volume")}
-                onClick={handleMuteToggle}
-              />
-              <IconButton
-                icon={SparklesIcon}
-                label={t("Replace audio…")}
-                onClick={() => handleReplaceAudio()}
-              />
-              <IconButton
-                icon={DeleteIcon}
-                label={t("Save audio only")}
-                variant="secondary"
-                onClick={() => handleSaveAudioOnly()}
-              />
-              <input
-                type="range"
-                className="cp-player-volume"
-                value={volume}
-                onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-                min={0}
-                max={1}
-                step={0.1}
-              />
-              <Select
-                size="sm"
-                value={String(playbackRate)}
-                onChange={(v) => handleSpeedChange(parseFloat(v))}
-                options={[
-                  { value: "0.5", label: "0.5×" },
-                  { value: "0.75", label: "0.75×" },
-                  { value: "1", label: "1×" },
-                  { value: "1.25", label: "1.25×" },
-                  { value: "1.5", label: "1.5×" },
-                  { value: "2", label: "2×" },
-                ]}
-              />
-              <IconButton
-                icon={fullscreen ? CollapseIcon : ExpandIcon}
-                label={t("Fullscreen")}
-                onClick={handleFullscreenToggle}
-              />
-            </div>
-          </div>
+              <div className="cp-player-controls">
+                <div className="cp-player-seekbar">
+                  <input
+                    type="range"
+                    className="cp-player-slider"
+                    min={0}
+                    max={duration || 1000}
+                    value={currentTime}
+                    onChange={(e) => handleSeek(parseInt(e.target.value, 10))}
+                    onMouseDown={handleSeekStart}
+                    onMouseUp={handleSeekEnd}
+                  />
+                  <div className="cp-player-time">{fmt(currentTime)} / {fmt(duration)}</div>
+                </div>
+
+                <div className="cp-player-btns">
+                  <IconButton
+                    icon={SkipBackIcon}
+                    label={t("Backward 5s")}
+                    onClick={() => handleSeek(Math.max(0, currentTime - 5000))}
+                  />
+                  <Button variant={playing ? "secondary" : "primary"} size="lg" onClick={handleTogglePlay} className="cp-player-play-btn">
+                    <Icon icon={playing ? PauseIcon : PlayIcon} size={24} />
+                  </Button>
+                  <IconButton
+                    icon={SkipForwardIcon}
+                    label={t("Forward 5s")}
+                    onClick={() => handleSeek(Math.min(duration, currentTime + 5000))}
+                  />
+                  <IconButton
+                    icon={muted || volume === 0 ? VolumeMute02Icon : Volume02Icon}
+                    label={t("Volume")}
+                    onClick={handleMuteToggle}
+                  />
+                  <IconButton
+                    icon={SparklesIcon}
+                    label={t("Replace audio…")}
+                    onClick={() => handleReplaceAudio()}
+                  />
+                  <IconButton
+                    icon={DeleteIcon}
+                    label={t("Save audio only")}
+                    variant="secondary"
+                    onClick={() => handleSaveAudioOnly()}
+                  />
+                  <input
+                    type="range"
+                    className="cp-player-volume"
+                    value={volume}
+                    onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
+                    min={0}
+                    max={1}
+                    step={0.1}
+                  />
+                  <Select
+                    size="sm"
+                    value={String(playbackRate)}
+                    onChange={(v) => handleSpeedChange(parseFloat(v))}
+                    options={[
+                      { value: "0.5", label: "0.5×" },
+                      { value: "0.75", label: "0.75×" },
+                      { value: "1", label: "1×" },
+                      { value: "1.25", label: "1.25×" },
+                      { value: "1.5", label: "1.5×" },
+                      { value: "2", label: "2×" },
+                    ]}
+                  />
+                  <IconButton
+                    icon={fullscreen ? CollapseIcon : ExpandIcon}
+                    label={t("Fullscreen")}
+                    onClick={handleFullscreenToggle}
+                  />
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Trim panel */}
           <div className={`cp-player-trim ${showTrim ? "open" : ""}`}>
@@ -429,14 +559,16 @@ export function Player() {
                 </div>
 
                 <div className="cp-player-trim-opts">
-                  <label className="cp-player-trim-opt">
-                    <input
-                      type="checkbox"
-                      checked={muteAudio}
-                      onChange={(e) => setMuteAudio(e.target.checked)}
-                    />
-                    {t("Remove audio track")}
-                  </label>
+                  {asset.type !== "audio" && (
+                    <label className="cp-player-trim-opt">
+                      <input
+                        type="checkbox"
+                        checked={muteAudio}
+                        onChange={(e) => setMuteAudio(e.target.checked)}
+                      />
+                      {t("Remove audio track")}
+                    </label>
+                  )}
                   <label className="cp-player-trim-opt">
                     <input
                       type="checkbox"
