@@ -695,7 +695,7 @@ pub async fn recorder_project_narrate(app: State<'_, App>, project_id: String) -
             std::fs::create_dir_all(&media)?;
             let mut clips = Vec::new();
             let mut warnings: Vec<String> = Vec::new();
-            let total = cues.len() as f64;
+            let total = cues.len().min(300) as f64;
             for (i, cue) in cues.iter().enumerate() {
                 if i >= 300 {
                     warnings.push(tr!("Narration stopped at 300 cues"));
@@ -743,7 +743,7 @@ pub async fn recorder_project_narrate(app: State<'_, App>, project_id: String) -
                     "speed": 1.0,
                     "muted": false,
                 }));
-                rep.pct(((i + 1) as f64 / total.max(1.0)) * 100.0);
+                rep.pct((i + 1) as f64 / total.max(1.0));
             }
             Ok(json!({"clips": clips, "warnings": warnings}))
         })
