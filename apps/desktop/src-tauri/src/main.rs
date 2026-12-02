@@ -910,7 +910,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             reveal, open_path, copy_text, read_clipboard, clip_ask::clip_check, media_server::media_src, choose_save_dir, save_dir_label, window_ctl, library_query, library_tags,
             task_convert, task_subtitle, task_trim, task_cut_ranges, js_log, deps_status, open_url, install_whisper, extension_path, extension_install_help,
             library_cmds::library_get, library_cmds::library_remove, library_cmds::library_trash, library_cmds::library_share,
-            library_cmds::library_frames, library_cmds::library_waveform, library_cmds::library_silence_scan, library_cmds::subtitle_tracks, library_cmds::pick_audio_file,
+            library_cmds::library_frames, library_cmds::library_waveform, library_cmds::library_silence_scan, library_cmds::library_snapshot, library_cmds::subtitle_tracks, library_cmds::pick_audio_file,
             library_cmds::task_concat, library_cmds::site_open, library_cmds::site_project_dir, library_cmds::site_open_project, library_cmds::site_snapshot,
             category_cmds::library_categories, category_cmds::category_save, category_cmds::category_delete, category_cmds::category_merge,
             category_cmds::category_reorder, category_cmds::asset_set_category, category_cmds::categorize_estimate, category_cmds::categorize_propose,

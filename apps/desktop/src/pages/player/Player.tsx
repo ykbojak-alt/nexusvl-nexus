@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/parts";
-import { PlayIcon, PauseIcon, SkipBackIcon, SkipForwardIcon, Volume02Icon, VolumeMute02Icon, ExpandIcon, CollapseIcon, SettingsIcon, DeleteIcon, SparklesIcon, ChevronLeftIcon, ChevronRightIcon, VolumeLowIcon, VolumeHighIcon } from "@hugeicons/core-free-icons";
+import { PlayIcon, PauseIcon, SkipBackIcon, SkipForwardIcon, Volume02Icon, VolumeMute02Icon, ExpandIcon, CollapseIcon, SettingsIcon, DeleteIcon, SparklesIcon, ChevronLeftIcon, ChevronRightIcon, VolumeLowIcon, VolumeHighIcon, ImageIcon, RepeatIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Select, type SelectOption } from "@/components/ui/select";
@@ -44,6 +44,10 @@ export function Player() {
   const [cutBusy, setCutBusy] = useState(false);
   const [muteAudio, setMuteAudio] = useState(false);
   const [preciseCut, setPreciseCut] = useState(true);
+  const [snapshotBusy, setSnapshotBusy] = useState(false);
+  const [abLoopActive, setAbLoopActive] = useState(false);
+  const [abPointA, setAbPointA] = useState<number | null>(null);
+  const [abPointB, setAbPointB] = useState<number | null>(null);
 
   useEffect(() => {
     if (!assetId) {
@@ -101,9 +105,15 @@ export function Player() {
 
   const handleTimeUpdate = useCallback(() => {
     if (videoRef.current && !seeking) {
-      setCurrentTime(videoRef.current.currentTime * 1000);
+      const t = videoRef.current.currentTime * 1000;
+      setCurrentTime(t);
+      // AB-loop: when reaching B, seek back to A
+      if (abLoopActive && abPointA !== null && abPointB !== null && t >= abPointB) {
+        videoRef.current.currentTime = abPointA / 1000;
+        setCurrentTime(abPointA);
+      }
     }
-  }, [seeking]);
+  }, [seeking, abLoopActive, abPointA, abPointB]);
 
   const handleLoadedMetadata = useCallback(() => {
     if (videoRef.current) {
@@ -242,6 +252,53 @@ export function Player() {
       setTrimBusy(false);
     }
   }, [asset, assetId, trimIn, trimOut, muteAudio, preciseCut, replacementAudio]);
+
+  const handleSnapshot = useCallback(async () => {
+    if (!asset) return;
+    try {
+      setSnapshotBusy(true);
+      const result = await invoke<{ assetId: number; path: string; timeMs: number }>("library_snapshot", { id: assetId, timeMs: currentTime });
+      notify(t("Snapshot saved"), t("Created new asset"));
+      go("library", { asset: result.assetId });
+    } catch (e) {
+      notify(t("Couldn't save snapshot"), String(e));
+    } finally {
+      setSnapshotBusy(false);
+    }
+  }, [asset, assetId, currentTime]);
+
+  const handleToggleAbLoop = useCallback(() => {
+    setAbLoopActive(!abLoopActive);
+    if (abLoopActive) {
+      // Turn off: reset A and B
+      setAbPointA(null);
+      setAbPointB(null);
+    } else {
+      // Turn on: if no points set yet, default A=0, B=duration
+      setAbPointA(0);
+      setAbPointB(duration);
+    }
+  }, [abLoopActive, duration]);
+
+  const handleSetAbPoint = useCallback((point: "A" | "B") => {
+    if (!asset) return;
+    const ts = currentTime;
+    if (point === "A") {
+      // Validate A < B if B already set
+      if (abPointB !== null && ts >= abPointB) {
+        notify(t("Invalid loop point"), t("A must be before B"));
+        return;
+      }
+      setAbPointA(ts);
+    } else {
+      // Validate B > A
+      if (abPointA !== null && ts <= abPointA) {
+        notify(t("Invalid loop point"), t("B must be after A"));
+        return;
+      }
+      setAbPointB(ts);
+    }
+  }, [currentTime, asset, abPointA, abPointB]);
 
   const handleSilenceScan = useCallback(async () => {
     if (!asset) return;
@@ -501,6 +558,33 @@ export function Player() {
                     label={t("Save audio only")}
                     variant="secondary"
                     onClick={() => handleSaveAudioOnly()}
+                  />
+                  <IconButton
+                    icon={ImageIcon}
+                    label={t("Save frame")}
+                    variant="secondary"
+                    onClick={handleSnapshot}
+                    
+                  />
+                  <IconButton
+                    icon={abLoopActive ? RepeatIcon : ChevronLeftIcon}
+                    label={abLoopActive ? t("AB-loop on") : t("AB-loop A→B")}
+                    variant={abLoopActive ? "secondary" : "ghost"}
+                    onClick={handleToggleAbLoop}
+                  />
+                  <IconButton
+                    icon={abPointA !== null ? ChevronLeftIcon : null}
+                    label={t("Set loop A")}
+                    variant="secondary"
+                    onClick={() => handleSetAbPoint("A")}
+                    disabled={abLoopActive}
+                  />
+                  <IconButton
+                    icon={abPointB !== null ? ChevronRightIcon : null}
+                    label={t("Set loop B")}
+                    variant="secondary"
+                    onClick={() => handleSetAbPoint("B")}
+                    disabled={abLoopActive || abPointA === null}
                   />
                   <input
                     type="range"

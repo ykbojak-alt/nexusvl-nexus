@@ -2,7 +2,7 @@
 //! the site subtitle list, picking an audio file, concatenation.
 
 use super::{asset_path, e, App, R};
-use nexusvl_core::library::Asset;
+use nexusvl_core::ffmpeg::{run_ok, Tool};
 use nexusvl_core::tr;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -242,6 +242,36 @@ pub async fn subtitle_tracks(app: State<'_, App>, id: i64, refresh: Option<bool>
     let has_audio = if a.exists { nexusvl_core::ffmpeg::probe(&core.toolbox(), &a.path).await.map(|p| p.has_audio).unwrap_or(true) } else { false };
     let (whisper, burn) = capabilities(&app).await;
     Ok(json!({"tracks": site["tracks"], "err": site["err"], "hasAudio": has_audio, "whisper": whisper, "canBurn": burn}))
+}
+
+/// Capture a single frame at the given time (ms) via ffmpeg -ss <time> -i <path> -frames:v 1 png → new image asset
+#[tauri::command]
+pub async fn library_snapshot(app: State<'_, App>, id: i64, time_ms: i64) -> R<Value> {
+    let core = app.core.clone();
+    let (asset, path) = asset_path(&core, id)?;
+    let tools = core.toolbox();
+    let p = PathBuf::from(&path);
+    // ffmpeg -ss <time_ms/1000> -i <path> -frames:v 1 -f png <output-path>
+    // Use core.paths.pictures (persistent) — import_file will persist the file
+    let out_dir = core.paths.pictures.join("snapshots");
+    tokio::fs::create_dir_all(&out_dir).await.ok();
+    // Format: HH:MM:SS for uniqueness (avoid collisions in same second)
+    let time_str = format!("{:02}:{:02}:{:02}", (time_ms / 3600000) % 24, (time_ms / 60000) % 60, (time_ms / 1000) % 60);
+    let out_path = out_dir.join(format!("snapshot-{}-{}.png", id, time_str.replace(':', "-")));
+    let mut c = tools.command(Tool::Ffmpeg)?;
+    c.args([
+        "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
+        "-ss", &format!("{:.3}", time_ms as f64 / 1000.0), "-i",
+    ]).arg(&p).args([
+        "-frames:v", "1", "-f", "png", "-vsync", "vfr",
+        out_path.to_str().ok_or_else(|| tr!("Invalid output path"))?,
+    ]);
+    if run_ok(c).await.is_ok() && out_path.exists() {
+        let nid = core.import_file(&out_path, None, Some(format!("{} ({})", asset.title, time_str))).await.map_err(e)?;
+        Ok(json!({"assetId": nid, "path": out_path.to_string_lossy().to_string(), "timeMs": time_ms}))
+    } else {
+        Err(tr!("Couldn't capture snapshot"))
+    }
 }
 
 /// "Swap in a different audio": pick an audio file from the computer (a video file works too; its audio is used)
