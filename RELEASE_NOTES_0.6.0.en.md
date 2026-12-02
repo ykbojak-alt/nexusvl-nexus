@@ -63,18 +63,49 @@ New crate `nexusvl-editor-engine` — a separate epic that does not touch the re
   `zoompan.rs`.
 - **E5-core** — presets: preset catalog, hardware-encoder probe (hw → sw fallback),
   export-job lifecycle (progress/cancel/retry), metadata + thumbnail, a C4 export report.
-- **Licenses:** the E3 GPU path (wgpu/glyphon) is **not** yet a dependency (see the note
-  in `licenses/README.md`); regenerate `licenses/` when E3+ adds them.
+- **Licenses:** the E3 GPU path (wgpu 30 / glyphon 0.12 / pollster / bytemuck) is
+  **declared `optional`** in the editor-engine `Cargo.toml`, but the feature is **off** → not
+  in the release build (absent from `licenses/rust-crates.md` — correct). The subtree is
+  audited permissive (no GPL-only); draft attribution is HTML-commented in
+  `THIRD_PARTY_NOTICES.md` §2 and enabled when the feature ships (see `licenses/README.md`).
 
-### Precise / multi-range cut (backend)
+### In-place player with editing (player page)
+New page **`#/player?asset=ID`** (open from a Library card → **Open in player**, or from the
+editor) — playback and quick edits without switching to a separate editor. Every edit
+creates a **new asset**; the original is untouched.
+
+- **Playback:** play/pause, ‹5 s / 5 s›, seek slider, mute + volume (0 → mute), speed
+  **0.5×–2×**, fullscreen, `MM:SS / MM:SS` timecode.
+- **Trim in/out → new asset:** click the ruler = **In**, **Shift**-click = **Out**; the
+  **Trim (new asset)** button with `precise` (frame-accurate, re-encode) and `mute`
+  options. The original is not overwritten.
+- **Replace audio** — swap the audio track with a file (mp3/m4a/wav/flac/ogg/…); a shorter
+  file is padded with silence (`apad`).
+- **Save audio only** — extract the sound to **`.m4a`** (AAC 256 kbps, no video) as a new
+  asset.
+- **Automatic silence removal:** auto-scan on open + **Re-scan** + a **pad** field (0–5 s,
+  default 0.4; detect −35 dB / 0.5 s); the ruler shows pauses and **keep-ranges**; the
+  **Remove silences ({n})** button cuts all pauses in one ffmpeg pass (`task_cut_ranges`).
+- **Waveform + silence bands** in the trim timeline; **Remove audio track** and **Precise
+  cut** checkboxes.
+- Details in `docs/PLAYER-GUIDE.md` (+ `.en.md`).
+
+### Annotations panel in the editor (annotations UI)
+On the editor page — an **Annotations** panel (`AnnotationsPanel`): list the project's
+annotations, add/edit (text, Start/End in seconds), save and delete
+(`recorder_project_annotations_get/save`). Layered over the E3-A annotations data path;
+visual polish continues, the base flow works.
+
+### Precision / multi-range cut (`cut_ranges`)
 - `cut_ranges` — cut several ranges in one ffmpeg pass; the `task_cut_ranges` command
   (multi-range cut → a new asset). "No ranges to keep" / "Cut of {title}" strings are
-  localized in 7 languages.
+  localized in 7 languages. **Now with UI** — the player's **Remove silences** button calls
+  it over the keep-ranges.
 
-### Auto silence-trim (backend, no UI yet)
-- Silence detection + keep-range computation (`core: silence detection + keep-range`), and
-  the **`library_silence_scan`** command (silence spans + keep-ranges). Ready at the
-  backend level; **no UI button yet** — lands in later waves.
+### Auto silence-trim (backend + UI)
+- Silence detection + keep-range computation (`core: silence detection + keep-range`), the
+  **`library_silence_scan`** command **+ player UI** (scan → keep-ranges → **Remove
+  silences** via `task_cut_ranges`). Previously "backend only" — now available in the UI.
 
 ### i18n
 - UI strings extended: editor (13 keys ×5 locales), `cut_ranges` (×6 Rust-dictionary
@@ -98,9 +129,12 @@ New crate `nexusvl-editor-engine` — a separate epic that does not touch the re
 3. **Editor:** E3 (GPU annotations/captions via wgpu+glyphon) and E4 (live preview) are
    not in this release; export annotations go through the ASS fallback. E5 layout/social
    (9:16/1:1/4:5 aspects) is pending.
-4. **Vector annotations** (pen/arrows) are not supported — text/box only.
+4. **Vector annotations** (pen/arrows) are not supported on export — text/box only
+   (ASS fallback); the editor annotations panel is basic, polish continues.
 5. **TTS** — the only synthesis entry point right now is the **Test** button (phrase
    preview).
-6. **Silence-trim** and **multi-range cut** — backend ready; UI buttons come in later
-   waves (may appear by release).
-7. **Player-trim UI** — in progress (SPARK); if it lands by release, lines are added here.
+6. **Silence-trim** and **multi-range cut** — ready on the backend **and in the UI** (the
+   player's Remove silences button). Every edit writes a **new file** (temporary double
+   disk usage).
+7. **Player editing** — MVP-level over ffmpeg (no result preview before saving); the full
+   GPU editor is a separate epic (E3-B/E4).

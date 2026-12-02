@@ -45,31 +45,48 @@ Commit: `chore: bump version to 0.6.0 for upcoming release`.
 
 Check each; a ✅ means in `master`; defer deliberately if unchecked.
 
-- [ ] **Recorder flip verify** — `recorder_enabled = cfg!(windows)` + `default =
+- [x] **Recorder flip verify** — `recorder_enabled = cfg!(windows)` + `default =
       ["native-recorder"]` landed (`0bc0ec2`); re-verify: fresh `CAPTAE_HOME`, Record page
       records 30s mic+system, project layout correct, no orphan ffmpeg (see
-      `docs/recorder/FLIP-RUNBOOK.md` §Verification).
-- [ ] **player-trim UI** — SPARK delivery. Currently the `cut_ranges`/`task_cut_ranges`
-      backend exists (`a8fc8b8`/`a12bd4d`) but **no TS/TSX invokes it**; if not landed,
-      ship without and keep the note "backend only, UI later".
-- [ ] **Editor E3–E5 (optional)** — E3 (GPU annotations/captions, wgpu+glyphon), E5-layout,
-      E4 (live preview) are **optional** for this release; if not merged, the notes already
-      list them as pending and ASS-fallback covers annotations. Do **not** block the
-      release on E3+.
-- [ ] **nits** (from `ARCH-wefinalconsistency.md`, `CODEX-wede1e5review.md`):
-  - [ ] **F1** — sticky cancel token: `retry()` after cancel stays `Cancelled` forever
-        (`job.rs` reuses one `Arc<AtomicBool>`). **MED** — fix or document.
-  - [ ] **D7** — legacy+canon both present (`preset`+`presetId`, `speed`+`encoderPreset`)
-        → serde `duplicate field` hard error, not "canon wins + warning" (E0.10 rule 3).
-        Needs custom `Deserialize` or an explicit documented decision.
-  - [ ] **N1** — `document_rev` unstable under preset writeback (raw vs resolved rev);
-        **blocks E4 cache/job identity** — fix before E4, can land now as a small PR.
-  - [ ] **N2** — export reads annotations via raw `from_str<AnnotationDocument>`, while
-        validate supports legacy array `from_legacy`; unify with one
-        `load_annotation_document(path,w,h)`.
+      `docs/recorder/FLIP-RUNBOOK.md` §Verification). *(Code in master; the 30 s live
+      re-verify still has to be run on a real Windows desktop before tag.)*
+- [x] **player-trim UI — DONE** (`6dc6e65..105fd45`, 8 commits + CODEX HIGH fixes in
+      `105fd45`). Player page `#/player?asset=ID` wired to `task_trim` / `task_convert`
+      (m4a) / `library_silence_scan` / `task_cut_ranges` / `library_waveform`; trim in/out,
+      replace audio, audio-only m4a, silence scan→keep-ranges→remove, mute + precise cut,
+      waveform. Docs: `docs/PLAYER-GUIDE.md`+`.en.md`.
+- [x] **silence backend + UI — DONE** — `core: silence detection + keep-range`,
+      `library_silence_scan` command, and the **player UI** that calls it (scan → keep
+      ranges → **Remove silences** via `task_cut_ranges`). No longer "backend only".
+- [x] **`cut_ranges` — DONE** (backend `a8fc8b8`/`a12bd4d` + UI wiring in the player
+      trim panel, `task_cut_ranges`).
+- [x] **annotations UI — base panel in master** (`f689a14`: `AnnotationsPanel` in
+      `Editor.tsx` + `recorder_project_annotations_get/save` in `recorder_cmds.rs`;
+      save/delete/Start-End). Further polish with SPARK; not a release blocker.
+- [ ] **Editor E3-B accept — OPEN (code landed, features off)** — E3-B GPU compositor
+      code is in `master` (`35b7e18`: `src/gpu/` + `export/gpu_overlay.rs`), but the
+      `wgpu`/`glyphon` features are **OFF by default** → not in the release build; full
+      GPU-parity/evidence review still pending. **Ship with the ASS path** (E3-A, `c5f7329`
+      + review fixes `35b7e18`); do **not** block 0.6.0 on enabling wgpu.
+- [ ] **E5-layout / E4 — DEFERRED (optional for this release)** — E5 layout/social
+      (9:16/1:1/4:5, C3 `layoutTemplate` precedence) and E4 live preview are **not merged**.
+      Notes list them as pending; keep the ASS-fallback statement. Do **not** block on them.
+- [x] **nits — F1 / D7 / N1 / N2 FIXED in `c5f7329`** (E3-A):
+  - [x] **F1** — `ExportJob::retry()` installs a fresh cancel token (sticky-cancel fixed;
+        unit+e2e regressions added).
+  - [x] **D7** — `ExportSettingsWire` custom `Deserialize`, canon wins + `legacy_conflicts`
+        recorded (no `duplicate field` hard error); tests added.
+  - [x] **N1** — `RenderDocument::revision()` hashes effective resolved layout/canvas/fps;
+        preset writeback stable (was the E4-cache blocker; now unblocked).
+  - [x] **N2** — shared `annotations::load` used by contract + export (legacy/raw unified).
+  - [x] **E3-A review (CODEX)** — HIGH letterbox coords, MED-1 fallback panic, MED-2
+        `ass_color` multibyte panic, MED-3 ASS field injection — FIXED in `35b7e18`.
+  - [x] **E2-CROP / E2-PAD** — FIXED in `35b7e18`+`bb8b875` (crop-aware cursor/pulse/zoom;
+        `zoom.paddingPx` applied).
 
-> N1 is only hard-blocking for **E4**; F1 for **job retry UX**; D7/N2 are hygiene — for a
-> 0.6.0 with E3/E4 deferred they are "fix or document", not release blockers.
+> Remaining non-blocking nits (do not gate 0.6.0): N3/N4 (E5-layout routing), N6-N9
+> (docs/tests/cargo-feature hygiene), D1/D2 (E5-layout), D3-D6/D8 (E5-core polish). See
+> `docs/recorder/EDITOR-IMPLEMENTATION.md` §5 for the full tracker.
 
 ## 3. Test matrix (run before tag)
 
@@ -140,5 +157,9 @@ When owner secrets land (0.5.0-B/C):
 
 ## Notes / non-blockers
 
-- E3/E4/E5-layout, silence-trim UI, player-trim UI: pending (see `RELEASE_NOTES_0.6.0`).
+- **In this release:** player page + in-player editing (trim/silence/audio/m4a/mute/precise/
+  waveform), annotations UI base panel, `cut_ranges`, silence backend+UI — DONE (see
+  `RELEASE_NOTES_0.6.0`).
+- **Pending (not in 0.6.0):** E3-B *enabled* (code landed, features off), E5-layout/social,
+  E4 live preview. Non-blocking nits: N3/N4/N6-N9, D1-D8 (except N-domains now fixed).
 - macOS Intel and Linux arm64 assets: not built (same as 0.5.0).
