@@ -8,11 +8,13 @@
 //! paths are argv elements — never shell strings (spec §4 guard).
 
 pub mod annotations;
+pub mod cursor_overlay;
 pub mod encoder_probe;
 pub mod job;
 pub mod metadata;
 pub mod presets;
 pub mod thumbnail;
+pub mod zoompan;
 
 use crate::contract::{build_render_document, load_project, validate_document};
 use crate::document::{RenderDocument, RenderMode};
@@ -109,6 +111,32 @@ pub struct ThumbnailInfo {
     pub at_ms: i64,
 }
 
+/// `cursor` sub-object (E2): what the overlay actually rendered.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CursorInfo {
+    /// cursor.json samples inside kept segments.
+    pub samples: u32,
+    /// Smoothed frames generated (= output frame count).
+    pub frames: u32,
+    /// Click pulses rendered (0 for move-only tracks).
+    pub pulses: u32,
+    pub sprite_pack: String,
+    pub size_px: u32,
+}
+
+/// `zoom` sub-object (E2): solver outcome + filter segments used.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZoomInfo {
+    pub mode: String,
+    pub keyframes: u32,
+    /// zoompan segments emitted into the filter graph (0 = static view).
+    pub segments: usize,
+    /// True when the plan is a constant min-scale view (no zoompan emitted).
+    pub static_view: bool,
+}
+
 /// Structured outcome — success or the reason it didn't happen.
 /// This is the single report type for the whole editor epic (CODEX C4):
 /// sub-objects `renderer`/`encoder`/`layout`/`annotations`/`captions`/
@@ -131,6 +159,10 @@ pub struct ExportReport {
     pub metadata: MetadataInfo,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thumbnail: Option<ThumbnailInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<CursorInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<ZoomInfo>,
     pub fallbacks: Vec<FallbackEntry>,
     pub warnings: Vec<String>,
     /// Full ffmpeg argv (E1-T1 "ffmpeg_cmd_summary" — argv is the summary;
@@ -391,8 +423,157 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
     if doc.tracks.screen.opacity < 1.0 {
         warnings.push("screen opacity < 1.0 not composited in E1 — rendered opaque".into());
     }
+
+    // --- E2 cursor + zoom ---------------------------------------------------
+    // Order: load cursor → smooth → solve zoom (needs cursor positions) →
+    // rasterize overlay (needs zoom plan for cursor remap) → build_argv.
+    // All solving happens on the OUTPUT timeline after segment remap (E2 §5.3).
+    let mut cursor_overlay_path: Option<PathBuf> = None;
+    let mut cursor_info: Option<CursorInfo> = None;
+    let mut zoom_info: Option<ZoomInfo> = None;
+    let mut zoom_chain: Option<(String, String)> = None;
+
+    let mut cursor_frames: Vec<crate::cursor::smooth::CursorFrame> = Vec::new();
+    let mut cursor_pulses: Vec<crate::cursor::pulse::Pulse> = Vec::new();
+    let mut cursor_track: Option<crate::cursor::CursorTrackRt> = None;
+    let mut cursor_render = doc.tracks.cursor.render.clone().unwrap_or_default();
+    let mut cursor_samples = 0u32;
+
     if doc.tracks.cursor.enabled {
-        warnings.push("cursor track enabled — cursor FX is E2, ignored".into());
+        if !cursor_render.visible {
+            warnings.push("cursor render.visible=false — cursor overlay disabled".into());
+        } else {
+            let name = doc
+                .tracks
+                .cursor
+                .file
+                .as_ref()
+                .or(doc.source.cursor.as_ref());
+            match name {
+                Some(n) => {
+                    let p = base_dir.join(n);
+                    match crate::cursor::loader::load(&p) {
+                        Ok(l) => {
+                            warnings.extend(l.warnings);
+                            if l.samples.is_empty() {
+                                warnings.push("cursor.json has no samples — cursor disabled".into());
+                            } else {
+                                let rt = crate::cursor::CursorTrackRt::remap(
+                                    l.samples, l.capture_rect, l.scale_factor, &plans,
+                                );
+                                cursor_samples = rt.samples.len() as u32;
+                                if rt.samples.is_empty() {
+                                    warnings.push(
+                                        "cursor.json has no samples inside kept segments — cursor disabled".into(),
+                                    );
+                                } else {
+                                    cursor_frames = crate::cursor::smooth::smooth(
+                                        &rt.samples, doc.canvas.fps, out_ms, &cursor_render.smoothing,
+                                    );
+                                    cursor_pulses = crate::cursor::pulse::collect(
+                                        &rt.samples, &plans, &cursor_render.click_pulse,
+                                    );
+                                    cursor_track = Some(rt);
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            warnings.push(format!("cursor.json unusable — cursor disabled: {e}"))
+                        }
+                    }
+                }
+                None => warnings.push("cursor track enabled but no cursor file — disabled".into()),
+            }
+        }
+    }
+
+    // Zoom solve needs per-frame cursor positions (content norm, visible only).
+    let mut zoom_plan: Option<crate::zoom::ZoomPlan> = None;
+    if doc.tracks.zoom.enabled {
+        let positions: Vec<Option<(f64, f64)>> = cursor_frames
+            .iter()
+            .map(|f| f.visible.then_some((f.x, f.y)))
+            .collect();
+        let plan = crate::zoom::solve(&positions, &doc.tracks.zoom, doc.canvas.fps, out_ms);
+        warnings.extend(plan.warnings.iter().cloned());
+        let static_view = plan
+            .frames
+            .first()
+            .map(|f| {
+                plan.frames
+                    .iter()
+                    .all(|g| *g == *f && f.scale == plan.config.min_scale && f.cx == 0.5 && f.cy == 0.5)
+            })
+            .unwrap_or(true);
+        let nseg = if static_view { 0 } else { crate::export::zoompan::segments(&plan).len() };
+        zoom_info = Some(ZoomInfo {
+            mode: plan.config.mode.clone(),
+            keyframes: plan.config.keyframes.len() as u32,
+            segments: nseg,
+            static_view,
+        });
+        if !static_view {
+            let (sw, sh) = (scene.screen_rect.2.max(2) as u32, scene.screen_rect.3.max(2) as u32);
+            let (frag, _) = crate::export::zoompan::filter_chain(&plan, doc.canvas.fps, sw, sh);
+            zoom_chain = Some((frag, "[vzoom]".to_string()));
+            zoom_plan = Some(plan);
+        }
+    }
+
+    // Cursor overlay video (only when frames exist and cursor enabled).
+    if doc.tracks.cursor.enabled && cursor_render.visible && cursor_track.is_some() && !cursor_frames.is_empty() {
+        let rt = cursor_track.as_ref().unwrap();
+        let (pack_id, pack_warn) = crate::cursor::shape::resolve_pack(&cursor_render.shape_sprites);
+        if let Some(w) = pack_warn {
+            warnings.push(w);
+        }
+        cursor_render.shape_sprites = pack_id.clone();
+        let transform = crate::layout::CanvasLayoutTransform::new(
+            rt.capture_rect,
+            (screen_info.width.max(1), screen_info.height.max(1)),
+            crate::layout::RectF {
+                x: scene.screen_rect.0 as f64,
+                y: scene.screen_rect.1 as f64,
+                w: scene.screen_rect.2 as f64,
+                h: scene.screen_rect.3 as f64,
+            },
+        );
+        let spec = cursor_overlay::OverlaySpec {
+            canvas_w: doc.canvas.width as usize,
+            canvas_h: doc.canvas.height as usize,
+            fps: doc.canvas.fps,
+            frames: &cursor_frames,
+            pulses: &cursor_pulses,
+            transform,
+            zoom: zoom_plan.as_ref(),
+            size_px: cursor_render.size_px.max(4) as f64,
+            pack: &pack_id,
+            click: &cursor_render.click_pulse,
+        };
+        let ov = tmp.path().join("cursor_overlay.mov");
+        match cursor_overlay::render_overlay(
+            &tools.ffmpeg, &spec, &ov, EXPORT_TIMEOUT, cancel_flag.as_ref(),
+        ) {
+            Ok(()) => {
+                cursor_overlay_path = Some(ov);
+                cursor_info = Some(CursorInfo {
+                    samples: cursor_samples,
+                    frames: cursor_frames.len() as u32,
+                    pulses: cursor_pulses.len() as u32,
+                    sprite_pack: pack_id,
+                    size_px: cursor_render.size_px,
+                });
+            }
+            Err(e) => {
+                warnings.push(format!("cursor overlay render failed — cursor disabled: {e}"));
+                fallbacks.push(FallbackEntry {
+                    layer: "cursor".into(),
+                    requested: "cursor_overlay".into(),
+                    effective: "none".into(),
+                    reason: format!("{e}"),
+                });
+            }
+        }
     }
 
     // --- E5 encoder selection (§3) ---------------------------------------------
@@ -481,6 +662,8 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
             screen_info.has_audio && doc.export.effective_audio_mode() != "none",
             &tmp_out, out_ms, &mut warnings,
             &venc, audio_codec, &meta_args,
+            cursor_overlay_path.as_deref(),
+            zoom_chain.as_ref().map(|(f, l)| (f.as_str(), l.as_str())),
         );
         if want_events {
             // -progress is a global option; pipe:1 carries out_time blocks.
@@ -630,6 +813,8 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         captions: TrackCounts::default(),
         metadata: MetadataInfo { written: meta_written },
         thumbnail: thumb_info,
+        cursor: cursor_info,
+        zoom: zoom_info,
         fallbacks,
         warnings,
         command: last_argv,
@@ -678,6 +863,11 @@ fn build_argv(
     audio_codec: &str,
     // `meta_args`: `-metadata` pairs from metadata::args.
     meta_args: &[String],
+    // E2: pre-rendered cursor overlay video (extra `-i`, last index).
+    cursor_overlay: Option<&Path>,
+    // E2: zoom filter fragment + its output label (`[vzoom]`), inserted
+    // between `[vfit]` and the background composite.
+    zoom_chain: Option<(&str, &str)>,
 ) -> Vec<String> {
     let n = plans.len();
     let mut filters: Vec<String> = Vec::new();
@@ -703,7 +893,17 @@ fn build_argv(
     let (vcat, acat) = if n == 1 {
         (labels_v[0].clone(), if has_audio { "[a0]".to_string() } else { String::new() })
     } else {
-        let ins: String = labels_v.iter().chain(labels_a.iter()).cloned().collect();
+        // concat consumes inputs per segment: [v0][a0][v1][a1]… — NOT
+        // all-videos-then-all-audios (that mislinks pads for n>1).
+        let ins: String = (0..n)
+            .map(|i| {
+                if has_audio {
+                    format!("{}{}", labels_v[i], labels_a[i])
+                } else {
+                    labels_v[i].clone()
+                }
+            })
+            .collect();
         let a_part = if has_audio { ":a=1" } else { ":a=0" };
         filters.push(format!("{ins}concat=n={n}:v=1{a_part}[vcat][acat]"));
         ("[vcat]".to_string(), if has_audio { "[acat]".to_string() } else { String::new() })
@@ -723,12 +923,21 @@ fn build_argv(
     filters.push(format!(
         "{cur}scale={sw}:{sh}:force_original_aspect_ratio=decrease,pad={sw}:{sh}:(ow-iw)/2:(oh-ih)/2,setsar=1[vfit]"
     ));
+    // E2 zoom: segmented zoompan chain consumes [vfit], emits [vzoom];
+    // without zoom the fitted stream flows straight to the background.
+    let vcontent: String = match zoom_chain {
+        Some((frag, label)) => {
+            filters.push(frag.to_string());
+            label.to_string()
+        }
+        None => "[vfit]".to_string(),
+    };
     let vbg = if sx == 0 && sy == 0 && sw == scene.canvas_w as i64 && sh == scene.canvas_h as i64 {
-        filters.push("[vfit]null[vout]".to_string());
+        filters.push(format!("{vcontent}null[vout]"));
         "[vout]".to_string()
     } else {
         filters.push(format!(
-            "color=c={}:s={}x{}:d={}:r={} [bg]; [bg][vfit]overlay={}:{}[vbg]",
+            "color=c={}:s={}x{}:d={}:r={} [bg]; [bg]{vcontent}overlay={}:{}[vbg]",
             scene.background, scene.canvas_w, scene.canvas_h, secs(out_ms), scene.fps, sx, sy
         ));
         "[vbg]".to_string()
@@ -743,17 +952,30 @@ fn build_argv(
         vbg
     };
 
+    // E2 cursor overlay: full-canvas RGBA intermediate overlaid at 0,0 —
+    // sits above subtitles/screen, below the camera PiP. `eof_action=pass`
+    // keeps main frames if the overlay ever runs short.
+    let vcursor = if cursor_overlay.is_some() {
+        let idx = 1 + camera.map(|_| 1usize).unwrap_or(0);
+        filters.push(format!(
+            "{vsub}[{idx}:v]overlay=0:0:format=auto:eof_action=pass[vcursor]"
+        ));
+        "[vcursor]".to_string()
+    } else {
+        vsub
+    };
+
     // Camera PiP overlay.
     let vfinal = if let (Some(_cam), Some(place)) = (camera, scene.camera.as_ref()) {
         let off_s = place.offset_ms as f64 / 1000.0;
         filters.push(format!("[1:v]setpts=PTS{:+.3}/TB,scale={}: -2[cam]", off_s, place.w).replace(": -2", ":-2"));
         filters.push(format!(
-            "{vsub}[cam]overlay={}:{}:eof_action=repeat:format=auto,fps={},format=yuv420p[vout2]",
+            "{vcursor}[cam]overlay={}:{}:eof_action=repeat:format=auto,fps={},format=yuv420p[vout2]",
             place.x, place.y, scene.fps
         ));
         "[vout2]".to_string()
     } else {
-        filters.push(format!("{vsub}fps={},format=yuv420p[vout2]", scene.fps));
+        filters.push(format!("{vcursor}fps={},format=yuv420p[vout2]", scene.fps));
         "[vout2]".to_string()
     };
     let _ = vfinal;
@@ -776,6 +998,10 @@ fn build_argv(
     if camera.is_some() {
         argv.push("-i".into());
         argv.push(camera.unwrap().display().to_string());
+    }
+    if let Some(c) = cursor_overlay {
+        argv.push("-i".into());
+        argv.push(c.display().to_string());
     }
     argv.push("-filter_complex".into());
     argv.push(filters.join(";"));
@@ -832,7 +1058,7 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (640, 360), None, None);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[]);
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None);
         let joined = argv.join(" ");
         assert!(joined.contains("trim=start=1.000:end=3.000"), "{joined}");
         assert!(joined.contains("-map [vout2]"));
@@ -854,7 +1080,7 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (640, 360), Some((320, 240)), Some("/tmp/a.ass".into()));
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), Some(Path::new("cam.mp4")), true, Path::new("out.mp4"), 3_000, &mut w, &venc, "aac", &[]);
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), Some(Path::new("cam.mp4")), true, Path::new("out.mp4"), 3_000, &mut w, &venc, "aac", &[], None, None);
         let joined = argv.join(" ");
         assert!(joined.contains("concat=n=2:v=1:a=1"), "{joined}");
         assert!(joined.contains("subtitles="), "ass burn present");
@@ -870,7 +1096,7 @@ mod tests {
         let sc = build_scene(&d, plans.clone(), (640, 360), None, None);
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
-        let argv = build_argv(&d, &sc, &plans, Path::new("s.mp4"), None, false, Path::new("o.mp4"), 2_000, &mut w, &venc, "aac", &[]);
+        let argv = build_argv(&d, &sc, &plans, Path::new("s.mp4"), None, false, Path::new("o.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None);
         let joined = argv.join(" ");
         assert!(joined.contains("-an"));
         assert!(!joined.contains("atrim"));

@@ -167,6 +167,111 @@ pub fn run_ffmpeg(ffmpeg: &Path, args: &[String], timeout: Duration) -> Result<(
     }
 }
 
+/// Run ffmpeg with a piped stdin feeder (E2 cursor overlay: rawvideo frames
+/// → qtrle intermediate). `feed` runs on a writer thread and pushes bytes
+/// until it returns or the pipe breaks; the main loop enforces `timeout`
+/// and `cancel` exactly like [`run_ffmpeg_progress`].
+pub fn run_ffmpeg_feed(
+    ffmpeg: &Path,
+    args: &[String],
+    mut feed: impl FnMut(&mut std::process::ChildStdin) -> std::io::Result<()> + Send,
+    timeout: Duration,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<()> {
+    use std::io::BufReader;
+    use std::sync::atomic::Ordering;
+    use std::sync::{Arc, Mutex};
+
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| EngineError::Export(format!("ffmpeg spawn: {e}")))?;
+
+    let stderr_tail = Arc::new(Mutex::new(String::new()));
+    if let Some(stderr) = child.stderr.take() {
+        let tail = stderr_tail.clone();
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(stderr);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match std::io::BufRead::read_line(&mut reader, &mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        let mut g = tail.lock().unwrap_or_else(|e| e.into_inner());
+                        g.push_str(&line);
+                        if g.len() > 64 * 1024 {
+                            let cut = g.len() - 64 * 1024;
+                            g.drain(..cut);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // Writer thread (scoped — `feed` may borrow caller data like the
+    // raster spec): owns stdin, feeds frames until done/EPIPE.
+    let mut stdin = child.stdin.take().expect("stdin piped");
+    let deadline = std::time::Instant::now() + timeout;
+
+    std::thread::scope(|scope| {
+        let writer = scope.spawn(move || feed(&mut stdin));
+
+        let status = loop {
+            if let Some(c) = cancel {
+                if c.load(Ordering::Relaxed) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = writer.join();
+                    return Err(EngineError::Cancelled);
+                }
+            }
+            match child.try_wait() {
+                Ok(Some(st)) => break st,
+                Ok(None) => {
+                    if std::time::Instant::now() > deadline {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        let _ = writer.join();
+                        return Err(EngineError::Export(format!(
+                            "ffmpeg timed out after {}s",
+                            timeout.as_secs()
+                        )));
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(e) => {
+                    let _ = writer.join();
+                    return Err(EngineError::Export(format!("ffmpeg wait: {e}")));
+                }
+            }
+        };
+        let feed_res = writer
+            .join()
+            .map_err(|_| EngineError::Export("ffmpeg feed thread panicked".into()))?;
+        let tail = stderr_tail.lock().map(|t| t.clone()).unwrap_or_default();
+        let trimmed: String = tail
+            .lines()
+            .rev()
+            .take(8)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .join("\n");
+        if !status.success() {
+            return Err(EngineError::Export(format!(
+                "ffmpeg exited {status}: {}",
+                if trimmed.is_empty() { tail.trim().to_string() } else { trimmed }
+            )));
+        }
+        feed_res.map_err(|e| EngineError::Export(format!("stdin feed: {e}")))
+    })
+}
+
 /// Progress callback payload for [`run_ffmpeg_progress`].
 #[derive(Debug, Clone, Copy)]
 pub struct FfmpegProgress {

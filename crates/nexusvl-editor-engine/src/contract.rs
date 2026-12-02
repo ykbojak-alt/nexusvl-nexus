@@ -214,6 +214,12 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
     if let Some(c) = &doc.source.camera {
         check(c, "camera", false, &mut errors, &mut warnings);
     }
+    // cursor.json is referenced via source.cursor even when the track is
+    // disabled (missing file ⇒ build_render_document leaves it off) —
+    // mirror the camera check so the gap surfaces as a warning, not silence.
+    if let Some(c) = &doc.source.cursor {
+        check(c, "cursor", false, &mut errors, &mut warnings);
+    }
     if doc.tracks.camera.enabled && doc.tracks.camera.file.is_none() {
         warnings.push("camera track enabled but no file".into());
     }
@@ -230,8 +236,23 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
         );
     }
     if doc.tracks.cursor.enabled {
-        // Cursor FX is E2 — warn that E1 export ignores it.
-        warnings.push("cursor track enabled but cursor FX is E2 — ignored by headless export".into());
+        // E2: cursor FX is live — validate file presence + render config.
+        let name = doc.tracks.cursor.file.as_ref().or(doc.source.cursor.as_ref());
+        match name {
+            Some(n) if base.join(n).is_file() => {}
+            Some(n) => warnings.push(format!("cursor enabled but file missing: {n}")),
+            None => warnings.push("cursor track enabled but no file configured".into()),
+        }
+        if let Some(r) = &doc.tracks.cursor.render {
+            if !r.visible {
+                warnings.push("cursor render.visible=false — overlay disabled".into());
+            }
+        }
+    }
+    if doc.tracks.zoom.enabled {
+        // E2: zoom config ranges are clamped at solve time — surface them.
+        let (_, zw) = crate::zoom::keyframes::sanitize(&doc.tracks.zoom);
+        warnings.extend(zw);
     }
     CompatibilityReport { ok: errors.is_empty(), errors, warnings, resolved: None }
 }
@@ -282,7 +303,7 @@ pub fn build_render_document(r: &ResolvedProject) -> RenderDocument {
                 transform: None,
             },
             cursor: crate::document::CursorTrackRef {
-                enabled: false, // E2
+                enabled: r.cursor.is_some(), // E2: cursor.json present → overlay on
                 file: p.files.cursor.clone(),
                 render: None,
             },

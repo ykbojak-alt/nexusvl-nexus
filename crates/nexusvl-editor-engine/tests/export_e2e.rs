@@ -314,3 +314,257 @@ fn export_job_cancel_leaves_no_partial_output() {
         .collect();
     assert!(leftovers.is_empty(), "temp leftovers: {leftovers:?}");
 }
+
+// ---------------------------------------------------------------------------
+// E2: cursor overlay + zoom (ARCH-wede2accept)
+// ---------------------------------------------------------------------------
+
+/// Point `files.cursor` at `cursor.json` inside the project dir.
+fn attach_cursor(proj: &Path) {
+    let pj = proj.join("project.json");
+    let mut v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&pj).unwrap()).unwrap();
+    v["files"]["cursor"] = serde_json::json!("cursor.json");
+    std::fs::write(&pj, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+}
+
+fn write_cursor(proj: &Path, samples_json: &str) {
+    let body = format!(
+        r#"{{"version":1,"captureRect":{{"x":0,"y":0,"w":64,"h":48}},"scaleFactor":1.0,"samples":[{samples_json}]}}"#
+    );
+    std::fs::write(proj.join("cursor.json"), body).unwrap();
+    attach_cursor(proj);
+}
+
+/// Replace timeline segments (camelCase wire keys, ms, src timeline).
+fn set_segments(proj: &Path, segs: &[(i64, i64, bool)]) {
+    let pj = proj.join("project.json");
+    let mut v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&pj).unwrap()).unwrap();
+    let arr: Vec<serde_json::Value> = segs
+        .iter()
+        .enumerate()
+        .map(|(i, (s, e, en))| {
+            serde_json::json!({"id": format!("s{i}"), "startMs": s, "endMs": e, "enabled": en})
+        })
+        .collect();
+    v["timeline"]["segments"] = serde_json::Value::Array(arr);
+    let total: i64 = segs.iter().filter(|s| s.2).map(|s| s.1 - s.0).sum();
+    v["timeline"]["durationMs"] = serde_json::json!(total);
+    std::fs::write(&pj, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+}
+
+/// Decode one frame to gray rawvideo for pixel-diff assertions.
+fn frame_gray(video: &Path, at_secs: f64) -> Vec<u8> {
+    let ff = ffmpeg().expect("ffmpeg required for e2e");
+    let o = Command::new(ff)
+        .args([
+            "-hide_banner", "-v", "error", "-ss", &format!("{at_secs:.3}"),
+            "-i",
+        ])
+        .arg(video)
+        .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"])
+        .output()
+        .expect("spawn ffmpeg frame extract");
+    assert!(o.status.success(), "frame extract failed");
+    o.stdout
+}
+
+fn diff_count(a: &[u8], b: &[u8]) -> usize {
+    assert_eq!(a.len(), b.len(), "frame sizes differ");
+    a.iter().zip(b.iter()).filter(|(x, y)| (**x as i32 - **y as i32).abs() > 24).count()
+}
+
+fn export_doc(tmp: &Path, proj: &Path, doc: nexusvl_editor_engine::RenderDocument, name: &str)
+    -> nexusvl_editor_engine::ExportReport
+{
+    export_headless(&ExportRequest {
+        project_dir: Some(proj.to_path_buf()),
+        document: Some(doc),
+        output_path: tmp.join(name),
+        overwrite: true,
+        ffmpeg_path: None,
+        ffprobe_path: None,
+    })
+    .expect("export_headless")
+}
+
+/// E2-T9 acceptance: cursor sprite + click pulse land in the output pixels.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_cursor_overlay_draws_sprite_and_pulse() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+    // Cursor parked at canvas center; down/up at 0.5s/0.6s → one pulse.
+    write_cursor(
+        &proj,
+        r#"{"t":0.2,"x":0.5,"y":0.5,"kind":"move"},
+           {"t":0.5,"x":0.5,"y":0.5,"kind":"down"},
+           {"t":0.6,"x":0.5,"y":0.5,"kind":"up"},
+           {"t":1.8,"x":0.5,"y":0.5,"kind":"move"}"#,
+    );
+
+    let resolved = load_project(&proj).expect("load_project");
+    let doc = build_render_document(&resolved);
+    assert!(doc.tracks.cursor.enabled, "cursor.json present → track enabled");
+
+    let rep = export_doc(tmp.path(), &proj, doc.clone(), "cursor_on.mp4");
+    assert!(rep.ok, "warnings: {:?}", rep.warnings);
+    let ci = rep.cursor.expect("cursor report");
+    assert!(ci.samples >= 3, "samples remapped: {}", ci.samples);
+    assert_eq!(ci.pulses, 1, "one down/up pair → one pulse");
+    assert!(ci.frames > 0);
+    assert!(rep.fallbacks.iter().all(|f| f.layer != "cursor"), "{:?}", rep.fallbacks);
+
+    // Same document with the track disabled → pixel-diff proves the sprite.
+    let mut off = doc;
+    off.tracks.cursor.enabled = false;
+    let rep_off = export_doc(tmp.path(), &proj, off, "cursor_off.mp4");
+    assert!(rep_off.ok);
+    assert!(rep_off.cursor.is_none());
+
+    let a = frame_gray(&tmp.path().join("cursor_on.mp4"), 1.0);
+    let b = frame_gray(&tmp.path().join("cursor_off.mp4"), 1.0);
+    let d = diff_count(&a, &b);
+    assert!(d > 50, "cursor sprite must change pixels, diff={d}");
+}
+
+/// E2-T6/T7: auto-follow zoom emits zoompan segments and changes pixels.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_zoom_auto_follow_zooms_output() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+    // Cursor pinned right-of-center → outside deadzone → zoom engages.
+    write_cursor(
+        &proj,
+        r#"{"t":0.1,"x":0.85,"y":0.5,"kind":"move"},
+           {"t":0.6,"x":0.85,"y":0.5,"kind":"move"},
+           {"t":1.1,"x":0.85,"y":0.5,"kind":"move"},
+           {"t":1.6,"x":0.85,"y":0.5,"kind":"move"},
+           {"t":1.9,"x":0.85,"y":0.5,"kind":"move"}"#,
+    );
+
+    let resolved = load_project(&proj).expect("load_project");
+    let mut doc = build_render_document(&resolved);
+    doc.tracks.zoom = nexusvl_editor_engine::document::ZoomTrack::auto_follow();
+
+    let rep = export_doc(tmp.path(), &proj, doc.clone(), "zoom_on.mp4");
+    assert!(rep.ok, "warnings: {:?}", rep.warnings);
+    let zi = rep.zoom.expect("zoom report");
+    assert!(!zi.static_view, "auto-follow on edge cursor must zoom");
+    assert!(zi.segments > 0, "zoompan segments emitted: {zi:?}");
+
+    let mut off = doc;
+    off.tracks.zoom.enabled = false;
+    let rep_off = export_doc(tmp.path(), &proj, off, "zoom_off.mp4");
+    assert!(rep_off.ok);
+
+    // Zoomed content differs strongly from the flat render.
+    let a = frame_gray(&tmp.path().join("zoom_on.mp4"), 1.5);
+    let b = frame_gray(&tmp.path().join("zoom_off.mp4"), 1.5);
+    let d = diff_count(&a, &b);
+    assert!(d > 500, "zoom must change many pixels, diff={d}");
+}
+
+/// E2-T5/R3.1: move-only cursor track → zero pulses, export unaffected.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_move_only_cursor_no_pulses() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+    write_cursor(
+        &proj,
+        r#"{"t":0.2,"x":0.2,"y":0.3,"kind":"move"},
+           {"t":1.0,"x":0.8,"y":0.7,"kind":"move"},
+           {"t":1.8,"x":0.4,"y":0.6,"kind":"move"}"#,
+    );
+
+    let resolved = load_project(&proj).expect("load_project");
+    let doc = build_render_document(&resolved);
+    let rep = export_doc(tmp.path(), &proj, doc, "move_only.mp4");
+    assert!(rep.ok, "warnings: {:?}", rep.warnings);
+    let ci = rep.cursor.expect("cursor report");
+    assert_eq!(ci.pulses, 0, "move-only track must produce no pulses");
+    assert!(ci.samples >= 3);
+}
+
+/// E2 acceptance: missing cursor.json → warning + export still succeeds.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_missing_cursor_json_warns_and_exports() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj);
+    attach_cursor(&proj); // referenced but never written
+
+    let resolved = load_project(&proj).expect("load_project");
+    let doc = build_render_document(&resolved);
+    assert!(!doc.tracks.cursor.enabled, "missing file → track stays off");
+
+    let rep = export_doc(tmp.path(), &proj, doc, "no_cursor.mp4");
+    assert!(rep.ok, "export must succeed without cursor: {:?}", rep.warnings);
+    assert!(rep.cursor.is_none());
+    assert!(
+        rep.warnings.iter().any(|w| w.to_lowercase().contains("cursor")),
+        "expected cursor warning, got {:?}", rep.warnings
+    );
+    assert!(tmp.path().join("no_cursor.mp4").is_file());
+}
+
+/// E2 §5.3: segment cuts remap cursor samples — no drift across the gap.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_multi_segment_cursor_remap_no_drift() {
+    if ffmpeg().is_none() {
+        eprintln!("skip: no ffmpeg");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project_secs(&proj, 3);
+    // Keep [0,1s] and [2,3s], drop the middle second.
+    set_segments(&proj, &[(0, 1_000, true), (1_000, 2_000, false), (2_000, 3_000, true)]);
+    // Samples: one in each kept segment + one inside the removed gap.
+    write_cursor(
+        &proj,
+        r#"{"t":0.5,"x":0.3,"y":0.4,"kind":"move"},
+           {"t":1.5,"x":0.9,"y":0.9,"kind":"move"},
+           {"t":2.5,"x":0.7,"y":0.2,"kind":"move"}"#,
+    );
+
+    let resolved = load_project(&proj).expect("load_project");
+    let doc = build_render_document(&resolved);
+    assert_eq!(doc.timeline.segments.len(), 3);
+    let rep = export_doc(tmp.path(), &proj, doc, "segments.mp4");
+    assert!(rep.ok, "warnings: {:?}", rep.warnings);
+    let ci = rep.cursor.expect("cursor report");
+    // t=1.5s sits inside the disabled gap → dropped; 0.5s and 2.5s remap.
+    assert_eq!(ci.samples, 2, "gap sample must be dropped, got {}", ci.samples);
+    // Output is 2s (two 1s segments), not 3s.
+    assert_eq!(rep.duration_ms, 2_000);
+}

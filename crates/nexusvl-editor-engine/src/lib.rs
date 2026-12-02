@@ -17,6 +17,7 @@
 
 pub mod compositor;
 pub mod contract;
+pub mod cursor;
 pub mod document;
 pub mod error;
 pub mod export;
@@ -24,6 +25,7 @@ pub mod layout;
 pub mod media;
 pub mod scene;
 pub mod timeline;
+pub mod zoom;
 
 pub use compositor::{
     AssetContext, Compositor, FrameInput, FrameTarget, ParityGrade, RendererBackend, SegmentResolver,
