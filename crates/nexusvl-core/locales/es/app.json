@@ -257,5 +257,7 @@
   "Generating narration…": "Generando narración…",
   "Narration stopped at 300 cues": "Narración detenida en 300 fragmentos",
   "Narration": "Narración",
-  "layers.json: layers is not an array": "layers.json: layers no es un array"
+  "layers.json: layers is not an array": "layers.json: layers no es un array",
+  "Text clip is missing its text": "Al clip de texto le falta el texto",
+  "Clip is missing an id": "Al clip le falta un id"
 }

@@ -242,5 +242,7 @@
   "Generating narration…": "나레이션 생성 중…",
   "Narration stopped at 300 cues": "나레이션이 300개 구간에서 중지되었습니다",
   "Narration": "나레이션",
-  "layers.json: layers is not an array": "layers.json: layers가 배열이 아닙니다"
+  "layers.json: layers is not an array": "layers.json: layers가 배열이 아닙니다",
+  "Text clip is missing its text": "텍스트 클립에 텍스트가 없습니다",
+  "Clip is missing an id": "클립에 id가 없습니다"
 }

@@ -237,5 +237,7 @@
   "Generating narration…": "Генерация озвучки…",
   "Narration stopped at 300 cues": "Озвучка остановлена на 300 репликах",
   "Narration": "Озвучка",
-  "layers.json: layers is not an array": "layers.json: layers не является массивом"
+  "layers.json: layers is not an array": "layers.json: layers не является массивом",
+  "Text clip is missing its text": "У текстового клипа отсутствует текст",
+  "Clip is missing an id": "У клипа отсутствует id"
 }

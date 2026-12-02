@@ -242,5 +242,7 @@
   "Generating narration…": "ナレーションを生成中…",
   "Narration stopped at 300 cues": "ナレーションは300セグメントで停止しました",
   "Narration": "ナレーション",
-  "layers.json: layers is not an array": "layers.json: layers が配列ではありません"
+  "layers.json: layers is not an array": "layers.json: layers が配列ではありません",
+  "Text clip is missing its text": "テキストクリップにテキストがありません",
+  "Clip is missing an id": "クリップに id がありません"
 }

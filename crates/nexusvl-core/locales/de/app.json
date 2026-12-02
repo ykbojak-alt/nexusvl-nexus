@@ -257,5 +257,7 @@
   "Generating narration…": "Erzählerstimme wird erzeugt…",
   "Narration stopped at 300 cues": "Erzählung nach 300 Segmenten gestoppt",
   "Narration": "Erzählung",
-  "layers.json: layers is not an array": "layers.json: layers ist kein Array"
+  "layers.json: layers is not an array": "layers.json: layers ist kein Array",
+  "Text clip is missing its text": "Dem Text-Clip fehlt der Text",
+  "Clip is missing an id": "Dem Clip fehlt eine ID"
 }
