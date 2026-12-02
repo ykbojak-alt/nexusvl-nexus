@@ -23,6 +23,12 @@ jobs:
       # 端到端测试真的调用这几个程序（下载、转换、剪辑、拼接、嵌字幕）
       - run: brew install ffmpeg aria2 yt-dlp
       - run: cargo test -p nexusvl-core -p nexusvl-cli
+      # Editor engine: default-feature tests + compile-check of the
+      # feature-gated stacks (preview/wgpu/glyphon). CODEX-w070pre: GPU
+      # code previously never compiled in CI — check-only keeps runner
+      # GPU/font variance out of the gate.
+      - run: cargo test -p nexusvl-editor-engine --lib
+      - run: cargo check -p nexusvl-editor-engine --features preview,wgpu,glyphon
 
   ui:
     runs-on: ubuntu-22.04
