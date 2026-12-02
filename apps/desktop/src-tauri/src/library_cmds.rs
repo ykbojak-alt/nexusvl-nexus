@@ -168,6 +168,33 @@ pub async fn library_waveform(app: State<'_, App>, id: i64, n: Option<usize>) ->
     Ok(v)
 }
 
+/// Silence scan for auto-trim suggestions: silent spans + the keep-ranges
+/// (non-silent, padded) for the asset's video. Cached like the waveform.
+#[tauri::command]
+pub async fn library_silence_scan(app: State<'_, App>, id: i64, pad: Option<f64>) -> R<Value> {
+    let core = app.core.clone();
+    let (a, p) = asset_path(&core, id)?;
+    let duration = a.duration.filter(|d| *d > 0.0).ok_or_else(|| tr!("Couldn't tell how long this video is"))?;
+    let pad = pad.unwrap_or(0.4).clamp(0.0, 5.0);
+    let cache = core.paths.thumbs.join("silence").join(format!("{id}-{}-{pad}.json", stamp(&p)));
+    if let Ok(v) = std::fs::read(&cache).map_err(e).and_then(|b| serde_json::from_slice::<Value>(&b).map_err(e)) {
+        return Ok(v);
+    }
+    let silences = nexusvl_core::ffmpeg::detect_silence(&core.toolbox(), &p, -35.0, 0.5).await.map_err(e)?;
+    let keep = nexusvl_core::ffmpeg::keep_ranges(duration, &silences, pad);
+    let v = serde_json::json!({
+        "duration": duration,
+        "pad": pad,
+        "silences": silences.iter().map(|s| serde_json::json!({"start": s.start, "end": if s.end.is_infinite() { duration } else { s.end }})).collect::<Vec<_>>(),
+        "keep": keep.iter().map(|(a, b)| serde_json::json!({"start": a, "end": b})).collect::<Vec<_>>(),
+    });
+    if let Some(d) = cache.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let _ = std::fs::write(&cache, serde_json::to_vec(&v).unwrap_or_default());
+    Ok(v)
+}
+
 /// Cache the check result for one minute, so the user need not restart NexusVL after installing the components
 static CAPS: Mutex<Option<(Instant, bool, bool)>> = Mutex::new(None);
 
