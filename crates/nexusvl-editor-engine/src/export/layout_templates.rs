@@ -170,8 +170,22 @@ fn gcd(mut a: u32, mut b: u32) -> u32 {
 /// - `aspect` unset/`"source"` → `resolution` or document canvas.
 /// - `resolution` set → it wins; an aspect that disagrees (>1%) warns and
 ///   is reported as the *derived* canvas aspect.
-/// - `aspect` alone → largest rect of that ratio that fits inside the
-///   document canvas box (never upscales past doc dims).
+/// - `aspect` alone → anchor rule: portrait aspects keep the doc canvas
+///   HEIGHT, landscape/square keep the WIDTH; the other dimension follows
+///   the ratio (even-rounded).
+///
+/// **Anchor-rule semantics (E5L-N1, deliberate):** the rule is NOT
+/// "fit inside the doc box". It is idempotent — re-resolving on the
+/// already-mutated canvas is a no-op, which is what keeps N1
+/// `document_rev` stable (fit-inside would shrink ~1px per pass).
+/// Consequence: for extreme aspect mismatches the *derived* dimension
+/// can exceed the doc box (upscale), e.g. doc 2000x500 + aspect `1:1`
+/// → 2000x2000 (height upscaled 4x, width kept). Common cases stay sane:
+/// doc 1920x1080 + `9:16` → 608x1080 (height kept, width derived);
+/// doc 1080x1920 + `16:9` → 1080x608. Users wanting a specific output
+/// size should set `resolution` (which always wins) rather than rely on
+/// aspect-only derivation. Social presets pin both `aspect` and
+/// `resolution`, so they are unaffected.
 pub fn resolve_canvas(
     aspect: Option<&str>,
     resolution: Option<ExportResolution>,
@@ -194,7 +208,7 @@ pub fn resolve_canvas(
         _ => None,
     };
 
-    let (w, h) = match (ratio, resolution) {
+    let (raw_w, raw_h) = match (ratio, resolution) {
         (Some((aw, ah)), Some(r)) => {
             let want = aw / ah;
             let got = r.w.max(1) as f64 / r.h.max(1) as f64;
@@ -230,6 +244,25 @@ pub fn resolve_canvas(
         (None, None) => doc,
     };
 
+    // E5L-N3: the output canvas must be even in both dimensions —
+    // ffmpeg's scale/crop/pad targets and yuv420p encoding all require
+    // it, and `screen-fill-crop` crops to the full canvas rect. Odd
+    // inputs (explicit resolution, odd doc canvas) are rounded DOWN to
+    // even with a warning rather than failing deep inside the filter
+    // graph. Rounding is idempotent → N1 rev stability preserved.
+    let mut w = raw_w.max(2);
+    let mut h = raw_h.max(2);
+    if w % 2 == 1 || h % 2 == 1 {
+        warnings.push(format!(
+            "canvas {}x{} has odd dimension — rounded down to {}x{} for yuv420p",
+            w,
+            h,
+            w & !1,
+            h & !1
+        ));
+        w &= !1;
+        h &= !1;
+    }
     CanvasResolution {
         w,
         h,
@@ -478,6 +511,27 @@ mod tests {
         assert!(r.mismatch);
         assert!(r.warnings.iter().any(|w| w.contains("resolution wins")));
         assert_eq!(r.aspect, "16:9"); // derived, not requested
+    }
+
+    #[test]
+    fn resolve_canvas_rounds_odd_dims_to_even() {
+        // E5L-N3: odd canvas dims break ffmpeg scale/crop/pad + yuv420p.
+        // Explicit odd resolution → rounded down + warning.
+        let r = resolve_canvas(
+            None,
+            Some(ExportResolution { w: 1081, h: 1351 }),
+            1920, 1080,
+        );
+        assert_eq!((r.w, r.h), (1080, 1350));
+        assert!(r.warnings.iter().any(|w| w.contains("odd dimension")));
+        // Odd doc canvas, no aspect/resolution → still even.
+        let r = resolve_canvas(None, None, 1001, 999);
+        assert_eq!((r.w, r.h), (1000, 998));
+        assert!(r.warnings.iter().any(|w| w.contains("odd dimension")));
+        // Idempotent: re-resolve on the rounded canvas → no warning.
+        let r2 = resolve_canvas(None, None, r.w, r.h);
+        assert_eq!((r2.w, r2.h), (1000, 998));
+        assert!(r2.warnings.is_empty());
     }
 
     #[test]

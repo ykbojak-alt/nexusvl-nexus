@@ -190,22 +190,17 @@ impl Default for Transform {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default)]
 pub struct CameraTrack {
     pub enabled: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
     /// Sync offset of the camera track vs the screen timeline, milliseconds.
     pub offset_ms: i64,
-    #[serde(default)]
     pub layout: CameraLayout,
     /// `true` when `layout` was explicitly present in the document — the
     /// C3 rule warns when a layoutTemplate-owned camera slot overrides it.
     /// Not serialized; reconstructed at parse time.
-    #[serde(skip)]
     pub layout_explicit: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub transform: Option<Transform>,
 }
 
@@ -232,6 +227,32 @@ impl<'de> Deserialize<'de> for CameraTrack {
             layout_explicit: w.layout.is_some(),
             transform: w.transform,
         })
+    }
+}
+
+/// Serialize emits `layout` only when it carries information: explicit
+/// (`layout_explicit`) or non-default. Otherwise the field is omitted —
+/// absent parses back as `layout_explicit=false`, keeping the C3
+/// explicit-detection stable across JSON round-trips (E5L-N2). A
+/// Rust-side `layout` change without the flag still serializes (the
+/// value is real), and reparsing marks it explicit — acceptable: the
+/// track *was* customized.
+impl Serialize for CameraTrack {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut st = s.serialize_struct("CameraTrack", 5)?;
+        st.serialize_field("enabled", &self.enabled)?;
+        if let Some(f) = &self.file {
+            st.serialize_field("file", f)?;
+        }
+        st.serialize_field("offsetMs", &self.offset_ms)?;
+        if self.layout_explicit || self.layout != CameraLayout::default() {
+            st.serialize_field("layout", &self.layout)?;
+        }
+        if let Some(t) = &self.transform {
+            st.serialize_field("transform", t)?;
+        }
+        st.end()
     }
 }
 
@@ -974,6 +995,36 @@ mod tests {
         let json = serde_json::to_string(&with).unwrap();
         assert!(!json.contains("layoutExplicit") && !json.contains("layout_explicit"));
         let back: CameraTrack = serde_json::from_str(&json).unwrap();
+        assert!(back.layout_explicit);
+    }
+
+    #[test]
+    fn camera_layout_explicit_roundtrip_stable() {
+        // E5L-N2: serialize must not fabricate explicitness. A default,
+        // non-explicit track omits `layout` → reparse stays false.
+        let plain = CameraTrack::default();
+        let json = serde_json::to_string(&plain).unwrap();
+        assert!(!json.contains("\"layout\""), "default layout omitted: {json}");
+        let back: CameraTrack = serde_json::from_str(&json).unwrap();
+        assert!(!back.layout_explicit);
+        assert_eq!(back.layout, CameraLayout::BottomRight);
+
+        // Explicit BottomRight survives the round-trip as explicit.
+        let mut expl = CameraTrack::default();
+        expl.layout_explicit = true;
+        let json = serde_json::to_string(&expl).unwrap();
+        assert!(json.contains("\"layout\":\"bottom_right\""), "{json}");
+        let back: CameraTrack = serde_json::from_str(&json).unwrap();
+        assert!(back.layout_explicit);
+
+        // Non-default layout set Rust-side (flag false) still serializes
+        // the value; reparse marks it explicit (documented behavior).
+        let mut custom = CameraTrack::default();
+        custom.layout = CameraLayout::TopLeft;
+        let json = serde_json::to_string(&custom).unwrap();
+        assert!(json.contains("\"layout\":\"top_left\""), "{json}");
+        let back: CameraTrack = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.layout, CameraLayout::TopLeft);
         assert!(back.layout_explicit);
     }
 

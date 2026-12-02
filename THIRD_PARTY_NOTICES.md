@@ -60,7 +60,13 @@ longer required.
 <!-- DRAFT (W-LICENSES-E3-PREP) — DO NOT ENABLE until E3 wgpu/glyphon feature ships in a release build.
      While the `wgpu` feature is off (current state), these crates are NOT bundled and must NOT
      appear in the live table above. When E3 turns the feature on: run scripts/gen-licenses.py,
-     then move the rows below into the table above (delete this comment). -->
+     then move the rows below into the table above (delete this comment).
+     E3B-N3 audit (2026-12, DEVIN): `cargo tree -p nexusvl-editor-engine --features wgpu,glyphon`
+     vs default features → 85 additional crates, all permissive: MIT / Apache-2.0 / Zlib /
+     BSD-2-Clause / ISC. Notables: self_cell 1.3.0 is "Apache-2.0 OR GPL-2.0-only" — usable under
+     Apache-2.0 (no GPL obligation); codespan-reporting/unicode-linebreak Apache-2.0;
+     spirv Apache-2.0; zerocopy BSD-2-Clause OR Apache-2.0 OR MIT. No LGPL/AGPL-only crates.
+     License texts still need the gen-licenses.py regen at release packaging. -->
 <!--
 | wgpu 30.0.2 (+ wgpu-core/hal/types, naga 30, ash, glow, gpu-allocator, khronos-egl, raw-window-handle) | MIT OR Apache-2.0 | wgpu contributors / gfx-rs | Editor GPU overlay (E3) | `licenses/rust-crates.md` (after regen) |
 | glyphon 0.12.0 (+ cosmic-text 0.19, swash 0.2.10, fontdb 0.23, self_cell 1.3, unicode-*) | MIT OR Apache-2.0 OR Zlib (self_cell: Apache-2.0 OR GPL-2.0-only, used under Apache-2.0) | glyphon/cosmic-text authors | Editor text/captions (E3) | `licenses/rust-crates.md` (after regen) |

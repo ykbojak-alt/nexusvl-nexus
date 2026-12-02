@@ -1194,7 +1194,10 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
     // Renderer report (C4/D-E3B-5): `requested`/`effective` describe the
     // overlay renderer across BOTH tracks — gpu wins over ass, ass over
     // none. `backend` is the pixel path actually used; parity stays
-    // Approximate (GPU-overlay vs ASS parity is not proven — HIGH-1).
+    // Approximate at PIPELINE level (ffmpeg base frame + overlay layer;
+    // GPU-overlay vs ASS-overlay cross-backend parity is not proven —
+    // HIGH-1/E3B-N1). The overlay compositor's own trait grade is
+    // self-referential Exact and must not be read as a pipeline claim.
     let any_requested_gpu = ann_requested == RenderMode::GpuCompositor
         || cap_requested == RenderMode::GpuCompositor;
     let any_requested_ass = ann_requested == RenderMode::AssOverlay
