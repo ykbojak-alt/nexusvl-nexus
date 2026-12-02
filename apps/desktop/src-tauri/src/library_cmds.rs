@@ -2,7 +2,8 @@
 //! the site subtitle list, picking an audio file, concatenation.
 
 use super::{asset_path, e, App, R};
-use nexusvl_core::ffmpeg::{run_ok, Tool};
+use nexusvl_core::library::Asset;
+use nexusvl_core::tools::{run_ok, Tool};
 use nexusvl_core::tr;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -258,7 +259,7 @@ pub async fn library_snapshot(app: State<'_, App>, id: i64, time_ms: i64) -> R<V
     // Format: HH:MM:SS for uniqueness (avoid collisions in same second)
     let time_str = format!("{:02}:{:02}:{:02}", (time_ms / 3600000) % 24, (time_ms / 60000) % 60, (time_ms / 1000) % 60);
     let out_path = out_dir.join(format!("snapshot-{}-{}.png", id, time_str.replace(':', "-")));
-    let mut c = tools.command(Tool::Ffmpeg)?;
+    let mut c = tools.command(Tool::Ffmpeg).map_err(e)?;
     c.args([
         "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
         "-ss", &format!("{:.3}", time_ms as f64 / 1000.0), "-i",
