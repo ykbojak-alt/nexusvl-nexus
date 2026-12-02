@@ -234,5 +234,7 @@
   "No ranges to keep": "Keine Bereiche zum Behalten",
   "The file has neither video nor audio": "Die Datei hat weder Video noch Audio",
   "Cut of {title}": "Zuschnitt von {title}",
-  "Couldn't capture snapshot": "Schnappschuss konnte nicht erstellt werden"
+  "Couldn't capture snapshot": "Schnappschuss konnte nicht erstellt werden",
+  "Split of {title}": "Teilung von {title}",
+  "Split point must be inside the video": "Der Teilungspunkt muss innerhalb des Videos liegen"
 }

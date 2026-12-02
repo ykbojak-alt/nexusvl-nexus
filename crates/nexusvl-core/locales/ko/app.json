@@ -219,5 +219,7 @@
   "No ranges to keep": "유지할 범위가 없습니다",
   "The file has neither video nor audio": "파일에 비디오도 오디오도 없습니다",
   "Cut of {title}": "{title} 자르기",
-  "Couldn't capture snapshot": "스냅샷을 캡처할 수 없습니다"
+  "Couldn't capture snapshot": "스냅샷을 캡처할 수 없습니다",
+  "Split of {title}": "{title} 분할",
+  "Split point must be inside the video": "분할 지점은 동영상 안에 있어야 합니다"
 }

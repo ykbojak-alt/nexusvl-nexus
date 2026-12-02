@@ -219,5 +219,7 @@
   "No ranges to keep": "保持する範囲がありません",
   "The file has neither video nor audio": "ファイルに映像も音声もありません",
   "Cut of {title}": "{title} の切り抜き",
-  "Couldn't capture snapshot": "スナップショットを撮影できませんでした"
+  "Couldn't capture snapshot": "スナップショットを撮影できませんでした",
+  "Split of {title}": "{title} の分割",
+  "Split point must be inside the video": "分割点は動画の範囲内である必要があります"
 }

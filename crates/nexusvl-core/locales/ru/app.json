@@ -214,5 +214,7 @@
   "No ranges to keep": "Нет диапазонов для сохранения",
   "The file has neither video nor audio": "В файле нет ни видео, ни звука",
   "Cut of {title}": "Нарезка: {title}",
-  "Couldn't capture snapshot": "Не удалось сохранить снимок"
+  "Couldn't capture snapshot": "Не удалось сохранить снимок",
+  "Split of {title}": "Разделение: {title}",
+  "Split point must be inside the video": "Точка разделения должна быть внутри видео"
 }
