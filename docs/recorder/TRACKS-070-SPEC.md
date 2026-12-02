@@ -416,6 +416,6 @@ This addendum tracks items landed or in-flight after the consolidated spec commi
 |---|---:|---|---:|---|
 | E4P parity artifacts (cursor/zoom/layers/audio/crossfade/catalog) | OPEN | DEVIN/CODEX | 0.7.x | Self-producing artifacts, named path pair, tolerance, capability-skip. |
 | E4 smoke/a11y | OPEN | SPARK/DEVIN | 0.7.x | Command registration smoke matrix, Tracks panel a11y pass, focus/labels/keyboard. |
-| Ripple ops | OPEN | SPARK/DEVIN | 0.7.x | Ripple trim/move/delete semantics; deterministic timeline compaction; undo/redo coverage. |
+| Ripple ops | PARTIAL (safe slice landed, pending commit) | SPARK/DEVIN/ALICE | 0.7.x | **ripple-delete LANDED (safe slice, pending SPARK commit integration):** `rippleDeleteClip` (tracks.ts) + Shift+Delete; closes deleted clip span (`clipOutEndMs` without transition tail), shifts only clips >= end; overlap intersections remain legal. Tests: node script 5/5. **Ripple trim/move: explicitly DEFER to 0.7.x.** |
 | Snap polish | OPEN | SPARK | 0.7.x | Playhead/clip/marker snap thresholds, toggle, visual affordance, i18n/a11y. |
 | Text clips decision+impl | PLANNED | ARCH/DEVIN/SPARK | 0.7.x | Accept §11.1 spec delta before coding. |
