@@ -1,8 +1,9 @@
 //! RenderDocument schema v1 (ARCH-wrece0spec §E0.2/E1.3, extended per
 //! CODEX-wedreview C1–C5 / HIGH-1..3 / MED-1).
 //!
-//! Serde-stable, camelCase JSON. `schemaVersion` is required; values >1 are
-//! a hard error ([`RenderDocument::validate`]). All artifact file references
+//! Serde-stable, camelCase JSON. `schemaVersion` is required; supported
+//! range is [`MIN_SUPPORTED_SCHEMA_VERSION`]..=[`RENDER_SCHEMA_VERSION`]
+//! (v1 read-shim + current v2). All artifact file references
 //! are portable — relative names inside the project dir; the runtime
 //! resolver absolutizes them against `source.projectDir`.
 //!
@@ -40,7 +41,14 @@
 use serde::{Deserialize, Serialize};
 
 /// Current RenderDocument schema version.
-pub const RENDER_SCHEMA_VERSION: u32 = 1;
+///
+/// v2 (0.7.0 multi-track): adds `tracks.layers[]` — user media lanes with
+/// timed clips. v1 documents remain valid input: they deserialize with
+/// `layers = []` and render bit-identical. [`RenderDocument::validate`]
+/// accepts `1..=RENDER_SCHEMA_VERSION`; writers emit the current version.
+pub const RENDER_SCHEMA_VERSION: u32 = 2;
+/// Oldest schema version still accepted on input.
+pub const MIN_SUPPORTED_SCHEMA_VERSION: u32 = 1;
 
 /// The full render contract: what to draw, from which artifacts, how to export.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -127,6 +135,139 @@ pub struct TrackSet {
     pub zoom: ZoomTrack,
     /// E3: imported captions (SRT/ASS normalized to CaptionDocument v1).
     pub captions: CaptionTrack,
+    /// v2 (0.7.0): user media layers, ordered bottom → top. The LAST
+    /// enabled visible layer wins overlaps (owner rule: upper track has
+    /// priority). Empty = v1 behavior, bit-identical output.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<TrackLayer>,
+}
+
+// ---------------------------------------------------------------------------
+// v2 additions — user media layers (multi-track montage, 0.7.0)
+// ---------------------------------------------------------------------------
+
+/// What a [`TrackClip`] source points at. `"project"` = file inside the
+/// project dir (AssetContext rules: relative, no `..`, no absolute).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClipSourceKind {
+    #[default]
+    Project,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipSource {
+    #[serde(default)]
+    pub kind: ClipSourceKind,
+    /// Project-relative artifact name (e.g. `"broll.mp4"`, `"vo.wav"`).
+    pub file: String,
+}
+
+/// Media kind of a [`TrackLayer`] — drives which clip fields are
+/// meaningful and which render path the clip takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LayerKind {
+    #[default]
+    Video,
+    /// Still image — loops for the clip duration.
+    Image,
+    /// Audio-only clip (no pixels; mixed into the output audio bus).
+    Audio,
+}
+
+/// One timed item on a media lane. Timing is absolute on the OUTPUT
+/// timeline: the clip is visible/audible over
+/// `[timelineStartMs, timelineStartMs + (srcOutMs - srcInMs) / speed)`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackClip {
+    pub id: String,
+    pub source: ClipSource,
+    /// Source in-point (ms into the media file).
+    #[serde(default)]
+    pub src_in_ms: i64,
+    /// Source out-point (ms); must be > `src_in_ms`.
+    pub src_out_ms: i64,
+    /// Placement on the output timeline (ms).
+    #[serde(default)]
+    pub timeline_start_ms: i64,
+    /// Playback speed multiplier. `!= 1.0` is schema-allowed but the
+    /// engine rejects it with a structured warning until E-phase support
+    /// lands — never silently wrong timing.
+    #[serde(default = "one_f64")]
+    pub speed: f64,
+    /// Video/image placement: pixel rect on canvas. `None` = fit into
+    /// canvas like the screen track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transform: Option<Transform>,
+    /// Pixel-space crop inside the source frame; `None` = full frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<CropRect>,
+    /// Audio level: linear multiplier (`1.0` = unity). `muted` wins over
+    /// `volume`; `gain_db` is the dB alternative (`volume` applies when
+    /// both absent semantics resolve at mix time — see export spec).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gain_db: Option<f64>,
+    #[serde(default)]
+    pub muted: bool,
+    /// Linear fade-in/out ramps in ms (audio clips).
+    #[serde(default)]
+    pub fade_in_ms: i64,
+    #[serde(default)]
+    pub fade_out_ms: i64,
+}
+
+fn one_f64() -> f64 {
+    1.0
+}
+
+impl TrackClip {
+    /// Clip end on the output timeline (ms), speed-adjusted.
+    pub fn out_end_ms(&self) -> i64 {
+        let dur = ((self.src_out_ms - self.src_in_ms) as f64 / self.speed.max(f64::EPSILON)) as i64;
+        self.timeline_start_ms + dur.max(0)
+    }
+}
+
+/// A z-ordered media lane. Array order in [`TrackSet::layers`] is the
+/// render order bottom → top; the LAST enabled visible layer has the
+/// highest visual priority (owner rule).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackLayer {
+    pub id: String,
+    #[serde(default)]
+    pub kind: LayerKind,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Locked layers can't be edited in the UI (render unaffected).
+    #[serde(default)]
+    pub locked: bool,
+    /// Layer-wide opacity multiplier for video/image clips (0.0–1.0).
+    #[serde(default = "one")]
+    pub opacity: f64,
+    /// `"normal"` today; reserved for blend modes (out of MVP scope).
+    #[serde(default = "normal_blend")]
+    pub blend: String,
+    #[serde(default)]
+    pub clips: Vec<TrackClip>,
+}
+
+fn normal_blend() -> String {
+    "normal".into()
+}
+
+impl TrackLayer {
+    /// Whether this layer contributes pixels (video/image kind).
+    pub fn is_visual(&self) -> bool {
+        matches!(self.kind, LayerKind::Video | LayerKind::Image)
+    }
 }
 
 impl Default for ScreenTrack {
@@ -813,13 +954,14 @@ impl PreviewConfig {
 // ---------------------------------------------------------------------------
 
 impl RenderDocument {
-    /// Hard validation: schema version must be known (1). Content checks
-    /// (files exist, streams probe) live in [`crate::contract`].
+    /// Hard validation: schema version must be supported (v1 read-shim +
+    /// current v2). Content checks (files exist, streams probe) live in
+    /// [`crate::contract`].
     pub fn validate(&self) -> Result<(), String> {
-        if self.schema_version != RENDER_SCHEMA_VERSION {
+        if !(MIN_SUPPORTED_SCHEMA_VERSION..=RENDER_SCHEMA_VERSION).contains(&self.schema_version) {
             return Err(format!(
-                "unsupported render document schemaVersion {} (expected {})",
-                self.schema_version, RENDER_SCHEMA_VERSION
+                "unsupported render document schemaVersion {} (expected {}..={})",
+                self.schema_version, MIN_SUPPORTED_SCHEMA_VERSION, RENDER_SCHEMA_VERSION
             ));
         }
         if self.canvas.width == 0 || self.canvas.height == 0 {
@@ -830,6 +972,39 @@ impl RenderDocument {
         }
         if self.source.screen.is_empty() {
             return Err("source.screen is required".into());
+        }
+        // v2 layers: structural checks only — file existence/probe is the
+        // contract validator's job (same split as the fixed tracks).
+        for layer in &self.tracks.layers {
+            if layer.id.is_empty() {
+                return Err("tracks.layers[] entry missing id".into());
+            }
+            for clip in &layer.clips {
+                if clip.id.is_empty() {
+                    return Err(format!("layer '{}' clip missing id", layer.id));
+                }
+                if clip.source.file.is_empty() {
+                    return Err(format!("layer '{}' clip '{}' missing source.file", layer.id, clip.id));
+                }
+                if clip.src_out_ms <= clip.src_in_ms {
+                    return Err(format!(
+                        "layer '{}' clip '{}': srcOutMs must be > srcInMs",
+                        layer.id, clip.id
+                    ));
+                }
+                if clip.timeline_start_ms < 0 {
+                    return Err(format!(
+                        "layer '{}' clip '{}': timelineStartMs must be >= 0",
+                        layer.id, clip.id
+                    ));
+                }
+                if clip.speed <= 0.0 {
+                    return Err(format!(
+                        "layer '{}' clip '{}': speed must be > 0",
+                        layer.id, clip.id
+                    ));
+                }
+            }
         }
         Ok(())
     }
@@ -930,6 +1105,12 @@ impl RenderDocument {
         {
             names.push(n.as_str());
         }
+        // v2: every clip's media file is a render input — fingerprint it.
+        for layer in &self.tracks.layers {
+            for clip in &layer.clips {
+                names.push(clip.source.file.as_str());
+            }
+        }
         names.sort_unstable();
         names.dedup();
         let dir = self.source.project_dir.as_ref().map(std::path::PathBuf::from);
@@ -959,7 +1140,7 @@ mod tests {
 
     fn sample() -> RenderDocument {
         RenderDocument {
-            schema_version: 1,
+            schema_version: RENDER_SCHEMA_VERSION,
             project_id: Some("rec_1".into()),
             source: RenderSource {
                 project_dir: Some("/tmp/p".into()),
@@ -1032,13 +1213,13 @@ mod tests {
     fn roundtrip_json() {
         let doc = sample();
         let json = serde_json::to_string_pretty(&doc).unwrap();
-        assert!(json.contains("\"schemaVersion\": 1"));
+        assert!(json.contains(&format!("\"schemaVersion\": {RENDER_SCHEMA_VERSION}")));
         assert!(json.contains("\"screen.mp4\""));
         // projectDir + default preview are runtime-only — not persisted.
         assert!(!json.contains("projectDir"));
         assert!(!json.contains("\"preview\""));
         let back: RenderDocument = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.schema_version, 1);
+        assert_eq!(back.schema_version, RENDER_SCHEMA_VERSION);
         assert_eq!(back.canvas.width, 1920);
         assert_eq!(back.tracks.screen.transform.w, -1);
         assert_eq!(back.tracks.camera.layout, CameraLayout::BottomRight);
@@ -1047,10 +1228,17 @@ mod tests {
     }
 
     #[test]
-    fn schema_version_above_one_rejected() {
+    fn schema_version_bounds_enforced() {
+        // v1 read-shim + current v2 accepted; anything outside rejected.
         let mut doc = sample();
-        doc.schema_version = 2;
-        assert!(doc.validate().unwrap_err().contains("schemaVersion 2"));
+        doc.schema_version = 1;
+        assert!(doc.validate().is_ok(), "v1 docs remain valid input");
+        doc.schema_version = RENDER_SCHEMA_VERSION;
+        assert!(doc.validate().is_ok());
+        doc.schema_version = RENDER_SCHEMA_VERSION + 1;
+        assert!(doc.validate().unwrap_err().contains("schemaVersion"));
+        doc.schema_version = 0;
+        assert!(doc.validate().is_err());
     }
 
     #[test]
@@ -1251,5 +1439,114 @@ mod tests {
     fn segment_defaults_enabled() {
         let seg: Segment = serde_json::from_str(r#"{"id":"a","startMs":0,"endMs":5}"#).unwrap();
         assert!(seg.enabled);
+    }
+
+    // ------------------------------------------------------------------
+    // v2 multi-track layers
+    // ------------------------------------------------------------------
+
+    fn layer_json() -> &'static str {
+        r##"{
+            "schemaVersion": 2,
+            "source": {"screen": "screen.mp4"},
+            "canvas": {"width": 640, "height": 360, "fps": 30, "background": "#000"},
+            "timeline": {"durationMs": 20000, "segments": []},
+            "tracks": {"layers": [
+                {"id": "L1", "kind": "video", "name": "B-roll", "enabled": true,
+                 "opacity": 0.8, "clips": [
+                    {"id": "c1", "source": {"kind": "project", "file": "broll.mp4"},
+                     "srcInMs": 1000, "srcOutMs": 6000, "timelineStartMs": 2000,
+                     "transform": {"x": 10, "y": 10, "w": 200, "h": 100}}
+                 ]},
+                {"id": "L2", "kind": "audio", "name": "Voiceover",
+                 "clips": [
+                    {"id": "a1", "source": {"file": "vo.wav"},
+                     "srcInMs": 0, "srcOutMs": 8000, "timelineStartMs": 500,
+                     "gainDb": -3.0, "fadeInMs": 200, "fadeOutMs": 200}
+                 ]}
+            ]}
+        }"##
+    }
+
+    #[test]
+    fn v2_layers_parse_and_defaults() {
+        let doc: RenderDocument = serde_json::from_str(layer_json()).unwrap();
+        assert_eq!(doc.tracks.layers.len(), 2);
+        let v = &doc.tracks.layers[0];
+        assert_eq!(v.kind, LayerKind::Video);
+        assert!(v.enabled && !v.locked);
+        assert_eq!(v.opacity, 0.8);
+        assert_eq!(v.blend, "normal");
+        let c = &v.clips[0];
+        assert_eq!(c.source.file, "broll.mp4");
+        assert_eq!(c.src_in_ms, 1000);
+        assert_eq!(c.timeline_start_ms, 2000);
+        assert_eq!(c.speed, 1.0);
+        assert_eq!(c.out_end_ms(), 7000, "2s + (6000-1000)/1.0");
+        let a = &doc.tracks.layers[1];
+        assert_eq!(a.kind, LayerKind::Audio);
+        assert!(!a.is_visual());
+        assert_eq!(a.clips[0].gain_db, Some(-3.0));
+        assert_eq!(a.clips[0].fade_in_ms, 200);
+        doc.validate().unwrap();
+    }
+
+    #[test]
+    fn v1_doc_has_empty_layers() {
+        let doc: RenderDocument = serde_json::from_str(narrow_v1()).unwrap();
+        assert!(doc.tracks.layers.is_empty());
+        // And serializes without the field at all.
+        let back = serde_json::to_string(&doc).unwrap();
+        assert!(!back.contains("\"layers\""), "{back}");
+    }
+
+    fn narrow_v1() -> &'static str {
+        r##"{
+            "schemaVersion": 1,
+            "source": {"screen": "screen.mp4"},
+            "canvas": {"width": 640, "height": 360, "fps": 30, "background": "#000"},
+            "timeline": {"durationMs": 1000, "segments": []}
+        }"##
+    }
+
+    #[test]
+    fn v2_layer_validation_errors() {
+        let mut doc: RenderDocument = serde_json::from_str(layer_json()).unwrap();
+        doc.tracks.layers[0].clips[0].src_out_ms = 500; // <= src_in
+        assert!(doc.validate().unwrap_err().contains("srcOutMs"));
+
+        let mut doc: RenderDocument = serde_json::from_str(layer_json()).unwrap();
+        doc.tracks.layers[0].id = String::new();
+        assert!(doc.validate().unwrap_err().contains("missing id"));
+
+        let mut doc: RenderDocument = serde_json::from_str(layer_json()).unwrap();
+        doc.tracks.layers[0].clips[0].speed = 0.0;
+        assert!(doc.validate().unwrap_err().contains("speed"));
+
+        let mut doc: RenderDocument = serde_json::from_str(layer_json()).unwrap();
+        doc.tracks.layers[0].clips[0].timeline_start_ms = -1;
+        assert!(doc.validate().unwrap_err().contains("timelineStartMs"));
+    }
+
+    #[test]
+    fn v2_layers_enter_revision_and_fingerprints() {
+        let a: RenderDocument = serde_json::from_str(narrow_v1()).unwrap();
+        let b: RenderDocument = serde_json::from_str(layer_json()).unwrap();
+        // Layer order + clip fields are render-affecting → rev differs.
+        assert_ne!(a.revision(), b.revision());
+        // Reordering layers changes z-order → different rev.
+        let mut c = b.clone();
+        c.tracks.layers.swap(0, 1);
+        assert_ne!(b.revision(), c.revision());
+        // Clip media file is fingerprinted: renaming changes rev even if
+        // the file doesn't exist (fingerprint falls back to nulls but the
+        // NAME is hashed).
+        let mut d: RenderDocument = serde_json::from_str(layer_json()).unwrap();
+        d.tracks.layers[0].clips[0].source.file = "other.mp4".into();
+        assert_ne!(b.revision(), d.revision());
+        // Audio-only fields still bump rev (single rev covers A/V).
+        let mut e: RenderDocument = serde_json::from_str(layer_json()).unwrap();
+        e.tracks.layers[1].clips[0].gain_db = Some(-6.0);
+        assert_ne!(b.revision(), e.revision());
     }
 }

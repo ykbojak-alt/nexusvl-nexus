@@ -263,6 +263,33 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
             None => warnings.push("captions track enabled but no file configured".into()),
         }
     }
+    // v2 layers: per-clip file presence + speed support warnings.
+    for layer in &doc.tracks.layers {
+        if !layer.enabled {
+            continue;
+        }
+        for clip in &layer.clips {
+            let p = base.join(&clip.source.file);
+            if !p.is_file() {
+                warnings.push(format!(
+                    "layer '{}' clip '{}': media file missing: {}",
+                    layer.id, clip.id, clip.source.file
+                ));
+            }
+            if clip.speed != 1.0 {
+                warnings.push(format!(
+                    "layer '{}' clip '{}': speed {:.2}x not supported yet — treated as 1.0",
+                    layer.id, clip.id, clip.speed
+                ));
+            }
+            if clip.out_end_ms() > doc.timeline.duration_ms {
+                warnings.push(format!(
+                    "layer '{}' clip '{}': ends at {}ms beyond timeline duration {}ms — clamped at export",
+                    layer.id, clip.id, clip.out_end_ms(), doc.timeline.duration_ms
+                ));
+            }
+        }
+    }
     // D7: legacy/canonical export key conflicts (canon won at parse).
     warnings.extend(doc.export.legacy_conflicts.iter().cloned());
     if doc.tracks.cursor.enabled {
@@ -388,6 +415,8 @@ pub fn build_render_document(r: &ResolvedProject) -> RenderDocument {
             // E2/E3 tracks: off by default; documents opt in explicitly.
             zoom: crate::document::ZoomTrack::default(),
             captions: crate::document::CaptionTrack::default(),
+            // v2: no user media layers yet — projects opt in via editor UI.
+            layers: Vec::new(),
         },
         export: ExportSettings::default(),
         preview: PreviewConfig::default(),
