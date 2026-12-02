@@ -12,8 +12,6 @@ import { notify } from "@/lib/notify";
 import { go, useRoute } from "@/lib/route";
 import { useApp } from "@/lib/store";
 import { Topbar } from "@/shell/Topbar";
-import "./player.css";
-
 export function Player() {
   const route = useRoute();
   const assetId = parseInt(route.params.get("asset") ?? "", 10);
