@@ -15,6 +15,7 @@ A local media downloader and manager for **Windows, macOS, Linux, Android and iO
   You can have your own AI model (DeepSeek, OpenAI, a local Ollama..., with your own key) sort items into categories by content and tag them. Rename or merge the categories as you like, and new downloads are filed automatically.
 - **Local video generation (WanGP)**: the "Generate" tab makes short clips on your own graphics card through WanGP (WAN 2.1), from a text description, with no cloud. Choose model, resolution, duration and steps, with a rough time estimate; the 1.3B model runs on an 8 GB card.
 - **Speech to text**: videos without subtitles are transcribed on your computer into subtitles and a transcript (faster-whisper; audio is never uploaded).
+- **Text to speech**: read text aloud through Fish Audio with your own key — pick the provider in **Settings → Text-to-speech**, and the **Test** button checks a voice on a short phrase.
 - **Send to AI**: turns a video into a transcript plus key frames on your clipboard. Paste it into an AI chat and the AI can understand the video.
 - **Browser extension**: a download button and a quality menu appear next to videos on web pages, with progress in the corner. The toolbar panel lists the videos, audio and images you can download from the page, and recent finds also show up in NexusVL's sidebar.
 - **Save web pages and replay sites**: right-click and choose "Save this page" to keep it as one .html file with its images, fonts and the current video frame; choose "Clone site..." to record a page's requests so NexusVL can replay it on your computer, even offline.
@@ -27,6 +28,17 @@ A local media downloader and manager for **Windows, macOS, Linux, Android and iO
 | ![Settings: Signed-in sites](screenshots/settings.png) | ![AI assistant](screenshots/agent.png) |
 | ![Browser extension](screenshots/extension.png) | ![Extension panel](screenshots/popup.png) |
 | ![First open](screenshots/empty.png) | ![Welcome tour](screenshots/onboarding.jpg) |
+
+## Text to speech (Fish Audio)
+
+Read text aloud through the cloud provider **Fish Audio** (`api.fish.audio/v1/tts`) — opt-in, on your own key, no NexusVL subscription.
+
+- **Turn it on:** **Settings → Text-to-speech** → **Speech provider** = **Fish Audio** (default **Off**).
+- **Voice:** the **Voice ID (optional)** field takes a voice `reference_id` from fish.audio; leave it empty for the provider's default voice.
+- **Key:** the **Key** field. The key is stored in `secrets.json` next to `settings.json` (owner-only, permissions 600) and is **not** written into `settings.json`; the interface only shows the tail `…last4`. **Clear** erases the key.
+- **Check it:** the **Test** button (enabled once a provider is picked and a key is set) synthesizes a short phrase and plays it.
+- **Data:** the phrase text goes to Fish Audio only on Test/read-aloud; errors show as an HTTP status plus a short reason, and the key never appears in logs.
+- **Architecture:** see [docs/DESIGN.md §6.2](docs/DESIGN.md).
 
 ## Screen recording (native recorder, on by default on Windows)
 

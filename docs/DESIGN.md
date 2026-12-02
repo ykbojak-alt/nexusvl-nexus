@@ -136,6 +136,14 @@ Each error includes what happened and next step where possible. AI-facing `next`
 - Generated categories can be renamed/merged; new downloads can be auto-filed.
 - AI results are suggestions/actions with user-visible records; no silent destructive reorganization.
 
+### 6.2 Text-to-speech via Fish Audio (`tts.rs`)
+
+- Provider selectable in **Settings → Text-to-speech**: `""` = off, `"fish"` = Fish Audio API. Voice: local faster-whisper for speech-to-text is separate (above); text-to-speech is opt-in via a cloud provider using your own key.
+- Settings fields (`config.rs`): `ttsProvider` (`""`/`"fish"`), `ttsVoice` (optional Fish Audio `reference_id`), `ttsApiKey`, `ttsKeyHint`.
+- The API key lives in **`secrets.json`** (owner-only, 600) next to `settings.json`, never in `settings.json`; an older version that wrote it into `settings.json` is migrated on open. The UI only ever sees `ttsKeyHint` (a `…last4` tail); `ttsApiKey` is `#[serde(skip_serializing)]` and `ttsKeyHint` is `#[serde(skip_deserializing)]`.
+- Synthesis (`tts.rs`): `POST https://api.fish.audio/v1/tts`, Bearer key, JSON `{ text, format: "mp3", mp3_bitrate: 128, normalize: true }`, plus `reference_id` when a voice is set; 120 s timeout. Returns encoded audio bytes (`audio/mpeg`); the key is never logged and errors are user-facing (HTTP status + short reason).
+- `tts_test` command (`category_cmds.rs`): the **Test** button synthesizes a short sample and returns it base64-encoded so the UI can play it; it errors if no provider is selected. In 0.5.0 the only synthesis entry point is this Test button (playback preview); other read-aloud flows are future work.
+
 ## 7. AI assistant (MCP)
 
 - MCP server exposes tools for download, probe, convert, subtitles, trim, combine, library search/organize, presets, send-to-AI, etc.
