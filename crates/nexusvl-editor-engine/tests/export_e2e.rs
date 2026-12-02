@@ -1713,3 +1713,61 @@ fn e2e_layers_caps_and_speed_render() {
     );
     assert!(tmp.path().join("caps.mp4").is_file());
 }
+
+/// E5 text clips + chapters end-to-end: a `kind:"text"` layer clip must burn
+/// via the caption path, `markers[]` must reach the container chapters.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_text_clips_and_chapters() {
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj); // 64x48 @10fps, 2s
+
+    // One big centered text clip (whole duration) + two chapters.
+    std::fs::write(
+        proj.join("layers.json"),
+        r##"{"version":1,"markers":[
+            {"id":"m1","atMs":500,"name":"Intro"},
+            {"id":"m2","atMs":1500,"name":"Outro"}],
+         "layers":[{"id":"L-txt","kind":"text","enabled":true,"clips":[
+            {"id":"tc1","source":{"file":""},"srcInMs":0,"srcOutMs":2000,
+             "timelineStartMs":0,
+             "text":{"text":"HELLO","align":5,"x":32,"y":24}}]}]}"##,
+    )
+    .unwrap();
+
+    let resolved = load_project(&proj).expect("load_project");
+    let doc = build_render_document(&resolved);
+    let rep = export_doc(tmp.path(), &proj, doc.clone(), "tc_on.mp4");
+    assert!(rep.ok, "text-clip export failed: {:?}", rep.warnings);
+
+    // Chapters: ffmetadata input + -map_chapters must appear in argv, and
+    // ffprobe must report the chapter titles in the produced mp4.
+    let cmd = rep.command.join(" ");
+    assert!(cmd.contains("ffmetadata"), "no ffmetadata in argv: {cmd}");
+    assert!(cmd.contains("-map_chapters"), "no map_chapters in argv: {cmd}");
+    let fp = nexusvl_recorder::encoder::find_ffprobe().expect("ffprobe required");
+    let probe = Command::new(fp)
+        .args(["-v", "error", "-show_chapters", "-of", "json"])
+        .arg(tmp.path().join("tc_on.mp4"))
+        .output()
+        .expect("spawn ffprobe");
+    assert!(probe.status.success(), "ffprobe failed");
+    let out = String::from_utf8_lossy(&probe.stdout);
+    assert!(out.contains("Intro") && out.contains("Outro"), "chapters missing: {out}");
+
+    // Pixels: HELLO burns bright glyphs over the testsrc background — the
+    // text region must differ from a no-text export.
+    let plain = {
+        let mut d = doc.clone();
+        d.tracks.layers.clear();
+        d.tracks.markers.clear();
+        export_doc(tmp.path(), &proj, d, "tc_plain.mp4")
+    };
+    assert!(plain.ok, "plain export failed: {:?}", plain.warnings);
+    let on = frame_gray(&tmp.path().join("tc_on.mp4"), 1.0);
+    let off = frame_gray(&tmp.path().join("tc_plain.mp4"), 1.0);
+    assert!(diff_count(&on, &off) > 30, "text clip produced no pixels");
+}
