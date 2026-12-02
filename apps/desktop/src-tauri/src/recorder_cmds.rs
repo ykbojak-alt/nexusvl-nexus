@@ -312,6 +312,93 @@ pub fn recorder_project_meta_get(app: State<'_, App>, project_id: String) -> R<V
     read_project_json(&app, &project_id, "meta.json")
 }
 
+/// Return the library asset id linked to this project's `screen.mp4`, if any.
+#[tauri::command]
+pub fn recorder_project_asset_id(app: State<'_, App>, project_id: String) -> R<Option<i64>> {
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+    let screen = dir.join("screen.mp4");
+    recorder::asset_id_for_path(&app.core.lib, &screen).map_err(e)
+}
+
+/// Read annotations.json for a recording project (returns normalized annotations).
+#[tauri::command]
+pub async fn recorder_project_annotations_get(app: State<'_, App>, project_id: String) -> R<Value> {
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let doc = store.load_annotations(&project_id).map_err(e)?;
+    let items: Vec<serde_json::Value> = doc
+        .items
+        .iter()
+        .map(|a| {
+            serde_json::json!({
+                "id": a.id,
+                "kind": match a.kind {
+                    nexusvl_recorder::project::ProjectAnnotationKind::Text => "text",
+                    nexusvl_recorder::project::ProjectAnnotationKind::Box => "box",
+                    _ => "text",
+                },
+                "start_ms": a.start_ms,
+                "end_ms": a.end_ms,
+                "x": a.x,
+                "y": a.y,
+                "w": a.w,
+                "h": a.h,
+                "text": a.text,
+                "color": a.color,
+                "opacity": a.opacity,
+                "stroke_px": a.stroke_px,
+                "font_size_px": a.font_size_px,
+                "filled": a.filled,
+            })
+        })
+        .collect();
+    Ok(json!({"items": items, "version": doc.version, "project_id": project_id}))
+}
+
+/// Save annotations.json for a recording project.
+#[tauri::command]
+pub async fn recorder_project_annotations_save(
+    app: State<'_, App>,
+    project_id: String,
+    items: Vec<serde_json::Value>,
+) -> R<PathBuf> {
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    // Build normalized AnnotationDocument from the incoming items
+    let doc_items: Vec<nexusvl_recorder::project::ProjectAnnotation> = items
+        .iter()
+        .filter_map(|v| {
+            let kind = v.get("kind")?.as_str()?;
+            let project_kind = match kind {
+                "text" => nexusvl_recorder::project::ProjectAnnotationKind::Text,
+                "box" => nexusvl_recorder::project::ProjectAnnotationKind::Box,
+                _ => nexusvl_recorder::project::ProjectAnnotationKind::Text,
+            };
+            Some(nexusvl_recorder::project::ProjectAnnotation {
+                id: v.get("id")?.as_str()?.to_string(),
+                kind: project_kind,
+                start_ms: v.get("start_ms")?.as_i64().unwrap_or(0),
+                end_ms: v.get("end_ms")?.as_i64(),
+                text: v.get("text")?.as_str()?.to_string(),
+                x: v.get("x")?.as_f64().unwrap_or(0.0),
+                y: v.get("y")?.as_f64().unwrap_or(0.0),
+                w: v.get("w")?.as_f64().unwrap_or(0.0),
+                h: v.get("h")?.as_f64().unwrap_or(0.0),
+                color: v.get("color")?.as_str().unwrap_or("#FFD400").to_string(),
+                opacity: v.get("opacity")?.as_f64().unwrap_or(1.0),
+                stroke_px: v.get("stroke_px")?.as_u64().unwrap_or(0) as u32,
+                font_size_px: v.get("font_size_px")?.as_u64().unwrap_or(0) as u32,
+                filled: v.get("filled")?.as_bool().unwrap_or(false),
+            })
+        })
+        .collect();
+    let doc = nexusvl_recorder::project::AnnotationDocument { version: 1, items: doc_items };
+    let ann_path = store.save_annotations(&project_id, &doc).map_err(e)?;
+    Ok(ann_path)
+}
+
 /// Transcribe `screen.mp4` of a recording project with the local
 /// speech-recognition component (faster-whisper). Writes `captions.json` + SRT
 /// next to the video inside `<project_dir>/` and stores the plain text in the

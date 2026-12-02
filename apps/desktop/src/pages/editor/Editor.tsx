@@ -32,13 +32,10 @@ export function Editor() {
       setProject(proj);
       const m = await invoke<ProjectMeta>("recorder_project_meta_get", { projectId });
       setMeta(m);
-      // Try to find the asset_id for the screen.mp4
       try {
         const aid = await invoke<number | null>("recorder_project_asset_id", { projectId });
         if (aid) setAssetId(aid);
-      } catch {
-        // ignore, asset_id may not be available
-      }
+      } catch {}
     } catch (e) {
       setError(String(e));
     } finally {
@@ -109,7 +106,7 @@ export function Editor() {
             <div className="cp-editor-view">
               <VideoPreview project={project} meta={meta} />
               <TimelineView project={project} />
-              <AnnotationsPanel project={project} />
+              <AnnotationsPanel projectId={projectId} />
               <CursorOverlay project={project} />
               <div className="cp-editor-actions">
                 <Button
@@ -198,6 +195,23 @@ type ProjectMeta = {
   camera_normalized: boolean;
 }
 
+type AnnotationItem = {
+  id: string;
+  kind: "text" | "box";
+  start_ms: number;
+  end_ms?: number;
+  text?: string;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  color?: string;
+  opacity?: number;
+  stroke_px?: number;
+  font_size_px?: number;
+  filled?: boolean;
+};
+
 // Format seconds as MM:SS helper
 function formatSeconds(s: number): string {
   const m = Math.floor(s / 60);
@@ -209,6 +223,18 @@ function VideoPreview({ project, meta }: { project: Project; meta: ProjectMeta |
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playheadMs, setPlayheadMs] = useState(0);
   const [durationMs, setDurationMs] = useState(project.timeline.duration_ms ?? 10000);
+  const [annotations, setAnnotations] = useState<AnnotationItem[]>([]);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const data = await invoke<{ items: AnnotationItem[] }>("recorder_project_annotations_get", { projectId: project.id });
+        setAnnotations(data.items ?? []);
+      } catch {
+        setAnnotations([]);
+      }
+    })();
+  }, [project.id]);
 
   useEffect(() => {
     if (!videoRef.current) return;
@@ -240,9 +266,54 @@ function VideoPreview({ project, meta }: { project: Project; meta: ProjectMeta |
     [durationMs],
   );
 
+  const activeAnnotations = annotations.filter((a) => {
+    const start = a.start_ms;
+    const end = a.end_ms ?? durationMs;
+    return playheadMs >= start && playheadMs <= end;
+  });
+
   return (
     <div className="cp-editor-video">
-      <video ref={videoRef} autoPlay playsInline />
+      <div className="cp-editor-video-inner">
+        <video ref={videoRef} autoPlay playsInline />
+        {activeAnnotations.map((ann) => {
+          if (ann.kind === "text" && ann.text) {
+            return (
+              <div
+                key={ann.id}
+                className="cp-editor-ann-overlay cp-editor-ann-overlay-text"
+                style={{
+                  left: `${(ann.x ?? 0) * 100}%`,
+                  top: `${(ann.y ?? 0) * 100}%`,
+                  fontSize: `${ann.font_size_px ?? 24}px`,
+                  color: ann.color ?? "#FFD400",
+                }}
+              >
+                {ann.text}
+              </div>
+            );
+          }
+          if (ann.kind === "box" && ann.w && ann.h) {
+            return (
+              <div
+                key={ann.id}
+                className="cp-editor-ann-overlay cp-editor-ann-overlay-box"
+                style={{
+                  left: `${(ann.x ?? 0) * 100}%`,
+                  top: `${(ann.y ?? 0) * 100}%`,
+                  width: `${ann.w * 100}%`,
+                  height: `${ann.h * 100}%`,
+                  borderColor: ann.color ?? "#FFD400",
+                  opacity: ann.opacity ?? 1,
+                  borderWidth: `${ann.stroke_px ?? 3}px`,
+                  backgroundColor: ann.filled ? `${ann.color ?? "#FFD400"}33` : "transparent",
+                }}
+              />
+            );
+          }
+          return null;
+        })}
+      </div>
       <div className="cp-editor-seekline" onClick={handleSeek}>
         <div className="cp-editor-seekbar" style={{ left: `${(playheadMs / durationMs) * 100}%` }} />
       </div>
@@ -290,19 +361,216 @@ function TimelineView({ project }: { project: Project }) {
   );
 }
 
-function AnnotationsPanel({ project }: { project: Project }) {
-  const annotations: any[] = [];
+function AnnotationsPanel({ projectId }: { projectId: string }) {
+  const [annotations, setAnnotations] = useState<AnnotationItem[]>([]);
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<AnnotationItem | null>(null);
+  const [newKind, setNewKind] = useState<"text" | "box">("text");
+  const [newText, setNewText] = useState("");
+  const [newStart, setNewStart] = useState(0);
+  const [newEnd, setNewEnd] = useState<number | null>(null);
+  const [newX, setNewX] = useState(0);
+  const [newY, setNewY] = useState(0);
+  const [newW, setNewW] = useState(0);
+  const [newH, setNewH] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await invoke<{ items: AnnotationItem[] }>("recorder_project_annotations_get", { projectId });
+      setAnnotations(data.items ?? []);
+    } catch {
+      setAnnotations([]);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const handleAdd = () => {
+    setEditing(null);
+    setShowForm(true);
+    setNewKind("text");
+    setNewText("");
+    setNewStart(0);
+    setNewEnd(null);
+    setNewX(0);
+    setNewY(0);
+    setNewW(0);
+    setNewH(0);
+  };
+
+  const handleSave = async () => {
+    if (!newText.trim() && newKind === "text") return;
+    if (newKind === "box" && (newW <= 0 || newH <= 0)) return;
+    setBusy(true);
+    const item: AnnotationItem = {
+      id: editing?.id ?? `a${Date.now()}`,
+      kind: newKind,
+      start_ms: newStart,
+      end_ms: newEnd ?? undefined,
+      text: newText.trim(),
+      x: newKind === "text" ? newX : newX,
+      y: newKind === "text" ? newY : newY,
+      w: newKind === "box" ? newW : 0,
+      h: newKind === "box" ? newH : 0,
+      color: editing?.color ?? "#FFD400",
+      opacity: editing?.opacity ?? 1,
+      stroke_px: editing?.stroke_px ?? 3,
+      font_size_px: editing?.font_size_px ?? 24,
+      filled: editing?.filled ?? false,
+    };
+    const items = editing
+      ? annotations.map((a) => (a.id === editing.id ? item : a))
+      : [...annotations, item];
+    try {
+      await invoke("recorder_project_annotations_save", { projectId, items });
+      setAnnotations(items);
+      setShowForm(false);
+      setEditing(null);
+      notify(t("Saved"), t("Annotations saved"));
+    } catch (e) {
+      notify(t("Couldn't save"), String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEdit = (ann: AnnotationItem) => {
+    setEditing(ann);
+    setShowForm(true);
+    setNewKind(ann.kind);
+    setNewText(ann.text ?? "");
+    setNewStart(ann.start_ms);
+    setNewEnd(ann.end_ms ?? null);
+    setNewX(ann.x ?? 0);
+    setNewY(ann.y ?? 0);
+    setNewW(ann.w ?? 0);
+    setNewH(ann.h ?? 0);
+  };
+
+  const handleDelete = async (id: string) => {
+    setBusy(true);
+    const items = annotations.filter((a) => a.id !== id);
+    try {
+      await invoke("recorder_project_annotations_save", { projectId, items });
+      setAnnotations(items);
+      notify(t("Deleted"), t("Annotation deleted"));
+    } catch (e) {
+      notify(t("Couldn't delete"), String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="cp-editor-annotations">
       <div className="cp-editor-annotations-head">
         <b>{t("Annotations")}</b>
+        <Button size="sm" variant="ghost" onClick={handleAdd} disabled={busy}>
+          {t("Add")}
+        </Button>
       </div>
+
+      {showForm && (
+        <div className="cp-editor-ann-form">
+          <div className="cp-editor-ann-form-row">
+            <label>
+              {t("Type")}:
+              <Select
+                size="sm"
+                value={newKind}
+                onChange={(v) => setNewKind(v as "text" | "box")}
+                options={[
+                  { value: "text", label: t("Text") },
+                  { value: "box", label: t("Box") },
+                ]}
+              />
+            </label>
+          </div>
+          {newKind === "text" && (
+            <div className="cp-editor-ann-form-row">
+              <input
+                type="text"
+                className="cp-editor-ann-input"
+                placeholder={t("Annotation text")}
+                value={newText}
+                onChange={(e) => setNewText(e.target.value)}
+              />
+            </div>
+          )}
+          {(newKind === "text" || newKind === "box") && (
+            <>
+              <div className="cp-editor-ann-form-row">
+                <label>
+                  {t("Start (s)")}:
+                  <input
+                    type="number"
+                    step="0.1"
+                    className="cp-editor-ann-input-num"
+                    value={newStart / 1000}
+                    onChange={(e) => setNewStart(parseFloat(e.target.value) * 1000)}
+                  />
+                </label>
+                <label>
+                  {t("End (s)")}:
+                  <input
+                    type="number"
+                    step="0.1"
+                    className="cp-editor-ann-input-num"
+                    value={newEnd ? newEnd / 1000 : ""}
+                    onChange={(e) => setNewEnd(e.target.value ? parseFloat(e.target.value) * 1000 : null)}
+                  />
+                </label>
+              </div>
+              <div className="cp-editor-ann-form-row">
+                <label>
+                  X: <input type="number" step="0.01" min="0" max="1" className="cp-editor-ann-input-num" value={newX} onChange={(e) => setNewX(parseFloat(e.target.value))} />
+                </label>
+                <label>
+                  Y: <input type="number" step="0.01" min="0" max="1" className="cp-editor-ann-input-num" value={newY} onChange={(e) => setNewY(parseFloat(e.target.value))} />
+                </label>
+                {newKind === "box" && (
+                  <>
+                    <label>
+                      W: <input type="number" step="0.01" min="0" max="1" className="cp-editor-ann-input-num" value={newW} onChange={(e) => setNewW(parseFloat(e.target.value))} />
+                    </label>
+                    <label>
+                      H: <input type="number" step="0.01" min="0" max="1" className="cp-editor-ann-input-num" value={newH} onChange={(e) => setNewH(parseFloat(e.target.value))} />
+                    </label>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+          <div className="cp-editor-ann-form-actions">
+            <Button size="sm" onClick={handleSave} loading={busy}>
+              {t("Save")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>
+              {t("Cancel")}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {annotations.length > 0 ? (
         annotations.map((ann) => (
           <div key={ann.id} className="cp-editor-annotation">
-            <span className="cp-editor-ann-kind">{ann.kind ?? ""}</span>
-            <span className="cp-editor-ann-range">{formatSeconds(ann.start_ms / 1000)} – {formatSeconds(ann.end_ms / 1000)}</span>
+            <span className="cp-editor-ann-kind">{ann.kind}</span>
+            <span className="cp-editor-ann-range">
+              {formatSeconds(ann.start_ms / 1000)} – {ann.end_ms ? formatSeconds(ann.end_ms / 1000) : t("—")}
+            </span>
             <span className="cp-editor-ann-text">{ann.text ?? ""}</span>
+            <div className="cp-editor-ann-actions">
+              <Button size="sm" variant="ghost" onClick={() => handleEdit(ann)}>
+                {t("Edit")}
+              </Button>
+              <Button size="sm" variant="destructive" onClick={() => handleDelete(ann.id)}>
+                {t("Delete")}
+              </Button>
+            </div>
           </div>
         ))
       ) : (
@@ -323,13 +591,6 @@ function CursorOverlay({ project }: { project: Project }) {
       {showCursor && <span className="cp-editor-cursor-points">{t("Point data available")}</span>}
     </div>
   );
-}
-
-// Helper: format seconds as MM:SS
-function formatSecondsFn(s: number): string {
-  const m = Math.floor(s / 60);
-  const r = Math.round(s % 60);
-  return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
 }
 
 type ExportReport = {
