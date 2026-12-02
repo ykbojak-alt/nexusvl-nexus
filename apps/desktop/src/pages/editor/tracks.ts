@@ -542,3 +542,42 @@ export function resolveClips(layers: TrackLayer[], durationMs: number): ClipPlan
   });
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Timeline markers → MP4/MOV chapters (engine c48937d, `tracks.markers`).
+// Pure helpers over a flat marker list, sorted by position.
+// ---------------------------------------------------------------------------
+
+export type TrackMarker = {
+  id: string;
+  /** Position on the output timeline (ms). */
+  atMs: number;
+  /** Chapter title (empty names are skipped on export). */
+  name: string;
+};
+
+/** Markers ordered by position (stable for equal positions). */
+export function sortMarkers(markers: TrackMarker[]): TrackMarker[] {
+  return markers.slice().sort((a, b) => a.atMs - b.atMs);
+}
+
+/** Add a marker at `atMs`; returns the list sorted by position. */
+export function addMarker(markers: TrackMarker[], atMs: number, name: string): TrackMarker[] {
+  const m: TrackMarker = { id: newId("mk"), atMs: Math.max(0, Math.round(atMs)), name };
+  return sortMarkers([...markers, m]);
+}
+
+export function removeMarker(markers: TrackMarker[], id: string): TrackMarker[] {
+  return markers.filter((m) => m.id !== id);
+}
+
+export function renameMarker(markers: TrackMarker[], id: string, name: string): TrackMarker[] {
+  return markers.map((m) => (m.id === id ? { ...m, name } : m));
+}
+
+/** Move a marker to a new position; returns the list re-sorted. */
+export function moveMarker(markers: TrackMarker[], id: string, atMs: number): TrackMarker[] {
+  return sortMarkers(
+    markers.map((m) => (m.id === id ? { ...m, atMs: Math.max(0, Math.round(atMs)) } : m)),
+  );
+}

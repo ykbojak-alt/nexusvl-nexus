@@ -16,6 +16,7 @@ import {
   Delete02Icon,
   EyeIcon,
   Film01Icon,
+  Flag01Icon,
   Image02Icon,
   LockIcon,
   MusicNote01Icon,
@@ -43,6 +44,7 @@ import {
   type TextClip,
   type CaptionStyle,
   type TextAlign,
+  type TrackMarker,
   DEFAULT_CAPTION_STYLE,
 } from "./tracks";
 import { Filmstrip, Waveform } from "./clipMedia";
@@ -102,6 +104,10 @@ export function TracksPanel({
   onEndDrag,
   onRelinkClip,
   onAddTextClip,
+  markers,
+  onAddMarker,
+  onDeleteMarker,
+  onSeekMarker,
 }: {
   projectId: string;
   layers: TrackLayer[];
@@ -126,6 +132,10 @@ export function TracksPanel({
   onEndDrag: () => void;
   onRelinkClip: (layerId: string, clipId: string, file: string) => void;
   onAddTextClip: () => void;
+  markers: TrackMarker[];
+  onAddMarker: () => void;
+  onDeleteMarker: (id: string) => void;
+  onSeekMarker: (atMs: number) => void;
 }) {
   const rulerRef = useRef<HTMLDivElement>(null);
   // Drag bookkeeping: raw pointer ms at grab + the grabbed clip's original
@@ -279,6 +289,14 @@ export function TracksPanel({
           </Button>
           <Button
             size="sm"
+            variant="ghost"
+            icon={<Icon icon={Flag01Icon} size={15} />}
+            onClick={onAddMarker}
+          >
+            {t("Add marker")}
+          </Button>
+          <Button
+            size="sm"
             variant={dirty ? "primary" : "ghost"}
             loading={saving}
             disabled={saving || !dirty}
@@ -414,6 +432,40 @@ export function TracksPanel({
             ))
           )}
         </div>
+      </div>
+
+      <div className="cp-editor-tracks-markers">
+        <div className="cp-editor-tracks-markers-head">
+          <span className="cp-editor-tracks-hint">{t("Chapters")}</span>
+          {markers.length > 0 ? <span className="cp-editor-tracks-hint">{markers.length}</span> : null}
+        </div>
+        {markers.length === 0 ? (
+          <div className="cp-editor-tracks-hint">{t("No chapters yet")}</div>
+        ) : (
+          <div className="cp-editor-tracks-marker-list">
+            {markers.map((m) => (
+              <div key={m.id} className="cp-editor-tracks-marker-row">
+                <button
+                  type="button"
+                  className="cp-editor-tracks-marker-seek"
+                  onClick={() => onSeekMarker(m.atMs)}
+                  title={t("Go to chapter")}
+                >
+                  <Icon icon={Flag01Icon} size={13} />
+                  <span className="cp-editor-tracks-marker-time">{formatMs(m.atMs)}</span>
+                  <span className="cp-editor-tracks-marker-name">{m.name}</span>
+                </button>
+                <IconButton
+                  size="sm"
+                  variant="ghost"
+                  icon={Cancel01Icon}
+                  label={t("Remove chapter")}
+                  onClick={() => onDeleteMarker(m.id)}
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -587,16 +639,16 @@ export function TrackInspector({
             <NumberInput
               size="sm"
               label={t("X")}
-              value={clip.text.x ?? 0}
-              min={0}
+              value={clip.text.x ?? null}
+              placeholder={t("Auto")}
               step={1}
               onValueChange={(v) => onTextChange({ x: v === null ? null : Math.round(v) })}
             />
             <NumberInput
               size="sm"
               label={t("Y")}
-              value={clip.text.y ?? 0}
-              min={0}
+              value={clip.text.y ?? null}
+              placeholder={t("Auto")}
               step={1}
               onValueChange={(v) => onTextChange({ y: v === null ? null : Math.round(v) })}
             />

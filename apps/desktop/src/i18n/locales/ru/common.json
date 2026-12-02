@@ -620,5 +620,12 @@
   "Shadow": "Тень",
   "Outline color": "Цвет обводки",
   "Bold": "Жирный",
-  "Italic": "Курсив"
+  "Italic": "Курсив",
+  "Add marker": "Добавить маркер",
+  "Chapter {n}": "Глава {n}",
+  "Chapters": "Главы",
+  "No chapters yet": "Глав пока нет",
+  "Go to chapter": "Перейти к главе",
+  "Remove chapter": "Удалить главу",
+  "Auto": "Авто"
 }

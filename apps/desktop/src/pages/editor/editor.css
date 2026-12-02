@@ -558,3 +558,61 @@
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+
+/* Chapters (markers) list under the tracks body: seek + remove per row. */
+.cp-editor-tracks-markers {
+  display: grid;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.cp-editor-tracks-markers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cp-editor-tracks-marker-list {
+  display: grid;
+  gap: 2px;
+}
+.cp-editor-tracks-marker-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--r-sm, 8px);
+}
+.cp-editor-tracks-marker-row:hover {
+  background: var(--hover);
+}
+.cp-editor-tracks-marker-seek {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: none;
+  border-radius: var(--r-sm, 8px);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+.cp-editor-tracks-marker-seek:hover {
+  color: var(--accent-ink);
+}
+.cp-editor-tracks-marker-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+.cp-editor-tracks-marker-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

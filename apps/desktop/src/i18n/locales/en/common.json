@@ -617,5 +617,12 @@
   "Shadow": "Shadow",
   "Outline color": "Outline color",
   "Bold": "Bold",
-  "Italic": "Italic"
+  "Italic": "Italic",
+  "Add marker": "Add marker",
+  "Chapter {n}": "Chapter {n}",
+  "Chapters": "Chapters",
+  "No chapters yet": "No chapters yet",
+  "Go to chapter": "Go to chapter",
+  "Remove chapter": "Remove chapter",
+  "Auto": "Auto"
 }

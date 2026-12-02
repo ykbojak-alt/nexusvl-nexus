@@ -572,7 +572,7 @@ function manySniffed(): Sniffed[] {
 // `layers_get` reads it back, so text clips + style picks survive a re-read.
 type MockClip = Record<string, unknown>;
 type MockLayer = Record<string, unknown> & { clips?: MockClip[] };
-const mockLayersDoc: { version: number; layers: MockLayer[]; textClipStyles: Record<string, unknown> } = {
+const mockLayersDoc: { version: number; layers: MockLayer[]; textClipStyles: Record<string, unknown>; markers: Array<{ id: string; atMs: number; name: string }> } = {
   version: 1,
   layers: [
     { id: "trk_1", kind: "video", name: "B-roll", enabled: true, locked: false, opacity: 1, blend: "normal", clips: [{ id: "c1", source: { kind: "project", file: "media/broll.mp4" }, srcInMs: 0, srcOutMs: 5000, timelineStartMs: 2000, speed: 1, transform: null, crop: null, volume: null, gainDb: null, muted: false, fadeInMs: 0, fadeOutMs: 0 }] },
@@ -582,6 +582,10 @@ const mockLayersDoc: { version: number; layers: MockLayer[]; textClipStyles: Rec
     default: { fontFamily: null, fontSizePx: 42, color: "#FFFFFF", outlineColor: "#000000", outlinePx: 2, shadowPx: 1, bottomMarginPct: 8, maxWidthPct: 90, bold: false, italic: false },
     title: { fontFamily: null, fontSizePx: 72, color: "#FFD400", outlineColor: "#000000", outlinePx: 3, shadowPx: 2, bottomMarginPct: 20, maxWidthPct: 90, bold: true, italic: false },
   },
+  markers: [
+    { id: "mk_demo_1", atMs: 0, name: "Intro" },
+    { id: "mk_demo_2", atMs: 4000, name: "Chapter 2" },
+  ],
 };
 
 export function createMock() {
@@ -939,12 +943,25 @@ export function createMock() {
     recorder_project_layers_get: () => ({
       version: 1,
       textClipStyles: mockLayersDoc.textClipStyles,
+      markers: mockLayersDoc.markers,
       layers: mockLayersDoc.layers,
     }),
-    recorder_project_layers_save: async ({ layers }: { layers?: unknown[] }) => {
-      // Roundtrip: keep textClipStyles (the real backend preserves the key) and
-      // store the layers the UI sent, so text clips/style picks survive re-read.
+    recorder_project_layers_save: async ({
+      layers,
+      textClipStyles,
+      markers,
+    }: {
+      layers?: unknown[];
+      textClipStyles?: unknown;
+      markers?: unknown[];
+    }) => {
+      // Roundtrip: each optional arg only overwrites when actually sent, so
+      // None (omitted) preserves what's already stored — mirrors the backend.
       if (Array.isArray(layers)) mockLayersDoc.layers = layers as typeof mockLayersDoc.layers;
+      if (textClipStyles && typeof textClipStyles === "object") {
+        mockLayersDoc.textClipStyles = textClipStyles as typeof mockLayersDoc.textClipStyles;
+      }
+      if (Array.isArray(markers)) mockLayersDoc.markers = markers as typeof mockLayersDoc.markers;
       return null;
     },
     recorder_project_media_import: async ({ path }: { path?: string }) => `media/${String(path ?? "media.mp4").split(/[\\/]/).pop()}`,

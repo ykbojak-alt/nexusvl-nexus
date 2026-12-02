@@ -10,16 +10,18 @@ import { onEvent } from "@/lib/store";
 import { errText, reveal } from "@/lib/bridge";
 import { AlertDialog } from "@/components/ui/dialog";
 import { TracksPanel, TrackInspector } from "./TracksPanel";
-import type { LayerKind, TrackLayer, TextClip, CaptionStyle } from "./tracks";
+import type { LayerKind, TrackLayer, TextClip, CaptionStyle, TrackMarker } from "./tracks";
 import {
   addLayer,
   appendClip,
+  addMarker,
   DEFAULT_CAPTION_STYLE,
   deleteClip,
   rippleDeleteClip,
   newClip,
   newTextClip,
   normalizeLayers,
+  removeMarker,
   setTextClip,
   setTransition,
   splitClip,
@@ -137,38 +139,64 @@ export function Editor() {
   const setDuration = useCallback((ms: number) => setDurationMs(ms), []);
 
   const [layers, setLayers] = useState<TrackLayer[]>([]);
-  // Named text-clip styles from layers.json `textClipStyles` (read-only for now —
-  // the layers_save command doesn't accept them; editing needs a backend cmd).
+  // Named text-clip styles + timeline markers from layers.json — both ride
+  // along in layers_save (backends 059bd43 / c48937d: optional, preserved when
+  // omitted).
   const [textClipStyles, setTextClipStyles] = useState<Record<string, CaptionStyle>>({});
+  const [markers, setMarkers] = useState<TrackMarker[]>([]);
   const [layersDirty, setLayersDirty] = useState(false);
   const [layersSaving, setLayersSaving] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
 
-  // Undo/redo history for the layers state. `layersRef` mirrors the current
-  // state so we can push snapshots outside the setState updater (safe under
-  // StrictMode double-invoke). Capped at HISTORY_CAP.
+  // Undo/redo history for the whole editable layer doc — layers + textClipStyles
+  // + markers. `layersRef` mirrors the current state so we can push snapshots
+  // outside the setState updater (safe under StrictMode double-invoke).
+  // Capped at HISTORY_CAP.
   const HISTORY_CAP = 50;
-  const historyRef = useRef<TrackLayer[][]>([]);
-  const futureRef = useRef<TrackLayer[][]>([]);
+  type EditorSnapshot = { layers: TrackLayer[]; textClipStyles: Record<string, CaptionStyle>; markers: TrackMarker[] };
+  const historyRef = useRef<EditorSnapshot[]>([]);
+  const futureRef = useRef<EditorSnapshot[]>([]);
   const layersRef = useRef<TrackLayer[]>(layers);
+  const textClipStylesRef = useRef<Record<string, CaptionStyle>>(textClipStyles);
+  const markersRef = useRef<TrackMarker[]>(markers);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const syncHistoryFlags = () => {
     setCanUndo(historyRef.current.length > 0);
     setCanRedo(futureRef.current.length > 0);
   };
-  // Keep the ref in sync with the rendered state (and the initial load).
+  const snapshot = (): EditorSnapshot => ({
+    layers: layersRef.current,
+    textClipStyles: textClipStylesRef.current,
+    markers: markersRef.current,
+  });
+  const applySnapshot = (s: EditorSnapshot) => {
+    layersRef.current = s.layers;
+    textClipStylesRef.current = s.textClipStyles;
+    markersRef.current = s.markers;
+    setLayers(s.layers);
+    setTextClipStyles(s.textClipStyles);
+    setMarkers(s.markers);
+    setLayersDirty(true);
+  };
+  // Keep the refs in sync with the rendered state (and the initial load).
   useEffect(() => {
     layersRef.current = layers;
   }, [layers]);
+  useEffect(() => {
+    textClipStylesRef.current = textClipStyles;
+  }, [textClipStyles]);
+  useEffect(() => {
+    markersRef.current = markers;
+  }, [markers]);
 
   // Baseline for an in-progress transient edit (a pointer drag). Captured on
   // the first transient change and committed as ONE undo entry when the drag
   // ends, so a whole drag is a single Ctrl+Z — not one per pointermove.
-  const pendingHistoryRef = useRef<TrackLayer[] | null>(null);
+  const pendingHistoryRef = useRef<EditorSnapshot | null>(null);
 
-  const commitHistory = useCallback((base: TrackLayer[]) => {
+  const commitHistory = useCallback((base: EditorSnapshot) => {
     historyRef.current.push(base);
     if (historyRef.current.length > HISTORY_CAP) historyRef.current.shift();
     futureRef.current = [];
@@ -182,11 +210,11 @@ export function Editor() {
     (next: TrackLayer[], transient = false) => {
       if (next === layersRef.current) return;
       if (transient) {
-        if (pendingHistoryRef.current === null) pendingHistoryRef.current = layersRef.current;
+        if (pendingHistoryRef.current === null) pendingHistoryRef.current = snapshot();
       } else {
         // A real edit — flush any pending transient baseline first so the
         // pre-drag state is the one that gets recorded.
-        const base = pendingHistoryRef.current ?? layersRef.current;
+        const base = pendingHistoryRef.current ?? snapshot();
         pendingHistoryRef.current = null;
         commitHistory(base);
       }
@@ -202,18 +230,24 @@ export function Editor() {
   const endLayersDrag = useCallback(() => {
     const base = pendingHistoryRef.current;
     pendingHistoryRef.current = null;
-    if (base && base !== layersRef.current) commitHistory(base);
+    if (base && base.layers !== layersRef.current) commitHistory(base);
+  }, [commitHistory]);
+
+  // One undo entry for an edit that touches textClipStyles and/or markers
+  // (they share the layer doc with layers, so Ctrl+Z should roll them back too).
+  // Call it BEFORE mutating the refs.
+  const commitDocEdit = useCallback(() => {
+    pendingHistoryRef.current = null;
+    commitHistory(snapshot());
   }, [commitHistory]);
 
   const undo = useCallback(() => {
     const prev = historyRef.current.pop();
     if (prev === undefined) return;
     pendingHistoryRef.current = null;
-    futureRef.current.push(layersRef.current);
+    futureRef.current.push(snapshot());
     if (futureRef.current.length > HISTORY_CAP) futureRef.current.shift();
-    layersRef.current = prev;
-    setLayers(prev);
-    setLayersDirty(true);
+    applySnapshot(prev);
     syncHistoryFlags();
   }, []);
 
@@ -221,11 +255,9 @@ export function Editor() {
     const next = futureRef.current.pop();
     if (next === undefined) return;
     pendingHistoryRef.current = null;
-    historyRef.current.push(layersRef.current);
+    historyRef.current.push(snapshot());
     if (historyRef.current.length > HISTORY_CAP) historyRef.current.shift();
-    layersRef.current = next;
-    setLayers(next);
-    setLayersDirty(true);
+    applySnapshot(next);
     syncHistoryFlags();
   }, []);
 
@@ -233,9 +265,9 @@ export function Editor() {
     if (!projectId || layersSaving) return;
     try {
       setLayersSaving(true);
-      // textClipStyles rides along so style edits persist (backend 059bd43:
-      // optional, validated, capped at 64; omitted → on-disk map preserved).
-      await invoke("recorder_project_layers_save", { projectId, layers, textClipStyles });
+      // textClipStyles + markers ride along so style/chapter edits persist
+      // (backends 059bd43 / c48937d: optional; omitted → on-disk map preserved).
+      await invoke("recorder_project_layers_save", { projectId, layers, textClipStyles, markers });
       setLayersDirty(false);
       // A saved state is the new baseline — drop the undo/redo history.
       historyRef.current = [];
@@ -248,7 +280,7 @@ export function Editor() {
     } finally {
       setLayersSaving(false);
     }
-  }, [projectId, layers, textClipStyles, layersSaving]);
+  }, [projectId, layers, textClipStyles, markers, layersSaving]);
 
   // Split the selected clip at the playhead (both halves ≥0.1s in the model).
   const splitSelectedClip = useCallback(
@@ -418,12 +450,19 @@ export function Editor() {
       } catch {}
       // v2 multi-track layers (layers.json). Absent → empty array.
       try {
-        const doc = await invoke<{ layers?: TrackLayer[]; textClipStyles?: Record<string, CaptionStyle> }>(
-          "recorder_project_layers_get",
-          { projectId },
-        );
-        setLayers(Array.isArray(doc?.layers) ? normalizeLayers(doc.layers) : []);
+        const doc = await invoke<{
+          layers?: TrackLayer[];
+          textClipStyles?: Record<string, CaptionStyle>;
+          markers?: TrackMarker[];
+        }>("recorder_project_layers_get", { projectId });
+        const nextLayers = Array.isArray(doc?.layers) ? normalizeLayers(doc.layers) : [];
+        layersRef.current = nextLayers;
+        setLayers(nextLayers);
+        textClipStylesRef.current = doc?.textClipStyles ?? {};
         setTextClipStyles(doc?.textClipStyles ?? {});
+        const nextMarkers = Array.isArray(doc?.markers) ? doc.markers : [];
+        markersRef.current = nextMarkers;
+        setMarkers(nextMarkers);
         setLayersDirty(false);
         // Fresh load is the baseline — no history to undo back to.
         historyRef.current = [];
@@ -480,14 +519,19 @@ export function Editor() {
   const reloadLayers = useCallback(async () => {
     if (!projectId) return;
     try {
-      const doc = await invoke<{ layers?: TrackLayer[]; textClipStyles?: Record<string, CaptionStyle> }>(
-        "recorder_project_layers_get",
-        { projectId },
-      );
+      const doc = await invoke<{
+        layers?: TrackLayer[];
+        textClipStyles?: Record<string, CaptionStyle>;
+        markers?: TrackMarker[];
+      }>("recorder_project_layers_get", { projectId });
       const next = Array.isArray(doc?.layers) ? normalizeLayers(doc.layers) : [];
       layersRef.current = next;
       setLayers(next);
+      textClipStylesRef.current = doc?.textClipStyles ?? {};
       setTextClipStyles(doc?.textClipStyles ?? {});
+      const nextMarkers = Array.isArray(doc?.markers) ? doc.markers : [];
+      markersRef.current = nextMarkers;
+      setMarkers(nextMarkers);
       setLayersDirty(false);
       historyRef.current = [];
       futureRef.current = [];
@@ -561,14 +605,36 @@ export function Editor() {
   // backend 059bd43). Creates the style from the default when absent.
   const changeTextStyle = useCallback(
     (name: string, patch: Partial<CaptionStyle>) => {
-      setTextClipStyles((prev) => ({
-        ...prev,
-        [name]: { ...(prev[name] ?? DEFAULT_CAPTION_STYLE), ...patch },
-      }));
+      commitDocEdit();
+      const prev = textClipStylesRef.current;
+      const next = { ...prev, [name]: { ...(prev[name] ?? DEFAULT_CAPTION_STYLE), ...patch } };
+      textClipStylesRef.current = next;
+      setTextClipStyles(next);
       setLayersDirty(true);
     },
-    [],
+    [commitDocEdit],
   );
+
+  // Timeline markers (→ chapters on export, backend c48937d). Add at the
+  // playhead, remove, and they persist via layers_save.
+  const addMarkerAtPlayhead = useCallback(() => {
+    commitDocEdit();
+    const name = t("Chapter {n}", { n: markersRef.current.length + 1 });
+    const next = addMarker(markersRef.current, playheadMs, name);
+    markersRef.current = next;
+    setMarkers(next);
+    setLayersDirty(true);
+  }, [commitDocEdit, playheadMs]);
+
+  const deleteMarker = useCallback((id: string) => {
+    commitDocEdit();
+    const next = removeMarker(markersRef.current, id);
+    markersRef.current = next;
+    setMarkers(next);
+    setLayersDirty(true);
+  }, [commitDocEdit]);
+
+  const seekMarker = useCallback((atMs: number) => seekTo(atMs), [seekTo]);
 
   // Update the selected clip's opacity / fades (engine fd75afe: opacity
   // multiplies layer.opacity; fadeIn/OutMs drive ASS \fad + preview alpha).
@@ -1030,6 +1096,10 @@ export function Editor() {
                   onEndDrag={endLayersDrag}
                   onRelinkClip={(layerId, clipId, file) => void relinkClip(layerId, clipId, file)}
                   onAddTextClip={addTextClip}
+                  markers={markers}
+                  onAddMarker={addMarkerAtPlayhead}
+                  onDeleteMarker={deleteMarker}
+                  onSeekMarker={seekMarker}
                 />
                 <TrackInspector
                   layer={layers.find((l) => l.id === selectedTrackId) ?? null}
