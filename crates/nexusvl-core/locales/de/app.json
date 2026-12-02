@@ -72,7 +72,7 @@
   "JS runtime: not found (YouTube may not work)": "JS-Laufzeit: nicht gefunden (YouTube funktioniert eventuell nicht)",
   "JS runtime: {kind} {path} ({source})": "JS-Laufzeit: {kind} {path} ({source})",
   "Last checked: {when}": "Zuletzt geprüft: {when}",
-  "Lets phones you paired on the same Wi-Fi find this computer": "Ermöglicht gekoppelten Smartphones im selben WLAN, diesen Computer zu finden",
+  "Lets phones you paired on the same Wi-Fi find this computer": "Mit diesem Computer gekoppelte Telefone im selben WLAN können ihn finden",
   "Minimize§macOS menu bar": "Im Dock ablegen",
   "Next step: {next}": "Nächster Schritt: {next}",
   "NexusVL can't update itself because its folder isn't writable": "NexusVL kann sich nicht selbst aktualisieren, weil sein Ordner schreibgeschützt ist",

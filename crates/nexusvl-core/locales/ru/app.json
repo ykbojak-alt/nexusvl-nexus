@@ -72,7 +72,7 @@
   "JS runtime: not found (YouTube may not work)": "Среда JS: не найдена (YouTube может не работать)",
   "JS runtime: {kind} {path} ({source})": "Среда JS: {kind} {path} ({source})",
   "Last checked: {when}": "Последняя проверка: {when}",
-  "Lets phones you paired on the same Wi-Fi find this computer": "Позволяет сопряжённым телефонам в той же сети Wi-Fi находить этот компьютер",
+  "Lets phones you paired on the same Wi-Fi find this computer": "Телефоны, сопряжённые с этим компьютером в той же Wi-Fi сети, смогут его найти",
   "Minimize§macOS menu bar": "Свернуть§macOS menu bar",
   "Movies › NexusVL": "Фильмы › NexusVL",
   "Next step: {next}": "Следующий шаг: {next}",

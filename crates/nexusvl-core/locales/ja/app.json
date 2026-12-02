@@ -69,7 +69,7 @@
   "JS runtime: not found (YouTube may not work)": "JS ランタイム：見つかりません（YouTube を読み込めない可能性があります）",
   "JS runtime: {kind} {path} ({source})": "JS ランタイム：{kind} {path}（{source}）",
   "Last checked: {when}": "前回の確認：{when}",
-  "Lets phones you paired on the same Wi-Fi find this computer": "同じ Wi-Fi に接続しているペアリング済みのスマートフォンが、このコンピュータを見つけられるようにします",
+  "Lets phones you paired on the same Wi-Fi find this computer": "同じ Wi-Fi でこのコンピュータとペアリングしたスマートフォンが見つけられます",
   "Minimize§macOS menu bar": "しまう",
   "Next step: {next}": "次の手順：{next}",
   "NexusVL can't update itself because its folder isn't writable": "NexusVL のあるフォルダに書き込めないため、自動アップデートできません",

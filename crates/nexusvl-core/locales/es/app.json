@@ -72,7 +72,7 @@
   "JS runtime: not found (YouTube may not work)": "Entorno de ejecución de JS: no encontrado (puede que YouTube no funcione)",
   "JS runtime: {kind} {path} ({source})": "Entorno de ejecución de JS: {kind} {path} ({source})",
   "Last checked: {when}": "Última comprobación: {when}",
-  "Lets phones you paired on the same Wi-Fi find this computer": "Permite que los teléfonos vinculados en la misma red Wi-Fi encuentren este equipo",
+  "Lets phones you paired on the same Wi-Fi find this computer": "Los teléfonos emparejados con este equipo en el mismo Wi-Fi pueden encontrarlo",
   "Minimize§macOS menu bar": "Minimizar",
   "Next step: {next}": "Siguiente paso: {next}",
   "NexusVL can't update itself because its folder isn't writable": "NexusVL no puede actualizarse solo porque no se puede escribir en su carpeta",
