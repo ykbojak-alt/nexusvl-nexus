@@ -431,6 +431,9 @@ pub async fn cut_ranges(tools: &Toolbox, src: &Path, ranges: &[(f64, f64)], out_
         maps.push("[vout]".into());
     }
     if has_audio {
+        if has_video {
+            fc.push(';');
+        }
         let ins: Vec<String> = (0..merged.len()).map(|i| format!("[a{i}]")).collect();
         fc.push_str(&format!("{}concat=n={}:v=0:a=1[aout]", ins.join(""), merged.len()));
         maps.push("[aout]".into());
