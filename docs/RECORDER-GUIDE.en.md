@@ -164,7 +164,7 @@ is never uploaded (the same faster-whisper engine as "speech to text" in the Lib
   recognition, and writes two files next to it:
   - **`captions.json`** — cues (version 1, language, model, `created_at`) for the
     renderer/editor;
-  - **`captions.srt`** — the same text in standard SRT (also offered as VTT).
+  - **`captions.srt`** — the same text in standard SRT.
   The text is also stored in the linked Library item's `transcript` field, so it is
   searchable together with subtitles.
 - **Language:** automatic; a language code (`lang`) can be set when needed.
