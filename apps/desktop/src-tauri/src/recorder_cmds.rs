@@ -461,31 +461,34 @@ pub fn recorder_project_layers_save(
         .map_err(e)
 }
 
-/// Import a user-picked media file into a recording project for use as a
-/// layer clip source. Copies into `<project_dir>/media/` with a deduped
-/// name and returns the project-relative path (`"media/<name>"`).
-#[tauri::command]
-pub async fn recorder_project_media_import(
-    app: State<'_, App>,
-    project_id: String,
-    path: String,
-) -> R<String> {
-    const MEDIA_EXTS: &[&str] = &[
-        "mp4", "m4v", "mov", "webm", "mkv", "avi", "mp3", "wav", "aac", "m4a", "flac", "ogg",
-        "png", "jpg", "jpeg", "webp", "gif",
-    ];
-    let src = PathBuf::from(&path);
+const MEDIA_EXTS: &[&str] = &[
+    "mp4", "m4v", "mov", "webm", "mkv", "avi", "mp3", "wav", "aac", "m4a", "flac", "ogg",
+    "png", "jpg", "jpeg", "webp", "gif",
+];
+
+/// Broad media kind from a file extension — used to keep relinked media
+/// compatible with the layer kind that references it.
+fn media_kind_of(path: &std::path::Path) -> Option<&'static str> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    match ext.as_str() {
+        "mp4" | "m4v" | "mov" | "webm" | "mkv" | "avi" => Some("video"),
+        "mp3" | "wav" | "aac" | "m4a" | "flac" | "ogg" => Some("audio"),
+        "png" | "jpg" | "jpeg" | "webp" | "gif" => Some("image"),
+        _ => None,
+    }
+}
+
+/// Copy a user-picked media file into `<project_dir>/media/` with a deduped
+/// sanitized name; returns the project-relative `"media/<name>"` path.
+async fn import_media_into_project(dir: &std::path::Path, src: &PathBuf) -> R<String> {
     let ok_ext = src
         .extension()
         .and_then(|x| x.to_str())
         .map(|x| MEDIA_EXTS.contains(&x.to_ascii_lowercase().as_str()))
         .unwrap_or(false);
     if !ok_ext || !src.is_file() {
-        return Err(tr!("Media source must be a video, audio or image file: {path}", path = path));
+        return Err(tr!("Media source must be a video, audio or image file: {path}", path = src.display()));
     }
-    let recordings_root = app.core.paths.movies.join("Recordings");
-    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
-    let dir = store.project_dir(&project_id).map_err(e)?;
     let media_dir = dir.join("media");
     std::fs::create_dir_all(&media_dir).map_err(e)?;
 
@@ -515,6 +518,97 @@ pub async fn recorder_project_media_import(
     tokio::fs::copy(&src, &candidate).await.map_err(e)?;
     let rel = format!("media/{}", candidate.file_name().unwrap().to_string_lossy());
     Ok(rel)
+}
+
+/// Import a user-picked media file into a recording project for use as a
+/// layer clip source. Copies into `<project_dir>/media/` with a deduped
+/// name and returns the project-relative path (`"media/<name>"`).
+#[tauri::command]
+pub async fn recorder_project_media_import(
+    app: State<'_, App>,
+    project_id: String,
+    path: String,
+) -> R<String> {
+    let src = PathBuf::from(&path);
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+    import_media_into_project(&dir, &src).await
+}
+
+/// Relink: replace every clip whose `source.file` equals `old_file` with a
+/// freshly imported copy of the user-picked `path`. Used when imported
+/// media moved/was deleted — the clip keeps its timing, only the source
+/// path changes. Kind compatibility is enforced per layer (a video layer
+/// can't take an audio file, etc.).
+#[tauri::command]
+pub async fn recorder_project_media_relink(
+    app: State<'_, App>,
+    project_id: String,
+    old_file: String,
+    path: String,
+) -> R<Value> {
+    if !nexusvl_editor_engine::is_safe_project_rel(&old_file) {
+        return Err(tr!("Clip media file must be a path inside the project"));
+    }
+    let src = PathBuf::from(&path);
+    let new_kind = media_kind_of(&src)
+        .ok_or_else(|| tr!("Media source must be a video, audio or image file: {path}", path = path))?;
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+
+    let mut doc = store
+        .load_layers(&project_id)
+        .map_err(e)?
+        .unwrap_or_else(|| json!({"version": 1, "layers": []}));
+    let layers = doc
+        .get_mut("layers")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| tr!("Invalid layers document"))?;
+
+    // First pass: every referencing layer must accept the new kind.
+    let mut relinked = 0usize;
+    for layer in layers.iter() {
+        let kind = layer.get("kind").and_then(Value::as_str).unwrap_or("");
+        let wants_visual = matches!(kind, "video" | "image");
+        let compatible = if wants_visual {
+            matches!(new_kind, "video" | "image")
+        } else {
+            new_kind == "audio"
+        };
+        let hits = layer
+            .get("clips")
+            .and_then(Value::as_array)
+            .map(|cs| {
+                cs.iter()
+                    .filter(|c| c.pointer("/source/file").and_then(Value::as_str) == Some(old_file.as_str()))
+                    .count()
+            })
+            .unwrap_or(0);
+        if hits > 0 && !compatible {
+            return Err(tr!("Media kind doesn't match the track"));
+        }
+        relinked += hits;
+    }
+    if relinked == 0 {
+        return Err(tr!("No clips use this media file"));
+    }
+
+    let rel = import_media_into_project(&dir, &src).await?;
+    for layer in layers.iter_mut() {
+        if let Some(cs) = layer.get_mut("clips").and_then(Value::as_array_mut) {
+            for clip in cs.iter_mut() {
+                if clip.pointer("/source/file").and_then(Value::as_str) == Some(old_file.as_str()) {
+                    if let Some(f) = clip.pointer_mut("/source/file") {
+                        *f = Value::String(rel.clone());
+                    }
+                }
+            }
+        }
+    }
+    store.save_layers(&project_id, &doc).map_err(e)?;
+    Ok(json!({ "relinked": relinked, "file": rel }))
 }
 
 /// Narration track (0.7.0): synthesize each `captions.json` cue with the
