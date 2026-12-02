@@ -534,5 +534,14 @@
   "Redo": "Повторить",
   "Delete clip": "Удалить клип",
   "Can't split here": "Здесь разрезать нельзя",
-  "Both halves must be at least 0.1 s": "Обе части должны быть не короче 0,1 с"
+  "Both halves must be at least 0.1 s": "Обе части должны быть не короче 0,1 с",
+  "Crossfade": "Перекрёстное затухание",
+  "Dip": "Провал",
+  "None": "Нет",
+  "Clip transitions": "Переходы клипа",
+  "Generate narration": "Сгенерировать озвучку",
+  "Generating narration… {pct}": "Генерация озвучки… {pct}%",
+  "Narration ready": "Озвучка готова",
+  "Narration tracks added": "Аудиодорожки озвучки добавлены на таймлайн",
+  "Couldn't generate narration": "Не удалось сгенерировать озвучку"
 }

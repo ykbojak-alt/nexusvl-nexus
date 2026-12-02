@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { go, useRoute } from "@/lib/route";
 import { notify } from "@/lib/notify";
+import { onEvent } from "@/lib/store";
 import { TracksPanel, TrackInspector } from "./TracksPanel";
 import type { LayerKind, TrackLayer } from "./tracks";
-import { addLayer, appendClip, deleteClip, newClip, splitClip } from "./tracks";
+import { addLayer, appendClip, deleteClip, newClip, normalizeLayers, setTransition, splitClip } from "./tracks";
 
 // Format seconds as MM:SS helper
 function formatSeconds(s: number): string {
@@ -78,6 +79,8 @@ export function Editor() {
   const [error, setError] = useState<string | null>(null);
   const [transcribing, setTranscribing] = useState(false);
   const [transcribeDone, setTranscribeDone] = useState(false);
+  const [narrating, setNarrating] = useState(false);
+  const [narratePct, setNarratePct] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exportPreset, setExportPreset] = useState("mp4-1080p30-balanced");
   const [exportQuality, setExportQuality] = useState("balanced");
@@ -377,7 +380,7 @@ export function Editor() {
       // v2 multi-track layers (layers.json). Absent → empty array.
       try {
         const doc = await invoke<{ layers?: TrackLayer[] }>("recorder_project_layers_get", { projectId });
-        setLayers(Array.isArray(doc?.layers) ? doc.layers : []);
+        setLayers(Array.isArray(doc?.layers) ? normalizeLayers(doc.layers) : []);
         setLayersDirty(false);
         // Fresh load is the baseline — no history to undo back to.
         historyRef.current = [];
@@ -429,6 +432,52 @@ export function Editor() {
       setTranscribing(false);
     }
   }, [projectId, transcribing]);
+
+  // Reload layers.json from disk (used after narration writes the layer).
+  const reloadLayers = useCallback(async () => {
+    if (!projectId) return;
+    try {
+      const doc = await invoke<{ layers?: TrackLayer[] }>("recorder_project_layers_get", { projectId });
+      const next = Array.isArray(doc?.layers) ? normalizeLayers(doc.layers) : [];
+      layersRef.current = next;
+      setLayers(next);
+      setLayersDirty(false);
+      historyRef.current = [];
+      futureRef.current = [];
+      pendingHistoryRef.current = null;
+      syncHistoryFlags();
+    } catch {
+      /* keep current state */
+    }
+  }, [projectId]);
+
+  // Generate a narration audio layer from captions.json (tracked task). The
+  // backend itself rejects when there is no transcript — we surface that error
+  // rather than pre-checking, so the button stays simple.
+  const handleNarrate = useCallback(async () => {
+    if (!projectId || narrating) return;
+    setNarrating(true);
+    setNarratePct(0);
+    // Best-effort progress: the narrate task streams {kind:"narrate-project"}.
+    const off = onEvent("task", (ev) => {
+      if (ev.task.kind === "narrate-project" && ev.task.st === "run") setNarratePct(ev.task.pct ?? 0);
+    });
+    try {
+      const res = await invoke<{ clips: number; warnings: string[] }>("recorder_project_narrate", { projectId });
+      await reloadLayers();
+      if (res?.warnings?.length) {
+        notify(t("Narration ready"), res.warnings[0]);
+      } else {
+        notify(t("Narration ready"), t("Narration tracks added"));
+      }
+    } catch (e) {
+      notify(t("Couldn't generate narration"), String(e));
+    } finally {
+      off();
+      setNarrating(false);
+      setNarratePct(0);
+    }
+  }, [projectId, narrating, reloadLayers]);
 
   const handleExport = useCallback(async () => {
     if (!projectId || exporting) return;
@@ -736,6 +785,7 @@ export function Editor() {
               <TimelineView project={project} />
               <div className="cp-editor-tracks-split">
                 <TracksPanel
+                  projectId={projectId}
                   layers={layers}
                   selectedId={selectedTrackId}
                   selectedClipId={selectedClipId}
@@ -759,6 +809,11 @@ export function Editor() {
                 />
                 <TrackInspector
                   layer={layers.find((l) => l.id === selectedTrackId) ?? null}
+                  clip={
+                    selectedClipId
+                      ? layers.flatMap((l) => l.clips).find((c) => c.id === selectedClipId) ?? null
+                      : null
+                  }
                   onChange={(patch) => {
                     if (!selectedTrackId) return;
                     changeLayers(layers.map((l) => (l.id === selectedTrackId ? { ...l, ...patch } : l)));
@@ -767,6 +822,15 @@ export function Editor() {
                     if (!selectedTrackId) return;
                     changeLayers(layers.filter((l) => l.id !== selectedTrackId));
                     setSelectedTrackId(null);
+                  }}
+                  onTransition={(edge, tr) => {
+                    if (!selectedClipId) return;
+                    const owner = layers.find((l) => l.clips.some((c) => c.id === selectedClipId));
+                    if (!owner) return;
+                    const next = layers.map((l) =>
+                      l.id === owner.id ? setTransition(l, selectedClipId, edge, tr) : l,
+                    );
+                    if (next.some((l, i) => l !== layers[i])) changeLayers(next);
                   }}
                 />
               </div>
@@ -781,6 +845,15 @@ export function Editor() {
                   disabled={transcribing || !projectId}
                 >
                   {transcribing ? t("Transcribing…") : transcribeDone ? t("Transcribe again") : t("Transcribe project")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={handleNarrate}
+                  loading={narrating}
+                  disabled={narrating || !projectId}
+                >
+                  {narrating ? t("Generating narration… {pct}", { pct: Math.round(narratePct) }) : t("Generate narration")}
                 </Button>
                 {transcribeDone && (
                   <span className="cp-editor-transcribe-status">{t("SRT")} · {t("VTT")}</span>

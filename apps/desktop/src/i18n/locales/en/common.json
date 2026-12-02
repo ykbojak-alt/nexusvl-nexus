@@ -531,5 +531,14 @@
   "Redo": "Redo",
   "Delete clip": "Delete clip",
   "Can't split here": "Can't split here",
-  "Both halves must be at least 0.1 s": "Both halves must be at least 0.1 s"
+  "Both halves must be at least 0.1 s": "Both halves must be at least 0.1 s",
+  "Crossfade": "Crossfade",
+  "Dip": "Dip",
+  "None": "None",
+  "Clip transitions": "Clip transitions",
+  "Generate narration": "Generate narration",
+  "Generating narration… {pct}": "Generating narration… {pct}%",
+  "Narration ready": "Narration ready",
+  "Narration tracks added": "Narration audio tracks added to the timeline",
+  "Couldn't generate narration": "Couldn't generate narration"
 }

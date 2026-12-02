@@ -33,10 +33,13 @@ import {
   removeLayer,
   snapMs,
   trimClip,
+  type ClipTransition,
+  type TransitionKind,
   type TrackClip,
   type TrackLayer,
   LAYER_KINDS,
 } from "./tracks";
+import { Filmstrip, Waveform } from "./clipMedia";
 
 function formatMs(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000));
@@ -68,6 +71,7 @@ function kindLabel(kind: TrackLayer["kind"]): "Video" | "Image" | "Audio" {
 type Change = (next: TrackLayer[], transient?: boolean) => void;
 
 export function TracksPanel({
+  projectId,
   layers,
   selectedId,
   selectedClipId,
@@ -89,6 +93,7 @@ export function TracksPanel({
   onRedo,
   onEndDrag,
 }: {
+  projectId: string;
   layers: TrackLayer[];
   selectedId: string | null;
   selectedClipId: string | null;
@@ -373,6 +378,8 @@ export function TracksPanel({
                   {layer.clips.map((clip) => (
                     <ClipView
                       key={clip.id}
+                      projectId={projectId}
+                      layerKind={layer.kind}
                       clip={clip}
                       durationMs={durationMs}
                       selected={clip.id === selectedClipId}
@@ -392,12 +399,16 @@ export function TracksPanel({
 }
 
 function ClipView({
+  projectId,
+  layerKind,
   clip,
   durationMs,
   selected,
   onBeginDrag,
   onDelete,
 }: {
+  projectId: string;
+  layerKind: TrackLayer["kind"];
   clip: TrackClip;
   durationMs: number;
   selected: boolean;
@@ -407,6 +418,7 @@ function ClipView({
   const start = durationMs > 0 ? (clip.timelineStartMs / durationMs) * 100 : 0;
   const end = durationMs > 0 ? (clipOutEndMs(clip) / durationMs) * 100 : 0;
   const width = Math.max(0.5, end - start);
+  const showThumbs = layerKind === "video" || layerKind === "image";
   return (
     <div
       className={`cp-editor-tracks-clip${selected ? " is-selected" : ""}`}
@@ -414,7 +426,9 @@ function ClipView({
       title={clip.source.file}
       onPointerDown={(e) => onBeginDrag(e, "body")}
     >
+      {showThumbs ? <Filmstrip projectId={projectId} clip={clip} /> : layerKind === "audio" ? <Waveform projectId={projectId} clip={clip} /> : null}
       <span className="cp-editor-tracks-clip-handle cp-editor-tracks-clip-handle-start" onPointerDown={(e) => onBeginDrag(e, "start")} />
+      {clip.transitionIn && <span className="cp-editor-tracks-clip-tr cp-editor-tracks-clip-tr-in" title={transitionHint(clip.transitionIn)} />}
       <span className="cp-editor-tracks-clip-name">{clip.source.file}</span>
       <button
         type="button"
@@ -428,9 +442,14 @@ function ClipView({
       >
         <Icon icon={Cancel01Icon} size={11} />
       </button>
+      {clip.transitionOut && <span className="cp-editor-tracks-clip-tr cp-editor-tracks-clip-tr-out" title={transitionHint(clip.transitionOut)} />}
       <span className="cp-editor-tracks-clip-handle cp-editor-tracks-clip-handle-end" onPointerDown={(e) => onBeginDrag(e, "end")} />
     </div>
   );
+}
+
+function transitionHint(tr: ClipTransition): string {
+  return `${tr.kind === "crossfade" ? t("Crossfade") : t("Dip")} · ${(tr.durationMs / 1000).toFixed(2)}s`;
 }
 
 // ---------------------------------------------------------------------------
@@ -439,12 +458,16 @@ function ClipView({
 
 export function TrackInspector({
   layer,
+  clip,
   onChange,
   onRemove,
+  onTransition,
 }: {
   layer: TrackLayer | null;
+  clip: TrackClip | null;
   onChange: (patch: Partial<TrackLayer>) => void;
   onRemove: () => void;
+  onTransition: (edge: "in" | "out", tr: ClipTransition | null) => void;
 }) {
   if (!layer) {
     return (
@@ -483,11 +506,74 @@ export function TrackInspector({
           onValueChange={(v) => onChange({ opacity: Math.max(0, Math.min(1, (v ?? 100) / 100)) })}
         />
       </div>
+      {clip && (
+        <div className="cp-editor-inspector-transitions">
+          <div className="cp-editor-inspector-subhead">
+            <b>{t("Clip transitions")}</b>
+          </div>
+          <TransitionRow
+            label={t("In")}
+            transition={clip.transitionIn}
+            onChange={(tr) => onTransition("in", tr)}
+          />
+          <TransitionRow
+            label={t("Out")}
+            transition={clip.transitionOut}
+            onChange={(tr) => onTransition("out", tr)}
+          />
+        </div>
+      )}
       <div className="cp-editor-inspector-field">
         <Button size="sm" variant="destructive" onClick={onRemove} icon={<Icon icon={Delete02Icon} size={15} />}>
           {t("Remove track")}
         </Button>
       </div>
+    </div>
+  );
+}
+
+// One edge-transition editor: kind select + duration (s) + clear.
+function TransitionRow({
+  label,
+  transition,
+  onChange,
+}: {
+  label: string;
+  transition: ClipTransition | null;
+  onChange: (tr: ClipTransition | null) => void;
+}) {
+  const kindOptions: SelectOption[] = [
+    { value: "crossfade", label: t("Crossfade") },
+    { value: "dip", label: t("Dip") },
+  ];
+  const kind: TransitionKind = transition?.kind ?? "crossfade";
+  return (
+    <div className="cp-editor-inspector-transition-row">
+      <span className="cp-editor-inspector-transition-label">{label}</span>
+      <Select
+        size="sm"
+        value={transition ? kind : "none"}
+        onChange={(v) => {
+          if (v === "none") onChange(null);
+          else onChange({ kind: v as TransitionKind, durationMs: transition?.durationMs ?? 500 });
+        }}
+        options={[{ value: "none", label: t("None") }, ...kindOptions]}
+      />
+      <NumberInput
+        size="sm"
+        value={Math.round((transition?.durationMs ?? 0) / 10) / 100}
+        min={0}
+        max={10}
+        step={0.1}
+        unit="s"
+        disabled={!transition}
+        onValueChange={(v) => {
+          if (!transition) return;
+          const ms = Math.round((v ?? 0) * 1000);
+          // durationMs 0 = ignored by the engine; clear instead of saving it.
+          onChange(ms <= 0 ? null : { kind: transition.kind, durationMs: ms });
+        }}
+      />
     </div>
   );
 }

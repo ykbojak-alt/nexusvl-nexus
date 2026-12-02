@@ -12,6 +12,18 @@ export type LayerKind = "video" | "image" | "audio";
 
 export type ClipSource = { kind: "project"; file: string };
 
+/**
+ * Transition kind at a clip seam (E5, additive v2 schema field).
+ * - `crossfade`: the clip stays visible `durationMs` PAST its nominal end while
+ *   fading out, overlapping the next clip's fade-in — a true crossfade.
+ * - `dip`: fade-out INSIDE the clip's last `durationMs` (a dip through the
+ *   layers below); no visibility extension.
+ */
+export type TransitionKind = "crossfade" | "dip";
+
+/** One edge transition: kind + duration in output-timeline ms (`<=0` ignored). */
+export type ClipTransition = { kind: TransitionKind; durationMs: number };
+
 /** One timed item on a media lane; timing is absolute on the output timeline. */
 export type TrackClip = {
   id: string;
@@ -27,6 +39,10 @@ export type TrackClip = {
   muted: boolean;
   fadeInMs: number;
   fadeOutMs: number;
+  /** Transition at the clip's start edge; null = hard cut (schema additive). */
+  transitionIn: ClipTransition | null;
+  /** Transition at the clip's end edge; null = hard cut (schema additive). */
+  transitionOut: ClipTransition | null;
 };
 
 /** A z-ordered media lane. */
@@ -73,6 +89,18 @@ export function clipOutEndMs(c: TrackClip): number {
   return c.timelineStartMs + Math.floor(span / Math.max(c.speed, Number.EPSILON));
 }
 
+/**
+ * Visible end of a clip including a `crossfade` tail (matches ClipPlan::vis_end_ms
+ * on the engine side): a crossfade transitionOut keeps the clip visible
+ * `durationMs` past its nominal end; `dip` stays inside. Clamped to the span.
+ */
+export function clipVisEndMs(c: TrackClip): number {
+  const outEnd = clipOutEndMs(c);
+  const t = c.transitionOut;
+  if (!t || t.kind !== "crossfade" || t.durationMs <= 0) return outEnd;
+  return outEnd + Math.min(t.durationMs, Math.max(0, outEnd - c.timelineStartMs));
+}
+
 /** An empty clip on a lane, spanning the given source range at timelineStart. */
 export function newClip(file: string, srcOutMs: number, timelineStartMs = 0): TrackClip {
   return {
@@ -89,6 +117,8 @@ export function newClip(file: string, srcOutMs: number, timelineStartMs = 0): Tr
     muted: false,
     fadeInMs: 0,
     fadeOutMs: 0,
+    transitionIn: null,
+    transitionOut: null,
   };
 }
 
@@ -137,6 +167,27 @@ export function toggleLayerLocked(layers: TrackLayer[], id: string): TrackLayer[
 /** UI order: top of the panel = last array element (highest render priority). */
 export function uiOrder(layers: TrackLayer[]): TrackLayer[] {
   return layers.slice().reverse();
+}
+
+/**
+ * Coerce layers loaded from JSON to the full `TrackLayer` shape: the engine
+ * omits `transition_in/out` (and other optional fields) when absent, so older
+ * clips arrive with `undefined`. Fill them with `null` so identity checks in
+ * `setTransition`/diffs behave. Returns new objects only when something changed.
+ */
+export function normalizeLayers(raw: TrackLayer[]): TrackLayer[] {
+  return raw.map((l) => ({
+    ...l,
+    clips: l.clips.map((c) => ({
+      ...c,
+      volume: c.volume ?? null,
+      gainDb: c.gainDb ?? null,
+      fadeInMs: c.fadeInMs ?? 0,
+      fadeOutMs: c.fadeOutMs ?? 0,
+      transitionIn: c.transitionIn ?? null,
+      transitionOut: c.transitionOut ?? null,
+    })),
+  }));
 }
 
 /** Move a clip's whole time span (drag body); keeps duration, clamps start ≥ 0. */
@@ -192,6 +243,40 @@ export function deleteClip(layer: TrackLayer, clipId: string): TrackLayer {
   return removeClip(layer, clipId);
 }
 
+/**
+ * Set (or clear) one edge transition on a clip. Pure + undo-stack friendly:
+ * returns the same layer when nothing changes. `transition = null` clears the
+ * edge (hard cut). Duration is clamped to `>= 0` and rounded; a `0` duration
+ * with a kind still serializes as a transition the engine ignores, so callers
+ * should clear instead of saving `durationMs: 0`.
+ */
+export function setTransition(
+  layer: TrackLayer,
+  clipId: string,
+  edge: "in" | "out",
+  transition: ClipTransition | null,
+): TrackLayer {
+  const c = layer.clips.find((x) => x.id === clipId);
+  if (!c) return layer;
+  const field = edge === "in" ? "transitionIn" : "transitionOut";
+  const cur = c[field];
+  const nextVal: ClipTransition | null =
+    transition === null
+      ? null
+      : { kind: transition.kind, durationMs: Math.max(0, Math.round(transition.durationMs)) };
+  // Identity check so an unchanged set is a true no-op (no history push).
+  if (
+    (cur === null && nextVal === null) ||
+    (cur && nextVal && cur.kind === nextVal.kind && cur.durationMs === nextVal.durationMs)
+  ) {
+    return layer;
+  }
+  return {
+    ...layer,
+    clips: layer.clips.map((x) => (x.id === clipId ? { ...x, [field]: nextVal } : x)),
+  };
+}
+
 /** Minimum output length of each half of a split, in ms (both sides must keep ≥ this). */
 export const MIN_SPLIT_MS = 100;
 
@@ -216,14 +301,15 @@ export function splitClip(layer: TrackLayer, clipId: string, atMs: number): Trac
   // Source offset for the split point (speed-aware via the same out-span ratio).
   const srcAt = c.srcInMs + Math.round(leftOut * c.speed);
   // Fades belong to the outer edges: the left half keeps fade_in, the right
-  // half keeps fade_out; the inner seam has no fade.
-  const left: TrackClip = { ...c, srcOutMs: srcAt, fadeOutMs: 0 };
+  // half keeps fade_out; the inner seam has no fade. Same for transitions.
+  const left: TrackClip = { ...c, srcOutMs: srcAt, fadeOutMs: 0, transitionOut: null };
   const right: TrackClip = {
     ...c,
     id: newId("clip"),
     srcInMs: srcAt,
     timelineStartMs: at,
     fadeInMs: 0,
+    transitionIn: null,
   };
   return {
     ...layer,
@@ -256,9 +342,14 @@ export type ClipPlan = {
   clipId: string;
   file: string;
   outStartMs: number;
+  /** Nominal end (speed-adjusted out length). */
   outEndMs: number;
+  /** Visible end including a crossfade tail (>= outEndMs). */
+  visEndMs: number;
   opacity: number;
   muted: boolean;
+  transitionIn: ClipTransition | null;
+  transitionOut: ClipTransition | null;
 };
 
 export function resolveClips(layers: TrackLayer[], durationMs: number): ClipPlan[] {
@@ -273,6 +364,7 @@ export function resolveClips(layers: TrackLayer[], durationMs: number): ClipPlan
       const outStart = clamp(c.timelineStartMs, 0, dur);
       const outEnd = Math.min(outStart + outSpan, dur);
       if (outEnd <= outStart) continue;
+      const visEnd = Math.min(clipVisEndMs(c), dur);
       out.push({
         layerIndex,
         layerId: layer.id,
@@ -281,8 +373,11 @@ export function resolveClips(layers: TrackLayer[], durationMs: number): ClipPlan
         file: c.source.file,
         outStartMs: outStart,
         outEndMs: outEnd,
+        visEndMs: visEnd,
         opacity: layer.opacity,
         muted: c.muted,
+        transitionIn: c.transitionIn,
+        transitionOut: c.transitionOut,
       });
     }
   });

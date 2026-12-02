@@ -236,6 +236,8 @@
   cursor: pointer;
   opacity: 0;
   transition: opacity var(--t-hover) ease, background-color var(--t-hover) ease;
+  position: relative;
+  z-index: 1;
 }
 .cp-editor-tracks-clip:hover .cp-editor-tracks-clip-del,
 .cp-editor-tracks-clip.is-selected .cp-editor-tracks-clip-del {
@@ -255,6 +257,48 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;
+  position: relative;
+  z-index: 1;
+  text-shadow: 0 0 2px var(--accent-soft);
+}
+/* E5: audio waveform canvas, painted across the clip behind the labels. */
+.cp-editor-tracks-clip-wave {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+/* E5: video/image filmstrip — evenly spread thumbnails as clip backdrop. */
+.cp-editor-tracks-clip-strip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.85;
+}
+.cp-editor-tracks-clip-strip-thumb {
+  flex: 1 1 0;
+  min-width: 0;
+  background-size: cover;
+  background-position: center;
+}
+/* Transition badges on clip edges (E5): a small chevron-wedge. */
+.cp-editor-tracks-clip-tr {
+  flex: none;
+  align-self: stretch;
+  width: 10px;
+  pointer-events: none;
+  background: var(--warn, #c07f16);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  position: relative;
+  z-index: 1;
+}
+.cp-editor-tracks-clip-tr-out {
+  transform: scaleX(-1);
 }
 .cp-editor-tracks-clip-handle {
   width: 6px;
@@ -306,5 +350,26 @@
 }
 .cp-editor-inspector-field {
   min-width: 0;
+}
+
+/* Clip transitions block (E5): per-edge kind + duration. */
+.cp-editor-inspector-transitions {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0 2px;
+  border-top: 1px solid var(--line);
+}
+.cp-editor-inspector-subhead {
+  font-size: 12.5px;
+}
+.cp-editor-inspector-transition-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+.cp-editor-inspector-transition-label {
+  font-size: 12px;
+  color: var(--ink-3);
 }
 

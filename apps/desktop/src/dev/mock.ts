@@ -938,6 +938,19 @@ export function createMock() {
       height: 1080,
     }),
     recorder_project_transcribe: async () => ({ srt: "", vtt: "", lang: "en", cues: 0 }),
+    recorder_project_narrate: async () => ({ clips: 3, warnings: [] }),
+    recorder_project_waveform: ({ file }: { file?: string }) => ({
+      cached: false,
+      peaks: {
+        file: String(file ?? "media/vo.wav"),
+        blockMs: 250,
+        version: 1,
+        peaks: Array.from({ length: 120 }, (_, i) => Math.abs(Math.sin(i * 0.7)) * (0.5 + 0.5 * Math.sin(i * 0.13))),
+      },
+    }),
+    recorder_project_filmstrip: ({ items }: { items?: { file: string }[] }) => ({
+      items: (items ?? []).map((it) => ({ file: it.file, thumbs: [] })),
+    }),
     editor_export_presets: () => [
       { id: "mp4-1080p30-balanced", label: "MP4 1080p30 balanced", description: "1920×1080 @ 30 fps, balanced quality" },
       { id: "mp4-1080p60-high", label: "MP4 1080p60 high", description: "1920×1080 @ 60 fps, high quality" },
