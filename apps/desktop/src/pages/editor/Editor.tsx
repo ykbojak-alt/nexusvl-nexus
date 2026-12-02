@@ -14,7 +14,9 @@ import type { LayerKind, TrackLayer, TextClip, CaptionStyle } from "./tracks";
 import {
   addLayer,
   appendClip,
+  DEFAULT_CAPTION_STYLE,
   deleteClip,
+  rippleDeleteClip,
   newClip,
   newTextClip,
   normalizeLayers,
@@ -231,7 +233,9 @@ export function Editor() {
     if (!projectId || layersSaving) return;
     try {
       setLayersSaving(true);
-      await invoke("recorder_project_layers_save", { projectId, layers });
+      // textClipStyles rides along so style edits persist (backend 059bd43:
+      // optional, validated, capped at 64; omitted → on-disk map preserved).
+      await invoke("recorder_project_layers_save", { projectId, layers, textClipStyles });
       setLayersDirty(false);
       // A saved state is the new baseline — drop the undo/redo history.
       historyRef.current = [];
@@ -244,7 +248,7 @@ export function Editor() {
     } finally {
       setLayersSaving(false);
     }
-  }, [projectId, layers, layersSaving]);
+  }, [projectId, layers, textClipStyles, layersSaving]);
 
   // Split the selected clip at the playhead (both halves ≥0.1s in the model).
   const splitSelectedClip = useCallback(
@@ -265,6 +269,15 @@ export function Editor() {
   const deleteClipFromLayer = useCallback(
     (layerId: string, clipId: string) => {
       changeLayers(layers.map((l) => (l.id === layerId ? deleteClip(l, clipId) : l)));
+      if (selectedClipId === clipId) setSelectedClipId(null);
+    },
+    [layers, changeLayers, selectedClipId],
+  );
+
+  // Shift+Delete: ripple — close the deleted clip's span on its layer.
+  const rippleDeleteClipFromLayer = useCallback(
+    (layerId: string, clipId: string) => {
+      changeLayers(layers.map((l) => (l.id === layerId ? rippleDeleteClip(l, clipId) : l)));
       if (selectedClipId === clipId) setSelectedClipId(null);
     },
     [layers, changeLayers, selectedClipId],
@@ -291,11 +304,13 @@ export function Editor() {
         return;
       }
       if ((e.key === "Delete" || e.key === "Backspace") && selectedClipId) {
-        // Find which layer owns the selected clip.
+        // Find which layer owns the selected clip. Shift = ripple delete
+        // (close the gap on that layer); plain = leave the gap.
         const owner = layers.find((l) => l.clips.some((c) => c.id === selectedClipId));
         if (owner) {
           e.preventDefault();
-          deleteClipFromLayer(owner.id, selectedClipId);
+          if (e.shiftKey) rippleDeleteClipFromLayer(owner.id, selectedClipId);
+          else deleteClipFromLayer(owner.id, selectedClipId);
         }
         return;
       }
@@ -309,7 +324,7 @@ export function Editor() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, selectedClipId, layers, deleteClipFromLayer, splitSelectedClip, playheadMs]);
+  }, [undo, redo, selectedClipId, layers, deleteClipFromLayer, rippleDeleteClipFromLayer, splitSelectedClip, playheadMs]);
 
   // W-070 CLIP-ADD: pick a media file → import into <project>/media/ → probe
   // (kind + duration) → append a clip to the target layer. The target layer
@@ -540,6 +555,19 @@ export function Editor() {
       if (next.some((l, i) => l !== layers[i])) changeLayers(next);
     },
     [layers, selectedClipId, changeLayers],
+  );
+
+  // Edit a named text-clip style in textClipStyles (persisted via layers_save,
+  // backend 059bd43). Creates the style from the default when absent.
+  const changeTextStyle = useCallback(
+    (name: string, patch: Partial<CaptionStyle>) => {
+      setTextClipStyles((prev) => ({
+        ...prev,
+        [name]: { ...(prev[name] ?? DEFAULT_CAPTION_STYLE), ...patch },
+      }));
+      setLayersDirty(true);
+    },
+    [],
   );
 
   // Update the selected clip's opacity / fades (engine fd75afe: opacity
@@ -1031,6 +1059,7 @@ export function Editor() {
                   }}
                   onTextChange={changeTextClip}
                   onClipPatch={changeClipFx}
+                  onStyleChange={changeTextStyle}
                 />
               </div>
               <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />

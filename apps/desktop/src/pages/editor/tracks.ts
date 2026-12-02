@@ -351,6 +351,32 @@ export function deleteClip(layer: TrackLayer, clipId: string): TrackLayer {
 }
 
 /**
+ * Ripple delete: remove the clip AND close its timeline span — every clip
+ * on the layer starting at/after the deleted clip's output end
+ * (`clipOutEndMs`, transition tail excluded) shifts left by the removed
+ * span, so an adjacent successor lands where the deleted clip started.
+ * Clips overlapping the removed span stay put (overlap is legal and the
+ * result stays deterministic); the shift can never push a clip below 0
+ * because only clips at/after `end` move, by `end - start`.
+ * Zero/negative spans fall back to a plain delete. Pure + undo-friendly.
+ */
+export function rippleDeleteClip(layer: TrackLayer, clipId: string): TrackLayer {
+  const c = layer.clips.find((x) => x.id === clipId);
+  if (!c) return layer;
+  const end = clipOutEndMs(c);
+  const span = end - c.timelineStartMs;
+  if (span <= 0) return removeClip(layer, clipId);
+  return {
+    ...layer,
+    clips: layer.clips
+      .filter((x) => x.id !== clipId)
+      .map((x) =>
+        x.timelineStartMs >= end ? { ...x, timelineStartMs: x.timelineStartMs - span } : x,
+      ),
+  };
+}
+
+/**
  * Set (or clear) one edge transition on a clip. Pure + undo-stack friendly:
  * returns the same layer when nothing changes. `transition = null` clears the
  * edge (hard cut). Duration is clamped to `>= 0` and rounded; a `0` duration

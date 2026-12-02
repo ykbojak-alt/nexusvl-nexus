@@ -43,6 +43,7 @@ import {
   type TextClip,
   type CaptionStyle,
   type TextAlign,
+  DEFAULT_CAPTION_STYLE,
 } from "./tracks";
 import { Filmstrip, Waveform } from "./clipMedia";
 
@@ -511,6 +512,7 @@ export function TrackInspector({
   onTransition,
   onTextChange,
   onClipPatch,
+  onStyleChange,
 }: {
   layer: TrackLayer | null;
   clip: TrackClip | null;
@@ -520,6 +522,7 @@ export function TrackInspector({
   onTransition: (edge: "in" | "out", tr: ClipTransition | null) => void;
   onTextChange: (patch: Partial<TextClip>) => void;
   onClipPatch: (patch: { opacity?: number | null; fadeInMs?: number; fadeOutMs?: number }) => void;
+  onStyleChange: (name: string, patch: Partial<CaptionStyle>) => void;
 }) {
   if (!layer) {
     return (
@@ -612,6 +615,11 @@ export function TrackInspector({
               ]}
             />
           </div>
+          <StyleEditor
+            name={clip.text.style ?? "default"}
+            style={textClipStyles[clip.text.style ?? "default"] ?? DEFAULT_CAPTION_STYLE}
+            onChange={(patch) => onStyleChange(clip.text!.style ?? "default", patch)}
+          />
         </div>
       )}
       {clip && (
@@ -757,6 +765,92 @@ function AlignGrid({ value, onChange }: { value: number; onChange: (n: TextAlign
           onClick={() => onChange(n)}
         />
       ))}
+    </div>
+  );
+}
+
+// Editor for one named text-clip style (font size/color/outline/shadow/bold/
+// italic). Writes into tracks.textClipStyles via the parent's onStyleChange.
+function StyleEditor({
+  name,
+  style,
+  onChange,
+}: {
+  name: string;
+  style: CaptionStyle;
+  onChange: (patch: Partial<CaptionStyle>) => void;
+}) {
+  return (
+    <div className="cp-editor-style-editor">
+      <div className="cp-editor-inspector-subhead">
+        <b>{t("Edit style")}: {name}</b>
+      </div>
+      <div className="cp-editor-style-grid">
+        <NumberInput
+          size="sm"
+          label={t("Font size")}
+          value={style.fontSizePx}
+          min={8}
+          max={300}
+          step={1}
+          unit="px"
+          onValueChange={(v) => onChange({ fontSizePx: Math.max(8, Math.round(v ?? 42)) })}
+        />
+        <NumberInput
+          size="sm"
+          label={t("Outline")}
+          value={style.outlinePx}
+          min={0}
+          max={20}
+          step={1}
+          unit="px"
+          onValueChange={(v) => onChange({ outlinePx: Math.max(0, Math.round(v ?? 0)) })}
+        />
+        <NumberInput
+          size="sm"
+          label={t("Shadow")}
+          value={style.shadowPx}
+          min={0}
+          max={20}
+          step={1}
+          unit="px"
+          onValueChange={(v) => onChange({ shadowPx: Math.max(0, Math.round(v ?? 0)) })}
+        />
+      </div>
+      <div className="cp-editor-style-colors">
+        <label className="cp-editor-style-color">
+          <span>{t("Color")}</span>
+          <input
+            type="color"
+            value={/^#[0-9a-fA-F]{6}$/.test(style.color) ? style.color : "#ffffff"}
+            onChange={(e) => onChange({ color: e.target.value.toUpperCase() })}
+          />
+        </label>
+        <label className="cp-editor-style-color">
+          <span>{t("Outline color")}</span>
+          <input
+            type="color"
+            value={/^#[0-9a-fA-F]{6}$/.test(style.outlineColor) ? style.outlineColor : "#000000"}
+            onChange={(e) => onChange({ outlineColor: e.target.value.toUpperCase() })}
+          />
+        </label>
+      </div>
+      <div className="cp-editor-style-toggles">
+        <Switch
+          size="sm"
+          label={t("Bold")}
+          placement="end"
+          checked={style.bold}
+          onChange={(e) => onChange({ bold: e.target.checked })}
+        />
+        <Switch
+          size="sm"
+          label={t("Italic")}
+          placement="end"
+          checked={style.italic}
+          onChange={(e) => onChange({ italic: e.target.checked })}
+        />
+      </div>
     </div>
   );
 }

@@ -611,5 +611,11 @@
   "Clip opacity & fades": "Clip opacity & fades",
   "Clip opacity": "Clip opacity",
   "Fade in": "Fade in",
-  "Fade out": "Fade out"
+  "Fade out": "Fade out",
+  "Edit style": "Edit style",
+  "Outline": "Outline",
+  "Shadow": "Shadow",
+  "Outline color": "Outline color",
+  "Bold": "Bold",
+  "Italic": "Italic"
 }
