@@ -16,6 +16,7 @@ import { Library } from "@/pages/Library";
 import { Agent } from "@/pages/Agent";
 import { Extension } from "@/pages/Extension";
 import { Generate } from "@/pages/Generate";
+import { Player } from "@/pages/player/Player";
 import { Record } from "@/pages/Record";
 import { SettingsDialog } from "@/dialogs/Settings";
 import { OnboardingHost } from "@/dialogs/Onboarding";
@@ -140,6 +141,8 @@ export function Window() {
           <Generate />
         ) : page === "record" && recorderOn ? (
           <Record />
+        ) : page === "player" ? (
+          <Player />
         ) : (
           <Downloads />
         )}

@@ -1,0 +1,465 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "@/parts";
+import { PlayIcon, PauseIcon, SkipBackIcon, SkipForwardIcon, Volume02Icon, VolumeMute02Icon, ExpandIcon, CollapseIcon, SettingsIcon, DeleteIcon, SparklesIcon } from "@hugeicons/core-free-icons";
+import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { Select, type SelectOption } from "@/components/ui/select";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
+import { t } from "@/i18n";
+import { clock } from "@/lib/format";
+import { invoke } from "@/lib/bridge";
+import { notify } from "@/lib/notify";
+import { go, useRoute } from "@/lib/route";
+import { useApp } from "@/lib/store";
+import { Topbar } from "@/shell/Topbar";
+import "./player.css";
+
+export function Player() {
+  const route = useRoute();
+  const assetId = parseInt(route.params.get("asset") ?? "", 10);
+
+  const [asset, setAsset] = useState<Asset | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [seeking, setSeeking] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [showTrim, setShowTrim] = useState(false);
+  const [trimIn, setTrimIn] = useState(0);
+  const [trimOut, setTrimOut] = useState(0);
+  const [trimBusy, setTrimBusy] = useState(false);
+  const [silenceData, setSilenceData] = useState<SilenceData | null>(null);
+  const [silenceBusy, setSilenceBusy] = useState(false);
+  const [silencePad, setSilencePad] = useState(0.4);
+  const [keepRanges, setKeepRanges] = useState<[number, number][]>([]);
+  const [cutBusy, setCutBusy] = useState(false);
+
+  useEffect(() => {
+    if (!assetId) {
+      setLoading(false);
+      setError(t("No asset selected"));
+      return;
+    }
+    loadAsset();
+  }, [assetId]);
+
+  const loadAsset = useCallback(async () => {
+    try {
+      setLoading(true);
+      const a = await invoke<Asset>("library_get", { id: assetId });
+      setAsset(a);
+      if (a.duration) setDuration(a.duration * 1000);
+      try {
+        const v = await invoke<SilenceData>("library_silence_scan", { id: assetId, pad: silencePad });
+        setSilenceData(v);
+        setKeepRanges(v.keep ?? []);
+      } catch {
+        // silence scan not available yet
+      }
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [assetId, silencePad]);
+
+  const [mediaSrc, setMediaSrc] = useState("");
+  useEffect(() => {
+    if (!asset) return;
+    const windowsPath = /^[A-Z]:/i.test(asset.path);
+    const isHttp = asset.path.startsWith("http://") || asset.path.startsWith("https://");
+    const isAsset = asset.path.startsWith("asset://");
+    if (!isHttp && !isAsset && !windowsPath) {
+      setMediaSrc(`asset://${asset.path}`);
+    } else {
+      invoke<string>("media_src", { path: asset.path })
+        .then(setMediaSrc)
+        .catch(() => undefined);
+    }
+  }, [asset]);
+
+  const handleTimeUpdate = useCallback(() => {
+    if (videoRef.current && !seeking) {
+      setCurrentTime(videoRef.current.currentTime * 1000);
+    }
+  }, [seeking]);
+
+  const handleLoadedMetadata = useCallback(() => {
+    if (videoRef.current) {
+      setDuration(videoRef.current.duration * 1000);
+    }
+  }, []);
+
+  const handlePlay = useCallback(() => setPlaying(true), []);
+  const handlePause = useCallback(() => setPlaying(false), []);
+
+  const handleSeek = useCallback((ms: number) => {
+    if (videoRef.current) {
+      videoRef.current.currentTime = ms / 1000;
+      setCurrentTime(ms);
+    }
+  }, []);
+
+  const handleSeekStart = useCallback(() => setSeeking(true), []);
+  const handleSeekEnd = useCallback(() => setSeeking(false), []);
+
+  const handleTogglePlay = useCallback(() => {
+    if (videoRef.current) {
+      if (playing) videoRef.current.pause();
+      else videoRef.current.play();
+    }
+  }, [playing]);
+
+  const handleMuteToggle = useCallback(() => {
+    if (videoRef.current) {
+      videoRef.current.muted = !muted;
+      setMuted(!muted);
+    }
+  }, [muted]);
+
+  const handleVolumeChange = useCallback((v: number) => {
+    if (videoRef.current) {
+      videoRef.current.volume = v;
+      setVolume(v);
+      setMuted(v === 0);
+    }
+  }, []);
+
+  const handleSpeedChange = useCallback((r: number) => {
+    if (videoRef.current) {
+      videoRef.current.playbackRate = r;
+      setPlaybackRate(r);
+    }
+  }, []);
+
+  const handleFullscreenToggle = useCallback(() => {
+    if (videoRef.current) {
+      if (!fullscreen) {
+        videoRef.current.requestFullscreen().catch(() => undefined);
+      } else {
+        document.exitFullscreen().catch(() => undefined);
+      }
+      setFullscreen(!fullscreen);
+    }
+  }, [fullscreen]);
+
+  const handleTrim = useCallback(async () => {
+    if (!asset || trimOut <= trimIn) return;
+    try {
+      setTrimBusy(true);
+      const opts = {
+        start: trimIn / 1000,
+        end: trimOut / 1000,
+        mute: false,
+        precise: true,
+        scale_height: undefined,
+        bitrate_kbps: undefined,
+        replace_audio: undefined,
+      };
+      const result = await invoke<{ path: string; assetId: number }>("task_trim", { id: assetId, opts });
+      notify(t("Trim completed"), t("Created new asset"));
+      go("library", { asset: result.assetId });
+    } catch (e) {
+      notify(t("Couldn't trim"), String(e));
+    } finally {
+      setTrimBusy(false);
+    }
+  }, [asset, assetId, trimIn, trimOut]);
+
+  const handleSilenceScan = useCallback(async () => {
+    if (!asset) return;
+    try {
+      setSilenceBusy(true);
+      const v = await invoke<SilenceData>("library_silence_scan", { id: assetId, pad: silencePad });
+      setSilenceData(v);
+      setKeepRanges(v.keep ?? []);
+      notify(t("Silence scan complete"), t("Found {n} keep ranges", { n: (v.keep ?? []).length }));
+    } catch (e) {
+      notify(t("Couldn't scan"), String(e));
+    } finally {
+      setSilenceBusy(false);
+    }
+  }, [asset, assetId, silencePad]);
+
+  const handleCutRanges = useCallback(async () => {
+    if (!asset || keepRanges.length === 0) return;
+    try {
+      setCutBusy(true);
+      const result = await invoke<{ path: string; assetId: number }>("task_cut_ranges", { id: assetId, ranges: keepRanges });
+      notify(t("Cut completed"), t("Created new asset"));
+      go("library", { asset: result.assetId });
+    } catch (e) {
+      notify(t("Couldn't cut"), String(e));
+    } finally {
+      setCutBusy(false);
+    }
+  }, [asset, assetId, keepRanges]);
+
+  const handleBack = useCallback(() => go("library"), []);
+
+  const fmt = (ms: number) => clock(ms / 1000);
+
+  if (loading) {
+    return (
+      <main className="cp-main cp-player">
+        <div className="cp-page cp-player-loading">
+          <h2>{t("Loading player…")}</h2>
+        </div>
+      </main>
+    );
+  }
+
+  if (error || !asset) {
+    return (
+      <main className="cp-main cp-player">
+        <div className="cp-page cp-player-error">
+          <h2>{t("Couldn't load asset")}</h2>
+          <p>{error ?? t("Asset not found")}</p>
+          <Button onClick={handleBack}>{t("Back to Library")}</Button>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="cp-main cp-player">
+      <div className="cp-page">
+        <div className="cp-page-head">
+          <Button size="sm" variant="ghost" onClick={handleBack}>
+            {t("Back")}
+          </Button>
+          <div className="cp-player-head-info">
+            <b>{asset.title}</b>
+            <span className="cp-player-id">#{assetId}</span>
+          </div>
+        </div>
+
+        <div className="cp-player-body">
+          <div className="cp-player-video-wrap">
+            <video
+              ref={videoRef}
+              src={mediaSrc}
+              controls={false}
+              playsInline
+              onTimeUpdate={handleTimeUpdate}
+              onLoadedMetadata={handleLoadedMetadata}
+              onPlay={handlePlay}
+              onPause={handlePause}
+              onError={() => notify(t("Playback error"), t("Couldn't play this video"))}
+            />
+            {!mediaSrc && (
+              <div className="cp-player-no-src">{t("Video source unavailable")}</div>
+            )}
+          </div>
+
+          <div className="cp-player-controls">
+            <div className="cp-player-seekbar">
+              <input
+                type="range"
+                className="cp-player-slider"
+                min={0}
+                max={duration || 1000}
+                value={currentTime}
+                onChange={(e) => handleSeek(parseInt(e.target.value, 10))}
+                onMouseDown={handleSeekStart}
+                onMouseUp={handleSeekEnd}
+              />
+              <div className="cp-player-time">{fmt(currentTime)} / {fmt(duration)}</div>
+            </div>
+
+            <div className="cp-player-btns">
+              <IconButton
+                icon={SkipBackIcon}
+                label={t("Backward 5s")}
+                onClick={() => handleSeek(Math.max(0, currentTime - 5000))}
+              />
+              <Button variant={playing ? "secondary" : "primary"} size="lg" onClick={handleTogglePlay} className="cp-player-play-btn">
+                <Icon icon={playing ? PauseIcon : PlayIcon} size={24} />
+              </Button>
+              <IconButton
+                icon={SkipForwardIcon}
+                label={t("Forward 5s")}
+                onClick={() => handleSeek(Math.min(duration, currentTime + 5000))}
+              />
+              <IconButton
+                icon={muted || volume === 0 ? VolumeMute02Icon : Volume02Icon}
+                label={t("Volume")}
+                onClick={handleMuteToggle}
+              />
+              <input
+                type="range"
+                className="cp-player-volume"
+                value={volume}
+                onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
+                min={0}
+                max={1}
+                step={0.1}
+              />
+              <Select
+                size="sm"
+                value={String(playbackRate)}
+                onChange={(v) => handleSpeedChange(parseFloat(v))}
+                options={[
+                  { value: "0.5", label: "0.5×" },
+                  { value: "0.75", label: "0.75×" },
+                  { value: "1", label: "1×" },
+                  { value: "1.25", label: "1.25×" },
+                  { value: "1.5", label: "1.5×" },
+                  { value: "2", label: "2×" },
+                ]}
+              />
+              <IconButton
+                icon={fullscreen ? CollapseIcon : ExpandIcon}
+                label={t("Fullscreen")}
+                onClick={handleFullscreenToggle}
+              />
+            </div>
+          </div>
+
+          {/* Trim panel */}
+          <div className={`cp-player-trim ${showTrim ? "open" : ""}`}>
+            <div className="cp-player-trim-head">
+              <h3>{t("Trim & Cut")}</h3>
+              <IconButton
+                icon={showTrim ? CollapseIcon : ExpandIcon}
+                label={showTrim ? t("Hide trim") : t("Show trim")}
+                onClick={() => setShowTrim(!showTrim)}
+              />
+            </div>
+            {showTrim && (
+              <div className="cp-player-trim-body">
+                <div className="cp-player-trim-range">
+                  <label>
+                    {t("In")}: <strong>{fmt(trimIn)}</strong>
+                  </label>
+                  <label>
+                    {t("Out")}: <strong>{fmt(trimOut)}</strong>
+                  </label>
+                  <label>
+                    {t("Duration")}: <strong>{fmt(Math.max(0, trimOut - trimIn))}</strong>
+                  </label>
+                </div>
+
+                <div className="cp-player-trim-timeline" onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const pct = (e.clientX - rect.left) / rect.width;
+                  const ms = pct * duration;
+                  if (e.shiftKey) setTrimOut(ms);
+                  else setTrimIn(ms);
+                }}>
+                  <div className="cp-player-trim-track">
+                    {silenceData?.silences?.map((s, i) => (
+                      <div
+                        key={i}
+                        className="cp-player-silence"
+                        style={{
+                          left: `${(s.start / (duration / 1000)) * 100}%`,
+                          width: `${((s.end - s.start) / (duration / 1000)) * 100}%`,
+                        }}
+                      />
+                    ))}
+                    {keepRanges.map((r, i) => (
+                      <div
+                        key={i}
+                        className="cp-player-keep"
+                        style={{
+                          left: `${(r[0] / (duration / 1000)) * 100}%`,
+                          width: `${((r[1] - r[0]) / (duration / 1000)) * 100}%`,
+                        }}
+                      />
+                    ))}
+                    <div
+                      className="cp-player-trim-handle in"
+                      style={{ left: `${(trimIn / duration) * 100}%` }}
+                    />
+                    <div
+                      className="cp-player-trim-handle out"
+                      style={{ left: `${(trimOut / duration) * 100}%` }}
+                    />
+                    <div className="cp-player-trim-selection" style={{
+                      left: `${(trimIn / duration) * 100}%`,
+                      width: `${Math.max(0, (trimOut - trimIn) / duration) * 100}%`,
+                    }} />
+                    <div
+                      className="cp-player-playhead"
+                      style={{ left: `${(currentTime / duration) * 100}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="cp-player-trim-actions">
+                  <Button
+                    size="sm"
+                    onClick={handleTrim}
+                    loading={trimBusy}
+                    disabled={trimBusy || trimOut <= trimIn}
+                  >
+                    {t("Trim (new asset)")}
+                  </Button>
+
+                  {silenceData && (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={handleSilenceScan}
+                        loading={silenceBusy}
+                      >
+                        {t("Re-scan silences")}
+                      </Button>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max="5"
+                        value={silencePad}
+                        onChange={(e) => setSilencePad(parseFloat(e.target.value))}
+                        className="cp-player-pad"
+                      />
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={handleCutRanges}
+                        loading={cutBusy}
+                        disabled={cutBusy || keepRanges.length === 0}
+                      >
+                        {t("Remove silences ({n})", { n: keepRanges.length })}
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+type Asset = {
+  id: number;
+  title: string;
+  path: string;
+  type: "video" | "audio" | "image" | "web";
+  duration?: number;
+  exists: boolean;
+};
+
+type SilenceData = {
+  duration: number;
+  pad: number;
+  silences: { start: number; end: number }[];
+  keep: [number, number][];
+};
+
+declare global {
+  function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
+}
