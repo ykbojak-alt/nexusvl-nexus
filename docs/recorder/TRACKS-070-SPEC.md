@@ -351,3 +351,22 @@ This addendum tracks items landed or in-flight after the consolidated spec commi
 - **E4P** still owns preview parity; transition alpha parity is partially landed in engine (2e75821) but needs artifact/e2e confirmation in preview/export parity runs.
 - **E4X** quality selector UI landed (6da2952); remaining E4X DoD items remain tracked in §4.2.
 - **New UI follow-ups** (transitions UI, narration UI button, quickwins completion) should be tracked as E4/E4X-adjacent UI slices with EDITOR-RETRO DoD: mounted/reachable, command registration smoke, i18n, no `tAny`, dirty-tree discipline.
+
+## 10. Addendum — 2026-12-03 (W-070-SPEC-E6, UI/backend/E4X/SEC updates)
+
+| Item | Status | Evidence / scope | DoD / gate notes |
+|---|---:|---|---|
+| **Transitions/narration/waveform/filmstrip UI** | **LANDED** | `bb24d5a` `feat(editor): transitions, narration, waveform + filmstrip for tracks (W-070-E5UI)`. | DoD: mounted/reachable in Editor; command wiring smoke; i18n keys present (follow-up a5d6651); no `tAny` for shipped strings; parity/UX behavior matches engine semantics (crossfade/dip alpha, narration flow, waveform/filmstrip loading/error states). |
+| **Media relink** | **LANDED** | `a76757b` `feat(recorder): media relink command for layer clips`. | DoD: command registered; relinks project-relative clip sources safely (AssetContext rules); missing-media UX recovers without corrupting layers.json; regression test for moved/missing source. |
+| **E4X backend: save-path/overwrite/report.settings** | **LANDED** | `98b1676` `feat(export): user-chosen save path + overwrite flag for editor_export (E4X)`; `7328083` `feat(export): echo effective settings in ExportReport (E4X)`. | DoD: save-path picker/overwrite behavior explicit; cancel/error states clear; ExportReport echoes effective settings/quality/preset/container/output path; validate_document covers unknown quality/container/codec (remaining audit if any). |
+| **i18n final (0.7.0 E4X/transition/narration)** | **LANDED** | `a5d6651` `i18n: E4X export keys + transition/narration in all 7 locales`. | DoD: key parity across locales; no orphan keys; no shipped `tAny`; i18n check green in CI. |
+| **SEC hardening closed** | **LANDED** | `f7c3779` `fix(security): close remaining i64-overflow paths in clip time math (W-070-SEC M1)`; `a2f8a4d` `fix(security): sanitize project-relative media paths in render pipeline (W-070-SEC)`. | DoD: overflow/path-traversal regressions covered by tests; AssetContext/project-relative rules enforced in render/import/relink paths; no silent unsafe fallback. |
+| **Transition catalog (Slide/Wipe/Zoom/Dissolve)** | **IN-FLIGHT** (DEVIN) | DEVIN implementing extended transition catalog beyond landed crossfade/dip engine/UI baseline. Marked in-flight/planned for acceptance until merged+reviewed. | DoD: schema additive + serde stable; ClipTransition kind catalog/versioned validation; preview/export alpha/geometry parity artifacts; capability/fallback documented; i18n labels; no silent downgrade except explicit warning. |
+| **E3-B enable** | **OWNER-GATED** | Unchanged: S0 evidence only (fd34fc1, 3710652). | Gate: owner approval + licenses/notices regen + cargo tree verify + CI/runtime capability matrix + real-window smoke + parity/perf evidence. |
+| **Rebuild/signing gate** | **OWNER-GATED** | Unchanged. | Gate: signed latest.json/updater E2E key reuse, macOS notarization, Windows Authenticode, CI 3-platform green, release checklist. |
+
+### 10.1 §9 status refresh
+
+- §9 "Transitions UI, narration UI button, waveform/filmstrip UI" are now **LANDED** by `bb24d5a` (with i18n `a5d6651`), except extended catalog Slide/Wipe/Zoom/Dissolve which remains **IN-FLIGHT**.
+- §9 "E4X remaining gaps" reduced by `98b1676`/`7328083`; keep validate_document/report/i18n/a11y audit as residual verify items until acceptance evidence is attached.
+- §9 quickwins `4d83aae` remain landed in git, pending final accept/review.
