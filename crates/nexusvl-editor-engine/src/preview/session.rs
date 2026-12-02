@@ -1,0 +1,840 @@
+//! [`PreviewSession`] — E4 preview orchestration (accept §0/§4/§5).
+//!
+//! Owns the full preview pipeline for one [`RenderDocument`]:
+//!
+//! ```text
+//! open → resolve (preset → canvas → layout plan → remapped tracks)
+//!      → PlaybackClock + DecodeScheduler + FrameCache + SceneCompositor
+//! play/pause/seek/scrub/step → generation-tokened target changes
+//! present → cache → decode (scheduler) → compose → surface.present
+//! ```
+//!
+//! **Same-resolution rule (D-E4-3/D4):** the session resolves canvas,
+//! layout plan, content transform and remapped annotation/caption docs
+//! with the *same functions and inputs* as `export_headless_ex` — no
+//! preview-only layout math. `document_rev` is the canonical
+//! [`RenderDocument::revision`] computed on the same effective-mutated
+//! document export produces (N1: rev(input doc) == rev(export report) ==
+//! preview cache identity).
+//!
+//! Decode is synchronous per presented frame (scheduler orders +
+//! cancels); a threaded decode-ahead pool is a desktop follow-up —
+//! cached frames are identical regardless of decode scheduling.
+
+use crate::compositor::{AssetContext, FrameTarget, SegmentResolver};
+use crate::document::{RenderDocument, RenderMode};
+use crate::error::{EngineError, Result};
+use crate::export::layout_templates::{self, LayoutPlan};
+use crate::export::presets;
+use crate::layout::CanvasLayoutTransform;
+use crate::media::ffmpeg::Tools;
+use crate::scene::CameraPlacement;
+use crate::timeline::{output_duration, resolve_segments};
+use nexusvl_recorder::project::AnnotationDocument;
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::time::Instant;
+
+use super::cache::{CacheKey, CacheLimits, CachedFrame, FrameCache, QualityTier};
+use super::clock::{ClockState, PlaybackClock, PlaybackEvent};
+use super::degrade::{validate_config, DegradeController, DegradeLevel, PressureSample};
+use super::scheduler::{DecodedFrame, DecodeScheduler, FfmpegDecoder, FrameDecoder, PriorityDecodeScheduler};
+use super::scene_compositor::{LayerFrame, SceneCompositor, SceneSpec};
+use super::surface::{PreviewSurface, SurfaceKind};
+use crate::captions::CaptionDocument;
+
+/// What the host hands to [`PreviewSession::open`].
+pub struct PreviewOpenRequest {
+    pub project_dir: PathBuf,
+    pub document: RenderDocument,
+    pub ffmpeg_path: Option<PathBuf>,
+    pub ffprobe_path: Option<PathBuf>,
+    /// Pre-loaded annotation doc (output-timeline remap happens inside).
+    pub annotations: Option<AnnotationDocument>,
+    /// Pre-loaded caption doc.
+    pub captions: Option<CaptionDocument>,
+    /// Optional surface to present into.
+    pub surface: Option<Box<dyn PreviewSurface>>,
+}
+
+/// Session-level events (clock events are forwarded inside).
+#[derive(Debug, Clone)]
+pub enum PreviewEvent {
+    Clock(PlaybackEvent),
+    FramePresented {
+        out_ms: i64,
+        frame_index: u64,
+        quality: QualityTier,
+        latency_ms: u64,
+        from_cache: bool,
+    },
+    Warning(String),
+    Error(String),
+    Degraded { level: DegradeLevel },
+}
+
+/// Observable counters for `editor_preview_stats` / reports.
+#[derive(Debug, Clone, Default)]
+pub struct PreviewSessionStats {
+    pub frames_presented: u64,
+    pub frames_from_cache: u64,
+    pub frames_decoded: u64,
+    pub frames_dropped_stale: u64,
+    pub decode_calls: u64,
+    pub last_frame_latency_ms: u64,
+}
+
+/// Serde-able state snapshot for Tauri `editor_preview_state`.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewStateSnapshot {
+    pub state: ClockState,
+    pub position_ms: i64,
+    pub duration_ms: i64,
+    pub rate: f64,
+    pub generation: u64,
+    pub document_rev: String,
+    pub canvas: (u32, u32, u32), // w,h,fps
+    pub degrade_level: DegradeLevel,
+    pub surface_kind: Option<SurfaceKind>,
+    pub overlays_degraded: bool,
+}
+
+/// Live preview session.
+pub struct PreviewSession {
+    doc: RenderDocument,
+    /// Canonical rev — same value export would report (N1).
+    document_rev: String,
+    duration_ms: i64,
+    canvas_w: u32,
+    canvas_h: u32,
+    fps: u32,
+    /// Kept for overlay re-remap on doc changes (desktop follow-up).
+    #[allow(dead_code)]
+    resolver: SegmentResolver,
+    compositor: SceneCompositor,
+    scheduler: PriorityDecodeScheduler<SegmentResolver, Box<dyn FrameDecoder>>,
+    cam_decoder: Option<Box<dyn FrameDecoder>>,
+    cam_offset_ms: i64,
+    clock: PlaybackClock,
+    cache: FrameCache,
+    degrade: DegradeController,
+    surface: Option<Box<dyn PreviewSurface>>,
+    /// Shared immutable assets (fonts/sprites resolve per E3 contract).
+    #[allow(dead_code)]
+    assets: AssetContext,
+    events: VecDeque<PreviewEvent>,
+    stats: PreviewSessionStats,
+    warnings: Vec<String>,
+    #[allow(dead_code)]
+    tools: Option<Tools>,
+    #[allow(dead_code)]
+    project_dir: PathBuf,
+}
+
+/// Result of [`PreviewSession::render_at_inner`].
+struct Rendered {
+    target: FrameTarget,
+    from_cache: bool,
+}
+
+impl PreviewSession {
+    /// Open a preview session: resolves tools, probes media, applies the
+    /// same effective-layout pipeline as export, builds clock/cache/
+    /// scheduler/compositor.
+    pub fn open(req: PreviewOpenRequest) -> Result<Self> {
+        let document = req.document;
+        document.validate().map_err(EngineError::Export)?;
+        let tools = Tools::resolve(req.ffmpeg_path.as_deref(), req.ffprobe_path.as_deref())?;
+        let base = req.project_dir.clone();
+        let screen_path = base.join(&document.source.screen);
+        if !screen_path.is_file() {
+            return Err(EngineError::Media(format!(
+                "screen missing: {}",
+                screen_path.display()
+            )));
+        }
+        // Media info: ffprobe when present; otherwise assume canvas dims
+        // (documented blind-preview fallback, same spirit as export's
+        // probe_or_warn — decode still reads real frame bytes).
+        let screen_info = match tools.ffprobe.as_deref() {
+            Some(fp) => crate::media::ffmpeg::probe(fp, &screen_path)?,
+            None => crate::media::ffmpeg::MediaInfo {
+                width: document.canvas.width,
+                height: document.canvas.height,
+                ..Default::default()
+            },
+        };
+        let mut warnings = Vec::new();
+        if tools.ffprobe.is_none() {
+            warnings.push(
+                "ffprobe missing — preview assumes canvas-sized source (blind)".into(),
+            );
+        }
+        let src_duration = if screen_info.duration_ms > 0 {
+            screen_info.duration_ms
+        } else {
+            document.timeline.duration_ms
+        };
+        let cam_path = camera_file(&document, &base);
+        let cam_info = match (document.tracks.camera.enabled, &cam_path) {
+            (true, Some(p)) if p.is_file() => tools
+                .ffprobe
+                .as_deref()
+                .and_then(|f| crate::media::ffmpeg::probe(f, p).ok()),
+            _ => None,
+        };
+        let screen_size = (
+            if screen_info.width > 0 { screen_info.width } else { document.canvas.width },
+            if screen_info.height > 0 { screen_info.height } else { document.canvas.height },
+        );
+
+        let screen_dec: Box<dyn FrameDecoder> = Box::new(FfmpegDecoder::new(
+            tools.ffmpeg.clone(),
+            screen_path,
+            screen_size,
+        ));
+        let cam_size = cam_info.as_ref().map(|c| (c.width, c.height));
+        let cam_dec: Option<Box<dyn FrameDecoder>> = cam_info.as_ref().and_then(|ci| {
+            cam_path.clone().map(|p| {
+                Box::new(FfmpegDecoder::new(
+                    tools.ffmpeg.clone(),
+                    p,
+                    (ci.width, ci.height),
+                )) as Box<dyn FrameDecoder>
+            })
+        });
+
+        Self::assemble(
+            document,
+            req.project_dir,
+            Some(tools),
+            screen_dec,
+            cam_dec,
+            screen_size,
+            cam_size,
+            src_duration,
+            req.annotations,
+            req.captions,
+            req.surface,
+            warnings,
+        )
+    }
+
+    /// Assemble with caller-supplied decoders/sizes — used by tests and by
+    /// hosts that already probed media. Skips ffmpeg entirely.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_with_decoders(
+        document: RenderDocument,
+        project_dir: PathBuf,
+        screen_decoder: Box<dyn FrameDecoder>,
+        camera_decoder: Option<Box<dyn FrameDecoder>>,
+        screen_size: (u32, u32),
+        camera_size: Option<(u32, u32)>,
+        src_duration_ms: i64,
+        annotations: Option<AnnotationDocument>,
+        captions: Option<CaptionDocument>,
+        surface: Option<Box<dyn PreviewSurface>>,
+    ) -> Result<Self> {
+        Self::assemble(
+            document,
+            project_dir,
+            None,
+            screen_decoder,
+            camera_decoder,
+            screen_size,
+            camera_size,
+            src_duration_ms,
+            annotations,
+            captions,
+            surface,
+            Vec::new(),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn assemble(
+        mut doc: RenderDocument,
+        project_dir: PathBuf,
+        tools: Option<Tools>,
+        screen_decoder: Box<dyn FrameDecoder>,
+        camera_decoder: Option<Box<dyn FrameDecoder>>,
+        screen_size: (u32, u32),
+        camera_size: Option<(u32, u32)>,
+        src_duration: i64,
+        annotations: Option<AnnotationDocument>,
+        captions: Option<CaptionDocument>,
+        surface: Option<Box<dyn PreviewSurface>>,
+        mut warnings: Vec<String>,
+    ) -> Result<Self> {
+        doc.validate().map_err(EngineError::Export)?;
+        warnings.extend(doc.export.legacy_conflicts.iter().cloned());
+
+        // --- E5 effective layout: identical steps to export_headless_ex ---
+        let eff = presets::resolve(&doc.export).map_err(EngineError::Export)?;
+        let canvas_res = layout_templates::resolve_canvas(
+            eff.aspect.as_deref(),
+            eff.resolution,
+            doc.canvas.width,
+            doc.canvas.height,
+        );
+        warnings.extend(canvas_res.warnings.iter().cloned());
+        doc.canvas.width = canvas_res.w;
+        doc.canvas.height = canvas_res.h;
+        if let Some(f) = eff.fps {
+            doc.canvas.fps = f;
+        }
+        // Export writeback (N1): effective layout fields into doc.export so
+        // revision() sees the same effective document export reports.
+        doc.export.resolution = eff.resolution;
+        doc.export.aspect = eff.aspect.clone();
+        doc.export.layout_template = eff.layout_template.clone();
+        let document_rev = doc.revision();
+
+        let canvas_w = doc.canvas.width;
+        let canvas_h = doc.canvas.height;
+        let fps = doc.canvas.fps.max(1);
+        let cam_offset_ms = doc.tracks.camera.offset_ms;
+
+        // --- timeline (same clamp rule as export) ---
+        let clamp_ms = if src_duration > 0 { src_duration } else { doc.timeline.duration_ms };
+        let plans = resolve_segments(&doc.timeline.segments, clamp_ms);
+        if plans.is_empty() {
+            return Err(EngineError::Export("no enabled timeline segments".into()));
+        }
+        let duration_ms = output_duration(&plans);
+        if duration_ms <= 0 {
+            return Err(EngineError::Export("effective timeline is empty".into()));
+        }
+        let resolver = SegmentResolver::new(plans);
+
+        // --- layout plan + transforms (same inputs as export) ---
+        let layout_plan: LayoutPlan = layout_templates::resolve_layout(
+            eff.layout_template.as_deref(),
+            canvas_w,
+            canvas_h,
+            (screen_size.0.max(1), screen_size.1.max(1)),
+            doc.export.safe_margin_pct,
+        );
+        warnings.extend(layout_plan.warnings.iter().cloned());
+        let screen_rect = {
+            let t = doc.tracks.screen.transform;
+            if t.w > 0 && t.h > 0 {
+                (t.x, t.y, t.w, t.h)
+            } else {
+                layout_plan.screen_rect
+            }
+        };
+        let content_transform = CanvasLayoutTransform::new(
+            crate::layout::RectF {
+                x: 0.0,
+                y: 0.0,
+                w: screen_size.0.max(1) as f64,
+                h: screen_size.1.max(1) as f64,
+            },
+            (screen_size.0.max(1), screen_size.1.max(1)),
+            crate::layout::RectF {
+                x: screen_rect.0 as f64,
+                y: screen_rect.1 as f64,
+                w: screen_rect.2 as f64,
+                h: screen_rect.3 as f64,
+            },
+        );
+
+        // C3 slot warnings — same rules as export.
+        let camera_placed: Option<CameraPlacement> = if doc.tracks.camera.enabled {
+            camera_size.map(|cs| {
+                if layout_plan.camera_slot.is_some() && doc.tracks.camera.layout_explicit {
+                    warnings.push(format!(
+                        "camera.layout ignored by layoutTemplate '{}'",
+                        layout_plan.template
+                    ));
+                }
+                crate::scene::place_camera(&doc, canvas_w, canvas_h, cs, &layout_plan)
+            })
+        } else {
+            None
+        };
+
+        // --- remap overlay tracks onto the output timeline ---
+        let ann_remapped = match (doc.tracks.annotations.enabled, annotations) {
+            (true, Some(pa)) if doc.tracks.annotations.effective_mode() != RenderMode::None => {
+                let (remapped, _dropped) =
+                    crate::export::annotations::remap_document(&pa, &resolver.plans(), src_duration);
+                Some(remapped)
+            }
+            _ => None,
+        };
+        let cap_remapped = match (doc.tracks.captions.enabled, captions) {
+            (true, Some(cd)) if doc.tracks.captions.effective_mode() != RenderMode::None => {
+                let (remapped, _dropped) =
+                    crate::captions::remap::remap(&cd, &resolver.plans(), src_duration);
+                Some(remapped)
+            }
+            _ => None,
+        };
+
+        // --- preview config: validated/clamped, excluded from rev ---
+        let (preview_cfg, cfg_warnings) = validate_config(&doc.preview);
+        warnings.extend(cfg_warnings);
+
+        let spec = SceneSpec {
+            canvas_w,
+            canvas_h,
+            background: doc.canvas.background.clone(),
+            screen_rect,
+            fill_crop: layout_plan.fill_crop,
+            camera: camera_placed,
+            annotation_transform: content_transform,
+            annotations: ann_remapped,
+            captions: cap_remapped,
+        };
+        let compositor = SceneCompositor::new(spec)?;
+        if compositor.overlays_degraded {
+            warnings.push(
+                "preview overlays degraded: wgpu/glyphon not compiled or no adapter — base+camera only"
+                    .into(),
+            );
+        }
+
+        let scheduler = PriorityDecodeScheduler::new(resolver.clone(), screen_decoder);
+        let cache = FrameCache::new(
+            document_rev.clone(),
+            CacheLimits {
+                max_frames: preview_cfg.max_cached_frames as usize,
+                max_bytes: preview_cfg.max_cache_mb as usize * 1024 * 1024,
+            },
+        );
+        let degrade = DegradeController::new(&preview_cfg);
+
+        let mut clock = PlaybackClock::default();
+        clock.open(duration_ms);
+
+        Ok(PreviewSession {
+            doc,
+            document_rev,
+            duration_ms,
+            canvas_w,
+            canvas_h,
+            fps,
+            resolver,
+            compositor,
+            scheduler,
+            cam_decoder: camera_decoder,
+            cam_offset_ms,
+            clock,
+            cache,
+            degrade,
+            surface,
+            assets: AssetContext::new(project_dir.clone()),
+            events: VecDeque::new(),
+            stats: PreviewSessionStats::default(),
+            warnings,
+            tools,
+            project_dir,
+        })
+    }
+
+    // -- transport ----------------------------------------------------------
+
+    pub fn play(&mut self, rate: f64) -> Result<()> {
+        self.clock.play(rate).map_err(EngineError::Export)?;
+        self.sync_scheduler_window();
+        Ok(())
+    }
+
+    pub fn pause(&mut self) {
+        self.clock.pause();
+    }
+
+    pub fn seek(&mut self, out_ms: i64) {
+        self.clock.seek(out_ms);
+        self.on_target_changed();
+    }
+
+    pub fn scrub(&mut self, out_ms: i64) {
+        self.clock.scrub(out_ms);
+        self.on_target_changed();
+    }
+
+    pub fn step(&mut self, delta_frames: i64) -> Result<()> {
+        self.clock.step(delta_frames, self.fps).map_err(EngineError::Export)?;
+        self.on_target_changed();
+        Ok(())
+    }
+
+    pub fn close(&mut self) {
+        self.clock.close();
+        self.cache.clear();
+        self.scheduler.cancel_older_than(u64::MAX);
+    }
+
+    /// Advance playback by wall time `dt_ms`; presents a frame when the
+    /// playhead advances while Playing.
+    pub fn tick(&mut self, dt_ms: i64) -> Result<()> {
+        let was_playing = self.clock.state() == ClockState::Playing;
+        self.clock.tick(dt_ms);
+        if was_playing && self.clock.state() == ClockState::Playing {
+            self.present_current()?;
+        }
+        Ok(())
+    }
+
+    /// Render + present the frame at the current playhead.
+    pub fn present_current(&mut self) -> Result<()> {
+        let out_ms = self.clock.position_ms();
+        let t0 = Instant::now();
+        let rendered = self.render_at_inner(out_ms)?;
+        let latency = t0.elapsed().as_millis() as u64;
+        self.stats.last_frame_latency_ms = latency;
+        if let Some(s) = &mut self.surface {
+            s.present(&rendered.target).map_err(|e| {
+                self.events.push_back(PreviewEvent::Error(format!("surface present: {e}")));
+                e
+            })?;
+        }
+        let idx = self.frame_index(out_ms);
+        self.stats.frames_presented += 1;
+        if rendered.from_cache {
+            // already counted inside render_at_inner
+        }
+        self.events.push_back(PreviewEvent::FramePresented {
+            out_ms,
+            frame_index: idx,
+            quality: self.degrade.quality_tier(),
+            latency_ms: latency,
+            from_cache: rendered.from_cache,
+        });
+        Ok(())
+    }
+
+    /// Render the output frame at `out_ms` (cache → decode → compose).
+    /// Public for parity tests — does not touch the clock.
+    pub fn render_at(&mut self, out_ms: i64) -> Result<FrameTarget> {
+        Ok(self.render_at_inner(out_ms)?.target)
+    }
+
+    fn render_at_inner(&mut self, out_ms: i64) -> Result<Rendered> {
+        let generation = self.clock.generation();
+        let idx = self.frame_index(out_ms);
+        let quality = self.degrade.quality_tier();
+        let key = CacheKey {
+            output_frame_index: idx,
+            quality,
+            document_rev: self.document_rev.clone(),
+        };
+        self.cache.set_playhead_window(
+            idx,
+            (self.degrade.decode_behind_seconds() * self.fps as f64 / 1000.0) as u64,
+            (self.degrade.decode_ahead_seconds() * self.fps as f64 / 1000.0) as u64,
+        );
+        if let Some(hit) = self.cache.get(&key) {
+            self.stats.frames_from_cache += 1;
+            return Ok(Rendered {
+                target: FrameTarget {
+                    width: hit.width,
+                    height: hit.height,
+                    rgba: hit.rgba,
+                },
+                from_cache: true,
+            });
+        }
+
+        let t0 = Instant::now();
+        // --- decode base frame through the scheduler ---
+        self.scheduler.set_playhead(out_ms);
+        self.scheduler.request(out_ms, generation);
+        // Poll until we get our frame (or queue drains). Scheduler returns
+        // playhead-nearest first; with a single request that's us.
+        let decoded: Option<DecodedFrame> = loop {
+            match self.scheduler.poll()? {
+                Some(f) => {
+                    if f.out_ms == out_ms || f.input.pts_ms >= 0 {
+                        break Some(f);
+                    }
+                }
+                None => break None,
+            }
+        };
+        // Generation moved during decode → drop (sync decode makes this
+        // rare; the check keeps the contract honest for future async).
+        if self.clock.generation() != generation {
+            self.stats.frames_dropped_stale += 1;
+        }
+        let base_frame = decoded.as_ref().and_then(|f| {
+            if f.input.pts_ms < 0 || f.input.width == 0 {
+                None // timeline gap → background only
+            } else {
+                Some(LayerFrame {
+                    rgba: f.input.rgba.as_slice(),
+                    width: f.input.width,
+                    height: f.input.height,
+                })
+            }
+        });
+
+        // --- camera frame (inline decode; camera timeline = out+offset) ---
+        let cam_storage;
+        let cam_frame = match &mut self.cam_decoder {
+            Some(dec) => {
+                let cam_ms = (out_ms + self.cam_offset_ms).max(0);
+                match dec.decode(cam_ms) {
+                    Ok(raw) => {
+                        cam_storage = raw;
+                        Some(LayerFrame {
+                            rgba: cam_storage.rgba.as_slice(),
+                            width: cam_storage.width,
+                            height: cam_storage.height,
+                        })
+                    }
+                    Err(e) => {
+                        self.warnings.push(format!("camera decode failed: {e}"));
+                        None
+                    }
+                }
+            }
+            None => None,
+        };
+
+        let mut target = FrameTarget::new(self.canvas_w, self.canvas_h);
+        self.compositor.render(base_frame, cam_frame, out_ms, &mut target)?;
+        let latency = t0.elapsed().as_millis() as u64;
+        self.stats.frames_decoded += 1;
+        self.stats.decode_calls += 1;
+        self.stats.last_frame_latency_ms = latency;
+        self.cache.put(
+            key,
+            CachedFrame {
+                rgba: target.rgba.clone(),
+                width: target.width,
+                height: target.height,
+            },
+        );
+        if let Some(w) = self.degrade.observe(PressureSample {
+            decoded: true,
+            latency_ms: latency,
+            cache_fill: self.cache_fill(),
+        }) {
+            self.events.push_back(PreviewEvent::Warning(w.clone()));
+            self.events.push_back(PreviewEvent::Degraded { level: self.degrade.level() });
+        }
+        Ok(Rendered { target, from_cache: false })
+    }
+
+    // -- introspection -------------------------------------------------------
+
+    pub fn state(&self) -> PreviewStateSnapshot {
+        PreviewStateSnapshot {
+            state: self.clock.state(),
+            position_ms: self.clock.position_ms(),
+            duration_ms: self.duration_ms,
+            rate: self.clock.rate(),
+            generation: self.clock.generation(),
+            document_rev: self.document_rev.clone(),
+            canvas: (self.canvas_w, self.canvas_h, self.fps),
+            degrade_level: self.degrade.level(),
+            surface_kind: self.surface.as_ref().map(|s| s.kind()),
+            overlays_degraded: self.compositor.overlays_degraded,
+        }
+    }
+
+    pub fn stats(&self) -> PreviewSessionStats {
+        self.stats.clone()
+    }
+
+    pub fn cache_stats(&self) -> super::cache::CacheStats {
+        self.cache.stats()
+    }
+
+    pub fn document_rev(&self) -> &str {
+        &self.document_rev
+    }
+
+    pub fn warnings(&self) -> &[String] {
+        &self.warnings
+    }
+
+    pub fn drain_events(&mut self) -> Vec<PreviewEvent> {
+        let mut out: Vec<PreviewEvent> = self.events.drain(..).collect();
+        for e in self.clock.drain_events() {
+            out.push(PreviewEvent::Clock(e));
+        }
+        out
+    }
+
+    /// Swap the presentation surface (desktop attach/detach).
+    pub fn set_surface(&mut self, surface: Option<Box<dyn PreviewSurface>>) {
+        self.surface = surface;
+    }
+
+    pub fn surface_kind(&self) -> Option<SurfaceKind> {
+        self.surface.as_ref().map(|s| s.kind())
+    }
+
+    // -- internals ------------------------------------------------------------
+
+    fn frame_index(&self, out_ms: i64) -> u64 {
+        ((out_ms.max(0) as f64) * self.fps as f64 / 1000.0).round() as u64
+    }
+
+    fn cache_fill(&self) -> f64 {
+        let s = self.cache.stats();
+        let cap = (self.doc.preview.max_cache_mb.max(1) as usize) * 1024 * 1024;
+        if cap == 0 {
+            0.0
+        } else {
+            (s.bytes as f64 / cap as f64).min(1.0)
+        }
+    }
+
+    fn on_target_changed(&mut self) {
+        // Scrub/seek/step: drop stale decode jobs, re-center the cache
+        // protection window on the new target.
+        let gen = self.clock.generation();
+        self.scheduler.cancel_older_than(gen);
+        self.scheduler.set_playhead(self.clock.position_ms());
+        let idx = self.frame_index(self.clock.position_ms());
+        let behind = (self.degrade.decode_behind_seconds() * self.fps as f64 / 1000.0) as u64;
+        let ahead = (self.degrade.decode_ahead_seconds() * self.fps as f64 / 1000.0) as u64;
+        self.cache.set_playhead_window(idx, behind, ahead);
+    }
+
+    fn sync_scheduler_window(&mut self) {
+        self.scheduler.set_playhead(self.clock.position_ms());
+    }
+}
+
+fn camera_file(doc: &RenderDocument, base: &std::path::Path) -> Option<PathBuf> {
+    let name = doc.tracks.camera.file.as_ref().or(doc.source.camera.as_ref())?;
+    let p = base.join(name);
+    p.is_file().then_some(p)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::{Canvas, ExportSettings, RenderDocument as RD, RenderSource, RenderTimeline, Segment, TrackSet};
+    use crate::preview::scheduler::DecodedRaw;
+    use crate::preview::surface::BitmapSurface;
+
+    struct MockDecoder {
+        w: u32,
+        h: u32,
+        shade: u8,
+    }
+    impl FrameDecoder for MockDecoder {
+        fn decode(&mut self, src_ms: i64) -> Result<DecodedRaw> {
+            Ok(DecodedRaw {
+                rgba: vec![self.shade; (self.w * self.h * 4) as usize],
+                width: self.w,
+                height: self.h,
+                pts_ms: src_ms,
+            })
+        }
+    }
+
+    fn doc() -> RD {
+        RD {
+            schema_version: 1,
+            project_id: None,
+            source: RenderSource { screen: "screen.mp4".into(), ..Default::default() },
+            canvas: Canvas { width: 16, height: 16, fps: 10, background: "#102030".into() },
+            timeline: RenderTimeline {
+                duration_ms: 1000,
+                segments: vec![Segment {
+                    id: "s1".into(),
+                    start_ms: 0,
+                    end_ms: 1000,
+                    enabled: true,
+                }],
+            },
+            tracks: TrackSet::default(),
+            export: ExportSettings::default(),
+            preview: Default::default(),
+        }
+    }
+
+    fn session() -> PreviewSession {
+        PreviewSession::open_with_decoders(
+            doc(),
+            PathBuf::from("."),
+            Box::new(MockDecoder { w: 8, h: 8, shade: 200 }),
+            None,
+            (8, 8),
+            None,
+            1000,
+            None,
+            None,
+            Some(Box::new(BitmapSurface::new(16, 16))),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn open_sets_state_and_rev() {
+        let s = session();
+        let st = s.state();
+        assert_eq!(st.state, ClockState::Ready);
+        assert_eq!(st.duration_ms, 1000);
+        assert_eq!(st.canvas, (16, 16, 10));
+        assert!(!st.document_rev.is_empty());
+        assert_eq!(st.surface_kind, Some(SurfaceKind::BitmapFallback));
+    }
+
+    #[test]
+    fn render_at_produces_canvas_frame() {
+        let mut s = session();
+        let f = s.render_at(100).unwrap();
+        assert_eq!((f.width, f.height), (16, 16));
+        assert_eq!(f.rgba.len(), 16 * 16 * 4);
+        // Mock decoder emits shade=200 gray → screen area pixels ~200.
+        let mid = (8 * 16 + 8) * 4;
+        assert!(f.rgba[mid] > 100, "center should be decoded frame, got {}", f.rgba[mid]);
+    }
+
+    #[test]
+    fn cache_hit_on_second_render() {
+        let mut s = session();
+        s.render_at(100).unwrap();
+        s.render_at(100).unwrap();
+        assert_eq!(s.stats().frames_from_cache, 1);
+        assert_eq!(s.stats().frames_decoded, 1);
+    }
+
+    #[test]
+    fn seek_scrub_step_lifecycle() {
+        let mut s = session();
+        s.play(1.0).unwrap();
+        assert_eq!(s.state().state, ClockState::Playing);
+        s.scrub(500);
+        assert_eq!(s.state().state, ClockState::Scrubbing);
+        s.seek(250);
+        assert_eq!(s.state().position_ms, 250);
+        s.pause();
+        s.step(1).unwrap(); // +1 frame @10fps = +100ms
+        assert_eq!(s.state().position_ms, 350);
+        s.close();
+        assert_eq!(s.state().state, ClockState::Idle);
+    }
+
+    #[test]
+    fn rev_matches_export_canonical() {
+        // N1 verify-only: session rev == doc.revision() on same input.
+        let d = doc();
+        let rev_doc = d.revision();
+        let s = session();
+        // Session applies preset writeback; with default preset (mp4-h264
+        // no-op) revs must agree.
+        assert_eq!(s.document_rev(), rev_doc);
+    }
+
+    #[test]
+    fn tick_advances_and_presents() {
+        let mut s = session();
+        s.play(1.0).unwrap();
+        s.tick(100).unwrap();
+        assert!(s.state().position_ms > 0);
+        let st = s.stats();
+        assert!(st.frames_presented >= 1);
+    }
+}

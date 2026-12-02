@@ -313,6 +313,107 @@ mod tests {
         assert_eq!(&t.rgba[0..4], &[0, 0, 0, 255]);
     }
 
+    /// Parity gate (E4 accept §13 / D-E4-6): the preview overlay layer
+    /// must be pixel-identical to the export overlay layer for the same
+    /// document_rev + output time. Both paths run the SAME
+    /// `GpuOverlayCompositor` (HIGH-2 trait in the hot path) over the
+    /// same `GpuOverlaySpec` inputs — this test proves it end-to-end on
+    /// a real adapter: SceneCompositor output == manual blend of canvas
+    /// background + export-side `render_frame` overlay.
+    #[cfg(all(feature = "wgpu", feature = "glyphon"))]
+    #[test]
+    fn preview_overlay_matches_export_compositor_pixels() {
+        use crate::captions::model::CaptionItem;
+        use crate::compositor::{Compositor, FrameTarget as FT};
+        use nexusvl_recorder::project::{AnnotationDocument, ProjectAnnotation, ProjectAnnotationKind};
+
+        let ann_doc = AnnotationDocument {
+            version: 1,
+            items: vec![ProjectAnnotation {
+                id: "a1".into(),
+                kind: ProjectAnnotationKind::Box,
+                start_ms: 0,
+                end_ms: Some(1000),
+                x: 0.0,
+                y: 0.0,
+                w: 0.5,
+                h: 0.5,
+                text: String::new(),
+                color: "#FF0000".into(),
+                opacity: 1.0,
+                stroke_px: 2,
+                font_size_px: 20,
+                filled: true,
+            }],
+        };
+        let cap_doc = crate::captions::CaptionDocument {
+            version: 1,
+            items: vec![CaptionItem {
+                id: "c1".into(), start_ms: 0, end_ms: Some(1000),
+                text: "PARITY".into(), style: None,
+            }],
+            styles: Default::default(),
+        };
+        let transform = CanvasLayoutTransform {
+            capture_rect: RectF { x: 0.0, y: 0.0, w: 100.0, h: 100.0 },
+            source_size: (100, 100),
+            content_rect: RectF { x: 50.0, y: 0.0, w: 100.0, h: 100.0 },
+            scale: 1.0,
+            crop_rect: None,
+        };
+        let mut s = spec();
+        s.canvas_w = 200;
+        s.canvas_h = 100;
+        s.background = "#000000".into();
+        s.screen_rect = (0, 0, 200, 100);
+        s.annotation_transform = transform;
+        s.annotations = Some(ann_doc.clone());
+        s.captions = Some(cap_doc.clone());
+
+        let comp = match SceneCompositor::new(s) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("SKIP parity smoke: {e}");
+                return;
+            }
+        };
+        if comp.overlays_degraded {
+            eprintln!("SKIP parity smoke: no GPU adapter / features");
+            return;
+        }
+        let mut preview_frame = FrameTarget::new(200, 100);
+        comp.render(None, None, 500, &mut preview_frame).unwrap();
+
+        // Export side: identical spec → identical overlay pixels.
+        let export_comp = crate::gpu::GpuOverlayCompositor::new(crate::gpu::GpuOverlaySpec {
+            canvas_w: 200,
+            canvas_h: 100,
+            annotations: Some(ann_doc),
+            annotation_transform: transform,
+            captions: Some(cap_doc),
+        })
+        .expect("export compositor");
+        let mut overlay = FT::new(200, 100);
+        export_comp
+            .render_frame(None, std::time::Duration::from_millis(500), &mut overlay)
+            .expect("export render_frame");
+
+        // Expected: preview == blend_over(black bg, overlay).
+        let mut expected = preview_frame.rgba.clone();
+        // Recompute manually: bg is opaque black → out = overlay_rgb*a/255.
+        for (px, ov) in expected.chunks_exact_mut(4).zip(overlay.rgba.chunks_exact(4)) {
+            let a = ov[3] as u32;
+            for c in 0..3 {
+                px[c] = ((ov[c] as u32 * a + 127) / 255) as u8;
+            }
+            px[3] = 255;
+        }
+        assert_eq!(
+            preview_frame.rgba, expected,
+            "preview overlay layer must equal export overlay layer (parity gate)"
+        );
+    }
+
     #[test]
     fn letterbox_keeps_bg_bars() {
         // 2x1 source into 4x4 canvas → pillarbox bars left/right.
