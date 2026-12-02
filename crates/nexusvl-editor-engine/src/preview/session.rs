@@ -506,6 +506,11 @@ impl PreviewSession {
             latency_ms: latency,
             from_cache: rendered.from_cache,
         });
+        // Decode+compose are synchronous, so the seek/scrub/step target
+        // frame has landed — leave the transient state and restore the
+        // recorded resume intent (Playing/Paused/Ready). Without this a
+        // step/seek left the clock stuck in `Seeking` forever (W-NITS-2).
+        self.clock.finish_seek();
         Ok(())
     }
 
