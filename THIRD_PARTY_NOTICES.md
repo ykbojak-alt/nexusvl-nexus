@@ -57,6 +57,17 @@ longer required.
 
 `licenses/npm-packages.md`, `licenses/rust-crates.md` are generated offline by `scripts/gen-licenses.py`.
 
+<!-- DRAFT (W-LICENSES-E3-PREP) — DO NOT ENABLE until E3 wgpu/glyphon feature ships in a release build.
+     While the `wgpu` feature is off (current state), these crates are NOT bundled and must NOT
+     appear in the live table above. When E3 turns the feature on: run scripts/gen-licenses.py,
+     then move the rows below into the table above (delete this comment). -->
+<!--
+| wgpu 30.0.2 (+ wgpu-core/hal/types, naga 30, ash, glow, gpu-allocator, khronos-egl, raw-window-handle) | MIT OR Apache-2.0 | wgpu contributors / gfx-rs | Editor GPU overlay (E3) | `licenses/rust-crates.md` (after regen) |
+| glyphon 0.12.0 (+ cosmic-text 0.19, swash 0.2.10, fontdb 0.23, self_cell 1.3, unicode-*) | MIT OR Apache-2.0 OR Zlib (self_cell: Apache-2.0 OR GPL-2.0-only, used under Apache-2.0) | glyphon/cosmic-text authors | Editor text/captions (E3) | `licenses/rust-crates.md` (after regen) |
+| pollster 0.4.0 | Apache-2.0/MIT | zesterer | wgpu init (E3) | same |
+| bytemuck 1.25.2 (+ bytemuck_derive) | Zlib OR Apache-2.0 OR MIT | Lokathor | wgpu buffers (E3) | same |
+-->
+
 ## 3. System libraries bundled in Linux AppImage
 
 AppImage bundles some system libraries from build machine (Ubuntu 22.04) so it can run across distros: GTK 3, WebKitGTK 4.1 and dependencies. These are dynamically linked, unmodified, mostly LGPL-2.1-or-later; others MIT/BSD permissive. List/licenses/source (Ubuntu source packages) in `licenses/linux-appimage-libs.md`. `.deb` does not bundle these; it uses system libs. Windows uses system WebView2 (installer downloads from Microsoft if missing), not bundled.

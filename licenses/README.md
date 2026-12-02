@@ -30,9 +30,9 @@ Written offer: for three years from this release, anyone may request complete co
 
 `npm-packages.md` and `rust-crates.md` are generated offline by `scripts/gen-licenses.py` (reads `cargo tree`, `cargo metadata`, `package-lock.json`); rerun after dependency changes.
 
-### Planned dependencies (editor/export engine — not yet in `Cargo.toml`)
+### GPU stack (editor/export engine E3–E5) — declared, off by default
 
-The editor/export engine epic (`docs/ROADMAP-EDITOR.md`, specs `docs/recorder/ARCH-wrec*e*spec.md`) will add a GPU stack in phases E3–E5. These crates are **not yet dependencies**, so `gen-licenses.py` cannot list them until they land in `Cargo.toml` — at that point rerun it and add the real version/notice rows above.
+The editor/export engine epic (`docs/ROADMAP-EDITOR.md`, specs `docs/recorder/ARCH-wrec*e*spec.md`) adds a GPU stack in phases E3–E5. As of W-LICENSES-E3-PREP the E3 crates are **already declared `optional` in `crates/nexusvl-editor-engine/Cargo.toml`** (see Status below), but **off by default**, so `gen-licenses.py` does not list them until the feature is enabled in a shipped build.
 
 | Planned crate | Phase | Expected license | Note |
 |---|---|---|---|
@@ -43,16 +43,41 @@ The editor/export engine epic (`docs/ROADMAP-EDITOR.md`, specs `docs/recorder/AR
 
 This note is informational (planning); it is **not** a substitute for the generated rows — regenerate `licenses/` in the phase that introduces each crate.
 
-**Status (2026-12-02):** E3 implementation is in progress (architecture/impl spec ready,
-`ARCH-wede3implspec.md`; prep/version recommendations in `ARCH-wede3prep.md`), but **no
-GPU crates are dependencies yet** — `crates/nexusvl-editor-engine/Cargo.toml` only carries
-empty reserved feature flags (`wgpu = []`, `glyphon = []`) and `Cargo.lock` has none of
-`wgpu`/`glyphon`/`naga`/`cosmic-text`/`swash`. So `gen-licenses.py` still cannot list
-them, and `THIRD_PARTY_NOTICES.md` intentionally has no wgpu/glyphon rows yet. When DEVIN
-adds the actual deps for E3, run `python3 scripts/gen-licenses.py`, confirm the real
-version rows land in `licenses/rust-crates.md`, and add matching attribution to
-`THIRD_PARTY_NOTICES.md`. Pin a single wgpu major across the workspace and a compatible
-glyphon (per `ARCH-wede3prep` §2) before regen.
+**Status (2026-12-02, W-LICENSES-E3-PREP):** the GPU deps are now **declared in
+`crates/nexusvl-editor-engine/Cargo.toml`** as **optional, off-by-default** — `wgpu = 30`
+(features `dep:wgpu,pollster,bytemuck`), `glyphon = 0.12` (depends on `wgpu`), `pollster
+= 0.4`, `bytemuck = 1`, all `optional = true`. Consequences that matter for licensing:
+
+- They **resolve** in `Cargo.lock` (wgpu 30.0.2, glyphon 0.12.0, cosmic-text 0.19, swash
+  0.2.10, fontdb 0.23, naga 30.0.2, …), but they are **not compiled into the release
+  build** while the `wgpu` feature is off (`nexusvl-desktop` depends on editor-engine
+  without enabling it → `cargo tree -p nexusvl-desktop` shows **0** wgpu/glyphon crates).
+- So `gen-licenses.py` (which reads `cargo tree -e normal` per target) lists **none** of
+  them in `licenses/rust-crates.md` — which is **correct**: not bundled yet. Do **not**
+  hand-add wgpu/glyphon rows to `THIRD_PARTY_NOTICES.md` until the feature is actually
+  enabled in a shipped build.
+- **When E3 ships with `wgpu` on** (default feature or desktop feature wiring): run
+  `python3 scripts/gen-licenses.py`, confirm the rows land, add matching attribution to
+  `THIRD_PARTY_NOTICES.md` §2. Enabling the feature adds **≈56 crates** (582 → 660 in the
+  desktop normal tree). All are permissive — see the copyleft note below.
+
+**Copyleft check for the GPU stack (AGPL project, static Rust linking):** the wgpu +
+glyphon subtree (163 crates) contains **no GPL-only, LGPL-only or MPL/EPL/CDDL** crates.
+The only GPL-tagged entry is `self_cell 1.3.0` = **"Apache-2.0 OR GPL-2.0-only"** — a
+dual license, so we take **Apache-2.0** and the GPL branch imposes nothing. Everything
+else is MIT / Apache-2.0 / Zlib / ISC / BSD-2-Clause / Unicode-3.0 / Unlicense. Why this
+matters: NexusVL is **AGPL-3.0-or-later** and Rust links statically, so a **GPL-only**
+dependency would make the combined binary GPL-2.0/3.0-only and conflict with AGPL
+(AGPL is *not* compatible with GPL-2.0-only downstream; AGPL §13 + GPLv3 §13 both push
+source disclosure, but the two licenses can't simply be combined). Dual/OR-licensed
+crates are fine because we elect the permissive arm. **Rule for future crate additions to
+E3/E4:** reject any crate whose only option is GPL/LGPL/AGPL/SSPL; accept MIT/Apache/BSD/
+Zlib/ISC/Unicode and dual-licensed "permissive OR copyleft" (pick permissive). The
+`gen-licenses.py` table already flags the license expression per crate — scan for a bare
+`GPL`, `LGPL`, `SSPL` before merging. (MPL-2.0 is file-level copyleft and currently appears
+only in Tauri's `cssparser`/`selectors` and mobile-only `uniffi`; MPL-2.0 files are
+unmodified and MPL-2.0 §3.3 permits larger work under other terms — acceptable, no
+action.)
 
 ## Android full edition download engine
 
