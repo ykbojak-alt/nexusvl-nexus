@@ -635,5 +635,16 @@
   "Delete clip": "クリップを削除",
   "Can't split here": "ここでは分割できません",
   "Both halves must be at least 0.1 s": "両方の部分は少なくとも 0.1 秒必要です",
-  "Couldn't choose a folder": "フォルダーを選択できませんでした"
+  "Couldn't choose a folder": "フォルダーを選択できませんでした",
+  "Add text clip": "テキストクリップを追加",
+  "Text clip": "テキストクリップ",
+  "Alignment": "配置",
+  "Style": "スタイル",
+  "Default style": "既定のスタイル",
+  "X": "X",
+  "Y": "Y",
+  "Clip opacity": "クリップの不透明度",
+  "Clip opacity & fades": "クリップの不透明度とフェード",
+  "Fade in": "フェードイン",
+  "Fade out": "フェードアウト"
 }

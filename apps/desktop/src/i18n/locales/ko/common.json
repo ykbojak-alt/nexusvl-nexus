@@ -635,5 +635,16 @@
   "Delete clip": "클립 삭제",
   "Can't split here": "여기서는 분할할 수 없습니다",
   "Both halves must be at least 0.1 s": "양쪽 모두 최소 0.1초여야 합니다",
-  "Couldn't choose a folder": "폴더를 선택할 수 없습니다"
+  "Couldn't choose a folder": "폴더를 선택할 수 없습니다",
+  "Add text clip": "텍스트 클립 추가",
+  "Text clip": "텍스트 클립",
+  "Alignment": "정렬",
+  "Style": "스타일",
+  "Default style": "기본 스타일",
+  "X": "X",
+  "Y": "Y",
+  "Clip opacity": "클립 불투명도",
+  "Clip opacity & fades": "클립 불투명도 및 페이드",
+  "Fade in": "페이드 인",
+  "Fade out": "페이드 아웃"
 }

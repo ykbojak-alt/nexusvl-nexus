@@ -635,5 +635,16 @@
   "Delete clip": "Clip löschen",
   "Can't split here": "Hier kann nicht geteilt werden",
   "Both halves must be at least 0.1 s": "Beide Teile müssen mindestens 0,1 s lang sein",
-  "Couldn't choose a folder": "Ordner konnte nicht gewählt werden"
+  "Couldn't choose a folder": "Ordner konnte nicht gewählt werden",
+  "Add text clip": "Textclip hinzufügen",
+  "Text clip": "Textclip",
+  "Alignment": "Ausrichtung",
+  "Style": "Stil",
+  "Default style": "Standardstil",
+  "X": "X",
+  "Y": "Y",
+  "Clip opacity": "Clip-Deckkraft",
+  "Clip opacity & fades": "Clip-Deckkraft & Überblendungen",
+  "Fade in": "Einblenden",
+  "Fade out": "Ausblenden"
 }
