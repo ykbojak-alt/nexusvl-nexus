@@ -380,49 +380,35 @@ This addendum tracks items landed or in-flight after the consolidated spec commi
 | **Narration chunking** | **LANDED** | `6646373` `fix(recorder): chunk narration clips across layers at MAX_CLIPS_PER_LAYER`. | DoD: respects shared layer caps (51f59f6); deterministic chunk/layer naming; no clip loss/overlap regression; command/UI surfaces clear result/errors. |
 | **Media relink UI (SPARK)** | **IN-FLIGHT** | SPARK in flight; command/backend relink landed earlier (`a76757b`). | DoD: mounted in Editor; picks replacement media, updates clip source safely (AssetContext/project-relative), refreshes preview/waveform/filmstrip; i18n/a11y; no `tAny`; regression test. |
 
-### 11.1 TEXT CLIPS — spec proposal (PLANNED, not landed)
+### 11.1 TEXT CLIPS — backend landed, UI/i18n in-flight (as-built)
 
-**Status:** PROPOSAL / PLANNED. No implementation before accepted spec delta.
+**Status:** **BACKEND LANDED** (`65b95fc` `feat(engine): text clips on layers — timed text via caption overlay path`). **SPARK UI in-flight. FORGE i18n drafting.** This section is adjusted from proposal to as-built + remaining gaps.
 
-#### Model
-- Add layer kind `text` (or `overlay_text`) in v2 `tracks.layers[]`; alternatively text clip kind inside a visual/overlay lane — decision to finalize at spec acceptance. MVP proposal: `LayerKind::Text` with text clips.
-- Clip fields (additive, serde camelCase):
-  - `text: String` (required, non-empty after trim for render)
-  - `font?: String` (project/font-family id; default UI font stack)
-  - `size?: number` (px/pt normalized by canvas; default e.g. 48)
-  - `color?: String` (`#RRGGBB`/`#RRGGBBAA`)
-  - `bg?: String | null` (optional background box color)
-  - `align?: "left"|"center"|"right"` (default center)
-  - `outline?: { color?: String, width?: number } | null`
-  - common clip timing fields: `id, srcInMs/srcOutMs or timelineStartMs/durationMs` per final clip model, `enabled`, `opacity`, `transform/crop` as applicable.
+#### As-built model (v1 backend)
+- **Layer kind:** `LayerKind::Text` (v2 additive).
+- **Clip payload:** inline `TextClip` (serde, additive) — no media file/source decode. Fields as landed: `text` (required), optional styling/placement fields (`font?`, `size?`, `color?`, `bg?`, `align?`, `outline?` and common clip timing fields) per `document.rs`/`textclips.rs`.
+- **Resolver:** static span on output timeline; no media decode. `ClipPlan`/caption conversion maps active text clip by output time.
 
-#### Resolver
-- Static span on output timeline (no media decode). `ClipResolver`/timeline mapping returns active text clip for `out_ms` like any visual clip; no src media seek.
+#### As-built render path
+- **Single styling/placement model:** text clip plans converted into caption items (`crates/nexusvl-editor-engine/src/textclips.rs`, `STYLE_PREFIX="tc:"`) merged into caption overlay pipeline.
+- **Export:** ASS/libass subtitle burn via caption overlay path (`export/gpu_overlay.rs`, `captions/ass_write.rs` integrate text clip items). ffmpeg drawtext not used as primary v1 path.
+- **Preview:** same caption/glyphon overlay path as captions (`preview/scene_compositor.rs`, `preview/session.rs`); parity by construction with caption overlay model.
 
-#### Export
-- **ffmpeg drawtext** for simple single-line/static styling.
-- **ASS subtitles/libass** for multi-line, richer styling, outline/shadow/bg box, Unicode shaping fallback, or when drawtext filter availability/font handling is risky.
-- Export path selection must be deterministic and recorded in export report/warnings; no silent downgrade except explicit warning+fallback.
+#### v1 limits (documented in `textclips.rs`)
+- Text renders **above all media layers** (overlay slot), regardless of text layer z-position.
+- Overlapping text clips draw in caption-item order (sorted by start/id), not layer order.
+- `transitionIn`/`transitionOut`, `speed`, `transform`, `crop`, `muted`, fades and gain are ignored — `srcInMs..srcOutMs` is the on-screen span. `collect_warnings()` surfaces ignored fields.
 
-#### Preview
-- Reuse scene compositor text path / glyphon path where available; fallback to CPU/bitmap text render for debug only, never parity-truth unless explicitly labeled. Preview/export must share layout/anchor semantics.
+#### Validation / N1
+- `validate_document` / contract integration present in backend commit; invalid/missing values should warn/normalize per existing caption/text rules.
+- `document_rev` includes effective text/style/timing fields via document serialization (N1 rule).
 
-#### Validation rules
-- `validate_document`: reject/normalize invalid color, non-positive size, unknown align, empty text (warn or skip), missing font fallback, oversize duration/negative timing.
-- AssetContext: font files, if project-relative, must pass project-relative/no-`..`/no-absolute rules.
-- `document_rev` includes effective text/style/timing fields (N1 rule).
-
-#### i18n / UX needs
-- UI labels for text tool, font/size/color/bg/align/outline controls, validation errors.
-- All locales required; no `tAny` for shipped strings.
-- A11y: keyboard focus, labels, contrast warning (non-blocking).
-
-#### DoD (proposal acceptance)
-- [ ] Spec delta accepted (schema + migration + N1 rev matrix).
-- [ ] Export parity artifacts for drawtext/ASS path pair; capability-skip explicit.
-- [ ] Preview parity for text layout/anchors.
-- [ ] Font licensing/fallback documented.
-- [ ] i18n keys all locales + a11y pass.
+#### Remaining DoD (post-backend)
+- [ ] SPARK UI: mounted text-clip create/edit/inspect controls, i18n, a11y, no `tAny`.
+- [ ] FORGE i18n: key drafting/translation for text clip UI/errors.
+- [ ] Export/preview parity artifacts for text clips (named path pair, tolerance, capability-skip).
+- [ ] Font licensing/fallback documented for glyphon/ASS path.
+- [ ] Follow-up spec decision: lift v1 limits (z-order/layer compositing, transitions/transform on text clips) or document as 0.7.x constraints.
 
 ### 11.2 Remaining wave gaps
 
