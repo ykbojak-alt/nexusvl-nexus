@@ -1,7 +1,7 @@
 # NexusVL Editor Implementation — Master Index
 
 Technical index for the NexusVL editor/export epic (E0–E5).  
-For product/priority view see [ROADMAP-EDITOR.md](./ROADMAP-EDITOR.md). This document is the implementation/status index: phases, contracts, specs, impl specs, acceptance checklists, reviews, and open nit tracker.
+For product/priority view see [ROADMAP-EDITOR.md](../ROADMAP-EDITOR.md). This document is the implementation/status index: phases, contracts, specs, impl specs, acceptance checklists, reviews, and open nit tracker.
 
 **Last updated:** 2026-12-02 (W-ED-STATUS-SYNC)  
 **Master baseline:** `698a544` (`feat(editor-engine): E5-layout/social — templates, aspects, C3 precedence`, W-ED-E5L-IMPL) — последний editor-engine коммит; `66f5dd8` docs/licenses above it; E3-B `480e109`/`35b7e18`, E3-A `c5f7329` ниже по истории.  
@@ -161,7 +161,7 @@ These are webview/desktop features layered **on** the engine artifacts; they do 
 
 ```text
 docs/recorder/EDITOR-IMPLEMENTATION.md      # this file
-docs/recorder/ROADMAP-EDITOR.md             # product-facing roadmap
+docs/ROADMAP-EDITOR.md                      # product-facing roadmap (../ROADMAP-EDITOR.md)
 docs/recorder/ARCH-wrece{0,2,3,4,5}spec.md  # canonical phase specs
 reports/ARCH-wede{0..5}accept.md            # acceptance checklists
 reports/ARCH-wede3implspec.md               # E3 impl spec

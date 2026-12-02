@@ -46,8 +46,9 @@ ffmpeg; every edit writes a **new asset**, the original is not overwritten.
 - **Save audio only** — extract the sound to `.m4a` (AAC 256k) as a new asset.
 - **Remove silences ({n})** — automatic silence detection (−35 dB, pauses ≥0.5 s), keep
   ranges with a **pad** (sec, default 0.4), cuts all pauses in one `cut_ranges` pass.
-- **Snapshot and loop:** **Save frame** saves the current position as a new asset;
-  **AB-loop A→B** repeats the segment between points A and B during playback.
+- **Snapshot, loop and split:** **Save frame** saves the current position as a new asset;
+  **AB-loop A→B** repeats the segment between points A and B; **Split at playhead** cuts the
+  video at the playhead into two new assets.
 - **Guide:** [docs/PLAYER-GUIDE.en.md](docs/PLAYER-GUIDE.en.md) — full guide (player,
   trim, audio, silence, troubleshooting).
 

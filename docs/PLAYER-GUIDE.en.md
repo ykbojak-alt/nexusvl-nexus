@@ -145,12 +145,36 @@ The player and Library read local files as follows:
 So "on Linux+desktop — via `media_src`, elsewhere — directly via the asset protocol" is
 exactly the behaviour you see when opening an asset in the player.
 
+## 5c. Frame snapshot, split and A→B loop
+
+In the player's control panel (next to Replace audio / Save audio only) there are frame
+and loop buttons — all act on the **current playhead position** `currentTime`.
+
+- **Save frame** — saves the **current frame** as a new image asset (`library_snapshot`,
+  `timeMs`). The result is a new Library item ("Snapshot saved · Created new asset"),
+  opened in the Library.
+- **Split at playhead** — splits the video into **two new assets** at the playhead
+  (`task_split`). The button is **disabled** while playing and when the playhead is within
+  **1 s** of the start or end (nothing to cut at the edges). The result is "Split completed ·
+  Created two new assets"; the original is untouched.
+- **AB-loop A→B** — loops the segment between points **A** and **B** during playback (the
+  badge toggles between **AB-loop on** and **AB-loop A→B**).
+  - **Set loop A** and **Set loop B** set points A and B at the current position. By default
+    (first toggle on) A = clip start, B = clip end (the whole clip). B can only be set after
+    A; while the loop is on the A/B buttons are disabled — turn the loop off first.
+  - When playback reaches B it jumps back to A (the loop).
+
+> **Sources:** snapshot/split/AB-loop are video-oriented. The loop length must be positive
+> (A before B); otherwise — "Invalid loop point".
+
 ## 6. What you get out
 
 Every operation creates a **new asset** — the source is not overwritten:
 - Trim → a new video asset of the chosen range;
 - Replace audio → a new video asset with a swapped audio track;
 - Save audio only → a new `.m4a` (sound only);
+- Save frame → a new image asset (the current position's frame);
+- Split at playhead → **two** new assets (a cut at the playhead);
 - Remove silences → a new video asset without pauses.
 
 New assets appear in the Library straight away with a clear name (e.g. "Cut of
@@ -158,7 +182,7 @@ New assets appear in the Library straight away with a clear name (e.g. "Cut of
 
 ## 7. Known limitations
 
-1. **MVP editing** — trim/audio/silence go through ffmpeg, with no preview of the result
+1. **MVP editing** — trim/audio/silence/split go through ffmpeg, with no preview of the result
    before saving (the result shows up in the Library as a new asset).
 2. **Silence scanning** uses fixed detection parameters (−35 dB / 0.5 s); only `pad` is
    adjustable. The waveform is approximate (≈200 peaks), not an exact oscillogram.
