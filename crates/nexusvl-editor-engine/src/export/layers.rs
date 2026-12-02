@@ -64,6 +64,10 @@ pub struct ClipChain {
     /// Overlay origin on canvas (px).
     pub x: i64,
     pub y: i64,
+    /// Animated overlay position (slide transitions / zoom recentering):
+    /// `(x_expr, y_expr)` evaluated per frame by `overlay` (`t` = output
+    /// timeline seconds). `None` → static `x`/`y`.
+    pub pos_expr: Option<(String, String)>,
     /// `enable=between(t,…)` window seconds (output timeline).
     pub t0_s: f64,
     pub t1_s: f64,
@@ -321,41 +325,128 @@ pub fn plan(
             f.push_str(&format!(
                 ",scale={tw}:{th}:force_original_aspect_ratio=decrease,pad={tw}:{th}:(ow-iw)/2:(oh-ih)/2,setsar=1"
             ));
-            // Alpha domain: needed for layer opacity and/or transitions.
-            // fade (alpha) SETS the alpha ramp; colorchannelmixer then
-            // multiplies layer opacity on top — order matters.
-            let has_tr = p.transition_in.is_some() || p.transition_out.is_some();
-            if layer.opacity < 1.0 || has_tr {
-                f.push_str(",format=rgba");
-            }
+            // --- E6 transition catalog -----------------------------------
+            // `t`/`T` in every expression = output-timeline seconds: clip
+            // frames carry shifted PTS (setpts above), so scale eval=frame
+            // `t`, geq `T`, and the overlay x/y `t` all share one clock.
+            // Spatial kinds animate the clip rect; alpha kinds keep the
+            // linear `fade` ramps (Dissolve = Crossfade alias).
+            use crate::document::TransitionKind as TK;
+            let mut geq_factors: Vec<String> = Vec::new();
+            let mut zoom_factors: Vec<String> = Vec::new();
+            let mut pos_x: Vec<String> = Vec::new();
+            let mut pos_y: Vec<String> = Vec::new();
+            let mut fade_in_d: Option<f64> = None;
+            let mut fade_out: Option<(f64, f64)> = None; // (st_s, d_s)
             if let Some(t) = p.transition_in {
-                // st = clip head on the output-timeline PTS; d already
-                // clamped to the clip span by the resolver.
-                f.push_str(&format!(
-                    ",fade=t=in:st={t0:.3}:d={:.3}:alpha=1",
-                    t.duration_ms as f64 / 1000.0
-                ));
+                let d = t.duration_ms as f64 / 1000.0;
+                let pr = prog_expr("t", t0, d);
+                match t.kind {
+                    TK::Crossfade | TK::Dip | TK::Dissolve => fade_in_d = Some(d),
+                    TK::ZoomIn => {
+                        zoom_factors.push(format!("(0.5+0.5*{pr})"));
+                        fade_in_d = Some(d);
+                    }
+                    TK::ZoomOut => {
+                        zoom_factors.push(format!("(1.5-0.5*{pr})"));
+                        fade_in_d = Some(d);
+                    }
+                    // Slide: offset = ±rect_size * (1 - p_in), px units.
+                    TK::SlideLeft => pos_x.push(format!("+{tw}*(1-({pr}))")),
+                    TK::SlideRight => pos_x.push(format!("-{tw}*(1-({pr}))")),
+                    TK::SlideUp => pos_y.push(format!("+{th}*(1-({pr}))")),
+                    TK::SlideDown => pos_y.push(format!("-{th}*(1-({pr}))")),
+                    // Wipe-in: reveal x < W*p (grows left → right).
+                    // geq's clock var is `T` (uppercase), not `t`.
+                    TK::Wipe => {
+                        let pr = prog_expr("T", t0, d);
+                        geq_factors.push(format!("if(lt(X,W*({pr})),1,0)"));
+                    }
+                }
             }
             if let Some(t) = p.transition_out {
                 let d = t.duration_ms as f64 / 1000.0;
+                let pr = prog_expr("t", t1, d);
                 match t.kind {
-                    // Crossfade: ramp down across the extended tail
-                    // [t1, t1v) — overlaps the next clip's fade-in.
-                    crate::document::TransitionKind::Crossfade => {
-                        f.push_str(&format!(",fade=t=out:st={t1:.3}:d={d:.3}:alpha=1"));
-                    }
                     // Dip: ramp down inside the clip's own tail.
-                    crate::document::TransitionKind::Dip => {
-                        f.push_str(&format!(
-                            ",fade=t=out:st={:.3}:d={d:.3}:alpha=1",
-                            t1 - d
-                        ));
+                    TK::Dip => fade_out = Some((t1 - d, d)),
+                    TK::Crossfade | TK::Dissolve => fade_out = Some((t1, d)),
+                    TK::ZoomIn => {
+                        zoom_factors.push(format!("(1+0.5*{pr})"));
+                        fade_out = Some((t1, d));
+                    }
+                    TK::ZoomOut => {
+                        zoom_factors.push(format!("(1-0.5*{pr})"));
+                        fade_out = Some((t1, d));
+                    }
+                    TK::SlideLeft => pos_x.push(format!("-{tw}*({pr})")),
+                    TK::SlideRight => pos_x.push(format!("+{tw}*({pr})")),
+                    TK::SlideUp => pos_y.push(format!("-{th}*({pr})")),
+                    TK::SlideDown => pos_y.push(format!("+{th}*({pr})")),
+                    // Wipe-out: visible x >= W*p (conceal sweeps L → R).
+                    TK::Wipe => {
+                        let pr = prog_expr("T", t1, d);
+                        geq_factors.push(format!("if(gte(X,W*({pr})),1,0)"));
                     }
                 }
+            }
+            // Zoom: uniform per-frame scale of the padded clip frame;
+            // overlay recentering below keeps the rect center fixed.
+            if !zoom_factors.is_empty() {
+                let zf = zoom_factors.join("*");
+                f.push_str(&format!(
+                    ",scale=w='iw*({zf})':h='ih*({zf})':eval=frame,setsar=1"
+                ));
+            }
+            // Alpha domain: needed for layer opacity, alpha fades, or a
+            // wipe mask. fade (alpha) ramps; geq multiplies the wipe
+            // reveal; colorchannelmixer then multiplies layer opacity —
+            // order matters.
+            let needs_rgba = layer.opacity < 1.0
+                || fade_in_d.is_some()
+                || fade_out.is_some()
+                || !geq_factors.is_empty();
+            if needs_rgba {
+                f.push_str(",format=rgba");
+            }
+            if !geq_factors.is_empty() {
+                let a = geq_factors.join("*");
+                // geq `T` = frame pts seconds (output timeline, same as
+                // the overlay `t` clock). NOTE: geq is per-pixel — slow
+                // on large clips; wipe is opt-in per clip.
+                f.push_str(&format!(
+                    ",geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*{a}'"
+                ));
+            }
+            if let Some(d) = fade_in_d {
+                f.push_str(&format!(",fade=t=in:st={t0:.3}:d={d:.3}:alpha=1"));
+            }
+            if let Some((st, d)) = fade_out {
+                f.push_str(&format!(",fade=t=out:st={st:.3}:d={d:.3}:alpha=1"));
             }
             if layer.opacity < 1.0 {
                 f.push_str(&format!(",colorchannelmixer=aa={:.3}", layer.opacity));
             }
+            // Animated overlay position: slide px terms + zoom recenter
+            // (`w`/`h` = per-frame overlay dims from the eval=frame scale).
+            let pos_expr = if pos_x.is_empty() && pos_y.is_empty() && zoom_factors.is_empty()
+            {
+                None
+            } else {
+                let mut xe = ox.to_string();
+                for term in &pos_x {
+                    xe.push_str(term);
+                }
+                let mut ye = oy.to_string();
+                for term in &pos_y {
+                    ye.push_str(term);
+                }
+                if !zoom_factors.is_empty() {
+                    xe.push_str(&format!("+({tw}-w)/2"));
+                    ye.push_str(&format!("+({th}-h)/2"));
+                }
+                Some((xe, ye))
+            };
             let label = format!("[lvc{vseq}]");
             f.push_str(&label);
             g.video.push(ClipChain {
@@ -364,6 +455,7 @@ pub fn plan(
                 label,
                 x: ox,
                 y: oy,
+                pos_expr,
                 t0_s: t0,
                 t1_s: t1v,
             });
@@ -420,18 +512,20 @@ pub fn plan(
             if let Some(t) = p.transition_out {
                 let d = t.duration_ms as f64 / 1000.0;
                 match t.kind {
-                    // Crossfade: ramp across the extended tail
-                    // [dur, dur+D) — overlaps the next clip's fade-in.
-                    crate::document::TransitionKind::Crossfade => {
-                        f.push_str(&format!(
-                            ",afade=t=out:st={out_clip_dur_s:.3}:d={d:.3}:curve=qsin"
-                        ));
-                    }
                     // Dip: ramp inside the clip's own tail.
                     crate::document::TransitionKind::Dip => {
                         f.push_str(&format!(
                             ",afade=t=out:st={:.3}:d={d:.3}:curve=qsin",
                             (out_clip_dur_s - d).max(0.0)
+                        ));
+                    }
+                    // Every other kind (incl. spatial — audio has no
+                    // spatial meaning): ramp across the extended tail
+                    // [dur, dur+D), overlapping the next clip's
+                    // fade-in.
+                    _ => {
+                        f.push_str(&format!(
+                            ",afade=t=out:st={out_clip_dur_s:.3}:d={d:.3}:curve=qsin"
                         ));
                     }
                 }
@@ -470,6 +564,13 @@ fn atempo_chain(speed: f64) -> String {
 /// ffmpeg seconds with millisecond precision (same as export::secs).
 fn secs(ms: i64) -> String {
     format!("{:.3}", ms as f64 / 1000.0)
+}
+
+/// Clamped 0→1 progress expression for an edge window: `var` is the
+/// filter's clock variable (`t` for scale/overlay, `T` for geq),
+/// `start_s`/`d_s` are output-timeline seconds.
+fn prog_expr(var: &str, start_s: f64, d_s: f64) -> String {
+    format!("min(max(({var}-{start_s:.3})/{d_s:.3},0),1)")
 }
 
 #[cfg(test)]
@@ -642,6 +743,71 @@ mod tests {
         assert!(a.filter.contains("end=2.500"), "{}", a.filter);
         // fade-out starts at nominal clip-local end (2.0s)
         assert!(a.filter.contains("afade=t=out:st=2.000:d=0.500:curve=qsin"), "{}", a.filter);
+    }
+
+    #[test]
+    fn spatial_transitions_emit_position_geq_and_zoom_chains() {
+        use crate::document::{ClipTransition, TransitionKind as TK};
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        let mk = |kind_in: TK, kind_out: TK| {
+            let mut c = clip("v", "v.mp4", "project");
+            c.src_out_ms = 2_000;
+            c.transition_in = Some(ClipTransition { kind: kind_in, duration_ms: 400 });
+            c.transition_out = Some(ClipTransition { kind: kind_out, duration_ms: 300 });
+            c
+        };
+        // Slide left in + slide left out → animated overlay x, no alpha.
+        let d = doc_with(vec![layer("L", LayerKind::Video, vec![mk(TK::SlideLeft, TK::SlideLeft)])]);
+        let mut dd = d;
+        dd.timeline.duration_ms = 4_000;
+        let mut w = Vec::new();
+        let g = plan(&dd, dir.path(), None, 64, 48, 10, 4_000, &mut w);
+        let v = &g.video[0];
+        assert!((v.t1_s - 2.3).abs() < 1e-6, "slide-out extends vis_end: {}", v.t1_s);
+        let (xe, ye) = v.pos_expr.as_ref().expect("slide → pos_expr");
+        assert!(xe.contains("64*(1-(min(max((t-0.000)/0.400,0),1)))"), "{xe}");
+        assert!(xe.contains("-64*(min(max((t-2.000)/0.300,0),1))"), "{xe}");
+        assert!(!v.filter.contains("fade="), "slide has no alpha fade: {}", v.filter);
+        assert!(!v.filter.contains("format=rgba"), "slide needs no rgba: {}", v.filter);
+        assert_eq!(ye, "0");
+
+        // Wipe both edges → geq alpha mask with T-clock factors.
+        let d = doc_with(vec![layer("L", LayerKind::Video, vec![mk(TK::Wipe, TK::Wipe)])]);
+        let mut dd = d;
+        dd.timeline.duration_ms = 4_000;
+        let g = plan(&dd, dir.path(), None, 64, 48, 10, 4_000, &mut w);
+        let f = &g.video[0].filter;
+        assert!(f.contains("format=rgba"), "{f}");
+        assert!(f.contains("geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*"), "{f}");
+        assert!(f.contains("if(lt(X,W*(min(max((T-0.000)/0.400,0),1))),1,0)"), "{f}");
+        assert!(f.contains("if(gte(X,W*(min(max((T-2.000)/0.300,0),1))),1,0)"), "{f}");
+        assert!(g.video[0].pos_expr.is_none(), "wipe does not move the rect");
+
+        // Zoom in/out → scale eval=frame + recentered overlay exprs + fades.
+        let d = doc_with(vec![layer("L", LayerKind::Video, vec![mk(TK::ZoomIn, TK::ZoomOut)])]);
+        let mut dd = d;
+        dd.timeline.duration_ms = 4_000;
+        let g = plan(&dd, dir.path(), None, 64, 48, 10, 4_000, &mut w);
+        let v = &g.video[0];
+        let f = &v.filter;
+        assert!(f.contains("scale=w='iw*((0.5+0.5*min(max((t-0.000)/0.400,0),1))*(1-0.5*min(max((t-2.000)/0.300,0),1)))':h='ih*((0.5+0.5*min(max((t-0.000)/0.400,0),1))*(1-0.5*min(max((t-2.000)/0.300,0),1)))':eval=frame"), "{f}");
+        assert!(f.contains("fade=t=in:st=0.000:d=0.400:alpha=1"), "{f}");
+        assert!(f.contains("fade=t=out:st=2.000:d=0.300:alpha=1"), "{f}");
+        let (xe, ye) = v.pos_expr.as_ref().unwrap();
+        assert!(xe.contains("+(64-w)/2"), "{xe}");
+        assert!(ye.contains("+(48-h)/2"), "{ye}");
+
+        // Dissolve = crossfade alias → same fade chain, extended tail.
+        let d = doc_with(vec![layer("L", LayerKind::Video, vec![mk(TK::Dissolve, TK::Dissolve)])]);
+        let mut dd = d;
+        dd.timeline.duration_ms = 4_000;
+        let g = plan(&dd, dir.path(), None, 64, 48, 10, 4_000, &mut w);
+        let v = &g.video[0];
+        assert!((v.t1_s - 2.3).abs() < 1e-6);
+        assert!(v.filter.contains("fade=t=in:st=0.000:d=0.400:alpha=1"), "{}", v.filter);
+        assert!(v.filter.contains("fade=t=out:st=2.000:d=0.300:alpha=1"), "{}", v.filter);
+        assert!(v.pos_expr.is_none());
     }
 
     #[test]

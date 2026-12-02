@@ -189,12 +189,37 @@ pub enum LayerKind {
 /// - `transitionOut` + [`TransitionKind::Dip`]: fade-out INSIDE the
 ///   clip's last `durationMs`; the incoming clip then fades in alone —
 ///   a dip through the layers below. No visibility extension.
+///
+/// Spatial kinds (W-070 transition catalog): `Slide*`/`Wipe`/`Zoom*`
+/// animate the clip's canvas rect during the same windows — `transitionIn`
+/// over the clip's first `durationMs`, `transitionOut` across the extended
+/// tail `[out_end, out_end + durationMs)` (all non-`Dip` kinds extend
+/// `vis_end_ms`, same as `Crossfade`). `Dissolve` is a semantic alias of
+/// `Crossfade` (a dissolve IS a crossfade; kept distinct so the schema
+/// can grow curve variants without a migration). On audio clips every
+/// kind degrades to the gain ramps — spatial kinds have no audio meaning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TransitionKind {
     #[default]
     Crossfade,
     Dip,
+    /// Crossfade alias (film-term naming; identical ramps today).
+    Dissolve,
+    /// Content moves left: enters from the right edge / exits left.
+    SlideLeft,
+    /// Content moves right: enters from the left edge / exits right.
+    SlideRight,
+    /// Content moves up: enters from below / exits upward.
+    SlideUp,
+    /// Content moves down: enters from above / exits downward.
+    SlideDown,
+    /// Rectangular reveal sweeping left → right on both edges.
+    Wipe,
+    /// Scale grows through the transition (0.5→1 in, 1→1.5 out) + fade.
+    ZoomIn,
+    /// Scale shrinks through the transition (1.5→1 in, 1→0.5 out) + fade.
+    ZoomOut,
 }
 
 /// One edge transition: kind + duration in output-timeline ms.

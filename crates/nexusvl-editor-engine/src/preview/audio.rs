@@ -417,15 +417,19 @@ impl AudioMixer {
                 if let Some(t) = tr_out {
                     if t.duration_ms > 0 {
                         match t.kind {
-                            crate::document::TransitionKind::Crossfade => {
-                                // Ramp down across [oe, oe_vis).
-                                let p = ((ms - oe) / t.duration_ms as f64).clamp(0.0, 1.0);
-                                g *= (p * std::f64::consts::FRAC_PI_2).cos();
-                            }
+                            // Dip: ramp down inside [oe-D, oe).
                             crate::document::TransitionKind::Dip => {
                                 // Ramp down inside [oe-D, oe).
                                 let p = ((oe - ms) / t.duration_ms as f64).clamp(0.0, 1.0);
                                 g *= (p * std::f64::consts::FRAC_PI_2).sin();
+                            }
+                            // Every other kind (incl. spatial — audio
+                            // has no spatial meaning): ramp down across
+                            // the extended tail [oe, oe+D), same as
+                            // export's afade on the extended atrim.
+                            _ => {
+                                let p = ((ms - oe) / t.duration_ms as f64).clamp(0.0, 1.0);
+                                g *= (p * std::f64::consts::FRAC_PI_2).cos();
                             }
                         }
                     }

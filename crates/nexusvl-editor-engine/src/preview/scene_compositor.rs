@@ -75,6 +75,9 @@ pub struct ClipDraw {
     pub crop: Option<CropRect>,
     /// Layer opacity multiplier (0.0–1.0) applied at blend time.
     pub opacity: f64,
+    /// Optional canvas-space scissor rect (wipe transitions): pixels
+    /// outside are not drawn. `None` = unclipped.
+    pub reveal: Option<(i64, i64, i64, i64)>,
 }
 
 impl SceneCompositor {
@@ -174,6 +177,7 @@ impl SceneCompositor {
                         self.spec.fill_crop,
                         None,
                         1.0,
+                        None,
                     );
                 }
                 let scratch = self.zoom_scratch.borrow();
@@ -191,6 +195,7 @@ impl SceneCompositor {
                     false,
                     Some(crop),
                     1.0,
+                    None,
                 );
             }
             (Some(b), _) => {
@@ -201,6 +206,7 @@ impl SceneCompositor {
                     self.spec.fill_crop,
                     None,
                     1.0,
+                    None,
                 );
             }
             (None, _) => {}
@@ -215,6 +221,7 @@ impl SceneCompositor {
                 false,
                 draw.crop,
                 draw.opacity,
+                draw.reveal,
             );
         }
         // 4. camera PiP
@@ -226,6 +233,7 @@ impl SceneCompositor {
                 false,
                 None,
                 1.0,
+                None,
             );
         }
         // 5. cursor overlay (rasterized by caller; export z-order slot:
@@ -249,7 +257,8 @@ impl SceneCompositor {
 
     /// Canvas-sized blit — `dst_w`/`dst_h` are the destination buffer's
     /// pixel dims (canvas for normal calls, `screen_rect` for the zoom
-    /// `[vfit]` scratch).
+    /// `[vfit]` scratch). `dst_clip` optionally scissors the draw to a
+    /// canvas-space rect (wipe transitions).
     #[allow(clippy::too_many_arguments)]
     fn blit_scaled(
         &self,
@@ -263,9 +272,10 @@ impl SceneCompositor {
         fill_crop: bool,
         src_crop: Option<CropRect>,
         opacity: f64,
+        dst_clip: Option<(i64, i64, i64, i64)>,
     ) {
         self.blit_scaled_buf(
-            dst, dst_w, dst_h, src, src_w, src_h, rect, fill_crop, src_crop, opacity,
+            dst, dst_w, dst_h, src, src_w, src_h, rect, fill_crop, src_crop, opacity, dst_clip,
         );
     }
 
@@ -275,7 +285,8 @@ impl SceneCompositor {
     /// inside the rect. `src_crop` selects a pixel window inside the
     /// source frame (clamped to bounds) that is treated as the image to
     /// fit; `opacity` (0–1) alpha-blends over whatever is already in
-    /// `dst`.
+    /// `dst`; `dst_clip` (canvas px) restricts which destination pixels
+    /// are written.
     #[allow(clippy::too_many_arguments)]
     fn blit_scaled_buf(
         &self,
@@ -289,6 +300,7 @@ impl SceneCompositor {
         fill_crop: bool,
         src_crop: Option<CropRect>,
         opacity: f64,
+        dst_clip: Option<(i64, i64, i64, i64)>,
     ) {
         let (cw, ch) = (dst_w, dst_h);
         if src_w == 0 || src_h == 0 || rect.2 <= 0 || rect.3 <= 0 {
@@ -321,6 +333,17 @@ impl SceneCompositor {
             return;
         }
         let op = opacity.clamp(0.0, 1.0);
+        // Optional scissor (wipe reveal windows): canvas-space bounds
+        // every written pixel must stay inside.
+        let (cx0, cy0, cx1, cy1) = match dst_clip {
+            Some((x, y, w, h)) => (
+                x.max(0) as usize,
+                y.max(0) as usize,
+                (x + w).min(cw as i64).max(0) as usize,
+                (y + h).min(ch as i64).max(0) as usize,
+            ),
+            None => (0, 0, cw, ch),
+        };
         // Contain path: fitted box centered in the rect; letterbox bars
         // keep the background. Computed and returned early.
         if !fill_crop {
@@ -329,10 +352,10 @@ impl SceneCompositor {
             let dh = eh as f64 * scale;
             let ox = rect.0 as f64 + (rect.2 as f64 - dw) / 2.0;
             let oy = rect.1 as f64 + (rect.3 as f64 - dh) / 2.0;
-            let fdx0 = ox.round().max(0.0) as usize;
-            let fdy0 = oy.round().max(0.0) as usize;
-            let fdx1 = (ox + dw).round().min(cw as f64).max(0.0) as usize;
-            let fdy1 = (oy + dh).round().min(ch as f64).max(0.0) as usize;
+            let fdx0 = ox.round().max(cx0 as f64) as usize;
+            let fdy0 = oy.round().max(cy0 as f64) as usize;
+            let fdx1 = (ox + dw).round().min(cx1 as f64).max(0.0) as usize;
+            let fdy1 = (oy + dh).round().min(cy1 as f64).max(0.0) as usize;
             if fdx1 <= fdx0 || fdy1 <= fdy0 {
                 return;
             }
@@ -371,9 +394,16 @@ impl SceneCompositor {
         let map_sw = vw;
         let map_sh = vh;
 
-        // Cover path: dst rect px → visible source window px.
-        for dy in dy0..dy1 {
-            for dx in dx0..dx1 {
+        // Cover path: dst rect px → visible source window px. The
+        // normalization domain stays the canvas-clipped rect; the
+        // optional scissor only restricts which pixels get written.
+        let (lx0, ly0) = (dx0.max(cx0), dy0.max(cy0));
+        let (lx1, ly1) = (dx1.min(cx1), dy1.min(cy1));
+        if lx1 <= lx0 || ly1 <= ly0 {
+            return;
+        }
+        for dy in ly0..ly1 {
+            for dx in lx0..lx1 {
                 let u = ex as f64
                     + map_sx
                     + (dx - dx0) as f64 / (dx1 - dx0).max(1) as f64 * map_sw;
@@ -587,7 +617,7 @@ mod tests {
         let c = SceneCompositor::new(spec()).unwrap();
         let red = vec![255u8, 0, 0, 255].repeat(4);
         let blue = vec![0u8, 0, 255, 255].repeat(4);
-        let draw = |x, y| ClipDraw { rect: (x, y, 2, 2), crop: None, opacity: 1.0 };
+        let draw = |x, y| ClipDraw { rect: (x, y, 2, 2), crop: None, opacity: 1.0, reveal: None };
         let layers = [
             (LayerFrame { rgba: &red, width: 2, height: 2 }, draw(0, 0)),
             (LayerFrame { rgba: &blue, width: 2, height: 2 }, draw(1, 1)),
@@ -615,6 +645,7 @@ mod tests {
             rect: (0, 0, 2, 1),
             crop: Some(CropRect { x: 1, y: 0, w: 2, h: 1 }),
             opacity: 0.5,
+            reveal: None,
         };
         let layers = [(LayerFrame { rgba: &src, width: 4, height: 1 }, draw)];
         let mut t = FrameTarget::new(4, 4);
@@ -626,6 +657,32 @@ mod tests {
         assert_eq!(t.rgba[i0 + 1], 0);
         assert_eq!(t.rgba[i1 + 1], 128, "green channel blended");
         assert_eq!(t.rgba[i1], 0, "no red leak from crop offset");
+    }
+
+    #[test]
+    fn reveal_scissor_clips_layer_draw() {
+        // Wipe transitions: ClipDraw.reveal restricts written pixels to
+        // a canvas-space sub-rect — the mirror of export's geq mask.
+        let c = SceneCompositor::new(spec()).unwrap();
+        let red = vec![255u8, 0, 0, 255].repeat(16);
+        let draw = ClipDraw {
+            rect: (0, 0, 4, 4),
+            crop: None,
+            opacity: 1.0,
+            // Only the left half of the 4x4 rect may draw.
+            reveal: Some((0, 0, 2, 4)),
+        };
+        let layers = [(LayerFrame { rgba: &red, width: 4, height: 4 }, draw)];
+        let mut t = FrameTarget::new(4, 4);
+        c.render(None, None, &layers, None, None, 0, &mut t).unwrap();
+        let px = |x: usize, y: usize| {
+            let i = (y * 4 + x) * 4;
+            t.rgba[i..i + 4].to_vec()
+        };
+        assert_eq!(px(0, 0), vec![255, 0, 0, 255], "inside reveal draws");
+        assert_eq!(px(1, 3), vec![255, 0, 0, 255], "inside reveal draws");
+        assert_eq!(px(2, 0), vec![0, 0, 0, 255], "outside reveal stays bg");
+        assert_eq!(px(3, 3), vec![0, 0, 0, 255], "outside reveal stays bg");
     }
 
     #[test]

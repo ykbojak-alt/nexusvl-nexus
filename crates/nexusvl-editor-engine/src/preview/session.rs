@@ -629,7 +629,7 @@ impl PreviewSession {
             };
             clip_draws.insert(
                 (p.layer_index, p.clip_index),
-                ClipDraw { rect, crop: clip.crop, opacity: p.opacity },
+                ClipDraw { rect, crop: clip.crop, opacity: p.opacity, reveal: None },
             );
         }
         let layer_decoders: HashMap<String, Box<dyn FrameDecoder>> = layer_decoder_specs
@@ -1166,9 +1166,33 @@ impl PreviewSession {
             .filter_map(|(p, r)| {
                 let raw = r.as_ref()?;
                 let mut draw = *self.clip_draws.get(&(p.layer_index, p.clip_index))?;
-                // E5 transitions: per-frame alpha ramp — the preview
-                // mirror of export's fade/enable-window chains.
-                draw.opacity *= p.transition_alpha_at(out_ms);
+                // E5/E6 transitions: per-frame fx — alpha ramp plus
+                // slide offsets, zoom scale about the rect center, and
+                // wipe reveal windows. The preview mirror of export's
+                // fade/overlay-expr/scale-eval/geq chains.
+                let fx = p.transition_fx_at(out_ms);
+                draw.opacity *= fx.alpha;
+                if fx.dx != 0.0 || fx.dy != 0.0 || fx.scale != 1.0 {
+                    let (x, y, w, h) = draw.rect;
+                    let (wf, hf) = (w as f64, h as f64);
+                    let nw = (wf * fx.scale).max(1.0);
+                    let nh = (hf * fx.scale).max(1.0);
+                    draw.rect = (
+                        (x as f64 + (wf - nw) / 2.0 + fx.dx * wf).round() as i64,
+                        (y as f64 + (hf - nh) / 2.0 + fx.dy * hf).round() as i64,
+                        nw.round() as i64,
+                        nh.round() as i64,
+                    );
+                }
+                if let Some((rx, ry, rw, rh)) = fx.reveal {
+                    let (x, y, w, h) = draw.rect;
+                    draw.reveal = Some((
+                        x + (rx * w as f64).round() as i64,
+                        y + (ry * h as f64).round() as i64,
+                        (rw * w as f64).round().max(0.0) as i64,
+                        (rh * h as f64).round().max(0.0) as i64,
+                    ));
+                }
                 Some((
                     LayerFrame {
                         rgba: raw.rgba.as_slice(),

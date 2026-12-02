@@ -346,6 +346,26 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
                         layer.id, clip.id, tr.duration_ms
                     ));
                 }
+                // Spatial kinds on an audio-only clip degrade to the
+                // gain ramps — the slide/wipe/zoom has no audio meaning.
+                if layer.kind == crate::document::LayerKind::Audio
+                    && !matches!(
+                        tr.kind,
+                        crate::document::TransitionKind::Crossfade
+                            | crate::document::TransitionKind::Dip
+                            | crate::document::TransitionKind::Dissolve
+                    )
+                {
+                    warnings.push(format!(
+                        "layer '{}' clip '{}': {edge} kind '{}' on audio clip — only the gain ramp applies",
+                        layer.id,
+                        clip.id,
+                        serde_json::to_value(tr.kind)
+                            .ok()
+                            .and_then(|v| v.as_str().map(str::to_owned))
+                            .unwrap_or_else(|| "?".into())
+                    ));
+                }
             }
         }
     }

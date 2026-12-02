@@ -1457,9 +1457,15 @@ fn build_argv(
     let mut vcur = vbg;
     for (i, c) in layer_graph.video.iter().enumerate() {
         filters.push(c.filter.clone());
+        // Slide/zoom transitions carry per-frame position expressions;
+        // static clips keep the constant x:y form.
+        let pos = match &c.pos_expr {
+            Some((xe, ye)) => format!("x='{xe}':y='{ye}'"),
+            None => format!("x={}:y={}", c.x, c.y),
+        };
         filters.push(format!(
-            "{vcur}{}overlay={}:{}:enable='between(t,{:.3},{:.3})':eof_action=pass:format=auto[lv{i}]",
-            c.label, c.x, c.y, c.t0_s, c.t1_s
+            "{vcur}{}overlay={}:enable='between(t,{:.3},{:.3})':eof_action=pass:format=auto[lv{i}]",
+            c.label, pos, c.t0_s, c.t1_s
         ));
         vcur = format!("[lv{i}]");
     }

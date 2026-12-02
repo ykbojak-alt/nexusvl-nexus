@@ -31,8 +31,9 @@ pub struct ClipPlan {
     pub out_start_ms: i64,
     pub out_end_ms: i64,
     /// Visibility end on the output timeline: `out_end_ms` plus the
-    /// crossfade-out extension (dip transitions fade inside the nominal
-    /// span and do not extend). `clips_at` and decoders use this bound.
+    /// transition-out extension (every kind except `Dip` animates across
+    /// the tail; dip fades inside the nominal span and does not extend).
+    /// `clips_at` and decoders use this bound.
     pub vis_end_ms: i64,
     /// Edge transitions with durations already clamped to the clip's
     /// output span (`<= 0` durations resolve to `None`).
@@ -65,39 +66,134 @@ impl ClipPlan {
     /// Combined transition alpha at output time `out_ms` (1.0 outside
     /// ramps) — the preview-side mirror of export's `fade`/`afade`
     /// chains. Linear for video parity with `fade type=tri`; callers
-    /// square/curve it for audio (see `preview::audio`).
+    /// square/curve it for audio (see `preview::audio`). Spatial kinds
+    /// keep alpha at 1.0 except `Zoom*` (which also fade); use
+    /// [`Self::transition_fx_at`] for the full transform state.
     pub fn transition_alpha_at(&self, out_ms: i64) -> f64 {
-        let mut a = 1.0f64;
+        self.transition_fx_at(out_ms).alpha
+    }
+
+    /// Full per-frame transition state at output time `out_ms` — alpha
+    /// multiplier plus spatial offsets (fractions of the clip rect),
+    /// uniform scale about the rect center, and an optional normalized
+    /// reveal window `(x, y, w, h)` in `0..=1` clip-rect space (wipe).
+    /// Preview applies this to [`super::super::preview::scene_compositor::ClipDraw`];
+    /// export mirrors it with `overlay` position expressions, `scale
+    /// eval=frame`, and `geq` alpha masks — keep the two in lockstep.
+    pub fn transition_fx_at(&self, out_ms: i64) -> ClipFx {
+        let mut fx = ClipFx::default();
         if let Some(t) = self.transition_in {
             if t.duration_ms > 0 {
                 let p = (out_ms.saturating_sub(self.out_start_ms) as f64
                     / t.duration_ms as f64)
                 .clamp(0.0, 1.0);
-                a *= p;
+                fx.apply_in(t.kind, p);
             }
         }
         if let Some(t) = self.transition_out {
             if t.duration_ms > 0 {
                 match t.kind {
-                    // Crossfade: ramp down across the extension tail
-                    // [out_end, vis_end).
-                    TransitionKind::Crossfade => {
-                        let p = (out_ms.saturating_sub(self.out_end_ms) as f64
-                            / t.duration_ms as f64)
-                        .clamp(0.0, 1.0);
-                        a *= 1.0 - p;
-                    }
-                    // Dip: ramp down inside [out_end-D, out_end).
+                    // Dip fades inside the nominal span — no tail window.
                     TransitionKind::Dip => {
                         let p = (self.out_end_ms.saturating_sub(out_ms) as f64
                             / t.duration_ms as f64)
                         .clamp(0.0, 1.0);
-                        a *= p;
+                        fx.alpha *= p;
+                    }
+                    // Every other kind animates across the extended
+                    // tail [out_end, vis_end).
+                    _ => {
+                        let p = (out_ms.saturating_sub(self.out_end_ms) as f64
+                            / t.duration_ms as f64)
+                        .clamp(0.0, 1.0);
+                        fx.apply_out(t.kind, p);
                     }
                 }
             }
         }
-        a
+        fx
+    }
+}
+
+/// Per-frame transition transform state (see
+/// [`ClipPlan::transition_fx_at`]). `dx`/`dy` are fractions of the clip
+/// rect's width/height; `scale` is uniform about the rect center;
+/// `reveal` is a normalized sub-rect of the clip rect (wipe scissor).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ClipFx {
+    pub alpha: f64,
+    pub dx: f64,
+    pub dy: f64,
+    pub scale: f64,
+    pub reveal: Option<(f64, f64, f64, f64)>,
+}
+
+impl Default for ClipFx {
+    fn default() -> Self {
+        ClipFx { alpha: 1.0, dx: 0.0, dy: 0.0, scale: 1.0, reveal: None }
+    }
+}
+
+impl ClipFx {
+    /// `transitionIn` progress `p` (0→1 across the clip head).
+    fn apply_in(&mut self, kind: TransitionKind, p: f64) {
+        match kind {
+            TransitionKind::Crossfade
+            | TransitionKind::Dip
+            | TransitionKind::Dissolve => self.alpha *= p,
+            TransitionKind::SlideLeft => self.dx += 1.0 - p,
+            TransitionKind::SlideRight => self.dx -= 1.0 - p,
+            TransitionKind::SlideUp => self.dy += 1.0 - p,
+            TransitionKind::SlideDown => self.dy -= 1.0 - p,
+            TransitionKind::Wipe => self.intersect_reveal(0.0, 0.0, p, 1.0),
+            TransitionKind::ZoomIn => {
+                self.scale *= 0.5 + 0.5 * p;
+                self.alpha *= p;
+            }
+            TransitionKind::ZoomOut => {
+                self.scale *= 1.5 - 0.5 * p;
+                self.alpha *= p;
+            }
+        }
+    }
+
+    /// `transitionOut` progress `p` (0→1 across the extended tail;
+    /// `Dip` never reaches here — it fades inside the span).
+    fn apply_out(&mut self, kind: TransitionKind, p: f64) {
+        match kind {
+            TransitionKind::Crossfade | TransitionKind::Dissolve => self.alpha *= 1.0 - p,
+            TransitionKind::SlideLeft => self.dx -= p,
+            TransitionKind::SlideRight => self.dx += p,
+            TransitionKind::SlideUp => self.dy -= p,
+            TransitionKind::SlideDown => self.dy += p,
+            // Conceal sweeps left → right, mirroring the in-edge reveal.
+            TransitionKind::Wipe => self.intersect_reveal(p, 0.0, 1.0 - p, 1.0),
+            TransitionKind::ZoomIn => {
+                self.scale *= 1.0 + 0.5 * p;
+                self.alpha *= 1.0 - p;
+            }
+            TransitionKind::ZoomOut => {
+                self.scale *= 1.0 - 0.5 * p;
+                self.alpha *= 1.0 - p;
+            }
+            TransitionKind::Dip => {}
+        }
+    }
+
+    /// Intersect the current reveal window with `(x, y, w, h)` — both
+    /// edges may be wipes on a short clip.
+    fn intersect_reveal(&mut self, x: f64, y: f64, w: f64, h: f64) {
+        let r = match self.reveal {
+            Some((ax, ay, aw, ah)) => {
+                let nx = x.max(ax);
+                let ny = y.max(ay);
+                let nx1 = (x + w).min(ax + aw);
+                let ny1 = (y + h).min(ay + ah);
+                (nx, ny, (nx1 - nx).max(0.0), (ny1 - ny).max(0.0))
+            }
+            None => (x, y, w.max(0.0), h.max(0.0)),
+        };
+        self.reveal = Some(r);
     }
 }
 
@@ -147,8 +243,9 @@ fn plan_clip(
         return None;
     }
     // Transitions: durations clamp to the clip's output span; <=0 drops.
-    // Crossfade-out extends visibility past out_end (the tail overlaps
-    // the next clip's fade-in); dip stays inside the nominal span.
+    // Every non-Dip out-transition extends visibility past out_end (the
+    // tail overlaps the next clip's entrance — alpha for fades, motion
+    // for slide/wipe/zoom); dip stays inside the nominal span.
     let span = out_end - out_start;
     let clamp_tr = |t: Option<ClipTransition>| -> Option<ClipTransition> {
         t.filter(|t| t.duration_ms > 0).map(|mut t| {
@@ -160,7 +257,7 @@ fn plan_clip(
     let transition_out = clamp_tr(clip.transition_out);
     let vis_end = out_end
         + transition_out
-            .filter(|t| t.kind == TransitionKind::Crossfade)
+            .filter(|t| t.kind != TransitionKind::Dip)
             .map(|t| t.duration_ms)
             .unwrap_or(0);
     Some(ClipPlan {
@@ -451,6 +548,83 @@ mod tests {
         assert_eq!(kept[0].layer_id, "L2", "bottom layers shed first");
         assert_eq!(kept.last().unwrap().layer_id, "L9");
         assert!(w.iter().any(|x| x.contains("MAX_LAYERS")), "{w:?}");
+    }
+
+    fn plan_with_tr(kind_in: Option<TransitionKind>, kind_out: Option<TransitionKind>) -> ClipPlan {
+        let mut c = clip("fx", "f.mp4", 0, 4_000, 1_000); // out [1000,5000)
+        c.transition_in = kind_in.map(|kind| ClipTransition { kind, duration_ms: 500 });
+        c.transition_out = kind_out.map(|kind| ClipTransition { kind, duration_ms: 400 });
+        let mut doc = doc_with_layers(vec![TrackLayer {
+            id: "L".into(), kind: LayerKind::Video, name: String::new(), enabled: true,
+            locked: false, opacity: 1.0, blend: "normal".into(), clips: vec![c],
+        }]);
+        doc.timeline.duration_ms = 10_000;
+        resolve_clips(&doc).remove(0)
+    }
+
+    #[test]
+    fn fx_slide_offsets_and_alpha() {
+        // slide_left in: enters from +1 width → 0 over [1000,1500).
+        let p = plan_with_tr(Some(TransitionKind::SlideLeft), None);
+        let f0 = p.transition_fx_at(1_000);
+        assert!((f0.dx - 1.0).abs() < 1e-6 && f0.alpha == 1.0);
+        let fmid = p.transition_fx_at(1_250);
+        assert!((fmid.dx - 0.5).abs() < 1e-6);
+        assert_eq!(p.transition_fx_at(1_500).dx, 0.0);
+        // slide_left out: exits toward -1 over tail [5000,5400).
+        let p = plan_with_tr(None, Some(TransitionKind::SlideLeft));
+        assert_eq!(p.vis_end_ms, 5_400, "non-dip out extends vis_end");
+        let f = p.transition_fx_at(5_200); // p_out = 0.5
+        assert!((f.dx + 0.5).abs() < 1e-6 && f.alpha == 1.0);
+        assert_eq!(p.transition_fx_at(5_400).dx, -1.0);
+        // directions: up enters from below (+dy), down exits downward (+dy tail)
+        let p = plan_with_tr(Some(TransitionKind::SlideUp), Some(TransitionKind::SlideDown));
+        assert!(p.transition_fx_at(1_250).dy > 0.4);
+        assert!(p.transition_fx_at(5_200).dy > 0.4);
+    }
+
+    #[test]
+    fn fx_wipe_reveal_windows() {
+        let p = plan_with_tr(Some(TransitionKind::Wipe), Some(TransitionKind::Wipe));
+        // in-edge: reveal grows L→R over [1000,1500).
+        let r = p.transition_fx_at(1_250).reveal.unwrap();
+        assert!((r.0).abs() < 1e-6 && (r.2 - 0.5).abs() < 1e-6 && (r.3 - 1.0).abs() < 1e-6);
+        // mid-clip: full reveal.
+        let r = p.transition_fx_at(3_000).reveal.unwrap();
+        assert!((r.2 - 1.0).abs() < 1e-6);
+        // out-edge tail [5000,5400): conceal sweeps L→R — visible right part.
+        let r = p.transition_fx_at(5_200).reveal.unwrap(); // p_out=0.5
+        assert!((r.0 - 0.5).abs() < 1e-6 && (r.2 - 0.5).abs() < 1e-6);
+        assert!(p.transition_fx_at(5_400).reveal.unwrap().2 <= 1e-6);
+        assert_eq!(p.transition_alpha_at(5_200), 1.0, "wipe keeps alpha 1");
+    }
+
+    #[test]
+    fn fx_zoom_scale_and_alpha() {
+        let p = plan_with_tr(Some(TransitionKind::ZoomIn), Some(TransitionKind::ZoomOut));
+        // in: scale 0.5→1 + alpha 0→1 over head.
+        let f = p.transition_fx_at(1_250); // p=0.5
+        assert!((f.scale - 0.75).abs() < 1e-6);
+        assert!((f.alpha - 0.5).abs() < 1e-6);
+        assert_eq!(p.transition_fx_at(1_500).scale, 1.0);
+        // out tail [5000,5400): ZoomOut scale 1→0.5, alpha 1→0.
+        let f = p.transition_fx_at(5_200); // p_out=0.5
+        assert!((f.scale - 0.75).abs() < 1e-6);
+        assert!((f.alpha - 0.5).abs() < 1e-6);
+        let f = p.transition_fx_at(5_400);
+        assert!(f.scale <= 0.5 + 1e-6 && f.alpha <= 1e-6);
+    }
+
+    #[test]
+    fn fx_dissolve_matches_crossfade_and_dip_stays_inside() {
+        let pd = plan_with_tr(Some(TransitionKind::Dissolve), Some(TransitionKind::Dissolve));
+        assert_eq!(pd.vis_end_ms, 5_400);
+        assert!((pd.transition_alpha_at(5_200) - 0.5).abs() < 1e-6);
+        // dip out does NOT extend and ramps inside the span.
+        let p = plan_with_tr(None, Some(TransitionKind::Dip));
+        assert_eq!(p.vis_end_ms, p.out_end_ms);
+        assert!((p.transition_alpha_at(4_800) - 0.5).abs() < 1e-6);
+        assert_eq!(p.transition_alpha_at(5_000), 0.0);
     }
 
     #[test]

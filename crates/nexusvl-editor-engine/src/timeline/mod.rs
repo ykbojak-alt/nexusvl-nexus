@@ -11,7 +11,7 @@
 
 pub mod clips;
 
-pub use clips::{clips_at, resolve_clips, ClipPlan};
+pub use clips::{clips_at, resolve_clips, ClipFx, ClipPlan};
 
 use crate::document::Segment;
 use nexusvl_recorder::project::TimelineSegment;
