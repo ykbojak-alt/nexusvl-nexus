@@ -92,3 +92,7 @@ W-DOCS-STATUS-SYNC / W-ROADMAP-060-STATUS / W-060-FEATURE-AUDIT / W-060-CHECKLIS
   **Решает owner до тега.**
 - Player snapshot / A-B loop / split — **уже в HEAD** (`886205b`, `ed8c0bb`), входят в
   0.6.0.
+
+## Следующее
+
+Черновик планирования после 0.6.0: **`docs/ROADMAP-0.6.1.md`** (0.6.1 stabilize/opt-in enablement vs 0.7.0 platform/backend expansion). Включает owner-вопросы (E3-B GPU enable, native preview `preview` feature default, signed `latest.json`/codesign), инженерный backlog (OPEN nits §5, macOS/Linux recorder backends, E4D native surface real-window smoke) и предложенный split 0.6.1/0.7.0.
