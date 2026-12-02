@@ -43,6 +43,17 @@ The editor/export engine epic (`docs/ROADMAP-EDITOR.md`, specs `docs/recorder/AR
 
 This note is informational (planning); it is **not** a substitute for the generated rows — regenerate `licenses/` in the phase that introduces each crate.
 
+**Status (2026-12-02):** E3 implementation is in progress (architecture/impl spec ready,
+`ARCH-wede3implspec.md`; prep/version recommendations in `ARCH-wede3prep.md`), but **no
+GPU crates are dependencies yet** — `crates/nexusvl-editor-engine/Cargo.toml` only carries
+empty reserved feature flags (`wgpu = []`, `glyphon = []`) and `Cargo.lock` has none of
+`wgpu`/`glyphon`/`naga`/`cosmic-text`/`swash`. So `gen-licenses.py` still cannot list
+them, and `THIRD_PARTY_NOTICES.md` intentionally has no wgpu/glyphon rows yet. When DEVIN
+adds the actual deps for E3, run `python3 scripts/gen-licenses.py`, confirm the real
+version rows land in `licenses/rust-crates.md`, and add matching attribution to
+`THIRD_PARTY_NOTICES.md`. Pin a single wgpu major across the workspace and a compatible
+glyphon (per `ARCH-wede3prep` §2) before regen.
+
 ## Android full edition download engine
 
 Only in Android full edition APK (see `THIRD_PARTY_NOTICES.md` section 5):
