@@ -56,5 +56,7 @@
   "Clip is missing an id or media file": "Clip is missing an id or media file",
   "Clip end must be after its start": "Clip end must be after its start",
   "Clip speed must be positive": "Clip speed must be positive",
-  "Media source must be a video, audio or image file: {path}": "Media source must be a video, audio or image file: {path}"
+  "Media source must be a video, audio or image file: {path}": "Media source must be a video, audio or image file: {path}",
+  "Choose media": "Choose media",
+  "Media§file type in the media file picker": "Media"
 }

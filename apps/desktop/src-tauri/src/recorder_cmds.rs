@@ -727,6 +727,45 @@ pub async fn recorder_pick(app: tauri::AppHandle) -> R<Option<String>> {
     Ok(file.into_path().ok().map(|p| p.display().to_string()))
 }
 
+/// Media picker for a montage-layer clip (W-070 CLIP-ADD): choose a video,
+/// image or audio file, then probe it so the UI knows which lane kind it is
+/// and how long it is. Returns `null` when the user cancels.
+#[tauri::command]
+pub async fn recorder_project_media_pick(
+    app: State<'_, App>,
+    handle: tauri::AppHandle,
+) -> R<Option<Value>> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    handle
+        .dialog()
+        .file()
+        .set_title(tr!("Choose media"))
+        .add_filter(
+            tr!("Media§file type in the media file picker"),
+            &[
+                "mp4", "m4v", "mov", "webm", "mkv", "avi", "mp3", "wav", "aac", "m4a", "flac",
+                "ogg", "png", "jpg", "jpeg", "webp", "gif",
+            ],
+        )
+        .pick_file(move |f| {
+            let _ = tx.send(f);
+        });
+    let Some(file) = rx.await.map_err(e)? else { return Ok(None) };
+    let Some(path) = file.into_path().ok() else { return Ok(None) };
+    let info = nexusvl_core::ffmpeg::probe(&app.core.toolbox(), &path)
+        .await
+        .map_err(e)?;
+    let duration_ms = info.duration.map(|d| (d * 1000.0).round() as i64).unwrap_or(0);
+    Ok(Some(json!({
+        "path": path.display().to_string(),
+        "kind": info.kind,
+        "durationMs": duration_ms,
+        "width": info.width,
+        "height": info.height,
+    })))
+}
+
 /// Import an already-recorded file (typically saved by Capptivo) into the library and
 /// remember it on the Record page. Returns the new asset id.
 #[tauri::command]

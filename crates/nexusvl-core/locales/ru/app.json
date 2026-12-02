@@ -224,5 +224,7 @@
   "Clip is missing an id or media file": "У клипа отсутствует id или медиафайл",
   "Clip end must be after its start": "Конец клипа должен быть позже его начала",
   "Clip speed must be positive": "Скорость клипа должна быть положительной",
-  "Media source must be a video, audio or image file: {path}": "Источник должен быть видео, аудио или изображением: {path}"
+  "Media source must be a video, audio or image file: {path}": "Источник должен быть видео, аудио или изображением: {path}",
+  "Choose media": "Выберите медиафайл",
+  "Media§file type in the media file picker": "Медиа"
 }

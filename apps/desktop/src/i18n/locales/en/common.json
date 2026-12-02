@@ -522,5 +522,9 @@
   "bitmap fallback": "bitmap fallback",
   "degraded": "degraded",
   "overlays degraded": "overlays degraded",
-  "Native preview opens in a separate OS window.": "Native preview opens in a separate OS window."
+  "Native preview opens in a separate OS window.": "Native preview opens in a separate OS window.",
+  "Add clip": "Add clip",
+  "Clip added": "Clip added",
+  "Media imported into the project": "Media imported into the project",
+  "Couldn't add clip": "Couldn't add clip"
 }

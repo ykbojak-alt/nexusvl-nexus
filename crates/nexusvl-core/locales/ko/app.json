@@ -229,5 +229,7 @@
   "Clip is missing an id or media file": "클립에 id 또는 미디어 파일이 없습니다",
   "Clip end must be after its start": "클립 끝은 시작보다 뒤여야 합니다",
   "Clip speed must be positive": "클립 속도는 양수여야 합니다",
-  "Media source must be a video, audio or image file: {path}": "미디어 소스는 비디오, 오디오 또는 이미지 파일이어야 합니다: {path}"
+  "Media source must be a video, audio or image file: {path}": "미디어 소스는 비디오, 오디오 또는 이미지 파일이어야 합니다: {path}",
+  "Choose media": "미디어 선택",
+  "Media§file type in the media file picker": "미디어"
 }

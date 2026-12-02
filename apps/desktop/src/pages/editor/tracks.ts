@@ -94,6 +94,11 @@ export function newClip(file: string, srcOutMs: number, timelineStartMs = 0): Tr
 
 // ---- list operations (pure, always return a new array) ----
 
+/** Append a clip to one layer (by id); other layers untouched. */
+export function appendClip(layers: TrackLayer[], layerId: string, clip: TrackClip): TrackLayer[] {
+  return layers.map((l) => (l.id === layerId ? { ...l, clips: [...l.clips, clip] } : l));
+}
+
 export function addLayer(layers: TrackLayer[], kind: LayerKind, name: string): TrackLayer[] {
   // Append = new layer on top (highest priority), matching "create new track" intent.
   return [...layers, newLayer(kind, name)];

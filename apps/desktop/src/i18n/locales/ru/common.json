@@ -525,5 +525,9 @@
   "bitmap fallback": "растровый рендер",
   "degraded": "Снижено качество",
   "overlays degraded": "оверлеи упрощены",
-  "Native preview opens in a separate OS window.": "Нативное превью открывается в отдельном окне ОС."
+  "Native preview opens in a separate OS window.": "Нативное превью открывается в отдельном окне ОС.",
+  "Add clip": "Добавить клип",
+  "Clip added": "Клип добавлен",
+  "Media imported into the project": "Медиафайл импортирован в проект",
+  "Couldn't add clip": "Не удалось добавить клип"
 }

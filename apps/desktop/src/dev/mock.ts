@@ -930,6 +930,13 @@ export function createMock() {
     }),
     recorder_project_layers_save: async () => null,
     recorder_project_media_import: async ({ path }: { path?: string }) => `media/${String(path ?? "media.mp4").split(/[\\/]/).pop()}`,
+    recorder_project_media_pick: async () => ({
+      path: "/Users/demo/Movies/NexusVL/broll.mp4",
+      kind: "video",
+      durationMs: 4000,
+      width: 1920,
+      height: 1080,
+    }),
     recorder_project_transcribe: async () => ({ srt: "", vtt: "", lang: "en", cues: 0 }),
     editor_export_presets: () => [
       { id: "mp4-1080p30-balanced", label: "MP4 1080p30 balanced", description: "1920×1080 @ 30 fps, balanced quality" },

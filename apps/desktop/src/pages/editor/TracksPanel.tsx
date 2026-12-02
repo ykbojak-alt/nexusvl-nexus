@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { TextField } from "@/components/ui/text-field";
 import { Icon, type HugeIcon } from "@/parts";
 import {
+  Add01Icon,
   ArrowDown01Icon,
   ArrowUp01Icon,
   Delete02Icon,
@@ -72,6 +73,7 @@ export function TracksPanel({
   onChange,
   onSeek,
   onSave,
+  onAddClip,
 }: {
   layers: TrackLayer[];
   selectedId: string | null;
@@ -83,6 +85,7 @@ export function TracksPanel({
   onChange: Change;
   onSeek: (ms: number) => void;
   onSave: () => void;
+  onAddClip: (layerId: string) => void;
 }) {
   const rulerRef = useRef<HTMLDivElement>(null);
   const dragStartMs = useRef(0);
@@ -230,6 +233,17 @@ export function TracksPanel({
                     {layer.name || t("Untitled track")}
                   </span>
                   <div className="cp-editor-tracks-row-btns">
+                    <IconButton
+                      size="sm"
+                      variant="ghost"
+                      icon={Add01Icon}
+                      label={t("Add clip")}
+                      disabled={layer.locked}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAddClip(layer.id);
+                      }}
+                    />
                     <IconButton
                       size="sm"
                       variant="ghost"
