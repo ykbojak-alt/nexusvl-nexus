@@ -301,3 +301,59 @@ async fn end_to_end() {
     let pr = ffmpeg::probe(&core.toolbox(), j.path.as_ref().unwrap()).await.unwrap();
     assert!(pr.duration.unwrap_or(0.0) > 5.0, "{pr:?}");
 }
+
+/// task_split's core flow (CODEX-wplayersplit N4): two cut_ranges halves rendered
+/// first, then both import_file — two assets parented to the source whose
+/// durations add back up to the original. The Tauri command wraps this same
+/// sequence in one run_task; the split-point guards live in split_point unit tests.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn split_halves_import_as_two_assets() {
+    if !have("ffmpeg") {
+        eprintln!("skip: ffmpeg not installed");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("split-src.mp4");
+    ffmpeg(&[
+        "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=4",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+        &src.display().to_string(),
+    ]);
+
+    let paths = Paths::portable(&tmp.path().join("home"));
+    paths.ensure().unwrap();
+    Settings { language: "en".into(), ..Default::default() }.save(&paths.settings()).unwrap();
+    let core = Core::open(Options { paths, sidecar_dir: None, restore: false }).await.unwrap();
+
+    let id = core.import_file(&src, None, Some("Split source".into())).await.unwrap();
+    let dur = core.lib.get(id).unwrap().unwrap().duration.unwrap();
+    assert!(dur > 3.0, "{dur}");
+    let t = dur / 2.0;
+
+    // Both pieces render before either import — a failed second cut can't
+    // orphan the first asset (task_split does the same inside one run_task).
+    let tools = core.toolbox();
+    let first = ffmpeg::cut_ranges(&tools, &src, &[(0.0, t)], Some(tmp.path()), |_| {}).await.unwrap();
+    let second = ffmpeg::cut_ranges(&tools, &src, &[(t, dur)], Some(tmp.path()), |_| {}).await.unwrap();
+    assert_ne!(first, second);
+
+    let nid1 = core.import_file(&first, Some(id), Some("Split of Split source · part 1/2".into())).await.unwrap();
+    let nid2 = core.import_file(&second, Some(id), Some("Split of Split source · part 2/2".into())).await.unwrap();
+    assert_ne!(nid1, nid2);
+
+    for (nid, want) in [(nid1, t), (nid2, dur - t)] {
+        let a = core.lib.get(nid).unwrap().unwrap();
+        assert_eq!(a.parent_id, Some(id));
+        assert!(a.title.contains("part"), "{}", a.title);
+        let got = ffmpeg::probe(&core.toolbox(), &a.path).await.unwrap().duration.unwrap();
+        assert!((got - want).abs() < 0.6, "piece dur {got} vs want {want}");
+    }
+    // The halves add back up to (approximately) the source duration.
+    let d1 = core.lib.get(nid1).unwrap().unwrap().duration.unwrap();
+    let d2 = core.lib.get(nid2).unwrap().unwrap().duration.unwrap();
+    assert!((d1 + d2 - dur).abs() < 0.8, "{d1} + {d2} vs {dur}");
+
+    // The N1 edge the guard exists for: a <=0.05s piece is dropped → hard error.
+    assert!(ffmpeg::cut_ranges(&tools, &src, &[(dur - 0.01, dur)], Some(tmp.path()), |_| {}).await.is_err());
+}

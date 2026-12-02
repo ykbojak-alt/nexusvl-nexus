@@ -438,44 +438,57 @@ async fn task_cut_ranges(st: State<'_, App>, id: i64, ranges: Vec<(f64, f64)>) -
     Ok(json!({"path": out, "assetId": nid}))
 }
 
+/// Split point in seconds for task_split. Rejects points that would leave a
+/// piece at or under cut_ranges' 0.05s minimum — such a piece fails mid-task
+/// with "No ranges to keep" (CODEX-wplayersplit N1 edge via direct IPC).
+fn split_point(dur: f64, time_ms: i64) -> Result<f64, String> {
+    const MIN_PIECE: f64 = 0.05;
+    if !(dur > 0.0) {
+        return Err(tr!("Split point must be inside the video"));
+    }
+    let t = (time_ms as f64 / 1000.0).clamp(0.0, dur);
+    if t <= MIN_PIECE || dur - t <= MIN_PIECE {
+        return Err(tr!("Split point must be inside the video"));
+    }
+    Ok(t)
+}
+
 /// Split video at playhead time_ms into two separate assets: [0,t] and [t,duration].
+/// One task renders both pieces first, then both import — a failed render leaves
+/// no half-imported assets, and a failed second import rolls the first back.
 #[tauri::command]
 async fn task_split(st: State<'_, App>, id: i64, time_ms: i64) -> R<Value> {
     let core = st.core.clone();
     let (a, p) = asset_path(&core, id)?;
     let tools = core.toolbox();
     let title = tr!("Split of {title}", title = a.title);
-    let t = time_ms as f64 / 1000.0;
-    // Clamp split point to valid range
     let dur = a.duration.unwrap_or(0.0);
-    let t_sec = t.clamp(0.0, dur);
-    if t_sec <= 0.0 || t_sec >= dur {
-        return Err(tr!("Split point must be inside the video"));
-    }
-    let (tools1, p1, title1) = (tools.clone(), p.clone(), title.clone());
-    let out1 = core
-        .run_task("split-first", title1, Some(id), |rep| async move {
-            let o = nexusvl_core::ffmpeg::cut_ranges(&tools1, &p1, &[(0.0, t_sec)], None, |x| rep.pct(x)).await?;
-            Ok(json!(o))
+    let t_sec = split_point(dur, time_ms)?;
+    let (tools_c, p_c) = (tools.clone(), p.clone());
+    let out = core
+        .run_task("split", title, Some(id), |rep| async move {
+            let first = nexusvl_core::ffmpeg::cut_ranges(&tools_c, &p_c, &[(0.0, t_sec)], None, |x| rep.pct(x * 0.5)).await?;
+            let second = nexusvl_core::ffmpeg::cut_ranges(&tools_c, &p_c, &[(t_sec, dur)], None, |x| rep.pct(0.5 + x * 0.5)).await?;
+            Ok(json!([first, second]))
         })
         .await
         .map_err(e)?;
-    let out1: PathBuf = serde_json::from_value(out1).map_err(e)?;
-    let nid1 = core.import_file(&out1, Some(id), None).await.map_err(e)?;
-    let out2 = core
-        .run_task("split-second", title, Some(id), |rep| async move {
-            let o = nexusvl_core::ffmpeg::cut_ranges(&tools, &p, &[(t_sec, dur)], None, |x| rep.pct(x)).await?;
-            Ok(json!(o))
-        })
-        .await
-        .map_err(e)?;
-    let out2: PathBuf = serde_json::from_value(out2).map_err(e)?;
-    let nid2 = core.import_file(&out2, Some(id), None).await.map_err(e)?;
+    let outs: Vec<PathBuf> = serde_json::from_value(out).map_err(e)?;
+    let part = |n: i64| tr!("Split of {title} · part {part}/{total}", title = a.title, part = n, total = 2);
+    let nid1 = core.import_file(&outs[0], Some(id), Some(part(1))).await.map_err(e)?;
+    let nid2 = match core.import_file(&outs[1], Some(id), Some(part(2))).await {
+        Ok(n) => n,
+        Err(err) => {
+            let _ = core.lib.remove(nid1);
+            let _ = std::fs::remove_file(&outs[0]);
+            return Err(e(err));
+        }
+    };
     Ok(json!({
         "assetId1": nid1,
         "assetId2": nid2,
-        "path1": out1.to_string_lossy().to_string(),
-        "path2": out2.to_string_lossy().to_string(),
+        "path1": outs[0].to_string_lossy().to_string(),
+        "path2": outs[1].to_string_lossy().to_string(),
         "splitAtMs": time_ms
     }))
 }
@@ -1008,7 +1021,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
 
 #[cfg(test)]
 mod tests {
-    use super::route_of;
+    use super::{route_of, split_point};
 
     #[test]
     fn routes() {
@@ -1027,5 +1040,26 @@ mod tests {
         assert_eq!(route_of("app-agent.html"), "/agent");
         // Anything unrecognised goes to the downloads page
         assert_eq!(route_of("nowhere.html"), "/downloads");
+    }
+
+    #[test]
+    fn split_point_guards() {
+        // Mid-video split is fine and returns seconds
+        assert_eq!(split_point(10.0, 5_000), Ok(5.0));
+        // Edges and sub-0.05s pieces are rejected up front — the second
+        // cut_ranges would fail with "No ranges to keep" (CODEX N1 edge)
+        for ms in [0, 50, 10_000, -5] {
+            assert!(split_point(10.0, ms).is_err(), "ms={ms}");
+        }
+        // Unknown/zero/negative duration can't be split
+        for dur in [0.0, -1.0, f64::NAN] {
+            assert!(split_point(dur, 5_000).is_err(), "dur={dur}");
+        }
+        // Pieces at/under the 0.05s floor are rejected (cut_ranges drops <= 0.05)
+        assert!(split_point(10.0, 50).is_err());
+        assert!(split_point(10.0, 9_999).is_err());
+        // …just inside it is allowed
+        assert!(split_point(10.0, 51).is_ok());
+        assert!(split_point(10.0, 9_949).is_ok());
     }
 }

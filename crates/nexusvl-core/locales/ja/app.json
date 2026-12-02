@@ -221,5 +221,6 @@
   "Cut of {title}": "{title} の切り抜き",
   "Couldn't capture snapshot": "スナップショットを撮影できませんでした",
   "Split of {title}": "{title} の分割",
-  "Split point must be inside the video": "分割点は動画の範囲内である必要があります"
+  "Split point must be inside the video": "分割点は動画の範囲内である必要があります",
+  "Split of {title} · part {part}/{total}": "{title} の分割 · パート {part}/{total}"
 }

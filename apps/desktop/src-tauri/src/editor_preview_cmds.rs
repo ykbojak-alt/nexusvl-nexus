@@ -882,6 +882,7 @@ mod tests {
             s.seek(500);
             s.present_current().map_err(|err| err.to_string())
         })
+        .unwrap()
         .unwrap();
         // The auto-finish fix (b87e20b): seek must not park the clock.
         assert_ne!(

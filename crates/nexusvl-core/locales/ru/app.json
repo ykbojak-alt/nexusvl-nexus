@@ -216,5 +216,6 @@
   "Cut of {title}": "Нарезка: {title}",
   "Couldn't capture snapshot": "Не удалось сохранить снимок",
   "Split of {title}": "Разделение: {title}",
-  "Split point must be inside the video": "Точка разделения должна быть внутри видео"
+  "Split point must be inside the video": "Точка разделения должна быть внутри видео",
+  "Split of {title} · part {part}/{total}": "Разделение: {title} · часть {part}/{total}"
 }

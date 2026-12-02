@@ -236,5 +236,6 @@
   "Cut of {title}": "Découpe de {title}",
   "Couldn't capture snapshot": "Impossible de capturer l'image",
   "Split of {title}": "Division de {title}",
-  "Split point must be inside the video": "Le point de division doit être à l'intérieur de la vidéo"
+  "Split point must be inside the video": "Le point de division doit être à l'intérieur de la vidéo",
+  "Split of {title} · part {part}/{total}": "Division de {title} · partie {part}/{total}"
 }
