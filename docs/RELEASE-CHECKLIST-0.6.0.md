@@ -43,50 +43,63 @@ Commit: `chore: bump version to 0.6.0 for upcoming release`.
 
 ## 2. Merge-gate (what must be in before the bump/tag)
 
-Check each; a ✅ means in `master`; defer deliberately if unchecked.
+Check each; a ✅ means in `master` (origin); defer deliberately if unchecked. **Updated
+2026-12-02 (W-060-CHECKLIST-2)** — state audited against `origin/master`.
+
+### 2.1 Hard blockers for 0.6.0 (must close before tag)
+
+- [ ] **Editor-страница НЕ СМОНТИРОВАНА (BLOCKER)** — `pages/editor/Editor.tsx` +
+      `#/editor/:projectId` route exist in master (`fd99924`), but `shell/Window.tsx` has **no
+      `page === "editor"` branch** and **no `go("editor")` caller** → `#/editor` renders
+      `<Downloads/>`. Consequence: **Transcribe, annotations panel, Export-with-annotations UI
+      are unreachable at runtime** despite the code being committed. Fix owner: **SPARK,
+      W-ED-MOUNT** (in progress — `Record.tsx` already has an "Open editor" line in an
+      uncommitted WIP). **Do not tag 0.6.0 until the editor page mounts.**
+- [ ] **E4 engine review — accept pending** — E4 live-preview engine landed (`72f10a1`,
+      W-ED-E4-IMPL A→D: `src/preview/{clock,surface,cache,scheduler,degrade,scene_compositor,
+      session}.rs`). ARCH `ARCH-we4revalidate.md` = **non-blocking** findings only (spec
+      clarity: name `resolve_canvas`/`resolve_layout`/`LayoutPlan`; E4D parity must route via
+      `GpuOverlayCompositor` trait, not tests-only). **CODEX/ARCH final accept still pending.**
+      Ship E4 only if accept lands; otherwise note "E4 preview engine in, UX pending".
+
+### 2.2 Done / in master (verified)
 
 - [x] **Recorder flip verify** — `recorder_enabled = cfg!(windows)` + `default =
-      ["native-recorder"]` landed (`0bc0ec2`); re-verify: fresh `CAPTAE_HOME`, Record page
-      records 30s mic+system, project layout correct, no orphan ffmpeg (see
-      `docs/recorder/FLIP-RUNBOOK.md` §Verification). *(Code in master; the 30 s live
-      re-verify still has to be run on a real Windows desktop before tag.)*
-- [x] **player-trim UI — DONE** (`6dc6e65..105fd45`, 8 commits + CODEX HIGH fixes in
-      `105fd45`). Player page `#/player?asset=ID` wired to `task_trim` / `task_convert`
-      (m4a) / `library_silence_scan` / `task_cut_ranges` / `library_waveform`; trim in/out,
-      replace audio, audio-only m4a, silence scan→keep-ranges→remove, mute + precise cut,
-      waveform. Docs: `docs/PLAYER-GUIDE.md`+`.en.md`.
-- [x] **silence backend + UI — DONE** — `core: silence detection + keep-range`,
-      `library_silence_scan` command, and the **player UI** that calls it (scan → keep
-      ranges → **Remove silences** via `task_cut_ranges`). No longer "backend only".
-- [x] **`cut_ranges` — DONE** (backend `a8fc8b8`/`a12bd4d` + UI wiring in the player
-      trim panel, `task_cut_ranges`).
-- [x] **annotations UI — base panel in master** (`f689a14`: `AnnotationsPanel` in
-      `Editor.tsx` + `recorder_project_annotations_get/save` in `recorder_cmds.rs`;
-      save/delete/Start-End). Further polish with SPARK; not a release blocker.
-- [ ] **Editor E3-B accept — OPEN (code landed, features off)** — E3-B GPU compositor
-      code is in `master` (`35b7e18`: `src/gpu/` + `export/gpu_overlay.rs`), but the
-      `wgpu`/`glyphon` features are **OFF by default** → not in the release build; full
-      GPU-parity/evidence review still pending. **Ship with the ASS path** (E3-A, `c5f7329`
-      + review fixes `35b7e18`); do **not** block 0.6.0 on enabling wgpu.
-- [ ] **E5-layout / E4 — DEFERRED (optional for this release)** — E5 layout/social
-      (9:16/1:1/4:5, C3 `layoutTemplate` precedence) and E4 live preview are **not merged**.
-      Notes list them as pending; keep the ASS-fallback statement. Do **not** block on them.
-- [x] **nits — F1 / D7 / N1 / N2 FIXED in `c5f7329`** (E3-A):
-  - [x] **F1** — `ExportJob::retry()` installs a fresh cancel token (sticky-cancel fixed;
-        unit+e2e regressions added).
-  - [x] **D7** — `ExportSettingsWire` custom `Deserialize`, canon wins + `legacy_conflicts`
-        recorded (no `duplicate field` hard error); tests added.
-  - [x] **N1** — `RenderDocument::revision()` hashes effective resolved layout/canvas/fps;
-        preset writeback stable (was the E4-cache blocker; now unblocked).
-  - [x] **N2** — shared `annotations::load` used by contract + export (legacy/raw unified).
-  - [x] **E3-A review (CODEX)** — HIGH letterbox coords, MED-1 fallback panic, MED-2
-        `ass_color` multibyte panic, MED-3 ASS field injection — FIXED in `35b7e18`.
-  - [x] **E2-CROP / E2-PAD** — FIXED in `35b7e18`+`bb8b875` (crop-aware cursor/pulse/zoom;
-        `zoom.paddingPx` applied).
+      ["native-recorder"]` landed (`0bc0ec2`); code in master. *(30 s live re-verify still to be
+      run on a real Windows desktop before tag.)*
+- [x] **player-trim UI — DONE** (`6dc6e65..105fd45`, `15ab022`) + CODEX HIGH fixes (`105fd45`):
+      playback/speed/volume/fullscreen, trim in/out, replace audio, m4a, silence
+      scan→remove, mute+precise, waveform, audio-UI, keyboard shortcuts. `docs/PLAYER-GUIDE.md`.
+- [x] **silence backend + UI — DONE** (`library_silence_scan` + Remove silences via
+      `task_cut_ranges`).
+- [x] **`cut_ranges` — DONE** (backend + player UI).
+- [x] **annotated export — VERIFIED PASS (CODEX)** — `d5ad410` (Include annotations →
+      `editor_export` → `build_render_document`): `CODEX-wannexp.md` **PASS**, pixel-verified
+      (`annotations.rendered` 1 vs 0, distinct `document_rev`, red-left pixels 81 vs 63).
+      *(Caveat: the checkbox lives on the **unmounted** editor page — see 2.1 blocker.)*
+- [x] **presets catalog — 12 presets** (`presets.json`; `1065c59` added 5 social/ladder → 7→12;
+      test `catalog_has_mvp_plus_social_layout_presets` asserts `len()==12`). *(Note: DEVIN's
+      report says "11"; the file + test say **12** — trust the test.)*
+- [x] **E5-layout/social — LANDED** (`698a544`, +1254 lines: templates, aspects, C3
+      precedence, `export/layout_templates.rs`, e2e +219). Engine-only; editor UI wiring pending.
+- [x] **nits — F1 / D7 / N1 / N2 FIXED in `c5f7329`**; **E3-A review** (HIGH letterbox, MED-1/2/3)
+      + **E2-CROP/PAD** FIXED in `35b7e18`/`bb8b875`.
 
-> Remaining non-blocking nits (do not gate 0.6.0): N3/N4 (E5-layout routing), N6-N9
-> (docs/tests/cargo-feature hygiene), D1/D2 (E5-layout), D3-D6/D8 (E5-core polish). See
-> `docs/recorder/EDITOR-IMPLEMENTATION.md` §5 for the full tracker.
+### 2.3 Deferred / WIP (not blockers — move to 0.6.1 if needed)
+
+- [ ] **Editor E3-B accept — OPEN (code landed, features off)** — `35b7e18`+`480e109`, but
+      `wgpu`/`glyphon` **OFF by default** → not in the release build. **Ship 0.6.0 on the ASS
+      path** (E3-A). Enabling wgpu = separate step (`docs/Licenses-E3B-ENABLE.md`). Not a blocker.
+- [ ] **E4 preview UX / live wiring** — engine in (2.1); actual live-preview UX + accept polish
+      can slip to 0.6.1 if not accepted in time.
+- [ ] **snapshot / A-B loop (player) — WIP** — `Player.tsx` code only in working tree, **not in
+      HEAD**; backend `library_snapshot` absent. **Defer to 0.6.1**, do not gate 0.6.0.
+- [ ] **Remaining non-blocking nits** — N3/N4 (E5-layout routing), N6-N9 (docs/tests/feature
+      hygiene), D3-D6/D8 (E5-core polish). See `docs/recorder/EDITOR-IMPLEMENTATION.md` §5.
+
+> **0.6.0 minimum (exit):** flip + player + silence/cut + TTS + transcribe + editor-engine
+> E0/E1/E2/E3-A/E5-core/E5-layout + annotated export **and the editor-page mount fix** (2.1);
+> E3-B stays off (ASS path). E4 live-preview accept, snapshot/AB-loop, E3-B-enable → **0.6.1**.
 
 ## 3. Test matrix (run before tag)
 
@@ -99,7 +112,9 @@ Record the actual numbers in the release note or a run log; do not assume counts
 - [ ] **Editor-engine**: `cargo test -p nexusvl-editor-engine` (unit, default) — expect 0
       failed; `cargo test -p nexusvl-editor-engine --features cli` and
       `cargo test -p nexusvl-editor-engine --test export_e2e -- --ignored` (real ffmpeg
-      e2e). Last recorded: 100 unit + 9 e2e.
+      e2e). Counts grew with E3-B/E5-layout/E4: re-record at tag time. Reference points seen
+      during waves: ~146 lib with `--features wgpu,glyphon` (E3-B, `480e109`), +219 e2e lines
+      in E5-layout (`698a544`), E4 preview unit tests (`72f10a1`). Record the exact totals.
 - [ ] **Core/CLI**: `cargo test -p nexusvl-core -p nexusvl-cli` (this is what CI runs).
 - [ ] **i18n**: `python3 scripts/i18n.py check` (English complete) and
       `python3 scripts/i18n.py check --strict` (all languages) — must print `通过`.
@@ -157,9 +172,12 @@ When owner secrets land (0.5.0-B/C):
 
 ## Notes / non-blockers
 
-- **In this release:** player page + in-player editing (trim/silence/audio/m4a/mute/precise/
-  waveform), annotations UI base panel, `cut_ranges`, silence backend+UI — DONE (see
-  `RELEASE_NOTES_0.6.0`).
-- **Pending (not in 0.6.0):** E3-B *enabled* (code landed, features off), E5-layout/social,
-  E4 live preview. Non-blocking nits: N3/N4/N6-N9, D1-D8 (except N-domains now fixed).
+- **In this release (verified in master):** player page + editing (trim/silence/audio/m4a/
+  mute/precise/waveform), silence backend+UI, `cut_ranges`, annotated export (CODEX PASS),
+  editor-engine E0/E1/E2/E3-A/E5-core/**E5-layout** (`698a544`), **E4 engine** (`72f10a1`,
+  accept pending), presets catalog = 12. See `RELEASE_NOTES_0.6.0`.
+- **Blocker before tag:** editor page mount (SPARK W-ED-MOUNT) — without it the editor/
+  transcribe/annotations/export UI is unreachable even though the code ships.
+- **Move to 0.6.1:** E4 preview UX + accept, E3-B *enabled* (wgpu on + license regen),
+  snapshot / A-B loop, remaining nits (N3/N4/N6-N9, D3-D6/D8).
 - macOS Intel and Linux arm64 assets: not built (same as 0.5.0).
