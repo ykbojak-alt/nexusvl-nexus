@@ -35,14 +35,23 @@ Open the **Trim & Cut** panel (the expand button at its header — **Show trim /
 
 - On the timeline ruler, a click sets **In** (start); a click with **Shift** sets **Out**
   (end); above the ruler you see **In**, **Out** and **Duration** (the selection length).
+- **Trim option checkboxes** (in the panel under the range):
+  - **Remove audio track** — cut the range **without sound** (no audio track is written to
+    the result; `TrimOpts.mute`). The original is untouched.
+  - **Precise cut** — frame-accurate trim with re-encoding (**on by default**). Uncheck it
+    to cut at keyframes (faster, but the start may come a little early).
 - Press **Trim (new asset)** — a **new** video asset is created from the chosen range (the
-  original is untouched). Options: `start`, `end`, `mute`, `precise` (frame-accurate trim
-  that re-encodes; without it the cut is at keyframes and the start may come a little
-  early).
+  original is untouched).
 - When it finishes you get "Trim completed · Created new asset", and NexusVL opens the new
   asset in the Library.
 
 > Trimming does **not** overwrite the source — the original stays as it is.
+
+### Waveform and silence bands on the ruler
+The same Trim & Cut ruler draws a **sound waveform** (≈200 peaks, the `library_waveform`
+command) to pick In/Out precisely by speech. Over it are the **pauses** (dark bands) and
+**keep-ranges** (light) found by the silence autoscan (see §5) — so you can see what
+**Remove silences** will cut.
 
 ## 4. Audio
 
@@ -60,12 +69,14 @@ Open the **Trim & Cut** panel (the expand button at its header — **Show trim /
   then opens it.
 - Handy when you only need the voice/sound from a screen recording.
 
-### 4.3 Mute
+### 4.3 Mute and "no sound"
 - The speaker button mutes **playback** in the player (player only — the file is not
-  changed; at volume `0` it mutes automatically).
-- A "video without sound" option exists only at the trim API level (`TrimOpts.mute`); the
-  player UI has no separate mute-on-trim button — from the player you can get "audio only"
-  (see 4.2), or prepare a silent video in the Library.
+  changed; at volume `0` it mutes automatically). The waveform dims together with the
+  sound.
+- **A silent video on output** — the **Remove audio track** checkbox in the Trim & Cut
+  panel (see §3): the trimmed fragment is saved without an audio track (`TrimOpts.mute`);
+  the source is untouched.
+- If you need only the sound (no video) — **Save audio only** (see 4.2).
 
 ## 5. Automatic silence removal (silence scan → keep ranges)
 
@@ -83,7 +94,35 @@ The player can find pauses and cut them in **one ffmpeg pass**:
 - A notice after the scan: "Silence scan complete · Found {n} keep ranges".
 
 > **pad** is how many seconds to keep around speech. Larger `pad` → more "air" around
-> phrases; too large → it merges short pauses. Adjust and rescan.
+> phrases; too large → it merges short pauses. Adjust and rescan. The scan runs both when an
+> asset opens and on the **Re-scan silences** button (after changing `pad`).
+
+## 5a. Annotations panel (on the editor page)
+
+On the **project editor page** (`#/editor/:projectId`) there is an **Annotations** panel —
+edit text annotations over the video:
+
+- list the project's annotations; **add/edit** with a text field and **Start/End** (in
+  seconds), save (`recorder_project_annotations_save`) and delete;
+- annotations are drawn on the preview; on **export** they are burned in via ASS (E3-A).
+  Vector (pen/arrows) annotations are not supported yet — text/box only.
+
+(This is editor UI, not player; mentioned for orientation — where to edit annotations.)
+
+## 5b. How the player gets the file (asset protocol / media_src)
+
+The player and Library read local files as follows:
+
+- **macOS / Windows** (and any non-Linux): via the **asset protocol** —
+  `convertFileSrc(path)` (`fileSrc` in `bridge.ts`) turns the path into a URL the webview
+  plays directly.
+- **Linux** (WebKitGTK/GStreamer cannot read asset-protocol URLs → "FormatError"): the small
+  local **`media_src`** service serves the file at `http://127.0.0.1:<port>/<token>/<id>`
+  (Range support for seeking; a path outside the allowed scope → 404).
+- External `http(s)://` sources are used as-is.
+
+So "on Linux+desktop — via `media_src`, elsewhere — directly via the asset protocol" is
+exactly the behaviour you see when opening an asset in the player.
 
 ## 6. What you get out
 
@@ -101,12 +140,17 @@ New assets appear in the Library straight away with a clear name (e.g. "Cut of
 1. **MVP editing** — trim/audio/silence go through ffmpeg, with no preview of the result
    before saving (the result shows up in the Library as a new asset).
 2. **Silence scanning** uses fixed detection parameters (−35 dB / 0.5 s); only `pad` is
-   adjustable.
+   adjustable. The waveform is approximate (≈200 peaks), not an exact oscillogram.
 3. **Fullscreen** depends on the webview engine's support (Tauri).
 4. **Replace audio** shorter than the clip is padded with silence at the end (no
    stretching/looping).
 5. Every edit writes a **new file** (temporary double disk usage until the original is
    deleted).
+6. **Precise cut** re-encodes video (slower); without it the cut is at keyframes (edges may
+   be inexact). **Remove audio track** removes sound only from the new fragment; the source
+   keeps its audio.
+7. **Vector annotations** (pen/arrows) are not supported on export — text/box only; the
+   annotations panel is basic.
 
 ## 8. Troubleshooting
 
@@ -116,6 +160,8 @@ New assets appear in the Library straight away with a clear name (e.g. "Cut of
 | **"Couldn't play this video"** | The codec isn't supported by the webview engine. Convert the asset to MP4/H.264 in the Library and open it again. |
 | **Trim is disabled** | **Out ≤ In** — pick a range where the end is after the start. |
 | **"Remove silences" is disabled** | No keep ranges (no silence found or not scanned yet) — press **Re-scan silences**. |
+| **Waveform doesn't show** | `library_waveform` unavailable / file has no audio — trim and silence still work, the waveform just isn't drawn. |
+| **Trimmed fragment came out silent** | The **Remove audio track** checkbox is ticked in Trim & Cut — uncheck it to keep the track. |
 | **"Couldn't save audio" / "Couldn't trim"** | ffmpeg is missing (build without tools) or the file is busy. Check dependencies (Settings → tools) and retry. |
 
 ## See also
