@@ -77,6 +77,7 @@ export function Editor() {
   const [transcribeDone, setTranscribeDone] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportPreset, setExportPreset] = useState("mp4-1080p30-balanced");
+  const [exportPresets, setExportPresets] = useState<SelectOption[]>(EXPORT_PRESETS);
   const [exportDone, setExportDone] = useState(false);
   const [exportOutput, setExportOutput] = useState<string | null>(null);
   const [includeAnnotations, setIncludeAnnotations] = useState(false);
@@ -139,6 +140,21 @@ export function Editor() {
   useEffect(() => {
     void loadProject();
   }, [loadProject]);
+
+  // Preset dropdown comes from the engine catalog (12 presets incl. 4:5 and
+  // layout-ladder variants); EXPORT_PRESETS is only the offline fallback.
+  useEffect(() => {
+    let dead = false;
+    invoke<{ id: string; label: string; description: string }[]>("editor_export_presets")
+      .then((list) => {
+        if (dead || !list?.length) return;
+        setExportPresets(list.map((p) => ({ value: p.id, label: p.label, description: p.description })));
+      })
+      .catch(() => {});
+    return () => {
+      dead = true;
+    };
+  }, []);
 
   const handleBack = () => go("library");
 
@@ -476,7 +492,7 @@ export function Editor() {
                   size="sm"
                   value={exportPreset}
                   onChange={(value) => setExportPreset(value)}
-                  options={EXPORT_PRESETS}
+                  options={exportPresets}
                   placeholder={t("Choose export preset…")}
                   disabled={exporting || !projectId || !project}
                 />
@@ -1160,6 +1176,28 @@ function PreviewPanel({ projectId }: { projectId: string }) {
   const positionMs = scrubMs ?? snap?.positionMs ?? 0;
   const durationMs = snap?.durationMs ?? 0;
 
+  // Transport keyboard shortcuts while a preview is open: Space =
+  // play/pause, ←/→ = step one frame. Skipped while typing in a field.
+  useEffect(() => {
+    if (!sessionId) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        void cmd(playing ? "editor_preview_pause" : "editor_preview_play", playing ? {} : { rate: 1 });
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        void cmd("editor_preview_step", { delta_frames: -1 });
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        void cmd("editor_preview_step", { delta_frames: 1 });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sessionId, playing, cmd]);
+
   return (
     <div className="cp-editor-preview">
       <div className="cp-editor-preview-head">
@@ -1176,21 +1214,23 @@ function PreviewPanel({ projectId }: { projectId: string }) {
       </div>
       {sessionId && snap && (
         <div className="cp-editor-preview-body">
-          <div className="cp-editor-preview-transport">
-            <Button size="sm" variant="ghost" onClick={() => void cmd("editor_preview_step", { delta_frames: -1 })}>
+          <div className="cp-editor-preview-transport" role="group" aria-label={tAny("Preview transport")}>
+            <Button size="sm" variant="ghost" aria-label={tAny("Previous frame")} onClick={() => void cmd("editor_preview_step", { delta_frames: -1 })}>
               {"−1"}
             </Button>
             <Button
               size="sm"
+              aria-label={playing ? tAny("Pause preview") : tAny("Play preview")}
               onClick={() => void cmd(playing ? "editor_preview_pause" : "editor_preview_play", playing ? {} : { rate: 1 })}
             >
               {playing ? tAny("Pause") : tAny("Play")}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => void cmd("editor_preview_step", { delta_frames: 1 })}>
+            <Button size="sm" variant="ghost" aria-label={tAny("Next frame")} onClick={() => void cmd("editor_preview_step", { delta_frames: 1 })}>
               {"+1"}
             </Button>
             <input
               type="range"
+              aria-label={tAny("Seek preview")}
               min={0}
               max={Math.max(1, durationMs)}
               value={Math.min(positionMs, durationMs)}

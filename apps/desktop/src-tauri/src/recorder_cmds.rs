@@ -466,10 +466,38 @@ pub async fn recorder_project_transcribe(
     Ok(out)
 }
 
+/// Export preset catalog for the editor's preset dropdown — the engine's
+/// built-in list is the single source of truth (12 presets incl. 4:5 and
+/// layout-ladder variants); the UI must not hardcode a subset.
+#[tauri::command]
+pub fn editor_export_presets() -> R<Value> {
+    let list: Vec<Value> = nexusvl_editor_engine::export::presets::catalog()
+        .iter()
+        .map(|p| {
+            let mut parts: Vec<String> = Vec::new();
+            if let Some(r) = p.resolution() {
+                parts.push(format!("{}×{}", r.w, r.h));
+            }
+            if let Some(f) = p.fps() {
+                parts.push(format!("@ {f} fps"));
+            }
+            if let Some(a) = p.aspect() {
+                parts.push(a);
+            }
+            parts.push(p.quality.clone());
+            json!({
+                "id": p.id,
+                "label": p.label,
+                "description": parts.join(" · "),
+            })
+        })
+        .collect();
+    Ok(Value::Array(list))
+}
+
 /// Export a recording project through the editor engine
 /// (nexusvl-editor-engine, E0/E1): RenderDocument → ffmpeg MP4 (+ report).
-/// `preset_id` selects from the engine's built-in catalog (6 presets, see
-/// `export::presets::catalog`). Progress flows through the existing task
+/// `preset_id` selects from the engine's built-in catalog (`export::presets::catalog`). Progress flows through the existing task
 /// channel via the engine's ExportHooks. Output: `<movies>/Recordings/
 /// exports/<project_id>/<preset>.mp4`.
 #[tauri::command]

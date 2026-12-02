@@ -29,7 +29,7 @@ use nexusvl_recorder::project::ProjectStore;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager, State};
@@ -38,14 +38,59 @@ use crate::{e, App, R};
 
 /// Debounce window for `time_updated` events (spec §4.4).
 const TIME_EVENT_DEBOUNCE: Duration = Duration::from_millis(100);
+/// Debounce window for `frame` events — presented frames arrive at canvas
+/// fps; the frontend only needs a recent sample, not every frame (nit 5).
+const FRAME_EVENT_DEBOUNCE: Duration = Duration::from_millis(100);
 
 struct PreviewEntry {
     session: PreviewSession,
+    last_time_emit: Instant,
+    frame_gate: FrameGate,
+}
+
+/// Debounces `editor://preview/frame` events: at most one payload per
+/// [`FRAME_EVENT_DEBOUNCE`], keeping only the latest inside the window.
+/// [`FrameGate::flush`] emits the pending payload when playback stops so
+/// pause/seek never loses the last presented frame.
+struct FrameGate {
+    last_emit: Instant,
+    pending: Option<Value>,
+}
+
+impl FrameGate {
+    fn new() -> Self {
+        Self { last_emit: Instant::now(), pending: None }
+    }
+
+    /// Feed a presented-frame payload; `Some` = emit now, `None` = held.
+    fn push(&mut self, payload: Value) -> Option<Value> {
+        if self.last_emit.elapsed() >= FRAME_EVENT_DEBOUNCE {
+            self.last_emit = Instant::now();
+            self.pending = None;
+            Some(payload)
+        } else {
+            self.pending = Some(payload);
+            None
+        }
+    }
+
+    /// Take the held payload (caller emits it when appropriate).
+    fn flush(&mut self) -> Option<Value> {
+        self.pending.take().inspect(|_| self.last_emit = Instant::now())
+    }
+}
+
+/// One live preview session. The session mutex is per-slot so the playback
+/// pump's decode tick only blocks commands for THIS session — other
+/// previews and `state`/`stats` calls stay responsive (nit 1).
+struct PreviewSlot {
     project_id: String,
     /// Generation of the playback pump thread — bumped on every `play`
     /// so a stale pump exits instead of double-ticking.
-    pump_gen: u64,
-    last_time_emit: Instant,
+    pump_gen: AtomicU64,
+    /// Set on close/replace — the pump exits on its next iteration.
+    closed: AtomicBool,
+    entry: Mutex<PreviewEntry>,
 }
 
 /// Managed state: opaque session ids → live sessions. One active
@@ -53,8 +98,8 @@ struct PreviewEntry {
 /// (documented choice per spec §4.2).
 #[derive(Default)]
 pub struct PreviewRegistry {
-    /// `Arc` so the playback pump thread can lock the same map.
-    sessions: Arc<Mutex<HashMap<String, PreviewEntry>>>,
+    /// `Arc` so the playback pump thread can reach its own slot.
+    sessions: Arc<Mutex<HashMap<String, Arc<PreviewSlot>>>>,
     next_id: AtomicU64,
 }
 
@@ -120,17 +165,17 @@ fn emit_events(app: &tauri::AppHandle, session_id: &str, entry: &mut PreviewEntr
                 latency_ms,
                 from_cache,
             } => {
-                let _ = app.emit(
-                    "editor://preview/frame",
-                    json!({
-                        "sessionId": session_id,
-                        "outMs": out_ms,
-                        "frameIndex": frame_index,
-                        "quality": quality,
-                        "latencyMs": latency_ms,
-                        "fromCache": from_cache,
-                    }),
-                );
+                let payload = json!({
+                    "sessionId": session_id,
+                    "outMs": out_ms,
+                    "frameIndex": frame_index,
+                    "quality": quality,
+                    "latencyMs": latency_ms,
+                    "fromCache": from_cache,
+                });
+                if let Some(p) = entry.frame_gate.push(payload) {
+                    let _ = app.emit("editor://preview/frame", p);
+                }
             }
             PreviewEvent::Warning(msg) => {
                 let _ = app.emit(
@@ -152,6 +197,41 @@ fn emit_events(app: &tauri::AppHandle, session_id: &str, entry: &mut PreviewEntr
             }
         }
     }
+    // Flush a debounced frame when playback stops — the last presented
+    // frame is the one the UI actually shows.
+    if entry.session.state().state != ClockState::Playing {
+        if let Some(payload) = entry.frame_gate.flush() {
+            let _ = app.emit("editor://preview/frame", payload);
+        }
+    }
+}
+
+/// Insert a session slot, evicting+closing any previous session of the
+/// same project (one active preview per project, spec §4.2).
+fn upsert_slot(reg: &PreviewRegistry, session_id: &str, slot: Arc<PreviewSlot>) -> R<()> {
+    let mut map = reg.sessions.lock().map_err(|_| "preview registry poisoned".to_string())?;
+    let project_id = slot.project_id.clone();
+    let stale: Vec<(String, Arc<PreviewSlot>)> = map
+        .iter()
+        .filter(|(k, s)| k.as_str() != session_id && s.project_id == project_id)
+        .map(|(k, s)| (k.clone(), s.clone()))
+        .collect();
+    for (k, old) in stale {
+        map.remove(&k);
+        old.closed.store(true, Ordering::SeqCst);
+        if let Ok(mut e) = old.entry.lock() {
+            e.session.close();
+        }
+    }
+    map.insert(session_id.to_string(), slot);
+    Ok(())
+}
+
+fn slot_for(reg: &PreviewRegistry, session_id: &str) -> R<Arc<PreviewSlot>> {
+    let map = reg.sessions.lock().map_err(|_| "preview registry poisoned".to_string())?;
+    map.get(session_id)
+        .cloned()
+        .ok_or_else(|| format!("unknown preview session: {session_id}"))
 }
 
 fn with_session<R2>(
@@ -159,10 +239,8 @@ fn with_session<R2>(
     session_id: &str,
     f: impl FnOnce(&mut PreviewSession) -> R2,
 ) -> R<R2> {
-    let mut map = reg.sessions.lock().map_err(|_| "preview registry poisoned".to_string())?;
-    let entry = map
-        .get_mut(session_id)
-        .ok_or_else(|| format!("unknown preview session: {session_id}"))?;
+    let slot = slot_for(reg, session_id)?;
+    let mut entry = slot.entry.lock().map_err(|_| "preview session poisoned".to_string())?;
     Ok(f(&mut entry.session))
 }
 
@@ -173,12 +251,10 @@ fn with_session_emit(
     session_id: &str,
     f: impl FnOnce(&mut PreviewSession) -> R<()>,
 ) -> R<()> {
-    let mut map = reg.sessions.lock().map_err(|_| "preview registry poisoned".to_string())?;
-    let entry = map
-        .get_mut(session_id)
-        .ok_or_else(|| format!("unknown preview session: {session_id}"))?;
+    let slot = slot_for(reg, session_id)?;
+    let mut entry = slot.entry.lock().map_err(|_| "preview session poisoned".to_string())?;
     f(&mut entry.session)?;
-    emit_events(app, session_id, entry);
+    emit_events(app, session_id, &mut entry);
     Ok(())
 }
 
@@ -212,6 +288,9 @@ pub async fn editor_preview_open(
     canvas: Option<CanvasArg>,
     include_annotations: Option<bool>,
     include_captions: Option<bool>,
+    // Spec §4.3 names — `include_*` kept as accepted aliases.
+    annotations: Option<bool>,
+    captions: Option<bool>,
     mode: Option<String>,
 ) -> R<Value> {
     let recordings_root = app.state::<App>().core.paths.movies.join("Recordings");
@@ -237,10 +316,12 @@ pub async fn editor_preview_open(
     let (px_w, px_h, src_duration) = probe_screen(&tools, &doc, &dir);
 
     let mut warnings: Vec<String> = Vec::new();
+    let want_annotations = annotations.or(include_annotations).unwrap_or(true);
+    let want_captions = captions.or(include_captions).unwrap_or(true);
 
     // Annotations — same shared loader as validate/export (N2).
     let mut annotations = None;
-    if include_annotations.unwrap_or(true) && doc.tracks.annotations.enabled {
+    if want_annotations && doc.tracks.annotations.enabled {
         let name = doc.tracks.annotations.file.clone().or_else(|| doc.source.annotations.clone());
         if let Some(name) = name {
             let p = dir.join(&name);
@@ -264,7 +345,7 @@ pub async fn editor_preview_open(
 
     // Captions — captions.json in the project dir or the track's file.
     let mut captions = None;
-    if include_captions.unwrap_or(true) {
+    if want_captions {
         let name = doc
             .tracks
             .captions
@@ -333,28 +414,17 @@ pub async fn editor_preview_open(
     warnings.extend(session.warnings().iter().cloned());
 
     // One active preview per project: close predecessors.
-    {
-        let mut map = reg.sessions.lock().map_err(|_| "preview registry poisoned".to_string())?;
-        let stale: Vec<String> = map
-            .iter()
-            .filter(|(_, e)| e.project_id == project_id)
-            .map(|(k, _)| k.clone())
-            .collect();
-        for k in stale {
-            if let Some(mut old) = map.remove(&k) {
-                old.session.close();
-            }
-        }
-        map.insert(
-            session_id.clone(),
-            PreviewEntry {
-                session,
-                project_id,
-                pump_gen: 0,
-                last_time_emit: Instant::now(),
-            },
-        );
-    }
+    let slot = Arc::new(PreviewSlot {
+        project_id: project_id.clone(),
+        pump_gen: AtomicU64::new(0),
+        closed: AtomicBool::new(false),
+        entry: Mutex::new(PreviewEntry {
+            session,
+            last_time_emit: Instant::now(),
+            frame_gate: FrameGate::new(),
+        }),
+    });
+    upsert_slot(reg.inner(), &session_id, slot)?;
 
     let snap = with_session(reg.inner(), &session_id, |s| s.state()).map_err(e)?;
     let _ = emit_events_into(&app, reg.inner(), &session_id);
@@ -370,10 +440,9 @@ pub async fn editor_preview_open(
 
 /// Drain events for a session right after open (open may emit warnings).
 fn emit_events_into(app: &tauri::AppHandle, reg: &PreviewRegistry, session_id: &str) -> R<()> {
-    let mut map = reg.sessions.lock().map_err(|_| "preview registry poisoned".to_string())?;
-    if let Some(entry) = map.get_mut(session_id) {
-        emit_events(app, session_id, entry);
-    }
+    let slot = slot_for(reg, session_id)?;
+    let mut entry = slot.entry.lock().map_err(|_| "preview session poisoned".to_string())?;
+    emit_events(app, session_id, &mut entry);
     Ok(())
 }
 
@@ -458,20 +527,21 @@ fn try_native_surface(
 /// Command-driven `editor_preview_tick` remains for manual/scrub use.
 fn pump_loop(
     app: tauri::AppHandle,
-    sessions: Arc<Mutex<HashMap<String, PreviewEntry>>>,
+    slot: Arc<PreviewSlot>,
     session_id: String,
     gen: u64,
 ) {
     loop {
+        // The registry map is NOT held here — only this session's slot
+        // mutex, so a decode tick never blocks other sessions' commands.
+        if slot.closed.load(Ordering::SeqCst) || slot.pump_gen.load(Ordering::SeqCst) != gen {
+            return;
+        }
         let frame = {
-            let mut map = match sessions.lock() {
-                Ok(m) => m,
+            let mut entry = match slot.entry.lock() {
+                Ok(e) => e,
                 Err(_) => return,
             };
-            let Some(entry) = map.get_mut(&session_id) else { return };
-            if entry.pump_gen != gen {
-                return;
-            }
             let snap = entry.session.state();
             if snap.state != ClockState::Playing {
                 return;
@@ -485,7 +555,7 @@ fn pump_loop(
                 );
                 return;
             }
-            emit_events(&app, &session_id, entry);
+            emit_events(&app, &session_id, &mut entry);
             let target = Duration::from_millis(dt_ms.max(1) as u64);
             target.saturating_sub(t0.elapsed())
         };
@@ -497,18 +567,11 @@ fn pump_loop(
 
 /// Spawn (or replace) the pump for a session. Called after `play`.
 fn spawn_pump(app: &tauri::AppHandle, reg: &PreviewRegistry, session_id: &str) {
-    let mut map = match reg.sessions.lock() {
-        Ok(m) => m,
-        Err(_) => return,
-    };
-    let Some(entry) = map.get_mut(session_id) else { return };
-    entry.pump_gen += 1;
-    let gen = entry.pump_gen;
-    let sessions = reg.sessions.clone();
+    let Ok(slot) = slot_for(reg, session_id) else { return };
+    let gen = slot.pump_gen.fetch_add(1, Ordering::SeqCst) + 1;
     let app2 = app.clone();
     let sid = session_id.to_string();
-    drop(map);
-    std::thread::spawn(move || pump_loop(app2, sessions, sid, gen));
+    std::thread::spawn(move || pump_loop(app2, slot, sid, gen));
 }
 
 // ------------------------------------------------------------- transport
@@ -650,10 +713,14 @@ pub fn editor_preview_resize(
     session_id: String,
     width: u32,
     height: u32,
-    _dpi: Option<f64>,
+    dpi: Option<f64>,
 ) -> R<Value> {
+    // Frontend sends logical (CSS) px — the wgpu surface needs physical px.
+    let scale = dpi.filter(|d| d.is_finite() && *d > 0.0).unwrap_or(1.0);
+    let w = ((width as f64) * scale).round().max(1.0) as u32;
+    let h = ((height as f64) * scale).round().max(1.0) as u32;
     with_session_emit(&app, reg.inner(), &session_id, |s| {
-        s.resize_surface(width, height).map_err(|err| err.to_string())
+        s.resize_surface(w, h).map_err(|err| err.to_string())
     })?;
     Ok(json!({ "ok": true }))
 }
@@ -664,17 +731,198 @@ pub fn editor_preview_close(
     reg: State<'_, PreviewRegistry>,
     session_id: String,
 ) -> R<Value> {
-    let mut map = reg.sessions.lock().map_err(|_| "preview registry poisoned".to_string())?;
-    if let Some(mut entry) = map.remove(&session_id) {
+    let slot = {
+        let mut map = reg.sessions.lock().map_err(|_| "preview registry poisoned".to_string())?;
+        map.remove(&session_id)
+    };
+    if let Some(slot) = slot {
+        slot.closed.store(true, Ordering::SeqCst);
+        let mut entry = slot.entry.lock().map_err(|_| "preview session poisoned".to_string())?;
         entry.session.close();
         emit_events(&app, &session_id, &mut entry);
     }
+    let empty = reg.sessions.lock().map(|m| m.is_empty()).unwrap_or(false);
     // Last preview gone → close the dedicated native window too.
-    if map.is_empty() {
-        drop(map);
+    if empty {
         if let Some(w) = app.get_window("nexus-preview") {
             let _ = w.destroy();
         }
     }
     Ok(json!({ "ok": true }))
+}
+
+#[cfg(test)]
+mod tests {
+    //! Registry/transport unit tests (CODEX-we4dreview nit 3). Command
+    //! handlers themselves need a real `AppHandle<Wry>` — covered
+    //! indirectly through `with_session`/`upsert_slot`/`FrameGate`, the
+    //! same code paths the commands call.
+
+    use super::*;
+    use nexusvl_editor_engine::document::{
+        Canvas, ExportSettings, RenderDocument, RenderSource, RenderTimeline, Segment, TrackSet,
+    };
+    use nexusvl_editor_engine::error::Result as EngineResult;
+    use nexusvl_editor_engine::preview::{DecodedRaw, FrameDecoder};
+    use std::path::PathBuf;
+
+    struct MockDecoder {
+        w: u32,
+        h: u32,
+        shade: u8,
+    }
+
+    impl FrameDecoder for MockDecoder {
+        fn decode(&mut self, src_ms: i64) -> EngineResult<DecodedRaw> {
+            Ok(DecodedRaw {
+                rgba: vec![self.shade; (self.w * self.h * 4) as usize],
+                width: self.w,
+                height: self.h,
+                pts_ms: src_ms,
+            })
+        }
+    }
+
+    fn doc() -> RenderDocument {
+        RenderDocument {
+            schema_version: 1,
+            project_id: None,
+            source: RenderSource {
+                screen: "screen.mp4".into(),
+                ..Default::default()
+            },
+            canvas: Canvas {
+                width: 64,
+                height: 48,
+                fps: 10,
+                background: "#102030".into(),
+            },
+            timeline: RenderTimeline {
+                duration_ms: 1000,
+                segments: vec![Segment {
+                    id: "s1".into(),
+                    start_ms: 0,
+                    end_ms: 1000,
+                    enabled: true,
+                }],
+            },
+            tracks: TrackSet::default(),
+            export: ExportSettings::default(),
+            preview: Default::default(),
+        }
+    }
+
+    fn session() -> PreviewSession {
+        PreviewSession::open_with_decoders(
+            doc(),
+            PathBuf::from("."),
+            Box::new(MockDecoder { w: 16, h: 16, shade: 200 }),
+            None,
+            (16, 16),
+            None,
+            1000,
+            None,
+            None,
+            Some(Box::new(BitmapSurface::new(64, 48))),
+        )
+        .unwrap()
+    }
+
+    fn slot(project_id: &str) -> Arc<PreviewSlot> {
+        Arc::new(PreviewSlot {
+            project_id: project_id.into(),
+            pump_gen: AtomicU64::new(0),
+            closed: AtomicBool::new(false),
+            entry: Mutex::new(PreviewEntry {
+                session: session(),
+                last_time_emit: Instant::now(),
+                frame_gate: FrameGate::new(),
+            }),
+        })
+    }
+
+    #[test]
+    fn upsert_evicts_only_same_project() {
+        let reg = PreviewRegistry::default();
+        let s1 = slot("p1");
+        let s2 = slot("p2");
+        upsert_slot(&reg, "s1", s1.clone()).unwrap();
+        upsert_slot(&reg, "s2", s2.clone()).unwrap();
+
+        // A second preview for p1 evicts s1; p2's session is untouched.
+        upsert_slot(&reg, "s3", slot("p1")).unwrap();
+        assert!(slot_for(&reg, "s1").is_err());
+        assert!(s1.closed.load(Ordering::SeqCst));
+        assert_eq!(
+            s1.entry.lock().unwrap().session.state().state,
+            ClockState::Idle,
+            "evicted session must be closed"
+        );
+        assert!(slot_for(&reg, "s2").is_ok());
+        assert!(!s2.closed.load(Ordering::SeqCst));
+        assert!(slot_for(&reg, "s3").is_ok());
+        assert_eq!(reg.sessions.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn transport_lifecycle_through_registry() {
+        let reg = PreviewRegistry::default();
+        upsert_slot(&reg, "s1", slot("p1")).unwrap();
+
+        with_session(&reg, "s1", |s| s.play(1.0).unwrap()).unwrap();
+        assert_eq!(
+            with_session(&reg, "s1", |s| s.state().state).unwrap(),
+            ClockState::Playing
+        );
+        with_session(&reg, "s1", |s| s.tick(100).unwrap()).unwrap();
+        assert!(with_session(&reg, "s1", |s| s.state().position_ms).unwrap() > 0);
+
+        with_session(&reg, "s1", |s| {
+            s.pause();
+            s.seek(500);
+            s.present_current().map_err(|err| err.to_string())
+        })
+        .unwrap();
+        // The auto-finish fix (b87e20b): seek must not park the clock.
+        assert_ne!(
+            with_session(&reg, "s1", |s| s.state().state).unwrap(),
+            ClockState::Seeking
+        );
+
+        let payload = with_session(&reg, "s1", |s| state_payload(s, "s1")).unwrap();
+        assert_eq!(payload["sessionId"], "s1");
+        assert!(payload["documentRev"].as_str().is_some_and(|r| !r.is_empty()));
+
+        with_session(&reg, "s1", |s| s.close()).unwrap();
+        assert_eq!(
+            with_session(&reg, "s1", |s| s.state().state).unwrap(),
+            ClockState::Idle
+        );
+        assert!(with_session(&reg, "nope", |_| ()).is_err());
+    }
+
+    #[test]
+    fn frame_gate_debounces_and_flushes_latest() {
+        let mut g = FrameGate::new();
+        let p = |n: u32| json!({ "frameIndex": n });
+
+        // First push inside the window is held, not emitted.
+        assert!(g.push(p(1)).is_none());
+        assert!(g.push(p(2)).is_none(), "second push overwrites pending");
+        assert_eq!(g.flush().unwrap()["frameIndex"], 2, "flush keeps the latest");
+        assert!(g.flush().is_none(), "flush is one-shot");
+
+        // Outside the window the next push emits immediately.
+        g.last_emit = Instant::now() - FRAME_EVENT_DEBOUNCE - Duration::from_millis(1);
+        assert_eq!(g.push(p(3)).unwrap()["frameIndex"], 3);
+        assert!(g.push(p(4)).is_none());
+    }
+
+    #[test]
+    fn canvas_arg_deserializes_camel_case() {
+        let c: CanvasArg = serde_json::from_str(r#"{"w":640,"h":360,"fps":60}"#).unwrap();
+        assert_eq!((c.w, c.h, c.fps), (640, 360, 60));
+        let c: CanvasArg = serde_json::from_str(r#"{"w":1,"h":1}"#).unwrap();
+        assert_eq!(c.fps, 30, "fps defaults");
+    }
 }

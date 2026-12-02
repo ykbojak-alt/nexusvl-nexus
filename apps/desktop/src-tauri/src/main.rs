@@ -981,7 +981,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             recorder_cmds::recorder_import_scan,
             recorder_cmds::recorder_sources, recorder_cmds::recorder_config,
             recorder_cmds::recorder_permissions, recorder_cmds::recorder_request_screen_permission,
-            recorder_cmds::recorder_project_get, recorder_cmds::recorder_project_meta_get, recorder_cmds::recorder_project_transcribe, recorder_cmds::editor_export,
+            recorder_cmds::recorder_project_get, recorder_cmds::recorder_project_meta_get, recorder_cmds::recorder_project_transcribe, recorder_cmds::editor_export, recorder_cmds::editor_export_presets,
             editor_preview_cmds::editor_preview_open, editor_preview_cmds::editor_preview_play,
             editor_preview_cmds::editor_preview_pause, editor_preview_cmds::editor_preview_seek,
             editor_preview_cmds::editor_preview_scrub, editor_preview_cmds::editor_preview_step,
