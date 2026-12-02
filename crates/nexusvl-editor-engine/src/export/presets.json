@@ -65,6 +65,19 @@
     "encoderPolicy": "auto"
   },
   {
+    "id": "mp4-4x5-720x900-draft",
+    "label": "MP4 4:5 720x900 draft",
+    "container": "mp4",
+    "videoCodec": "h264",
+    "audioCodec": "aac",
+    "quality": "draft",
+    "resolution": { "w": 720, "h": 900 },
+    "fps": 30,
+    "aspect": "4:5",
+    "layoutTemplate": "screen-center",
+    "encoderPolicy": "auto"
+  },
+  {
     "id": "mp4-4x5-1080x1350",
     "label": "MP4 4:5 1080x1350",
     "container": "mp4",

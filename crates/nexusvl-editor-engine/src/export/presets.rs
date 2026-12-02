@@ -188,13 +188,14 @@ mod tests {
     #[test]
     fn catalog_has_mvp_plus_social_layout_presets() {
         let c = catalog();
-        assert_eq!(c.len(), 11);
+        assert_eq!(c.len(), 12);
         for id in [
             "mp4-1080p30-balanced",
             "mp4-1080p60-high",
             "mp4-720p30-draft",
             "mp4-vertical-1080x1920",
             "mp4-square-1080",
+            "mp4-4x5-720x900-draft",
             "mp4-4x5-1080x1350",
             "mp4-4x5-1080x1350-topcam",
             "mp4-vertical-1080x1920-topcam",
@@ -215,6 +216,13 @@ mod tests {
         assert_eq!((r.w, r.h), (1080, 1350));
         assert_eq!(p45.aspect().as_deref(), Some("4:5"));
         assert_eq!(p45.layout_template.as_deref(), Some("screen-center"));
+
+        // Draft-tier 4:5 at the smaller social resolution.
+        let d45 = find("mp4-4x5-720x900-draft").unwrap();
+        let dr = d45.resolution().unwrap();
+        assert_eq!((dr.w, dr.h), (720, 900));
+        assert_eq!(d45.aspect().as_deref(), Some("4:5"));
+        assert_eq!(d45.quality, "draft");
 
         for (id, template) in [
             ("mp4-4x5-1080x1350-topcam", "screen-top-camera-bottom"),
