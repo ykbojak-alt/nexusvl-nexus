@@ -562,6 +562,96 @@ fn bucket_peaks(raw: &[u8], n: usize) -> Vec<f32> {
     v
 }
 
+/// A span of silence found by `ffmpeg -af silencedetect` (seconds).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Silence {
+    pub start: f64,
+    pub end: f64,
+}
+
+/// Detect silent spans in the audio track. `noise_db` is the silence threshold
+/// (e.g. -35), `min_dur` the minimum silence length in seconds.
+pub async fn detect_silence(tools: &Toolbox, src: &Path, noise_db: f64, min_dur: f64) -> Result<Vec<Silence>> {
+    let mut c = tools.command(Tool::Ffmpeg)?;
+    c.args(["-hide_banner", "-nostdin", "-i"]).arg(src)
+        .args(["-vn", "-af"])
+        .arg(format!("silencedetect=noise={noise_db}dB:d={min_dur}"))
+        .args(["-f", "null", "-"]);
+    let r = crate::tools::run_full(c, std::time::Duration::from_secs(600)).await?;
+    if !r.ok {
+        bail!("{}", r.stderr.lines().rev().take(4).collect::<Vec<_>>().join(" / "));
+    }
+    Ok(parse_silence(&r.stderr))
+}
+
+/// Parse `silence_start:` / `silence_end:` lines from silencedetect stderr.
+/// A trailing `silence_start` without `silence_end` means silence runs to EOF —
+/// callers pass `duration` via `Silence::end` already clamped where needed.
+pub fn parse_silence(stderr: &str) -> Vec<Silence> {
+    let mut out = Vec::new();
+    let mut open: Option<f64> = None;
+    for l in stderr.lines() {
+        if let Some(v) = l.split("silence_start:").nth(1) {
+            open = v.trim().split(|c: char| c.is_whitespace() || c == '|').next().and_then(|s| s.parse().ok());
+        } else if let Some(v) = l.split("silence_end:").nth(1) {
+            let end = v.trim().split(|c: char| c.is_whitespace() || c == '|').next().and_then(|s| s.parse().ok());
+            if let (Some(s), Some(e)) = (open.take(), end) {
+                if e > s {
+                    out.push(Silence { start: s, end: e });
+                }
+            }
+        }
+    }
+    // Unclosed tail: silence from `open` to +inf — represent as end=start is
+    // useless, so extend with a sentinel handled by keep_ranges via duration.
+    if let Some(s) = open {
+        out.push(Silence { start: s, end: f64::INFINITY });
+    }
+    out
+}
+
+/// The parts of `[0, duration)` that are NOT silent, padded by `pad` seconds on
+/// each side of every speech span and merged when overlaps collapse.
+pub fn keep_ranges(duration: f64, silences: &[Silence], pad: f64) -> Vec<(f64, f64)> {
+    if duration <= 0.0 {
+        return vec![];
+    }
+    // Speech = complement of silences.
+    let mut speech: Vec<(f64, f64)> = Vec::new();
+    let mut cursor = 0.0f64;
+    for s in silences {
+        let e = s.end.min(duration);
+        if s.start > cursor {
+            speech.push((cursor, s.start.min(duration)));
+        }
+        cursor = cursor.max(e);
+        if cursor >= duration {
+            break;
+        }
+    }
+    if cursor < duration {
+        speech.push((cursor, duration));
+    }
+    // Pad each speech span and merge overlaps.
+    let mut kept: Vec<(f64, f64)> = speech
+        .into_iter()
+        .map(|(a, b)| ((a - pad).max(0.0), (b + pad).min(duration)))
+        .filter(|(a, b)| b > a)
+        .collect();
+    kept.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap());
+    let mut merged: Vec<(f64, f64)> = Vec::new();
+    for (a, b) in kept {
+        if let Some(last) = merged.last_mut() {
+            if a <= last.1 {
+                last.1 = last.1.max(b);
+                continue;
+            }
+        }
+        merged.push((a, b));
+    }
+    merged
+}
+
 /// Thumbnail: a frame at 10% into a video, or the image itself scaled down.
 pub async fn thumbnail(tools: &Toolbox, src: &Path, kind: &str, duration: Option<f64>, out: &Path) -> Result<()> {
     let mut c = tools.command(Tool::Ffmpeg)?;
@@ -971,5 +1061,28 @@ mod tests {
         assert!((p[1] - 200.0 / 16000.0).abs() < 1e-4);
         assert_eq!(p[3], 0.0);
         assert_eq!(bucket_peaks(&[], 3), vec![0.0; 3]);
+    }
+
+    #[test]
+    fn silence_parse_and_keep() {
+        let err = "[silencedetect @ 000] silence_start: 1.5\n[silencedetect @ 000] silence_end: 3.25 | silence_duration: 1.75\n\
+                   [silencedetect @ 000] silence_start: 8\n[silencedetect @ 000] silence_end: 9.5 | silence_duration: 1.5\n";
+        let s = parse_silence(err);
+        assert_eq!(s, vec![Silence { start: 1.5, end: 3.25 }, Silence { start: 8.0, end: 9.5 }]);
+        // Trailing unclosed silence runs to EOF.
+        let s2 = parse_silence("silence_start: 7\n");
+        assert_eq!(s2, vec![Silence { start: 7.0, end: f64::INFINITY }]);
+
+        // 10s video, silences 2-4 and 8-9, pad 0.5 → speech (0,2),(4,8),(9,10)
+        // padded → (0,2.5),(3.5,8.5),(8.5,10) → merged (0,2.5),(3.5,10).
+        let k = keep_ranges(10.0, &[Silence { start: 2.0, end: 4.0 }, Silence { start: 8.0, end: 9.0 }], 0.5);
+        assert_eq!(k, vec![(0.0, 2.5), (3.5, 10.0)]);
+        // Pad merges neighbouring speech when the silence is shorter than 2*pad.
+        let k2 = keep_ranges(10.0, &[Silence { start: 4.9, end: 5.1 }], 0.5);
+        assert_eq!(k2, vec![(0.0, 10.0)]);
+        // Infinity tail clamps to duration.
+        let k3 = keep_ranges(10.0, &[Silence { start: 8.0, end: f64::INFINITY }], 0.0);
+        assert_eq!(k3, vec![(0.0, 8.0)]);
+        assert!(keep_ranges(0.0, &[], 0.5).is_empty());
     }
 }
