@@ -45,6 +45,12 @@ impl GpuOverlayCompositor {
         let gpu = GpuOverlay::new(spec.canvas_w, spec.canvas_h)?;
         Ok(GpuOverlayCompositor { gpu: RefCell::new(gpu), spec })
     }
+
+    /// Whether the glyphon text stack initialized — export's overlay
+    /// renderer checks this before committing to the GPU path.
+    pub fn text_enabled(&self) -> bool {
+        self.gpu.borrow().text_enabled()
+    }
 }
 
 impl Compositor for GpuOverlayCompositor {
@@ -84,9 +90,14 @@ impl Compositor for GpuOverlayCompositor {
         RendererBackend::GpuCompositor
     }
 
-    /// GpuCompositor IS the HIGH-1 parity reference — Exact by definition.
-    /// (Base-frame compositing is not part of this overlay compositor; the
-    /// ffmpeg path owns that layer, unchanged.)
+    /// `Exact` here is self-referential: GpuCompositor IS the HIGH-1
+    /// parity reference, so its grade vs itself is trivially Exact.
+    /// It does NOT assert GPU-overlay == ASS-overlay pixel parity —
+    /// that cross-backend comparison remains unproven, which is why the
+    /// export report keeps `renderer.parityGrade = Approximate`
+    /// (pipeline level: ffmpeg base + overlay). E4 preview reuses this
+    /// same compositor, so preview↔export GPU-overlay output is
+    /// pixel-identical by construction (pixel smoke in preview tests).
     fn parity_grade(&self) -> ParityGrade {
         ParityGrade::Exact
     }

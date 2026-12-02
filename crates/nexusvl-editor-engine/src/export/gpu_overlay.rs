@@ -183,6 +183,7 @@ pub fn render_overlay(
     timeout: Duration,
     cancel: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>,
 ) -> Result<()> {
+    use crate::compositor::Compositor as _;
     use std::io::Write;
     use std::process::ChildStdin;
 
@@ -190,13 +191,30 @@ pub fn render_overlay(
     if w == 0 || h == 0 || frames == 0 {
         return Err(EngineError::Export("gpu overlay: empty spec".into()));
     }
-    let gpu = crate::gpu::GpuOverlay::new(input.canvas_w, input.canvas_h)?;
-    let text_ok = gpu.text_enabled();
-    if !text_ok {
+    // E4-N1: the export hot path renders through the SAME HIGH-2
+    // `Compositor` trait object the preview session uses
+    // (`preview::SceneCompositor` holds a `GpuOverlayCompositor`). The
+    // identity check below pins the contract: this path must stay on
+    // `GpuCompositor` — if it ever diverges, parity vs preview breaks.
+    let spec = crate::gpu::GpuOverlaySpec {
+        canvas_w: input.canvas_w,
+        canvas_h: input.canvas_h,
+        annotations: input.annotations.cloned(),
+        annotation_transform: input.annotation_transform,
+        captions: input.captions.cloned(),
+    };
+    let concrete = crate::gpu::GpuOverlayCompositor::new(spec)?;
+    if concrete.backend() != crate::compositor::RendererBackend::GpuCompositor {
+        return Err(EngineError::Export(
+            "gpu overlay: compositor backend identity check failed".into(),
+        ));
+    }
+    if !concrete.text_enabled() {
         return Err(EngineError::Export(
             "gpu overlay: glyphon text stack unavailable".into(),
         ));
     }
+    let compositor: Box<dyn crate::compositor::Compositor> = Box::new(concrete);
     let args: Vec<String> = vec![
         "-hide_banner".into(), "-loglevel".into(), "error".into(), "-y".into(),
         "-f".into(), "rawvideo".into(),
@@ -209,25 +227,25 @@ pub fn render_overlay(
         "-pix_fmt".into(), "rgba".into(),
         out.display().to_string(),
     ];
-    let mut gpu_owned = Some(gpu);
+    let mut compositor_owned = Some(compositor);
     crate::media::ffmpeg::run_ffmpeg_feed(
         ffmpeg,
         &args,
         move |stdin: &mut ChildStdin| -> std::io::Result<()> {
-            let gpu = gpu_owned.as_mut().unwrap();
-            let mut empty = Vec::new();
+            let compositor = compositor_owned.as_mut().unwrap();
+            let mut target = crate::compositor::FrameTarget::new(w as u32, h as u32);
             for i in 0..frames {
                 let t_ms = (i as f64 * 1000.0 / fps.max(1) as f64) as i64;
-                let prims = frame_prims(input, t_ms);
-                if prims.is_empty() {
-                    empty.resize(w * h * 4, 0);
-                    stdin.write_all(&empty)?;
-                } else {
-                    let rgba = gpu.render(&prims).map_err(|e| {
+                compositor
+                    .render_frame(
+                        None,
+                        Duration::from_millis(t_ms.max(0) as u64),
+                        &mut target,
+                    )
+                    .map_err(|e| {
                         std::io::Error::new(std::io::ErrorKind::Other, e.to_string())
                     })?;
-                    stdin.write_all(&rgba)?;
-                }
+                stdin.write_all(&target.rgba)?;
                 stdin.flush()?;
             }
             Ok(())

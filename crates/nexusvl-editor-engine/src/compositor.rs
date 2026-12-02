@@ -45,6 +45,14 @@ pub enum RendererBackend {
 /// Parity grade of a backend vs the [`RendererBackend::GpuCompositor`]
 /// reference (E0 §E0.7 / HIGH-1). `FfmpegFilter` is only ever compared to
 /// itself for determinism — never to the GPU preview.
+///
+/// Semantics (E3B-N1): the grade describes *this backend's output vs the
+/// GpuCompositor reference for the same overlay inputs*. `GpuCompositor`
+/// is the reference itself → trivially `Exact` (self-comparison, NOT a
+/// claim that GPU and ASS overlays are pixel-identical). The export
+/// report's `renderer.parityGrade` is a *pipeline-level* grade (base
+/// frame via ffmpeg + overlay via GPU or ASS) and stays `Approximate`
+/// until a cross-backend pixel diff is proven.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ParityGrade {
@@ -84,7 +92,9 @@ impl FrameTarget {
 /// Implementations: `FfmpegFilterCompositor` (E1 — actually a filter graph,
 /// not this trait; the trait exists for GPU paths and tests),
 /// `GpuCompositor` (E3). Preview and export share this contract (E4 §1).
-pub trait Compositor {
+/// `Send` is required so export can drive the compositor from the
+/// ffmpeg-feed thread (`run_ffmpeg_feed` scoped writer).
+pub trait Compositor: Send {
     /// Render the scene at `output_time` into `target`.
     /// `input` is the decoded base frame at the mapped source time;
     /// `None` means "no base frame" (e.g. gap) — compositor fills background.
