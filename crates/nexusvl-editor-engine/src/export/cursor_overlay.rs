@@ -74,7 +74,7 @@ fn cursor_canvas_pos(spec: &OverlaySpec, i: usize) -> Option<DrawCursor> {
         }
         (u, v)
     } else {
-        (f.x, f.y)
+        (cnx, cny)
     };
     let (cx, cy) = spec.transform.content_norm_to_canvas(nx, ny);
     Some(DrawCursor { x: cx, y: cy, kind: shape::kind_for(f.shape) })
@@ -275,5 +275,28 @@ mod tests {
         let s = spec(&frames, &pulses, Some(&plan), &click);
         assert!(cursor_canvas_pos(&s, 0).is_none(), "cursor outside zoom window must hide");
         let _ = SpriteKind::Arrow;
+    }
+
+    /// CODEX-wede2review MED regression: under tracks.screen.crop the
+    /// sprite must not draw for samples outside the crop sub-rect, and an
+    /// inside sample must land at the crop-relative position.
+    #[test]
+    fn crop_hides_off_crop_cursor_and_remaps_inside() {
+        let frames = vec![frame(true, 0.25, 0.5), frame(true, 0.75, 0.5)];
+        let pulses = vec![];
+        let click = ClickPulse::default();
+        let mut s = spec(&frames, &pulses, None, &click);
+        // Crop = right half of the 64px source (x 32..64).
+        s.transform.crop_rect = Some(RectF { x: 32.0, y: 0.0, w: 32.0, h: 64.0 });
+        // Frame 0: capture x=0.25 → source px 16 → left of crop → hidden.
+        assert!(cursor_canvas_pos(&s, 0).is_none(), "off-crop cursor must hide");
+        // Frame 1: x=0.75 → px 48 → crop-relative (48-32)/32 = 0.5 → canvas x=32.
+        let c = cursor_canvas_pos(&s, 1).expect("in-crop cursor draws");
+        assert!((c.x - 32.0).abs() < 0.6, "crop-relative x, got {}", c.x);
+        let mut buf = vec![0u8; 64 * 64 * 4];
+        rasterize(&s, 0, &mut buf);
+        assert!(buf.iter().all(|b| *b == 0), "off-crop frame must be empty");
+        rasterize(&s, 1, &mut buf);
+        assert!(buf.iter().any(|b| *b != 0), "in-crop frame must draw");
     }
 }

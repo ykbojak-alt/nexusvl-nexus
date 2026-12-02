@@ -40,9 +40,47 @@ pub fn content_to_view(f: &ZoomFrame, nx: f64, ny: f64) -> (f64, f64) {
     ((nx - tx) * f.scale, (ny - ty) * f.scale)
 }
 
+/// Re-clamp a solved frame's center with normalized edge padding — the
+/// `zoom.paddingPx` contract (CODEX-wede2review LOW): the visible window
+/// keeps `pad_x`/`pad_y` (content-normalized units, caller converts px)
+/// away from the content edges. Scale is untouched; degenerate padding
+/// collapses to the centered unit view like [`clamp_view`].
+pub fn apply_edge_padding(f: ZoomFrame, pad_x: f64, pad_y: f64) -> ZoomFrame {
+    let px = if pad_x.is_finite() { pad_x.clamp(0.0, 0.49) } else { 0.0 };
+    let py = if pad_y.is_finite() { pad_y.clamp(0.0, 0.49) } else { 0.0 };
+    let half = 0.5 / f.scale.max(1.0);
+    let clamp_c = |c: f64, lo: f64, hi: f64| {
+        if lo <= hi {
+            if c.is_finite() { c.clamp(lo, hi) } else { 0.5 } }
+        else { 0.5 }
+    };
+    ZoomFrame {
+        scale: f.scale,
+        cx: clamp_c(f.cx, half + px, 1.0 - half - px),
+        cy: clamp_c(f.cy, half + py, 1.0 - half - py),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edge_padding_keeps_window_off_content_edges() {
+        // 2x zoom at left edge: window tl would be cx-0.25; padding 0.1
+        // pushes the center right so the window edge stays 0.1 inside.
+        let f = clamp_view(2.0, 0.25, 0.5, 1.0, 4.0);
+        let p = apply_edge_padding(f, 0.1, 0.0);
+        let half = 0.5 / 2.0;
+        assert!((p.cx - (half + 0.1)).abs() < 1e-9, "cx={}", p.cx);
+        assert_eq!(p.scale, f.scale, "scale untouched");
+        // No padding → identity.
+        let q = apply_edge_padding(f, 0.0, 0.0);
+        assert_eq!(q.cx, f.cx);
+        // Padding larger than the slack collapses to center, no panic.
+        let r = apply_edge_padding(f, 0.49, 0.49);
+        assert_eq!((r.cx, r.cy), (0.5, 0.5));
+    }
 
     #[test]
     fn unit_scale_pins_center() {

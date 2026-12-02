@@ -440,6 +440,13 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
             h: screen_rect_pre.3 as f64,
         },
     );
+    // Editor crop in source px — cursor samples outside it are off-frame.
+    let screen_crop = doc.tracks.screen.crop.map(|c| crate::layout::RectF {
+        x: c.x as f64,
+        y: c.y as f64,
+        w: c.w as f64,
+        h: c.h as f64,
+    });
 
     let camera_path = camera_file(&doc, &base_dir);
     let camera_info = match (doc.tracks.camera.enabled, &camera_path) {
@@ -665,14 +672,37 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         }
     }
 
-    // Zoom solve needs per-frame cursor positions (content norm, visible only).
+    // Zoom solve needs per-frame cursor positions (content norm, visible
+    // only). Under tracks.screen.crop positions are renormalized into the
+    // crop sub-rect and off-crop samples count as hidden — same space the
+    // zoompan chain draws (CODEX-wede2review MED).
     let mut zoom_plan: Option<crate::zoom::ZoomPlan> = None;
     if doc.tracks.zoom.enabled {
+        let zoom_space = content_transform.with_crop(screen_crop);
         let positions: Vec<Option<(f64, f64)>> = cursor_frames
             .iter()
-            .map(|f| f.visible.then_some((f.x, f.y)))
+            .map(|f| {
+                if !f.visible || !zoom_space.cursor_in_view(f.x, f.y) {
+                    return None;
+                }
+                let (nx, ny) = zoom_space.cursor_content_norm(f.x, f.y);
+                Some((nx, ny))
+            })
             .collect();
-        let plan = crate::zoom::solve(&positions, &doc.tracks.zoom, doc.canvas.fps, out_ms);
+        let mut plan = crate::zoom::solve(&positions, &doc.tracks.zoom, doc.canvas.fps, out_ms);
+        // zoom.paddingPx → normalized edge padding on the solved window
+        // (px of the drawn content = screen_rect px). CODEX-wede2review LOW.
+        let pad_px = doc.tracks.zoom.padding_px.max(0.0);
+        if pad_px > 0.0 && !plan.frames.is_empty() {
+            let (sw, sh) = (
+                scene.screen_rect.2.max(1) as f64,
+                scene.screen_rect.3.max(1) as f64,
+            );
+            let (px, py) = (pad_px / sw, pad_px / sh);
+            for f in plan.frames.iter_mut() {
+                *f = crate::zoom::bounds::apply_edge_padding(*f, px, py);
+            }
+        }
         warnings.extend(plan.warnings.iter().cloned());
         let static_view = plan
             .frames
@@ -716,12 +746,7 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
                 h: scene.screen_rect.3 as f64,
             },
         )
-        .with_crop(doc.tracks.screen.crop.map(|c| crate::layout::RectF {
-            x: c.x as f64,
-            y: c.y as f64,
-            w: c.w as f64,
-            h: c.h as f64,
-        }));
+        .with_crop(screen_crop);
         let spec = cursor_overlay::OverlaySpec {
             canvas_w: doc.canvas.width as usize,
             canvas_h: doc.canvas.height as usize,
