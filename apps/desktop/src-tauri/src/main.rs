@@ -417,6 +417,26 @@ async fn task_trim(st: State<'_, App>, id: i64, opts: TrimOpts) -> R<Value> {
     Ok(json!({"path": out, "assetId": nid}))
 }
 
+/// Multi-range cut (e.g. applying a silence scan's keep-ranges): one ffmpeg
+/// pass, result imported as a new asset.
+#[tauri::command]
+async fn task_cut_ranges(st: State<'_, App>, id: i64, ranges: Vec<(f64, f64)>) -> R<Value> {
+    let core = st.core.clone();
+    let (a, p) = asset_path(&core, id)?;
+    let tools = core.toolbox();
+    let title = tr!("Cut of {title}", title = a.title);
+    let out = core
+        .run_task("cut-ranges", title, Some(id), |rep| async move {
+            let o = nexusvl_core::ffmpeg::cut_ranges(&tools, &p, &ranges, None, |x| rep.pct(x)).await?;
+            Ok(json!(o))
+        })
+        .await
+        .map_err(e)?;
+    let out: PathBuf = serde_json::from_value(out).map_err(e)?;
+    let nid = core.import_file(&out, Some(id), None).await.map_err(e)?;
+    Ok(json!({"path": out, "assetId": nid}))
+}
+
 fn show_main(app: &tauri::AppHandle) {
     // Dev/debug: the test build does not bring the window to the front (when testing the extension, "View in NexusVL" / "Open NexusVL" would pop the test build to the top of the screen and steal focus,
     // disturbing the user and even being mistaken for their own NexusVL). The page still jumps to where it should; the debug entry point reads the page to verify. Not in release builds
@@ -888,7 +908,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
     let handler = typed(tauri::generate_handler![
             boot, set_settings, set_presets, preset_check, take_sniffed, library_count, add_job, job_action, set_variant, pause_all, resume_all,
             reveal, open_path, copy_text, read_clipboard, clip_ask::clip_check, media_server::media_src, choose_save_dir, save_dir_label, window_ctl, library_query, library_tags,
-            task_convert, task_subtitle, task_trim, js_log, deps_status, open_url, install_whisper, extension_path, extension_install_help,
+            task_convert, task_subtitle, task_trim, task_cut_ranges, js_log, deps_status, open_url, install_whisper, extension_path, extension_install_help,
             library_cmds::library_get, library_cmds::library_remove, library_cmds::library_trash, library_cmds::library_share,
             library_cmds::library_frames, library_cmds::library_waveform, library_cmds::library_silence_scan, library_cmds::subtitle_tracks, library_cmds::pick_audio_file,
             library_cmds::task_concat, library_cmds::site_open, library_cmds::site_project_dir, library_cmds::site_open_project, library_cmds::site_snapshot,
@@ -915,7 +935,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             recorder_cmds::recorder_import_scan,
             recorder_cmds::recorder_sources, recorder_cmds::recorder_config,
             recorder_cmds::recorder_permissions, recorder_cmds::recorder_request_screen_permission,
-            recorder_cmds::recorder_project_get, recorder_cmds::recorder_project_meta_get, recorder_cmds::recorder_project_transcribe,
+            recorder_cmds::recorder_project_get, recorder_cmds::recorder_project_meta_get, recorder_cmds::recorder_project_transcribe, recorder_cmds::editor_export,
             recorder_cmds::recorder_request_microphone_permission,
             recorder_cmds::recorder_open_screen_recording_settings,
             recorder_cmds::recorder_open_microphone_settings, recorder_cmds::recorder_open_camera_settings,
