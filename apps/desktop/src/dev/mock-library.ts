@@ -795,6 +795,26 @@ export const libraryHandlers: Record<string, MockHandler> = {
     await sleep(300);
     return "/Users/demo/Music/Background Music · Summer.m4a";
   },
+  library_import_file: async (_args, ctx) => {
+    await sleep(350);
+    const id = ++ctx.state.libraryCount;
+    const a = make({
+      id,
+      type: "video",
+      title: "Imported Clip",
+      src: "Disk",
+      path: `${MOV}Imported Clip.mp4`,
+      fmt: "MP4",
+      width: 1920,
+      height: 1080,
+      durS: 12,
+      bytes: 24e6,
+      ago: 0,
+    });
+    lib(ctx).set(id, a);
+    ctx.emit({ type: "library" });
+    return { assetId: id, path: a.path };
+  },
   task_convert: async ({ id, format, height }, ctx) => {
     const a = needFile(ctx, id);
     const f = String(format);

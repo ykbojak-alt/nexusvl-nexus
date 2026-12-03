@@ -264,5 +264,6 @@
   "Marker position must not be negative": "Die Markerposition darf nicht negativ sein",
   "Invalid markers document: {e}": "Ungültiges Marker-Dokument: {e}",
   "Invalid text clip styles: {e}": "Ungültige Textclip-Stile: {e}",
-  "Too many text clip styles (max 64)": "Zu viele Textclip-Stile (max. 64)"
+  "Too many text clip styles (max 64)": "Zu viele Textclip-Stile (max. 64)",
+  "Add media": "Medien hinzufügen"
 }

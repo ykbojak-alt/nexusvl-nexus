@@ -669,5 +669,7 @@
   "No recording projects yet": "아직 녹화 프로젝트가 없습니다",
   "Record a video first, then open it in the editor": "먼저 영상을 녹화한 다음 편집기에서 여세요",
   "This page hit an error": "이 페이지에서 오류가 발생했습니다",
-  "Reload": "다시 로드"
+  "Reload": "다시 로드",
+  "Add media": "미디어 추가",
+  "Couldn't add media": "미디어를 추가하지 못했습니다"
 }

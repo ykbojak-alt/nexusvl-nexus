@@ -637,5 +637,9 @@
   "Record a video first, then open it in the editor": "Сначала запишите видео, затем откройте его в редакторе",
   "Couldn't open editor": "Не удалось открыть редактор",
   "This page hit an error": "На этой странице произошла ошибка",
-  "Reload": "Перезагрузить"
+  "Reload": "Перезагрузить",
+  "Seek": "Перемотка",
+  "Exit fullscreen": "Выйти из полноэкранного",
+  "Add media": "Добавить медиа",
+  "Couldn't add media": "Не удалось добавить медиа"
 }

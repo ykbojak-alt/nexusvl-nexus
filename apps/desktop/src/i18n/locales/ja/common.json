@@ -669,5 +669,7 @@
   "No recording projects yet": "録画プロジェクトはまだありません",
   "Record a video first, then open it in the editor": "まず動画を録画してから、エディターで開いてください",
   "This page hit an error": "このページでエラーが発生しました",
-  "Reload": "再読み込み"
+  "Reload": "再読み込み",
+  "Add media": "メディアを追加",
+  "Couldn't add media": "メディアを追加できませんでした"
 }

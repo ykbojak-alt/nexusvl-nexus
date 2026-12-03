@@ -5,7 +5,7 @@
 
 
 
-import { Album02Icon, ArrowDown01Icon, CheckmarkSquare02Icon, Search01Icon, Cancel01Icon, Download04Icon, SparklesIcon, FolderLibraryIcon, Tag01Icon, Settings02Icon, GitMergeIcon } from "@hugeicons/core-free-icons";
+import { Album02Icon, ArrowDown01Icon, CheckmarkSquare02Icon, Search01Icon, Cancel01Icon, Download04Icon, SparklesIcon, FolderLibraryIcon, Tag01Icon, Settings02Icon, GitMergeIcon, Upload01Icon } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,7 @@ import { clearParams, go, useRoute } from "@/lib/route";
 import { onEvent, setState, useApp } from "@/lib/store";
 import { Icon, SiteIcon, TipIcon } from "@/parts";
 import { Topbar } from "@/shell/Topbar";
-import { moveToTrash, openFile, removeFromLibrary, TRASH, trash, useOps } from "./library/act";
+import { importMediaFile, moveToTrash, openFile, removeFromLibrary, TRASH, trash, useOps } from "./library/act";
 import { BatchBar } from "./library/Batch";
 import { fetchAsset, knownAsset, useHidden, useLibrary } from "./library/data";
 import { Detail } from "./library/Detail";
@@ -499,6 +499,15 @@ export function Library() {
       }
       end={
         <>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="cp-pill"
+            icon={<Icon icon={Upload01Icon} size={14} />}
+            onClick={() => void importMediaFile()}
+          >
+            {t("Add media")}
+          </Button>
           <TextField
             ref={searchRef}
             size="sm"

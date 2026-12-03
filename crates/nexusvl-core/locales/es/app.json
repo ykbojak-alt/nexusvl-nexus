@@ -264,5 +264,6 @@
   "Marker position must not be negative": "La posición del marcador no puede ser negativa",
   "Invalid markers document: {e}": "Documento de marcadores no válido: {e}",
   "Invalid text clip styles: {e}": "Estilos de clip de texto no válidos: {e}",
-  "Too many text clip styles (max 64)": "Demasiados estilos de clip de texto (máx. 64)"
+  "Too many text clip styles (max 64)": "Demasiados estilos de clip de texto (máx. 64)",
+  "Add media": "Añadir contenido"
 }

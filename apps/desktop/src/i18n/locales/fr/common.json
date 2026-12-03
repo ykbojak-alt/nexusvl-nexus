@@ -669,5 +669,7 @@
   "No recording projects yet": "Aucun projet d'enregistrement pour l'instant",
   "Record a video first, then open it in the editor": "Enregistrez d'abord une vidéo, puis ouvrez-la dans l'éditeur",
   "This page hit an error": "Une erreur s'est produite sur cette page",
-  "Reload": "Recharger"
+  "Reload": "Recharger",
+  "Add media": "Ajouter un média",
+  "Couldn't add media": "Impossible d'ajouter le média"
 }

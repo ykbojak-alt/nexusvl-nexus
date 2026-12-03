@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::State;
+use tauri::{Manager, State};
 
 fn get(app: &App, id: i64) -> R<Asset> {
     app.core.lib.get(id).map_err(e)?.ok_or_else(|| tr!("Item not found"))
@@ -289,6 +289,34 @@ pub async fn pick_audio_file(app: tauri::AppHandle) -> R<Option<String>> {
         });
     let Some(f) = rx.await.map_err(e)? else { return Ok(None) };
     Ok(Some(f.into_path().map_err(e)?.display().to_string()))
+}
+
+/// "Add media": pick a video/audio/image file from disk and register it in
+/// the library. The file is referenced in place (same as recorder imports —
+/// the library indexes paths, it doesn't own a copy).
+#[tauri::command]
+pub async fn library_import_file(app: tauri::AppHandle) -> R<Option<Value>> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title(tr!("Add media"))
+        .add_filter(
+            tr!("Media§file type in the media file picker"),
+            &[
+                "mp4", "m4v", "mov", "webm", "mkv", "avi", "wmv", "flv",
+                "mp3", "wav", "aac", "m4a", "flac", "ogg", "opus", "aiff", "aif", "caf",
+                "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff",
+            ],
+        )
+        .pick_file(move |f| {
+            let _ = tx.send(f);
+        });
+    let Some(f) = rx.await.map_err(e)? else { return Ok(None) };
+    let path = f.into_path().map_err(e)?;
+    let core = app.state::<App>().core.clone();
+    let nid = core.import_file(&path, None, None).await.map_err(e)?;
+    Ok(Some(json!({"assetId": nid, "path": path.display().to_string()})))
 }
 
 /// Concatenate: in the order of ids, place the result next to the first segment and add it to the library.

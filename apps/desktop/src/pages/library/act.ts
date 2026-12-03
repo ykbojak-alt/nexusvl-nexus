@@ -252,6 +252,19 @@ export const showAsset = (id: number) => go("library", { asset: id });
 
 
 
+/** "Add media": pick a file from disk → library_import_file → open it. */
+export async function importMediaFile() {
+  const r = await invoke<{ assetId: number; path: string } | null>("library_import_file").catch((e) => {
+    notify(t("Couldn't add media"), errText(e));
+    return null;
+  });
+  if (!r) return;
+  notify(t("Added to Library"));
+  go("library", { asset: r.assetId });
+}
+
+
+
 export async function shareToAI(a: Asset) {
   if (getOp(a.id, "share")?.st === "run") return;
   const r = await run(a, "share", "library_share", { id: a.id });
