@@ -58,12 +58,14 @@
 | **Release verification pass** | HIGH | CODEX/DEVIN | GREEN (re-verify in-flight) | CODEX RELEASE-GREEN `ba3c27e` + final re-verify in flight. |
 | **Migration/accept checklist artifact** | MED | ARCH/CODEX | DONE | `ede2900` + `docs/recorder/MIGRATION-070.md`. |
 
-## 5. Recommended remaining-work order
+## 5. Remaining work / gates (final W-070)
 
-1. **Verification pass (no release):** run CI-equivalent checks + ffmpeg-gated editor-engine tests + desktop tsc/i18n; produce evidence report.
-2. **E4P parity artifacts:** self-producing artifacts for cursor/zoom/layers/audio/transitions/catalog/text clips with named path pair/tolerance/capability-skip.
-3. **E4 smoke/a11y + text clips UI/i18n:** command registration smoke, Tracks panel a11y, complete SPARK text-clip UI and FORGE i18n, review 4d83aae/c78b4d7.
-4. **E4X residual audit:** validate_document quality/container/codec, export report echo fields, save-path/overwrite error states, i18n/a11y.
-5. **Ripple/snap follow-up:** ripple-delete landed (`9fde043`); ripple trim/move explicitly DEFER 0.7.x. Snap polish remains open/deferrable with owner sign-off.
-6. **Owner gates:** GPU S1 decision package; signing/updater/rebuild decision package; 5-locale enablement (de/es/fr/ja/ko) deferred post-0.7.0 (shipped en+ru per docs/I18N.md §1). No tag/build release without explicit owner command.
-7. **RC checklist:** migration matrix, final nit sweep, release notes, signed artifact verification (if owner approves signing).
+**Engineering:** final CODEX re-verify in flight (RELEASE-GREEN `ba3c27e` already recorded). No other engineering blockers named as open.
+
+**OWNER-GATED (only remaining):**
+1. **GPU S1** decision package / enable gate.
+2. **Signing/rebuild** (signed `latest.json`/updater E2E key reuse, macOS notarization, Windows Authenticode, CI 3-platform green, release checklist).
+3. **Tag / release command** — NO release/tag until explicit owner command. (Repo already has `v0.7.0` tag and version-bump commit `780b99e`; do not treat as owner release authorization.)
+4. **5-locale enablement (de/es/fr/ja/ko)** — post-0.7.0 epic (shipped en+ru per `docs/I18N.md` §1).
+
+**Deferred (non-blocking):** ripple trim/move 0.7.x, snap polish.
