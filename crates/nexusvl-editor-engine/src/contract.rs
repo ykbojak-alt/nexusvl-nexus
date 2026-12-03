@@ -708,4 +708,114 @@ mod tests {
         assert!(r.layers.is_empty());
         assert!(r.layers_error.is_some());
     }
+
+    // ---- W-070-MIGRATION-MATRIX: layers.json version/compat fixtures ----
+
+    fn proj_with_layers(dir: &Path, layers_json: &str) -> crate::document::RenderDocument {
+        manifest_json(dir, ProjectFiles {
+            screen: Some("screen.mp4".into()),
+            ..Default::default()
+        });
+        std::fs::write(dir.join("screen.mp4"), b"x").unwrap();
+        std::fs::write(dir.join("layers.json"), layers_json).unwrap();
+        let r = load_project(dir).unwrap();
+        build_render_document(&r)
+    }
+
+    #[test]
+    fn layers_json_legacy_v1_loads_with_defaults() {
+        // Pre-v2 shape: layers array only — no `version`, no aux keys,
+        // clips carry only the fields that existed at v1 time.
+        let dir = tempfile::tempdir().unwrap();
+        let doc = proj_with_layers(dir.path(), r##"{
+            "layers": [{
+                "id": "L1", "kind": "video",
+                "clips": [{"id": "c1", "source": {"file": "broll.mp4"},
+                           "srcInMs": 0, "srcOutMs": 4000, "timelineStartMs": 500}]
+            }]
+        }"##);
+        assert_eq!(doc.tracks.layers.len(), 1);
+        let c = &doc.tracks.layers[0].clips[0];
+        assert_eq!(c.speed, 1.0);
+        assert!(!c.muted);
+        assert_eq!(c.fade_in_ms, 0);
+        assert!(c.transition_in.is_none() && c.transition_out.is_none());
+        assert!(c.text.is_none());
+        assert!(doc.tracks.text_clip_styles.is_empty());
+        assert!(doc.tracks.markers.is_empty());
+        doc.validate().unwrap();
+    }
+
+    #[test]
+    fn layers_json_missing_optional_fields_default() {
+        // Sparse clip: only required-ish fields present.
+        let dir = tempfile::tempdir().unwrap();
+        let doc = proj_with_layers(dir.path(), r##"{
+            "version": 1,
+            "layers": [{"id": "L1", "clips": [
+                {"id": "c1", "source": {"file": "vo.wav"}, "srcOutMs": 2000}
+            ]}]
+        }"##);
+        let l = &doc.tracks.layers[0];
+        assert!(l.enabled, "enabled defaults true");
+        assert_eq!(l.opacity, 1.0);
+        let c = &l.clips[0];
+        assert_eq!(c.src_in_ms, 0);
+        assert_eq!(c.timeline_start_ms, 0);
+        assert_eq!(c.speed, 1.0);
+        doc.validate().unwrap();
+    }
+
+    #[test]
+    fn layers_json_unknown_fields_forward_compat() {
+        // Unknown keys at every level must be ignored, not fatal —
+        // newer writers may add fields older readers haven't seen.
+        let dir = tempfile::tempdir().unwrap();
+        let doc = proj_with_layers(dir.path(), r##"{
+            "version": 2,
+            "futureTopLevel": {"anything": true},
+            "layers": [{
+                "id": "L1", "kind": "video", "futureLayerProp": 42,
+                "clips": [{
+                    "id": "c1", "source": {"file": "broll.mp4", "futureSrc": 1},
+                    "srcInMs": 0, "srcOutMs": 1000, "timelineStartMs": 0,
+                    "futureClipProp": "x"
+                }]
+            }],
+            "markers": [{"id": "m1", "atMs": 100, "name": "ch1", "futureMarker": {}}]
+        }"##);
+        assert_eq!(doc.tracks.layers.len(), 1);
+        assert_eq!(doc.tracks.markers.len(), 1);
+        assert_eq!(doc.tracks.markers[0].name, "ch1");
+        doc.validate().unwrap();
+    }
+
+    #[test]
+    fn layers_json_aux_keys_preserved_and_rev_sensitive() {
+        // textClipStyles + markers both flow into the render document
+        // and both are pixel/output-affecting → they bump document_rev.
+        let dir = tempfile::tempdir().unwrap();
+        let doc = proj_with_layers(dir.path(), r##"{
+            "version": 1, "layers": [],
+            "textClipStyles": {"default": {"fontSizePx": 48, "color": "#FFD400"}},
+            "markers": [{"id": "m1", "atMs": 250, "name": "Intro"}]
+        }"##);
+        assert_eq!(doc.tracks.markers.len(), 1);
+        let style = &doc.tracks.text_clip_styles["default"];
+        assert_eq!(style.font_size_px, 48);
+        assert_eq!(style.color, "#FFD400");
+        // Aux-only diff → different rev (markers→chapters, styles→text px).
+        let dir2 = tempfile::tempdir().unwrap();
+        let doc2 = proj_with_layers(dir2.path(), r##"{
+            "version": 1, "layers": [],
+            "textClipStyles": {"default": {"fontSizePx": 96, "color": "#FFD400"}},
+            "markers": [{"id": "m1", "atMs": 250, "name": "Intro"}]
+        }"##);
+        assert_ne!(doc.revision(), doc2.revision(),
+            "textClipStyles change rendered text → must bump rev");
+        let mut doc3 = doc.clone();
+        doc3.tracks.markers.clear();
+        assert_ne!(doc.revision(), doc3.revision(),
+            "markers→MP4 chapters → must bump rev");
+    }
 }
