@@ -1052,12 +1052,12 @@ export function Editor() {
         </div>
         <div className="cp-editor-body">
           {loading ? (
-            <div className="cp-pane cp-rec-hero">
+            <div className="cp-pane cp-editor-hero">
               <h2>{t("Loading project…")}</h2>
               <p>{t("Opening project {projectId}…", { projectId })}</p>
             </div>
           ) : error ? (
-            <div className="cp-pane cp-rec-hero">
+            <div className="cp-pane cp-editor-hero">
               <h2>{t("Couldn't load project")}</h2>
               <p>{error}</p>
               <Button variant="secondary" onClick={handleBack}>{t("Back to Library")}</Button>
@@ -1277,10 +1277,10 @@ export function Editor() {
               )}
             </div>
           ) : (
-            <div className="cp-pane cp-rec-hero">
+            <div className="cp-pane cp-editor-hero">
               <h2>{t("No project selected")}</h2>
               <p>{t("Record a video first, then open it in the editor")}</p>
-              <div className="cp-rec-actions">
+              <div className="cp-editor-hero-actions">
                 <Button onClick={() => go("record")}>{t("Go to Recordings")}</Button>
                 <Button variant="ghost" onClick={handleBack}>{t("Back to Library")}</Button>
               </div>

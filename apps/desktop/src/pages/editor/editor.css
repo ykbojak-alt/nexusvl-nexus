@@ -1003,3 +1003,33 @@
   color: var(--ink-3);
   font-size: 12px;
 }
+
+/* Empty/loading/error states — same look as the record hero, scoped here so
+   the editor doesn't depend on record.css being bundled. */
+.cp-editor-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 22px 20px;
+}
+.cp-editor-hero h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.cp-editor-hero p {
+  margin: 0;
+  max-width: 560px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.cp-editor-hero .cp-editor-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
