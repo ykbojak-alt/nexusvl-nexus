@@ -659,5 +659,9 @@
   "Go to chapter": "Zum Kapitel springen",
   "No chapters yet": "Noch keine Kapitel",
   "Remove chapter": "Kapitel entfernen",
-  "Auto": "Automatisch"
+  "Auto": "Automatisch",
+  "Playhead position": "Abspielposition",
+  "Snapping on": "Einrasten an",
+  "Snapping off": "Einrasten aus",
+  "Selected": "Ausgewählt"
 }

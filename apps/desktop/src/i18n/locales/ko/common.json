@@ -659,5 +659,9 @@
   "Go to chapter": "챕터로 이동",
   "No chapters yet": "아직 챕터가 없습니다",
   "Remove chapter": "챕터 삭제",
-  "Auto": "자동"
+  "Auto": "자동",
+  "Playhead position": "재생 헤드 위치",
+  "Snapping on": "스냅 켜짐",
+  "Snapping off": "스냅 꺼짐",
+  "Selected": "선택됨"
 }

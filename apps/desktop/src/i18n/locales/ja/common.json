@@ -659,5 +659,9 @@
   "Go to chapter": "チャプターへ移動",
   "No chapters yet": "チャプターはまだありません",
   "Remove chapter": "チャプターを削除",
-  "Auto": "自動"
+  "Auto": "自動",
+  "Playhead position": "再生ヘッドの位置",
+  "Snapping on": "スナップオン",
+  "Snapping off": "スナップオフ",
+  "Selected": "選択中"
 }

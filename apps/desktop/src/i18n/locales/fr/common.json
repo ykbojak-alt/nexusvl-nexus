@@ -659,5 +659,9 @@
   "Go to chapter": "Aller au chapitre",
   "No chapters yet": "Aucun chapitre pour l'instant",
   "Remove chapter": "Supprimer le chapitre",
-  "Auto": "Auto"
+  "Auto": "Auto",
+  "Playhead position": "Position de la tête de lecture",
+  "Snapping on": "Magnétisme activé",
+  "Snapping off": "Magnétisme désactivé",
+  "Selected": "Sélectionné"
 }

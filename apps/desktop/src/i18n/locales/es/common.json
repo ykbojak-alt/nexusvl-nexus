@@ -659,5 +659,9 @@
   "Go to chapter": "Ir al capítulo",
   "No chapters yet": "Aún no hay capítulos",
   "Remove chapter": "Quitar capítulo",
-  "Auto": "Automático"
+  "Auto": "Automático",
+  "Playhead position": "Posición del cursor",
+  "Snapping on": "Ajuste activado",
+  "Snapping off": "Ajuste desactivado",
+  "Selected": "Seleccionado"
 }
