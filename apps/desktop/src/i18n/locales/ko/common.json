@@ -673,5 +673,10 @@
   "Add media": "미디어 추가",
   "Couldn't add media": "미디어를 추가하지 못했습니다",
   "Seek": "탐색",
-  "Exit fullscreen": "전체 화면 종료"
+  "Exit fullscreen": "전체 화면 종료",
+  "Downloaded": "다운로드됨",
+  "Recorded": "녹화됨",
+  "Generated": "생성됨",
+  "Imported": "가져옴",
+  "Open this recording in the editor": "이 녹화를 편집기에서 열기"
 }

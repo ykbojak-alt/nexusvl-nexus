@@ -673,5 +673,10 @@
   "Add media": "Añadir contenido",
   "Couldn't add media": "No se pudo añadir el contenido",
   "Seek": "Buscar",
-  "Exit fullscreen": "Salir de pantalla completa"
+  "Exit fullscreen": "Salir de pantalla completa",
+  "Downloaded": "Descargado",
+  "Recorded": "Grabado",
+  "Generated": "Generado",
+  "Imported": "Importado",
+  "Open this recording in the editor": "Abrir esta grabación en el editor"
 }

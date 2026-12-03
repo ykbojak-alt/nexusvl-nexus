@@ -673,5 +673,10 @@
   "Add media": "Medien hinzufügen",
   "Couldn't add media": "Medien konnten nicht hinzugefügt werden",
   "Seek": "Spulen",
-  "Exit fullscreen": "Vollbild verlassen"
+  "Exit fullscreen": "Vollbild verlassen",
+  "Downloaded": "Heruntergeladen",
+  "Recorded": "Aufgenommen",
+  "Generated": "Erzeugt",
+  "Imported": "Importiert",
+  "Open this recording in the editor": "Diese Aufnahme im Editor öffnen"
 }

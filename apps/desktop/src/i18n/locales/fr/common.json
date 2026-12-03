@@ -673,5 +673,10 @@
   "Add media": "Ajouter un média",
   "Couldn't add media": "Impossible d'ajouter le média",
   "Seek": "Avancer",
-  "Exit fullscreen": "Quitter le plein écran"
+  "Exit fullscreen": "Quitter le plein écran",
+  "Downloaded": "Téléchargé",
+  "Recorded": "Enregistré",
+  "Generated": "Généré",
+  "Imported": "Importé",
+  "Open this recording in the editor": "Ouvrir cet enregistrement dans l'éditeur"
 }

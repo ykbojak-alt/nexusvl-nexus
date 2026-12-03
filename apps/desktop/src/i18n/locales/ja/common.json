@@ -673,5 +673,10 @@
   "Add media": "メディアを追加",
   "Couldn't add media": "メディアを追加できませんでした",
   "Seek": "シーク",
-  "Exit fullscreen": "全画面表示を終了"
+  "Exit fullscreen": "全画面表示を終了",
+  "Downloaded": "ダウンロード済み",
+  "Recorded": "録画済み",
+  "Generated": "生成済み",
+  "Imported": "インポート済み",
+  "Open this recording in the editor": "この録画をエディターで開く"
 }
