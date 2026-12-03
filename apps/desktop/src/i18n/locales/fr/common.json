@@ -671,5 +671,7 @@
   "This page hit an error": "Une erreur s'est produite sur cette page",
   "Reload": "Recharger",
   "Add media": "Ajouter un média",
-  "Couldn't add media": "Impossible d'ajouter le média"
+  "Couldn't add media": "Impossible d'ajouter le média",
+  "Seek": "Avancer",
+  "Exit fullscreen": "Quitter le plein écran"
 }

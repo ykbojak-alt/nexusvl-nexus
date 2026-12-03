@@ -671,5 +671,7 @@
   "This page hit an error": "이 페이지에서 오류가 발생했습니다",
   "Reload": "다시 로드",
   "Add media": "미디어 추가",
-  "Couldn't add media": "미디어를 추가하지 못했습니다"
+  "Couldn't add media": "미디어를 추가하지 못했습니다",
+  "Seek": "탐색",
+  "Exit fullscreen": "전체 화면 종료"
 }

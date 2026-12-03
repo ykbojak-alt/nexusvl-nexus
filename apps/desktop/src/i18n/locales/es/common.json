@@ -671,5 +671,7 @@
   "This page hit an error": "Se produjo un error en esta página",
   "Reload": "Recargar",
   "Add media": "Añadir contenido",
-  "Couldn't add media": "No se pudo añadir el contenido"
+  "Couldn't add media": "No se pudo añadir el contenido",
+  "Seek": "Buscar",
+  "Exit fullscreen": "Salir de pantalla completa"
 }

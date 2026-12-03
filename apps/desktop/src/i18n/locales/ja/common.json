@@ -671,5 +671,7 @@
   "This page hit an error": "このページでエラーが発生しました",
   "Reload": "再読み込み",
   "Add media": "メディアを追加",
-  "Couldn't add media": "メディアを追加できませんでした"
+  "Couldn't add media": "メディアを追加できませんでした",
+  "Seek": "シーク",
+  "Exit fullscreen": "全画面表示を終了"
 }
