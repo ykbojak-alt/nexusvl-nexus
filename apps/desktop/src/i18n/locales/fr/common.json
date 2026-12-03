@@ -665,5 +665,10 @@
   "Snapping off": "Magnétisme désactivé",
   "Selected": "Sélectionné",
   "Rename chapter": "Renommer le chapitre",
-  "Chapter name": "Nom du chapitre"
+  "Chapter name": "Nom du chapitre",
+  "Couldn't open editor": "Impossible d'ouvrir l'éditeur",
+  "No recording projects yet": "Aucun projet d'enregistrement pour l'instant",
+  "Record a video first, then open it in the editor": "Enregistrez d'abord une vidéo, puis ouvrez-la dans l'éditeur",
+  "This page hit an error": "Une erreur s'est produite sur cette page",
+  "Reload": "Recharger"
 }

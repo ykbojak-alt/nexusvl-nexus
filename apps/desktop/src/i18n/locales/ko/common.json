@@ -665,5 +665,10 @@
   "Snapping off": "스냅 꺼짐",
   "Selected": "선택됨",
   "Rename chapter": "챕터 이름 변경",
-  "Chapter name": "챕터 이름"
+  "Chapter name": "챕터 이름",
+  "Couldn't open editor": "편집기를 열 수 없습니다",
+  "No recording projects yet": "아직 녹화 프로젝트가 없습니다",
+  "Record a video first, then open it in the editor": "먼저 영상을 녹화한 다음 편집기에서 여세요",
+  "This page hit an error": "이 페이지에서 오류가 발생했습니다",
+  "Reload": "다시 로드"
 }

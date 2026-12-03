@@ -665,5 +665,10 @@
   "Snapping off": "Ajuste desactivado",
   "Selected": "Seleccionado",
   "Rename chapter": "Renombrar capítulo",
-  "Chapter name": "Nombre del capítulo"
+  "Chapter name": "Nombre del capítulo",
+  "Couldn't open editor": "No se pudo abrir el editor",
+  "No recording projects yet": "Aún no hay proyectos de grabación",
+  "Record a video first, then open it in the editor": "Primero graba un vídeo y luego ábrelo en el editor",
+  "This page hit an error": "Se produjo un error en esta página",
+  "Reload": "Recargar"
 }

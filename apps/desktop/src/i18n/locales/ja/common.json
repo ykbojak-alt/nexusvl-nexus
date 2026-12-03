@@ -665,5 +665,10 @@
   "Snapping off": "スナップオフ",
   "Selected": "選択中",
   "Rename chapter": "チャプター名を変更",
-  "Chapter name": "チャプター名"
+  "Chapter name": "チャプター名",
+  "Couldn't open editor": "エディターを開けませんでした",
+  "No recording projects yet": "録画プロジェクトはまだありません",
+  "Record a video first, then open it in the editor": "まず動画を録画してから、エディターで開いてください",
+  "This page hit an error": "このページでエラーが発生しました",
+  "Reload": "再読み込み"
 }

@@ -665,5 +665,10 @@
   "Snapping off": "Einrasten aus",
   "Selected": "Ausgewählt",
   "Rename chapter": "Kapitel umbenennen",
-  "Chapter name": "Kapitelname"
+  "Chapter name": "Kapitelname",
+  "Couldn't open editor": "Editor konnte nicht geöffnet werden",
+  "No recording projects yet": "Noch keine Aufnahmeprojekte",
+  "Record a video first, then open it in the editor": "Nimm zuerst ein Video auf und öffne es dann im Editor",
+  "This page hit an error": "Auf dieser Seite ist ein Fehler aufgetreten",
+  "Reload": "Neu laden"
 }
