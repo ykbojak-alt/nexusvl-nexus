@@ -302,6 +302,66 @@ pub fn recorder_preview_frame(nslot: State<'_, NativeSlot>) -> R<Option<Value>> 
     })))
 }
 
+/// "Import recording…": pick a video file from disk and import it into the
+/// library + recordings list. Generic file import — not Capptivo-specific —
+/// and deliberately NOT gated by `recorder_enabled` (the Record page owns
+/// the feature flag; importing your own files shouldn't depend on it).
+/// Returns the new asset id, `null` when the picker is cancelled.
+#[tauri::command]
+pub async fn recorder_import_file(app: State<'_, App>, handle: tauri::AppHandle) -> R<Option<i64>> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    handle
+        .dialog()
+        .file()
+        .set_title(tr!("Import recording…"))
+        .add_filter(
+            tr!("Video§file type in the video file picker"),
+            &["mp4", "m4v", "mov", "webm", "mkv", "avi", "wmv", "flv"],
+        )
+        .pick_file(move |f| {
+            let _ = tx.send(f);
+        });
+    let Some(f) = rx.await.map_err(e)? else { return Ok(None) };
+    let path = f.into_path().map_err(e)?;
+    if !path.is_file() {
+        return Err(tr!("The file is no longer there: {path}", path = path.display()));
+    }
+    let probe = nexusvl_core::ffmpeg::probe(&app.core.toolbox(), &path).await.map_err(e)?;
+    if probe.kind != "video" {
+        return Err(tr!("Only video files can be imported as recordings"));
+    }
+    import_and_remember(&app.core, &path).await.map_err(e).map(Some)
+}
+
+/// Shared tail of `recorder_import_file`: probe + library insert + recording
+/// row. Returns the new asset id.
+async fn import_and_remember(core: &Core, p: &std::path::Path) -> anyhow::Result<i64> {
+    let title = project_title(p).or_else(|| p.file_stem().map(|s| s.to_string_lossy().to_string()));
+    let id = core.import_file(p, None, title.clone()).await?;
+    // Fill in the recording row with whatever the probe found (duration/size come from the asset).
+    if let Ok(Some(a)) = core.lib.get(id) {
+        let (has_camera, thumbnail) = project_derived(p);
+        let _ = recorder::remember_recording(
+            &core.lib,
+            &ScreenRecording {
+                id: 0,
+                path: p.to_path_buf(),
+                asset_id: Some(id),
+                title: title.unwrap_or_else(|| a.title.clone()),
+                started_at: nexusvl_core::util::now_ms(),
+                duration_ms: (a.duration.unwrap_or(0.0) * 1000.0) as i64,
+                bytes: a.bytes as i64,
+                has_subtitles: recorder::has_subtitles(p),
+                has_camera,
+                thumbnail,
+                project_id: None,
+            },
+        );
+    }
+    Ok(id)
+}
+
 /// Recent recordings (newest first) for the Record page.
 #[tauri::command]
 pub fn recorder_list(app: State<'_, App>) -> R<Vec<ScreenRecording>> {

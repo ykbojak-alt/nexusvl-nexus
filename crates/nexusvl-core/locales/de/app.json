@@ -267,5 +267,8 @@
   "Too many text clip styles (max 64)": "Zu viele Textclip-Stile (max. 64)",
   "Add media": "Medien hinzufügen",
   "Only video and audio items can be opened in the editor": "Nur Video- und Audioelemente können im Editor geöffnet werden",
-  "Recorder is busy": "Rekorder ist beschäftigt"
+  "Recorder is busy": "Rekorder ist beschäftigt",
+  "Import recording…": "Aufnahme importieren…",
+  "Video§file type in the video file picker": "Video",
+  "Only video files can be imported as recordings": "Nur Videodateien können als Aufnahmen importiert werden"
 }

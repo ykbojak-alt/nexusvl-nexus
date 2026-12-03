@@ -252,5 +252,8 @@
   "Too many text clip styles (max 64)": "テキストクリップのスタイルが多すぎます（最大64）",
   "Add media": "メディアを追加",
   "Only video and audio items can be opened in the editor": "エディターで開けるのはビデオとオーディオの項目のみです",
-  "Recorder is busy": "レコーダーはビジー状態です"
+  "Recorder is busy": "レコーダーはビジー状態です",
+  "Import recording…": "録画を読み込む…",
+  "Video§file type in the video file picker": "ビデオ",
+  "Only video files can be imported as recordings": "録画としてインポートできるのはビデオファイルのみです"
 }

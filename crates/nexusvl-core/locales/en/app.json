@@ -79,5 +79,8 @@
   "Too many text clip styles (max 64)": "Too many text clip styles (max 64)",
   "Add media": "Add media",
   "Only video and audio items can be opened in the editor": "Only video and audio items can be opened in the editor",
-  "Recorder is busy": "Recorder is busy"
+  "Recorder is busy": "Recorder is busy",
+  "Import recording…": "Import recording…",
+  "Video§file type in the video file picker": "Video",
+  "Only video files can be imported as recordings": "Only video files can be imported as recordings"
 }

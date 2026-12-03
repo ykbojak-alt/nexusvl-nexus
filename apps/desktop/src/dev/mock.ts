@@ -885,6 +885,13 @@ export function createMock() {
       return { recording: r, assetId: null, importError: null };
     },
     recorder_list: () => recList.map((r) => ({ ...r })),
+    recorder_import_file: async () => {
+      await sleep(400);
+      const p = "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4";
+      const title = p.split("/").pop()?.replace(/\.\w+$/, "") ?? "recording";
+      recList.unshift({ id: recList.length + 1, path: p, title, startedAt: Date.now(), durationMs: 5000, bytes: 18_400_000, hasSubtitles: false });
+      return state.libraryCount++;
+    },
     recorder_annotations_list: ({ path }: { path?: string }) => {
       if (path !== "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4") return [];
       return [
