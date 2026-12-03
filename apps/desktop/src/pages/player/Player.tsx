@@ -199,12 +199,25 @@ export function Player() {
       const ms = msFromClientX(e.clientX);
       handleSeek(ms);
       setScrubMs(null);
+      setHoverMs(null);
       setSeeking(false);
       if (scrubWasPlaying.current) void videoRef.current?.play();
       scrubWasPlaying.current = false;
     },
     [scrubMs, msFromClientX, handleSeek],
   );
+
+  // Pointer cancel (system gesture, touch-cancel, drag off-window): abandon the
+  // scrub WITHOUT seeking — restore the playhead and, if it was playing, resume.
+  // This is the "cancel" path (distinct from release, which commits a seek).
+  const cancelScrub = useCallback(() => {
+    if (scrubMs === null) return;
+    setScrubMs(null);
+    setHoverMs(null);
+    setSeeking(false);
+    if (scrubWasPlaying.current) void videoRef.current?.play();
+    scrubWasPlaying.current = false;
+  }, [scrubMs]);
 
   const handleTogglePlay = useCallback(() => {
     if (videoRef.current) {
@@ -432,8 +445,11 @@ export function Player() {
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore if user is typing in an input
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) {
+      // Ignore if the user is typing in a field or a contentEditable host, or if
+      // a focused control (e.g. the scrub slider) already handled the key.
+      if (e.defaultPrevented) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) {
         return;
       }
       if (!asset) return;
@@ -647,6 +663,7 @@ export function Player() {
                     onPointerDown={beginScrub}
                     onPointerMove={moveScrub}
                     onPointerUp={endScrub}
+                    onPointerCancel={cancelScrub}
                     onPointerLeave={() => setHoverMs(null)}
                     onKeyDown={(e) => {
                       const stepMs = e.shiftKey ? 30000 : 5000;
