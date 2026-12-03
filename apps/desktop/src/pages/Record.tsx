@@ -201,10 +201,12 @@ export function Record() {
     });
   const pick = () =>
     act("import", async () => {
-      const path = await invoke<string | null>("recorder_pick");
-      if (!path) return;
-      await invoke("recorder_import", { path });
+      // recorder_import_file opens the file dialog on the backend, imports the
+      // picked file and remembers it; returns the new asset id or null on cancel.
+      const assetId = await invoke<number | null>("recorder_import_file");
+      if (assetId == null) return;
       notify(t("Added to Library"));
+      await refresh();
     });
 
   const enabled = status?.enabled ?? true;
