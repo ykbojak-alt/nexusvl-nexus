@@ -422,6 +422,10 @@ export function Editor() {
   const [drawingText, setDrawingText] = useState<{ x: number; y: number } | null>(null);
 
   const load = useCallback(async () => {
+    if (!projectId) {
+      setAnnotations([]);
+      return;
+    }
     try {
       const data = await invoke<{ items: AnnotationItem[] }>("recorder_project_annotations_get", { projectId });
       setAnnotations(data.items ?? []);
