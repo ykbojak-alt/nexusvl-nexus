@@ -292,8 +292,8 @@ pub async fn pick_audio_file(app: tauri::AppHandle) -> R<Option<String>> {
 }
 
 /// "Add media": pick a video/audio/image file from disk and register it in
-/// the library. The file is referenced in place (same as recorder imports —
-/// the library indexes paths, it doesn't own a copy).
+/// the library. The file is referenced in place — the library indexes the
+/// path, it doesn't own a copy (same as recorder imports).
 #[tauri::command]
 pub async fn library_import_file(app: tauri::AppHandle) -> R<Option<Value>> {
     use tauri_plugin_dialog::DialogExt;
@@ -314,6 +314,9 @@ pub async fn library_import_file(app: tauri::AppHandle) -> R<Option<Value>> {
         });
     let Some(f) = rx.await.map_err(e)? else { return Ok(None) };
     let path = f.into_path().map_err(e)?;
+    if !path.is_file() {
+        return Err(tr!("The file is no longer there: {path}", path = path.display()));
+    }
     let core = app.state::<App>().core.clone();
     let nid = core.import_file(&path, None, None).await.map_err(e)?;
     Ok(Some(json!({"assetId": nid, "path": path.display().to_string()})))
