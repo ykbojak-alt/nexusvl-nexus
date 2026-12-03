@@ -3923,7 +3923,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nexusvl-cli"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "nexusvl-core",
@@ -3937,7 +3937,7 @@ dependencies = [
 
 [[package]]
 name = "nexusvl-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -3974,7 +3974,7 @@ dependencies = [
 
 [[package]]
 name = "nexusvl-desktop"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -4019,7 +4019,7 @@ dependencies = [
 
 [[package]]
 name = "nexusvl-editor-engine"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "bytemuck",
  "glyphon",
@@ -4036,7 +4036,7 @@ dependencies = [
 
 [[package]]
 name = "nexusvl-mobile"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "jni 0.22.4",
@@ -4059,7 +4059,7 @@ dependencies = [
 
 [[package]]
 name = "nexusvl-recorder"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "cpal",
@@ -4074,7 +4074,7 @@ dependencies = [
 
 [[package]]
 name = "nexusvl-remote"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "axum",
