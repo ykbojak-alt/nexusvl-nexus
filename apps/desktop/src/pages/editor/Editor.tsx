@@ -1279,8 +1279,11 @@ export function Editor() {
           ) : (
             <div className="cp-pane cp-rec-hero">
               <h2>{t("No project selected")}</h2>
-              <p>{t("Select a project from Library")}</p>
-              <Button onClick={handleBack}>{t("Browse Library")}</Button>
+              <p>{t("Record a video first, then open it in the editor")}</p>
+              <div className="cp-rec-actions">
+                <Button onClick={() => go("record")}>{t("Go to Recordings")}</Button>
+                <Button variant="ghost" onClick={handleBack}>{t("Back to Library")}</Button>
+              </div>
             </div>
           )}
         </div>

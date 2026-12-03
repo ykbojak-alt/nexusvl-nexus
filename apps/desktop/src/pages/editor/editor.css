@@ -98,6 +98,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .cp-editor-tracks-hint {
   font-size: 11px;
@@ -677,4 +679,327 @@
 .cp-editor-tracks-marker-input:focus-visible {
   outline: 2px solid var(--accent-ink);
   outline-offset: -1px;
+}
+
+/* ---------- Page chrome ----------
+   `.cp-main` defaults to a 2-col grid (content + 356px side rail); every
+   full page overrides it. Without this the whole editor was squeezed into
+   the left cell and everything below rendered unstyled. */
+.cp-main.cp-editor {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cp-editor .cp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* .cp-col's 150px bottom pad exists for the ask-AI dock on list pages */
+  padding-bottom: 24px;
+}
+.cp-editor .cp-page-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cp-editor-head-info {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.cp-editor-head-info b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-editor-id {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.cp-editor-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cp-editor-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.cp-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------- Video preview ---------- */
+.cp-editor-video {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cp-editor-video-inner {
+  position: relative;
+  width: 100%;
+  background: #000;
+  border-radius: var(--r-md, 10px);
+  overflow: hidden;
+}
+.cp-editor-video-inner video {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.cp-editor-canvas-overlay {
+  position: absolute;
+  inset: 0;
+}
+.cp-editor-ann-overlay {
+  position: absolute;
+  pointer-events: none;
+}
+.cp-editor-ann-overlay-box {
+  border-style: solid;
+}
+.cp-editor-ann-overlay-text {
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  padding: 0 4px;
+}
+.cp-editor-seekline {
+  position: relative;
+  height: 16px;
+  cursor: pointer;
+  touch-action: none;
+}
+.cp-editor-seekline::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: var(--line-2, rgba(128, 128, 128, 0.35));
+  border-radius: 1px;
+}
+.cp-editor-seekbar {
+  position: absolute;
+  top: 50%;
+  width: 3px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  background: var(--accent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.cp-editor-time {
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Timeline (segments overview) ---------- */
+.cp-editor-timeline {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 10px);
+  background: var(--card);
+  min-width: 0;
+}
+.cp-editor-timeline-label {
+  font-size: 12px;
+  color: var(--ink-3);
+  padding-top: 4px;
+}
+.cp-editor-timeline-ruler {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--ink-4, var(--ink-3));
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 4px;
+}
+.cp-editor-timeline-segments {
+  position: relative;
+  height: 44px;
+  border-radius: 6px;
+  background: var(--well, rgba(128, 128, 128, 0.12));
+  overflow: hidden;
+  cursor: pointer;
+}
+.cp-editor-segment {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 36px;
+  padding: 0 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #fff;
+}
+.cp-editor-segment-enabled {
+  background: var(--accent);
+  opacity: 0.85;
+}
+.cp-editor-segment-disabled {
+  background: var(--ink-4, #999);
+  opacity: 0.5;
+}
+.cp-editor-scrub-indicator {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+  transform: translateX(-1px);
+  pointer-events: none;
+}
+
+/* ---------- Annotations panel ---------- */
+.cp-editor-annotations {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 10px);
+  background: var(--card);
+  min-width: 0;
+}
+.cp-editor-annotations-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.cp-editor-ann-confirm-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm, 8px);
+  background: var(--accent-soft);
+  font-size: 12.5px;
+}
+.cp-editor-ann-form {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--r-sm, 8px);
+  border: 1px solid var(--line);
+  background: var(--well, rgba(128, 128, 128, 0.08));
+}
+.cp-editor-ann-form-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.cp-editor-ann-input {
+  flex: 1;
+  min-width: 160px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2, var(--line));
+  border-radius: var(--r-sm, 8px);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+.cp-editor-ann-input-num {
+  width: 76px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2, var(--line));
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+.cp-editor-ann-form-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.cp-editor-annotation {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm, 8px);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.cp-editor-ann-kind {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+.cp-editor-ann-range {
+  flex: none;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.cp-editor-ann-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.cp-editor-ann-actions {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.cp-editor-ann-empty {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.cp-editor-ann-confirm {
+  display: inline-flex;
+  gap: 8px;
+}
+
+/* ---------- Cursor overlay toggle ---------- */
+.cp-editor-cursor-overlay {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.cp-editor-cursor-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.cp-editor-cursor-points {
+  color: var(--ink-3);
+  font-size: 12px;
 }

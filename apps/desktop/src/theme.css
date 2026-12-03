@@ -3119,4 +3119,65 @@ button {
 }
 .cp-player-btns .cp-player-volume {
   width: 90px;
+  max-width: 100%;
+}
+
+/* Player page chrome: `.cp-page` here is NOT `.cp-col`, so it gets its own
+   padding/scroll; head row + title block and the trim panel were unstyled. */
+.cp-player .cp-page {
+  padding: 0 18px 16px 22px;
+  overflow: auto;
+}
+.cp-player .cp-page-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cp-player-head-info {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.cp-player-head-info b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-player-id {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.cp-player-trim {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 10px);
+  background: var(--card);
+  overflow: hidden;
+}
+.cp-player-trim-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.cp-player-trim-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.cp-player-trim-body {
+  display: grid;
+  gap: 10px;
+  padding: 4px 12px 12px;
+}
+.cp-player-trim-range {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--ink-2);
 }
