@@ -21,6 +21,9 @@ export function Player() {
   const [error, setError] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  // The player root (video + controls): what we put into fullscreen so the
+  // custom controls travel with the picture.
+  const playerRootRef = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
@@ -30,6 +33,10 @@ export function Player() {
   const [waveform, setWaveform] = useState<number[]>([]);
   const [seeking, setSeeking] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  // Drag-scrub state: while scrubbing, `scrubMs` is the previewed time and the
+  // media is paused; on release we commit. `hoverMs` drives the time tooltip.
+  const [scrubMs, setScrubMs] = useState<number | null>(null);
+  const [hoverMs, setHoverMs] = useState<number | null>(null);
   const [showTrim, setShowTrim] = useState(false);
   const [trimIn, setTrimIn] = useState(0);
   const [trimOut, setTrimOut] = useState(0);
@@ -146,8 +153,58 @@ export function Player() {
     }
   }, []);
 
-  const handleSeekStart = useCallback(() => setSeeking(true), []);
-  const handleSeekEnd = useCallback(() => setSeeking(false), []);
+  // --- Drag-to-scrub seekbar ------------------------------------------------
+  // While dragging we preview the target time (and pause the media); on release
+  // we commit a single seek. A plain click jumps straight there.
+  const scrubWasPlaying = useRef(false);
+  const seekbarRef = useRef<HTMLDivElement>(null);
+  const msFromClientX = useCallback(
+    (clientX: number): number => {
+      const el = seekbarRef.current;
+      if (!el || duration <= 0) return 0;
+      const rect = el.getBoundingClientRect();
+      const pct = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      return Math.round(pct * duration);
+    },
+    [duration],
+  );
+
+  const beginScrub = useCallback(
+    (e: React.PointerEvent) => {
+      if (duration <= 0) return;
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      scrubWasPlaying.current = playing;
+      if (playing) videoRef.current?.pause();
+      setSeeking(true);
+      const ms = msFromClientX(e.clientX);
+      setScrubMs(ms);
+      setHoverMs(ms);
+    },
+    [duration, playing, msFromClientX],
+  );
+
+  const moveScrub = useCallback(
+    (e: React.PointerEvent) => {
+      if (scrubMs === null) return;
+      setScrubMs(msFromClientX(e.clientX));
+      setHoverMs(msFromClientX(e.clientX));
+    },
+    [scrubMs, msFromClientX],
+  );
+
+  const endScrub = useCallback(
+    (e: React.PointerEvent) => {
+      if (scrubMs === null) return;
+      (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+      const ms = msFromClientX(e.clientX);
+      handleSeek(ms);
+      setScrubMs(null);
+      setSeeking(false);
+      if (scrubWasPlaying.current) void videoRef.current?.play();
+      scrubWasPlaying.current = false;
+    },
+    [scrubMs, msFromClientX, handleSeek],
+  );
 
   const handleTogglePlay = useCallback(() => {
     if (videoRef.current) {
@@ -179,15 +236,24 @@ export function Player() {
   }, []);
 
   const handleFullscreenToggle = useCallback(() => {
-    if (videoRef.current) {
-      if (!fullscreen) {
-        videoRef.current.requestFullscreen().catch(() => undefined);
-      } else {
-        document.exitFullscreen().catch(() => undefined);
-      }
-      setFullscreen(!fullscreen);
+    // Fullscreen is toggled on the player root (so the controls come along),
+    // falling back to the <video> element if the root isn't ready.
+    const root = playerRootRef.current ?? videoRef.current;
+    if (!root) return;
+    if (!document.fullscreenElement) {
+      root.requestFullscreen?.().catch(() => undefined);
+    } else {
+      document.exitFullscreen?.().catch(() => undefined);
     }
-  }, [fullscreen]);
+  }, []);
+
+  // Keep the button/overlay in sync with the *actual* fullscreen state — the
+  // user can exit via Esc or the browser chrome, which doesn't go through us.
+  useEffect(() => {
+    const onChange = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
 
   const handleReplaceAudio = useCallback(async () => {
     if (!asset) return;
@@ -379,11 +445,12 @@ export function Player() {
           break;
         case "ArrowLeft":
           e.preventDefault();
-          handleSeek(Math.max(0, currentTime - 5000));
+          // Shift = big jump (30 s), plain = 5 s.
+          handleSeek(Math.max(0, currentTime - (e.shiftKey ? 30000 : 5000)));
           break;
         case "ArrowRight":
           e.preventDefault();
-          handleSeek(Math.min(duration, currentTime + 5000));
+          handleSeek(Math.min(duration, currentTime + (e.shiftKey ? 30000 : 5000)));
           break;
         case "ArrowUp":
           e.preventDefault();
@@ -392,6 +459,14 @@ export function Player() {
         case "ArrowDown":
           e.preventDefault();
           handleVolumeChange(Math.max(0, volume - 0.1));
+          break;
+        case "KeyF":
+          e.preventDefault();
+          handleFullscreenToggle();
+          break;
+        case "KeyM":
+          e.preventDefault();
+          handleMuteToggle();
           break;
         case "BracketLeft":
           e.preventDefault();
@@ -406,7 +481,7 @@ export function Player() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [asset, currentTime, duration, playing, volume, playbackRate, handleTogglePlay, handleSeek, handleVolumeChange, handleSpeedChange]);
+  }, [asset, currentTime, duration, playing, volume, playbackRate, handleTogglePlay, handleSeek, handleVolumeChange, handleSpeedChange, handleFullscreenToggle, handleMuteToggle]);
 
   if (loading) {
     return (
@@ -527,6 +602,7 @@ export function Player() {
           ) : (
             // Video UI (existing)
             <>
+              <div className="cp-player-stage" ref={playerRootRef} data-fs={fullscreen ? "true" : undefined}>
               <div className="cp-player-video-wrap">
                 <video
                   ref={videoRef}
@@ -537,26 +613,78 @@ export function Player() {
                   onLoadedMetadata={handleLoadedMetadata}
                   onPlay={handlePlay}
                   onPause={handlePause}
+                  onDoubleClick={handleFullscreenToggle}
                   onError={() => notify(t("Playback error"), t("Couldn't play this video"))}
                 />
                 {!mediaSrc && (
                   <div className="cp-player-no-src">{t("Video source unavailable")}</div>
                 )}
+                {/* Center play affordance shown while paused (native feel). */}
+                {mediaSrc && !playing && (
+                  <button
+                    type="button"
+                    className="cp-player-stage-play"
+                    aria-label={t("Play")}
+                    onClick={handleTogglePlay}
+                  >
+                    <Icon icon={PlayIcon} size={40} />
+                  </button>
+                )}
               </div>
 
               <div className="cp-player-controls">
                 <div className="cp-player-seekbar">
-                  <input
-                    type="range"
-                    className="cp-player-slider"
-                    min={0}
-                    max={duration || 1000}
-                    value={currentTime}
-                    onChange={(e) => handleSeek(parseInt(e.target.value, 10))}
-                    onMouseDown={handleSeekStart}
-                    onMouseUp={handleSeekEnd}
-                  />
-                  <div className="cp-player-time">{fmt(currentTime)} / {fmt(duration)}</div>
+                  <div
+                    ref={seekbarRef}
+                    className="cp-player-scrub"
+                    role="slider"
+                    tabIndex={0}
+                    aria-label={t("Seek")}
+                    aria-valuemin={0}
+                    aria-valuemax={Math.round(duration)}
+                    aria-valuenow={Math.round(scrubMs ?? currentTime)}
+                    aria-valuetext={fmt(scrubMs ?? currentTime)}
+                    onPointerDown={beginScrub}
+                    onPointerMove={moveScrub}
+                    onPointerUp={endScrub}
+                    onPointerLeave={() => setHoverMs(null)}
+                    onKeyDown={(e) => {
+                      const stepMs = e.shiftKey ? 30000 : 5000;
+                      if (e.key === "ArrowLeft") {
+                        e.preventDefault();
+                        handleSeek(Math.max(0, currentTime - stepMs));
+                      } else if (e.key === "ArrowRight") {
+                        e.preventDefault();
+                        handleSeek(Math.min(duration, currentTime + stepMs));
+                      } else if (e.key === "Home") {
+                        e.preventDefault();
+                        handleSeek(0);
+                      } else if (e.key === "End") {
+                        e.preventDefault();
+                        handleSeek(duration);
+                      }
+                    }}
+                  >
+                    <div className="cp-player-scrub-track">
+                      <div
+                        className="cp-player-scrub-fill"
+                        style={{ width: `${duration > 0 ? ((scrubMs ?? currentTime) / duration) * 100 : 0}%` }}
+                      />
+                      {hoverMs !== null && duration > 0 && (
+                        <div className="cp-player-scrub-hover" style={{ left: `${(hoverMs / duration) * 100}%` }} />
+                      )}
+                      <div
+                        className="cp-player-scrub-thumb"
+                        style={{ left: `${duration > 0 ? ((scrubMs ?? currentTime) / duration) * 100 : 0}%` }}
+                      />
+                    </div>
+                    {hoverMs !== null && duration > 0 && (
+                      <div className="cp-player-scrub-tip" style={{ left: `${(hoverMs / duration) * 100}%` }}>
+                        {fmt(hoverMs)}
+                      </div>
+                    )}
+                  </div>
+                  <div className="cp-player-time">{fmt(scrubMs ?? currentTime)} / {fmt(duration)}</div>
                 </div>
 
                 <div className="cp-player-btns">
@@ -646,10 +774,11 @@ export function Player() {
                   />
                   <IconButton
                     icon={fullscreen ? CollapseIcon : ExpandIcon}
-                    label={t("Fullscreen")}
+                    label={fullscreen ? t("Exit fullscreen") : t("Fullscreen")}
                     onClick={handleFullscreenToggle}
                   />
                 </div>
+              </div>
               </div>
             </>
           )}

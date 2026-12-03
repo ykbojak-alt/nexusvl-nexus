@@ -3090,6 +3090,64 @@ button {
   color: var(--ink-3);
   font-size: 13px;
 }
+
+/* W-070.4: the stage = video + controls, put into fullscreen together. */
+.cp-player-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* Centered "play" affordance while paused (appears over the picture). */
+.cp-player-stage-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background 140ms ease, transform 140ms ease;
+}
+.cp-player-stage-play:hover {
+  background: rgba(0, 0, 0, 0.7);
+  transform: translate(-50%, -50%) scale(1.05);
+}
+.cp-player-stage-play:focus-visible {
+  outline: 2px solid var(--accent-ink, #ffd400);
+  outline-offset: 3px;
+}
+/* Fullscreen: the stage fills the screen; video letterboxes (contain), the
+   custom controls float over the picture with a legible scrim. */
+.cp-player-stage:fullscreen,
+.cp-player-stage[data-fs="true"] {
+  width: 100vw;
+  height: 100vh;
+  background: #000;
+}
+.cp-player-stage:fullscreen .cp-player-video-wrap,
+.cp-player-stage[data-fs="true"] .cp-player-video-wrap {
+  flex: 1;
+  min-height: 0;
+}
+.cp-player-stage:fullscreen .cp-player-controls,
+.cp-player-stage[data-fs="true"] .cp-player-controls {
+  position: relative;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.35));
+}
+.cp-player-stage:fullscreen .cp-player-controls .cp-player-time,
+.cp-player-stage[data-fs="true"] .cp-player-controls .cp-player-time {
+  color: rgba(255, 255, 255, 0.85);
+}
 .cp-player-controls {
   display: flex;
   flex-direction: column;
@@ -3104,6 +3162,82 @@ button {
 .cp-player-seekbar .cp-player-slider {
   flex: 1;
   min-width: 0;
+}
+
+/* W-070.4: custom drag-scrub seekbar (hover time, scrub preview, big hit area). */
+.cp-player-scrub {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.cp-player-scrub-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line, rgba(128, 128, 128, 0.35));
+  overflow: visible;
+  transition: height 120ms ease;
+}
+.cp-player-scrub:hover .cp-player-scrub-track,
+.cp-player-scrub:focus-visible .cp-player-scrub-track {
+  height: 6px;
+}
+.cp-player-scrub-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: var(--accent-ink, #ffd400);
+}
+.cp-player-scrub-hover {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--ink-3);
+  opacity: 0.6;
+  pointer-events: none;
+}
+.cp-player-scrub-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: var(--accent-ink, #ffd400);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  transition: transform 120ms ease;
+}
+.cp-player-scrub:hover .cp-player-scrub-thumb,
+.cp-player-scrub:focus-visible .cp-player-scrub-thumb {
+  transform: translateY(-50%) scale(1.25);
+}
+.cp-player-scrub:focus-visible .cp-player-scrub-track {
+  box-shadow: 0 0 0 2px var(--accent-soft, rgba(255, 212, 0, 0.4));
+}
+.cp-player-scrub-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--card, #1a1a1a);
+  color: var(--ink, #fff);
+  border: 1px solid var(--line, rgba(128, 128, 128, 0.35));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
 }
 .cp-player-time {
   font-size: 12px;
