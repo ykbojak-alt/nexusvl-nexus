@@ -740,11 +740,11 @@ export function Editor() {
       });
       try {
         const report = await invoke<ExportReport>("editor_export", {
-          project_id: projectId,
-          preset_id: exportPreset,
-          include_annotations: includeAnnotations,
+          projectId,
+          presetId: exportPreset,
+          includeAnnotations,
           quality: exportQuality,
-          output_path: outputPath,
+          outputPath,
           overwrite,
         });
         setExportDone(true);
@@ -1927,8 +1927,8 @@ function schedulePreviewChunk(
   }
   const frameMs = 1000 / Math.max(1, fps);
   void invoke<PreviewAudioChunk>("editor_preview_audio", {
-    session_id: sid,
-    out_ms: Math.round(frame * frameMs),
+    sessionId: sid,
+    outMs: Math.round(frame * frameMs),
   })
     .then((res) => {
       if (!res || res.frames <= 0 || res.pcm.length < res.frames * 2) return;
@@ -1988,7 +1988,7 @@ function PreviewPanel({ projectId }: { projectId: string }) {
 
   const refresh = useCallback(async (sid: string) => {
     try {
-      const res = await invoke<{ state: PreviewSnap }>("editor_preview_state", { session_id: sid });
+      const res = await invoke<{ state: PreviewSnap }>("editor_preview_state", { sessionId: sid });
       setSnap(res.state);
     } catch {
       /* session may have closed */
@@ -2035,7 +2035,7 @@ function PreviewPanel({ projectId }: { projectId: string }) {
     setBusy(true);
     try {
       const res = await invoke<PreviewOpenResult>("editor_preview_open", {
-        project_id: projectId,
+        projectId,
         mode: "auto",
       });
       setSessionId(res.sessionId);
@@ -2052,7 +2052,7 @@ function PreviewPanel({ projectId }: { projectId: string }) {
   const closePreview = useCallback(async () => {
     if (!sessionId) return;
     try {
-      await invoke("editor_preview_close", { session_id: sessionId });
+      await invoke("editor_preview_close", { sessionId });
     } catch {
       /* already gone */
     }
@@ -2066,7 +2066,7 @@ function PreviewPanel({ projectId }: { projectId: string }) {
     async (name: string, args?: Record<string, unknown>) => {
       if (!sessionId) return;
       try {
-        const res = await invoke<{ state: PreviewSnap }>(name, { session_id: sessionId, ...args });
+        const res = await invoke<{ state: PreviewSnap }>(name, { sessionId, ...args });
         if (res?.state) setSnap(res.state);
       } catch (e) {
         notify(t("Preview command failed"), String(e));
@@ -2091,10 +2091,10 @@ function PreviewPanel({ projectId }: { projectId: string }) {
         void cmd(playing ? "editor_preview_pause" : "editor_preview_play", playing ? {} : { rate: 1 });
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
-        void cmd("editor_preview_step", { delta_frames: -1 });
+        void cmd("editor_preview_step", { deltaFrames: -1 });
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
-        void cmd("editor_preview_step", { delta_frames: 1 });
+        void cmd("editor_preview_step", { deltaFrames: 1 });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -2200,7 +2200,7 @@ function PreviewPanel({ projectId }: { projectId: string }) {
       {sessionId && snap && (
         <div className="cp-editor-preview-body">
           <div className="cp-editor-preview-transport" role="group" aria-label={t("Preview transport")}>
-            <Button size="sm" variant="ghost" aria-label={t("Previous frame")} onClick={() => void cmd("editor_preview_step", { delta_frames: -1 })}>
+            <Button size="sm" variant="ghost" aria-label={t("Previous frame")} onClick={() => void cmd("editor_preview_step", { deltaFrames: -1 })}>
               {"−1"}
             </Button>
             <Button
@@ -2210,7 +2210,7 @@ function PreviewPanel({ projectId }: { projectId: string }) {
             >
               {playing ? t("Pause") : t("Play")}
             </Button>
-            <Button size="sm" variant="ghost" aria-label={t("Next frame")} onClick={() => void cmd("editor_preview_step", { delta_frames: 1 })}>
+            <Button size="sm" variant="ghost" aria-label={t("Next frame")} onClick={() => void cmd("editor_preview_step", { deltaFrames: 1 })}>
               {"+1"}
             </Button>
             <input
@@ -2225,7 +2225,7 @@ function PreviewPanel({ projectId }: { projectId: string }) {
               }}
               onPointerUp={() => {
                 if (dragging.current && scrubMs != null) {
-                  void cmd("editor_preview_scrub", { out_ms: scrubMs });
+                  void cmd("editor_preview_scrub", { outMs: scrubMs });
                 }
                 dragging.current = false;
                 setScrubMs(null);

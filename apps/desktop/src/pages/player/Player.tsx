@@ -832,7 +832,3 @@ type SilenceData = {
   silences: { start: number; end: number }[];
   keep: { start: number; end: number }[];
 };
-
-declare global {
-  function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
-}
