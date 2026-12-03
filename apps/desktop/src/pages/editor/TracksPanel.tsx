@@ -19,6 +19,7 @@ import {
   Flag01Icon,
   Image02Icon,
   LockIcon,
+  Magnet01Icon,
   MusicNote01Icon,
   PlusIcon,
   RedoIcon,
@@ -143,6 +144,11 @@ export function TracksPanel({
   const dragRawBegin = useRef(0);
   const dragOrigStart = useRef(0);
   const [drag, setDrag] = useState<{ layerId: string; clipId: string; edge: "body" | "start" | "end" } | null>(null);
+  // Snap ON/OFF (grid + playhead). Shift still bypasses it per-gesture.
+  const [snapEnabled, setSnapEnabled] = useState(true);
+  // Position (ms) of the last snap the drag landed on — drawn as a guide line
+  // on the ruler so the snap is visible, not just felt. null = not snapped.
+  const [snapLineMs, setSnapLineMs] = useState<number | null>(null);
 
 
   // UI shows the highest-priority layer at the top = reverse of the data array.
@@ -161,8 +167,16 @@ export function TracksPanel({
 
   useEffect(() => {
     if (!drag) return;
-    const snap = (ms: number, bypass: boolean) =>
-      bypass ? Math.round(ms) : snapMs(ms, { playheadMs, gridMs: 100 });
+    // Snap to the playhead (within 120ms) or the 100ms grid, unless the gesture
+    // bypasses it (Shift) or the toggle is off. Returns the snapped ms + whether
+    // a snap actually moved the raw value, so we can draw the guide line.
+    const snap = (ms: number, bypass: boolean): { ms: number; snapped: boolean; at: number | null } => {
+      if (bypass || !snapEnabled) return { ms: Math.round(ms), snapped: false, at: null };
+      const onPlayhead = Math.abs(ms - playheadMs) <= 120;
+      const snapped = snapMs(ms, { playheadMs, gridMs: 100 });
+      const moved = Math.abs(snapped - Math.round(ms)) > 0.5;
+      return { ms: snapped, snapped: moved, at: moved ? (onPlayhead ? Math.round(playheadMs) : snapped) : null };
+    };
     const onMove = (e: PointerEvent) => {
       const bypass = e.shiftKey;
       const layer = layers.find((l) => l.id === drag.layerId);
@@ -170,10 +184,19 @@ export function TracksPanel({
       if (!layer || !clip) return;
       const raw = pctToMs(e.clientX);
       const delta = raw - dragRawBegin.current;
-      const nextLayer =
-        drag.edge === "body"
-          ? moveClip(layer, clip.id, snap(dragOrigStart.current + delta, bypass))
-          : trimClip(layer, clip.id, drag.edge, snap(raw, bypass), { durationMs });
+      let nextLayer: TrackLayer;
+      let guide: number | null = null;
+      if (drag.edge === "body") {
+        const r = snap(dragOrigStart.current + delta, bypass);
+        nextLayer = moveClip(layer, clip.id, r.ms);
+        // The guide sits at the moved clip's new start (snapped edge).
+        guide = r.snapped ? r.ms : null;
+      } else {
+        const r = snap(raw, bypass);
+        nextLayer = trimClip(layer, clip.id, drag.edge, r.ms, { durationMs });
+        guide = r.snapped ? r.at : null;
+      }
+      setSnapLineMs(guide);
       // Transient: the whole gesture becomes one undo step (committed on up).
       onChange(
         layers.map((l) => (l.id === layer.id ? nextLayer : l)),
@@ -182,6 +205,7 @@ export function TracksPanel({
     };
     const onUp = () => {
       setDrag(null);
+      setSnapLineMs(null);
       onEndDrag();
     };
     window.addEventListener("pointermove", onMove);
@@ -190,7 +214,7 @@ export function TracksPanel({
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
-  }, [drag, layers, durationMs, pctToMs, onChange, playheadMs, onEndDrag]);
+  }, [drag, layers, durationMs, pctToMs, onChange, playheadMs, onEndDrag, snapEnabled]);
 
   const beginDrag = (e: React.PointerEvent, layerId: string, clipId: string, edge: "body" | "start" | "end") => {
     e.preventDefault();
@@ -270,6 +294,14 @@ export function TracksPanel({
             disabled={!canRedo}
             onClick={onRedo}
           />
+          <IconButton
+            size="sm"
+            variant={snapEnabled ? "secondary" : "ghost"}
+            icon={Magnet01Icon}
+            label={snapEnabled ? t("Snapping on") : t("Snapping off")}
+            pressed={snapEnabled}
+            onClick={() => setSnapEnabled((v) => !v)}
+          />
           <Button
             size="sm"
             variant="ghost"
@@ -320,16 +352,62 @@ export function TracksPanel({
       <div className="cp-editor-tracks-body">
         <div className="cp-editor-tracks-ruler-row">
           <div className="cp-editor-tracks-label-spacer" />
-          <div className="cp-editor-tracks-ruler" ref={rulerRef} onClick={(e) => onSeek(pctToMs(e.clientX))} role="presentation">
+          <div
+            className="cp-editor-tracks-ruler"
+            ref={rulerRef}
+            onClick={(e) => onSeek(pctToMs(e.clientX))}
+            role="slider"
+            tabIndex={0}
+            aria-label={t("Playhead position")}
+            aria-valuemin={0}
+            aria-valuemax={Math.round(durationMs)}
+            aria-valuenow={Math.round(playheadMs)}
+            aria-valuetext={formatMs(playheadMs)}
+            onKeyDown={(e) => {
+              // ←/→ seek by 1% of the duration (1 s minimum); Home/End jump to
+              // the ends. Keeps the ruler usable without a pointer. Stop
+              // propagation so the editor's window-level preview frame-step
+              // handler doesn't also fire.
+              const stepMs = Math.max(1000, Math.round(durationMs / 100));
+              if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                e.stopPropagation();
+                onSeek(Math.max(0, playheadMs - stepMs));
+              } else if (e.key === "ArrowRight") {
+                e.preventDefault();
+                e.stopPropagation();
+                onSeek(Math.min(durationMs, playheadMs + stepMs));
+              } else if (e.key === "Home") {
+                e.preventDefault();
+                e.stopPropagation();
+                onSeek(0);
+              } else if (e.key === "End") {
+                e.preventDefault();
+                e.stopPropagation();
+                onSeek(durationMs);
+              }
+            }}
+          >
             {ticks.map((ms, i) => (
               <span key={i} className="cp-editor-tracks-tick" style={{ left: `${(i / 8) * 100}%` }}>
                 {formatMs(ms)}
               </span>
             ))}
+            {/* Snap guide: a thin accent line at the snapped boundary while a
+               drag is in flight (see `snapLineMs`). */}
+            {drag && snapLineMs !== null && durationMs > 0 && (
+              <span className="cp-editor-tracks-snap-line" style={{ left: `${(snapLineMs / durationMs) * 100}%` }} />
+            )}
           </div>
         </div>
 
         <div className="cp-editor-tracks-layers">
+          {drag && snapLineMs !== null && durationMs > 0 && (
+            <span
+              className="cp-editor-tracks-snap-line cp-editor-tracks-snap-line-full"
+              style={{ left: `calc(var(--cp-trk-label-w) + (100% - var(--cp-trk-label-w)) * ${snapLineMs / durationMs})` }}
+            />
+          )}
           {ordered.length === 0 ? (
             <div className="cp-editor-tracks-empty">{t("No extra tracks yet")}</div>
           ) : (
@@ -338,6 +416,8 @@ export function TracksPanel({
                 key={layer.id}
                 className={`cp-editor-tracks-row${layer.id === selectedId ? " is-selected" : ""}${layer.enabled ? "" : " is-disabled"}`}
                 onClick={() => onSelect(layer.id)}
+                role="group"
+                aria-label={layer.name || t("Untitled track")}
               >
                 <div className="cp-editor-tracks-label">
                   <IconButton
@@ -422,6 +502,7 @@ export function TracksPanel({
                       durationMs={durationMs}
                       selected={clip.id === selectedClipId}
                       onBeginDrag={(e, edge) => beginDrag(e, layer.id, clip.id, edge)}
+                      onSelect={() => onSelectClip(clip.id)}
                       onDelete={() => onDeleteClip(layer.id, clip.id)}
                       onRelink={() => onRelinkClip(layer.id, clip.id, clip.source.file)}
                     />
@@ -442,14 +523,15 @@ export function TracksPanel({
         {markers.length === 0 ? (
           <div className="cp-editor-tracks-hint">{t("No chapters yet")}</div>
         ) : (
-          <div className="cp-editor-tracks-marker-list">
+          <div className="cp-editor-tracks-marker-list" role="list">
             {markers.map((m) => (
-              <div key={m.id} className="cp-editor-tracks-marker-row">
+              <div key={m.id} className="cp-editor-tracks-marker-row" role="listitem">
                 <button
                   type="button"
                   className="cp-editor-tracks-marker-seek"
                   onClick={() => onSeekMarker(m.atMs)}
                   title={t("Go to chapter")}
+                  aria-label={`${t("Go to chapter")}: ${m.name} (${formatMs(m.atMs)})`}
                 >
                   <Icon icon={Flag01Icon} size={13} />
                   <span className="cp-editor-tracks-marker-time">{formatMs(m.atMs)}</span>
@@ -459,7 +541,7 @@ export function TracksPanel({
                   size="sm"
                   variant="ghost"
                   icon={Cancel01Icon}
-                  label={t("Remove chapter")}
+                  label={`${t("Remove chapter")}: ${m.name}`}
                   onClick={() => onDeleteMarker(m.id)}
                 />
               </div>
@@ -478,6 +560,7 @@ function ClipView({
   durationMs,
   selected,
   onBeginDrag,
+  onSelect,
   onDelete,
   onRelink,
 }: {
@@ -487,6 +570,7 @@ function ClipView({
   durationMs: number;
   selected: boolean;
   onBeginDrag: (e: React.PointerEvent, edge: "body" | "start" | "end") => void;
+  onSelect: () => void;
   onDelete: () => void;
   onRelink: () => void;
 }) {
@@ -501,12 +585,29 @@ function ClipView({
   const end = durationMs > 0 ? (clipOutEndMs(clip) / durationMs) * 100 : 0;
   const width = Math.max(0.5, end - start);
   const showThumbs = layerKind === "video" || layerKind === "image";
+  const label = clip.text ? clip.text.text || t("Text clip") : clip.source.file;
   return (
     <div
       className={`cp-editor-tracks-clip${selected ? " is-selected" : ""}${missing ? " is-missing" : ""}`}
       style={{ left: `${start}%`, width: `${width}%` }}
       title={missing ? t("Media file is missing") : clip.source.file}
       onPointerDown={(e) => onBeginDrag(e, "body")}
+      role="group"
+      tabIndex={0}
+      aria-label={`${label}${selected ? " · " + t("Selected") : ""}`}
+      onKeyDown={(e) => {
+        // Enter/Space selects the clip; Delete/Backspace removes it. Stop the
+        // window-level handler from seeing these so a focused clip owns them.
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          onSelect();
+        } else if (e.key === "Delete" || e.key === "Backspace") {
+          e.preventDefault();
+          e.stopPropagation();
+          onDelete();
+        }
+      }}
     >
       {showThumbs ? (
         <Filmstrip projectId={projectId} clip={clip} onMissing={markMissing} />

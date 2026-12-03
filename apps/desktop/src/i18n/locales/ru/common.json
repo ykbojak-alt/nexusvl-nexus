@@ -627,5 +627,9 @@
   "No chapters yet": "Глав пока нет",
   "Go to chapter": "Перейти к главе",
   "Remove chapter": "Удалить главу",
-  "Auto": "Авто"
+  "Auto": "Авто",
+  "Playhead position": "Позиция курсора",
+  "Snapping on": "Привязка включена",
+  "Snapping off": "Привязка выключена",
+  "Selected": "Выбрано"
 }

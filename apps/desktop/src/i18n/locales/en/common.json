@@ -624,5 +624,9 @@
   "No chapters yet": "No chapters yet",
   "Go to chapter": "Go to chapter",
   "Remove chapter": "Remove chapter",
-  "Auto": "Auto"
+  "Auto": "Auto",
+  "Playhead position": "Playhead position",
+  "Snapping on": "Snapping on",
+  "Snapping off": "Snapping off",
+  "Selected": "Selected"
 }

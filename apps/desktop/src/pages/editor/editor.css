@@ -616,3 +616,44 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A11y: keyboard focus rings for the timeline surfaces (ruler, clips, rows,
+   marker rows). Buttons/IconButtons already carry their own focus-visible. */
+.cp-editor-tracks-ruler:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.cp-editor-tracks-clip:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+.cp-editor-tracks-clip:focus-visible .cp-editor-tracks-clip-del {
+  opacity: 1;
+}
+.cp-editor-tracks-marker-row:focus-within {
+  background: var(--hover);
+  border-radius: var(--r-sm, 8px);
+}
+.cp-editor-tracks-marker-seek:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -1px;
+}
+
+/* Snap guide: a thin accent line at the snapped boundary while dragging. */
+.cp-editor-tracks-snap-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  margin-left: -0.5px;
+  background: var(--accent-ink);
+  box-shadow: 0 0 0 0.5px var(--accent-soft);
+  pointer-events: none;
+  z-index: 3;
+}
+/* Full-height variant drawn over the layer stack (offsets past the label column). */
+.cp-editor-tracks-snap-line-full {
+  top: 0;
+  bottom: 0;
+}
