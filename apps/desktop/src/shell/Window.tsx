@@ -1,7 +1,8 @@
 
 import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, Component, type ReactNode } from "react";
 import { Toaster } from "sonner";
+import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { t } from "@/i18n";
 import { addJob, onEvent, useApp } from "@/lib/store";
@@ -124,6 +125,7 @@ export function Window() {
             <IconButton icon={SidebarLeftIcon} label={t("Show sidebar")} size="sm" onClick={toggle} />
           </div>
         )}
+        <PageBoundary key={page}>
         {offline ? (
           <main className="cp-main solo">
             <div className="cp-offline">
@@ -149,6 +151,7 @@ export function Window() {
         ) : (
           <Downloads />
         )}
+        </PageBoundary>
       </div>
       <SettingsDialog open={dialog === "settings"} onClose={() => openDialog(null)} />
       <OnboardingHost open={dialog === "onboarding"} onClose={() => openDialog(null)} />
@@ -161,6 +164,34 @@ export function Window() {
 
 
 
+
+// Render-crash guard: without it a throw in any page unmounts the whole tree
+// and the window goes blank gray. Shows the error + a reload instead.
+class PageBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
+  state = { error: null as string | null };
+  static getDerivedStateFromError(e: unknown) {
+    return { error: errText(e) };
+  }
+  componentDidCatch(e: unknown) {
+    console.error("[nexusvl] page render crash", e);
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <main className="cp-main solo">
+          <div className="cp-pane cp-rec-hero">
+            <h2>{t("This page hit an error")}</h2>
+            <p>{this.state.error}</p>
+            <Button variant="secondary" onClick={() => location.reload()}>
+              {t("Reload")}
+            </Button>
+          </div>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function ToastLayer({ offset }: { offset: number }) {
   const ref = useRef<HTMLDivElement>(null);

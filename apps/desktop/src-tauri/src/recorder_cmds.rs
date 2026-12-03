@@ -1136,6 +1136,7 @@ async fn import_and_remember(core: &Core, p: &std::path::Path) -> anyhow::Result
                 has_subtitles: recorder::has_subtitles(p),
                 has_camera,
                 thumbnail,
+                project_id: None,
             },
         );
     }
@@ -1681,6 +1682,7 @@ async fn import_recording(app: &App, path: &std::path::Path, rec_id: &str) -> (O
                         has_subtitles: recorder::has_subtitles(path),
                         has_camera,
                         thumbnail,
+                        project_id: None,
                     },
                 );
             }
@@ -1702,6 +1704,7 @@ async fn import_recording(app: &App, path: &std::path::Path, rec_id: &str) -> (O
                     has_subtitles: recorder::has_subtitles(path),
                     has_camera,
                     thumbnail,
+                    project_id: None,
                 },
             );
             (None, Some(err.to_string()))
@@ -2258,6 +2261,7 @@ mod tests {
                 has_subtitles: false,
                 has_camera: false,
                 thumbnail: None,
+                project_id: None,
             },
         )
         .unwrap();
@@ -2308,6 +2312,7 @@ mod tests {
                 has_subtitles: false,
                 has_camera: false,
                 thumbnail: None,
+                project_id: None,
             },
         )
         .unwrap();

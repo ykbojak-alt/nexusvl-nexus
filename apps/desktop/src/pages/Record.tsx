@@ -630,14 +630,16 @@ export function Record() {
                       >
                         {t("Show in folder")}
                       </button>
-                      <Button
-                        variant="ghost"
-                        onClick={() => void go("editor", { projectId: r.id })}
-                        loading={busy === "launch"}
-                        disabled={!!busy || !enabled}
-                      >
-                        {t("Open editor")}
-                      </Button>
+                      {r.projectId && (
+                        <Button
+                          variant="ghost"
+                          onClick={() => void go("editor", { projectId: r.projectId! })}
+                          loading={busy === "launch"}
+                          disabled={!!busy || !enabled}
+                        >
+                          {t("Open editor")}
+                        </Button>
+                      )}
                     </div>
                   ))
                 )}

@@ -633,5 +633,10 @@
   "Snapping off": "Привязка выключена",
   "Selected": "Выбрано",
   "Rename chapter": "Переименовать главу",
-  "Chapter name": "Название главы"
+  "Chapter name": "Название главы",
+  "No recording projects yet": "Пока нет проектов записей",
+  "Record a video first, then open it in the editor": "Сначала запишите видео, затем откройте его в редакторе",
+  "Couldn't open editor": "Не удалось открыть редактор",
+  "This page hit an error": "На этой странице произошла ошибка",
+  "Reload": "Перезагрузить"
 }

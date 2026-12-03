@@ -169,6 +169,9 @@ export type ScreenRecording = {
   hasCamera?: boolean;
   /** Project thumbnail path (files.thumbnail in project.json), when present. */
   thumbnail?: string | null;
+  /** Project dir id (`projects/<id>`) — present only for project recordings;
+   * this is the `projectId` the editor commands expect (NOT `id`, the DB row). */
+  projectId?: string | null;
   /** M4: true if this recording has been imported into the library (assetId set). */
   imported?: boolean;
 };

@@ -118,7 +118,7 @@ const SETTINGS: Settings = {
 // Demo state for the Record page (?mock&rec): one seeded recording plus live start/stop.
 const recState = { state: "idle" as "idle" | "recording", since: 0 };
 const recList: ScreenRecording[] = [
-  { id: 1, path: "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4", title: "Capptivo Demo", startedAt: T0 - 3 * 3600e3, durationMs: 84_000, bytes: 18_400_000, hasSubtitles: true },
+  { id: 1, path: "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4", title: "Capptivo Demo", startedAt: T0 - 3 * 3600e3, durationMs: 84_000, bytes: 18_400_000, hasSubtitles: true, projectId: "rec_1" },
 ];
 
 // W-REC-PERM-IMPL: demo permission snapshot — Windows-WGC shape, all green.

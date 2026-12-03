@@ -35,6 +35,11 @@ pub struct ScreenRecording {
     /// Project thumbnail (`files.thumbnail` in project.json) when the file
     /// exists. `None` for flat recordings.
     pub thumbnail: Option<PathBuf>,
+    /// Project dir id (`projects/<id>`) for project recordings — what
+    /// `recorder_project_*` commands expect as `projectId`. `None` for flat
+    /// recordings, which have no project manifest and can't open the editor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
 }
 
 /// What a recording project dir (`<root>/projects/<id>/`) tells the listing:
@@ -236,11 +241,17 @@ pub fn list_recordings(lib: &Library, limit: u32) -> Result<Vec<ScreenRecording>
             } else {
                 bytes
             };
+            // Project dir id = the video's parent dir name when it indexes a
+            // manifest (`…/projects/<id>/screen.mp4`). Derived, not stored.
+            let project_id = idx
+                .as_ref()
+                .and_then(|_| path.parent()?.file_name()?.to_str().map(|s| s.to_string()));
             ScreenRecording {
                 id,
                 has_subtitles: has_subtitles(&path),
                 has_camera: idx.as_ref().map(|i| i.has_camera).unwrap_or(false),
                 thumbnail: idx.and_then(|i| i.thumbnail),
+                project_id,
                 path,
                 asset_id,
                 title,
@@ -268,6 +279,7 @@ mod tests {
             has_subtitles: false,
             has_camera: false,
             thumbnail: None,
+            project_id: None,
         }
     }
 
@@ -370,6 +382,9 @@ mod tests {
             proj_rec.thumbnail.as_deref(),
             Some(proj.join("thumb.jpg").as_path())
         );
+        // Project dir id is derived from the manifest's parent dir — this is
+        // what `go("editor", { projectId })` must send (not the DB row id).
+        assert_eq!(proj_rec.project_id.as_deref(), Some("rec_1"));
 
         let flat_rec = list.iter().find(|r| r.path == flat).unwrap();
         assert_eq!(flat_rec.title, "clip");
@@ -377,6 +392,7 @@ mod tests {
         assert_eq!(flat_rec.bytes, 10);
         assert!(!flat_rec.has_camera);
         assert!(flat_rec.thumbnail.is_none());
+        assert!(flat_rec.project_id.is_none());
     }
 
     /// The dedup also catches files already in the library under the same path —

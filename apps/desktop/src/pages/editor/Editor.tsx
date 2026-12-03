@@ -56,34 +56,34 @@ type ProjectMeta = {
   width: number;
   height: number;
   fps: number;
-  duration_seconds: number;
-  frames_encoded: number;
-  frames_dropped: number;
-  scale_factor: number;
-  camera_offset_ms?: number | null;
-  camera_file?: string | null;
-  camera_normalized: boolean;
+  durationSeconds: number;
+  framesEncoded: number;
+  framesDropped: number;
+  scaleFactor: number;
+  cameraOffsetMs?: number | null;
+  cameraFile?: string | null;
+  cameraNormalized: boolean;
 };
 
 type Project = {
   id: string;
   title: string;
-  created_at: string;
-  updated_at: string;
+  createdAt: string;
+  updatedAt: string;
   source: ProjectSource;
   capture: ProjectCapture;
   files: ProjectFiles;
   timeline: Timeline;
-  editor_state: EditorState;
+  editorState: EditorState;
 };
 
-type ProjectSource = { kind: string; source_id?: string; source_title?: string; crop?: Rect | null };
+type ProjectSource = { kind: string; sourceId?: string; sourceTitle?: string; crop?: Rect | null };
 type Rect = { x: number; y: number; w: number; h: number };
-type ProjectCapture = { fps: number; width: number; height: number; scale_factor: number; captured_system_audio: boolean; captured_microphone: boolean; captured_camera: boolean; tracks_cursor: boolean };
+type ProjectCapture = { fps: number; width: number; height: number; scaleFactor: number; capturedSystemAudio: boolean; capturedMicrophone: boolean; capturedCamera: boolean; tracksCursor: boolean };
 type ProjectFiles = { screen?: string; camera?: string; cursor?: string; annotations?: string; meta?: string };
-type Timeline = { duration_ms: number; segments: TimelineSegment[] };
-type TimelineSegment = { id: string; start_ms: number; end_ms: number; enabled: boolean };
-type EditorState = { version: number; playhead_ms: number; zoom: number; annotations_visible: boolean };
+type Timeline = { durationMs: number; segments: TimelineSegment[] };
+type TimelineSegment = { id: string; startMs: number; endMs: number; enabled: boolean };
+type EditorState = { version: number; playheadMs: number; zoom: number; annotationsVisible: boolean };
 
 export function Editor() {
   const route = useRoute();
@@ -745,7 +745,7 @@ export function Editor() {
         });
         setExportDone(true);
         setExportReport(report ?? null);
-        setExportOutput(report?.output_path ?? null);
+        setExportOutput(report?.outputPath ?? null);
         notify(t("Export completed"), report?.ok ? t("Export saved") : t("Export failed"));
       } catch (e) {
         const msg = errText(e);
@@ -1479,7 +1479,7 @@ function TimelineView({ project }: { project: Project }) {
       <div className="cp-editor-timeline-ruler">
         {Array.from({ length: 10 }).map((_, i) => (
           <div key={i} className="cp-editor-tick">
-            {formatSeconds(((i / 9) * project.timeline.duration_ms) / 1000)}
+            {formatSeconds(((i / 9) * project.timeline.durationMs) / 1000)}
           </div>
         ))}
       </div>
@@ -1487,21 +1487,21 @@ function TimelineView({ project }: { project: Project }) {
         const rect = e.currentTarget.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const pct = Math.max(0, Math.min(1, x / rect.width));
-        setScrub(pct * project.timeline.duration_ms);
+        setScrub(pct * project.timeline.durationMs);
       }}>
         {segments.map((seg) => (
           <div
             key={seg.id}
             className={`cp-editor-segment ${seg.enabled ? "cp-editor-segment-enabled" : "cp-editor-segment-disabled"}`}
             style={{
-              left: `${(seg.start_ms / project.timeline.duration_ms) * 100}%`,
-              width: `${((seg.end_ms - seg.start_ms) / project.timeline.duration_ms) * 100}%`,
+              left: `${(seg.startMs / project.timeline.durationMs) * 100}%`,
+              width: `${((seg.endMs - seg.startMs) / project.timeline.durationMs) * 100}%`,
             }}
           >
             {seg.id}
           </div>
         ))}
-        <div className="cp-editor-scrub-indicator" style={{ left: `${(scrub / project.timeline.duration_ms) * 100}%` }} />
+        <div className="cp-editor-scrub-indicator" style={{ left: `${(scrub / project.timeline.durationMs) * 100}%` }} />
       </div>
     </div>
   );
@@ -1807,19 +1807,19 @@ function CursorOverlay({ project }: { project: Project }) {
 
 type ExportReport = {
   ok: boolean;
-  document_rev: string;
-  output_path: string;
-  duration_ms: number;
+  documentRev: string;
+  outputPath: string;
+  durationMs: number;
   settings?: EffectiveExport;
-  renderer: { requested: string; effective: string; backend: string; parity_grade: string };
-  encoder: { requested: string; effective: string; hw_accel: string };
+  renderer: { requested: string; effective: string; backend: string; parityGrade: string };
+  encoder: { requested: string; effective: string; hwAccel: string };
   layout: { template: string; canvas: { w: number; h: number }; aspect: string };
   annotations: { total: number; rendered: number; skipped: number; format?: string };
   captions: { total: number; rendered: number; skipped: number };
   metadata: { written: string[] };
-  thumbnail?: { path?: string; at_ms: number };
-  cursor?: { samples: number; frames: number; pulses: number; sprite_pack: string; size_px: number };
-  zoom?: { mode: string; keyframes: number; segments: number; static_view: boolean };
+  thumbnail?: { path?: string; atMs: number };
+  cursor?: { samples: number; frames: number; pulses: number; spritePack: string; sizePx: number };
+  zoom?: { mode: string; keyframes: number; segments: number; staticView: boolean };
   fallbacks: { layer: string; requested: string; effective: string; reason: string }[];
   warnings: string[];
   command: string[];

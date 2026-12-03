@@ -965,6 +965,7 @@ mod tests {
                 has_subtitles: false,
                 has_camera: false,
                 thumbnail: None,
+                project_id: None,
             },
         )
         .unwrap();
@@ -986,6 +987,7 @@ mod tests {
                 has_subtitles: false,
                 has_camera: false,
                 thumbnail: None,
+                project_id: None,
             },
         )
         .unwrap();

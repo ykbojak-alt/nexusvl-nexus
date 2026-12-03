@@ -4,6 +4,7 @@ import {
   AiBrain01Icon,
   Album02Icon,
   Download04Icon,
+  Edit02Icon,
   FileVideoIcon,
   Folder01Icon,
   Image01Icon,
@@ -20,10 +21,12 @@ import {
 import { useMemo } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { joinList, t, tAny } from "@/i18n";
-import { native, platform, windowCtl } from "@/lib/bridge";
+import { invoke, native, platform, windowCtl } from "@/lib/bridge";
+import { notify } from "@/lib/notify";
 import { shortcut } from "@/lib/os";
 import { go, useRoute, type Page } from "@/lib/route";
 import { isActive, useApp } from "@/lib/store";
+import type { ScreenRecording } from "@/lib/types";
 import { NexusVLLogo, Icon, MiniRing, type HugeIcon } from "@/parts";
 import { Checklist } from "@/dialogs/Onboarding";
 import { downloadSniffed, openDialog } from "./actions";
@@ -84,6 +87,19 @@ export function Sidebar({ onToggle }: { onToggle: () => void }) {
   // Experimental screen recording (Capptivo sidecar): hidden unless recorderEnabled is on
   if (settings?.recorderEnabled) nav.push(["record", RecordIcon, t("Record"), ""]);
 
+  // "Editor" rail entry: opens the editor for the most recent recording that
+  // has a project manifest (flat recordings have no project to edit).
+  const openEditor = async () => {
+    try {
+      const items = await invoke<ScreenRecording[]>("recorder_list");
+      const proj = items.find((r) => r.projectId);
+      if (proj?.projectId) go("editor", { projectId: proj.projectId });
+      else notify(t("No recording projects yet"), t("Record a video first, then open it in the editor"));
+    } catch {
+      notify(t("Couldn't open editor"));
+    }
+  };
+
 
   const mcpOn = settings?.mcpOn ?? true;
   const live = clients ? clients.filter((c) => c.connected) : null;
@@ -130,6 +146,16 @@ export function Sidebar({ onToggle }: { onToggle: () => void }) {
               {count !== "" && <span className="count">{count}</span>}
             </button>
           ))}
+          {settings?.recorderEnabled && (
+            <button
+              className="cp-nav-item"
+              aria-current={page === "editor" ? "page" : undefined}
+              onClick={() => void openEditor()}
+            >
+              <Icon icon={Edit02Icon} size={16} />
+              {t("Editor")}
+            </button>
+          )}
         </nav>
 
         {active.length > 0 && (
