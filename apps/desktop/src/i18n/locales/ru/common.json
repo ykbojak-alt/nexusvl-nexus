@@ -641,5 +641,10 @@
   "Seek": "Перемотка",
   "Exit fullscreen": "Выйти из полноэкранного",
   "Add media": "Добавить медиа",
-  "Couldn't add media": "Не удалось добавить медиа"
+  "Couldn't add media": "Не удалось добавить медиа",
+  "Downloaded": "Скачано",
+  "Recorded": "Записано",
+  "Generated": "Создано",
+  "Imported": "Импортировано",
+  "Open this recording in the editor": "Открыть эту запись в редакторе"
 }

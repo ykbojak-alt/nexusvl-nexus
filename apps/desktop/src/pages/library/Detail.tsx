@@ -37,6 +37,7 @@ import { addTag, copyLink, moveToTrash, openFile, openProject, openSnapshot, ope
 import { Convert } from "./Convert";
 import { fetchAsset, knownAsset } from "./data";
 import { setCategory } from "./categories";
+import { SourceBadge } from "./SourceBadge";
 import { Cover } from "./Grid";
 import { ConcatOp } from "./Steps";
 import { assetMenu, type Tool } from "./menu";
@@ -82,6 +83,9 @@ export function Detail(p: DetailProps) {
         )}
         <Preview a={a} />
         <div className="cp-dtitle lib-dtitle">{a.title}</div>
+        <div className="lib-src-line">
+          <SourceBadge a={a} size="md" />
+        </div>
         {a.desc && <p className="cp-desc lib-desc">{a.desc}</p>}
         {!a.exists && (
           <div className="cp-note lib-missing" data-tone="err">

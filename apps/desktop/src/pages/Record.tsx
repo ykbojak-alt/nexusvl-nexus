@@ -632,10 +632,15 @@ export function Record() {
                       </button>
                       {r.projectId && (
                         <Button
-                          variant="ghost"
-                          onClick={() => void go("editor", { projectId: r.projectId! })}
+                          variant="secondary"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void go("editor", { projectId: r.projectId! });
+                          }}
                           loading={busy === "launch"}
                           disabled={!!busy || !enabled}
+                          title={t("Open this recording in the editor")}
                         >
                           {t("Open editor")}
                         </Button>

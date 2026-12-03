@@ -638,5 +638,10 @@
   "Seek": "Seek",
   "Exit fullscreen": "Exit fullscreen",
   "Add media": "Add media",
-  "Couldn't add media": "Couldn't add media"
+  "Couldn't add media": "Couldn't add media",
+  "Downloaded": "Downloaded",
+  "Recorded": "Recorded",
+  "Generated": "Generated",
+  "Imported": "Imported",
+  "Open this recording in the editor": "Open this recording in the editor"
 }

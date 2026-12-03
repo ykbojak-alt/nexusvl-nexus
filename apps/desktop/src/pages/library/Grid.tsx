@@ -8,6 +8,7 @@ import { t } from "@/i18n";
 import { fileSrc } from "@/lib/bridge";
 import { FileIcon, SiteIcon } from "@/parts";
 import { useWave } from "./data";
+import { SourceBadge } from "./SourceBadge";
 import { dayLabel, isAudio, isImage, isVideo, isWeb, metaFmt, siteKey, siteName, type Asset } from "./model";
 
 
@@ -130,6 +131,7 @@ export const Tile = memo(function Tile({ a, selected, pick, numbered, progress, 
       <div className="cp-meta">
         {a.exists ? (
           <>
+            <SourceBadge a={a} />
             <SiteIcon site={siteKey(a)} size={13} />
             <span className="u">{siteName(a)}</span>
             <span>·</span>

@@ -99,6 +99,19 @@
 .lib-tile .cp-meta > :not(.u) {
   flex: none;
 }
+/* Source badge (Downloaded/Recorded/Generated/Imported): a compact pill in the
+   tile meta row, and a centered line under the detail title. */
+.lib-src-badge {
+  flex: none;
+}
+.lib-tile .cp-meta .lib-src-badge {
+  margin-right: 2px;
+}
+.lib-src-line {
+  display: flex;
+  justify-content: center;
+  margin: 6px 0 2px;
+}
 /* Thumbnails of pages and whole sites are full-screen shots: crop from the top so the title and nav stay in frame */
 .cp-tile-media[data-kind="page"] img,
 .cp-tile-media[data-kind="site"] img,

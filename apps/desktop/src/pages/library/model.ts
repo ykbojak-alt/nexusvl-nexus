@@ -157,6 +157,23 @@ export const isAudio = (a: Asset) => a.type === "audio";
 export const isImage = (a: Asset) => a.type === "image";
 export const isRecording = (a: Asset) => a.isRecording === true;
 
+/** Where an item came from — the library is one store for all of it
+ *  (downloaded / recorded / disk-import / generated). Derived from fields the
+ *  backend already sends, so no schema change:
+ *  - `isRecording` set  → recorded by the screen recorder
+ *  - `parent_id` set    → a derivative (convert/trim/split/snapshot) of another item
+ *  - a source URL/site  → downloaded from the web
+ *  - otherwise          → imported from disk */
+export type AssetSource = "downloaded" | "recorded" | "generated" | "imported";
+export const assetSource = (a: Asset): AssetSource => {
+  if (a.isRecording) return "recorded";
+  if (a.parent_id != null) return "generated";
+  // A real web source URL, or a non-local site label, means it was downloaded.
+  // "Local" (and an empty src) is a file that came straight from disk.
+  if (sourceUrl(a) || (a.src && a.src !== "Local")) return "downloaded";
+  return "imported";
+};
+
 export const isWeb = (a: Asset) => a.type === "page" || a.type === "site";
 
 export const isSite = (a: Asset) => a.type === "site";
