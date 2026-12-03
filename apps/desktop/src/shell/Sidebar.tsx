@@ -94,7 +94,7 @@ export function Sidebar({ onToggle }: { onToggle: () => void }) {
       const items = await invoke<ScreenRecording[]>("recorder_list");
       const proj = items.find((r) => r.projectId);
       if (proj?.projectId) go("editor", { projectId: proj.projectId });
-      else notify(t("No recording projects yet"), t("Record a video first, then open it in the editor"));
+      else go("editor");
     } catch {
       notify(t("Couldn't open editor"));
     }

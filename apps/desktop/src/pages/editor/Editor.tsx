@@ -7,7 +7,7 @@ import { Select, type SelectOption } from "@/components/ui/select";
 import { go, useRoute } from "@/lib/route";
 import { notify } from "@/lib/notify";
 import { onEvent } from "@/lib/store";
-import { errText, reveal } from "@/lib/bridge";
+import { errText, invoke, reveal } from "@/lib/bridge";
 import { AlertDialog } from "@/components/ui/dialog";
 import { TracksPanel, TrackInspector } from "./TracksPanel";
 import type { LayerKind, TrackLayer, TextClip, CaptionStyle, TrackMarker } from "./tracks";
@@ -2291,7 +2291,3 @@ const EXPORT_PRESETS: SelectOption[] = [
   { value: "mp4-square-1080", label: "MP4 square 1080", description: "1080×1080 @ 30 fps, 1:1 aspect" },
   { value: "source-match-archive", label: "Source match archive", description: "Source resolution/FPS, archive quality" },
 ];
-
-declare global {
-  function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
-}
