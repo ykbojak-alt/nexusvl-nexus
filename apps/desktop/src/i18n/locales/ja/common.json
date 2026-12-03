@@ -36,8 +36,6 @@
   "Camera preview": "カメラプレビュー",
   "Starting camera…": "カメラを起動中…",
   "Cancel": "Cancel",
-  "Capptivo isn't installed or recorder_bin isn't set": "Capptivo isn't installed or recorder_bin isn't set",
-  "Capptivo opened": "Capptivo opened",
   "Capture": "キャップチア",
   "Capture a display, a window, or a custom area. Annotate afterwards. Everything stays on your device.": "ディスプレイ、ウインドウ、またはカスタム領域をカップチャ。後でアノーション。すべてはデビサに保存されます。",
   "Categories": "Categories",
@@ -164,7 +162,6 @@
   "On": "On",
   "Online video (M3U8)": "Online video (M3U8)",
   "Open": "Open",
-  "Open Capptivo": "Open Capptivo",
   "Open this page in NexusVL": "Open this page in NexusVL",
   "Over an hour left": "Over an hour left",
   "Overlay a camera preview in the corner": "コーナーにカメラプレビューをオーバーレイ",
@@ -195,7 +192,6 @@
   "Relaunch NexusVL to update?": "Relaunch NexusVL to update?",
   "Restore": "Restore",
   "Rough estimate from measured runs on an 8 GB graphics card": "Rough estimate from measured runs on an 8 GB graphics card",
-  "Screen recording with Capptivo": "Screen recording with Capptivo",
   "Search Library {key}": "ライブラリを検索 {key}",
   "Second display": "セカンドディスプレイ",
   "Secure connection": "Secure connection",
@@ -678,5 +674,8 @@
   "Recorded": "録画済み",
   "Generated": "生成済み",
   "Imported": "インポート済み",
-  "Open this recording in the editor": "この録画をエディターで開く"
+  "Open this recording in the editor": "この録画をエディターで開く",
+  "Open in editor": "エディターで開く",
+  "Opening in editor…": "エディターで開いています…",
+  "Couldn't open in editor": "エディターで開けませんでした"
 }

@@ -36,8 +36,6 @@
   "Camera preview": "카메라 미리보기",
   "Starting camera…": "카메라를 시작하는 중…",
   "Cancel": "Cancel",
-  "Capptivo isn't installed or recorder_bin isn't set": "Capptivo isn't installed or recorder_bin isn't set",
-  "Capptivo opened": "Capptivo opened",
   "Capture": "캡치",
   "Capture a display, a window, or a custom area. Annotate afterwards. Everything stays on your device.": "디지핑러이, 청 또를 팀 사용자 정지 약을 캡치합니다. 나즈 조석을 존읖신습니다. 모두 다태로 전가되어 입니다.",
   "Categories": "Categories",
@@ -164,7 +162,6 @@
   "On": "On",
   "Online video (M3U8)": "Online video (M3U8)",
   "Open": "Open",
-  "Open Capptivo": "Open Capptivo",
   "Open this page in NexusVL": "Open this page in NexusVL",
   "Over an hour left": "Over an hour left",
   "Overlay a camera preview in the corner": "그너넓 컬상에 카메라 미리보기 오버러이",
@@ -195,7 +192,6 @@
   "Relaunch NexusVL to update?": "Relaunch NexusVL to update?",
   "Restore": "Restore",
   "Rough estimate from measured runs on an 8 GB graphics card": "Rough estimate from measured runs on an 8 GB graphics card",
-  "Screen recording with Capptivo": "Screen recording with Capptivo",
   "Search Library {key}": "라이부러리 검색 {key}",
   "Second display": "도주 디지핑러",
   "Secure connection": "Secure connection",
@@ -678,5 +674,8 @@
   "Recorded": "녹화됨",
   "Generated": "생성됨",
   "Imported": "가져옴",
-  "Open this recording in the editor": "이 녹화를 편집기에서 열기"
+  "Open this recording in the editor": "이 녹화를 편집기에서 열기",
+  "Open in editor": "편집기에서 열기",
+  "Opening in editor…": "편집기에서 여는 중…",
+  "Couldn't open in editor": "편집기에서 열 수 없습니다"
 }
