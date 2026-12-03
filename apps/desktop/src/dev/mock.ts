@@ -841,7 +841,30 @@ export function createMock() {
       status: recState.state === "recording" ? { state: "recording", started_at: recState.since } : { state: "idle" },
       whisper: { available: true, model: "small", modelReady: true },
     }),
-    recorder_preview_frame: async () => null,
+    // Demo: synthesize a small BGRA frame (a moving diagonal gradient) so the
+    // live-preview canvas shows something. Real builds forward the recorder's
+    // captured frame; here we just prove the decode/paint path.
+    recorder_preview_frame: async () => {
+      const w = 160;
+      const h = 90;
+      const bgra = new Uint8Array(w * h * 4);
+      const t = Date.now() / 40;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          bgra[i] = (x * 2 + t) & 0xff; // B
+          bgra[i + 1] = (y * 3) & 0xff; // G
+          bgra[i + 2] = (x + y) & 0xff; // R
+          bgra[i + 3] = 255;
+        }
+      }
+      let bin = "";
+      const CHUNK = 0x8000;
+      for (let i = 0; i < bgra.length; i += CHUNK) {
+        bin += String.fromCharCode(...bgra.subarray(i, i + CHUNK));
+      }
+      return { width: w, height: h, timestampMs: Date.now(), bgra: btoa(bin) };
+    },
     recorder_start: async () => {
       await sleep(300);
       recState.state = "recording";

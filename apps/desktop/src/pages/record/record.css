@@ -232,6 +232,21 @@
   color: rgba(255, 255, 255, 0.5);
   font-size: 12px;
 }
+/* Live captured frame (recorder_preview_frame), painted over the placeholder.
+   Hidden until the first frame arrives so the placeholder + label still show. */
+.cp-rec-live-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  opacity: 0;
+  transition: opacity 180ms ease;
+  pointer-events: none;
+}
+.cp-rec-live-canvas[data-on] {
+  opacity: 1;
+}
 .cp-rec-pip {
   position: absolute;
   right: 14px;
