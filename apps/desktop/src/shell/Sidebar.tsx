@@ -84,8 +84,8 @@ export function Sidebar({ onToggle }: { onToggle: () => void }) {
     ["extension", PuzzleIcon, t("Browser extension"), ""],
     ["generate", MagicWand01Icon, t("Generate video"), ""],
   ];
-  // Experimental screen recording (Capptivo sidecar): hidden unless recorderEnabled is on
-  if (settings?.recorderEnabled) nav.push(["record", RecordIcon, t("Record"), ""]);
+  // Screen recording (built-in native recorder): always available.
+  nav.push(["record", RecordIcon, t("Record"), ""]);
 
   // "Editor" rail entry: opens the editor for the most recent recording that
   // has a project manifest (flat recordings have no project to edit).
@@ -146,16 +146,14 @@ export function Sidebar({ onToggle }: { onToggle: () => void }) {
               {count !== "" && <span className="count">{count}</span>}
             </button>
           ))}
-          {settings?.recorderEnabled && (
-            <button
-              className="cp-nav-item"
-              aria-current={page === "editor" ? "page" : undefined}
-              onClick={() => void openEditor()}
-            >
-              <Icon icon={Edit02Icon} size={16} />
-              {t("Editor")}
-            </button>
-          )}
+          <button
+            className="cp-nav-item"
+            aria-current={page === "editor" ? "page" : undefined}
+            onClick={() => void openEditor()}
+          >
+            <Icon icon={Edit02Icon} size={16} />
+            {t("Editor")}
+          </button>
         </nav>
 
         {active.length > 0 && (

@@ -32,7 +32,6 @@ const narrowQuery = matchMedia("(max-width: 760px)");
 export function Window() {
   const { page } = useRoute();
   const offline = useApp((s) => s.offline);
-  const recorderOn = useApp((s) => s.settings?.recorderEnabled ?? false);
 
   const dockBelow = useApp((s) => page === "downloads" && !s.offline && Object.keys(s.jobs).length > 0);
   const dialog = useSyncExternalStore(subscribeDialog, getDialog);
@@ -142,7 +141,7 @@ export function Window() {
           <Extension />
         ) : page === "generate" ? (
           <Generate />
-        ) : page === "record" && recorderOn ? (
+        ) : page === "record" ? (
           <Record />
         ) : page === "player" ? (
           <Player />

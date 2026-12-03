@@ -926,6 +926,10 @@ export function createMock() {
       cameraOffsetMs: null, cameraFile: null, cameraNormalized: false,
     }),
     recorder_project_asset_id: () => null,
+    editor_project_from_asset: async ({ asset_id, assetId }: { asset_id?: number; assetId?: number }) => ({
+      projectId: `lib_${asset_id ?? assetId ?? 0}`,
+      dir: `/Users/demo/Movies/NexusVL/Recordings/lib_${asset_id ?? assetId ?? 0}`,
+    }),
     recorder_project_annotations_get: () => ({ items: [], version: 1, project_id: "rec_1" }),
     recorder_project_annotations_save: async () => "/Users/demo/Movies/NexusVL/projects/rec_1/annotations.json",
     recorder_project_layers_get: () => ({

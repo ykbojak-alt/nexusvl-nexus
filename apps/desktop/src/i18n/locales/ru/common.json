@@ -646,5 +646,8 @@
   "Recorded": "Записано",
   "Generated": "Создано",
   "Imported": "Импортировано",
-  "Open this recording in the editor": "Открыть эту запись в редакторе"
+  "Open this recording in the editor": "Открыть эту запись в редакторе",
+  "Open in editor": "Открыть в редакторе",
+  "Opening in editor…": "Открываю в редакторе…",
+  "Couldn't open in editor": "Не удалось открыть в редакторе"
 }

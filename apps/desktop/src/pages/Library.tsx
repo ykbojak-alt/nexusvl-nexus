@@ -82,8 +82,6 @@ export function Library() {
   if (org) lastOrg.current = org;
   const cats = useApp((s) => s.categories);
   const uncategorized = useApp((s) => s.uncategorized);
-  const settings = useApp((s) => s.settings);
-  const recorderOn = settings?.recorderEnabled === true;
   const [hintOff, setHintOff] = useState(() => getPref<boolean>("orgHintOff", false));
 
   const mainRef = useRef<HTMLElement>(null);
@@ -493,7 +491,7 @@ export function Library() {
             { value: "audio", label: t("Audio§legacy-bbafae6b") },
             { value: "image", label: t("Images") },
             { value: "web", label: t("Web pages") },
-            ...(recorderOn ? [{ value: "recording", label: t("Recordings") }] : []),
+            { value: "recording", label: t("Recordings") },
           ]}
         />
       }

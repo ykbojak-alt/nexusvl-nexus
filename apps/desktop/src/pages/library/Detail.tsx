@@ -6,6 +6,7 @@ import {
   AiBrain01Icon,
   ArrowDown01Icon,
   Cancel01Icon,
+  ClapperboardIcon,
   Delete02Icon,
   Download04Icon,
   File01Icon,
@@ -28,9 +29,11 @@ import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { TextField } from "@/components/ui/text-field";
 import { t } from "@/i18n";
-import { fileSrc, invoke, native, platform } from "@/lib/bridge";
+import { fileSrc, invoke, native, platform, errText } from "@/lib/bridge";
 import { bare, home } from "@/lib/format";
 import { getPref, setPref } from "@/lib/prefs";
+import { notify } from "@/lib/notify";
+import { go } from "@/lib/route";
 import { useApp } from "@/lib/store";
 import { Collapse, Icon, IconSwap, TipIcon } from "@/parts";
 import { addTag, copyLink, moveToTrash, openFile, openProject, openSnapshot, openSource, redownload, removeTag, REVEAL, revealFile, revealProject, shareToAI, useOp } from "./act";
@@ -235,6 +238,7 @@ function Actions({ a, onAskTrash, onAskRemove, onTool }: DetailProps) {
     <div className="cp-dactions">
       <TipIcon size="sm" variant="secondary" icon={SquareArrowUpRight02Icon} label={isWeb(a) ? t("Open in browser§legacy-bfcf57d4") : t("Open with default app")} onClick={() => openFile(a)} />
       <TipIcon size="sm" variant="secondary" icon={Folder01Icon} label={t(REVEAL)} onClick={() => revealFile(a)} />
+      {(isVideo(a) || isAudio(a)) && <OpenInEditor a={a} />}
       {isSite(a) && <SiteButtons a={a} />}
       {!isImage(a) && !isWeb(a) && <ShareButton a={a} />}
       {url && <TipIcon size="sm" variant="secondary" icon={Link01Icon} label={t("Copy source link")} onClick={() => copyLink(a)} />}
@@ -245,6 +249,41 @@ function Actions({ a, onAskTrash, onAskRemove, onTool }: DetailProps) {
         </Button>
       </span>
     </div>
+  );
+}
+
+
+function OpenInEditor({ a }: { a: Asset }) {
+  const [busy, setBusy] = useState(false);
+  const open = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      // Backend (W-070.9) wraps the asset's file into an editor project and
+      // returns { projectId, dir }; we then open it in the editor.
+      const r = await invoke<{ projectId: string } | string>("editor_project_from_asset", { assetId: a.id });
+      const projectId = typeof r === "string" ? r : r?.projectId;
+      if (!projectId) throw new Error("no project id");
+      go("editor", { projectId });
+    } catch (e) {
+      notify(t("Couldn't open in editor"), errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <TipIcon
+      size="sm"
+      variant="secondary"
+      label={busy ? t("Opening in editor…") : t("Open in editor")}
+      aria-busy={busy || undefined}
+      icon={
+        <IconSwap k={busy ? "busy" : "idle"}>
+          {busy ? <Spinner size={14} /> : <Icon icon={ClapperboardIcon} size={16} />}
+        </IconSwap>
+      }
+      onClick={() => void open()}
+    />
   );
 }
 

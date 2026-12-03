@@ -643,5 +643,8 @@
   "Recorded": "Recorded",
   "Generated": "Generated",
   "Imported": "Imported",
-  "Open this recording in the editor": "Open this recording in the editor"
+  "Open this recording in the editor": "Open this recording in the editor",
+  "Open in editor": "Open in editor",
+  "Opening in editor…": "Opening in editor…",
+  "Couldn't open in editor": "Couldn't open in editor"
 }

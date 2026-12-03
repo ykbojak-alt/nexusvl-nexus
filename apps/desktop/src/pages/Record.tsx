@@ -14,7 +14,6 @@ import { bytes, clock, whenLabel } from "@/lib/format";
 import { go, useRoute } from "@/lib/route";
 import { notify } from "@/lib/notify";
 import { modKey } from "@/lib/os";
-import { useApp } from "@/lib/store";
 import type { Annotation, RecorderPermissionSnapshot, RecorderStatus, ScreenRecording, RecorderSources, RecorderStartError } from "@/lib/types";
 import { Icon } from "@/parts";
 import { Topbar } from "@/shell/Topbar";
@@ -26,18 +25,14 @@ import { RecordingView } from "./record/RecordingView";
 import { DEFAULT_CAPTURE, toSpec, type CaptureConfig, type Rect } from "./record/types";
 import "./record/record.css";
 
-/// Screen recording through the external Capptivo app (experimental `recorderEnabled` flag).
-/// Capptivo is a separate GUI app: the main flow is "Open Capptivo" → record there →
-/// "Import recording" pulls the file into the Library. start/stop drive the sidecar
-/// JSON protocol for recorder builds that support it. Selecting a recording opens its
-/// annotations panel (timed text labels and highlight boxes, kept in
+/// Screen recording with the built-in native recorder. Selecting a recording
+/// opens its annotations panel (timed text labels and highlight boxes, kept in
 /// `<name>.annotations.json` next to the video; "Export video" burns them in via ffmpeg).
 /// Hotkeys on this page: Ctrl/Cmd+Shift+R toggles recording, Delete removes the picked annotation.
 export function Record() {
-  const settings = useApp((s) => s.settings);
   const [status, setStatus] = useState<RecorderStatus | null>(null);
   const [items, setItems] = useState<ScreenRecording[]>([]);
-  const [busy, setBusy] = useState<"" | "launch" | "start" | "stop" | "import">("");
+  const [busy, setBusy] = useState<"" | "start" | "stop" | "import">("");
   const [sel, setSel] = useState<ScreenRecording | null>(null);
   const [anns, setAnns] = useState<Annotation[]>([]);
   const [selAnn, setSelAnn] = useState<string | null>(null);
@@ -96,7 +91,7 @@ export function Record() {
     void refresh();
   }, [refresh]);
 
-  // While the sidecar reports "recording", poll so the elapsed time and stop button stay live.
+  // While the recorder reports "recording", poll so the elapsed time and stop button stay live.
   const recording = status?.status?.state === "recording";
   useEffect(() => {
     if (!recording) return;
@@ -136,8 +131,8 @@ export function Record() {
         } else if (err.code === 'device_unavailable') {
           notify(t("Device unavailable"), t("The selected device is no longer available."));
         } else if (err.code === 'internal') {
-          // Native capture backend failed (e.g. WGC). On native builds sidecar
-          // path is unreachable; user sees recovery hint, no false promises.
+          // Native capture backend failed (e.g. WGC). User sees a recovery hint;
+          // there is no fallback path, so don't promise one.
           notify(t("Native capture failed"), t("Recording unavailable on this build"));
         } else if (err.code === 'unsupported') {
           notify(t("Unsupported"), t("The selected configuration is not supported."));
@@ -173,9 +168,8 @@ export function Record() {
         } else if (maybeErr.code === 'busy') {
           notify(t("Recorder busy"), t("The recorder is currently busy. Try again later."));
         } else if (maybeErr.code === 'internal') {
-          // Native capture backend failed (e.g. WGC on Windows). On native builds
-          // the sidecar path is unreachable; show a recovery hint and fall back
-          // to "no fallback" so the user knows what to expect.
+          // Native capture backend failed (e.g. WGC on Windows). Show a recovery
+          // hint; there is no fallback path, so don't promise one.
           notify(t("Native capture failed"), t("Recording unavailable on this build"));
         } else if (maybeErr.code === 'invalid_spec') {
           notify(t("Invalid spec"), t("The recording specification is invalid."));
@@ -192,7 +186,6 @@ export function Record() {
     }
   };
 
-  const launch = () => act("launch", () => invoke("recorder_launch"), t("Capptivo opened"));
   const start = () => {
     // Clear stale permissions snapshot so the panel re-fetches fresh state on
     // the next recording attempt (MED: denied vs no-device distinction).
@@ -214,7 +207,7 @@ export function Record() {
       notify(t("Added to Library"));
     });
 
-  const enabled = settings?.recorderEnabled ?? status?.enabled ?? false;
+  const enabled = status?.enabled ?? true;
   const state = status?.status?.state ?? "idle";
   const native = status?.native ?? false;
 
@@ -570,9 +563,6 @@ export function Record() {
                   <Button variant="secondary" onClick={pick} loading={busy === "import"} disabled={!!busy || !enabled}>
                     {t("Import recording…")}
                   </Button>
-                  <Button variant="ghost" onClick={launch} loading={busy === "launch"} disabled={!!busy || !enabled}>
-                    {t("Open Capptivo")}
-                  </Button>
                   <span className="cp-gen-meta">
                     {state === "unavailable" ? t("Recorder unavailable") : <>{t("Ready")} · {t("Ctrl/Cmd+Shift+R")}</>}
                     {native && <span> · native</span>}
@@ -638,7 +628,6 @@ export function Record() {
                             e.stopPropagation();
                             void go("editor", { projectId: r.projectId! });
                           }}
-                          loading={busy === "launch"}
                           disabled={!!busy || !enabled}
                           title={t("Open this recording in the editor")}
                         >
