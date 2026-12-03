@@ -631,5 +631,7 @@
   "Playhead position": "Позиция курсора",
   "Snapping on": "Привязка включена",
   "Snapping off": "Привязка выключена",
-  "Selected": "Выбрано"
+  "Selected": "Выбрано",
+  "Rename chapter": "Переименовать главу",
+  "Chapter name": "Название главы"
 }

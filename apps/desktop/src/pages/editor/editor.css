@@ -657,3 +657,24 @@
   top: 0;
   bottom: 0;
 }
+
+/* Inline chapter rename: the row becomes an input + cancel. */
+.cp-editor-tracks-marker-row.is-editing {
+  background: var(--select);
+}
+.cp-editor-tracks-marker-input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--accent-ink);
+  border-radius: var(--r-sm, 8px);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+.cp-editor-tracks-marker-input:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -1px;
+}

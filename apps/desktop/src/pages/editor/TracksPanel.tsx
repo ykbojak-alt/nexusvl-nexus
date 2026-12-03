@@ -21,6 +21,7 @@ import {
   LockIcon,
   Magnet01Icon,
   MusicNote01Icon,
+  PencilEdit01Icon,
   PlusIcon,
   RedoIcon,
   ScissorIcon,
@@ -109,6 +110,7 @@ export function TracksPanel({
   onAddMarker,
   onDeleteMarker,
   onSeekMarker,
+  onRenameMarker,
 }: {
   projectId: string;
   layers: TrackLayer[];
@@ -137,6 +139,7 @@ export function TracksPanel({
   onAddMarker: () => void;
   onDeleteMarker: (id: string) => void;
   onSeekMarker: (atMs: number) => void;
+  onRenameMarker: (id: string, name: string) => void;
 }) {
   const rulerRef = useRef<HTMLDivElement>(null);
   // Drag bookkeeping: raw pointer ms at grab + the grabbed clip's original
@@ -525,30 +528,127 @@ export function TracksPanel({
         ) : (
           <div className="cp-editor-tracks-marker-list" role="list">
             {markers.map((m) => (
-              <div key={m.id} className="cp-editor-tracks-marker-row" role="listitem">
-                <button
-                  type="button"
-                  className="cp-editor-tracks-marker-seek"
-                  onClick={() => onSeekMarker(m.atMs)}
-                  title={t("Go to chapter")}
-                  aria-label={`${t("Go to chapter")}: ${m.name} (${formatMs(m.atMs)})`}
-                >
-                  <Icon icon={Flag01Icon} size={13} />
-                  <span className="cp-editor-tracks-marker-time">{formatMs(m.atMs)}</span>
-                  <span className="cp-editor-tracks-marker-name">{m.name}</span>
-                </button>
-                <IconButton
-                  size="sm"
-                  variant="ghost"
-                  icon={Cancel01Icon}
-                  label={`${t("Remove chapter")}: ${m.name}`}
-                  onClick={() => onDeleteMarker(m.id)}
-                />
-              </div>
+              <MarkerRow
+                key={m.id}
+                marker={m}
+                onSeek={() => onSeekMarker(m.atMs)}
+                onDelete={() => onDeleteMarker(m.id)}
+                onRename={(name) => onRenameMarker(m.id, name)}
+              />
             ))}
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function MarkerRow({
+  marker,
+  onSeek,
+  onDelete,
+  onRename,
+}: {
+  marker: TrackMarker;
+  onSeek: () => void;
+  onDelete: () => void;
+  onRename: (name: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(marker.name);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Autofocus + select the current name when the field opens.
+  useEffect(() => {
+    if (editing) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [editing]);
+
+  const beginEdit = () => {
+    setDraft(marker.name);
+    setEditing(true);
+  };
+  // Empty (or "   ") name ⇒ remove the chapter: an untitled chapter is noise on
+  // the exported MP4, so the delete doubles as "clear". (Documented in the
+  // report as the chosen behaviour vs. a disabled save.)
+  const commit = () => {
+    const name = draft.trim();
+    setEditing(false);
+    if (name === marker.name) return;
+    if (name === "") onDelete();
+    else onRename(name);
+  };
+  const cancel = () => {
+    setDraft(marker.name);
+    setEditing(false);
+  };
+
+  if (editing) {
+    return (
+      <div className="cp-editor-tracks-marker-row is-editing" role="listitem">
+        <input
+          ref={inputRef}
+          className="cp-editor-tracks-marker-input"
+          type="text"
+          value={draft}
+          maxLength={120}
+          aria-label={t("Chapter name")}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commit();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              cancel();
+            }
+          }}
+          onBlur={commit}
+        />
+        <IconButton
+          size="sm"
+          variant="ghost"
+          icon={Cancel01Icon}
+          label={t("Cancel")}
+          // Keep focus on the input so clicking Cancel doesn't fire onBlur→commit
+          // first; the click then runs cancel() cleanly.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={cancel}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="cp-editor-tracks-marker-row" role="listitem">
+      <button
+        type="button"
+        className="cp-editor-tracks-marker-seek"
+        onClick={onSeek}
+        onDoubleClick={beginEdit}
+        title={t("Go to chapter")}
+        aria-label={`${t("Go to chapter")}: ${marker.name} (${formatMs(marker.atMs)})`}
+      >
+        <Icon icon={Flag01Icon} size={13} />
+        <span className="cp-editor-tracks-marker-time">{formatMs(marker.atMs)}</span>
+        <span className="cp-editor-tracks-marker-name">{marker.name}</span>
+      </button>
+      <IconButton
+        size="sm"
+        variant="ghost"
+        icon={PencilEdit01Icon}
+        label={`${t("Rename chapter")}: ${marker.name}`}
+        onClick={beginEdit}
+      />
+      <IconButton
+        size="sm"
+        variant="ghost"
+        icon={Cancel01Icon}
+        label={`${t("Remove chapter")}: ${marker.name}`}
+        onClick={onDelete}
+      />
     </div>
   );
 }

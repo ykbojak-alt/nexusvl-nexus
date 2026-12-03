@@ -15,6 +15,7 @@ import {
   addLayer,
   appendClip,
   addMarker,
+  renameMarker,
   DEFAULT_CAPTION_STYLE,
   deleteClip,
   rippleDeleteClip,
@@ -634,6 +635,14 @@ export function Editor() {
     setLayersDirty(true);
   }, [commitDocEdit]);
 
+  const renameMarkerAt = useCallback((id: string, name: string) => {
+    commitDocEdit();
+    const next = renameMarker(markersRef.current, id, name);
+    markersRef.current = next;
+    setMarkers(next);
+    setLayersDirty(true);
+  }, [commitDocEdit]);
+
   const seekMarker = useCallback((atMs: number) => seekTo(atMs), [seekTo]);
 
   // Update the selected clip's opacity / fades (engine fd75afe: opacity
@@ -1100,6 +1109,7 @@ export function Editor() {
                   onAddMarker={addMarkerAtPlayhead}
                   onDeleteMarker={deleteMarker}
                   onSeekMarker={seekMarker}
+                  onRenameMarker={renameMarkerAt}
                 />
                 <TrackInspector
                   layer={layers.find((l) => l.id === selectedTrackId) ?? null}
