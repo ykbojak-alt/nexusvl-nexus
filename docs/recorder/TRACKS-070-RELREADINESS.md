@@ -52,6 +52,7 @@
 | **Snap polish** | LOW/MED | SPARK | OPEN | Playhead/clip/marker snap thresholds/toggle/affordance. Can defer if documented. |
 | **GPU S1 owner gate** | OWNER-GATED | Owner + DEVIN/FORGE | GATED | License/notices regen, cargo tree verify, CI/runtime capability matrix, real-window smoke, parity/perf. No default-on without owner approval. |
 | **Rebuild/signing gate** | OWNER-GATED | Owner | GATED | Signed `latest.json`/updater E2E key reuse, macOS notarization, Windows Authenticode, CI 3-platform green, release checklist. Unsigned alpha only by explicit owner decision. |
+| **5-locale enablement (de/es/fr/ja/ko)** | OWNER-GATED | Owner + FORGE | GATED (post-0.7.0) | FORGE audit: de/es/fr/ja/ko not reachable at runtime (`Lang = en|ru`, `parseLang` null, Settings only en/ru). 5 locales synced in `common.json` as forward-investment. **0.7.0 shipped = en+ru** (docs/I18N.md §1). Full enablement = separate epic (~1334×5 translations + Lang plumbing) — owner decision post-0.7.0. |
 | **Text clips UI+i18n completion** | MED | SPARK/FORGE | IN-FLIGHT | Backend landed; UI/i18n/acceptance pending. |
 | **Release verification pass** | HIGH | CODEX/DEVIN | OPEN | Fresh cargo test/check, tsc, i18n check, ffmpeg-gated e2e, manual Windows smoke; evidence bundle. |
 | **Migration/accept checklist artifact** | MED | ARCH/CODEX | OPEN | Formal v1->v2 migration matrix and phase accept checklist closure. |
@@ -63,5 +64,5 @@
 3. **E4 smoke/a11y + text clips UI/i18n:** command registration smoke, Tracks panel a11y, complete SPARK text-clip UI and FORGE i18n, review 4d83aae/c78b4d7.
 4. **E4X residual audit:** validate_document quality/container/codec, export report echo fields, save-path/overwrite error states, i18n/a11y.
 5. **Ripple/snap follow-up:** ripple-delete landed (`9fde043`); ripple trim/move explicitly DEFER 0.7.x. Snap polish remains open/deferrable with owner sign-off.
-6. **Owner gates:** GPU S1 decision package; signing/updater/rebuild decision package. No tag/build release without explicit owner command.
+6. **Owner gates:** GPU S1 decision package; signing/updater/rebuild decision package; 5-locale enablement (de/es/fr/ja/ko) deferred post-0.7.0 (shipped en+ru per docs/I18N.md §1). No tag/build release without explicit owner command.
 7. **RC checklist:** migration matrix, final nit sweep, release notes, signed artifact verification (if owner approves signing).
