@@ -834,18 +834,14 @@ export function createMock() {
       return { job_id: `mock-${Date.now()}`, path: `/Users/demo/Movies/NexusVL/${name}.mp4`, media_id: `mock-${name}`, credit: "Made with WanGP" };
     },
 
-    // Screen recorder (Capptivo sidecar): demo data so the Record page renders under ?mock&rec
+    // Screen recorder: demo data so the Record page renders under ?mock&rec
     recorder_status: () => ({
       enabled: state.settings.recorderEnabled ?? false,
-      bin: state.settings.recorderBin ?? "",
-      resolved: "/Applications/Capptivo.app/Contents/MacOS/capptivo",
+      native: true,
       status: recState.state === "recording" ? { state: "recording", started_at: recState.since } : { state: "idle" },
       whisper: { available: true, model: "small", modelReady: true },
     }),
-    recorder_launch: async () => {
-      await sleep(200);
-      return "/Applications/Capptivo.app/Contents/MacOS/capptivo";
-    },
+    recorder_preview_frame: async () => null,
     recorder_start: async () => {
       await sleep(300);
       recState.state = "recording";
@@ -866,14 +862,6 @@ export function createMock() {
       return { recording: r, assetId: null, importError: null };
     },
     recorder_list: () => recList.map((r) => ({ ...r })),
-    recorder_pick: async () => "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4",
-    recorder_import: async ({ path }: { path?: string }) => {
-      await sleep(400);
-      const p = String(path ?? "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4");
-      const title = p.split("/").pop()?.replace(/\.\w+$/, "") ?? "recording";
-      recList.unshift({ id: recList.length + 1, path: p, title, startedAt: Date.now(), durationMs: 0, bytes: 0, hasSubtitles: false });
-      return state.libraryCount++;
-    },
     recorder_annotations_list: ({ path }: { path?: string }) => {
       if (path !== "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4") return [];
       return [

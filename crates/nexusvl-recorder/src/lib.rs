@@ -46,6 +46,24 @@ use anyhow::Result;
 use sidecar::Sidecar;
 use std::path::{Path, PathBuf};
 
+/// Windows: spawn children without a console window. The app is a GUI
+/// subsystem binary, so every console-subsystem child (ffmpeg/ffprobe/…)
+/// would otherwise flash a terminal window at record start. No-op elsewhere.
+#[cfg(windows)]
+pub(crate) fn no_window(c: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+}
+#[cfg(not(windows))]
+pub(crate) fn no_window(_: &mut std::process::Command) {}
+
+#[cfg(windows)]
+pub(crate) fn no_window_tokio(c: &mut tokio::process::Command) {
+    c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+}
+#[cfg(not(windows))]
+pub(crate) fn no_window_tokio(_: &mut tokio::process::Command) {}
+
 /// Names tried on PATH when `recorder_bin` is empty: the Capptivo release binary.
 const DEFAULT_BINS: &[&str] = &["capptivo", "capptivo.exe"];
 
@@ -122,6 +140,7 @@ impl Recorder {
         c.stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
+        no_window(&mut c);
         c.spawn().map_err(|e| anyhow::anyhow!("recorder: couldn't launch {}: {e}", bin.display()))?;
         // The Child is dropped on purpose: the GUI app keeps running independently.
         Ok(bin)

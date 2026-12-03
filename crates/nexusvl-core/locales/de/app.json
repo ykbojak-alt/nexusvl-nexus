@@ -265,5 +265,7 @@
   "Invalid markers document: {e}": "Ungültiges Marker-Dokument: {e}",
   "Invalid text clip styles: {e}": "Ungültige Textclip-Stile: {e}",
   "Too many text clip styles (max 64)": "Zu viele Textclip-Stile (max. 64)",
-  "Add media": "Medien hinzufügen"
+  "Add media": "Medien hinzufügen",
+  "Only video and audio items can be opened in the editor": "Nur Video- und Audioelemente können im Editor geöffnet werden",
+  "Recorder is busy": "Rekorder ist beschäftigt"
 }

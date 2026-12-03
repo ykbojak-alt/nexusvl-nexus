@@ -148,33 +148,33 @@ async fn probe_hw(ffmpeg: &Path) -> VideoEncoder {
 async fn probe_candidate(ffmpeg: &Path, codec_args: &[&str], dir: &Path) -> bool {
     let out = dir.join("probe.mp4");
     let _ = std::fs::remove_file(&out);
-    let st = Command::new(ffmpeg)
-        .args([
-            "-hide_banner", "-loglevel", "error", "-y",
-            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30",
-            "-t", "0.5",
-        ])
-        .args(codec_args)
-        .args(["-pix_fmt", "yuv420p", "-movflags", "+frag_keyframe+empty_moov+default_base_moof"])
-        .arg(&out)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .await;
+    let mut c = Command::new(ffmpeg);
+    c.args([
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30",
+        "-t", "0.5",
+    ])
+    .args(codec_args)
+    .args(["-pix_fmt", "yuv420p", "-movflags", "+frag_keyframe+empty_moov+default_base_moof"])
+    .arg(&out)
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::null());
+    crate::no_window_tokio(&mut c);
+    let st = c.status().await;
     if !matches!(st, Ok(s) if s.success()) || !out.is_file() {
         return false;
     }
     match find_ffprobe() {
         Some(probe) => {
-            let o = Command::new(probe)
-                .args([
-                    "-hide_banner", "-v", "error", "-select_streams", "v:0",
-                    "-show_entries", "stream=codec_type", "-of", "csv=p=0",
-                ])
-                .arg(&out)
-                .output()
-                .await;
+            let mut c = Command::new(probe);
+            c.args([
+                "-hide_banner", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=codec_type", "-of", "csv=p=0",
+            ])
+            .arg(&out);
+            crate::no_window_tokio(&mut c);
+            let o = c.output().await;
             matches!(o, Ok(o) if o.status.success() && String::from_utf8_lossy(&o.stdout).contains("video"))
         }
         None => std::fs::metadata(&out).map(|m| m.len() > 512).unwrap_or(false),
@@ -256,6 +256,7 @@ impl FfmpegRecorder {
             // child (HIGH-1: timeout path kills explicitly, this covers the
             // rest — panic, task abort, early return).
             .kill_on_drop(true);
+        crate::no_window_tokio(&mut cmd);
         let mut child = cmd
             .spawn()
             .with_context(|| format!("ffmpeg spawn failed: {}", ffmpeg.display()))?;
@@ -373,6 +374,7 @@ async fn mux_audio(ffmpeg: &Path, video: &Path, lanes: &[AudioLane], target: Dur
         "-movflags", "+faststart",
     ])
     .arg(&out);
+    crate::no_window_tokio(&mut cmd);
     let st = cmd.status().await.context("ffmpeg mux spawn failed")?;
     if !st.success() {
         bail!("ffmpeg mux exited with {st}");

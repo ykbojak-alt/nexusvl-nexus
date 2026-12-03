@@ -237,6 +237,7 @@ impl WanMcp {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
         c.kill_on_drop(true);
+        crate::tools::no_window(&mut c);
         let _ = wgp; // path used above
         let mut child = crate::tools::spawn(&mut c).map_err(|e| {
             crate::errors::Tagged {
@@ -454,6 +455,7 @@ impl WanHttp {
             // stderr is drained on a task; a full pipe would block the server's startup logs.
             .stderr(std::process::Stdio::piped());
         c.kill_on_drop(true);
+        crate::tools::no_window(&mut c);
         let mut child = crate::tools::spawn(&mut c).map_err(|e| {
             crate::errors::Tagged {
                 tag: "WAN_FAILED".into(),

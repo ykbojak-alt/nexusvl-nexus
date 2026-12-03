@@ -265,5 +265,7 @@
   "Invalid markers document: {e}": "Documento de marcadores no válido: {e}",
   "Invalid text clip styles: {e}": "Estilos de clip de texto no válidos: {e}",
   "Too many text clip styles (max 64)": "Demasiados estilos de clip de texto (máx. 64)",
-  "Add media": "Añadir contenido"
+  "Add media": "Añadir contenido",
+  "Only video and audio items can be opened in the editor": "Solo se pueden abrir elementos de video y audio en el editor",
+  "Recorder is busy": "La grabadora está ocupada"
 }

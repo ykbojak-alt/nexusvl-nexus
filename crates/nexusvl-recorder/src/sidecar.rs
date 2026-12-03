@@ -35,6 +35,7 @@ impl Sidecar {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        crate::no_window_tokio(&mut c);
         let mut child = c
             .spawn()
             .map_err(|e| anyhow!("recorder: couldn't start {}: {e}", bin.display()))?;

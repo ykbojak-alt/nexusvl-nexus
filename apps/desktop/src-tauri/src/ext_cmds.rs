@@ -186,6 +186,7 @@ async fn talk(wrapper: &Path) -> Result<Value, String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut c = tokio::process::Command::new(wrapper);
     c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true);
+    nexusvl_core::tools::no_window(&mut c);
     let mut child = c.spawn().map_err(|e| tr!("Couldn't start the connector: {err}", err = e))?;
     let mut buf = vec![];
     native_host::write_msg(&mut buf, &json!({"id": 1, "type": "hello", "test": true})).map_err(|e| e.to_string())?;

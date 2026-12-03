@@ -245,5 +245,7 @@
   "Invalid markers document: {e}": "Недопустимый документ меток: {e}",
   "Invalid text clip styles: {e}": "Недопустимые стили текстовых клипов: {e}",
   "Too many text clip styles (max 64)": "Слишком много стилей текстовых клипов (максимум 64)",
-  "Add media": "Добавить медиа"
+  "Add media": "Добавить медиа",
+  "Only video and audio items can be opened in the editor": "В редакторе можно открыть только видео и аудио",
+  "Recorder is busy": "Рекордер занят"
 }

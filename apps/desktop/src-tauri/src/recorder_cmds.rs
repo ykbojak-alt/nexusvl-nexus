@@ -1,10 +1,10 @@
 //! Screen-recording commands (experimental `recorderEnabled` feature).
 //!
-//! Capptivo is an external GUI app with no non-interactive CLI (see the M1 recon): the
-//! primary flow is `recorder_launch` (open Capptivo) → user records there →
-//! `recorder_import` pulls the finished file into the library. `recorder_start`/`stop`
-//! drive the JSON-lines sidecar protocol for recorders that do support it (and the mock
-//! backend in tests).
+//! `recorder_start`/`stop` drive the in-process native pipeline when a capture
+//! backend is compiled in (WGC on Windows); otherwise they fall back to the
+//! JSON-lines sidecar protocol for recorders that support it (and the mock
+//! backend in tests). The Capptivo GUI flow (launch/pick/import) was removed —
+//! disk files reach the library via `library_import_file` instead.
 
 use nexusvl_core::recorder::{self, ScreenRecording};
 use nexusvl_core::tr;
@@ -102,22 +102,10 @@ pub async fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>,
     });
     Ok(json!({
         "enabled": s.recorder_enabled,
-        "bin": s.recorder_bin,
-        "resolved": rec.bin_path().map(|p| p.display().to_string()),
         "native": native,
         "status": status,
         "whisper": whisper,
     }))
-}
-
-/// Open the Capptivo app itself (detached — NexusVL doesn't wait on it).
-/// Returns the resolved binary path.
-#[tauri::command]
-pub fn recorder_launch(app: State<'_, App>) -> R<String> {
-    enabled(&app)?;
-    let rec = Recorder::from_setting(&settings_bin(&app));
-    let bin = rec.launch().map_err(e)?;
-    Ok(bin.display().to_string())
 }
 
 /// Structured-error helpers for `recorder_start` (ARCH-wrecpermimpl §4):
@@ -293,6 +281,27 @@ pub async fn recorder_stop(app: State<'_, App>, slot: State<'_, RecorderSlot>, n
     }))
 }
 
+/// Latest preview frame while a native recording runs (W-070.9): the video
+/// pump keeps a ~320px BGRA snapshot; we hand it to the UI as base64 for an
+/// <img>/canvas. `None` when nothing is recording or no frame yet.
+#[tauri::command]
+pub fn recorder_preview_frame(nslot: State<'_, NativeSlot>) -> R<Option<Value>> {
+    use base64::Engine;
+    let g = nslot.session.try_lock().map_err(|_| tr!("Recorder is busy"))?;
+    let Some(frame) = g.as_ref().and_then(|s| s.preview_frame()) else {
+        return Ok(None);
+    };
+    if frame.bgra.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(json!({
+        "width": frame.width,
+        "height": frame.height,
+        "timestampMs": frame.timestamp_ms,
+        "bgra": base64::engine::general_purpose::STANDARD.encode(&frame.bgra),
+    })))
+}
+
 /// Recent recordings (newest first) for the Record page.
 #[tauri::command]
 pub fn recorder_list(app: State<'_, App>) -> R<Vec<ScreenRecording>> {
@@ -321,6 +330,67 @@ pub fn recorder_project_asset_id(app: State<'_, App>, project_id: String) -> R<O
     let dir = store.project_dir(&project_id).map_err(e)?;
     let screen = dir.join("screen.mp4");
     recorder::asset_id_for_path(&app.core.lib, &screen).map_err(e)
+}
+
+/// Create an editor project from a library media asset (W-070.9): the file is
+/// hardlinked into `projects/<id>/screen.mp4` (copy fallback across volumes)
+/// so the project owns its media without touching the library's path.
+/// `wrap_file` writes a minimal manifest; we then patch timeline duration,
+/// capture stats and meta from an ffprobe pass so the editor opens with a
+/// real ruler instead of zeros. Returns `{projectId, dir}`.
+#[tauri::command]
+pub async fn editor_project_from_asset(app: State<'_, App>, asset_id: i64) -> R<Value> {
+    let asset = app
+        .core
+        .lib
+        .get(asset_id)
+        .map_err(e)?
+        .ok_or_else(|| tr!("Item not found"))?;
+    if !matches!(asset.kind.as_str(), "video" | "audio") {
+        return Err(tr!("Only video and audio items can be opened in the editor"));
+    }
+    let src = asset.path.clone();
+    if !src.is_file() {
+        return Err(tr!("The file is no longer there: {path}", path = src.display()));
+    }
+    let probe = nexusvl_core::ffmpeg::probe(&app.core.toolbox(), &src).await.map_err(e)?;
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let fin = store.wrap_file(&src, Some(asset.title.clone())).map_err(e)?;
+    let id = fin.project.id.clone();
+
+    let dur_ms = (probe.duration.or(asset.duration).unwrap_or(0.0) * 1000.0).round() as i64;
+    let w = probe.width.or(asset.width).unwrap_or(0);
+    let h = probe.height.or(asset.height).unwrap_or(0);
+    let fps = probe.fps.map(|f| f.round().max(1.0) as u32).unwrap_or(0);
+    store
+        .update_project(&id, |p| {
+            p.source.kind = "library".into();
+            p.source.source_id = Some(format!("asset:{asset_id}"));
+            p.source.source_title = Some(asset.title.clone());
+            p.capture.fps = fps;
+            p.capture.width = w;
+            p.capture.height = h;
+            if dur_ms > 0 {
+                p.timeline.duration_ms = dur_ms;
+                if p.timeline.segments.is_empty() {
+                    p.timeline.segments.push(nexusvl_recorder::project::TimelineSegment {
+                        id: "seg1".into(),
+                        start_ms: 0,
+                        end_ms: dur_ms,
+                        enabled: true,
+                    });
+                }
+            }
+        })
+        .map_err(e)?;
+    let mut meta = store.load_meta(&id).map_err(e)?;
+    meta.duration_seconds = dur_ms as f64 / 1000.0;
+    meta.width = w;
+    meta.height = h;
+    meta.fps = fps;
+    store.save_meta(&id, &meta).map_err(e)?;
+    Ok(json!({"projectId": id, "dir": fin.dir.display().to_string()}))
 }
 
 /// Read annotations.json for a recording project (returns normalized annotations).
@@ -1052,18 +1122,6 @@ fn read_project_json(app: &App, project_id: &str, name: &str) -> R<Value> {
         .map_err(|err| tr!("Invalid {name}: {err}", name = name, err = err))
 }
 
-/// File picker for `recorder_import` (the Capptivo output the user wants in the library).
-#[tauri::command]
-pub async fn recorder_pick(app: tauri::AppHandle) -> R<Option<String>> {
-    use tauri_plugin_dialog::DialogExt;
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog().file().set_title(tr!("Choose a recording")).pick_file(move |f| {
-        let _ = tx.send(f);
-    });
-    let Some(file) = rx.await.map_err(e)? else { return Ok(None) };
-    Ok(file.into_path().ok().map(|p| p.display().to_string()))
-}
-
 /// Media picker for a montage-layer clip (W-070 CLIP-ADD): choose a video,
 /// image or audio file, then probe it so the UI knows which lane kind it is
 /// and how long it is. Returns `null` when the user cancels.
@@ -1101,103 +1159,6 @@ pub async fn recorder_project_media_pick(
         "width": info.width,
         "height": info.height,
     })))
-}
-
-/// Import an already-recorded file (typically saved by Capptivo) into the library and
-/// remember it on the Record page. Returns the new asset id.
-#[tauri::command]
-pub async fn recorder_import(app: State<'_, App>, path: String) -> R<i64> {
-    enabled(&app)?;
-    let p = PathBuf::from(&path);
-    if !p.is_file() {
-        return Err(tr!("The file is no longer there: {path}", path = p.display()));
-    }
-    import_and_remember(&app.core, &p).await.map_err(e)
-}
-
-/// Shared tail of `recorder_import` / `recorder_import_scan`: probe + library insert +
-/// recording row. Returns the new asset id.
-async fn import_and_remember(core: &Core, p: &std::path::Path) -> anyhow::Result<i64> {
-    let title = project_title(p).or_else(|| p.file_stem().map(|s| s.to_string_lossy().to_string()));
-    let id = core.import_file(p, None, title.clone()).await?;
-    // Fill in the recording row with whatever the probe found (duration/size come from the asset).
-    if let Ok(Some(a)) = core.lib.get(id) {
-        let (has_camera, thumbnail) = project_derived(p);
-        let _ = recorder::remember_recording(
-            &core.lib,
-            &ScreenRecording {
-                id: 0,
-                path: p.to_path_buf(),
-                asset_id: Some(id),
-                title: title.unwrap_or_else(|| a.title.clone()),
-                started_at: nexusvl_core::util::now_ms(),
-                duration_ms: (a.duration.unwrap_or(0.0) * 1000.0) as i64,
-                bytes: a.bytes as i64,
-                has_subtitles: recorder::has_subtitles(p),
-                has_camera,
-                thumbnail,
-                project_id: None,
-            },
-        );
-    }
-    Ok(id)
-}
-
-/// Scan the recorder's save folder for new videos and import them (M4 auto-import).
-/// `dir` overrides `settings.recorder_import_dir`; with neither set the command errors
-/// (auto-import is opt-in). Already-known files (a `screen_recordings` or `assets` row
-/// with the same path) are skipped; per-file failures don't abort the scan.
-/// Returns `{imported, skipped, errors:[{path,error}]}`.
-#[tauri::command]
-pub async fn recorder_import_scan(app: State<'_, App>, dir: Option<String>) -> R<Value> {
-    enabled(&app)?;
-    run_import_scan(app.core.clone(), dir).await
-}
-
-/// The scan itself, shared by the command and the launch-time auto-import (main.rs
-/// calls this in a background task when `recorder_import_dir` is set). `dir: None`
-/// means "use the configured folder".
-pub async fn run_import_scan(core: Core, dir: Option<String>) -> R<Value> {
-    let d = dir
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| core.settings().recorder_import_dir.clone());
-    if d.is_empty() {
-        return Err(tr!("No recording import folder configured"));
-    }
-    let dir = PathBuf::from(&d);
-    if !dir.is_dir() {
-        return Err(tr!("The import folder isn't there: {path}", path = dir.display()));
-    }
-    // Dedup is cheap (two indexed lookups per file) — do it before the tracked task so
-    // the progress bar only covers real imports.
-    let mut todo = Vec::new();
-    let mut skipped = 0usize;
-    for f in recorder::video_files(&dir) {
-        match recorder::is_known(&core.lib, &f) {
-            Ok(true) => skipped += 1,
-            _ => todo.push(f),
-        }
-    }
-    let total = todo.len();
-    let c2 = core.clone();
-    let title = tr!("Importing recordings…");
-    let out = core
-        .run_task("rec-import", title, None, |rep| async move {
-            let mut imported = 0usize;
-            let mut errors = Vec::new();
-            for (i, f) in todo.iter().enumerate() {
-                match import_and_remember(&c2, f).await {
-                    Ok(_) => imported += 1,
-                    Err(err) => errors.push(json!({"path": f, "error": err.to_string()})),
-                }
-                rep.pct((i + 1) as f64 / total.max(1) as f64);
-            }
-            Ok(json!({"imported": imported, "skipped": skipped, "errors": errors}))
-        })
-        .await
-        .map_err(e)?;
-    Ok(out)
 }
 
 // ---------- Annotations (M2) ----------
@@ -2225,60 +2186,6 @@ mod tests {
         Core::open(Options { paths: Paths::portable(&root.join("home")), sidecar_dir: None, restore: false })
             .await
             .unwrap()
-    }
-
-    #[tokio::test]
-    async fn import_scan_needs_a_folder() {
-        let root = tmpdir("nodir");
-        let core = test_core(&root).await;
-        // No dir argument and recorder_import_dir unset (default "") → error.
-        assert!(run_import_scan(core.clone(), None).await.is_err());
-        // A configured-but-missing folder → error, not a panic or empty success.
-        let missing = root.join("missing").to_string_lossy().to_string();
-        assert!(run_import_scan(core, Some(missing)).await.is_err());
-    }
-
-    #[tokio::test]
-    async fn import_scan_skips_known_and_collects_errors() {
-        let root = tmpdir("scan");
-        let core = test_core(&root).await;
-        let dir = root.join("in");
-        std::fs::create_dir_all(&dir).unwrap();
-
-        // Already known via a screen_recordings row → skipped before any import.
-        let known = dir.join("known.mp4");
-        std::fs::write(&known, b"not a real video").unwrap();
-        recorder::remember_recording(
-            &core.lib,
-            &ScreenRecording {
-                id: 0,
-                path: known.clone(),
-                asset_id: None,
-                title: "known".into(),
-                started_at: 1,
-                duration_ms: 0,
-                bytes: 4,
-                has_subtitles: false,
-                has_camera: false,
-                thumbnail: None,
-                project_id: None,
-            },
-        )
-        .unwrap();
-        // Unknown garbage .mp4 → probe fails inside import_file → errors[], scan continues.
-        let bad = dir.join("bad.mp4");
-        std::fs::write(&bad, b"garbage").unwrap();
-        // Non-video extension → not even a candidate.
-        std::fs::write(dir.join("notes.txt"), b"x").unwrap();
-
-        let out = run_import_scan(core, Some(dir.to_string_lossy().to_string())).await.unwrap();
-        assert_eq!(out["skipped"], 1, "{out}");
-        let imported = out["imported"].as_u64().unwrap();
-        let errors = out["errors"].as_array().unwrap();
-        assert_eq!(imported + errors.len() as u64, 1, "bad.mp4 accounted exactly once: {out}");
-        if let Some(e) = errors.first() {
-            assert!(e["path"].to_string().contains("bad.mp4"), "{e}");
-        }
     }
 
     #[tokio::test]

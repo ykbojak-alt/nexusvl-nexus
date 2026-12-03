@@ -309,6 +309,7 @@ async fn download_to(http: &reqwest::Client, url: &str, dst: &Path) -> Result<St
 async fn sh(prog: &str, args: &[&str], timeout: u64) -> Result<String> {
     let mut c = tokio::process::Command::new(prog);
     c.args(args).kill_on_drop(true).stdin(std::process::Stdio::null());
+    crate::tools::no_window(&mut c);
     let r = run_full(c, Duration::from_secs(timeout)).await.map_err(anyhow::Error::new)?;
     if !r.ok {
         bail!(tr!("{command} failed: {error}", command = format!("{prog} {}", args.join(" ")), error = r.stderr.lines().last().unwrap_or("").trim()));

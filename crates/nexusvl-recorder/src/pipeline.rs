@@ -36,6 +36,91 @@ use tokio::task::JoinHandle;
 /// Default target fps when the spec leaves `fps = 0`.
 pub const DEFAULT_FPS: u32 = 30;
 
+/// Latest preview frame for `recorder_preview_frame` (W-070.9): the video
+/// pump downscales the newest captured frame into this slot a few times a
+/// second while recording; the UI polls it to replace the gray placeholder.
+#[derive(Clone, Default)]
+pub struct PreviewSlot {
+    inner: Arc<std::sync::Mutex<Option<PreviewFrame>>>,
+}
+
+/// A small BGRA snapshot of the frame most recently written to the encoder.
+#[derive(Clone)]
+pub struct PreviewFrame {
+    pub width: u32,
+    pub height: u32,
+    /// Source frame's capture timestamp, ms since session start.
+    pub timestamp_ms: u64,
+    /// BGRA, top-down, tightly packed (`width * 4` bytes per row).
+    pub bgra: Vec<u8>,
+}
+
+/// How often the pump refreshes the preview slot.
+const PREVIEW_INTERVAL: Duration = Duration::from_millis(250);
+/// Preview width cap; height follows the source aspect.
+const PREVIEW_MAX_W: u32 = 320;
+
+/// Box-downscale a BGRA RawFrame (honoring row stride) to at most
+/// `PREVIEW_MAX_W` px wide. Nearest-block average — cheap enough to run a
+/// few times a second on the pump task.
+fn preview_downscale(f: &RawFrame) -> (u32, u32, Vec<u8>) {
+    let sw = f.width.max(1);
+    let sh = f.height.max(1);
+    let dw = sw.min(PREVIEW_MAX_W);
+    let dh = ((sh as u64 * dw as u64 + sw as u64 / 2) / sw as u64).max(1) as u32;
+    let bpr = f.bytes_per_row as usize;
+    // Malformed/short buffer → empty preview rather than a pump panic.
+    if bpr < sw as usize * 4 || f.data.len() < bpr * (sh as usize - 1) + sw as usize * 4 {
+        return (1, 1, Vec::new());
+    }
+    let mut out = Vec::with_capacity((dw * dh * 4) as usize);
+    for dy in 0..dh {
+        // Source row range covered by this destination row.
+        let y0 = (dy as u64 * sh as u64 / dh as u64) as usize;
+        let y1 = (((dy + 1) as u64 * sh as u64 / dh as u64).max(y0 as u64 + 1)) as usize;
+        for dx in 0..dw {
+            let x0 = (dx as u64 * sw as u64 / dw as u64) as usize;
+            let x1 = (((dx + 1) as u64 * sw as u64 / dw as u64).max(x0 as u64 + 1)) as usize;
+            let mut acc = [0u64; 4];
+            let mut n = 0u64;
+            for sy in y0..y1.min(sh as usize) {
+                let row = &f.data[sy * bpr..sy * bpr + sw as usize * 4];
+                for sx in x0..x1.min(sw as usize) {
+                    let p = &row[sx * 4..sx * 4 + 4];
+                    for (i, a) in acc.iter_mut().enumerate() {
+                        *a += p[i] as u64;
+                    }
+                    n += 1;
+                }
+            }
+            for a in acc {
+                out.push((a / n.max(1)) as u8);
+            }
+        }
+    }
+    (dw, dh, out)
+}
+
+impl PreviewSlot {
+    fn store(&self, f: &RawFrame) {
+        let (width, height, bgra) = preview_downscale(f);
+        let frame = PreviewFrame {
+            width,
+            height,
+            timestamp_ms: f.timestamp.as_millis() as u64,
+            bgra,
+        };
+        if let Ok(mut g) = self.inner.lock() {
+            *g = Some(frame);
+        }
+    }
+
+    /// Clone out the latest frame (small — ~360 KB at 320×270).
+    pub fn get(&self) -> Option<PreviewFrame> {
+        self.inner.lock().ok().and_then(|g| g.clone())
+    }
+}
+
 /// An active native recording. Created by [`NativePipeline::start`], finished
 /// by [`NativeSession::stop`] (or `Drop`, which aborts tasks best-effort).
 pub struct NativeSession {
@@ -63,6 +148,8 @@ pub struct NativeSession {
     /// R4 project store clone (shares the manifest_write lock with the
     /// pipeline's copy). `None` → flat `.rec-*` layout only.
     project_store: Option<ProjectStore>,
+    /// Latest downscaled frame for the record-page preview (W-070.9).
+    preview: PreviewSlot,
 }
 
 /// Backend + encoder wiring; cheap to construct. One active session at a time
@@ -147,12 +234,15 @@ impl NativePipeline {
         // rebased to it at finalize (PoC `video_start` semantics).
         let mut frames_rx = parts.frames;
         let frame_dur = Duration::from_secs_f64(1.0 / fps as f64);
+        let preview_slot = PreviewSlot::default();
+        let preview_pump = preview_slot.clone();
         let video_task = tokio::spawn(async move {
             let mut enc = enc;
             let mut ticker = tokio::time::interval(frame_dur);
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             let mut current: Option<RawFrame> = None;
             let mut first_ts: Option<Duration> = None;
+            let mut last_preview = Instant::now() - PREVIEW_INTERVAL;
             loop {
                 tokio::select! {
                     incoming = frames_rx.recv() => {
@@ -171,6 +261,13 @@ impl NativePipeline {
                             if let Err(e) = enc.write_frame(f).await {
                                 tracing::warn!("encoder write failed: {e}");
                                 break;
+                            }
+                            // Preview tap: refresh the slot only after a
+                            // frame actually reached the encoder, throttled
+                            // so the downscale never costs the pump its tick.
+                            if last_preview.elapsed() >= PREVIEW_INTERVAL {
+                                last_preview = Instant::now();
+                                preview_pump.store(f);
                             }
                         }
                     }
@@ -224,6 +321,7 @@ impl NativePipeline {
             height,
             fps,
             project_store: self.project_store.clone(),
+            preview: preview_slot,
         })
     }
 }
@@ -232,6 +330,12 @@ impl NativeSession {
     /// Unix ms when the session started (for status reporting).
     pub fn started_at(&self) -> i64 {
         self.started_at
+    }
+
+    /// Latest downscaled preview frame while recording (W-070.9); `None`
+    /// until the pump has written at least one frame.
+    pub fn preview_frame(&self) -> Option<PreviewFrame> {
+        self.preview.get()
     }
 
     /// Stop capture, finalize lanes to the wall-clock span, mux, return the

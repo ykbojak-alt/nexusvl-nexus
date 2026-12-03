@@ -104,8 +104,8 @@ pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model:
         .unwrap_or_else(|| "python".to_string());
     let wgp: String = std::env::var("WAN_WGP").unwrap_or_else(|_| root_path.join("wgp.py").to_string_lossy().into_owned());
 
-    let mut child = Command::new(&python)
-        .arg(&wgp)
+    let mut cmd = Command::new(&python);
+    cmd.arg(&wgp)
         .arg("--mcp")
         .arg("--mcp-api-version")
         .arg("1")
@@ -116,7 +116,9 @@ pub async fn wangp_test(app: AppHandle, st: State<'_, App>, root: String, model:
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true)
+        .kill_on_drop(true);
+    nexusvl_core::tools::no_window(&mut cmd);
+    let mut child = cmd
         .spawn()
         .map_err(|x| tr!("Failed to start wgp.py: {err}", err = x))?;
 

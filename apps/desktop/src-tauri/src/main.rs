@@ -737,17 +737,6 @@ fn main() {
             // E4D1: live preview sessions (engine PreviewSession; bitmap
             // surface until the native wgpu attach lands in E4D2)
             app.manage(editor_preview_cmds::PreviewRegistry::default());
-            // M4 auto-import: a configured recordings folder is scanned once at launch,
-            // in the background as a tracked task (progress shows in Downloads; the UI never blocks)
-            {
-                let scan_core = app.state::<App>().core.clone();
-                tauri::async_runtime::spawn(async move {
-                    let s = scan_core.settings();
-                    if s.recorder_enabled && !s.recorder_import_dir.trim().is_empty() {
-                        let _ = recorder_cmds::run_import_scan(scan_core, None).await;
-                    }
-                });
-            }
             // AppImage: copy the extension folder to the data directory at startup (updating it when the AppImage moves to a new version); the extension reloads itself from there
             #[cfg(target_os = "linux")]
             let _ = extension_dir(app.handle());
@@ -982,8 +971,9 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             login::login_bar_state, login::login_done, login::login_cancel,
             task_cmds::task_cancel,
             remote_cmds::remote_status, remote_cmds::remote_enable, remote_cmds::remote_pairing, remote_cmds::remote_revoke,
-            recorder_cmds::recorder_status, recorder_cmds::recorder_launch, recorder_cmds::recorder_start,
-            recorder_cmds::recorder_stop, recorder_cmds::recorder_list, recorder_cmds::recorder_pick, recorder_cmds::recorder_import,
+            recorder_cmds::recorder_status, recorder_cmds::recorder_start,
+            recorder_cmds::recorder_stop, recorder_cmds::recorder_list,
+            recorder_cmds::recorder_preview_frame,
             recorder_cmds::recorder_annotations_list, recorder_cmds::recorder_annotations_write,
             recorder_cmds::recorder_annotations_export, recorder_cmds::recorder_annotations_import,
             recorder_cmds::recorder_export_annotated, recorder_cmds::recorder_export_annotations,
@@ -991,7 +981,6 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             recorder_cmds::recorder_transcribe, recorder_cmds::recorder_export_subtitled,
             recorder_cmds::recorder_export_subtitled_many, recorder_cmds::recorder_export_annotated_many,
             recorder_cmds::recorder_delete_many,
-            recorder_cmds::recorder_import_scan,
             recorder_cmds::recorder_sources, recorder_cmds::recorder_config,
             recorder_cmds::recorder_permissions, recorder_cmds::recorder_request_screen_permission,
             recorder_cmds::recorder_project_get, recorder_cmds::recorder_project_meta_get, recorder_cmds::recorder_project_transcribe, recorder_cmds::editor_export, recorder_cmds::editor_export_presets,
@@ -1001,7 +990,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             editor_preview_cmds::editor_preview_frame, editor_preview_cmds::editor_preview_state,
             editor_preview_cmds::editor_preview_stats, editor_preview_cmds::editor_preview_tick,
             editor_preview_cmds::editor_preview_audio, editor_preview_cmds::editor_preview_resize, editor_preview_cmds::editor_preview_close,
-            recorder_cmds::recorder_project_asset_id, recorder_cmds::recorder_project_annotations_get, recorder_cmds::recorder_project_annotations_save,
+            recorder_cmds::recorder_project_asset_id, recorder_cmds::editor_project_from_asset, recorder_cmds::recorder_project_annotations_get, recorder_cmds::recorder_project_annotations_save,
             recorder_cmds::recorder_project_layers_get, recorder_cmds::recorder_project_layers_save,
             recorder_cmds::recorder_project_media_import, recorder_cmds::recorder_project_waveform,
             recorder_cmds::recorder_project_filmstrip,

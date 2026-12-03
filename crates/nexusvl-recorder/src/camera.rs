@@ -110,15 +110,14 @@ pub fn find_camera_source(dir: &Path) -> Option<PathBuf> {
 /// "unknown", not "unusable".
 pub async fn probe(tools: &CameraTools, path: &Path) -> Option<CameraProbe> {
     let ffprobe = tools.ffprobe.as_ref()?;
-    let out = Command::new(ffprobe)
-        .args([
-            "-v", "error", "-print_format", "json",
-            "-show_format", "-show_streams",
-        ])
-        .arg(path)
-        .output()
-        .await
-        .ok()?;
+    let mut c = Command::new(ffprobe);
+    c.args([
+        "-v", "error", "-print_format", "json",
+        "-show_format", "-show_streams",
+    ])
+    .arg(path);
+    crate::no_window_tokio(&mut c);
+    let out = c.output().await.ok()?;
     if !out.status.success() {
         return None;
     }
@@ -271,21 +270,23 @@ async fn remux_faststart(tools: &CameraTools, src: &Path, dst: &Path) -> Result<
         std::process::id()
     ));
     let _ = std::fs::remove_file(&tmp);
-    let status = Command::new(&tools.ffmpeg)
-        .args([
-            "-hide_banner", "-loglevel", "error", "-y",
-            "-i",
-        ])
-        .arg(src)
-        .args([
-            "-map", "0", "-c", "copy",
-            "-movflags", "+faststart",
-            "-f", "mp4",
-        ])
-        .arg(&tmp)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
+    let mut c = Command::new(&tools.ffmpeg);
+    c.args([
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-i",
+    ])
+    .arg(src)
+    .args([
+        "-map", "0", "-c", "copy",
+        "-movflags", "+faststart",
+        "-f", "mp4",
+    ])
+    .arg(&tmp)
+    .stdin(std::process::Stdio::null())
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::piped());
+    crate::no_window_tokio(&mut c);
+    let status = c
         .output()
         .await
         .with_context(|| format!("ffmpeg spawn failed: {}", tools.ffmpeg.display()))?;
@@ -303,25 +304,27 @@ async fn remux_faststart(tools: &CameraTools, src: &Path, dst: &Path) -> Result<
 async fn transcode_to(tools: &CameraTools, src: &Path, dst: &Path) -> Result<()> {
     let tmp = dst.with_file_name(format!("camera.mp4.tmp-{}", std::process::id()));
     let _ = std::fs::remove_file(&tmp);
-    let status = Command::new(&tools.ffmpeg)
-        .args([
-            "-hide_banner", "-loglevel", "error", "-y",
-            "-i",
-        ])
-        .arg(src)
-        .args([
-            "-map", "0:v:0", "-map", "0:a?",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-            "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "128k",
-            "-movflags", "+faststart",
-            // tmp name has no .mp4 extension — pin the muxer explicitly.
-            "-f", "mp4",
-        ])
-        .arg(&tmp)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
+    let mut c = Command::new(&tools.ffmpeg);
+    c.args([
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-i",
+    ])
+    .arg(src)
+    .args([
+        "-map", "0:v:0", "-map", "0:a?",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "128k",
+        "-movflags", "+faststart",
+        // tmp name has no .mp4 extension — pin the muxer explicitly.
+        "-f", "mp4",
+    ])
+    .arg(&tmp)
+    .stdin(std::process::Stdio::null())
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::piped());
+    crate::no_window_tokio(&mut c);
+    let status = c
         .output()
         .await
         .with_context(|| format!("ffmpeg spawn failed: {}", tools.ffmpeg.display()))?;
