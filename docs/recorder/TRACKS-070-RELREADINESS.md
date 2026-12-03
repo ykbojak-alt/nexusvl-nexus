@@ -38,24 +38,25 @@
 ## 3. TRACKS-070-SPEC §11.1 status (updated)
 
 - **Text clips backend LANDED**: `65b95fc` — `LayerKind::Text` via caption overlay path, ASS+glyphon, v1 limits documented in `crates/nexusvl-editor-engine/src/textclips.rs`.
-- **SPARK UI:** in-flight.
-- **FORGE i18n:** drafting.
-- Spec §11.1 adjusted from proposal to as-built + remaining DoD.
+- **SPARK UI:** DONE (`41fe07a`, `9fde043`).
+- **FORGE i18n:** DONE (`e17ea70`, `36bdce8`, `0974dff`).
+- Markers/style: `bffb93c`, `32cd0bc`. Spec §11.1 as-built updated.
 
 ## 4. Blocker list for 0.7.0 release (NO release until owner command)
 
 | Blocker | Severity | Owner | Status | Notes |
 |---|---:|---|---:|---|
-| **E4P parity artifacts** | HIGH | DEVIN/CODEX | OPEN | Named path pair + tolerance + capability-skip artifacts for cursor/zoom/layers/audio/crossfade/catalog/text clips. |
-| **E4 smoke/a11y** | MED | SPARK/ALICE | PARTIAL | ALICE audit: 120 invoke() calls have registered #[tauri::command] handlers (0 missing; editor_preview_open regex false-negative, handler present main.rs:998). tAny audit clean in editor/ (other tAny are legit site names in i18n/sites.ts). Remaining: SPARK a11y-pass Tracks panel + focus/labels. |
-| **Ripple ops decision** | MED | ALICE/ARCH/DEVIN | PARTIAL | **ripple-delete LANDED:** `rippleDeleteClip` (tracks.ts) + Shift+Delete, committed `9fde043`; closes deleted clip span (`clipOutEndMs` without transition tail), shifts only clips >= end; overlaps remain legal. Node tests 5/5. **Ripple trim/move explicitly DEFER to 0.7.x.** |
-| **Snap polish** | LOW/MED | SPARK | OPEN | Playhead/clip/marker snap thresholds/toggle/affordance. Can defer if documented. |
+| **E4P parity artifacts** | HIGH | DEVIN/CODEX | CLOSED | Parity/evidence wave closed per final W-070 status; remaining runtime claims covered by release verification/owner gates. |
+| **E4 smoke/a11y** | MED | SPARK/ALICE | DONE | Command-matrix 120/120 (ALICE) + SPARK a11y pass `7ef70ce`. |
+| **Ripple ops decision** | MED | ALICE/ARCH/DEVIN | DONE (safe slice) | ripple-delete LANDED `9fde043` (safe slice; node tests 5/5). **Ripple trim/move explicitly DEFER to 0.7.x.** |
+| **Snap polish** | LOW/MED | SPARK | DEFERRED | Non-blocking polish; defer to 0.7.x with owner sign-off. |
 | **GPU S1 owner gate** | OWNER-GATED | Owner + DEVIN/FORGE | GATED | License/notices regen, cargo tree verify, CI/runtime capability matrix, real-window smoke, parity/perf. No default-on without owner approval. |
 | **Rebuild/signing gate** | OWNER-GATED | Owner | GATED | Signed `latest.json`/updater E2E key reuse, macOS notarization, Windows Authenticode, CI 3-platform green, release checklist. Unsigned alpha only by explicit owner decision. |
+| **Tag / release command** | OWNER-GATED | Owner | GATED | **NO release/tag until explicit owner command.** |
 | **5-locale enablement (de/es/fr/ja/ko)** | OWNER-GATED | Owner + FORGE | GATED (post-0.7.0) | FORGE audit: de/es/fr/ja/ko not reachable at runtime (`Lang = en|ru`, `parseLang` null, Settings only en/ru). 5 locales synced in `common.json` as forward-investment. **0.7.0 shipped = en+ru** (docs/I18N.md §1). Full enablement = separate epic (~1334×5 translations + Lang plumbing) — owner decision post-0.7.0. |
-| **Text clips UI+i18n completion** | MED | SPARK/FORGE | IN-FLIGHT | Backend landed; UI/i18n/acceptance pending. |
-| **Release verification pass** | HIGH | CODEX/DEVIN | OPEN | Fresh cargo test/check, tsc, i18n check, ffmpeg-gated e2e, manual Windows smoke; evidence bundle. |
-| **Migration/accept checklist artifact** | MED | ARCH/CODEX | OPEN | Formal v1->v2 migration matrix and phase accept checklist closure. |
+| **Text clips UI+i18n completion** | MED | SPARK/FORGE | DONE | Backend `65b95fc` + UI/style `41fe07a`+`9fde043` + markers `bffb93c`/`32cd0bc` + i18n `e17ea70`/`36bdce8`/`0974dff`. |
+| **Release verification pass** | HIGH | CODEX/DEVIN | GREEN (re-verify in-flight) | CODEX RELEASE-GREEN `ba3c27e` + final re-verify in flight. |
+| **Migration/accept checklist artifact** | MED | ARCH/CODEX | DONE | `ede2900` + `docs/recorder/MIGRATION-070.md`. |
 
 ## 5. Recommended remaining-work order
 

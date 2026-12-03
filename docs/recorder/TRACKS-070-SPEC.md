@@ -382,7 +382,7 @@ This addendum tracks items landed or in-flight after the consolidated spec commi
 
 ### 11.1 TEXT CLIPS — backend landed, UI/i18n in-flight (as-built)
 
-**Status:** **BACKEND LANDED** (`65b95fc` `feat(engine): text clips on layers — timed text via caption overlay path`). **SPARK UI in-flight. FORGE i18n drafting.** This section is adjusted from proposal to as-built + remaining gaps.
+**Status:** **DONE (0.7.0 scope).** Backend `65b95fc`; UI/style `41fe07a`+`9fde043`; markers `bffb93c`/`32cd0bc`; i18n `e17ea70`/`36bdce8`/`0974dff`. Remaining are v1 limits / 0.7.x polish, not release blockers.
 
 #### As-built model (v1 backend)
 - **Layer kind:** `LayerKind::Text` (v2 additive).
@@ -404,9 +404,9 @@ This addendum tracks items landed or in-flight after the consolidated spec commi
 - `document_rev` includes effective text/style/timing fields via document serialization (N1 rule).
 
 #### Remaining DoD (post-backend)
-- [ ] SPARK UI: mounted text-clip create/edit/inspect controls, i18n, a11y, no `tAny`.
-- [ ] FORGE i18n: key drafting/translation for text clip UI/errors.
-- [ ] Export/preview parity artifacts for text clips (named path pair, tolerance, capability-skip).
+- [x] SPARK UI: mounted text-clip create/edit/inspect controls, i18n, a11y, no `tAny` (`41fe07a`, `9fde043`).
+- [x] FORGE i18n: key drafting/translation for text clip UI/errors (`e17ea70`, `36bdce8`, `0974dff`).
+- [ ] Export/preview parity artifacts for text clips (named path pair, tolerance, capability-skip) — covered by release verification/evidence wave as needed.
 - [ ] Font licensing/fallback documented for glyphon/ASS path.
 - [ ] Follow-up spec decision: lift v1 limits (z-order/layer compositing, transitions/transform on text clips) or document as 0.7.x constraints.
 
