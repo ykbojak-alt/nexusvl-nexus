@@ -663,5 +663,7 @@
   "Playhead position": "재생 헤드 위치",
   "Snapping on": "스냅 켜짐",
   "Snapping off": "스냅 꺼짐",
-  "Selected": "선택됨"
+  "Selected": "선택됨",
+  "Rename chapter": "챕터 이름 변경",
+  "Chapter name": "챕터 이름"
 }

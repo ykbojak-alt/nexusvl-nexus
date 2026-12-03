@@ -663,5 +663,7 @@
   "Playhead position": "再生ヘッドの位置",
   "Snapping on": "スナップオン",
   "Snapping off": "スナップオフ",
-  "Selected": "選択中"
+  "Selected": "選択中",
+  "Rename chapter": "チャプター名を変更",
+  "Chapter name": "チャプター名"
 }

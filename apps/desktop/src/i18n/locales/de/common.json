@@ -663,5 +663,7 @@
   "Playhead position": "Abspielposition",
   "Snapping on": "Einrasten an",
   "Snapping off": "Einrasten aus",
-  "Selected": "Ausgewählt"
+  "Selected": "Ausgewählt",
+  "Rename chapter": "Kapitel umbenennen",
+  "Chapter name": "Kapitelname"
 }

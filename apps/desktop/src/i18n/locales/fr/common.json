@@ -663,5 +663,7 @@
   "Playhead position": "Position de la tête de lecture",
   "Snapping on": "Magnétisme activé",
   "Snapping off": "Magnétisme désactivé",
-  "Selected": "Sélectionné"
+  "Selected": "Sélectionné",
+  "Rename chapter": "Renommer le chapitre",
+  "Chapter name": "Nom du chapitre"
 }
