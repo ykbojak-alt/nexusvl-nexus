@@ -677,5 +677,10 @@
   "Open this recording in the editor": "Ouvrir cet enregistrement dans l'éditeur",
   "Open in editor": "Ouvrir dans l'éditeur",
   "Opening in editor…": "Ouverture dans l'éditeur…",
-  "Couldn't open in editor": "Impossible d'ouvrir dans l'éditeur"
+  "Couldn't open in editor": "Impossible d'ouvrir dans l'éditeur",
+  "Detach audio": "Détacher l'audio",
+  "Audio detached": "Audio détaché",
+  "Added as a new audio track": "Ajouté comme nouvelle piste audio",
+  "Couldn't detach audio": "Impossible de détacher l'audio",
+  "Fit to width": "Ajuster à la largeur"
 }

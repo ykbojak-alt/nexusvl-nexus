@@ -677,5 +677,10 @@
   "Open this recording in the editor": "이 녹화를 편집기에서 열기",
   "Open in editor": "편집기에서 열기",
   "Opening in editor…": "편집기에서 여는 중…",
-  "Couldn't open in editor": "편집기에서 열 수 없습니다"
+  "Couldn't open in editor": "편집기에서 열 수 없습니다",
+  "Detach audio": "오디오 분리",
+  "Audio detached": "오디오 분리됨",
+  "Added as a new audio track": "새 오디오 트랙으로 추가됨",
+  "Couldn't detach audio": "오디오를 분리할 수 없습니다",
+  "Fit to width": "너비에 맞춤"
 }
