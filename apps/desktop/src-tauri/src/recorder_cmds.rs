@@ -674,8 +674,9 @@ fn media_kind_of(path: &std::path::Path) -> Option<&'static str> {
     }
 }
 
-/// Copy a user-picked media file into `<project_dir>/media/` with a deduped
+/// Link-or-copy a media file into `<project_dir>/media/` with a deduped
 /// sanitized name; returns the project-relative `"media/<name>"` path.
+/// Same-volume → hardlink (instant, no data movement); otherwise copy.
 async fn import_media_into_project(dir: &std::path::Path, src: &PathBuf) -> R<String> {
     let ok_ext = src
         .extension()
@@ -711,14 +712,24 @@ async fn import_media_into_project(dir: &std::path::Path, src: &PathBuf) -> R<St
             }
         }
     }
-    tokio::fs::copy(&src, &candidate).await.map_err(e)?;
+    // Same-volume hardlink first: instant, moves no data, and matches the
+    // owner's "library = reference to the file" model — the project clip
+    // shares the library inode instead of duplicating gigabytes (a full
+    // copy of a large video used to stall the whole app, W-070.15).
+    // Cross-volume / no-hardlink filesystems fall back to a real copy.
+    // Hardlinking also avoids hydrating cloud placeholders (OneDrive
+    // on-demand) — no data is read unless the render path needs it.
+    if std::fs::hard_link(&src, &candidate).is_err() {
+        tokio::fs::copy(&src, &candidate).await.map_err(e)?;
+    }
     let rel = format!("media/{}", candidate.file_name().unwrap().to_string_lossy());
     Ok(rel)
 }
 
 /// Import a user-picked media file into a recording project for use as a
-/// layer clip source. Copies into `<project_dir>/media/` with a deduped
-/// name and returns the project-relative path (`"media/<name>"`).
+/// layer clip source. Links (hardlink, copy fallback) into
+/// `<project_dir>/media/` with a deduped name and returns the
+/// project-relative path (`"media/<name>"`).
 #[tauri::command]
 pub async fn recorder_project_media_import(
     app: State<'_, App>,
