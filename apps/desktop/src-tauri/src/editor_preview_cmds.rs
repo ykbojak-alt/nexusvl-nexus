@@ -608,68 +608,105 @@ pub fn editor_preview_pause(
     with_session(reg.inner(), &session_id, |s| state_payload(s, &session_id)).map_err(e)
 }
 
+// Decode+compose inside present_current is synchronous — these commands
+// must not run on the main thread (sync Tauri commands do; W-070.15
+// freeze). Each is async and the session call runs on the blocking pool.
+async fn blocking_session<R2>(
+    app: &tauri::AppHandle,
+    session_id: &str,
+    f: impl FnOnce(&tauri::AppHandle, &PreviewRegistry, &str) -> R<R2> + Send + 'static,
+) -> R<R2>
+where
+    R2: Send + 'static,
+{
+    let app = app.clone();
+    let sid = session_id.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let reg = app.state::<PreviewRegistry>();
+        f(&app, reg.inner(), &sid)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
 #[tauri::command]
-pub fn editor_preview_seek(
+pub async fn editor_preview_seek(
     app: tauri::AppHandle,
     reg: State<'_, PreviewRegistry>,
     session_id: String,
     out_ms: i64,
 ) -> R<Value> {
-    with_session_emit(&app, reg.inner(), &session_id, |s| {
-        s.seek(out_ms);
-        s.present_current().map_err(|err| err.to_string())
-    })?;
-    with_session(reg.inner(), &session_id, |s| state_payload(s, &session_id)).map_err(e)
+    let _ = reg;
+    blocking_session(&app, &session_id, move |app, reg, sid| {
+        with_session_emit(app, reg, sid, |s| {
+            s.seek(out_ms);
+            s.present_current().map_err(|err| err.to_string())
+        })?;
+        with_session(reg, sid, |s| state_payload(s, sid)).map_err(e)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn editor_preview_scrub(
+pub async fn editor_preview_scrub(
     app: tauri::AppHandle,
     reg: State<'_, PreviewRegistry>,
     session_id: String,
     out_ms: i64,
 ) -> R<Value> {
-    with_session_emit(&app, reg.inner(), &session_id, |s| {
-        s.scrub(out_ms);
-        s.present_current().map_err(|err| err.to_string())
-    })?;
-    with_session(reg.inner(), &session_id, |s| state_payload(s, &session_id)).map_err(e)
+    let _ = reg;
+    blocking_session(&app, &session_id, move |app, reg, sid| {
+        with_session_emit(app, reg, sid, |s| {
+            s.scrub(out_ms);
+            s.present_current().map_err(|err| err.to_string())
+        })?;
+        with_session(reg, sid, |s| state_payload(s, sid)).map_err(e)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn editor_preview_step(
+pub async fn editor_preview_step(
     app: tauri::AppHandle,
     reg: State<'_, PreviewRegistry>,
     session_id: String,
     delta_frames: i64,
 ) -> R<Value> {
-    with_session_emit(&app, reg.inner(), &session_id, |s| {
-        s.step(delta_frames).map_err(|err| err.to_string())?;
-        s.present_current().map_err(|err| err.to_string())
-    })?;
-    with_session(reg.inner(), &session_id, |s| state_payload(s, &session_id)).map_err(e)
+    let _ = reg;
+    blocking_session(&app, &session_id, move |app, reg, sid| {
+        with_session_emit(app, reg, sid, |s| {
+            s.step(delta_frames).map_err(|err| err.to_string())?;
+            s.present_current().map_err(|err| err.to_string())
+        })?;
+        with_session(reg, sid, |s| state_payload(s, sid)).map_err(e)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn editor_preview_frame(
+pub async fn editor_preview_frame(
     app: tauri::AppHandle,
     reg: State<'_, PreviewRegistry>,
     session_id: String,
     out_ms: Option<i64>,
 ) -> R<Value> {
-    with_session_emit(&app, reg.inner(), &session_id, |s| {
-        if let Some(ms) = out_ms {
-            s.scrub(ms);
-        }
-        s.present_current().map_err(|err| err.to_string())
-    })?;
-    with_session(reg.inner(), &session_id, |s| {
-        json!({
-            "state": state_payload(s, &session_id),
-            "presented": true,
+    let _ = reg;
+    blocking_session(&app, &session_id, move |app, reg, sid| {
+        with_session_emit(app, reg, sid, |s| {
+            if let Some(ms) = out_ms {
+                s.scrub(ms);
+            }
+            s.present_current().map_err(|err| err.to_string())
+        })?;
+        with_session(reg, sid, |s| {
+            json!({
+                "state": state_payload(s, sid),
+                "presented": true,
+            })
         })
+        .map_err(e)
     })
-    .map_err(e)
+    .await
 }
 
 #[tauri::command]
@@ -685,27 +722,32 @@ pub fn editor_preview_state(
 /// here to halve IPC; Web Audio dequantizes on the frontend). The host
 /// schedules each chunk at the doc-fps cadence — see Editor.tsx.
 #[tauri::command]
-pub fn editor_preview_audio(
+pub async fn editor_preview_audio(
+    app: tauri::AppHandle,
     reg: State<'_, PreviewRegistry>,
     session_id: String,
     out_ms: i64,
 ) -> R<Value> {
-    with_session(reg.inner(), &session_id, |s| {
-        let w = s.audio_frame(out_ms).map_err(|err| err.to_string())?;
-        let pcm: Vec<i16> = w
-            .samples
-            .iter()
-            .map(|&x| (x.clamp(-1.0, 1.0) * 32767.0) as i16)
-            .collect();
-        Ok(json!({
-            "sampleRate": w.sample_rate,
-            "frames": w.frames(),
-            "clipped": w.clipped_samples,
-            "hasAudio": s.has_audio(),
-            "pcm": pcm,
-        }))
+    let _ = reg;
+    blocking_session(&app, &session_id, move |_app, reg, sid| {
+        with_session(reg, sid, |s| {
+            let w = s.audio_frame(out_ms).map_err(|err| err.to_string())?;
+            let pcm: Vec<i16> = w
+                .samples
+                .iter()
+                .map(|&x| (x.clamp(-1.0, 1.0) * 32767.0) as i16)
+                .collect();
+            Ok(json!({
+                "sampleRate": w.sample_rate,
+                "frames": w.frames(),
+                "clipped": w.clipped_samples,
+                "hasAudio": s.has_audio(),
+                "pcm": pcm,
+            }))
+        })
+        .map_err(e)?
     })
-    .map_err(e)?
+    .await
 }
 
 #[tauri::command]
@@ -727,16 +769,20 @@ pub fn editor_preview_stats(
 }
 
 #[tauri::command]
-pub fn editor_preview_tick(
+pub async fn editor_preview_tick(
     app: tauri::AppHandle,
     reg: State<'_, PreviewRegistry>,
     session_id: String,
     dt_ms: i64,
 ) -> R<Value> {
-    with_session_emit(&app, reg.inner(), &session_id, |s| {
-        s.tick(dt_ms).map_err(|err| err.to_string())
-    })?;
-    with_session(reg.inner(), &session_id, |s| state_payload(s, &session_id)).map_err(e)
+    let _ = reg;
+    blocking_session(&app, &session_id, move |app, reg, sid| {
+        with_session_emit(app, reg, sid, |s| {
+            s.tick(dt_ms).map_err(|err| err.to_string())
+        })?;
+        with_session(reg, sid, |s| state_payload(s, sid)).map_err(e)
+    })
+    .await
 }
 
 #[tauri::command]
