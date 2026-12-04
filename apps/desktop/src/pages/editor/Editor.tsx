@@ -225,6 +225,7 @@ export function Editor() {
   const [textClipStyles, setTextClipStyles] = useState<Record<string, CaptionStyle>>({});
   const [markers, setMarkers] = useState<TrackMarker[]>([]);
   const [layersDirty, setLayersDirty] = useState(false);
+  const [sceneDetecting, setSceneDetecting] = useState(false);
   const [layersSaving, setLayersSaving] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
   // W-070.19: multi-select. `selectedClipIds` holds every marquee/shift-selected
@@ -833,6 +834,37 @@ export function Editor() {
       /* keep current state */
     }
   }, [projectId]);
+
+  // W-070.20: ffmpeg scene-score pass over the first media clip (fallback
+  // screen.mp4) → backend appends "Scene N" markers to layers.json.
+  const detectScenes = useCallback(async () => {
+    if (!projectId || sceneDetecting) return;
+    const file =
+      layers.flatMap((l) => l.clips).find((c) => !c.text && c.source.file)?.source.file ??
+      "screen.mp4";
+    try {
+      setSceneDetecting(true);
+      // Persist pending edits first — the backend appends markers on disk and
+      // reloadLayers would otherwise resurrect a stale baseline.
+      if (layersDirty) {
+        await invoke("recorder_project_layers_save", { projectId, layers, textClipStyles, markers });
+        setLayersDirty(false);
+      }
+      const res = await invoke<{ cuts: number[]; added: number }>(
+        "recorder_project_scene_markers",
+        { projectId, file, threshold: null },
+      );
+      await reloadLayers();
+      notify(
+        t("Scene detection finished"),
+        res.added > 0 ? t("{n} scene markers added", { n: res.added }) : t("No new scene cuts found"),
+      );
+    } catch (e) {
+      notify(t("Couldn't do that"), errText(e));
+    } finally {
+      setSceneDetecting(false);
+    }
+  }, [projectId, sceneDetecting, layers, layersDirty, textClipStyles, markers, reloadLayers]);
 
   // Relink a clip whose source media went missing: pick a replacement file, let
   // the backend rewrite every clip pointing at the old path, then reload.
@@ -1484,6 +1516,8 @@ export function Editor() {
                   onAddTextClip={addTextClip}
                   markers={markers}
                   onAddMarker={addMarkerAtPlayhead}
+                  onDetectScenes={detectScenes}
+                  sceneDetecting={sceneDetecting}
                   onDeleteMarker={deleteMarker}
                   onSeekMarker={seekMarker}
                   onRenameMarker={renameMarkerAt}

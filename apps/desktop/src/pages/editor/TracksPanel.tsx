@@ -149,6 +149,8 @@ export function TracksPanel({
   onAddTextClip,
   markers,
   onAddMarker,
+  onDetectScenes,
+  sceneDetecting,
   onDeleteMarker,
   onSeekMarker,
   onRenameMarker,
@@ -193,6 +195,9 @@ export function TracksPanel({
   onAddTextClip: () => void;
   markers: TrackMarker[];
   onAddMarker: () => void;
+  /** Scene-cut detection → appends "Scene N" markers (W-070.20). */
+  onDetectScenes?: () => void;
+  sceneDetecting?: boolean;
   onDeleteMarker: (id: string) => void;
   onSeekMarker: (atMs: number) => void;
   onRenameMarker: (id: string, name: string) => void;
@@ -637,6 +642,18 @@ export function TracksPanel({
           >
             {t("Add marker")}
           </Button>
+          {onDetectScenes ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={sceneDetecting}
+              disabled={sceneDetecting}
+              icon={<Icon icon={Film01Icon} size={15} />}
+              onClick={onDetectScenes}
+            >
+              {t("Detect scenes")}
+            </Button>
+          ) : null}
           <Button
             size="sm"
             variant={dirty ? "primary" : "ghost"}

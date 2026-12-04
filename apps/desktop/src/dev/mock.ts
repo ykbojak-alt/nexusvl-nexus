@@ -1090,6 +1090,23 @@ export function createMock() {
       if (Array.isArray(markers)) mockLayersDoc.markers = markers as typeof mockLayersDoc.markers;
       return null;
     },
+    // W-070.20: pretend the media has two scene cuts; dedup mirrors the backend.
+    recorder_project_scene_markers: async ({ threshold }: { threshold?: number | null }) => {
+      const t = threshold ?? 0.4;
+      const existing = new Set(
+        (mockLayersDoc.markers as { atMs?: number }[]).map((m) => m.atMs ?? -1),
+      );
+      const cuts = [5000, 12345].filter((ms) => !existing.has(ms));
+      void t;
+      for (const [i, ms] of cuts.entries()) {
+        mockLayersDoc.markers.push({
+          id: `mk_scene_${ms}`,
+          atMs: ms,
+          name: `Scene ${mockLayersDoc.markers.length + i + 1}`,
+        } as never);
+      }
+      return { cuts: [5000, 12345], added: cuts.length, threshold: t };
+    },
     recorder_project_media_import: async ({ path }: { path?: string }) => `media/${String(path ?? "media.mp4").split(/[\\/]/).pop()}`,
     recorder_project_media_relink: async ({ path, oldFile }: { path?: string; oldFile?: string }) => ({
       relinked: 1,
@@ -1147,6 +1164,22 @@ export function createMock() {
     },
     recorder_project_transcribe: async () => ({ srt: "", vtt: "", lang: "en", cues: 0 }),
     recorder_project_narrate: async () => ({ clips: 3, warnings: [] }),
+    // W-070.20 demo: two fake silence ranges + a cut that reports stats.
+    recorder_project_silences: () => ({
+      ranges: [
+        { startMs: 5000, endMs: 8200, durationMs: 3200 },
+        { startMs: 30000, endMs: 34500, durationMs: 4500 },
+      ],
+      cached: false,
+      durationMs: 60000,
+    }),
+    recorder_project_cut_silences: ({ ranges }: { ranges?: { startMs: number; endMs: number }[] }) => ({
+      removedMs: (ranges ?? []).reduce((a, r) => a + (r.endMs - r.startMs), 0),
+      keptMs: 60000 - (ranges ?? []).reduce((a, r) => a + (r.endMs - r.startMs), 0),
+      segments: (ranges?.length ?? 0) + 1,
+      clipsDropped: 0,
+      clipsSplit: 1,
+    }),
     recorder_project_waveform: ({ file }: { file?: string }) => ({
       cached: false,
       peaks: {
