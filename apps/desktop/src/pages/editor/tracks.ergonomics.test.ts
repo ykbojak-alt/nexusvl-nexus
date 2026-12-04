@@ -8,6 +8,8 @@ import {
   reorderLayer,
   followPlayhead,
   formatTimecode,
+  clipsInRange,
+  removeClips,
   newClip,
   clampView,
   fullView,
@@ -89,6 +91,32 @@ const layer = (id: string, clips = [] as ReturnType<typeof newClip>[]): TrackLay
   const fv = fullView(5000);
   assert.equal(fv.startMs, 0);
   assert.equal(fv.spanMs, 5000);
+}
+
+// clipsInRange: time-window intersection across lanes; locked lanes skipped.
+{
+  const a = { ...newClip("a.mp4", 2000, 0) }; // [0,2000)
+  const b = { ...newClip("b.mp4", 2000, 3000) }; // [3000,5000)
+  const L1 = layer("L1", [a]);
+  const L2 = layer("L2", [b]);
+  const hit = clipsInRange([L1, L2], 1500, 3200); // touches both ends
+  assert.ok(hit.has(a.id) && hit.has(b.id), "both intersect the window");
+  const miss = clipsInRange([L1, L2], 2200, 2800); // in the gap
+  assert.equal(miss.size, 0, "gap selects nothing");
+  const locked = { ...L1, locked: true };
+  assert.equal(clipsInRange([locked], 0, 2000).size, 0, "locked lane is skipped");
+}
+
+// removeClips: drops every listed id across lanes; locked lanes untouched.
+{
+  const a = { ...newClip("a.mp4", 1000, 0) };
+  const b = { ...newClip("b.mp4", 1000, 0) };
+  const c = { ...newClip("c.mp4", 1000, 0) };
+  const L1 = layer("L1", [a, b]);
+  const L2 = { ...layer("L2", [c]), locked: true };
+  const out = removeClips([L1, L2], new Set([a.id, b.id, c.id]));
+  assert.equal(out[0].clips.length, 0, "both on unlocked lane removed");
+  assert.equal(out[1].clips.length, 1, "locked lane keeps its clip");
 }
 
 console.log("tracks.ergonomics: all checks passed");

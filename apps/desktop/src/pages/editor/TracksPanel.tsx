@@ -118,6 +118,7 @@ export function TracksPanel({
   layers,
   selectedId,
   selectedClipId,
+  selectedClipIds,
   durationMs,
   playheadMs,
   fps,
@@ -128,6 +129,7 @@ export function TracksPanel({
   canRedo,
   onSelect,
   onSelectClip,
+  onSelectClips,
   onChange,
   onSeek,
   onSave,
@@ -155,6 +157,8 @@ export function TracksPanel({
   layers: TrackLayer[];
   selectedId: string | null;
   selectedClipId: string | null;
+  /** All selected clip ids (marquee / shift-select); primary = selectedClipId. */
+  selectedClipIds: string[];
   durationMs: number;
   playheadMs: number;
   /** Output fps for the HH:MM:SS:FF timecode readout. */
@@ -166,7 +170,9 @@ export function TracksPanel({
   canUndo: boolean;
   canRedo: boolean;
   onSelect: (id: string) => void;
-  onSelectClip: (clipId: string | null) => void;
+  onSelectClip: (clipId: string | null, additive?: boolean) => void;
+  /** Replace the whole multi-selection (marquee / Ctrl+A). */
+  onSelectClips: (clipIds: string[]) => void;
   onChange: Change;
   onSeek: (ms: number) => void;
   onSave: () => void;
@@ -213,6 +219,12 @@ export function TracksPanel({
   const panMovedRef = useRef(false);
   // Track reorder via the label grip: id of the layer being dragged + hover target.
   const [reorderDrag, setReorderDrag] = useState<string | null>(null);
+  // Marquee (rubber-band) multi-select over the lanes body: drag rect in client
+  // coords while active; null = idle.
+  const layersRef = useRef<HTMLDivElement>(null);
+  const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const marqueeAdditiveRef = useRef(false);
+  const marqueeBaseRef = useRef<string[]>([]);
 
   // Reset the viewport whenever the duration changes shape (new project/asset).
   useEffect(() => {
@@ -255,6 +267,64 @@ export function TracksPanel({
       un?.();
     };
   }, [onDropFile]);
+
+  // Marquee multi-select: pointer-down on empty lane space starts a rubber-band;
+  // move sizes it, up selects every clip whose DOM rect intersects. Shift keeps
+  // the existing selection (additive), plain click clears. Esc cancels.
+  const beginMarquee = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    // Only on empty space — a press that landed on a clip/label/handle is theirs.
+    if ((e.target as HTMLElement).closest(".cp-editor-tracks-clip, .cp-editor-tracks-label")) return;
+    marqueeAdditiveRef.current = e.shiftKey;
+    marqueeBaseRef.current = e.shiftKey ? selectedClipIds.slice() : [];
+    setMarquee({ x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY });
+  };
+  useEffect(() => {
+    if (!marquee) return;
+    const onMove = (e: PointerEvent) => {
+      setMarquee((m) => (m ? { ...m, x1: e.clientX, y1: e.clientY } : m));
+    };
+    const finish = (e: PointerEvent) => {
+      const host = layersRef.current;
+      setMarquee(null);
+      if (!host) return;
+      // Selection rect in viewport space → intersect each clip's DOM rect.
+      const left = Math.min(marquee.x0, e.clientX);
+      const top = Math.min(marquee.y0, e.clientY);
+      const right = Math.max(marquee.x0, e.clientX);
+      const bottom = Math.max(marquee.y0, e.clientY);
+      const tiny = right - left < 3 && bottom - top < 3;
+      const picked: string[] = [];
+      if (!tiny) {
+        for (const el of host.querySelectorAll<HTMLElement>(".cp-editor-tracks-clip")) {
+          const r = el.getBoundingClientRect();
+          if (r.right >= left && r.left <= right && r.bottom >= top && r.top <= bottom) {
+            const id = el.dataset.clipId;
+            if (id) picked.push(id);
+          }
+        }
+      }
+      const merged = marqueeAdditiveRef.current
+        ? Array.from(new Set([...marqueeBaseRef.current, ...picked]))
+        : picked;
+      onSelectClips(merged);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setMarquee(null);
+      onSelectClips(marqueeAdditiveRef.current ? marqueeBaseRef.current : []);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", finish, { once: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("keydown", onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [marquee !== null, onSelectClips]);
 
 
   // UI shows the highest-priority layer at the top = reverse of the data array.
@@ -418,13 +488,15 @@ export function TracksPanel({
   const beginDrag = (e: React.PointerEvent, layerId: string, clipId: string, edge: "body" | "start" | "end") => {
     e.preventDefault();
     e.stopPropagation();
+    // Shift-click (or shift-press on a handle) adds to the selection (W-070.19).
+    const additive = e.shiftKey;
     const layer = layers.find((l) => l.id === layerId);
     // A locked track is read-only: no move, no edge trim (F-D2).
     if (layer?.locked) {
-      onSelectClip(clipId);
+      onSelectClip(clipId, additive);
       return;
     }
-    onSelectClip(clipId);
+    onSelectClip(clipId, additive);
     dragRawBegin.current = pctToMs(e.clientX);
     const clip = layer?.clips.find((c) => c.id === clipId);
     dragOrigStart.current = clip?.timelineStartMs ?? dragRawBegin.current;
@@ -598,6 +670,44 @@ export function TracksPanel({
       </div>
 
       <div className="cp-editor-tracks-body">
+        {/* Minimap (W-070.19): the whole timeline as a thin strip of clip blocks
+            with the viewport window drawn over it. Only shown when zoomed in
+            (full view needs no overview). Click/drag pans the viewport. */}
+        {zoomed && (
+          <div
+            className="cp-editor-tracks-minimap"
+            role="group"
+            aria-label={t("Timeline overview")}
+            onPointerDown={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (rect.width <= 0) return;
+              const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+              const center = frac * durationMs;
+              setView((v) => clampView({ startMs: center - v.spanMs / 2, spanMs: v.spanMs }, durationMs, MIN_SPAN_MS));
+            }}
+          >
+            {layers.flatMap((l) =>
+              l.clips.map((c) => {
+                const s = (c.timelineStartMs / Math.max(1, durationMs)) * 100;
+                const e = (clipOutEndMs(c) / Math.max(1, durationMs)) * 100;
+                return (
+                  <span
+                    key={c.id}
+                    className="cp-editor-tracks-minimap-clip"
+                    style={{ left: `${s}%`, width: `${Math.max(0.4, e - s)}%` }}
+                  />
+                );
+              }),
+            )}
+            <span
+              className="cp-editor-tracks-minimap-view"
+              style={{
+                left: `${(view.startMs / Math.max(1, durationMs)) * 100}%`,
+                width: `${(view.spanMs / Math.max(1, durationMs)) * 100}%`,
+              }}
+            />
+          </div>
+        )}
         <div className="cp-editor-tracks-ruler-row">
           <div className="cp-editor-tracks-label-spacer">
             <span className="cp-editor-tracks-timecode" aria-label={t("Playhead position")}>
@@ -660,11 +770,23 @@ export function TracksPanel({
           </div>
         </div>
 
-        <div className="cp-editor-tracks-layers">
+        <div className="cp-editor-tracks-layers" ref={layersRef} onPointerDown={beginMarquee}>
           {drag && snapLineMs !== null && (
             <span
               className="cp-editor-tracks-snap-line cp-editor-tracks-snap-line-full"
               style={{ left: `calc(var(--cp-trk-label-w) + (100% - var(--cp-trk-label-w)) * ${viewPct(view, snapLineMs) / 100})` }}
+            />
+          )}
+          {marquee && (
+            <span
+              className="cp-editor-tracks-marquee"
+              style={{
+                position: "fixed",
+                left: Math.min(marquee.x0, marquee.x1),
+                top: Math.min(marquee.y0, marquee.y1),
+                width: Math.abs(marquee.x1 - marquee.x0),
+                height: Math.abs(marquee.y1 - marquee.y0),
+              }}
             />
           )}
           {ordered.length === 0 ? (
@@ -679,13 +801,14 @@ export function TracksPanel({
                 aria-label={layer.name || t("Untitled track")}
                 onDragOver={(e) => {
                   // Only accept a sibling track drag; reorder live as you hover.
+                  // Transient (F-6): hovering many rows must not push one undo
+                  // entry per move — a single commit lands on drag-end.
                   if (!reorderDrag || reorderDrag === layer.id) return;
                   e.preventDefault();
                   const toIndex = layers.length - 1 - uiIdx;
                   const next = reorderLayer(layers, reorderDrag, toIndex);
-                  if (next.some((l, i) => l !== layers[i])) onChange(next);
+                  if (next.some((l, i) => l !== layers[i])) onChange(next, true);
                 }}
-                onDragEnd={() => setReorderDrag(null)}
               >
                 <div
                   className="cp-editor-tracks-label"
@@ -693,6 +816,11 @@ export function TracksPanel({
                   onDragStart={(e) => {
                     setReorderDrag(layer.id);
                     e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragEnd={() => {
+                    // Commit the transient hover-reorder as one undo step (F-6).
+                    setReorderDrag(null);
+                    onEndDrag();
                   }}
                 >
                   <IconButton
@@ -775,7 +903,8 @@ export function TracksPanel({
                       layerKind={layer.kind}
                       clip={clip}
                       view={view}
-                      selected={clip.id === selectedClipId}
+                      selected={selectedClipIds.includes(clip.id)}
+                      primary={clip.id === selectedClipId}
                       onBeginDrag={(e, edge) => beginDrag(e, layer.id, clip.id, edge)}
                       onSelect={() => onSelectClip(clip.id)}
                       onDelete={() => onDeleteClip(layer.id, clip.id)}
@@ -936,6 +1065,7 @@ function ClipView({
   clip,
   view,
   selected,
+  primary,
   isImageOrAudio,
   onBeginDrag,
   onSelect,
@@ -951,6 +1081,8 @@ function ClipView({
   clip: TrackClip;
   view: TimelineView;
   selected: boolean;
+  /** The primary selection — the one the inspector edits. */
+  primary: boolean;
   isImageOrAudio: boolean;
   onBeginDrag: (e: React.PointerEvent, edge: "body" | "start" | "end") => void;
   onSelect: () => void;
@@ -991,8 +1123,9 @@ function ClipView({
   return (
     <ContextMenu aria-label={t("Clip actions")} items={menuItems}>
     <div
-      className={`cp-editor-tracks-clip${selected ? " is-selected" : ""}${missing ? " is-missing" : ""}`}
+      className={`cp-editor-tracks-clip${selected ? " is-selected" : ""}${primary ? " is-primary" : ""}${missing ? " is-missing" : ""}`}
       style={{ left: `${clippedStart}%`, width: `${width}%` }}
+      data-clip-id={clip.id}
       title={missing ? t("Media file is missing") : clip.source.file}
       onPointerDown={(e) => onBeginDrag(e, "body")}
       role="group"

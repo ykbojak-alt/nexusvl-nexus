@@ -25,6 +25,7 @@ import {
   deleteClip,
   duplicateClip,
   nudgeClip,
+  removeClips,
   rippleDeleteClip,
   newClip,
   newTextClip,
@@ -189,8 +190,9 @@ export function Editor() {
     const clamped = Math.max(0, ms);
     const bridge = previewBridgeRef.current;
     if (bridge) {
-      // Follow-forward sync: if the engine accepts scrubs, let it own the picture.
-      if (!bridge.playing) bridge.seek(clamped);
+      // Always forward the seek — scrubbing while playing is legitimate (F-2);
+      // the engine keeps its transport state across the jump.
+      bridge.seek(clamped);
       setPlayheadMs(clamped);
       return;
     }
@@ -201,14 +203,15 @@ export function Editor() {
   const setDuration = useCallback((ms: number) => setDurationMs(ms), []);
 
   // Mirror the engine preview's position into the timeline playhead while a
-  // session is open, so "preview plays → playhead moves" holds. When it closes,
-  // hand control back to the raw <video> element (paused, so no fight).
+  // session is open, so "preview plays → playhead moves" holds. Only while the
+  // engine is PLAYING — on pause the user drives the playhead (optimistic
+  // seekTo), and mirroring a stale bridge position would flicker it back (F-1).
   useEffect(() => {
     let timer = 0;
     const sync = () => {
       const b = previewBridgeRef.current;
       setEngineLive(!!b);
-      if (b) setPlayheadMs((cur) => (Math.abs(b.posMs - cur) >= 8 ? b.posMs : cur));
+      if (b && b.playing) setPlayheadMs((cur) => (Math.abs(b.posMs - cur) >= 8 ? b.posMs : cur));
       timer = window.setTimeout(sync, 60);
     };
     timer = window.setTimeout(sync, 60);
@@ -224,7 +227,18 @@ export function Editor() {
   const [layersDirty, setLayersDirty] = useState(false);
   const [layersSaving, setLayersSaving] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
-  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  // W-070.19: multi-select. `selectedClipIds` holds every marquee/shift-selected
+  // clip; the PRIMARY (inspector target) is the last one, exposed as
+  // `selectedClipId` so single-clip code paths keep working unchanged.
+  const [selectedClipIds, setSelectedClipIds] = useState<string[]>([]);
+  const selectedClipId = selectedClipIds.length ? selectedClipIds[selectedClipIds.length - 1] : null;
+  const selectClip = useCallback((clipId: string | null, additive = false) => {
+    setSelectedClipIds((cur) => {
+      if (clipId === null) return [];
+      if (!additive) return [clipId];
+      return cur.includes(clipId) ? cur : [...cur, clipId];
+    });
+  }, []);
 
   // Undo/redo history for the whole editable layer doc — layers + textClipStyles
   // + markers. `layersRef` mirrors the current state so we can push snapshots
@@ -385,7 +399,7 @@ export function Editor() {
         return;
       }
       changeLayers(next);
-      setSelectedClipId(null);
+      setSelectedClipIds([]);
     },
     [layers, changeLayers],
   );
@@ -394,9 +408,20 @@ export function Editor() {
     (layerId: string, clipId: string) => {
       if (layers.find((l) => l.id === layerId)?.locked) return; // locked: read-only (F-D2)
       changeLayers(layers.map((l) => (l.id === layerId ? deleteClip(l, clipId) : l)));
-      if (selectedClipId === clipId) setSelectedClipId(null);
+      setSelectedClipIds((ids) => ids.filter((id) => id !== clipId));
     },
-    [layers, changeLayers, selectedClipId],
+    [layers, changeLayers],
+  );
+
+  // Multi-select delete (marquee / Ctrl+A + Delete): drop every selected clip.
+  const deleteClipsByIds = useCallback(
+    (clipIds: string[]) => {
+      const set = new Set(clipIds);
+      if (!set.size) return;
+      changeLayers(removeClips(layers, set));
+      setSelectedClipIds((ids) => ids.filter((id) => !set.has(id)));
+    },
+    [layers, changeLayers],
   );
 
   // Shift+Delete: ripple — close the deleted clip's span on its layer.
@@ -404,9 +429,9 @@ export function Editor() {
     (layerId: string, clipId: string) => {
       if (layers.find((l) => l.id === layerId)?.locked) return; // locked: read-only (F-D2)
       changeLayers(layers.map((l) => (l.id === layerId ? rippleDeleteClip(l, clipId) : l)));
-      if (selectedClipId === clipId) setSelectedClipId(null);
+      setSelectedClipIds((ids) => ids.filter((id) => id !== clipId));
     },
-    [layers, changeLayers, selectedClipId],
+    [layers, changeLayers],
   );
 
   // Ctrl+D / context menu: duplicate a clip on its own layer, butt-up after it.
@@ -420,7 +445,7 @@ export function Editor() {
       changeLayers(next);
       // Select the copy so a follow-up nudge/drag targets it.
       const copy = next.find((l) => l.id === layerId)?.clips.slice(-1)[0];
-      if (copy) setSelectedClipId(copy.id);
+      if (copy) setSelectedClipIds([copy.id]);
     },
     [layers, changeLayers],
   );
@@ -452,7 +477,9 @@ export function Editor() {
         return;
       }
       // Alt+←/→: nudge the selected clip on its layer (Shift = ×10, 1 s steps).
-      if (e.altKey && !mod && (e.key === "ArrowLeft" || e.key === "ArrowRight") && selectedClipId) {
+      // Skip on the timeline ruler — there Alt+arrow seeks, not nudges (F-4).
+      const onRuler = !!(el && el.closest(".cp-editor-tracks-ruler"));
+      if (e.altKey && !mod && !onRuler && (e.key === "ArrowLeft" || e.key === "ArrowRight") && selectedClipId) {
         const owner = layers.find((l) => l.clips.some((c) => c.id === selectedClipId));
         if (owner) {
           e.preventDefault();
@@ -465,6 +492,9 @@ export function Editor() {
       const bridge = previewBridgeRef.current;
       if (bridge) {
         if (e.code === "Space") {
+          // If focus is on an interactive control, let Space activate it (F-3).
+          const onControl = !!(el && el.closest("button, a, [role=button], [role=option], [role=menuitem]"));
+          if (onControl) return;
           e.preventDefault();
           bridge.toggle();
           return;
@@ -473,8 +503,9 @@ export function Editor() {
           e.preventDefault();
           if (key === "k") bridge.toggle();
           else if (key === "l") {
-            // Shuttle forward: play, escalating rate 1×→2×→4× (capped).
-            const next = Math.min(4, (bridge.playing ? bridge.rate : 1) * (bridge.rate >= 1 ? 2 : 1));
+            // Shuttle forward: first press plays at 1×, then escalates 2×→4×
+            // (capped) on repeat presses while already playing (F-5).
+            const next = bridge.playing ? Math.min(4, bridge.rate * 2) : 1;
             bridge.cmd("editor_preview_play", { rate: next });
           } else {
             // Reverse is not supported by the clock (clamped ≥0.1×); step back
@@ -500,12 +531,25 @@ export function Editor() {
         redo();
         return;
       }
+      if (mod && key === "a") {
+        // Ctrl/Cmd+A: select every clip across all unlocked layers.
+        e.preventDefault();
+        const all: string[] = [];
+        for (const l of layers) if (!l.locked) for (const c of l.clips) all.push(c.id);
+        setSelectedClipIds(all);
+        return;
+      }
       if ((e.key === "Delete" || e.key === "Backspace") && selectedClipId) {
-        // Find which layer owns the selected clip. Shift = ripple delete
-        // (close the gap on that layer); plain = leave the gap.
+        e.preventDefault();
+        if (selectedClipIds.length > 1) {
+          // Marquee/Ctrl+A selection: drop them all (ripple is single-clip only).
+          deleteClipsByIds(selectedClipIds);
+          return;
+        }
+        // Single clip: Shift = ripple delete (close the gap on that layer);
+        // plain = leave the gap.
         const owner = layers.find((l) => l.clips.some((c) => c.id === selectedClipId));
         if (owner) {
-          e.preventDefault();
           if (e.shiftKey) rippleDeleteClipFromLayer(owner.id, selectedClipId);
           else deleteClipFromLayer(owner.id, selectedClipId);
         }
@@ -530,7 +574,7 @@ export function Editor() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, selectedClipId, layers, deleteClipFromLayer, rippleDeleteClipFromLayer, splitSelectedClip, duplicateClipOnLayer, nudgeClipOnLayer, playheadMs]);
+  }, [undo, redo, selectedClipId, selectedClipIds, layers, deleteClipFromLayer, deleteClipsByIds, rippleDeleteClipFromLayer, splitSelectedClip, duplicateClipOnLayer, nudgeClipOnLayer, playheadMs]);
 
   // W-070 CLIP-ADD: import a media file into <project>/media/, probe (kind +
   // duration), then append a clip to the right layer. Shared by the file picker
@@ -542,9 +586,15 @@ export function Editor() {
       const rel = await invoke<string>("recorder_project_media_import", { projectId, path });
       // Resolve the destination layer: explicit id, else a same-kind layer,
       // else the selected one, else append a fresh layer of that kind.
-      let target = layerId ? layers.find((l) => l.id === layerId) : undefined;
+      // Kind gate (F-7): a drop/pick of an explicit lane must match its media
+      // type — audio only on audio lanes, visual only on video/image lanes.
+      const isAudioKind = (k: LayerKind) => k === "audio";
+      const wantsVisual = (k: LayerKind) => k === "video" || k === "image";
+      const compatible = (lane: TrackLayer, k: LayerKind) =>
+        isAudioKind(lane.kind) ? isAudioKind(k) : wantsVisual(lane.kind) ? wantsVisual(k) : true;
+      let target = layerId ? layers.find((l) => l.id === layerId && compatible(l, kind)) : undefined;
       if (!target) target = layers.find((l) => l.kind === kind);
-      if (!target) target = layers.find((l) => l.id === selectedTrackId);
+      if (!target) target = layers.find((l) => l.id === selectedTrackId && compatible(l, kind));
       let next = layers;
       let destId: string;
       if (target) {
@@ -564,7 +614,7 @@ export function Editor() {
       const clip = newClip(rel, srcOut, start);
       changeLayers(appendClip(next, destId, clip));
       setSelectedTrackId(destId);
-      setSelectedClipId(clip.id);
+      setSelectedClipIds([clip.id]);
       notify(t("Clip added"), t("Media imported into the project"));
     },
     [projectId, layers, selectedTrackId, playheadMs, durationMs, changeLayers],
@@ -618,6 +668,13 @@ export function Editor() {
       }
     },
     [projectId, addMediaClip],
+  );
+
+  // Stable handle for the OS drop (F-8: TracksPanel re-subscribes whenever the
+  // prop identity changes, so an inline arrow caused unsubscribe/subscribe churn).
+  const handleDropFile = useCallback(
+    (path: string, layerId: string | null) => void dropFileOnTimeline(path, layerId),
+    [dropFileOnTimeline],
   );
 
   // W-070.13: add a clip straight from a Library asset (in-place ref — the
@@ -838,7 +895,7 @@ export function Editor() {
     }
     changeLayers(next);
     setSelectedTrackId(textLayer.id);
-    setSelectedClipId(clip.id);
+    setSelectedClipIds([clip.id]);
   }, [layers, durationMs, playheadMs, changeLayers]);
 
   // Update the selected text clip's inline payload.
@@ -1396,6 +1453,7 @@ export function Editor() {
                   layers={layers}
                   selectedId={selectedTrackId}
                   selectedClipId={selectedClipId}
+                  selectedClipIds={selectedClipIds}
                   durationMs={durationMs}
                   playheadMs={playheadMs}
                   fps={meta?.fps || project.capture.fps || 30}
@@ -1405,7 +1463,8 @@ export function Editor() {
                   canUndo={canUndo}
                   canRedo={canRedo}
                   onSelect={setSelectedTrackId}
-                  onSelectClip={setSelectedClipId}
+                  onSelectClip={selectClip}
+                  onSelectClips={setSelectedClipIds}
                   onChange={changeLayers}
                   onSeek={seekTo}
                   onSave={saveLayers}
@@ -1416,7 +1475,7 @@ export function Editor() {
                   onDuplicateClip={duplicateClipOnLayer}
                   onNudgeClip={nudgeClipOnLayer}
                   onDetachAudio={(layerId, clipId) => void detachAudio(layerId, clipId)}
-                  onDropFile={(path, layerId) => void dropFileOnTimeline(path, layerId)}
+                  onDropFile={handleDropFile}
                   onUndo={undo}
                   onRedo={redo}
                   onEndDrag={endLayersDrag}

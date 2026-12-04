@@ -362,6 +362,41 @@ export function removeClip(layer: TrackLayer, clipId: string): TrackLayer {
 }
 
 /**
+ * Remove several clips by id in one pass (multi-select delete). One layer
+ * object per changed layer; untouched layers keep identity. Ripple variants
+ * stay single-clip by design — a marquee delete leaves the gaps.
+ */
+export function removeClips(layers: TrackLayer[], clipIds: Set<string>): TrackLayer[] {
+  return layers.map((l) => {
+    if (!l.locked && l.clips.some((c) => clipIds.has(c.id))) {
+      return { ...l, clips: l.clips.filter((c) => !clipIds.has(c.id)) };
+    }
+    return l;
+  });
+}
+
+/**
+ * Every clip id whose rectangle intersects the given time range — the marquee
+ * selection in time space. `[fromMs, toMs]` normalised internally; a per-layer
+ * spatial filter is the DOM rect's job (TracksPanel), this covers the time axis
+ * shared by all lanes.
+ */
+export function clipsInRange(layers: TrackLayer[], fromMs: number, toMs: number): Set<string> {
+  const lo = Math.min(fromMs, toMs);
+  const hi = Math.max(fromMs, toMs);
+  const hit = new Set<string>();
+  for (const l of layers) {
+    if (l.locked) continue;
+    for (const c of l.clips) {
+      const s = c.timelineStartMs;
+      const e = clipVisEndMs(c);
+      if (e >= lo && s <= hi) hit.add(c.id);
+    }
+  }
+  return hit;
+}
+
+/**
  * Duplicate a clip on the same layer, offset later by `offsetMs` (default = its
  * own output length, i.e. butt-up against the original). The copy gets a fresh
  * id so selection/undo treat it as a distinct clip; every other field carries

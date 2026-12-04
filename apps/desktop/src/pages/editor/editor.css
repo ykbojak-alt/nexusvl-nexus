@@ -1149,3 +1149,43 @@
   font-variant-numeric: tabular-nums;
 }
 .cp-cheatsheet-label { color: var(--ink-2, #444); font-size: 13px; }
+
+/* W-070.19: timeline minimap (thin overview strip above the ruler). */
+.cp-editor-tracks-minimap {
+  position: relative;
+  height: 14px;
+  margin: 0 var(--cp-trk-pad, 0) 2px;
+  background: var(--well, rgba(0,0,0,0.05));
+  border-radius: 3px;
+  overflow: hidden;
+  cursor: pointer;
+}
+.cp-editor-tracks-minimap-clip {
+  position: absolute;
+  top: 3px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--ink-3, #999);
+  opacity: 0.7;
+  pointer-events: none;
+}
+.cp-editor-tracks-minimap-view {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border: 1.5px solid var(--accent, #0060e2);
+  border-radius: 3px;
+  background: rgba(0, 96, 226, 0.12);
+  pointer-events: none;
+}
+/* Marquee rubber-band selection rect (fixed, drawn over the lanes). */
+.cp-editor-tracks-marquee {
+  border: 1px solid var(--accent, #0060e2);
+  background: rgba(0, 96, 226, 0.12);
+  pointer-events: none;
+  z-index: 30;
+}
+.cp-editor-tracks-clip.is-selected.is-primary {
+  outline: 2px solid var(--accent, #0060e2);
+  outline-offset: -1px;
+}
