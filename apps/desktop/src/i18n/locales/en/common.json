@@ -301,6 +301,9 @@
   "When you watch videos in your browser, what you can download shows up here": "When you watch videos in your browser, what you can download shows up here",
   "Width": "Width",
   "Window": "Window",
+  "Panel": "Panel",
+  "Preview surface": "Preview surface",
+  "bitmap · in panel": "bitmap · in panel",
   "Xigua Video": "Xigua Video",
   "Ximalaya": "Ximalaya",
   "You can now create subtitles for videos that don't have them": "You can now create subtitles for videos that don't have them",
@@ -658,5 +661,13 @@
   "Open this recording in the editor": "Open this recording in the editor",
   "Open in editor": "Open in editor",
   "Opening in editor…": "Opening in editor…",
-  "Couldn't open in editor": "Couldn't open in editor"
+  "Couldn't open in editor": "Couldn't open in editor",
+  "No project open": "No project open",
+  "Open a recording project, or start one from a Library video, audio or image.": "Open a recording project, or start one from a Library video, audio or image.",
+  "Open project…": "Open project…",
+  "Open project": "Open project",
+  "Pick a recording project to edit": "Pick a recording project to edit",
+  "No recording projects yet": "No recording projects yet",
+  "Couldn't load projects": "Couldn't load projects",
+  "Projects": "Projects"
 }

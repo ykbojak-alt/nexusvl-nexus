@@ -241,6 +241,9 @@
   "When you watch videos in your browser, what you can download shows up here": "Когда вы смотрите видео в браузере, здесь отображается то, что вы можете скачать.",
   "Width": "Ширина",
   "Window": "Окно",
+  "Panel": "Панель",
+  "Preview surface": "Режим превью",
+  "bitmap · in panel": "bitmap · в панели",
   "Xigua Video": "Xigua Video",
   "Ximalaya": "Ximalaya",
   "You can now create subtitles for videos that don't have them": "Теперь вы можете создавать субтитры для видео, в которых их нет.",
@@ -661,5 +664,13 @@
   "Open this recording in the editor": "Открыть эту запись в редакторе",
   "Open in editor": "Открыть в редакторе",
   "Opening in editor…": "Открываю в редакторе…",
-  "Couldn't open in editor": "Не удалось открыть в редакторе"
+  "Couldn't open in editor": "Не удалось открыть в редакторе",
+  "No project open": "Проект не открыт",
+  "Open a recording project, or start one from a Library video, audio or image.": "Откройте проект записи или начните с видео, аудио или изображения из библиотеки.",
+  "Open project…": "Открыть проект…",
+  "Open project": "Открыть проект",
+  "Pick a recording project to edit": "Выберите проект записи для редактирования",
+  "No recording projects yet": "Проектов записи пока нет",
+  "Couldn't load projects": "Не удалось загрузить проекты",
+  "Projects": "Проекты"
 }

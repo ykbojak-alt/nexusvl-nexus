@@ -3,6 +3,7 @@
 import {
   AiBrain01Icon,
   CheckmarkSquare02Icon,
+  ClapperboardIcon,
   ClosedCaptionIcon,
   Copy01Icon,
   Delete02Icon,
@@ -17,7 +18,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { t } from "@/i18n";
-import { copyLink, copyPath, moveToTrash, openFile, openSource, redownload, REVEAL, revealFile, shareToAI } from "./act";
+import { copyLink, copyPath, moveToTrash, openFile, openInEditor, openSource, redownload, REVEAL, revealFile, shareToAI } from "./act";
 import { isImage, isMedia, isWeb, sourceUrl, type Asset } from "./model";
 
 export type Tool = "convert" | "subtitle" | "trim";
@@ -25,6 +26,8 @@ export type Tool = "convert" | "subtitle" | "trim";
 export type MenuHandlers = {
 
   tool?: (a: Asset, t: Tool) => void;
+  /** Open the asset in the editor (wrap into an editor project). Video/audio/image. */
+  openInEditor?: (a: Asset) => void;
 
   pick?: (a: Asset) => void;
   picked?: boolean;
@@ -63,7 +66,16 @@ export function assetMenu(a: Asset, h: MenuHandlers): DropdownMenuItem[] {
       ]
     : [];
 
+  // Video/audio/image can be opened in the editor (wrapped into a project).
+  // Defaults to the shared act(openInEditor) unless the caller overrides it.
+  const openEditor = h.openInEditor ?? openInEditor;
+  const editorItem: DropdownMenuItem[] =
+    (a.type === "video" || a.type === "audio" || a.type === "image")
+      ? [{ label: t("Open in editor"), icon: ClapperboardIcon, divider: true, onSelect: () => openEditor(a) }]
+      : [];
+
   return [
+    ...editorItem,
     { label: isWeb(a) ? t("Open in browser§legacy-bfcf57d4") : t("Open with default app"), icon: SquareArrowUpRight02Icon, onSelect: () => openFile(a) },
     { label: t(REVEAL), icon: Folder01Icon, onSelect: () => revealFile(a) },
     ...(!isImage(a) && !isWeb(a) ? [{ label: t("Send to AI"), description: t("Copies the transcript and key frames"), icon: AiBrain01Icon, onSelect: () => shareToAI(a) }] : []),

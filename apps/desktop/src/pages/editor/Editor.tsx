@@ -7,11 +7,14 @@ import { Select, type SelectOption } from "@/components/ui/select";
 import { go, useRoute } from "@/lib/route";
 import { notify } from "@/lib/notify";
 import { onEvent } from "@/lib/store";
-import { errText, invoke, reveal } from "@/lib/bridge";
-import { AlertDialog } from "@/components/ui/dialog";
+import { errText, invoke, native, reveal } from "@/lib/bridge";
+import { AlertDialog, Dialog } from "@/components/ui/dialog";
+import { Icon } from "@/parts";
+import { Film01Icon } from "@hugeicons/core-free-icons";
 import { TracksPanel, TrackInspector } from "./TracksPanel";
 import { LibraryPicker } from "./LibraryPicker";
 import type { Asset } from "@/pages/library/model";
+import type { ScreenRecording } from "@/lib/types";
 import type { LayerKind, TrackLayer, TextClip, CaptionStyle, TrackMarker } from "./tracks";
 import {
   addLayer,
@@ -128,6 +131,47 @@ export function Editor() {
   const [newW, setNewW] = useState(0);
   const [newH, setNewH] = useState(0);
   const [busy, setBusy] = useState(false);
+
+  // Empty-start project picker (W-070.17): with no projectId in the route the
+  // editor shows a hero with "Open project…" (list of recording projects) and
+  // "From Library…". Projects come from recorder_list (project recordings).
+  const [projPickerOpen, setProjPickerOpen] = useState(false);
+  const [projList, setProjList] = useState<ScreenRecording[] | null>(null);
+  const [projBusy, setProjBusy] = useState(false);
+  const openProjPicker = useCallback(async () => {
+    setProjPickerOpen(true);
+    if (projList) return;
+    try {
+      setProjBusy(true);
+      const list = await invoke<ScreenRecording[]>("recorder_list");
+      setProjList((list ?? []).filter((r) => r.projectId));
+    } catch (e) {
+      notify(t("Couldn't load projects"), errText(e));
+      setProjList([]);
+    } finally {
+      setProjBusy(false);
+    }
+  }, [projList]);
+
+  // "From Library…" on the empty start: pick a media asset, wrap it into a new
+  // editor project via editor_project_from_asset (same call as the Library
+  // "Open in editor"), then open that project. No projectId exists yet.
+  const [emptyLibPicking, setEmptyLibPicking] = useState(false);
+  const openFromLibraryAsset = useCallback(async (asset: Asset) => {
+    setLibPickerOpen(false);
+    if (emptyLibPicking) return;
+    try {
+      setEmptyLibPicking(true);
+      const r = await invoke<{ projectId: string } | string>("editor_project_from_asset", { assetId: asset.id });
+      const pid = typeof r === "string" ? r : r?.projectId;
+      if (!pid) throw new Error("no project id");
+      go("editor", { projectId: pid });
+    } catch (e) {
+      notify(t("Couldn't open in editor"), errText(e));
+    } finally {
+      setEmptyLibPicking(false);
+    }
+  }, [emptyLibPicking]);
 
   // W-070: shared playhead clock (video ↔ multi-track timeline) + layer state.
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -1290,7 +1334,6 @@ export function Editor() {
               <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />
               <CursorOverlay project={project} />
               <PreviewPanel projectId={projectId} />
-              <LibraryPicker open={libPickerOpen} busy={clipImporting} onOpenChange={setLibPickerOpen} onPick={(a) => void addFromLibrary(a)} />
               <div className="cp-editor-actions">
                 <Button
                   size="sm"
@@ -1420,16 +1463,35 @@ export function Editor() {
             </div>
           ) : (
             <div className="cp-pane cp-editor-hero">
-              <h2>{t("No project selected")}</h2>
-              <p>{t("Record a video first, then open it in the editor")}</p>
+              <h2>{t("No project open")}</h2>
+              <p>{t("Open a recording project, or start one from a Library video, audio or image.")}</p>
               <div className="cp-editor-hero-actions">
-                <Button onClick={() => go("record")}>{t("Go to Recordings")}</Button>
+                <Button onClick={() => void openProjPicker()}>{t("Open project…")}</Button>
+                <Button variant="secondary" onClick={() => setLibPickerOpen(true)}>{t("From Library…")}</Button>
                 <Button variant="ghost" onClick={handleBack}>{t("Back to Library")}</Button>
               </div>
             </div>
           )}
         </div>
       </div>
+
+      {/* Pickers live outside the project/empty switch so they open in both. */}
+      <LibraryPicker
+        open={libPickerOpen}
+        busy={projectId ? clipImporting : emptyLibPicking}
+        onOpenChange={setLibPickerOpen}
+        onPick={(a) => void (projectId ? addFromLibrary(a) : openFromLibraryAsset(a))}
+      />
+      <ProjectPicker
+        open={projPickerOpen}
+        busy={projBusy}
+        list={projList}
+        onOpenChange={setProjPickerOpen}
+        onPick={(pid) => {
+          setProjPickerOpen(false);
+          go("editor", { projectId: pid });
+        }}
+      />
 
       <AlertDialog
         open={overwriteAsk !== null}
@@ -2126,10 +2188,19 @@ function PreviewPanel({ projectId }: { projectId: string }) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [snap, setSnap] = useState<PreviewSnap | null>(null);
   const [mode, setMode] = useState<string | null>(null);
+  // W-070.17: which surface the owner wants — "panel" (in-panel bitmap canvas)
+  // or "window" (native GPU in its own OS window). Default panel so the editor
+  // shows a picture without a second window.
+  const [want, setWant] = useState<"panel" | "window">("panel");
   const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [scrubMs, setScrubMs] = useState<number | null>(null);
   const dragging = useRef(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  // Bitmap snapshot polling: draw decoded RGBA into the canvas. Runs only while
+  // a bitmap-backed session is open (native has no readable frame).
+  const snapTimer = useRef<number | null>(null);
+  const snapBusy = useRef(false);
 
   const refresh = useCallback(async (sid: string) => {
     try {
@@ -2140,9 +2211,52 @@ function PreviewPanel({ projectId }: { projectId: string }) {
     }
   }, []);
 
-  // Forward engine events → state refresh + warning list.
+  // Draw one base64-RGBA snapshot into the canvas (W-070.17 in-panel preview).
+  const drawSnapshot = useCallback(async (sid: string) => {
+    if (snapBusy.current) return;
+    snapBusy.current = true;
+    try {
+      const r = await invoke<{ width: number; height: number; rgba: string }>("editor_preview_snapshot", {
+        sessionId: sid,
+      });
+      const canvas = canvasRef.current;
+      if (!canvas || !r?.rgba || !r.width || !r.height) return;
+      const bin = atob(r.rgba);
+      const n = bin.length;
+      const bytes = new Uint8Array(n);
+      for (let i = 0; i < n; i++) bytes[i] = bin.charCodeAt(i);
+      if (canvas.width !== r.width) canvas.width = r.width;
+      if (canvas.height !== r.height) canvas.height = r.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const img = new ImageData(new Uint8ClampedArray(bytes.buffer, 0, r.width * r.height * 4), r.width, r.height);
+      ctx.putImageData(img, 0, 0);
+    } catch {
+      /* native surface has no readable frame, or the session closed */
+    } finally {
+      snapBusy.current = false;
+    }
+  }, []);
+
+  // Poll snapshots ~12 fps while a bitmap session is open.
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || mode !== "bitmap") return;
+    const tick = () => void drawSnapshot(sessionId);
+    tick();
+    snapTimer.current = window.setInterval(tick, 80);
+    return () => {
+      if (snapTimer.current != null) {
+        window.clearInterval(snapTimer.current);
+        snapTimer.current = null;
+      }
+    };
+  }, [sessionId, mode, drawSnapshot]);
+
+  // Forward engine events → state refresh + warning list. Only in the native
+  // app — the browser mock has no Tauri event runtime (the snapshot polling
+  // below drives the in-panel canvas without these events).
+  useEffect(() => {
+    if (!sessionId || !native) return;
     const offs: (() => void)[] = [];
     let dead = false;
     const reg = (p: Promise<() => void>) =>
@@ -2181,7 +2295,8 @@ function PreviewPanel({ projectId }: { projectId: string }) {
     try {
       const res = await invoke<PreviewOpenResult>("editor_preview_open", {
         projectId,
-        mode: "auto",
+        // Panel = in-panel bitmap canvas; window = native GPU OS window.
+        mode: want === "panel" ? "bitmap" : "auto",
       });
       setSessionId(res.sessionId);
       setSnap(res.state);
@@ -2192,7 +2307,7 @@ function PreviewPanel({ projectId }: { projectId: string }) {
     } finally {
       setBusy(false);
     }
-  }, [busy, projectId]);
+  }, [busy, projectId, want]);
 
   const closePreview = useCallback(async () => {
     if (!sessionId) return;
@@ -2332,6 +2447,26 @@ function PreviewPanel({ projectId }: { projectId: string }) {
     <div className="cp-editor-preview">
       <div className="cp-editor-preview-head">
         <b>{t("Live preview")}</b>
+        {!sessionId && (
+          <div className="cp-editor-preview-modeswitch" role="group" aria-label={t("Preview surface")}>
+            <Button
+              size="sm"
+              variant={want === "panel" ? "secondary" : "ghost"}
+              aria-pressed={want === "panel"}
+              onClick={() => setWant("panel")}
+            >
+              {t("Panel")}
+            </Button>
+            <Button
+              size="sm"
+              variant={want === "window" ? "secondary" : "ghost"}
+              aria-pressed={want === "window"}
+              onClick={() => setWant("window")}
+            >
+              {t("Window")}
+            </Button>
+          </div>
+        )}
         {sessionId ? (
           <Button size="sm" variant="ghost" onClick={() => void closePreview()}>
             {t("Close")}
@@ -2344,6 +2479,11 @@ function PreviewPanel({ projectId }: { projectId: string }) {
       </div>
       {sessionId && snap && (
         <div className="cp-editor-preview-body">
+          {mode === "bitmap" && (
+            <div className="cp-editor-preview-canvas-wrap">
+              <canvas ref={canvasRef} className="cp-editor-preview-canvas" aria-label={t("Live preview")} />
+            </div>
+          )}
           <div className="cp-editor-preview-transport" role="group" aria-label={t("Preview transport")}>
             <Button size="sm" variant="ghost" aria-label={t("Previous frame")} onClick={() => void cmd("editor_preview_step", { deltaFrames: -1 })}>
               {"−1"}
@@ -2393,7 +2533,7 @@ function PreviewPanel({ projectId }: { projectId: string }) {
             )}
           </div>
           <div className="cp-editor-preview-badges">
-            <span className="cp-editor-preview-badge">{mode === "native" ? t("native GPU") : t("bitmap fallback")}</span>
+            <span className="cp-editor-preview-badge">{mode === "native" ? t("native GPU") : t("bitmap · in panel")}</span>
             {snap.degradeLevel && snap.degradeLevel !== "full" && (
               <span className="cp-editor-preview-badge cp-editor-preview-badge-warn">
                 {t("degraded")}: {snap.degradeLevel}
@@ -2440,3 +2580,62 @@ const EXPORT_PRESETS: SelectOption[] = [
   { value: "mp4-square-1080", label: "MP4 square 1080", description: "1080×1080 @ 30 fps, 1:1 aspect" },
   { value: "source-match-archive", label: "Source match archive", description: "Source resolution/FPS, archive quality" },
 ];
+
+// Project picker for the empty editor start (W-070.17): lists recording
+// projects (recorder_list entries that carry a projectId) so the owner can
+// open one without going through the Library. Mirrors LibraryPicker's layout.
+function ProjectPicker({
+  open,
+  busy,
+  list,
+  onOpenChange,
+  onPick,
+}: {
+  open: boolean;
+  busy: boolean;
+  list: ScreenRecording[] | null;
+  onOpenChange: (open: boolean) => void;
+  onPick: (projectId: string) => void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("Open project")}
+      description={t("Pick a recording project to edit")}
+      size="lg"
+      closeLabel={t("Close")}
+    >
+      <div className="cp-libpick">
+        {busy && !list ? (
+          <div className="cp-libpick-empty">{t("Loading…")}</div>
+        ) : !list || list.length === 0 ? (
+          <div className="cp-libpick-empty">{t("No recording projects yet")}</div>
+        ) : (
+          <ul className="cp-libpick-list" role="listbox" aria-label={t("Projects")}>
+            {list.map((r) => (
+              <li key={r.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected="false"
+                  className="cp-libpick-item"
+                  disabled={busy}
+                  onClick={() => onPick(r.projectId!)}
+                >
+                  <span className="cp-libpick-ic">
+                    <Icon icon={Film01Icon} size={16} />
+                  </span>
+                  <span className="cp-libpick-main">
+                    <span className="cp-libpick-title">{r.title || r.projectId}</span>
+                    <span className="cp-libpick-meta">{formatSeconds((r.durationMs ?? 0) / 1000)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Dialog>
+  );
+}

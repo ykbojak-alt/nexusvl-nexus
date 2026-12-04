@@ -21,12 +21,10 @@ import {
 import { useMemo } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { joinList, t, tAny } from "@/i18n";
-import { invoke, native, platform, windowCtl } from "@/lib/bridge";
-import { notify } from "@/lib/notify";
+import { native, platform, windowCtl } from "@/lib/bridge";
 import { shortcut } from "@/lib/os";
 import { go, useRoute, type Page } from "@/lib/route";
 import { isActive, useApp } from "@/lib/store";
-import type { ScreenRecording } from "@/lib/types";
 import { NexusVLLogo, Icon, MiniRing, type HugeIcon } from "@/parts";
 import { Checklist } from "@/dialogs/Onboarding";
 import { downloadSniffed, openDialog } from "./actions";
@@ -87,18 +85,10 @@ export function Sidebar({ onToggle }: { onToggle: () => void }) {
   // Screen recording (built-in native recorder): always available.
   nav.push(["record", RecordIcon, t("Record"), ""]);
 
-  // "Editor" rail entry: opens the editor for the most recent recording that
-  // has a project manifest (flat recordings have no project to edit).
-  const openEditor = async () => {
-    try {
-      const items = await invoke<ScreenRecording[]>("recorder_list");
-      const proj = items.find((r) => r.projectId);
-      if (proj?.projectId) go("editor", { projectId: proj.projectId });
-      else go("editor");
-    } catch {
-      notify(t("Couldn't open editor"));
-    }
-  };
+  // "Editor" rail entry: opens the editor EMPTY (W-070.17) — the empty state
+  // offers "Open project…" / "From Library…". No auto-open of the latest
+  // project (the owner asked for an empty start).
+  const openEditor = () => go("editor");
 
 
   const mcpOn = settings?.mcpOn ?? true;

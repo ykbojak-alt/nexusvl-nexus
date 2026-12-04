@@ -213,6 +213,19 @@ export function openFile(a: Asset) {
 export function openProject(a: Asset) {
   invoke("site_open_project", { id: a.id }).catch((e) => notify(t("Couldn't open the AI-rebuilt project"), errText(e)));
 }
+
+/** Wrap a video/audio/image asset into an editor project and open it (W-070.17:
+ * same flow as the Detail "Open in editor" button, reused by the tile context
+ * menu). Returns nothing; navigates on success. */
+export function openInEditor(a: Asset) {
+  invoke<{ projectId: string } | string>("editor_project_from_asset", { assetId: a.id })
+    .then((r) => {
+      const pid = typeof r === "string" ? r : r?.projectId;
+      if (!pid) throw new Error("no project id");
+      go("editor", { projectId: pid });
+    })
+    .catch((e) => notify(t("Couldn't open in editor"), errText(e)));
+}
 export function revealProject(dir: string) {
   reveal(dir).catch((e) => notify(t("Couldn't open the folder"), errText(e)));
 }
