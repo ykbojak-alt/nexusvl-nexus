@@ -238,7 +238,10 @@ function Actions({ a, onAskTrash, onAskRemove, onTool }: DetailProps) {
     <div className="cp-dactions">
       <TipIcon size="sm" variant="secondary" icon={SquareArrowUpRight02Icon} label={isWeb(a) ? t("Open in browser§legacy-bfcf57d4") : t("Open with default app")} onClick={() => openFile(a)} />
       <TipIcon size="sm" variant="secondary" icon={Folder01Icon} label={t(REVEAL)} onClick={() => revealFile(a)} />
-      {(isVideo(a) || isAudio(a)) && <OpenInEditor a={a} />}
+      {/* Video only: the editor wraps the file as screen.mp4, so an audio-only
+          asset would produce a broken project (CODEX F-4). Audio editing in the
+          editor is a separate feature; the backend still accepts audio. */}
+      {isVideo(a) && <OpenInEditor a={a} />}
       {isSite(a) && <SiteButtons a={a} />}
       {!isImage(a) && !isWeb(a) && <ShareButton a={a} />}
       {url && <TipIcon size="sm" variant="secondary" icon={Link01Icon} label={t("Copy source link")} onClick={() => copyLink(a)} />}
