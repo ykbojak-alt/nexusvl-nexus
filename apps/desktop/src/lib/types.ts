@@ -149,12 +149,9 @@ export type Settings = {
   recorderEnabled?: boolean;
 
   recorderBin?: string;
-
-  /** Folder the recorder app saves into; recorder_import_scan pulls new videos from it. Empty = off. */
-  recorderImportDir?: string;
 };
 
-/// One screen recording made through the external recorder app (Capptivo), as stored by the backend.
+/// One screen recording kept in the library, as stored by the backend.
 export type ScreenRecording = {
   id: number;
   path: string;
@@ -179,8 +176,6 @@ export type ScreenRecording = {
 /// recorder_status payload.
 export type RecorderStatus = {
   enabled: boolean;
-  bin: string;
-  resolved?: string | null;
   status?: { state: "idle" | "recording" | "unavailable"; started_at?: number; reason?: string };
   /** M3: local speech-recognition readiness (faster-whisper component + model). */
   whisper?: { available: boolean; model: string; modelReady: boolean };

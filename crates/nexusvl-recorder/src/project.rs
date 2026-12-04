@@ -374,9 +374,23 @@ impl ProjectStore {
         Ok(self.projects_dir().join(id))
     }
 
+    /// Fresh `rec_<ms>` id, suffixed `-2`, `-3`, … while the dir exists —
+    /// two wraps/creates inside the same millisecond must not share a dir.
+    fn fresh_id(&self) -> String {
+        let base = format!("rec_{}", now_ms());
+        let mut id = base.clone();
+        for n in 2..1000u32 {
+            if !self.projects_dir().join(&id).exists() {
+                return id;
+            }
+            id = format!("{base}-{n}");
+        }
+        format!("{base}-{}", now_ms())
+    }
+
     /// Create a fresh project dir + stub manifest. Returns `(id, dir)`.
     pub fn create(&self, title: Option<String>) -> Result<(String, PathBuf)> {
-        let id = format!("rec_{}", now_ms());
+        let id = self.fresh_id();
         let dir = self.project_dir(&id)?;
         std::fs::create_dir_all(&dir)?;
         let now = iso_utc(now_ms());
@@ -536,7 +550,7 @@ impl ProjectStore {
     /// then writes manifest + minimal meta. No migration of the source file —
     /// the library keeps pointing at its own path.
     pub fn wrap_file(&self, video: &Path, title: Option<String>) -> Result<FinalizedProject> {
-        let id = format!("rec_{}", now_ms());
+        let id = self.fresh_id();
         let dir = self.project_dir(&id)?;
         std::fs::create_dir_all(&dir)?;
         let screen_path = dir.join("screen.mp4");

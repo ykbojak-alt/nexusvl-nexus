@@ -57,8 +57,10 @@ pub struct PreviewFrame {
 
 /// How often the pump refreshes the preview slot.
 const PREVIEW_INTERVAL: Duration = Duration::from_millis(250);
-/// Preview width cap; height follows the source aspect.
-const PREVIEW_MAX_W: u32 = 320;
+/// Preview width cap; height follows the source aspect. 240px keeps the
+/// base64 frame payload ~0.6–1.0 MB/s at 4 fps (CODEX F-5: 320px measured
+/// 1.2–1.8 MB/s over IPC) while staying legible for a live thumbnail.
+const PREVIEW_MAX_W: u32 = 240;
 
 /// Box-downscale a BGRA RawFrame (honoring row stride) to at most
 /// `PREVIEW_MAX_W` px wide. Nearest-block average — cheap enough to run a

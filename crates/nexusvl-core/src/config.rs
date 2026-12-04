@@ -207,13 +207,10 @@ pub struct Settings {
     pub wangp_model: String,
     /// WAN-мост (WanGP): разрешена ли локальная генерация видео через WanGP
     pub wangp_on: bool,
-    /// Screen recording through the external Capptivo app (experimental; off by default)
+    /// Screen recording through the recorder pipeline (experimental; off by default)
     pub recorder_enabled: bool,
-    /// Path/name of the recorder binary; empty = look up `capptivo` on PATH
+    /// Path/name of the recorder sidecar binary; empty = look up `capptivo` on PATH
     pub recorder_bin: String,
-    /// Folder the recorder app saves into; `recorder_import_scan` pulls new videos
-    /// from it into the library. Empty = auto-import off (manual "Import recording" still works)
-    pub recorder_import_dir: String,
 }
 
 impl Default for Settings {
@@ -261,7 +258,6 @@ impl Default for Settings {
             // Per-user opt-out via Settings; existing stored values win.
             recorder_enabled: cfg!(windows),
             recorder_bin: String::new(),
-            recorder_import_dir: String::new(),
         }
     }
 }

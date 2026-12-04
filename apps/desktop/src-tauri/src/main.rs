@@ -729,7 +729,7 @@ fn main() {
                 }
             });
             app.manage(App { core });
-            // Screen recorder session slot (Capptivo sidecar; created lazily on first start)
+            // Screen recorder session slot (JSON-lines sidecar; created lazily on first start)
             app.manage(recorder_cmds::RecorderSlot::default());
             // Native in-process capture session (W-REC-R1; stays empty unless the
             // `native-recorder` feature compiled a backend in and it was used)

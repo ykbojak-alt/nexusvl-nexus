@@ -911,7 +911,7 @@ function LazyField({
   type,
   check,
 }: {
-  k: "llmBaseUrl" | "llmModel" | "proxyUrl" | "wangpRoot" | "wangpModel" | "recorderBin" | "recorderImportDir" | "ttsVoice";
+  k: "llmBaseUrl" | "llmModel" | "proxyUrl" | "wangpRoot" | "wangpModel" | "recorderBin" | "ttsVoice";
   value: string;
   label: string;
   placeholder?: string;

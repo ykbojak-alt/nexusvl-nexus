@@ -9,7 +9,7 @@
 //!   [`NativeSession`], the native counterpart of `RecorderSlot` (sidecar).
 //! - [`backend`] — returns the compiled-in platform backend, or `None` when
 //!   the `native-recorder` cargo feature is off / the OS has no backend.
-//!   Callers treat `None` as "use the sidecar/Capptivo flow" — the runtime
+//!   Callers treat `None` as "use the sidecar flow" — the runtime
 //!   `recorderEnabled` setting remains the second gate on top.
 //!
 //! Feature chain: `nexusvl-desktop/native-recorder` →

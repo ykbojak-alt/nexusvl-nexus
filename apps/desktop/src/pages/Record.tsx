@@ -570,7 +570,6 @@ export function Record() {
                     {native && <span> · native</span>}
                   </span>
                 </div>
-                {status?.resolved && <code className="cp-gen-path">{status.resolved}</code>}
               </div>
 
               <CaptureOptions
