@@ -270,5 +270,11 @@
   "Recorder is busy": "La grabadora está ocupada",
   "Import recording…": "Importar grabación…",
   "Video§file type in the video file picker": "Vídeo",
-  "Only video files can be imported as recordings": "Solo se pueden importar archivos de video como grabaciones"
+  "Only video files can be imported as recordings": "Solo se pueden importar archivos de video como grabaciones",
+  "Clip has no media source": "El clip no tiene origen multimedia",
+  "Clip not found in this project": "Clip no encontrado en este proyecto",
+  "Clip has no duration to detach": "El clip no tiene duración que extraer",
+  "The media file is missing: {path}": "Falta el archivo multimedia: {path}",
+  "This video has no audio track": "Este vídeo no tiene pista de audio",
+  "This clip is already an audio clip": "Este clip ya es un clip de audio"
 }

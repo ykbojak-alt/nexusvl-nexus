@@ -999,6 +999,11 @@ export function createMock() {
       width: 1920,
       height: 1080,
     }),
+    recorder_project_detach_audio: async ({ clipId }: { clipId?: string }) => ({
+      file: "media/screen-audio.m4a",
+      clipId: `detached-${clipId ?? "mock"}`,
+      layerId: "audio",
+    }),
     recorder_project_transcribe: async () => ({ srt: "", vtt: "", lang: "en", cues: 0 }),
     recorder_project_narrate: async () => ({ clips: 3, warnings: [] }),
     recorder_project_waveform: ({ file }: { file?: string }) => ({

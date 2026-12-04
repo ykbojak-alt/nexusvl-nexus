@@ -803,6 +803,158 @@ pub async fn recorder_project_media_relink(
     Ok(json!({ "relinked": relinked, "file": rel }))
 }
 
+/// Detach the audio track of a video clip into its own audio clip.
+///
+/// `ffmpeg -map 0:a:0` extracts the FIRST audio stream (AAC `.m4a`) into
+/// `<project_dir>/media/` — when a file carries several audio tracks only
+/// the first is kept (documented limitation; a multi-track picker is a UI
+/// concern). The new audio clip copies the video clip's `srcInMs`/`srcOutMs`/
+/// `timelineStartMs`/`speed`, so it stays sample-synced even for trimmed or
+/// retimed clips. It lands on the first `kind:"audio"` layer, or a new
+/// `"Detached audio"` layer is appended when none exists. The video clip is
+/// NOT muted — callers that want "audio only on the new track" set
+/// `muted` themselves via `layers_save`.
+#[tauri::command]
+pub async fn recorder_project_detach_audio(
+    app: State<'_, App>,
+    project_id: String,
+    clip_id: String,
+) -> R<Value> {
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+
+    let mut doc = store
+        .load_layers(&project_id)
+        .map_err(e)?
+        .unwrap_or_else(|| json!({"version": 1, "layers": []}));
+    if doc.get("layers").and_then(Value::as_array).is_none() {
+        doc["layers"] = json!([]);
+    }
+
+    // Locate the clip and snapshot the fields the audio clip inherits.
+    let mut found: Option<(String, i64, i64, i64, f64)> = None;
+    for layer in doc["layers"].as_array().cloned().unwrap_or_default() {
+        let kind = layer.get("kind").and_then(Value::as_str).unwrap_or("video");
+        for clip in layer.get("clips").and_then(Value::as_array).cloned().unwrap_or_default() {
+            if clip.get("id").and_then(Value::as_str) != Some(clip_id.as_str()) {
+                continue;
+            }
+            if kind == "audio" {
+                return Err(tr!("This clip is already an audio clip"));
+            }
+            let file = clip
+                .pointer("/source/file")
+                .and_then(Value::as_str)
+                .ok_or_else(|| tr!("Clip has no media source"))?
+                .to_string();
+            if !nexusvl_editor_engine::is_safe_project_rel(&file) {
+                return Err(tr!("Clip media file must be a path inside the project"));
+            }
+            let num = |k: &str, d: i64| clip.get(k).and_then(Value::as_i64).unwrap_or(d);
+            let speed = clip.get("speed").and_then(Value::as_f64).unwrap_or(1.0);
+            found = Some((
+                file,
+                num("srcInMs", 0),
+                num("srcOutMs", 0),
+                num("timelineStartMs", 0),
+                if speed > 0.0 { speed } else { 1.0 },
+            ));
+            break;
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    let (file, src_in, src_out, tl_start, speed) =
+        found.ok_or_else(|| tr!("Clip not found in this project"))?;
+    if src_out <= src_in {
+        return Err(tr!("Clip has no duration to detach"));
+    }
+
+    let src = dir.join(&file);
+    if !src.is_file() {
+        return Err(tr!("The media file is missing: {path}", path = src.display()));
+    }
+    let tools = app.core.toolbox();
+    let probe = nexusvl_core::ffmpeg::probe(&tools, &src).await.map_err(e)?;
+    if !probe.has_audio {
+        return Err(tr!("This video has no audio track"));
+    }
+
+    // Extract to media/<stem>-audio.m4a with the same dedupe scheme as
+    // import_media_into_project.
+    let stem = src
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "audio".into());
+    let media_dir = dir.join("media");
+    std::fs::create_dir_all(&media_dir).map_err(e)?;
+    let mut out = media_dir.join(format!("{stem}-audio.m4a"));
+    for n in 2..1000u32 {
+        if !out.exists() {
+            break;
+        }
+        out = media_dir.join(format!("{stem}-audio-{n}.m4a"));
+    }
+    let mut cmd = tools.command(nexusvl_core::tools::Tool::Ffmpeg).map_err(e)?;
+    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(&src)
+        .args(["-map", "0:a:0", "-vn", "-c:a", "aac", "-b:a", "192k"])
+        .arg(&out);
+    nexusvl_core::tools::run_ok(cmd).await.map_err(e)?;
+    let rel = format!("media/{}", out.file_name().unwrap().to_string_lossy());
+
+    // Append the audio clip to the first audio layer, or create one.
+    let layers = doc["layers"].as_array_mut().unwrap();
+    let audio_layer = layers
+        .iter_mut()
+        .find(|l| l.get("kind").and_then(Value::as_str) == Some("audio"));
+    let mut layer_id;
+    let clip_id_new = format!("detached-{}", nexusvl_core::util::now_ms());
+    let clip_json = json!({
+        "id": clip_id_new,
+        "source": { "kind": "project", "file": rel },
+        "srcInMs": src_in,
+        "srcOutMs": src_out,
+        "timelineStartMs": tl_start,
+        "speed": speed,
+    });
+    match audio_layer {
+        Some(l) => {
+            layer_id = l
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("audio")
+                .to_string();
+            if l.get("clips").and_then(Value::as_array).is_none() {
+                l["clips"] = json!([]);
+            }
+            l["clips"].as_array_mut().unwrap().push(clip_json);
+        }
+        None => {
+            layer_id = "audio".to_string();
+            let mut layer = json!({
+                "id": "audio",
+                "kind": "audio",
+                "name": "Detached audio",
+                "enabled": true,
+                "locked": false,
+                "opacity": 1.0,
+                "blend": "normal",
+                "clips": [clip_json],
+            });
+            if layers.iter().any(|l| l.get("id").and_then(Value::as_str) == Some("audio")) {
+                layer["id"] = json!("audio-2");
+                layer_id = "audio-2".into();
+            }
+            layers.push(layer);
+        }
+    }
+    store.save_layers(&project_id, &doc).map_err(e)?;
+    Ok(json!({ "file": rel, "clipId": clip_id_new, "layerId": layer_id }))
+}
+
 /// Narration track (0.7.0): synthesize each `captions.json` cue with the
 /// configured TTS provider (Fish Audio) and place the results as clips on
 /// a dedicated audio layer (`"narration"`) in `layers.json`, timed to the

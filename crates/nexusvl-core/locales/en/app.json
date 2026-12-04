@@ -82,5 +82,11 @@
   "Recorder is busy": "Recorder is busy",
   "Import recording…": "Import recording…",
   "Video§file type in the video file picker": "Video",
-  "Only video files can be imported as recordings": "Only video files can be imported as recordings"
+  "Only video files can be imported as recordings": "Only video files can be imported as recordings",
+  "Clip has no media source": "Clip has no media source",
+  "Clip not found in this project": "Clip not found in this project",
+  "Clip has no duration to detach": "Clip has no duration to detach",
+  "The media file is missing: {path}": "The media file is missing: {path}",
+  "This video has no audio track": "This video has no audio track",
+  "This clip is already an audio clip": "This clip is already an audio clip"
 }
