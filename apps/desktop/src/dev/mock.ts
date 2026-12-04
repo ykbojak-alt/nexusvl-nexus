@@ -999,11 +999,42 @@ export function createMock() {
       width: 1920,
       height: 1080,
     }),
-    recorder_project_detach_audio: async ({ clipId }: { clipId?: string }) => ({
-      file: "media/screen-audio.m4a",
-      clipId: `detached-${clipId ?? "mock"}`,
-      layerId: "audio",
-    }),
+    recorder_project_detach_audio: async ({ clipId }: { clipId?: string }) => {
+      // Mirror the backend: append a detached audio clip to an audio layer (or
+      // create one) so the editor's reload shows the result in the demo.
+      const detachedId = `detached-${clipId ?? "mock"}`;
+      let src: MockLayer | undefined;
+      for (const l of mockLayersDoc.layers) {
+        const c = l.clips?.find((x) => x.id === clipId);
+        if (c) {
+          src = l;
+          break;
+        }
+      }
+      const found = src && clipId ? src.clips?.find((x) => x.id === clipId) : undefined;
+      let audioLayer = mockLayersDoc.layers.find((l) => l.kind === "audio");
+      if (!audioLayer) {
+        audioLayer = { id: "trk_audio", kind: "audio", name: "Detached audio", enabled: true, locked: false, opacity: 1, blend: "normal", clips: [] };
+        mockLayersDoc.layers.push(audioLayer);
+      }
+      if (!audioLayer.clips) audioLayer.clips = [];
+      audioLayer.clips.push({
+        id: detachedId,
+        source: { kind: "project", file: "media/screen-audio.m4a" },
+        srcInMs: (found?.srcInMs as number) ?? 0,
+        srcOutMs: (found?.srcOutMs as number) ?? 4000,
+        timelineStartMs: (found?.timelineStartMs as number) ?? 0,
+        speed: 1,
+        transform: null,
+        crop: null,
+        volume: 1,
+        gainDb: null,
+        muted: false,
+        fadeInMs: 0,
+        fadeOutMs: 0,
+      });
+      return { file: "media/screen-audio.m4a", clipId: detachedId, layerId: audioLayer.id };
+    },
     recorder_project_transcribe: async () => ({ srt: "", vtt: "", lang: "en", cues: 0 }),
     recorder_project_narrate: async () => ({ clips: 3, warnings: [] }),
     recorder_project_waveform: ({ file }: { file?: string }) => ({

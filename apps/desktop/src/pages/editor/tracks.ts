@@ -345,6 +345,40 @@ export function removeClip(layer: TrackLayer, clipId: string): TrackLayer {
   return { ...layer, clips: layer.clips.filter((c) => c.id !== clipId) };
 }
 
+/**
+ * Move a clip from one layer to another, landing at `timelineStartMs`. Used by
+ * cross-track drag. Returns the layers array unchanged if either layer is
+ * missing, the target is locked, or the source/target kinds are incompatible
+ * (video/image ↔ audio — a clip can't change media type by dragging). The moved
+ * clip keeps its id so selection/undo stay stable.
+ */
+export function moveClipToLayer(
+  layers: TrackLayer[],
+  fromLayerId: string,
+  clipId: string,
+  toLayerId: string,
+  timelineStartMs: number,
+): TrackLayer[] {
+  if (fromLayerId === toLayerId) {
+    return layers.map((l) =>
+      l.id === fromLayerId ? moveClip(l, clipId, timelineStartMs) : l,
+    );
+  }
+  const from = layers.find((l) => l.id === fromLayerId);
+  const to = layers.find((l) => l.id === toLayerId);
+  if (!from || !to || to.locked) return layers;
+  const clip = from.clips.find((c) => c.id === clipId);
+  if (!clip) return layers;
+  const isAudio = (k: LayerKind) => k === "audio";
+  if (isAudio(from.kind) !== isAudio(to.kind)) return layers;
+  const moved: TrackClip = { ...clip, timelineStartMs: Math.max(0, Math.round(timelineStartMs)) };
+  return layers.map((l) => {
+    if (l.id === fromLayerId) return { ...l, clips: l.clips.filter((c) => c.id !== clipId) };
+    if (l.id === toLayerId) return { ...l, clips: [...l.clips, moved] };
+    return l;
+  });
+}
+
 /** Delete a clip by id (alias of removeClip with an explicit name for quick-wins). */
 export function deleteClip(layer: TrackLayer, clipId: string): TrackLayer {
   return removeClip(layer, clipId);
@@ -476,12 +510,83 @@ export function splitClip(layer: TrackLayer, clipId: string, atMs: number): Trac
   };
 }
 
-/** Snap a ms to the playhead when within `thresholdMs`, else to a `gridMs` multiple (grid 0 = off). */
-export function snapMs(ms: number, opts: { playheadMs?: number; thresholdMs?: number; gridMs?: number }): number {
-  const { playheadMs, thresholdMs = 120, gridMs = 0 } = opts;
-  if (playheadMs !== undefined && Math.abs(ms - playheadMs) <= thresholdMs) return Math.round(playheadMs);
+/**
+ * Snap a ms to the nearest "magnetic" target within `thresholdMs`: the playhead,
+ * any of `targets` (other clip edges, markers), else the `gridMs` multiple
+ * (grid 0 = off). Targets win over the grid when they are closer.
+ */
+export function snapMs(
+  ms: number,
+  opts: { playheadMs?: number; thresholdMs?: number; gridMs?: number; targets?: number[] },
+): number {
+  const { playheadMs, thresholdMs = 120, gridMs = 0, targets = [] } = opts;
+  let best: number | null = null;
+  let bestDist = Infinity;
+  const consider = (t: number) => {
+    const d = Math.abs(ms - t);
+    if (d <= thresholdMs && d < bestDist) {
+      best = Math.round(t);
+      bestDist = d;
+    }
+  };
+  if (playheadMs !== undefined) consider(playheadMs);
+  for (const t of targets) consider(t);
+  if (best !== null) return best;
   if (gridMs > 0) return Math.round(ms / gridMs) * gridMs;
   return Math.round(ms);
+}
+
+/**
+ * Timeline viewport: a window `[startMs, startMs+spanMs)` of the output timeline
+ * the panel draws. Default = the whole duration. Zoom keeps `anchorMs` (the time
+ * under the cursor / playhead) fixed on screen while the span shrinks/grows.
+ */
+export type TimelineView = { startMs: number; spanMs: number };
+
+export function fullView(durationMs: number): TimelineView {
+  return { startMs: 0, spanMs: Math.max(1, durationMs) };
+}
+
+/** Clamp a view so it never scrolls past the ends or zooms out beyond the full duration. */
+export function clampView(view: TimelineView, durationMs: number, minSpanMs: number): TimelineView {
+  const dur = Math.max(1, durationMs);
+  const span = Math.min(dur, Math.max(minSpanMs, view.spanMs));
+  const start = Math.min(Math.max(0, view.startMs), Math.max(0, dur - span));
+  return { startMs: Math.round(start), spanMs: Math.round(span) };
+}
+
+/**
+ * Zoom in (factor > 1) or out (< 1) around `anchorMs`, keeping that time at the
+ * same on-screen fraction. Returns a clamped view; a factor of 1 or a full-dur
+ * duration is a no-op.
+ */
+export function zoomView(
+  view: TimelineView,
+  factor: number,
+  anchorMs: number,
+  durationMs: number,
+  minSpanMs: number,
+): TimelineView {
+  if (!(factor > 0) || factor === 1) return clampView(view, durationMs, minSpanMs);
+  const frac = view.spanMs > 0 ? (anchorMs - view.startMs) / view.spanMs : 0.5;
+  const spanMs = view.spanMs / factor;
+  const startMs = anchorMs - frac * spanMs;
+  return clampView({ startMs, spanMs }, durationMs, minSpanMs);
+}
+
+/** Pan the view by `deltaMs` (positive = later in time), clamped to the ends. */
+export function panView(view: TimelineView, deltaMs: number, durationMs: number, minSpanMs: number): TimelineView {
+  return clampView({ startMs: view.startMs + deltaMs, spanMs: view.spanMs }, durationMs, minSpanMs);
+}
+
+/** Time → percent within the view (0 at view start, 100 at view end). */
+export function viewPct(view: TimelineView, ms: number): number {
+  return view.spanMs > 0 ? ((ms - view.startMs) / view.spanMs) * 100 : 0;
+}
+
+/** Percent within the view → time. */
+export function viewMs(view: TimelineView, pct: number): number {
+  return view.startMs + (pct / 100) * view.spanMs;
 }
 
 function clamp(v: number, lo: number, hi: number): number {

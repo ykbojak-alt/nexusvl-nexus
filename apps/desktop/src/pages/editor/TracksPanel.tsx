@@ -24,20 +24,30 @@ import {
   PencilEdit01Icon,
   PlusIcon,
   RedoIcon,
+  RefreshIcon,
   ScissorIcon,
   TextFontIcon,
   UndoIcon,
   ViewOffSlashIcon,
+  ZoomInAreaIcon,
+  ZoomOutAreaIcon,
 } from "@hugeicons/core-free-icons";
 import {
   addLayer,
   clipOutEndMs,
-  moveClip,
+  clampView,
+  fullView,
+  moveClipToLayer,
   moveLayer,
+  panView,
   removeLayer,
   snapMs,
   trimClip,
+  viewMs,
+  viewPct,
+  zoomView,
   type ClipTransition,
+  type TimelineView,
   type TransitionKind,
   type TrackClip,
   type TrackLayer,
@@ -50,6 +60,18 @@ import {
   DEFAULT_CAPTION_STYLE,
 } from "./tracks";
 import { Filmstrip, Waveform } from "./clipMedia";
+
+// Minimum visible span when zoomed in — 1 s keeps clips grabbable.
+const MIN_SPAN_MS = 1000;
+
+// Resolve the layer id under a screen point (for cross-track clip drops). The
+// lane carries data-layer-id; walk up from the hit element to find it.
+function laneLayerIdAt(clientX: number, clientY: number): string | null {
+  const el = document.elementFromPoint(clientX, clientY);
+  if (!el) return null;
+  const lane = (el as HTMLElement).closest<HTMLElement>("[data-layer-id]");
+  return lane?.dataset.layerId ?? null;
+}
 
 function formatMs(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000));
@@ -104,6 +126,7 @@ export function TracksPanel({
   onUndo,
   onRedo,
   onEndDrag,
+  onCancelDrag,
   onRelinkClip,
   onAddTextClip,
   markers,
@@ -133,6 +156,7 @@ export function TracksPanel({
   onUndo: () => void;
   onRedo: () => void;
   onEndDrag: () => void;
+  onCancelDrag: () => void;
   onRelinkClip: (layerId: string, clipId: string, file: string) => void;
   onAddTextClip: () => void;
   markers: TrackMarker[];
@@ -152,6 +176,20 @@ export function TracksPanel({
   // Position (ms) of the last snap the drag landed on — drawn as a guide line
   // on the ruler so the snap is visible, not just felt. null = not snapped.
   const [snapLineMs, setSnapLineMs] = useState<number | null>(null);
+  // Timeline viewport (zoom/pan). Default = the whole duration; ctrl+wheel zooms
+  // around the cursor, drag on the ruler pans. Clamped to [MIN_SPAN, duration].
+  const [view, setView] = useState<TimelineView>(() => fullView(durationMs));
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  // Ruler-pan bookkeeping (drag on the ruler scrolls instead of seeking).
+  const panStart = useRef<{ x: number; startMs: number } | null>(null);
+  // True while a pan actually moved; suppresses the seek-click that follows.
+  const panMovedRef = useRef(false);
+
+  // Reset the viewport whenever the duration changes shape (new project/asset).
+  useEffect(() => {
+    setView((v) => clampView(v, durationMs, MIN_SPAN_MS));
+  }, [durationMs]);
 
 
   // UI shows the highest-priority layer at the top = reverse of the data array.
@@ -163,46 +201,128 @@ export function TracksPanel({
       if (!el || durationMs <= 0) return 0;
       const rect = el.getBoundingClientRect();
       const pct = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-      return Math.round(pct * durationMs);
+      return Math.round(viewMs(viewRef.current, pct * 100));
     },
     [durationMs],
   );
 
+  // Ctrl/Cmd + wheel zooms around the cursor; plain wheel pans. Both clamped.
+  const onWheel = useCallback(
+    (e: WheelEvent) => {
+      if (durationMs <= 0) return;
+      if (!e.ctrlKey && !e.metaKey) {
+        // Pan with a trackpad / wheel when zoomed in.
+        if (viewRef.current.spanMs >= durationMs) return;
+        e.preventDefault();
+        setView((v) => panView(v, (e.deltaY / 400) * v.spanMs, durationMs, MIN_SPAN_MS));
+        return;
+      }
+      e.preventDefault();
+      const el = rulerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const pct = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+      const anchorMs = viewMs(viewRef.current, pct * 100);
+      const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+      setView((v) => zoomView(v, factor, anchorMs, durationMs, MIN_SPAN_MS));
+    },
+    [durationMs],
+  );
+
+  // non-passive so preventDefault can stop browser page zoom on ctrl+wheel.
+  useEffect(() => {
+    const el = rulerRef.current;
+    if (!el) return;
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [onWheel]);
+
+  // Ruler pan: pointer-down starts a pan; move scrolls; up ends. A click that
+  // didn't move seeks (handled on click with a moving guard).
+  const beginPan = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    panMovedRef.current = false;
+    panStart.current = { x: e.clientX, startMs: viewRef.current.startMs };
+  };
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const p = panStart.current;
+      if (!p) return;
+      const el = rulerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const movedPx = e.clientX - p.x;
+      if (Math.abs(movedPx) < 3) return;
+      panMovedRef.current = true;
+      const perPx = viewRef.current.spanMs / rect.width;
+      setView((v) => panView({ ...v, startMs: p.startMs - movedPx * perPx }, 0, durationMs, MIN_SPAN_MS));
+    };
+    const onUp = () => {
+      panStart.current = null;
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, [durationMs]);
+
   useEffect(() => {
     if (!drag) return;
-    // Snap to the playhead (within 120ms) or the 100ms grid, unless the gesture
-    // bypasses it (Shift) or the toggle is off. Returns the snapped ms + whether
-    // a snap actually moved the raw value, so we can draw the guide line.
+    // Collect snap targets: the playhead, every other clip's edges, and the
+    // chapter markers. Plus the 100ms grid. Shift bypasses all of it.
+    const targets: number[] = [Math.round(playheadMs)];
+    for (const l of layers) {
+      for (const c of l.clips) {
+        if (c.id === drag.clipId) continue;
+        targets.push(c.timelineStartMs, clipOutEndMs(c));
+      }
+    }
+    for (const m of markers) targets.push(m.atMs);
+    // Snap to the playhead (within 120ms), clip edges / markers, or the 100ms
+    // grid, unless the gesture bypasses it (Shift) or the toggle is off. Returns
+    // the snapped ms + whether a snap actually moved the raw value (guide line).
     const snap = (ms: number, bypass: boolean): { ms: number; snapped: boolean; at: number | null } => {
       if (bypass || !snapEnabled) return { ms: Math.round(ms), snapped: false, at: null };
-      const onPlayhead = Math.abs(ms - playheadMs) <= 120;
-      const snapped = snapMs(ms, { playheadMs, gridMs: 100 });
-      const moved = Math.abs(snapped - Math.round(ms)) > 0.5;
-      return { ms: snapped, snapped: moved, at: moved ? (onPlayhead ? Math.round(playheadMs) : snapped) : null };
+      const nearest = snapMs(ms, { playheadMs, gridMs: 100, targets, thresholdMs: 120 });
+      const moved = Math.abs(nearest - Math.round(ms)) > 0.5;
+      return { ms: nearest, snapped: moved, at: moved ? nearest : null };
     };
     const onMove = (e: PointerEvent) => {
       const bypass = e.shiftKey;
-      const layer = layers.find((l) => l.id === drag.layerId);
-      const clip = layer?.clips.find((c) => c.id === drag.clipId);
-      if (!layer || !clip) return;
+      // Find the dragged clip wherever it currently lives (it may have already
+      // crossed into another lane on an earlier move of this same gesture).
+      let owner: TrackLayer | undefined;
+      for (const l of layers) {
+        if (l.clips.some((c) => c.id === drag.clipId)) {
+          owner = l;
+          break;
+        }
+      }
+      if (!owner) return;
       const raw = pctToMs(e.clientX);
       const delta = raw - dragRawBegin.current;
-      let nextLayer: TrackLayer;
       let guide: number | null = null;
       if (drag.edge === "body") {
         const r = snap(dragOrigStart.current + delta, bypass);
-        nextLayer = moveClip(layer, clip.id, r.ms);
-        // The guide sits at the moved clip's new start (snapped edge).
-        guide = r.snapped ? r.ms : null;
-      } else {
-        const r = snap(raw, bypass);
-        nextLayer = trimClip(layer, clip.id, drag.edge, r.ms, { durationMs });
-        guide = r.snapped ? r.at : null;
+        // Cross-track drop: if the pointer is over a different (compatible,
+        // unlocked) lane, move there; otherwise stay in the current owner lane.
+        const overId = laneLayerIdAt(e.clientX, e.clientY);
+        const targetId = overId && overId !== owner.id ? overId : owner.id;
+        const next = moveClipToLayer(layers, owner.id, drag.clipId, targetId, r.ms);
+        setSnapLineMs(r.snapped ? r.ms : null);
+        if (next.some((l, i) => l !== layers[i])) onChange(next, true);
+        return;
       }
+      const r = snap(raw, bypass);
+      const nextLayer = trimClip(owner, drag.clipId, drag.edge, r.ms, { durationMs });
+      guide = r.snapped ? r.at : null;
       setSnapLineMs(guide);
       // Transient: the whole gesture becomes one undo step (committed on up).
       onChange(
-        layers.map((l) => (l.id === layer.id ? nextLayer : l)),
+        layers.map((l) => (l.id === owner.id ? nextLayer : l)),
         true,
       );
     };
@@ -211,13 +331,24 @@ export function TracksPanel({
       setSnapLineMs(null);
       onEndDrag();
     };
+    // ESC cancels: the parent's undo-snapshot machinery drops the transient
+    // gesture without committing it (we just end the drag without a pointerup).
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setDrag(null);
+      setSnapLineMs(null);
+      onCancelDrag();
+    };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp, { once: true });
+    window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("keydown", onKey);
     };
-  }, [drag, layers, durationMs, pctToMs, onChange, playheadMs, onEndDrag, snapEnabled]);
+  }, [drag, layers, durationMs, pctToMs, onChange, playheadMs, onEndDrag, onCancelDrag, snapEnabled, markers]);
 
   const beginDrag = (e: React.PointerEvent, layerId: string, clipId: string, edge: "body" | "start" | "end") => {
     e.preventDefault();
@@ -267,8 +398,12 @@ export function TracksPanel({
     playheadMs - selected.clip.timelineStartMs >= 100 &&
     clipOutEndMs(selected.clip) - playheadMs >= 100;
 
-  const ticks = useMemo(() => Array.from({ length: 9 }).map((_, i) => (i / 8) * durationMs), [durationMs]);
-  const playheadPct = durationMs > 0 ? (playheadMs / durationMs) * 100 : 0;
+  const ticks = useMemo(
+    () => Array.from({ length: 9 }).map((_, i) => viewMs(view, (i / 8) * 100)),
+    [view],
+  );
+  const playheadPct = viewPct(view, playheadMs);
+  const zoomed = view.spanMs < durationMs - 0.5;
 
   const addItems: DropdownMenuItem[] = [
     { label: t("Video track"), icon: Film01Icon, onSelect: () => addTrack("video") },
@@ -285,7 +420,7 @@ export function TracksPanel({
             size="sm"
             variant="ghost"
             icon={UndoIcon}
-            label={t("Undo")}
+            label={`${t("Undo")} (Ctrl+Z)`}
             disabled={!canUndo}
             onClick={onUndo}
           />
@@ -293,7 +428,7 @@ export function TracksPanel({
             size="sm"
             variant="ghost"
             icon={RedoIcon}
-            label={t("Redo")}
+            label={`${t("Redo")} (Ctrl+Shift+Z)`}
             disabled={!canRedo}
             onClick={onRedo}
           />
@@ -305,11 +440,37 @@ export function TracksPanel({
             pressed={snapEnabled}
             onClick={() => setSnapEnabled((v) => !v)}
           />
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon={ZoomOutAreaIcon}
+            label={t("Zoom out")}
+            disabled={!zoomed}
+            onClick={() => setView((v) => zoomView(v, 1 / 1.5, playheadMs, durationMs, MIN_SPAN_MS))}
+          />
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon={ZoomInAreaIcon}
+            label={t("Zoom in")}
+            disabled={durationMs <= MIN_SPAN_MS}
+            onClick={() => setView((v) => zoomView(v, 1.5, playheadMs, durationMs, MIN_SPAN_MS))}
+          />
+          {zoomed && (
+            <IconButton
+              size="sm"
+              variant="ghost"
+              icon={RefreshIcon}
+              label={t("Fit to width")}
+              onClick={() => setView(fullView(durationMs))}
+            />
+          )}
           <Button
             size="sm"
             variant="ghost"
             icon={<Icon icon={ScissorIcon} size={15} />}
             disabled={!canSplit}
+            title={`${t("Split")} (S)`}
             onClick={() => selected && onSplitClip(selected.layer.id, selected.clip.id, playheadMs)}
           >
             {t("Split")}
@@ -358,7 +519,14 @@ export function TracksPanel({
           <div
             className="cp-editor-tracks-ruler"
             ref={rulerRef}
-            onClick={(e) => onSeek(pctToMs(e.clientX))}
+            onPointerDown={beginPan}
+            onClick={(e) => {
+              // A pan (drag) ends with a click; don't seek when the view moved.
+              if (!panMovedRef.current) {
+                onSeek(pctToMs(e.clientX));
+              }
+              panMovedRef.current = false;
+            }}
             role="slider"
             tabIndex={0}
             aria-label={t("Playhead position")}
@@ -398,17 +566,17 @@ export function TracksPanel({
             ))}
             {/* Snap guide: a thin accent line at the snapped boundary while a
                drag is in flight (see `snapLineMs`). */}
-            {drag && snapLineMs !== null && durationMs > 0 && (
-              <span className="cp-editor-tracks-snap-line" style={{ left: `${(snapLineMs / durationMs) * 100}%` }} />
+            {drag && snapLineMs !== null && (
+              <span className="cp-editor-tracks-snap-line" style={{ left: `${viewPct(view, snapLineMs)}%` }} />
             )}
           </div>
         </div>
 
         <div className="cp-editor-tracks-layers">
-          {drag && snapLineMs !== null && durationMs > 0 && (
+          {drag && snapLineMs !== null && (
             <span
               className="cp-editor-tracks-snap-line cp-editor-tracks-snap-line-full"
-              style={{ left: `calc(var(--cp-trk-label-w) + (100% - var(--cp-trk-label-w)) * ${snapLineMs / durationMs})` }}
+              style={{ left: `calc(var(--cp-trk-label-w) + (100% - var(--cp-trk-label-w)) * ${viewPct(view, snapLineMs) / 100})` }}
             />
           )}
           {ordered.length === 0 ? (
@@ -495,14 +663,14 @@ export function TracksPanel({
                     />
                   </div>
                 </div>
-                <div className="cp-editor-tracks-lane">
+                <div className="cp-editor-tracks-lane" data-layer-id={layer.id}>
                   {layer.clips.map((clip) => (
                     <ClipView
                       key={clip.id}
                       projectId={projectId}
                       layerKind={layer.kind}
                       clip={clip}
-                      durationMs={durationMs}
+                      view={view}
                       selected={clip.id === selectedClipId}
                       onBeginDrag={(e, edge) => beginDrag(e, layer.id, clip.id, edge)}
                       onSelect={() => onSelectClip(clip.id)}
@@ -657,7 +825,7 @@ function ClipView({
   projectId,
   layerKind,
   clip,
-  durationMs,
+  view,
   selected,
   onBeginDrag,
   onSelect,
@@ -667,7 +835,7 @@ function ClipView({
   projectId: string;
   layerKind: TrackLayer["kind"];
   clip: TrackClip;
-  durationMs: number;
+  view: TimelineView;
   selected: boolean;
   onBeginDrag: (e: React.PointerEvent, edge: "body" | "start" | "end") => void;
   onSelect: () => void;
@@ -681,15 +849,17 @@ function ClipView({
   }, [clip.source.file]);
   const markMissing = useCallback(() => setMissing(true), []);
 
-  const start = durationMs > 0 ? (clip.timelineStartMs / durationMs) * 100 : 0;
-  const end = durationMs > 0 ? (clipOutEndMs(clip) / durationMs) * 100 : 0;
-  const width = Math.max(0.5, end - start);
+  const start = viewPct(view, clip.timelineStartMs);
+  const end = viewPct(view, clipOutEndMs(clip));
+  const clippedStart = Math.max(0, start);
+  const clippedEnd = Math.min(100, end);
+  const width = Math.max(0.5, clippedEnd - clippedStart);
   const showThumbs = layerKind === "video" || layerKind === "image";
   const label = clip.text ? clip.text.text || t("Text clip") : clip.source.file;
   return (
     <div
       className={`cp-editor-tracks-clip${selected ? " is-selected" : ""}${missing ? " is-missing" : ""}`}
-      style={{ left: `${start}%`, width: `${width}%` }}
+      style={{ left: `${clippedStart}%`, width: `${width}%` }}
       title={missing ? t("Media file is missing") : clip.source.file}
       onPointerDown={(e) => onBeginDrag(e, "body")}
       role="group"
@@ -766,6 +936,7 @@ export function TrackInspector({
   onTextChange,
   onClipPatch,
   onStyleChange,
+  onDetachAudio,
 }: {
   layer: TrackLayer | null;
   clip: TrackClip | null;
@@ -776,6 +947,7 @@ export function TrackInspector({
   onTextChange: (patch: Partial<TextClip>) => void;
   onClipPatch: (patch: { opacity?: number | null; fadeInMs?: number; fadeOutMs?: number }) => void;
   onStyleChange: (name: string, patch: Partial<CaptionStyle>) => void;
+  onDetachAudio: () => void;
 }) {
   if (!layer) {
     return (
@@ -934,12 +1106,26 @@ export function TrackInspector({
           />
         </div>
       )}
+      {/* Detach a non-audio clip's audio into its own track (backend extracts it
+          and appends an audio clip). Hidden for text clips and audio clips. */}
+      {clip && !clip.text && layer.kind !== "audio" && (
+        <div className="cp-editor-inspector-field">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={onDetachAudio}
+            icon={<Icon icon={MusicNote01Icon} size={15} />}
+            title={t("Detach audio")}
+          >
+            {t("Detach audio")}
+          </Button>
+        </div>
+      )}
       <div className="cp-editor-inspector-field">
         <Button size="sm" variant="destructive" onClick={onRemove} icon={<Icon icon={Delete02Icon} size={15} />}>
           {t("Remove track")}
         </Button>
-      </div>
-    </div>
+      </div>    </div>
   );
 }
 

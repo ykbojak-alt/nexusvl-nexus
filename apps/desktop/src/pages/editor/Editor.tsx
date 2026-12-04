@@ -234,6 +234,20 @@ export function Editor() {
     if (base && base.layers !== layersRef.current) commitHistory(base);
   }, [commitHistory]);
 
+  // Cancel a transient gesture (ESC mid-drag): restore the pre-drag baseline and
+  // drop the pending entry — no undo step recorded, edits rolled back.
+  const cancelLayersDrag = useCallback(() => {
+    const base = pendingHistoryRef.current;
+    pendingHistoryRef.current = null;
+    if (!base) return;
+    layersRef.current = base.layers;
+    textClipStylesRef.current = base.textClipStyles;
+    markersRef.current = base.markers;
+    setLayers(base.layers);
+    setTextClipStyles(base.textClipStyles);
+    setMarkers(base.markers);
+  }, []);
+
   // One undo entry for an edit that touches textClipStyles and/or markers
   // (they share the layer doc with layers, so Ctrl+Z should roll them back too).
   // Call it BEFORE mutating the refs.
@@ -564,6 +578,23 @@ export function Editor() {
         notify(t("Media relinked"), t("{count} clip(s) updated", { count: res?.relinked ?? 0 }));
       } catch (e) {
         notify(t("Couldn't relink media"), errText(e));
+      }
+    },
+    [projectId, reloadLayers],
+  );
+
+  // Detach a clip's audio into its own audio track (backend recorder_cmds
+  // `recorder_project_detach_audio` extracts media/<stem>-audio.m4a and appends
+  // an audio clip itself, then persists layers.json). We reload to pick it up.
+  const detachAudio = useCallback(
+    async (_layerId: string, clipId: string) => {
+      if (!projectId) return;
+      try {
+        await invoke("recorder_project_detach_audio", { projectId, clipId });
+        await reloadLayers();
+        notify(t("Audio detached"), t("Added as a new audio track"));
+      } catch (e) {
+        notify(t("Couldn't detach audio"), errText(e));
       }
     },
     [projectId, reloadLayers],
@@ -1107,6 +1138,7 @@ export function Editor() {
                   onUndo={undo}
                   onRedo={redo}
                   onEndDrag={endLayersDrag}
+                  onCancelDrag={cancelLayersDrag}
                   onRelinkClip={(layerId, clipId, file) => void relinkClip(layerId, clipId, file)}
                   onAddTextClip={addTextClip}
                   markers={markers}
@@ -1144,6 +1176,12 @@ export function Editor() {
                   onTextChange={changeTextClip}
                   onClipPatch={changeClipFx}
                   onStyleChange={changeTextStyle}
+                  onDetachAudio={() => {
+                    if (!selectedClipId) return;
+                    const owner = layers.find((l) => l.clips.some((c) => c.id === selectedClipId));
+                    if (!owner) return;
+                    void detachAudio(owner.id, selectedClipId);
+                  }}
                 />
               </div>
               <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />
