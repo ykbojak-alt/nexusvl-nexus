@@ -63,8 +63,13 @@ pub fn asset_set_category(app: State<App>, ids: Vec<i64>, cat: Option<i64>) -> R
 
 /// Before organizing: how many items get sent, to whom, and roughly how many tokens
 #[tauri::command]
-pub fn categorize_estimate(app: State<App>) -> R<categorize::Estimate> {
-    categorize::estimate(&app.core).map_err(e)
+pub async fn categorize_estimate(app: State<'_, App>) -> R<categorize::Estimate> {
+    // estimate() loads every asset + fs-stats thumbs/captions — O(library)
+    // work that must not run on the main thread (W-070.21).
+    let core = app.core.clone();
+    tauri::async_runtime::spawn_blocking(move || categorize::estimate(&core).map_err(e))
+        .await
+        .map_err(|err| err.to_string())?
 }
 
 /// Organize (a background task, kind = categorize, progress via task events): returns a proposal; the library is unchanged until the user confirms

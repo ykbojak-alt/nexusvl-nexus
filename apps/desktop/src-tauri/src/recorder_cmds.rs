@@ -417,9 +417,16 @@ async fn import_and_remember(core: &Core, p: &std::path::Path) -> anyhow::Result
 
 /// Recent recordings (newest first) for the Record page.
 #[tauri::command]
-pub fn recorder_list(app: State<'_, App>) -> R<Vec<ScreenRecording>> {
+pub async fn recorder_list(app: State<'_, App>) -> R<Vec<ScreenRecording>> {
     enabled(&app)?;
-    recorder::list_recordings(&app.core.lib, 50).map_err(e)
+    let core = app.core.clone();
+    // Per-row project_index does manifest/meta fs reads (≤50 rows) — off
+    // the main thread like every other fs-touching command (W-070.21).
+    tauri::async_runtime::spawn_blocking(move || {
+        recorder::list_recordings(&core.lib, 50).map_err(e)
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 /// Read `project.json` for the editor shell (W-ED). Read-only; available even
@@ -2478,9 +2485,13 @@ fn validate_spec(spec: &RecordingSpec) -> R<()> {
 /// for the source picker. `permissions` is the additive W-REC-PERM-IMPL
 /// snapshot; old consumers ignoring it are unaffected.
 #[tauri::command]
-pub fn recorder_sources(app: State<'_, App>) -> R<Value> {
+pub async fn recorder_sources(app: State<'_, App>) -> R<Value> {
     enabled(&app)?;
-    if let Some(backend) = crate::recorder_native::backend() {
+    // WGC source + audio-device enumeration blocks for tens of ms — run
+    // it on the blocking pool, never the main thread (W-070.21).
+    let backend = crate::recorder_native::backend();
+    tauri::async_runtime::spawn_blocking(move || {
+    if let Some(backend) = backend {
         let snap = crate::recorder_native::permission_snapshot();
         let mut sources = backend.list_sources(false).unwrap_or_default();
         // Source-level availability mirrors the snapshot: when screen capture
@@ -2513,6 +2524,9 @@ pub fn recorder_sources(app: State<'_, App>) -> R<Value> {
         "devices": [],
         "microphones": [],
     }))
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 // ---------- Permissions (W-REC-PERM-IMPL, ARCH-wrecpermimpl §3) ----------
@@ -2542,15 +2556,20 @@ pub fn recorder_request_screen_permission(app: State<'_, App>) -> R<Value> {
 /// enumeration probe; a failure is reported as `unknown` + `detail` (an
 /// enumeration error is not proof of a privacy denial — the honest state).
 #[tauri::command]
-pub fn recorder_request_microphone_permission(app: State<'_, App>) -> R<Value> {
+pub async fn recorder_request_microphone_permission(app: State<'_, App>) -> R<Value> {
     enabled(&app)?;
-    let mut snap = crate::recorder_native::permission_snapshot();
-    if let Some(b) = crate::recorder_native::backend() {
-        if let Err(err) = b.list_microphones() {
-            snap.microphone.detail = Some(format!("microphone probe failed: {err}"));
+    // list_microphones enumerates audio devices — blocking pool (W-070.21).
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut snap = crate::recorder_native::permission_snapshot();
+        if let Some(b) = crate::recorder_native::backend() {
+            if let Err(err) = b.list_microphones() {
+                snap.microphone.detail = Some(format!("microphone probe failed: {err}"));
+            }
         }
-    }
-    Ok(perm_value(snap))
+        Ok::<_, String>(perm_value(snap))
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 /// Open the OS privacy/settings page for a permission kind. Returns
