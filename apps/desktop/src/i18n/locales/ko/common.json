@@ -682,5 +682,16 @@
   "Audio detached": "오디오 분리됨",
   "Added as a new audio track": "새 오디오 트랙으로 추가됨",
   "Couldn't detach audio": "오디오를 분리할 수 없습니다",
-  "Fit to width": "너비에 맞춤"
+  "Fit to width": "너비에 맞춤",
+  "From file…": "파일에서…",
+  "From Library…": "라이브러리에서…",
+  "Add from Library": "라이브러리에서 추가",
+  "Library media": "라이브러리 미디어",
+  "Media type": "미디어 유형",
+  "All": "전체",
+  "Search by title": "제목으로 검색",
+  "No matching media in the Library": "라이브러리에 일치하는 미디어가 없습니다",
+  "Pick a video, audio or image to add at the playhead": "재생 헤드 위치에 추가할 비디오, 오디오 또는 이미지를 선택하세요",
+  "Resize panels": "패널 크기 조정",
+  "Drag to resize": "드래그하여 크기 조정"
 }

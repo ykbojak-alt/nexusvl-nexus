@@ -682,5 +682,16 @@
   "Audio detached": "音声を分離しました",
   "Added as a new audio track": "新しいオーディオトラックとして追加しました",
   "Couldn't detach audio": "音声を分離できませんでした",
-  "Fit to width": "幅に合わせる"
+  "Fit to width": "幅に合わせる",
+  "From file…": "ファイルから…",
+  "From Library…": "ライブラリから…",
+  "Add from Library": "ライブラリから追加",
+  "Library media": "ライブラリのメディア",
+  "Media type": "メディアの種類",
+  "All": "すべて",
+  "Search by title": "タイトルで検索",
+  "No matching media in the Library": "ライブラリに一致するメディアがありません",
+  "Pick a video, audio or image to add at the playhead": "再生ヘッドの位置に追加するビデオ、オーディオ、画像を選択してください",
+  "Resize panels": "パネルのサイズ変更",
+  "Drag to resize": "ドラッグしてサイズ変更"
 }

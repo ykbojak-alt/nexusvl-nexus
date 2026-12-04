@@ -682,5 +682,16 @@
   "Audio detached": "Audio getrennt",
   "Added as a new audio track": "Als neue Audiospur hinzugefügt",
   "Couldn't detach audio": "Audio konnte nicht getrennt werden",
-  "Fit to width": "An Breite anpassen"
+  "Fit to width": "An Breite anpassen",
+  "From file…": "Aus Datei…",
+  "From Library…": "Aus der Bibliothek…",
+  "Add from Library": "Aus Bibliothek hinzufügen",
+  "Library media": "Bibliotheksmedien",
+  "Media type": "Medientyp",
+  "All": "Alle",
+  "Search by title": "Nach Titel suchen",
+  "No matching media in the Library": "Keine passenden Medien in der Bibliothek",
+  "Pick a video, audio or image to add at the playhead": "Wähle ein Video, Audio oder Bild, um es an der Abspielposition hinzuzufügen",
+  "Resize panels": "Panelgröße ändern",
+  "Drag to resize": "Zum Ändern der Größe ziehen"
 }
