@@ -21,6 +21,7 @@ pub mod model;
 pub mod permissions;
 pub mod pipeline;
 pub mod project;
+pub mod replay;
 pub mod session;
 pub mod sidecar;
 #[cfg(any(test, feature = "mock"))]

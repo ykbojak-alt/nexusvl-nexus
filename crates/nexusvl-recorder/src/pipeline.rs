@@ -24,6 +24,7 @@
 use crate::backend::{CaptureBackend, RawFrame};
 use crate::cursor::{CursorTracker, CursorTrack};
 use crate::encoder::{AudioLane, AudioTap, FfmpegRecorder};
+use crate::replay::{self, ReplayEncoder, ReplayState};
 use crate::model::{Recording, RecordingSpec, SCHEMA_VERSION};
 use crate::project::{NativeFinalize, ProjectStore};
 use anyhow::{bail, Context, Result};
@@ -152,6 +153,17 @@ pub struct NativeSession {
     project_store: Option<ProjectStore>,
     /// Latest downscaled frame for the record-page preview (W-070.9).
     preview: PreviewSlot,
+    /// Replay buffer shared state (W-070.19) — `None` when disabled or the
+    /// shadow encoder failed to start.
+    replay: Option<ReplayState>,
+}
+
+/// Result of a mid-recording replay save (W-070.19).
+pub struct ReplaySaved {
+    pub project_id: String,
+    pub screen_path: PathBuf,
+    pub dir: PathBuf,
+    pub duration_ms: i64,
 }
 
 /// Backend + encoder wiring; cheap to construct. One active session at a time
@@ -228,6 +240,35 @@ impl NativePipeline {
         };
         let final_path = work_dir.join("final.mp4");
 
+        // --- Replay buffer (W-070.19): shadow segmented encoder ------------
+        // Same frames, separate ffmpeg → rolling fMP4 segments under
+        // `<work>/replay/`. Failure to spawn disables the buffer only —
+        // the main recording never depends on it.
+        let mut replay_enc = None;
+        let mut replay_state = None;
+        if spec.replay_buffer_seconds > 0 {
+            let window = Duration::from_secs(spec.replay_buffer_seconds as u64);
+            let rdir = work_dir.join("replay");
+            match ReplayEncoder::start(&self.ffmpeg, &rdir, width, height, fps, &encoder, window).await {
+                Ok(re) => {
+                    let state = ReplayState {
+                        dir: rdir,
+                        ffmpeg: self.ffmpeg.clone(),
+                        window,
+                        first_frame_ts: Arc::new(std::sync::Mutex::new(None)),
+                        encoded_frames: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+                        audio_lanes: Arc::new(std::sync::Mutex::new(Vec::new())),
+                        alive: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+                    };
+                    replay::spawn_reaper(state.clone());
+                    replay_state = Some(state);
+                    replay_enc = Some(re);
+                    tracing::info!("replay buffer: {}s window", spec.replay_buffer_seconds);
+                }
+                Err(e) => tracing::warn!("replay encoder start failed, buffer disabled: {e}"),
+            }
+        }
+
         // --- Video pump: epoch-anchored CFR pacer -------------------------
         // Each tick writes the newest frame; frames arriving faster than fps
         // replace `current` (implicit drop), slower sources get duplicates.
@@ -238,8 +279,13 @@ impl NativePipeline {
         let frame_dur = Duration::from_secs_f64(1.0 / fps as f64);
         let preview_slot = PreviewSlot::default();
         let preview_pump = preview_slot.clone();
+        let replay_first_ts = replay_state.as_ref().map(|s| s.first_frame_ts.clone());
+        let replay_frames = replay_state.as_ref().map(|s| s.encoded_frames.clone());
+        let replay_alive = replay_state.as_ref().map(|s| s.alive.clone());
         let video_task = tokio::spawn(async move {
             let mut enc = enc;
+            let mut replay = replay_enc;
+            let mut replay_dead = false;
             let mut ticker = tokio::time::interval(frame_dur);
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             let mut current: Option<RawFrame> = None;
@@ -252,6 +298,11 @@ impl NativePipeline {
                             Some(f) => {
                                 if first_ts.is_none() {
                                     first_ts = Some(f.timestamp);
+                                    if let Some(slot) = &replay_first_ts {
+                                        if let Ok(mut g) = slot.lock() {
+                                            *g = Some(f.timestamp);
+                                        }
+                                    }
                                 }
                                 current = Some(f);
                             }
@@ -264,6 +315,20 @@ impl NativePipeline {
                                 tracing::warn!("encoder write failed: {e}");
                                 break;
                             }
+                            if let Some(slot) = &replay_frames {
+                                slot.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            }
+                            // Replay shadow feed: best-effort, one failure
+                            // disables the buffer — never the main encode.
+                            if let (Some(r), false) = (replay.as_mut(), replay_dead) {
+                                if let Err(e) = r.write_frame(f).await {
+                                    tracing::warn!("replay encoder write failed, buffer disabled: {e}");
+                                    replay_dead = true;
+                                    if let Some(a) = &replay_alive {
+                                        a.store(false, std::sync::atomic::Ordering::Relaxed);
+                                    }
+                                }
+                            }
                             // Preview tap: refresh the slot only after a
                             // frame actually reached the encoder, throttled
                             // so the downscale never costs the pump its tick.
@@ -275,6 +340,9 @@ impl NativePipeline {
                     }
                 }
             }
+            if let Some(r) = replay.take() {
+                r.finish().await;
+            }
             Ok((enc, first_ts))
         });
 
@@ -283,14 +351,28 @@ impl NativePipeline {
         // tap is created lazily inside the task; the file is fit to the wall
         // clock at stop() via `fit_pcm_to`.
         let mut audio_tasks = Vec::new();
+        let replay_lanes = replay_state.as_ref().map(|s| s.audio_lanes.clone());
         for (kind, rx) in [("system", parts.audio), ("mic", parts.mic)] {
             let Some(mut rx) = rx else { continue };
             let work = work_dir.clone();
+            let lanes_slot = replay_lanes.clone();
             audio_tasks.push(tokio::spawn(async move {
                 let mut tap: Option<AudioTap> = None;
                 while let Some(chunk) = rx.recv().await {
                     if tap.is_none() {
-                        tap = Some(AudioTap::create(&work, kind, chunk.sample_rate, chunk.channels)?);
+                        let t = AudioTap::create(&work, kind, chunk.sample_rate, chunk.channels)?;
+                        // Replay save needs lane meta mid-recording (the
+                        // join-time tuple only exists after stop).
+                        if let Some(slot) = &lanes_slot {
+                            if let Ok(mut g) = slot.lock() {
+                                g.push(AudioLane {
+                                    path: t.path().to_path_buf(),
+                                    sample_rate: t.sample_rate,
+                                    channels: t.channels,
+                                });
+                            }
+                        }
+                        tap = Some(t);
                     }
                     tap.as_mut().unwrap().push(&chunk)?;
                 }
@@ -324,6 +406,7 @@ impl NativePipeline {
             fps,
             project_store: self.project_store.clone(),
             preview: preview_slot,
+            replay: replay_state,
         })
     }
 }
@@ -339,6 +422,113 @@ impl NativeSession {
     pub fn preview_frame(&self) -> Option<PreviewFrame> {
         self.preview.get()
     }
+
+    /// Whether a replay buffer is live for this session (W-070.19).
+    pub fn replay_available(&self) -> bool {
+        self.replay
+            .as_ref()
+            .map(|s| s.alive.load(std::sync::atomic::Ordering::Relaxed))
+            .unwrap_or(false)
+    }
+
+    /// Owned snapshot of everything a replay save needs (W-070.19). Taking
+    /// `&self` across `.await` is impossible — `NativeSession` is not `Sync`
+    /// (`stop_fn` is a `Box<dyn FnOnce + Send>`) — so the command clones this
+    /// out, drops the session lock, then runs the concat off-lock.
+    pub fn replay_save_ctx(&self) -> Option<ReplaySaveCtx> {
+        let state = self.replay.clone()?;
+        if !state.alive.load(std::sync::atomic::Ordering::Relaxed) {
+            return None;
+        }
+        Some(ReplaySaveCtx {
+            state,
+            work_dir: self.work_dir.clone(),
+            fps: self.fps,
+            width: self.width,
+            height: self.height,
+            project_store: self.project_store.clone(),
+        })
+    }
+}
+
+/// Owned inputs for [`ReplaySaveCtx::save`] — see `replay_save_ctx`.
+pub struct ReplaySaveCtx {
+    state: replay::ReplayState,
+    work_dir: PathBuf,
+    fps: u32,
+    width: u32,
+    height: u32,
+    project_store: Option<ProjectStore>,
+}
+
+impl ReplaySaveCtx {
+    /// "Save replay" (W-070.19): concat the rolling segments into a normal
+    /// project + library-ready MP4 WITHOUT stopping the recording. Audio is
+    /// trimmed from the live PCM sidecars to the same window.
+    pub async fn save(self, include_audio: bool) -> Result<ReplaySaved> {
+        let state = &self.state;
+        let plan = replay::save_plan(state, self.fps)?;
+        let out_dir = self.work_dir.join("replay-out");
+        let mp4 = replay::finalize_replay(&state.ffmpeg, state, &plan, include_audio, self.fps, &out_dir).await?;
+
+        // Materialize as a normal project (wrap_file hardlinks + manifest +
+        // meta + default layers), then patch timeline/capture from a probe.
+        let store = self
+            .project_store
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("replay save needs a project store"))?;
+        let title = format!("Replay {}", crate::project::ymd_hms(crate::project::now_ms()));
+        let fin = store.wrap_file(&mp4, Some(title))?;
+        let id = fin.project.id.clone();
+
+        // Duration: prefer a real ffprobe read, fall back to the estimate.
+        let mut dur_ms = (plan.coverage.as_secs_f64() * 1000.0).round() as i64;
+        if let Some(probe) = crate::encoder::find_ffprobe() {
+            let mut pcmd = tokio::process::Command::new(&probe);
+            pcmd.args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"])
+                .arg(&mp4);
+            crate::no_window_tokio(&mut pcmd);
+            if let Ok(out) = pcmd.output().await {
+                if let Ok(s) = String::from_utf8(out.stdout) {
+                    if let Ok(d) = s.trim().parse::<f64>() {
+                        if d > 0.0 {
+                            dur_ms = (d * 1000.0).round() as i64;
+                        }
+                    }
+                }
+            }
+        }
+        store
+            .update_project(&id, |p| {
+                p.timeline.duration_ms = dur_ms;
+                if p.timeline.segments.is_empty() {
+                    p.timeline.segments.push(crate::project::TimelineSegment {
+                        id: "seg1".into(),
+                        start_ms: 0,
+                        end_ms: dur_ms,
+                        enabled: true,
+                    });
+                }
+                p.capture.fps = self.fps;
+                p.capture.width = self.width;
+                p.capture.height = self.height;
+            })?;
+        let mut meta = store.load_meta(&id)?;
+        meta.duration_seconds = dur_ms as f64 / 1000.0;
+        meta.width = self.width;
+        meta.height = self.height;
+        meta.fps = self.fps;
+        store.save_meta(&id, &meta)?;
+        Ok(ReplaySaved {
+            project_id: id,
+            screen_path: fin.screen_path,
+            dir: fin.dir,
+            duration_ms: dur_ms,
+        })
+    }
+}
+
+impl NativeSession {
 
     /// Stop capture, finalize lanes to the wall-clock span, mux, return the
     /// recording metadata. Fails if the session was already stopped/dropped.

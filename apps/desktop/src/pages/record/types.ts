@@ -25,6 +25,8 @@ export type RecordingSpec = {
   cursorFx?: boolean;
   zoomFx?: boolean;
   quality?: "balanced" | "high" | null;
+  /// W-070.19 replay buffer: seconds of rolling video kept on disk; 0 = off.
+  replayBufferSeconds?: number;
 };
 
 export type CaptureKind = "full" | "window" | "area";
@@ -44,6 +46,7 @@ export type CaptureConfig = {
   cursorFx?: boolean;
   zoomFx?: boolean;
   quality?: "balanced" | "high" | null;
+  replayBufferSeconds?: number;
 };
 
 export const DEFAULT_CAPTURE: CaptureConfig = {
@@ -59,6 +62,7 @@ export const DEFAULT_CAPTURE: CaptureConfig = {
   cursorFx: false,
   zoomFx: false,
   quality: "balanced",
+  replayBufferSeconds: 0,
 };
 
 /** UI state → wire spec. A custom area implies a cropped capture; otherwise the display/window is used. */
@@ -76,6 +80,7 @@ export function toSpec(c: CaptureConfig): RecordingSpec {
     cursorFx: c.cursorFx,
     zoomFx: c.zoomFx,
     quality: c.quality,
+    replayBufferSeconds: c.replayBufferSeconds,
   };
 }
 

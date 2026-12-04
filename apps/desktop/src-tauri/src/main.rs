@@ -982,7 +982,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             remote_cmds::remote_status, remote_cmds::remote_enable, remote_cmds::remote_pairing, remote_cmds::remote_revoke,
             recorder_cmds::recorder_status, recorder_cmds::recorder_start,
             recorder_cmds::recorder_stop, recorder_cmds::recorder_list, recorder_cmds::recorder_import_file,
-            recorder_cmds::recorder_preview_frame,
+            recorder_cmds::recorder_preview_frame, recorder_cmds::recorder_replay_save,
             recorder_cmds::recorder_annotations_list, recorder_cmds::recorder_annotations_write,
             recorder_cmds::recorder_annotations_export, recorder_cmds::recorder_annotations_import,
             recorder_cmds::recorder_export_annotated, recorder_cmds::recorder_export_annotations,

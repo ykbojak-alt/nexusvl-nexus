@@ -201,6 +201,7 @@
   "No recording import folder configured": "録画インポートフォルダが設定されていません",
   "No subtitles next to the video — run Transcribe first": "ビデオの隣に字幕がありません — まずトランスクリプションを実行",
   "Nothing is recording": "何も録画していません",
+  "Replay buffer is not available": "リプレイバッファは利用できません",
   "Screen recording is turned off in Settings": "画面録画は設定でオフになっています",
   "Speech recognition found no speech in this recording": "この録画で音声認識が音声を検出しませんでした",
   "The file is no longer there: {path}": "ファイルがもはや存在しません: {path}",

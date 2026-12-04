@@ -198,6 +198,7 @@ pub struct FfmpegRecorder {
 }
 
 /// Which audio sidecar goes to which ffmpeg input, in map order.
+#[derive(Clone)]
 pub struct AudioLane {
     pub path: PathBuf,
     pub sample_rate: u32,
@@ -290,26 +291,7 @@ impl FfmpegRecorder {
 
     /// Write one BGRA frame, honoring row padding (`bytes_per_row >= width*4`).
     pub async fn write_frame(&mut self, frame: &RawFrame) -> Result<()> {
-        let w = self.width as usize;
-        let bpp = 4usize;
-        let row = frame.bytes_per_row as usize;
-        if row == w * bpp && frame.data.len() >= w * bpp * self.height as usize {
-            self.stdin.write_all(&frame.data[..w * bpp * self.height as usize]).await?;
-        } else {
-            // Padded rows: copy row-by-row (contract: bytes_per_row >= width*4).
-            let h = self.height as usize;
-            let rows = frame.data.len() / row.max(1);
-            let mut buf = Vec::with_capacity(w * bpp * h);
-            for y in 0..h.min(rows) {
-                let off = y * row;
-                if let Some(slice) = frame.data.get(off..off + w * bpp) {
-                    buf.extend_from_slice(slice);
-                }
-            }
-            buf.resize(w * bpp * h, 0);
-            self.stdin.write_all(&buf).await?;
-        }
-        self.stdin.flush().await?;
+        write_bgra_frame(&mut self.stdin, self.width, self.height, frame).await?;
         self.frames_written += 1;
         Ok(())
     }
@@ -363,8 +345,40 @@ async fn remux_regular(ffmpeg: &Path, video: &Path) -> Result<PathBuf> {
     Ok(out)
 }
 
+/// Write one BGRA frame to an encoder stdin, honoring row padding
+/// (`bytes_per_row >= width*4`). Shared by [`FfmpegRecorder`] and the
+/// replay shadow encoder (W-070.19).
+pub(crate) async fn write_bgra_frame(
+    stdin: &mut tokio::process::ChildStdin,
+    width: u32,
+    height: u32,
+    frame: &RawFrame,
+) -> Result<()> {
+    let w = width as usize;
+    let bpp = 4usize;
+    let row = frame.bytes_per_row as usize;
+    if row == w * bpp && frame.data.len() >= w * bpp * height as usize {
+        stdin.write_all(&frame.data[..w * bpp * height as usize]).await?;
+    } else {
+        // Padded rows: copy row-by-row (contract: bytes_per_row >= width*4).
+        let h = height as usize;
+        let rows = frame.data.len() / row.max(1);
+        let mut buf = Vec::with_capacity(w * bpp * h);
+        for y in 0..h.min(rows) {
+            let off = y * row;
+            if let Some(slice) = frame.data.get(off..off + w * bpp) {
+                buf.extend_from_slice(slice);
+            }
+        }
+        buf.resize(w * bpp * h, 0);
+        stdin.write_all(&buf).await?;
+    }
+    stdin.flush().await?;
+    Ok(())
+}
+
 /// Mux video + 1..2 f32le PCM lanes into a final MP4 with AAC audio.
-async fn mux_audio(ffmpeg: &Path, video: &Path, lanes: &[AudioLane], target: Duration) -> Result<PathBuf> {
+pub(crate) async fn mux_audio(ffmpeg: &Path, video: &Path, lanes: &[AudioLane], target: Duration) -> Result<PathBuf> {
     let out = video.with_file_name("final.mp4");
     let dur = format!("{:.3}", target.as_secs_f64());
     let mut cmd = Command::new(&ffmpeg);
@@ -424,6 +438,11 @@ impl AudioTap {
         let path = dir.join(format!("{name}.pcm"));
         let file = std::fs::File::create(&path)?;
         Ok(AudioTap { file, path, sample_rate: sample_rate.max(1), channels: channels.max(1), written: 0 })
+    }
+
+    /// Lane file path (known before `into_path` consumes the tap).
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     fn bytes_per_sample(&self) -> u64 {

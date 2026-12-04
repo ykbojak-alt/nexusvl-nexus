@@ -201,6 +201,7 @@
   "No recording import folder configured": "녹화 가져오기 폴더가 설정되지 않음",
   "No subtitles next to the video — run Transcribe first": "비디오 옆에 자막 없음 — 먼저 전사 실행",
   "Nothing is recording": "녹화 중인 것 없음",
+  "Replay buffer is not available": "리플레이 버퍼를 사용할 수 없습니다",
   "Screen recording is turned off in Settings": "화면 녹화가 설정에서 꺼짐",
   "Speech recognition found no speech in this recording": "이 녹화에서 음성 인식이 음성을 찾지 못함",
   "The file is no longer there: {path}": "파일이 더 이상 없음: {path}",

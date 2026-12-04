@@ -202,6 +202,7 @@
   "Importing recordings…": "Импорт записей…",
   "Choose a recording": "Выберите запись",
   "Nothing is recording": "Сейчас ничего не записывается",
+  "Replay buffer is not available": "Буфер повтора недоступен",
   "Screen recording is turned off in Settings": "Запись экрана выключена в настройках",
   "Not a screen recording: {path}": "Это не запись экрана: {path}",
   "Not a recording project: {path}": "Это не проект записи: {path}",

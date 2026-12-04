@@ -988,7 +988,7 @@ fn migrate_manifest(value: &mut serde_json::Value) -> Result<()> {
 // Time helpers (no chrono dep): unix ms → ISO-8601 UTC + "YYYY-MM-DD HH:MM"
 // ---------------------------------------------------------------------------
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -1021,7 +1021,7 @@ fn iso_utc(ms: i64) -> String {
     )
 }
 
-fn ymd_hms(ms: i64) -> String {
+pub(crate) fn ymd_hms(ms: i64) -> String {
     let secs = ms.div_euclid(1000);
     let (days, sod) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     let (y, mo, d) = civil_from_days(days);

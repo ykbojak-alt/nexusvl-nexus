@@ -864,10 +864,19 @@ export function createMock() {
       native: true,
       status: recState.state === "recording" ? { state: "recording", started_at: recState.since } : { state: "idle" },
       whisper: { available: true, model: "small", modelReady: true },
+      replayAvailable: recState.state === "recording",
     }),
     // Demo: synthesize a small BGRA frame (a moving diagonal gradient) so the
     // live-preview canvas shows something. Real builds forward the recorder's
     // captured frame; here we just prove the decode/paint path.
+    // W-070.19 demo: pretend the replay save produced a project.
+    recorder_replay_save: async (args: { includeAudio?: boolean }) => ({
+      projectId: `rec_mock_replay_${Date.now()}`,
+      dir: "Recordings/projects/mock",
+      assetId: null,
+      importError: null,
+      durationMs: 30000,
+    }),
     recorder_preview_frame: async () => {
       const w = 160;
       const h = 90;

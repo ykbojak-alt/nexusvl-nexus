@@ -216,6 +216,7 @@
   "No recording import folder configured": "Kein Importordner für Aufnahmen konfiguriert",
   "No subtitles next to the video — run Transcribe first": "Keine Untertitel beim Video — zuerst Transkribieren ausführen",
   "Nothing is recording": "Nichts wird aufgenommen",
+  "Replay buffer is not available": "Replay-Puffer ist nicht verfügbar",
   "Screen recording is turned off in Settings": "Bildschirmaufnahme ist in den Einstellungen deaktiviert",
   "Speech recognition found no speech in this recording": "Spracherkennung fand keine Sprache in dieser Aufnahme",
   "The file is no longer there: {path}": "Die Datei ist nicht mehr da: {path}",

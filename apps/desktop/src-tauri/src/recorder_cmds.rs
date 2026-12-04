@@ -77,14 +77,14 @@ pub async fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>,
             .session
             .try_lock()
             .ok()
-            .and_then(|g| g.as_ref().map(|sess| sess.started_at()))
+            .and_then(|g| g.as_ref().map(|sess| (sess.started_at(), sess.replay_available())))
     };
     let native = crate::recorder_native::backend().is_some();
     let mut status = if starting {
         json!({"state": "recording"})
     } else {
         match native_at {
-            Some(at) => json!({"state": "recording", "started_at": at}),
+            Some((at, _)) => json!({"state": "recording", "started_at": at}),
             None => match slot.rec.try_lock() {
                 Ok(g) => g.as_ref().map(|r| serde_json::to_value(r.status()).unwrap_or(Value::Null)),
                 Err(_) => None,
@@ -106,6 +106,9 @@ pub async fn recorder_status(app: State<'_, App>, slot: State<'_, RecorderSlot>,
         "native": native,
         "status": status,
         "whisper": whisper,
+        // W-070.19: live native session has a healthy replay buffer → the
+        // UI may offer "Save replay". False for sidecar/mock/idle.
+        "replayAvailable": native_at.map(|(_, r)| r).unwrap_or(false),
     }))
 }
 
@@ -316,6 +319,40 @@ pub fn recorder_preview_frame(nslot: State<'_, NativeSlot>) -> R<Option<Value>> 
         "timestampMs": frame.timestamp_ms,
         "bgra": base64::engine::general_purpose::STANDARD.encode(&frame.bgra),
     })))
+}
+
+/// W-070.19 "Save replay": concat the rolling replay segments into a normal
+/// project + library entry WITHOUT stopping the recording. `includeAudio`
+/// mixes the live PCM lanes (system + mic) into the same window; `false`
+/// keeps video only. Errors when the buffer is disabled or the shadow
+/// encoder died.
+#[tauri::command]
+pub async fn recorder_replay_save(
+    app: State<'_, App>,
+    nslot: State<'_, NativeSlot>,
+    include_audio: bool,
+) -> R<Value> {
+    // Clone the save context out and drop the session lock BEFORE the
+    // ffmpeg concat — `&NativeSession` can't be held across `.await`
+    // (not Sync) and a long concat shouldn't block recorder_stop anyway.
+    let ctx = {
+        let g = nslot.session.lock().await;
+        let Some(session) = g.as_ref() else {
+            return Err(tr!("Nothing is recording"));
+        };
+        session
+            .replay_save_ctx()
+            .ok_or_else(|| tr!("Replay buffer is not available"))?
+    };
+    let saved = ctx.save(include_audio).await.map_err(e)?;
+    let (asset_id, import_error) = import_recording(&app, &saved.screen_path, &saved.project_id).await;
+    Ok(json!({
+        "projectId": saved.project_id,
+        "dir": saved.dir,
+        "assetId": asset_id,
+        "importError": import_error,
+        "durationMs": saved.duration_ms,
+    }))
 }
 
 /// "Import recording…": pick a video file from disk and import it into the
@@ -2167,6 +2204,9 @@ fn validate_spec(spec: &RecordingSpec) -> R<()> {
     }
     if spec.fps > 240 {
         return Err(e("fps above 240 is not supported"));
+    }
+    if spec.replay_buffer_seconds > 3600 {
+        return Err(e("replay buffer above 1 hour is not supported"));
     }
     Ok(())
 }

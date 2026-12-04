@@ -63,6 +63,10 @@ pub struct RecordingSpec {
     pub zoom_fx: bool,
     /// Encoder quality preset; None = backend default (Balanced).
     pub quality: Option<crate::backend::QualityPreset>,
+    /// Replay buffer window in seconds (W-070.19): 0 = off. When >0 the
+    /// native pipeline runs a shadow segmented encoder keeping the last N
+    /// seconds saveable via `recorder_replay_save` without stopping.
+    pub replay_buffer_seconds: u32,
 }
 
 impl Default for RecordingSpec {
@@ -80,6 +84,7 @@ impl Default for RecordingSpec {
             cursor_fx: false,
             zoom_fx: false,
             quality: None,
+            replay_buffer_seconds: 0,
         }
     }
 }

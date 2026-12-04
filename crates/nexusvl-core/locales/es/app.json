@@ -216,6 +216,7 @@
   "No recording import folder configured": "No hay carpeta de importación de grabaciones configurada",
   "No subtitles next to the video — run Transcribe first": "No hay subtítulos junto al vídeo — ejecute Transcribir primero",
   "Nothing is recording": "No se está grabando nada",
+  "Replay buffer is not available": "El búfer de repetición no está disponible",
   "Screen recording is turned off in Settings": "La grabación de pantalla está desactivada en Ajustes",
   "Speech recognition found no speech in this recording": "El reconocimiento de voz no encontró habla en esta grabación",
   "The file is no longer there: {path}": "El archivo ya no está allí: {path}",
