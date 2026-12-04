@@ -718,5 +718,10 @@
   "Nudge clip (±100 ms; Shift = 1 s)": "クリップをナッジ (±100 ms、Shift = 1 秒)",
   "Delete clip (Shift = ripple)": "クリップを削除 (Shift = リップル)",
   "Show this cheatsheet": "この早見表を表示",
-  "Open a recording project, or start one from a Library video or audio.": "録画プロジェクトを開くか、ライブラリのビデオまたはオーディオから開始してください。"
+  "Open a recording project, or start one from a Library video or audio.": "録画プロジェクトを開くか、ライブラリのビデオまたはオーディオから開始してください。",
+  "Global hotkey": "グローバルホットキー",
+  "Set hotkey…": "ホットキーを設定…",
+  "Press shortcut…": "ショートカットを押す…",
+  "Starts or stops recording from any app": "どのアプリからでも録画を開始または停止します",
+  "Add a modifier (Ctrl, Alt or Shift) and a letter, digit or F-key": "修飾キー（Ctrl、Alt または Shift）と、英字、数字、F キーを追加します"
 }

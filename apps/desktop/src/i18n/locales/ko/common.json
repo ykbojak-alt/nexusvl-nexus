@@ -718,5 +718,10 @@
   "Nudge clip (±100 ms; Shift = 1 s)": "클립 이동 (±100 ms, Shift = 1초)",
   "Delete clip (Shift = ripple)": "클립 삭제 (Shift = 립플)",
   "Show this cheatsheet": "이 치트시트 표시",
-  "Open a recording project, or start one from a Library video or audio.": "녹화 프로젝트를 열거나 라이브러리의 비디오 또는 오디오로 시작하세요."
+  "Open a recording project, or start one from a Library video or audio.": "녹화 프로젝트를 열거나 라이브러리의 비디오 또는 오디오로 시작하세요.",
+  "Global hotkey": "전역 단축키",
+  "Set hotkey…": "단축키 설정…",
+  "Press shortcut…": "단축키를 누르세요…",
+  "Starts or stops recording from any app": "모든 앱에서 녹화를 시작하거나 중지합니다",
+  "Add a modifier (Ctrl, Alt or Shift) and a letter, digit or F-key": "수정 키(Ctrl, Alt 또는 Shift)와 문자, 숫자 또는 F 키를 추가하세요"
 }

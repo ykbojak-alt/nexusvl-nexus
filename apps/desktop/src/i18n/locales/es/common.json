@@ -718,5 +718,10 @@
   "Nudge clip (±100 ms; Shift = 1 s)": "Desplazar clip (±100 ms; Mayús = 1 s)",
   "Delete clip (Shift = ripple)": "Eliminar clip (Mayús = ripple)",
   "Show this cheatsheet": "Mostrar esta hoja de referencia",
-  "Open a recording project, or start one from a Library video or audio.": "Abre un proyecto de grabación o empieza con un vídeo o audio de la biblioteca."
+  "Open a recording project, or start one from a Library video or audio.": "Abre un proyecto de grabación o empieza con un vídeo o audio de la biblioteca.",
+  "Global hotkey": "Atajo global",
+  "Set hotkey…": "Establecer atajo…",
+  "Press shortcut…": "Pulsa el atajo…",
+  "Starts or stops recording from any app": "Inicia o detiene la grabación desde cualquier aplicación",
+  "Add a modifier (Ctrl, Alt or Shift) and a letter, digit or F-key": "Añade un modificador (Ctrl, Alt o Mayús) y una letra, un dígito o una tecla F"
 }
