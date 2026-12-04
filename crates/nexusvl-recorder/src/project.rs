@@ -501,6 +501,31 @@ impl ProjectStore {
         Ok(())
     }
 
+    /// Serialized read-modify-write on `layers.json`: takes the shared
+    /// `manifest_write` lock (same mutex that guards `project.json`,
+    /// shared across store clones) so concurrent writers — `layers_save`,
+    /// `media_relink`, `narrate`, `detach_audio` — can't lose each other's
+    /// updates to last-writer-wins. `f` receives the freshly loaded doc
+    /// (`{"version":1,"layers":[]}` when absent, `layers` guaranteed an
+    /// array) and must not await; its `Ok` result is saved before the
+    /// lock is released.
+    pub fn update_layers<T>(
+        &self,
+        id: &str,
+        f: impl FnOnce(&mut serde_json::Value) -> Result<T, String>,
+    ) -> Result<T> {
+        let _guard = self.manifest_write.lock().unwrap_or_else(|e| e.into_inner());
+        let mut doc = self
+            .load_layers(id)?
+            .unwrap_or_else(|| serde_json::json!({"version": 1, "layers": []}));
+        if doc.get("layers").and_then(serde_json::Value::as_array).is_none() {
+            doc["layers"] = serde_json::json!([]);
+        }
+        let out = f(&mut doc).map_err(anyhow::Error::msg)?;
+        self.save_layers(id, &doc)?;
+        Ok(out)
+    }
+
     /// Atomically write `meta.json`.
     pub fn save_meta(&self, id: &str, meta: &ProjectMeta) -> Result<()> {
         let dir = self.project_dir(id)?;

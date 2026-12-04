@@ -629,28 +629,32 @@ pub fn recorder_project_layers_save(
     }
     let recordings_root = app.core.paths.movies.join("Recordings");
     let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
-    let mut doc = json!({"version": 1, "layers": layers});
-    // Preserve textClipStyles/markers written by other tools — this
-    // command only owns what the caller sends.
-    if let Ok(Some(existing)) = store.load_layers(&project_id) {
-        if text_clip_styles.is_none() {
-            if let Some(v) = existing.get("textClipStyles") {
-                doc["textClipStyles"] = v.clone();
+    // Serialized read-modify-write: aux keys (textClipStyles/markers) are
+    // preserved from the FRESH doc under the shared lock, so a concurrent
+    // writer can't be clobbered by a stale snapshot.
+    store
+        .update_layers(&project_id, |doc| {
+            let mut out = json!({"version": 1, "layers": layers});
+            if text_clip_styles.is_none() {
+                if let Some(v) = doc.get("textClipStyles") {
+                    out["textClipStyles"] = v.clone();
+                }
             }
-        }
-        if markers.is_none() {
-            if let Some(v) = existing.get("markers") {
-                doc["markers"] = v.clone();
+            if markers.is_none() {
+                if let Some(v) = doc.get("markers") {
+                    out["markers"] = v.clone();
+                }
             }
-        }
-    }
-    if let Some(markers) = markers {
-        doc["markers"] = Value::Array(markers);
-    }
-    if let Some(v) = text_clip_styles {
-        doc["textClipStyles"] = v;
-    }
-    store.save_layers(&project_id, &doc).map_err(e)
+            if let Some(markers) = markers {
+                out["markers"] = Value::Array(markers);
+            }
+            if let Some(v) = text_clip_styles {
+                out["textClipStyles"] = v;
+            }
+            *doc = out;
+            Ok(())
+        })
+        .map_err(e)
 }
 
 const MEDIA_EXTS: &[&str] = &[
@@ -788,18 +792,56 @@ pub async fn recorder_project_media_relink(
     }
 
     let rel = import_media_into_project(&dir, &src).await?;
-    for layer in layers.iter_mut() {
-        if let Some(cs) = layer.get_mut("clips").and_then(Value::as_array_mut) {
-            for clip in cs.iter_mut() {
-                if clip.pointer("/source/file").and_then(Value::as_str) == Some(old_file.as_str()) {
-                    if let Some(f) = clip.pointer_mut("/source/file") {
-                        *f = Value::String(rel.clone());
+    // Serialized read-modify-write on the FRESH doc: the pre-check above
+    // may be stale, so kind-compat and the hit count are re-verified under
+    // the shared lock before rewriting source paths.
+    let relinked = store
+        .update_layers(&project_id, |doc| {
+            let layers = doc
+                .get_mut("layers")
+                .and_then(Value::as_array_mut)
+                .ok_or_else(|| tr!("Invalid layers document"))?;
+            let mut count = 0usize;
+            for layer in layers.iter_mut() {
+                let kind = layer.get("kind").and_then(Value::as_str).unwrap_or("");
+                let wants_visual = matches!(kind, "video" | "image");
+                let compatible = if wants_visual {
+                    matches!(new_kind, "video" | "image")
+                } else {
+                    new_kind == "audio"
+                };
+                let hits = layer
+                    .get("clips")
+                    .and_then(Value::as_array)
+                    .map(|cs| {
+                        cs.iter()
+                            .filter(|c| c.pointer("/source/file").and_then(Value::as_str) == Some(old_file.as_str()))
+                            .count()
+                    })
+                    .unwrap_or(0);
+                if hits > 0 && !compatible {
+                    return Err(tr!("Media kind doesn't match the track"));
+                }
+                count += hits;
+                if hits == 0 {
+                    continue;
+                }
+                if let Some(cs) = layer.get_mut("clips").and_then(Value::as_array_mut) {
+                    for clip in cs.iter_mut() {
+                        if clip.pointer("/source/file").and_then(Value::as_str) == Some(old_file.as_str()) {
+                            if let Some(f) = clip.pointer_mut("/source/file") {
+                                *f = Value::String(rel.clone());
+                            }
+                        }
                     }
                 }
             }
-        }
-    }
-    store.save_layers(&project_id, &doc).map_err(e)?;
+            if count == 0 {
+                return Err(tr!("No clips use this media file"));
+            }
+            Ok(count)
+        })
+        .map_err(e)?;
     Ok(json!({ "relinked": relinked, "file": rel }))
 }
 
@@ -905,53 +947,59 @@ pub async fn recorder_project_detach_audio(
     nexusvl_core::tools::run_ok(cmd).await.map_err(e)?;
     let rel = format!("media/{}", out.file_name().unwrap().to_string_lossy());
 
-    // Append the audio clip to the first audio layer, or create one.
-    let layers = doc["layers"].as_array_mut().unwrap();
-    let audio_layer = layers
-        .iter_mut()
-        .find(|l| l.get("kind").and_then(Value::as_str) == Some("audio"));
-    let mut layer_id;
+    // Append the audio clip to the first audio layer, or create one —
+    // serialized read-modify-write on the FRESH doc under the shared lock
+    // (a concurrent layers_save/narrate can't be clobbered).
     let clip_id_new = format!("detached-{}", nexusvl_core::util::now_ms());
-    let clip_json = json!({
-        "id": clip_id_new,
-        "source": { "kind": "project", "file": rel },
-        "srcInMs": src_in,
-        "srcOutMs": src_out,
-        "timelineStartMs": tl_start,
-        "speed": speed,
-    });
-    match audio_layer {
-        Some(l) => {
-            layer_id = l
-                .get("id")
-                .and_then(Value::as_str)
-                .unwrap_or("audio")
-                .to_string();
-            if l.get("clips").and_then(Value::as_array).is_none() {
-                l["clips"] = json!([]);
-            }
-            l["clips"].as_array_mut().unwrap().push(clip_json);
-        }
-        None => {
-            layer_id = "audio".to_string();
-            let mut layer = json!({
-                "id": "audio",
-                "kind": "audio",
-                "name": "Detached audio",
-                "enabled": true,
-                "locked": false,
-                "opacity": 1.0,
-                "blend": "normal",
-                "clips": [clip_json],
+    let layer_id = store
+        .update_layers(&project_id, |doc| {
+            let layers = doc["layers"].as_array_mut().unwrap();
+            let audio_layer = layers
+                .iter_mut()
+                .find(|l| l.get("kind").and_then(Value::as_str) == Some("audio"));
+            let mut layer_id;
+            let clip_json = json!({
+                "id": clip_id_new.clone(),
+                "source": { "kind": "project", "file": rel.clone() },
+                "srcInMs": src_in,
+                "srcOutMs": src_out,
+                "timelineStartMs": tl_start,
+                "speed": speed,
             });
-            if layers.iter().any(|l| l.get("id").and_then(Value::as_str) == Some("audio")) {
-                layer["id"] = json!("audio-2");
-                layer_id = "audio-2".into();
+            match audio_layer {
+                Some(l) => {
+                    layer_id = l
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("audio")
+                        .to_string();
+                    if l.get("clips").and_then(Value::as_array).is_none() {
+                        l["clips"] = json!([]);
+                    }
+                    l["clips"].as_array_mut().unwrap().push(clip_json);
+                }
+                None => {
+                    layer_id = "audio".to_string();
+                    let mut layer = json!({
+                        "id": "audio",
+                        "kind": "audio",
+                        "name": "Detached audio",
+                        "enabled": true,
+                        "locked": false,
+                        "opacity": 1.0,
+                        "blend": "normal",
+                        "clips": [clip_json],
+                    });
+                    if layers.iter().any(|l| l.get("id").and_then(Value::as_str) == Some("audio")) {
+                        layer["id"] = json!("audio-2");
+                        layer_id = "audio-2".into();
+                    }
+                    layers.push(layer);
+                }
             }
-            layers.push(layer);
-        }
-    }
-    store.save_layers(&project_id, &doc).map_err(e)?;
+            Ok(layer_id)
+        })
+        .map_err(e)?;
     Ok(json!({ "file": rel, "clipId": clip_id_new, "layerId": layer_id }))
 }
 
@@ -1058,44 +1106,42 @@ pub async fn recorder_project_narrate(app: State<'_, App>, project_id: String) -
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    let mut doc = store
-        .load_layers(&project_id)
-        .map_err(e)?
-        .unwrap_or_else(|| json!({"version": 1, "layers": []}));
-    if !doc.get("layers").map(Value::is_array).unwrap_or(false) {
-        doc["layers"] = json!([]);
-    }
-    let arr = doc["layers"]
-        .as_array_mut()
-        .ok_or_else(|| tr!("layers.json: layers is not an array"))?;
-    arr.retain(|l| {
-        let id = l.get("id").and_then(Value::as_str).unwrap_or("");
-        id != "narration" && !id.strip_prefix("narration-").map(|s| s.chars().all(|c| c.is_ascii_digit())).unwrap_or(false)
-    });
-    const MAX_CLIPS: usize = nexusvl_editor_engine::timeline::clips::MAX_CLIPS_PER_LAYER;
-    let mut clip_count = 0usize;
-    for (chunk_idx, chunk) in clips.chunks(MAX_CLIPS).enumerate() {
-        let id = if chunk_idx == 0 {
-            "narration".to_string()
-        } else {
-            format!("narration-{}", chunk_idx + 1)
-        };
-        clip_count += chunk.len();
-        arr.push(json!({
-            "id": id,
-            "kind": "audio",
-            "name": tr!("Narration"),
-            "enabled": true,
-            "locked": false,
-            "opacity": 1.0,
-            "blend": "normal",
-            "clips": chunk,
-        }));
-    }
-    // Same wire validation as recorder_project_layers_save.
-    let _typed: Vec<nexusvl_editor_engine::TrackLayer> =
-        serde_json::from_value(Value::Array(arr.clone())).map_err(e)?;
-    store.save_layers(&project_id, &doc).map_err(e)?;
+    // Serialized read-modify-write under the shared layers lock.
+    let clip_count = store
+        .update_layers(&project_id, |doc| {
+            let arr = doc["layers"]
+                .as_array_mut()
+                .ok_or_else(|| tr!("layers.json: layers is not an array"))?;
+            arr.retain(|l| {
+                let id = l.get("id").and_then(Value::as_str).unwrap_or("");
+                id != "narration" && !id.strip_prefix("narration-").map(|s| s.chars().all(|c| c.is_ascii_digit())).unwrap_or(false)
+            });
+            const MAX_CLIPS: usize = nexusvl_editor_engine::timeline::clips::MAX_CLIPS_PER_LAYER;
+            let mut clip_count = 0usize;
+            for (chunk_idx, chunk) in clips.chunks(MAX_CLIPS).enumerate() {
+                let id = if chunk_idx == 0 {
+                    "narration".to_string()
+                } else {
+                    format!("narration-{}", chunk_idx + 1)
+                };
+                clip_count += chunk.len();
+                arr.push(json!({
+                    "id": id,
+                    "kind": "audio",
+                    "name": tr!("Narration"),
+                    "enabled": true,
+                    "locked": false,
+                    "opacity": 1.0,
+                    "blend": "normal",
+                    "clips": chunk,
+                }));
+            }
+            // Same wire validation as recorder_project_layers_save.
+            let _typed: Vec<nexusvl_editor_engine::TrackLayer> =
+                serde_json::from_value(Value::Array(arr.clone())).map_err(|e2| e2.to_string())?;
+            Ok(clip_count)
+        })
+        .map_err(e)?;
     let warnings = out
         .get("warnings")
         .and_then(Value::as_array)
