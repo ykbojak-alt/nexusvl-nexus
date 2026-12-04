@@ -163,6 +163,25 @@
 }
 .cp-editor-tracks-label-spacer {
   border-right: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+}
+.cp-editor-tracks-timecode {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2, #444);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.cp-editor-tracks-row.is-dragging {
+  opacity: 0.6;
+}
+.cp-editor-tracks-label[draggable="true"] {
+  cursor: grab;
+}
+.cp-editor-tracks-label[draggable="true"]:active {
+  cursor: grabbing;
 }
 .cp-editor-tracks-ruler {
   position: relative;
@@ -1111,3 +1130,22 @@
 .cp-libpick-main { display: flex; flex-direction: column; min-width: 0; }
 .cp-libpick-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .cp-libpick-meta { color: var(--ink-3); font-size: 12px; line-height: 16px; }
+
+/* W-070.18: keyboard cheatsheet table. */
+.cp-cheatsheet { width: 100%; border-collapse: collapse; }
+.cp-cheatsheet tr + tr td { border-top: 1px solid var(--line); }
+.cp-cheatsheet td { padding: 7px 4px; vertical-align: middle; }
+.cp-cheatsheet-keys { width: 40%; }
+.cp-cheatsheet-keys kbd {
+  display: inline-block;
+  min-width: 24px;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--well, rgba(0,0,0,0.04));
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.cp-cheatsheet-label { color: var(--ink-2, #444); font-size: 13px; }

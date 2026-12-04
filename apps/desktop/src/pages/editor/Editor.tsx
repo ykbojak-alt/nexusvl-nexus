@@ -23,6 +23,8 @@ import {
   renameMarker,
   DEFAULT_CAPTION_STYLE,
   deleteClip,
+  duplicateClip,
+  nudgeClip,
   rippleDeleteClip,
   newClip,
   newTextClip,
@@ -138,6 +140,8 @@ export function Editor() {
   const [projPickerOpen, setProjPickerOpen] = useState(false);
   const [projList, setProjList] = useState<ScreenRecording[] | null>(null);
   const [projBusy, setProjBusy] = useState(false);
+  // Keyboard cheatsheet (W-070.18), toggled with "?" or the header button.
+  const [cheatsheetOpen, setCheatsheetOpen] = useState(false);
   const openProjPicker = useCallback(async () => {
     setProjPickerOpen(true);
     if (projList) return;
@@ -177,13 +181,39 @@ export function Editor() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playheadMs, setPlayheadMs] = useState(0);
   const [durationMs, setDurationMs] = useState(10000);
+  // W-070.18: when an engine preview is open it becomes the one playhead clock —
+  // sync the timeline playhead to its position and route seeks through it.
+  const previewBridgeRef = useRef<PreviewBridge | null>(null);
+  const [engineLive, setEngineLive] = useState(false);
   const seekTo = useCallback((ms: number) => {
     const clamped = Math.max(0, ms);
+    const bridge = previewBridgeRef.current;
+    if (bridge) {
+      // Follow-forward sync: if the engine accepts scrubs, let it own the picture.
+      if (!bridge.playing) bridge.seek(clamped);
+      setPlayheadMs(clamped);
+      return;
+    }
     if (videoRef.current) videoRef.current.currentTime = clamped / 1000;
     setPlayheadMs(clamped);
   }, []);
   const setPlayhead = useCallback((ms: number) => setPlayheadMs(ms), []);
   const setDuration = useCallback((ms: number) => setDurationMs(ms), []);
+
+  // Mirror the engine preview's position into the timeline playhead while a
+  // session is open, so "preview plays → playhead moves" holds. When it closes,
+  // hand control back to the raw <video> element (paused, so no fight).
+  useEffect(() => {
+    let timer = 0;
+    const sync = () => {
+      const b = previewBridgeRef.current;
+      setEngineLive(!!b);
+      if (b) setPlayheadMs((cur) => (Math.abs(b.posMs - cur) >= 8 ? b.posMs : cur));
+      timer = window.setTimeout(sync, 60);
+    };
+    timer = window.setTimeout(sync, 60);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const [layers, setLayers] = useState<TrackLayer[]>([]);
   // Named text-clip styles + timeline markers from layers.json — both ride
@@ -379,15 +409,86 @@ export function Editor() {
     [layers, changeLayers, selectedClipId],
   );
 
+  // Ctrl+D / context menu: duplicate a clip on its own layer, butt-up after it.
+  const duplicateClipOnLayer = useCallback(
+    (layerId: string, clipId: string) => {
+      if (layers.find((l) => l.id === layerId)?.locked) return; // locked: read-only
+      const layer = layers.find((l) => l.id === layerId);
+      const src = layer?.clips.find((c) => c.id === clipId);
+      if (!layer || !src) return;
+      const next = layers.map((l) => (l.id === layerId ? duplicateClip(l, clipId) : l));
+      changeLayers(next);
+      // Select the copy so a follow-up nudge/drag targets it.
+      const copy = next.find((l) => l.id === layerId)?.clips.slice(-1)[0];
+      if (copy) setSelectedClipId(copy.id);
+    },
+    [layers, changeLayers],
+  );
+
+  // Alt+←/→ (or context menu): nudge a clip's start by deltaMs on its layer.
+  const nudgeClipOnLayer = useCallback(
+    (layerId: string, clipId: string, deltaMs: number) => {
+      if (layers.find((l) => l.id === layerId)?.locked) return; // locked: read-only
+      const next = layers.map((l) => (l.id === layerId ? nudgeClip(l, clipId, deltaMs) : l));
+      if (next.some((l, i) => l !== layers[i])) changeLayers(next);
+    },
+    [layers, changeLayers],
+  );
+
   // Quick-wins keyboard: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z (or Ctrl+Y) redo,
   // Delete/Backspace removes the selected clip, S splits it at the playhead.
-  // Skipped while typing in a field.
+  // Transport (Space / ←/→ / J K L) is global and drives the engine preview when
+  // one is open (else it moves the raw-video playhead). Skipped while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
+      // "?" toggles the keyboard cheatsheet.
+      if (e.key === "?" && !mod) {
+        e.preventDefault();
+        setCheatsheetOpen((v) => !v);
+        return;
+      }
+      // Alt+←/→: nudge the selected clip on its layer (Shift = ×10, 1 s steps).
+      if (e.altKey && !mod && (e.key === "ArrowLeft" || e.key === "ArrowRight") && selectedClipId) {
+        const owner = layers.find((l) => l.clips.some((c) => c.id === selectedClipId));
+        if (owner) {
+          e.preventDefault();
+          const step = e.shiftKey ? 1000 : 100;
+          nudgeClipOnLayer(owner.id, selectedClipId, e.key === "ArrowLeft" ? -step : step);
+          return;
+        }
+      }
+      // Transport — only when a preview session owns the clock.
+      const bridge = previewBridgeRef.current;
+      if (bridge) {
+        if (e.code === "Space") {
+          e.preventDefault();
+          bridge.toggle();
+          return;
+        }
+        if (!mod && (key === "j" || key === "k" || key === "l")) {
+          e.preventDefault();
+          if (key === "k") bridge.toggle();
+          else if (key === "l") {
+            // Shuttle forward: play, escalating rate 1×→2×→4× (capped).
+            const next = Math.min(4, (bridge.playing ? bridge.rate : 1) * (bridge.rate >= 1 ? 2 : 1));
+            bridge.cmd("editor_preview_play", { rate: next });
+          } else {
+            // Reverse is not supported by the clock (clamped ≥0.1×); step back
+            // one frame per press instead — the honest reverse past a cut.
+            bridge.cmd("editor_preview_step", { deltaFrames: -1 });
+          }
+          return;
+        }
+        if (!mod && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+          e.preventDefault();
+          bridge.cmd("editor_preview_step", { deltaFrames: e.key === "ArrowLeft" ? -1 : 1 });
+          return;
+        }
+      }
       if (mod && key === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
@@ -416,11 +517,20 @@ export function Editor() {
           e.preventDefault();
           splitSelectedClip(owner.id, selectedClipId, playheadMs);
         }
+        return;
+      }
+      if (mod && key === "d" && selectedClipId) {
+        // Ctrl/Cmd+D duplicates the selected clip on its own layer.
+        const owner = layers.find((l) => l.clips.some((c) => c.id === selectedClipId));
+        if (owner) {
+          e.preventDefault();
+          duplicateClipOnLayer(owner.id, selectedClipId);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, selectedClipId, layers, deleteClipFromLayer, rippleDeleteClipFromLayer, splitSelectedClip, playheadMs]);
+  }, [undo, redo, selectedClipId, layers, deleteClipFromLayer, rippleDeleteClipFromLayer, splitSelectedClip, duplicateClipOnLayer, nudgeClipOnLayer, playheadMs]);
 
   // W-070 CLIP-ADD: import a media file into <project>/media/, probe (kind +
   // duration), then append a clip to the right layer. Shared by the file picker
@@ -476,6 +586,30 @@ export function Editor() {
         );
         if (!picked) return;
         await addMediaClip(layerId, picked.path, picked.kind, picked.durationMs);
+      } catch (e) {
+        notify(t("Couldn't add clip"), String(e));
+      } finally {
+        clipImportingRef.current = false;
+        setClipImporting(false);
+      }
+    },
+    [projectId, addMediaClip],
+  );
+
+  // W-070.18: a file dragged from the OS onto the timeline. Probe by path (no
+  // picker dialog), then import + append to the lane under the cursor (or a
+  // matching layer). Same import path as the pickers.
+  const dropFileOnTimeline = useCallback(
+    async (path: string, layerId: string | null) => {
+      if (!projectId || clipImportingRef.current) return;
+      clipImportingRef.current = true;
+      try {
+        setClipImporting(true);
+        const info = await invoke<{ path: string; kind: string; durationMs: number }>(
+          "recorder_probe_media",
+          { path },
+        );
+        await addMediaClip(layerId ?? undefined, info.path, info.kind, info.durationMs);
       } catch (e) {
         notify(t("Couldn't add clip"), String(e));
       } finally {
@@ -1218,6 +1352,9 @@ export function Editor() {
             <b>{project?.title ?? t("Editor")}</b>
             <span className="cp-editor-id">{projectId}</span>
           </div>
+          <Button size="sm" variant="ghost" onClick={() => setCheatsheetOpen(true)} title="?">
+            {t("Shortcuts")}
+          </Button>
         </div>
         <div className="cp-editor-body">
           {loading ? (
@@ -1245,7 +1382,7 @@ export function Editor() {
                 videoRef={videoRef}
                 playheadMs={playheadMs}
                 durationMs={durationMs}
-                onPlayhead={setPlayhead}
+                onPlayhead={engineLive ? () => {} : setPlayhead}
                 onDuration={setDuration}
                 onSeek={seekTo}
                 isDrawing={isDrawing}
@@ -1261,6 +1398,8 @@ export function Editor() {
                   selectedClipId={selectedClipId}
                   durationMs={durationMs}
                   playheadMs={playheadMs}
+                  fps={meta?.fps || project.capture.fps || 30}
+                  follow={engineLive && !!previewBridgeRef.current?.playing}
                   dirty={layersDirty}
                   saving={layersSaving}
                   canUndo={canUndo}
@@ -1274,6 +1413,10 @@ export function Editor() {
                   onAddFromLibrary={() => setLibPickerOpen(true)}
                   onDeleteClip={deleteClipFromLayer}
                   onSplitClip={splitSelectedClip}
+                  onDuplicateClip={duplicateClipOnLayer}
+                  onNudgeClip={nudgeClipOnLayer}
+                  onDetachAudio={(layerId, clipId) => void detachAudio(layerId, clipId)}
+                  onDropFile={(path, layerId) => void dropFileOnTimeline(path, layerId)}
                   onUndo={undo}
                   onRedo={redo}
                   onEndDrag={endLayersDrag}
@@ -1333,7 +1476,7 @@ export function Editor() {
               </div>
               <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />
               <CursorOverlay project={project} />
-              <PreviewPanel projectId={projectId} />
+              <PreviewPanel projectId={projectId} bridgeRef={previewBridgeRef} />
               <div className="cp-editor-actions">
                 <Button
                   size="sm"
@@ -1464,7 +1607,7 @@ export function Editor() {
           ) : (
             <div className="cp-pane cp-editor-hero">
               <h2>{t("No project open")}</h2>
-              <p>{t("Open a recording project, or start one from a Library video, audio or image.")}</p>
+              <p>{t("Open a recording project, or start one from a Library video or audio.")}</p>
               <div className="cp-editor-hero-actions">
                 <Button onClick={() => void openProjPicker()}>{t("Open project…")}</Button>
                 <Button variant="secondary" onClick={() => setLibPickerOpen(true)}>{t("From Library…")}</Button>
@@ -1479,6 +1622,9 @@ export function Editor() {
       <LibraryPicker
         open={libPickerOpen}
         busy={projectId ? clipImporting : emptyLibPicking}
+        // Creating a project from an asset accepts video/audio only (F-2);
+        // adding a clip to an open project takes images too.
+        kinds={projectId ? undefined : ["video", "audio"]}
         onOpenChange={setLibPickerOpen}
         onPick={(a) => void (projectId ? addFromLibrary(a) : openFromLibraryAsset(a))}
       />
@@ -1492,6 +1638,7 @@ export function Editor() {
           go("editor", { projectId: pid });
         }}
       />
+      <CheatsheetDialog open={cheatsheetOpen} onOpenChange={setCheatsheetOpen} />
 
       <AlertDialog
         open={overwriteAsk !== null}
@@ -2184,7 +2331,23 @@ function pumpPreviewAudio(st: PreviewAudioState, sid: string, fps: number, rate:
   }
 }
 
-function PreviewPanel({ projectId }: { projectId: string }) {
+// W-070.18: parent hands the panel a playhead bridge so the engine preview and
+// the timeline playhead stay one clock (the engine is the source of truth while
+// a preview is open). `posMs` mirrors the engine position; `playing` mirrors its
+// transport state; `cmd` lets the editor drive play/pause/step/scrub from
+// anywhere (Space, arrows, JKL, ruler seek). All null/no-op when no session.
+type PreviewBridge = {
+  posMs: number;
+  playing: boolean;
+  rate: number;
+  fps: number;
+  durationMs: number;
+  cmd: (name: string, args?: Record<string, unknown>) => void;
+  seek: (ms: number) => void;
+  toggle: () => void;
+};
+
+function PreviewPanel({ projectId, bridgeRef }: { projectId: string; bridgeRef: React.MutableRefObject<PreviewBridge | null> }) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [snap, setSnap] = useState<PreviewSnap | null>(null);
   const [mode, setMode] = useState<string | null>(null);
@@ -2339,27 +2502,39 @@ function PreviewPanel({ projectId }: { projectId: string }) {
   const positionMs = scrubMs ?? snap?.positionMs ?? 0;
   const durationMs = snap?.durationMs ?? 0;
 
-  // Transport keyboard shortcuts while a preview is open: Space =
-  // play/pause, ←/→ = step one frame. Skipped while typing in a field.
+  // Transport keys (Space / ←/→ / J K L) are global in the editor — the parent
+  // owns them (see the editor's keydown effect) so they work regardless of focus.
+  // While the transport is playing, poll the engine position so the timeline
+  // playhead tracks it (native also emits state events, but polling keeps the
+  // mock and any missed-event case honest). ~10 Hz is plenty for a playhead.
   useEffect(() => {
-    if (!sessionId) return;
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
-      if (e.code === "Space") {
-        e.preventDefault();
-        void cmd(playing ? "editor_preview_pause" : "editor_preview_play", playing ? {} : { rate: 1 });
-      } else if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        void cmd("editor_preview_step", { deltaFrames: -1 });
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        void cmd("editor_preview_step", { deltaFrames: 1 });
-      }
+    if (!sessionId || !playing) return;
+    const id = window.setInterval(() => void refresh(sessionId), 100);
+    return () => window.clearInterval(id);
+  }, [sessionId, playing, refresh]);
+
+  // Publish a bridge so the editor's timeline playhead + global keys drive the
+  // engine session (single clock while a preview is open).
+  useEffect(() => {
+    if (!sessionId) {
+      bridgeRef.current = null;
+      return;
+    }
+    const fps = snap?.canvas?.[2] ?? 30;
+    bridgeRef.current = {
+      posMs: snap?.positionMs ?? 0,
+      playing,
+      rate: snap?.rate ?? 1,
+      fps,
+      durationMs: snap?.durationMs ?? 0,
+      cmd: (name, args) => void cmd(name, args),
+      seek: (ms) => void cmd("editor_preview_scrub", { outMs: Math.round(ms) }),
+      toggle: () => void cmd(playing ? "editor_preview_pause" : "editor_preview_play", playing ? {} : { rate: 1 }),
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [sessionId, playing, cmd]);
+    return () => {
+      bridgeRef.current = null;
+    };
+  }, [sessionId, snap, playing, cmd, bridgeRef]);
 
   // --- E4P preview audio ---------------------------------------------------
   // Pulls mixed PCM chunks from `editor_preview_audio` (one doc-fps frame
@@ -2636,6 +2811,37 @@ function ProjectPicker({
           </ul>
         )}
       </div>
+    </Dialog>
+  );
+}
+
+// W-070.18: keyboard cheatsheet ('?' or the header "Shortcuts" button).
+const CHEATSHEET: { keys: string; label: string }[] = [
+  { keys: "Space", label: "Play / pause" },
+  { keys: "← / →", label: "Step one frame" },
+  { keys: "J / K / L", label: "Shuttle back / pause / forward" },
+  { keys: "S", label: "Split clip at playhead" },
+  { keys: "Ctrl+D", label: "Duplicate clip" },
+  { keys: "Alt+← / →", label: "Nudge clip (±100 ms; Shift = 1 s)" },
+  { keys: "Delete", label: "Delete clip (Shift = ripple)" },
+  { keys: "Ctrl+Z", label: "Undo" },
+  { keys: "Ctrl+Shift+Z", label: "Redo" },
+  { keys: "? ", label: "Show this cheatsheet" },
+];
+
+function CheatsheetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title={t("Keyboard shortcuts")} description={t("Keys that work anywhere in the editor")} closeLabel={t("Close")}>
+      <table className="cp-cheatsheet">
+        <tbody>
+          {CHEATSHEET.map((row) => (
+            <tr key={row.keys}>
+              <td className="cp-cheatsheet-keys"><kbd>{row.keys}</kbd></td>
+              <td className="cp-cheatsheet-label">{t(row.label as Key)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </Dialog>
   );
 }

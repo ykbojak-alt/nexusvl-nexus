@@ -117,6 +117,30 @@ const SETTINGS: Settings = {
 
 // Demo state for the Record page (?mock&rec): one seeded recording plus live start/stop.
 const recState = { state: "idle" as "idle" | "recording", since: 0 };
+
+// Demo preview clock: play advances positionMs in wall-clock time so the editor's
+// playhead-sync (W-070.18) is visible in the mock, not just a frozen frame.
+const prevState = { state: "paused" as "idle" | "paused" | "playing", posMs: 0, since: 0, rate: 1, durationMs: 12_000 };
+function prevSnapshot() {
+  const elapsed = prevState.state === "playing" ? (Date.now() - prevState.since) * prevState.rate : 0;
+  const positionMs = Math.min(prevState.durationMs, Math.round(prevState.posMs + elapsed));
+  if (positionMs >= prevState.durationMs && prevState.state === "playing") {
+    prevState.state = "paused";
+    prevState.posMs = prevState.durationMs;
+    prevState.since = Date.now();
+  }
+  return {
+    state: prevState.state === "idle" ? "paused" : prevState.state,
+    positionMs,
+    durationMs: prevState.durationMs,
+    rate: prevState.rate,
+    degradeLevel: "full",
+    surfaceKind: "bitmap",
+    overlaysDegraded: false,
+    hasAudio: false,
+    canvas: [1920, 1080, 30] as [number, number, number],
+  };
+}
 const recList: ScreenRecording[] = [
   { id: 1, path: "/Users/demo/Movies/NexusVL/Capptivo Demo.mp4", title: "Capptivo Demo", startedAt: T0 - 3 * 3600e3, durationMs: 84_000, bytes: 18_400_000, hasSubtitles: true, projectId: "rec_1" },
 ];
@@ -869,35 +893,19 @@ export function createMock() {
     // synthetic RGBA frame on each snapshot (mirrors the real command shapes).
     editor_preview_open: async ({ mode }: { mode?: string }) => {
       const m = mode === "auto" ? "native" : "bitmap";
+      prevState.state = "paused";
+      prevState.posMs = 0;
+      prevState.since = Date.now();
+      prevState.rate = 1;
       return {
         sessionId: "prev_mock",
         mode: m,
         warnings: [],
-        state: {
-          state: "paused",
-          positionMs: 0,
-          durationMs: 12_000,
-          rate: 1,
-          degradeLevel: "full",
-          surfaceKind: m === "native" ? "native" : "bitmap",
-          overlaysDegraded: false,
-          hasAudio: false,
-          canvas: [1920, 1080, 30],
-        },
+        state: { ...prevSnapshot(), surfaceKind: m === "native" ? "native" : "bitmap" },
       };
     },
     editor_preview_state: () => ({
-      state: {
-        state: "paused",
-        positionMs: 0,
-        durationMs: 12_000,
-        rate: 1,
-        degradeLevel: "full",
-        surfaceKind: "bitmap",
-        overlaysDegraded: false,
-        hasAudio: false,
-        canvas: [1920, 1080, 30],
-      },
+      state: prevSnapshot(),
     }),
     editor_preview_snapshot: () => {
       const w = 256;
@@ -918,12 +926,40 @@ export function createMock() {
       for (let i = 0; i < rgba.length; i += CHUNK) bin += String.fromCharCode(...rgba.subarray(i, i + CHUNK));
       return { width: w, height: h, rgba: btoa(bin) };
     },
-    editor_preview_close: async () => null,
-    editor_preview_play: () => ({ state: { state: "playing", positionMs: 0, durationMs: 12_000, rate: 1, degradeLevel: "full", surfaceKind: "bitmap", overlaysDegraded: false } }),
-    editor_preview_pause: () => ({ state: { state: "paused", positionMs: 0, durationMs: 12_000, rate: 1, degradeLevel: "full", surfaceKind: "bitmap", overlaysDegraded: false } }),
-    editor_preview_step: () => ({ state: { state: "paused", positionMs: 0, durationMs: 12_000, rate: 1, degradeLevel: "full", surfaceKind: "bitmap", overlaysDegraded: false } }),
-    editor_preview_scrub: () => ({ state: { state: "paused", positionMs: 0, durationMs: 12_000, rate: 1, degradeLevel: "full", surfaceKind: "bitmap", overlaysDegraded: false } }),
-    editor_preview_audio: () => ({ pcm: "", }),
+    editor_preview_close: async () => {
+      prevState.state = "idle";
+      return null;
+    },
+    editor_preview_play: ({ rate }: { rate?: number } = {}) => {
+      prevState.state = "playing";
+      prevState.posMs = prevSnapshot().positionMs;
+      prevState.rate = rate ?? 1;
+      prevState.since = Date.now();
+      return { state: prevSnapshot() };
+    },
+    editor_preview_pause: () => {
+      prevState.posMs = prevSnapshot().positionMs;
+      prevState.state = "paused";
+      prevState.since = Date.now();
+      return { state: prevSnapshot() };
+    },
+    editor_preview_step: ({ deltaFrames }: { deltaFrames?: number } = {}) => {
+      prevState.posMs = Math.max(0, Math.min(prevState.durationMs, prevSnapshot().positionMs + (deltaFrames ?? 1) * (1000 / 30)));
+      prevState.state = "paused";
+      prevState.since = Date.now();
+      return { state: prevSnapshot() };
+    },
+    editor_preview_scrub: ({ outMs }: { outMs?: number } = {}) => {
+      prevState.posMs = Math.max(0, Math.min(prevState.durationMs, outMs ?? 0));
+      prevState.state = "paused";
+      prevState.since = Date.now();
+      return { state: prevSnapshot() };
+    },
+    editor_preview_seek: ({ outMs }: { outMs?: number } = {}) => {
+      prevState.posMs = Math.max(0, Math.min(prevState.durationMs, outMs ?? 0));
+      return { state: prevSnapshot() };
+    },
+    editor_preview_audio: () => ({ pcm: "" }),
     recorder_start: async () => {
       await sleep(300);
       recState.state = "recording";
@@ -1058,6 +1094,12 @@ export function createMock() {
       width: 1920,
       height: 1080,
     }),
+    recorder_probe_media: ({ path }: { path?: string } = {}) => {
+      const p = String(path ?? "clip.mp4");
+      const ext = p.split(".").pop()?.toLowerCase() ?? "mp4";
+      const kind = ["png", "jpg", "jpeg", "webp", "gif"].includes(ext) ? "image" : ["mp3", "wav", "aac", "m4a", "flac", "ogg"].includes(ext) ? "audio" : "video";
+      return { path: p, kind, durationMs: kind === "image" ? 5000 : 4000, width: 1920, height: 1080 };
+    },
     recorder_project_detach_audio: async ({ clipId }: { clipId?: string }) => {
       // Mirror the backend: append a detached audio clip to an audio layer (or
       // create one) so the editor's reload shows the result in the demo.

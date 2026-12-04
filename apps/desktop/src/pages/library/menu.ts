@@ -66,11 +66,13 @@ export function assetMenu(a: Asset, h: MenuHandlers): DropdownMenuItem[] {
       ]
     : [];
 
-  // Video/audio/image can be opened in the editor (wrapped into a project).
+  // Video/audio can be opened in the editor (wrapped into a project). Images are
+  // NOT: `editor_project_from_asset` rejects anything but video/audio (F-2), so
+  // the item stays hidden for images rather than failing on click.
   // Defaults to the shared act(openInEditor) unless the caller overrides it.
   const openEditor = h.openInEditor ?? openInEditor;
   const editorItem: DropdownMenuItem[] =
-    (a.type === "video" || a.type === "audio" || a.type === "image")
+    (a.type === "video" || a.type === "audio")
       ? [{ label: t("Open in editor"), icon: ClapperboardIcon, divider: true, onSelect: () => openEditor(a) }]
       : [];
 

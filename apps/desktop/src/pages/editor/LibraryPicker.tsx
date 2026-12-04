@@ -10,7 +10,7 @@ import type { Asset, AssetKind, LibPage } from "@/pages/library/model";
 
 // Only media the editor can use as a clip; the library keeps many kinds.
 type PickKind = "video" | "audio" | "image";
-const PICK_KINDS: PickKind[] = ["video", "audio", "image"];
+const ALL_PICK_KINDS: PickKind[] = ["video", "audio", "image"];
 
 function kindOf(a: Asset): PickKind | null {
   const k = a.type as AssetKind;
@@ -31,15 +31,21 @@ const PAGE_LIMIT = 200;
  * kind filter + title search. Picking an item hands back the Asset; the caller
  * imports its `path` via `recorder_project_media_import`. Only existing files
  * are offered (a moved file can't be imported).
+ *
+ * `kinds` narrows what the picker offers: "add a clip" takes all three, but the
+ * empty-editor "start a project from a Library asset" path passes video/audio
+ * only — `editor_project_from_asset` rejects images (F-2).
  */
 export function LibraryPicker({
   open,
   busy,
+  kinds = ALL_PICK_KINDS,
   onOpenChange,
   onPick,
 }: {
   open: boolean;
   busy?: boolean;
+  kinds?: PickKind[];
   onOpenChange: (open: boolean) => void;
   onPick: (a: Asset) => void;
 }) {
@@ -60,13 +66,14 @@ export function LibraryPicker({
       if (text.trim()) query.q = text.trim();
       const r = await invoke<LibPage>("library_query", { q: query });
       if (my !== gen.current) return;
-      setItems((r.items ?? []).filter((a) => a.exists && kindOf(a) !== null));
+      const allowed = new Set(kinds);
+      setItems((r.items ?? []).filter((a) => a.exists && kindOf(a) !== null && allowed.has(kindOf(a)!)));
     } catch (e) {
       if (my === gen.current) setErr(String(e));
     } finally {
       if (my === gen.current) setLoading(false);
     }
-  }, []);
+  }, [kinds]);
 
   // Reload whenever the dialog opens or the filters change; debounce the search.
   useEffect(() => {
@@ -78,9 +85,9 @@ export function LibraryPicker({
   const filters = useMemo(
     () => [
       { value: "" as const, label: t("All"), icon: null },
-      ...PICK_KINDS.map((k) => ({ value: k, label: t(k === "video" ? "Video" : k === "audio" ? "Audio" : "Image"), icon: kindIcon(k) })),
+      ...kinds.map((k) => ({ value: k, label: t(k === "video" ? "Video" : k === "audio" ? "Audio" : "Image"), icon: kindIcon(k) })),
     ],
-    [],
+    [kinds],
   );
 
   return (

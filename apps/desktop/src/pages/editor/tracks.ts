@@ -261,6 +261,22 @@ export function updateLayer(layers: TrackLayer[], id: string, patch: Partial<Tra
   return layers.map((l) => (l.id === id ? { ...l, ...patch } : l));
 }
 
+/**
+ * Move a layer to an absolute index in the canonical bottom→top array (drag
+ * reorder). Index is clamped; the moved layer keeps its id. Returns the same
+ * array when the layer is absent or already at that index.
+ */
+export function reorderLayer(layers: TrackLayer[], id: string, toIndex: number): TrackLayer[] {
+  const from = layers.findIndex((l) => l.id === id);
+  if (from < 0) return layers;
+  const to = Math.min(layers.length - 1, Math.max(0, toIndex));
+  if (to === from) return layers;
+  const next = layers.slice();
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
 export function toggleLayerEnabled(layers: TrackLayer[], id: string): TrackLayer[] {
   return layers.map((l) => (l.id === id ? { ...l, enabled: !l.enabled } : l));
 }
@@ -343,6 +359,37 @@ export function trimClip(
 
 export function removeClip(layer: TrackLayer, clipId: string): TrackLayer {
   return { ...layer, clips: layer.clips.filter((c) => c.id !== clipId) };
+}
+
+/**
+ * Duplicate a clip on the same layer, offset later by `offsetMs` (default = its
+ * own output length, i.e. butt-up against the original). The copy gets a fresh
+ * id so selection/undo treat it as a distinct clip; every other field carries
+ * over verbatim. Returns the layer unchanged when the clip isn't there.
+ */
+export function duplicateClip(layer: TrackLayer, clipId: string, offsetMs?: number): TrackLayer {
+  const c = layer.clips.find((x) => x.id === clipId);
+  if (!c) return layer;
+  const offset = offsetMs ?? clipOutEndMs(c) - c.timelineStartMs;
+  const dup: TrackClip = {
+    ...c,
+    id: newId("clip"),
+    timelineStartMs: Math.max(0, Math.round(c.timelineStartMs + offset)),
+  };
+  return { ...layer, clips: [...layer.clips, dup] };
+}
+
+/**
+ * Nudge a clip's start by `deltaMs` (keyboard frame/step move), clamped to 0 and
+ * rounded. Returns the same layer object when the clip is absent or the start
+ * already equals the clamped target (so the no-op skips an undo entry).
+ */
+export function nudgeClip(layer: TrackLayer, clipId: string, deltaMs: number): TrackLayer {
+  const c = layer.clips.find((x) => x.id === clipId);
+  if (!c) return layer;
+  const start = Math.max(0, Math.round(c.timelineStartMs + deltaMs));
+  if (start === c.timelineStartMs) return layer;
+  return { ...layer, clips: layer.clips.map((x) => (x.id === clipId ? { ...x, timelineStartMs: start } : x)) };
 }
 
 /**
@@ -588,6 +635,46 @@ export function viewPct(view: TimelineView, ms: number): number {
 /** Percent within the view → time. */
 export function viewMs(view: TimelineView, pct: number): number {
   return view.startMs + (pct / 100) * view.spanMs;
+}
+
+/**
+ * Follow the playhead during playback: if it has drifted outside the visible
+ * window (or within `marginPct` of an edge), pan so it sits `leadPct` from the
+ * leading edge. Returns the same view when the playhead is comfortably inside,
+ * so a caller can skip a redundant setState. `marginPct`/`leadPct` default to a
+ * one-frame-ish comfort band and a gentle lead.
+ */
+export function followPlayhead(
+  view: TimelineView,
+  playheadMs: number,
+  durationMs: number,
+  minSpanMs: number,
+  opts: { marginPct?: number; leadPct?: number } = {},
+): TimelineView {
+  const { marginPct = 5, leadPct = 20 } = opts;
+  const frac = view.spanMs > 0 ? (playheadMs - view.startMs) / view.spanMs : 0.5;
+  // Inside with margin on both sides — no scroll needed.
+  if (frac >= marginPct / 100 && frac <= 1 - marginPct / 100) return view;
+  const startMs = playheadMs - (leadPct / 100) * view.spanMs;
+  const next = clampView({ startMs, spanMs: view.spanMs }, durationMs, minSpanMs);
+  if (next.startMs === view.startMs) return view;
+  return next;
+}
+
+/**
+ * Format a timeline ms as SMPTE-style timecode `HH:MM:SS:FF` at `fps`
+ * (frame part is the frame within the current second). Negative clamps to 0.
+ */
+export function formatTimecode(ms: number, fps: number): string {
+  const safeFps = Math.max(1, Math.round(fps));
+  const totalMs = Math.max(0, Math.round(ms));
+  const totalSeconds = Math.floor(totalMs / 1000);
+  const frame = Math.floor(((totalMs % 1000) / 1000) * safeFps);
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = totalSeconds % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(h)}:${pad(m)}:${pad(s)}:${pad(frame)}`;
 }
 
 function clamp(v: number, lo: number, hi: number): number {

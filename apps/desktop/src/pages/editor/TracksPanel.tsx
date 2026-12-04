@@ -1,5 +1,7 @@
 import { t } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { native } from "@/lib/bridge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -8,11 +10,13 @@ import { Select, type SelectOption } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { TextField } from "@/components/ui/text-field";
 import { Icon, type HugeIcon } from "@/parts";
+import { ContextMenu, type ContextMenuItem } from "@/components/ui/context-menu";
 import {
   Add01Icon,
   ArrowDown01Icon,
   ArrowUp01Icon,
   Cancel01Icon,
+  Copy01Icon,
   Delete02Icon,
   EyeIcon,
   Film01Icon,
@@ -38,11 +42,14 @@ import {
   addLayer,
   clipOutEndMs,
   clampView,
+  followPlayhead,
+  formatTimecode,
   fullView,
   moveClipToLayer,
   moveLayer,
   panView,
   removeLayer,
+  reorderLayer,
   snapMs,
   trimClip,
   viewMs,
@@ -113,6 +120,8 @@ export function TracksPanel({
   selectedClipId,
   durationMs,
   playheadMs,
+  fps,
+  follow,
   dirty,
   saving,
   canUndo,
@@ -126,6 +135,10 @@ export function TracksPanel({
   onAddFromLibrary,
   onDeleteClip,
   onSplitClip,
+  onDuplicateClip,
+  onNudgeClip,
+  onDetachAudio,
+  onDropFile,
   onUndo,
   onRedo,
   onEndDrag,
@@ -144,6 +157,10 @@ export function TracksPanel({
   selectedClipId: string | null;
   durationMs: number;
   playheadMs: number;
+  /** Output fps for the HH:MM:SS:FF timecode readout. */
+  fps: number;
+  /** When true the viewport follows the playhead during playback (auto-scroll). */
+  follow: boolean;
   dirty: boolean;
   saving: boolean;
   canUndo: boolean;
@@ -157,6 +174,11 @@ export function TracksPanel({
   onAddFromLibrary: () => void;
   onDeleteClip: (layerId: string, clipId: string) => void;
   onSplitClip: (layerId: string, clipId: string, atMs: number) => void;
+  onDuplicateClip: (layerId: string, clipId: string) => void;
+  onNudgeClip: (layerId: string, clipId: string, deltaMs: number) => void;
+  onDetachAudio: (layerId: string, clipId: string) => void;
+  /** A file dragged from the OS onto the timeline; layerId is the drop lane (null = auto). */
+  onDropFile: (path: string, layerId: string | null) => void;
   onUndo: () => void;
   onRedo: () => void;
   onEndDrag: () => void;
@@ -189,11 +211,50 @@ export function TracksPanel({
   const panStart = useRef<{ x: number; startMs: number } | null>(null);
   // True while a pan actually moved; suppresses the seek-click that follows.
   const panMovedRef = useRef(false);
+  // Track reorder via the label grip: id of the layer being dragged + hover target.
+  const [reorderDrag, setReorderDrag] = useState<string | null>(null);
 
   // Reset the viewport whenever the duration changes shape (new project/asset).
   useEffect(() => {
     setView((v) => clampView(v, durationMs, MIN_SPAN_MS));
   }, [durationMs]);
+
+  // Auto-scroll: while playback drives the playhead, pan the view so it stays
+  // on screen (only when zoomed in — a full-duration view needs no scrolling).
+  useEffect(() => {
+    if (!follow) return;
+    setView((v) => (v.spanMs >= durationMs - 0.5 ? v : followPlayhead(v, playheadMs, durationMs, MIN_SPAN_MS)));
+  }, [follow, playheadMs, durationMs]);
+
+  // OS drag-drop (native only): a file dragged onto the timeline becomes a clip.
+  // Tauri reports drop points in physical pixels; convert to CSS and find the
+  // lane under the cursor, else let the editor pick a matching layer.
+  useEffect(() => {
+    if (!native) return;
+    let un: (() => void) | undefined;
+    let dead = false;
+    getCurrentWebview()
+      .onDragDropEvent((event) => {
+        if (event.payload.type !== "drop") return;
+        const paths = event.payload.paths;
+        if (!paths.length) return;
+        const pos = event.payload.position;
+        const dpr = window.devicePixelRatio || 1;
+        const lane = laneLayerIdAt(pos.x / dpr, pos.y / dpr);
+        onDropFile(paths[0], lane);
+      })
+      .then((u) => {
+        if (dead) u();
+        else un = u;
+      })
+      .catch(() => {
+        /* older webview without drag-drop — ignore */
+      });
+    return () => {
+      dead = true;
+      un?.();
+    };
+  }, [onDropFile]);
 
 
   // UI shows the highest-priority layer at the top = reverse of the data array.
@@ -538,7 +599,11 @@ export function TracksPanel({
 
       <div className="cp-editor-tracks-body">
         <div className="cp-editor-tracks-ruler-row">
-          <div className="cp-editor-tracks-label-spacer" />
+          <div className="cp-editor-tracks-label-spacer">
+            <span className="cp-editor-tracks-timecode" aria-label={t("Playhead position")}>
+              {formatTimecode(playheadMs, fps)}
+            </span>
+          </div>
           <div
             className="cp-editor-tracks-ruler"
             ref={rulerRef}
@@ -605,15 +670,31 @@ export function TracksPanel({
           {ordered.length === 0 ? (
             <div className="cp-editor-tracks-empty">{t("No extra tracks yet")}</div>
           ) : (
-            ordered.map((layer) => (
+            ordered.map((layer, uiIdx) => (
               <div
                 key={layer.id}
-                className={`cp-editor-tracks-row${layer.id === selectedId ? " is-selected" : ""}${layer.enabled ? "" : " is-disabled"}`}
+                className={`cp-editor-tracks-row${layer.id === selectedId ? " is-selected" : ""}${layer.enabled ? "" : " is-disabled"}${reorderDrag === layer.id ? " is-dragging" : ""}`}
                 onClick={() => onSelect(layer.id)}
                 role="group"
                 aria-label={layer.name || t("Untitled track")}
+                onDragOver={(e) => {
+                  // Only accept a sibling track drag; reorder live as you hover.
+                  if (!reorderDrag || reorderDrag === layer.id) return;
+                  e.preventDefault();
+                  const toIndex = layers.length - 1 - uiIdx;
+                  const next = reorderLayer(layers, reorderDrag, toIndex);
+                  if (next.some((l, i) => l !== layers[i])) onChange(next);
+                }}
+                onDragEnd={() => setReorderDrag(null)}
               >
-                <div className="cp-editor-tracks-label">
+                <div
+                  className="cp-editor-tracks-label"
+                  draggable
+                  onDragStart={(e) => {
+                    setReorderDrag(layer.id);
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                >
                   <IconButton
                     size="sm"
                     variant="ghost"
@@ -698,7 +779,12 @@ export function TracksPanel({
                       onBeginDrag={(e, edge) => beginDrag(e, layer.id, clip.id, edge)}
                       onSelect={() => onSelectClip(clip.id)}
                       onDelete={() => onDeleteClip(layer.id, clip.id)}
+                      onDuplicate={() => onDuplicateClip(layer.id, clip.id)}
+                      onSplit={() => onSplitClip(layer.id, clip.id, playheadMs)}
+                      onNudge={(d) => onNudgeClip(layer.id, clip.id, d)}
+                      onDetach={() => onDetachAudio(layer.id, clip.id)}
                       onRelink={() => onRelinkClip(layer.id, clip.id, clip.source.file)}
+                      isImageOrAudio={layer.kind === "audio" || layer.kind === "image"}
                     />
                   ))}
                   <span className="cp-editor-tracks-playhead-mini" style={{ left: `${playheadPct}%` }} />
@@ -850,9 +936,14 @@ function ClipView({
   clip,
   view,
   selected,
+  isImageOrAudio,
   onBeginDrag,
   onSelect,
   onDelete,
+  onDuplicate,
+  onSplit,
+  onNudge,
+  onDetach,
   onRelink,
 }: {
   projectId: string;
@@ -860,9 +951,14 @@ function ClipView({
   clip: TrackClip;
   view: TimelineView;
   selected: boolean;
+  isImageOrAudio: boolean;
   onBeginDrag: (e: React.PointerEvent, edge: "body" | "start" | "end") => void;
   onSelect: () => void;
   onDelete: () => void;
+  onDuplicate: () => void;
+  onSplit: () => void;
+  onNudge: (deltaMs: number) => void;
+  onDetach: () => void;
   onRelink: () => void;
 }) {
   // Media gone → the waveform/filmstrip fetch reports it; show a Relink affordance.
@@ -879,7 +975,21 @@ function ClipView({
   const width = Math.max(0.5, clippedEnd - clippedStart);
   const showThumbs = layerKind === "video" || layerKind === "image";
   const label = clip.text ? clip.text.text || t("Text clip") : clip.source.file;
+
+  // Right-click menu: the fast path to split / duplicate / detach / delete that
+  // otherwise lives in the inspector or a toolbar button.
+  const menuItems: ContextMenuItem[] = [
+    { label: t("Split"), icon: ScissorIcon, shortcut: "S", divider: true, onSelect: onSplit },
+    { label: t("Duplicate"), icon: Copy01Icon, shortcut: "Ctrl+D", onSelect: onDuplicate },
+    ...(!clip.text && !isImageOrAudio ? [{ label: t("Detach audio"), icon: MusicNote01Icon, divider: true, onSelect: onDetach }] : []),
+    { label: t("Nudge left"), shortcut: "Alt+←", onSelect: () => onNudge(-100) },
+    { label: t("Nudge right"), shortcut: "Alt+→", onSelect: () => onNudge(100) },
+    ...(missing && !clip.text ? [{ label: t("Relink"), icon: RefreshIcon, divider: true, onSelect: onRelink }] : []),
+    { label: t("Delete clip"), icon: Delete02Icon, danger: true, divider: true, shortcut: "Del", onSelect: onDelete },
+  ];
+
   return (
+    <ContextMenu aria-label={t("Clip actions")} items={menuItems}>
     <div
       className={`cp-editor-tracks-clip${selected ? " is-selected" : ""}${missing ? " is-missing" : ""}`}
       style={{ left: `${clippedStart}%`, width: `${width}%` }}
@@ -938,6 +1048,7 @@ function ClipView({
       {clip.transitionOut && <span className="cp-editor-tracks-clip-tr cp-editor-tracks-clip-tr-out" title={transitionHint(clip.transitionOut)} />}
       <span className="cp-editor-tracks-clip-handle cp-editor-tracks-clip-handle-end" onPointerDown={(e) => onBeginDrag(e, "end")} />
     </div>
+    </ContextMenu>
   );
 }
 

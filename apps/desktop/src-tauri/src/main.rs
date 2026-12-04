@@ -996,6 +996,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             recorder_cmds::recorder_project_media_import, recorder_cmds::recorder_project_waveform,
             recorder_cmds::recorder_project_filmstrip,
             recorder_cmds::recorder_project_media_pick,
+            recorder_cmds::recorder_probe_media,
             recorder_cmds::recorder_project_media_relink,
             recorder_cmds::recorder_project_detach_audio,
             recorder_cmds::recorder_project_narrate,

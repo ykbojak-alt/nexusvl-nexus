@@ -1431,7 +1431,33 @@ pub async fn recorder_project_media_pick(
     })))
 }
 
+/// Probe a media file the UI already has a path for (W-070.18: OS drag-drop).
+/// Same shape as `recorder_project_media_pick` minus the dialog — so a file
+/// dropped onto the timeline can be imported as a clip without a picker.
+#[tauri::command]
+pub async fn recorder_probe_media(
+    app: State<'_, App>,
+    path: String,
+) -> R<Value> {
+    let p = PathBuf::from(&path);
+    if !p.is_file() {
+        return Err(tr!("The file is no longer there: {path}", path = p.display()));
+    }
+    let info = nexusvl_core::ffmpeg::probe(&app.core.toolbox(), &p)
+        .await
+        .map_err(e)?;
+    let duration_ms = info.duration.map(|d| (d * 1000.0).round() as i64).unwrap_or(0);
+    Ok(json!({
+        "path": p.display().to_string(),
+        "kind": info.kind,
+        "durationMs": duration_ms,
+        "width": info.width,
+        "height": info.height,
+    }))
+}
+
 // ---------- Annotations (M2) ----------
+
 
 fn video_path(path: &str) -> R<PathBuf> {
     let p = PathBuf::from(path);
