@@ -2313,7 +2313,7 @@ fn project_media_path(dir: &std::path::Path, file: &str) -> Result<PathBuf, Stri
 /// `<project_dir>/waveform.json` keyed by the project-relative path —
 /// repeat calls are free until the file changes (mtime invalidates).
 #[tauri::command]
-pub fn recorder_project_waveform(
+pub async fn recorder_project_waveform(
     app: State<'_, App>,
     project_id: String,
     file: String,
@@ -2347,30 +2347,36 @@ pub fn recorder_project_waveform(
     }
 
     let ffmpeg = app.core.toolbox().path(nexusvl_core::tools::Tool::Ffmpeg).map_err(e)?;
-    let wp = nexusvl_editor_engine::media::waveform::peaks(&ffmpeg, &media, &file).map_err(e)?;
-    let peaks_val = serde_json::to_value(&wp.peaks).unwrap_or(Value::Null);
+    // peaks() spawns ffmpeg synchronously — off the async worker AND off
+    // the main thread (sync commands run there; W-070.15 freeze).
+    tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+        let wp = nexusvl_editor_engine::media::waveform::peaks(&ffmpeg, &media, &file).map_err(e)?;
+        let peaks_val = serde_json::to_value(&wp.peaks).unwrap_or(Value::Null);
 
-    // Merge into waveform.json (read-modify-write; best-effort — a
-    // corrupt cache is replaced, never fatal).
-    let mut cache: Value = std::fs::read(&cache_path)
-        .ok()
-        .and_then(|r| serde_json::from_slice(&r).ok())
-        .unwrap_or_else(|| json!({"version": 1, "files": {}}));
-    if cache.get("files").is_none() {
-        cache["files"] = json!({});
-    }
-    cache["files"][&file] = json!({
-        "mtime": mtime,
-        "blockMs": wp.block_ms,
-        "peaks": peaks_val,
-    });
-    if let Ok(bytes) = serde_json::to_vec_pretty(&cache) {
-        let tmp = cache_path.with_extension("json.tmp");
-        if std::fs::write(&tmp, &bytes).is_ok() {
-            let _ = std::fs::rename(&tmp, &cache_path);
+        // Merge into waveform.json (read-modify-write; best-effort — a
+        // corrupt cache is replaced, never fatal).
+        let mut cache: Value = std::fs::read(&cache_path)
+            .ok()
+            .and_then(|r| serde_json::from_slice(&r).ok())
+            .unwrap_or_else(|| json!({"version": 1, "files": {}}));
+        if cache.get("files").is_none() {
+            cache["files"] = json!({});
         }
-    }
-    Ok(json!({ "peaks": peaks_val, "cached": false }))
+        cache["files"][&file] = json!({
+            "mtime": mtime,
+            "blockMs": wp.block_ms,
+            "peaks": peaks_val,
+        });
+        if let Ok(bytes) = serde_json::to_vec_pretty(&cache) {
+            let tmp = cache_path.with_extension("json.tmp");
+            if std::fs::write(&tmp, &bytes).is_ok() {
+                let _ = std::fs::rename(&tmp, &cache_path);
+            }
+        }
+        Ok(json!({ "peaks": peaks_val, "cached": false }))
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[derive(serde::Deserialize)]
@@ -2387,7 +2393,7 @@ pub struct FilmstripItem {
 /// frames (base64) per `{file, srcInMs, srcOutMs}` item, rendered on
 /// demand — nothing is cached (clips change often; thumbs are cheap).
 #[tauri::command]
-pub fn recorder_project_filmstrip(
+pub async fn recorder_project_filmstrip(
     app: State<'_, App>,
     project_id: String,
     items: Vec<FilmstripItem>,
@@ -2404,38 +2410,45 @@ pub fn recorder_project_filmstrip(
     let tmp = std::env::temp_dir().join(format!("nexusvl-filmstrip-{}", project_id));
     let _ = std::fs::remove_dir_all(&tmp);
 
-    let mut out = Vec::with_capacity(items.len());
-    for (i, item) in items.iter().enumerate() {
-        let entry = (|| -> std::result::Result<Value, String> {
-            let media = project_media_path(&dir, &item.file)?;
-            if !media.is_file() {
-                return Err(format!("media file missing: {}", item.file));
+    // thumbnails() spawns ffmpeg synchronously per item — the whole batch
+    // runs on the blocking pool, never on an async worker or the main
+    // thread (sync commands run there; W-070.15 freeze).
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut out = Vec::with_capacity(items.len());
+        for (i, item) in items.iter().enumerate() {
+            let entry = (|| -> std::result::Result<Value, String> {
+                let media = project_media_path(&dir, &item.file)?;
+                if !media.is_file() {
+                    return Err(format!("media file missing: {}", item.file));
+                }
+                let out_dir = tmp.join(format!("{i}"));
+                let files = nexusvl_editor_engine::media::filmstrip::thumbnails(
+                    &ffmpeg,
+                    &media,
+                    item.src_in_ms,
+                    item.src_out_ms,
+                    item.count.unwrap_or(8),
+                    160,
+                    &out_dir,
+                )
+                .map_err(|err| err.to_string())?;
+                let mut thumbs = Vec::with_capacity(files.len());
+                for p in files {
+                    let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
+                    thumbs.push(base64::engine::general_purpose::STANDARD.encode(&bytes));
+                }
+                Ok(json!({ "file": item.file, "thumbs": thumbs }))
+            })();
+            match entry {
+                Ok(v) => out.push(v),
+                Err(msg) => out.push(json!({ "file": item.file, "error": msg })),
             }
-            let out_dir = tmp.join(format!("{i}"));
-            let files = nexusvl_editor_engine::media::filmstrip::thumbnails(
-                &ffmpeg,
-                &media,
-                item.src_in_ms,
-                item.src_out_ms,
-                item.count.unwrap_or(8),
-                160,
-                &out_dir,
-            )
-            .map_err(|err| err.to_string())?;
-            let mut thumbs = Vec::with_capacity(files.len());
-            for p in files {
-                let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
-                thumbs.push(base64::engine::general_purpose::STANDARD.encode(&bytes));
-            }
-            Ok(json!({ "file": item.file, "thumbs": thumbs }))
-        })();
-        match entry {
-            Ok(v) => out.push(v),
-            Err(msg) => out.push(json!({ "file": item.file, "error": msg })),
         }
-    }
-    let _ = std::fs::remove_dir_all(&tmp);
-    Ok(json!({ "items": out }))
+        let _ = std::fs::remove_dir_all(&tmp);
+        Ok::<_, String>(json!({ "items": out }))
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[cfg(test)]
