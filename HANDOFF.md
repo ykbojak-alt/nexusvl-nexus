@@ -100,6 +100,15 @@
 - No `.bak` files; preserve unrelated dirty worktree changes.
 - User-facing docs/product strings: English/Russian only, no CJK.
 
+## Recorder/editor (W-070.12 snapshot)
+
+- Native recorder is the only supported capture source (Windows WGC pipeline). Capptivo sidecar removed from product; legacy sidecar JSON-lines fallback code remains only for compatibility when no native backend is available.
+- `recorderEnabled` / `recorderBin` / `recorderImportDir` remain legacy config fields for compatibility (not Capptivo sidecar setup).
+- `editor_project_from_asset(asset_id)`: Library -> Editor flow; wraps source into `projects/<id>/screen.mp4` via `ProjectStore::wrap_file` (hardlink/copy), writes project/meta, returns `{projectId, assetId}`.
+- `recorder_import_file()`: generic Record-page file import (picker) into library + recordings row; intentionally not gated by `recorder_enabled`.
+- `recorder_preview_frame()`: live native-recording preview frame (`{width,height,timestampMs,bgra}` base64 BGRA) for canvas/UI.
+- `recorder_project_detach_audio(project_id, clip_id)`: implemented (registered). Extracts clip audio via ffmpeg to `media/<stem>-audio.m4a`, validates safe project-relative media, rejects audio/no-audio/missing/invalid clip, appends audio clip to `layers.json`, returns detach result.
+
 ## Public release (2026-11-26 decision)
 
 - Project is open source, AGPL-3.0-or-later now, roadmap to MIT at 5k stars and Unlicense at 10k stars.

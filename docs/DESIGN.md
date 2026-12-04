@@ -262,21 +262,48 @@ Each error includes what happened and next step where possible. AI-facing `next`
 
 ## 16. Native screen recorder (`crates/nexusvl-recorder`)
 
-The recorder is a native, in-process capture backend (not the 0.4.0 Capptivo sidecar)
-on Windows: WGC video (`windows-capture`) + cpal system-audio/mic, FFmpeg
-`libx264 veryfast` (HW-encode probe nvenc→hevc→qsv→amf as opt-in), A/V sync on a
-shared capture `epoch`, cursor track, area picker, camera track (webview
-`getUserMedia` PiP in the MVP), and ASS-overlay annotation burn-in.
+The recorder is a native, in-process capture backend on Windows: WGC video
+(`windows-capture`) + cpal system-audio/mic, FFmpeg `libx264 veryfast` (HW-encode
+probe nvenc→hevc→qsv→amf as opt-in), A/V sync on a shared capture `epoch`, cursor
+track, area picker, camera track (webview `getUserMedia` PiP in the MVP), and
+ASS-overlay annotation burn-in.
 
+- **W-070.12 product direction:** native recorder is the only supported capture
+  source. The Capptivo sidecar is removed from product packaging/docs. Legacy
+  sidecar JSON-lines fallback code remains in `recorder_cmds` only for
+  compatibility when no native backend is available; it is not the supported
+  capture path.
 - **Feature gate:** `native-recorder` is a **default feature** of `nexusvl-desktop`
   (the crate gate `wgc-capture`/`hw-encode` is `cfg(windows)`-only; a no-op on
   macOS/Linux where `recorder_native::backend()` returns `None`).
-- **Flip (`0bc0ec2`, W-REC gate 9/9):** the runtime setting `recorder_enabled`
-  defaults to **`true` on Windows** (`cfg!(windows)`); macOS/Linux stay `false`
-  until their backends land. Per-user opt-out in **Settings → Screen recording**;
-  a stored value overrides the default. The sidecar/Capptivo path remains as the
-  fallback on macOS/Linux and when native capture is unavailable.
+- **Config (legacy fields):** `recorder_enabled` defaults to **`true` on Windows**
+  (`cfg!(windows)`), macOS/Linux stay `false` until native backends land.
+  `recorderEnabled` / `recorderBin` / `recorderImportDir` remain in config/types for
+  compatibility but are legacy recorder settings (do not document as Capptivo
+  sidecar setup). Prefer native recorder status/commands and import flows.
 - **Platforms:** Windows (WGC) implemented. macOS (ScreenCaptureKit/scap) and Linux
-  (xdg-desktop-portal + PipeWire) designed, **not shipped** — recorder hidden there.
+  (xdg-desktop-portal + PipeWire) designed, **not shipped**.
 - **Limitations & testing:** see `docs/RECORDER-LIMITATIONS.md`; WGC needs an
   interactive desktop session, so the real test is manual on Windows (not CI).
+
+### 16.1 Recorder/editor project flows (W-070.9+)
+
+- **`editor_project_from_asset(asset_id)`** — Library → Editor. Loads a video/audio
+  asset, probes it, wraps the source file into a recorder project via
+  `ProjectStore::wrap_file` (hardlink/copy into `projects/<id>/screen.mp4`), writes
+  `project.json`/`meta.json`, sets source metadata (`kind=library`,
+  `source_id=asset:<id>`, title/duration/size). Returns `{ projectId, assetId }`.
+- **`recorder_import_file()`** — generic "Import recording…" file picker on the
+  Record page. Accepts video files, imports into library and remembers a recording
+  row. Not Capptivo-specific and intentionally **not** gated by
+  `recorder_enabled`.
+- **`recorder_preview_frame()`** — live native-recording preview snapshot.
+  Returns `null` when idle/no frame, else `{ width, height, timestampMs, bgra }`
+  where `bgra` is base64-encoded BGRA bytes for UI canvas/image rendering.
+- **`recorder_project_detach_audio(project_id, clip_id)`** — implemented command.
+  Contract: resolves clip from project `layers.json`, rejects audio clips / missing
+  media / unsafe project path / clips with no duration / sources without audio,
+  extracts audio with ffmpeg to `media/<stem>-audio.m4a` (deduped name), then
+  appends an audio clip into `layers.json` (same timeline span, speed, src in/out;
+  gain/mute defaults) and saves atomically. Returns
+  `{ ok, projectId, clipId, audioFile, layerId, ... }`.
