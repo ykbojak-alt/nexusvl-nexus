@@ -1088,6 +1088,8 @@
   background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer;
 }
 .cp-libpick-item:hover, .cp-libpick-item:focus-visible { background: var(--hover, rgba(0,0,0,0.05)); outline: none; }
+.cp-libpick-item:disabled { opacity: 0.5; cursor: progress; }
+.cp-libpick-item:disabled:hover { background: transparent; }
 .cp-libpick-ic { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--r-sm, 8px); background: var(--well, rgba(0,0,0,0.04)); color: var(--ink-2); }
 .cp-libpick-main { display: flex; flex-direction: column; min-width: 0; }
 .cp-libpick-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }

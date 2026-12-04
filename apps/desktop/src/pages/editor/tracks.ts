@@ -348,7 +348,7 @@ export function removeClip(layer: TrackLayer, clipId: string): TrackLayer {
 /**
  * Move a clip from one layer to another, landing at `timelineStartMs`. Used by
  * cross-track drag. Returns the layers array unchanged if either layer is
- * missing, the target is locked, or the source/target kinds are incompatible
+ * missing, either is locked, or the source/target kinds are incompatible
  * (video/image ↔ audio — a clip can't change media type by dragging). The moved
  * clip keeps its id so selection/undo stay stable.
  */
@@ -359,12 +359,13 @@ export function moveClipToLayer(
   toLayerId: string,
   timelineStartMs: number,
 ): TrackLayer[] {
+  const from = layers.find((l) => l.id === fromLayerId);
+  if (from?.locked) return layers;
   if (fromLayerId === toLayerId) {
     return layers.map((l) =>
       l.id === fromLayerId ? moveClip(l, clipId, timelineStartMs) : l,
     );
   }
-  const from = layers.find((l) => l.id === fromLayerId);
   const to = layers.find((l) => l.id === toLayerId);
   if (!from || !to || to.locked) return layers;
   const clip = from.clips.find((c) => c.id === clipId);

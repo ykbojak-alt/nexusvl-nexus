@@ -357,9 +357,14 @@ export function TracksPanel({
   const beginDrag = (e: React.PointerEvent, layerId: string, clipId: string, edge: "body" | "start" | "end") => {
     e.preventDefault();
     e.stopPropagation();
+    const layer = layers.find((l) => l.id === layerId);
+    // A locked track is read-only: no move, no edge trim (F-D2).
+    if (layer?.locked) {
+      onSelectClip(clipId);
+      return;
+    }
     onSelectClip(clipId);
     dragRawBegin.current = pctToMs(e.clientX);
-    const layer = layers.find((l) => l.id === layerId);
     const clip = layer?.clips.find((c) => c.id === clipId);
     dragOrigStart.current = clip?.timelineStartMs ?? dragRawBegin.current;
     setDrag({ layerId, clipId, edge });

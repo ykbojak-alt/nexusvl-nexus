@@ -302,6 +302,7 @@ export function Editor() {
   // Split the selected clip at the playhead (both halves ≥0.1s in the model).
   const splitSelectedClip = useCallback(
     (layerId: string, clipId: string, atMs: number) => {
+      if (layers.find((l) => l.id === layerId)?.locked) return; // locked: read-only (F-D2)
       const next = layers.map((l) => (l.id === layerId ? splitClip(l, clipId, atMs) : l));
       // splitClip returns the layer unchanged when the split point is invalid;
       // every layer keeping its identity ⇒ nothing to split.
@@ -317,6 +318,7 @@ export function Editor() {
 
   const deleteClipFromLayer = useCallback(
     (layerId: string, clipId: string) => {
+      if (layers.find((l) => l.id === layerId)?.locked) return; // locked: read-only (F-D2)
       changeLayers(layers.map((l) => (l.id === layerId ? deleteClip(l, clipId) : l)));
       if (selectedClipId === clipId) setSelectedClipId(null);
     },
@@ -326,6 +328,7 @@ export function Editor() {
   // Shift+Delete: ripple — close the deleted clip's span on its layer.
   const rippleDeleteClipFromLayer = useCallback(
     (layerId: string, clipId: string) => {
+      if (layers.find((l) => l.id === layerId)?.locked) return; // locked: read-only (F-D2)
       changeLayers(layers.map((l) => (l.id === layerId ? rippleDeleteClip(l, clipId) : l)));
       if (selectedClipId === clipId) setSelectedClipId(null);
     },
@@ -414,9 +417,13 @@ export function Editor() {
   );
 
   const [clipImporting, setClipImporting] = useState(false);
+  // Guard against a second import starting before React commits the state
+  // update (double-click / fast pick) — the ref flips synchronously (F-D4).
+  const clipImportingRef = useRef(false);
   const importClip = useCallback(
     async (layerId?: string) => {
-      if (!projectId || clipImporting) return;
+      if (!projectId || clipImportingRef.current) return;
+      clipImportingRef.current = true;
       try {
         setClipImporting(true);
         const picked = await invoke<{ path: string; kind: string; durationMs: number } | null>(
@@ -428,10 +435,11 @@ export function Editor() {
       } catch (e) {
         notify(t("Couldn't add clip"), String(e));
       } finally {
+        clipImportingRef.current = false;
         setClipImporting(false);
       }
     },
-    [projectId, clipImporting, addMediaClip],
+    [projectId, addMediaClip],
   );
 
   // W-070.13: add a clip straight from a Library asset (in-place ref — the
@@ -439,8 +447,9 @@ export function Editor() {
   const [libPickerOpen, setLibPickerOpen] = useState(false);
   const addFromLibrary = useCallback(
     async (asset: Asset) => {
+      if (!projectId || clipImportingRef.current) return;
+      clipImportingRef.current = true;
       setLibPickerOpen(false);
-      if (!projectId || clipImporting) return;
       try {
         setClipImporting(true);
         const kind = asset.type === "audio" ? "audio" : asset.type === "image" ? "image" : "video";
@@ -449,10 +458,11 @@ export function Editor() {
       } catch (e) {
         notify(t("Couldn't add clip"), String(e));
       } finally {
+        clipImportingRef.current = false;
         setClipImporting(false);
       }
     },
-    [projectId, clipImporting, addMediaClip],
+    [projectId, addMediaClip],
   );
 
   // Canvas drawing state
@@ -1110,39 +1120,47 @@ export function Editor() {
     }
     return 300;
   });
-  const inspDragRef = useRef(false);
+  // Latest width in a ref so the drag can persist it outside a setState updater.
+  const inspWRef = useRef(inspW);
+  inspWRef.current = inspW;
+  // Cleanup for an in-flight drag, so an unmount (or a fresh drag) always
+  // removes the window listeners and resets the cursor (F-D3).
+  const inspDragCleanup = useRef<(() => void) | null>(null);
+  useEffect(() => () => inspDragCleanup.current?.(), []);
   const beginInspDrag = (e: React.PointerEvent) => {
     e.preventDefault();
-    inspDragRef.current = true;
+    e.stopPropagation();
+    inspDragCleanup.current?.();
     const el = (e.currentTarget as HTMLElement).closest(".cp-editor-tracks-split") as HTMLElement | null;
     const startX = e.clientX;
-    const startW = inspW;
+    const startW = inspWRef.current;
     const rowW = el?.getBoundingClientRect().width ?? 0;
-    (document.body as HTMLElement).style.cursor = "col-resize";
+    document.body.style.cursor = "col-resize";
     const onMove = (ev: PointerEvent) => {
-      if (!inspDragRef.current) return;
       // Inspector is on the right: dragging left grows it.
       const next = Math.min(INSP_MAX, Math.max(INSP_MIN, startW - (ev.clientX - startX)));
       // Keep the tracks panel from collapsing to nothing.
       const maxByRow = rowW > 0 ? Math.min(INSP_MAX, Math.max(INSP_MIN, rowW - 320 - 8)) : INSP_MAX;
-      setInspW(Math.min(next, maxByRow));
+      const w = Math.min(next, maxByRow);
+      inspWRef.current = w;
+      setInspW(w);
     };
-    const onUp = () => {
-      inspDragRef.current = false;
-      (document.body as HTMLElement).style.cursor = "";
+    const end = () => {
+      document.body.style.cursor = "";
       window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      setInspW((w) => {
-        try {
-          window.localStorage.setItem("cp.editor.inspW", String(w));
-        } catch {
-          /* ignore */
-        }
-        return w;
-      });
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      try {
+        window.localStorage.setItem("cp.editor.inspW", String(inspWRef.current));
+      } catch {
+        /* ignore */
+      }
+      inspDragCleanup.current = null;
     };
+    inspDragCleanup.current = end;
     window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
   };
 
   return (
@@ -1272,7 +1290,7 @@ export function Editor() {
               <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />
               <CursorOverlay project={project} />
               <PreviewPanel projectId={projectId} />
-              <LibraryPicker open={libPickerOpen} onOpenChange={setLibPickerOpen} onPick={(a) => void addFromLibrary(a)} />
+              <LibraryPicker open={libPickerOpen} busy={clipImporting} onOpenChange={setLibPickerOpen} onPick={(a) => void addFromLibrary(a)} />
               <div className="cp-editor-actions">
                 <Button
                   size="sm"

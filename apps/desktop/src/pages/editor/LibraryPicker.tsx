@@ -34,10 +34,12 @@ const PAGE_LIMIT = 200;
  */
 export function LibraryPicker({
   open,
+  busy,
   onOpenChange,
   onPick,
 }: {
   open: boolean;
+  busy?: boolean;
   onOpenChange: (open: boolean) => void;
   onPick: (a: Asset) => void;
 }) {
@@ -128,7 +130,14 @@ export function LibraryPicker({
               const k = kindOf(a)!;
               return (
                 <li key={a.id}>
-                  <button type="button" role="option" aria-selected="false" className="cp-libpick-item" onClick={() => onPick(a)}>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected="false"
+                    className="cp-libpick-item"
+                    disabled={busy}
+                    onClick={() => onPick(a)}
+                  >
                     <span className="cp-libpick-ic">
                       <Icon icon={kindIcon(k)} size={16} />
                     </span>
