@@ -333,10 +333,34 @@ impl FfmpegRecorder {
             bail!("ffmpeg exited with {status}");
         }
         if lanes.is_empty() {
-            return Ok(self.video_path);
+            // ObsLite-style finalize: the fragmented MP4 is crash-resilient
+            // but not every editor opens fMP4 — on a CLEAN stop remux it to
+            // a regular MP4 (`-c copy`, no re-encode). A crash/killed
+            // recording keeps its fMP4, which still plays.
+            return remux_regular(&self.ffmpeg, &self.video_path).await;
         }
         mux_audio(&self.ffmpeg, &self.video_path, &lanes, target).await
     }
+}
+
+/// Remux a fragmented MP4 into a regular one in the same dir (`final.mp4`),
+/// stream-copy only — fast regardless of duration (ObsLite defragment
+/// equivalent; reference: D:\research\ObsLite src/mp4.rs).
+async fn remux_regular(ffmpeg: &Path, video: &Path) -> Result<PathBuf> {
+    let out = video.with_file_name("final.mp4");
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(video)
+        .args(["-c", "copy", "-movflags", "+faststart"])
+        .arg(&out);
+    crate::no_window_tokio(&mut cmd);
+    let st = cmd.status().await.context("ffmpeg remux spawn failed")?;
+    if !st.success() {
+        // Non-fatal: the fragmented source is still playable — keep it.
+        tracing::warn!("ffmpeg defrag remux exited with {st}; keeping fragmented mp4");
+        return Ok(video.to_path_buf());
+    }
+    Ok(out)
 }
 
 /// Mux video + 1..2 f32le PCM lanes into a final MP4 with AAC audio.
