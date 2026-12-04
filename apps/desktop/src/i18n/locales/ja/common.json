@@ -723,5 +723,6 @@
   "Set hotkey…": "ホットキーを設定…",
   "Press shortcut…": "ショートカットを押す…",
   "Starts or stops recording from any app": "どのアプリからでも録画を開始または停止します",
-  "Add a modifier (Ctrl, Alt or Shift) and a letter, digit or F-key": "修飾キー（Ctrl、Alt または Shift）と、英字、数字、F キーを追加します"
+  "Add a modifier (Ctrl, Alt or Shift) and a letter, digit or F-key": "修飾キー（Ctrl、Alt または Shift）と、英字、数字、F キーを追加します",
+  "Timeline overview": "タイムラインの概要"
 }
