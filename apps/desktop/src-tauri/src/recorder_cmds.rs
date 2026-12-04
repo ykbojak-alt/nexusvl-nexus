@@ -2550,6 +2550,70 @@ pub async fn recorder_project_filmstrip(
     .map_err(|err| err.to_string())?
 }
 
+/// Scene-cut detection → timeline markers (W-070.20). Runs ffmpeg's scene
+/// score over `file`, then appends `Scene N` markers to `layers.json` for
+/// every cut not already within 500 ms of an existing marker (re-runs are
+/// idempotent). Returns the cut list and how many markers were added.
+/// `threshold` is the ffmpeg scene score 0..1 (default 0.4; lower = more cuts).
+#[tauri::command]
+pub async fn recorder_project_scene_markers(
+    app: State<'_, App>,
+    project_id: String,
+    file: String,
+    threshold: Option<f64>,
+) -> R<Value> {
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+    let media = project_media_path(&dir, &file).map_err(e)?;
+    if !media.is_file() {
+        return Err(e(format!("media file missing: {file}")));
+    }
+    let ffmpeg = app.core.toolbox().path(nexusvl_core::tools::Tool::Ffmpeg).map_err(e)?;
+    let t = threshold.unwrap_or(0.4);
+    // Full decode pass — off both the async worker and the main thread.
+    let cuts = tauri::async_runtime::spawn_blocking(move || {
+        nexusvl_editor_engine::media::scenes::scene_cuts(&ffmpeg, &media, t).map_err(e)
+    })
+    .await
+    .map_err(|err| err.to_string())??;
+
+    /// Marker JSON shape on the wire: {id, atMs, name} (camelCase).
+    const DEDUP_MS: i64 = 500;
+    let added = store
+        .update_layers(&project_id, |doc| {
+            let mut markers = doc
+                .get("markers")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let mut taken: Vec<i64> = markers
+                .iter()
+                .filter_map(|m| m.get("atMs").and_then(Value::as_i64))
+                .collect();
+            let mut n = 0u32;
+            for &ms in &cuts {
+                if taken.iter().any(|&t| (t - ms).abs() < DEDUP_MS) {
+                    continue;
+                }
+                taken.push(ms);
+                n += 1;
+                markers.push(json!({
+                    "id": format!("mk_scene_{ms}"),
+                    "atMs": ms,
+                    // Marker names are document data (chapter titles), not UI
+                    // strings — kept technical like the "Detached audio" layer.
+                    "name": format!("Scene {n}"),
+                }));
+            }
+            markers.sort_by_key(|m| m.get("atMs").and_then(Value::as_i64).unwrap_or(0));
+            doc["markers"] = Value::Array(markers);
+            Ok::<u32, String>(n)
+        })
+        .map_err(e)?;
+    Ok(json!({ "cuts": cuts, "added": added, "threshold": t }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

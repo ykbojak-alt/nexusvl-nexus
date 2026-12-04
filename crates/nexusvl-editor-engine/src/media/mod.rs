@@ -2,6 +2,7 @@
 
 pub mod ffmpeg;
 pub mod filmstrip;
+pub mod scenes;
 pub mod waveform;
 
 pub use ffmpeg::{probe, run_ffmpeg, run_ffmpeg_feed, run_ffmpeg_progress, FfmpegProgress, MediaInfo, Tools};
