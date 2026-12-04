@@ -829,13 +829,15 @@ pub async fn editor_preview_snapshot(
         with_entry(reg, sid, |entry| {
             let s = &mut entry.session;
             let playing = s.state().state == ClockState::Playing;
-            let Some((w, h, rgba)) = s.snapshot_rgba() else {
-                return Err("native preview has no readable frame".to_string());
-            };
+            // Gate BEFORE snapshot_rgba: it clones the full canvas (8-33 MB),
+            // so an unchanged paused frame must not pay for it (W-070.18 F-9).
             let presents = s.surface_presents();
             if presents == entry.snap_presents && !playing {
                 return Ok(json!({ "unchanged": true }));
             }
+            let Some((w, h, rgba)) = s.snapshot_rgba() else {
+                return Err("native preview has no readable frame".to_string());
+            };
             entry.snap_presents = presents;
             let (w, h, small) = match &entry.snap_cache {
                 Some((p, cw, ch, buf)) if *p == presents => (*cw, *ch, buf.clone()),
