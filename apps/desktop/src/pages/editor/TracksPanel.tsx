@@ -17,11 +17,13 @@ import {
   EyeIcon,
   Film01Icon,
   Flag01Icon,
+  Folder01Icon,
   Image02Icon,
   LockIcon,
   Magnet01Icon,
   MusicNote01Icon,
   PencilEdit01Icon,
+  PlayListAddIcon,
   PlusIcon,
   RedoIcon,
   RefreshIcon,
@@ -121,6 +123,7 @@ export function TracksPanel({
   onSeek,
   onSave,
   onAddClip,
+  onAddFromLibrary,
   onDeleteClip,
   onSplitClip,
   onUndo,
@@ -150,7 +153,8 @@ export function TracksPanel({
   onChange: Change;
   onSeek: (ms: number) => void;
   onSave: () => void;
-  onAddClip: (layerId: string) => void;
+  onAddClip: (layerId?: string) => void;
+  onAddFromLibrary: () => void;
   onDeleteClip: (layerId: string, clipId: string) => void;
   onSplitClip: (layerId: string, clipId: string, atMs: number) => void;
   onUndo: () => void;
@@ -410,6 +414,10 @@ export function TracksPanel({
     { label: t("Image track"), icon: Image02Icon, onSelect: () => addTrack("image") },
     { label: t("Audio track"), icon: MusicNote01Icon, onSelect: () => addTrack("audio") },
   ];
+  const addClipItems: DropdownMenuItem[] = [
+    { label: t("From file…"), icon: Folder01Icon, onSelect: () => onAddClip() },
+    { label: t("From Library…"), icon: PlayListAddIcon, onSelect: onAddFromLibrary },
+  ];
 
   return (
     <div className="cp-editor-tracks">
@@ -502,10 +510,20 @@ export function TracksPanel({
           </Button>
           <DropdownMenu
             align="end"
+            aria-label={t("Add clip")}
+            items={addClipItems}
+            trigger={({ triggerProps }) => (
+              <Button size="sm" variant="ghost" icon={<Icon icon={PlusIcon} size={15} />} {...triggerProps}>
+                {t("Add clip")}
+              </Button>
+            )}
+          />
+          <DropdownMenu
+            align="end"
             aria-label={t("Add track")}
             items={addItems}
             trigger={({ triggerProps }) => (
-              <Button size="sm" variant="ghost" icon={<Icon icon={PlusIcon} size={15} />} {...triggerProps}>
+              <Button size="sm" variant="ghost" icon={<Icon icon={PlayListAddIcon} size={15} />} {...triggerProps}>
                 {t("Add track")}
               </Button>
             )}

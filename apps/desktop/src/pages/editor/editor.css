@@ -62,7 +62,8 @@
 }
 
 /* ---------- W-070: multi-track Tracks panel (v2 layers) ---------- */
-/* Tracks panel + inspector sit side by side on wide windows, stack narrow. */
+/* Tracks panel + inspector sit side by side on wide windows, stack narrow.
+   The inspector column width is drag-resizable (--cp-insp-w, W-070.13). */
 .cp-editor-tracks-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -70,9 +71,37 @@
 }
 @media (min-width: 900px) {
   .cp-editor-tracks-split {
-    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr) 8px var(--cp-insp-w, 300px);
     align-items: start;
+    gap: 0;
   }
+  .cp-editor-tracks-split > * { min-width: 0; }
+  .cp-editor-tracks-split > :first-child { padding-inline-end: 6px; }
+  .cp-editor-tracks-split > :last-child { padding-inline-start: 6px; }
+}
+
+/* Drag handle between the tracks panel and the inspector (wide layout only). */
+.cp-editor-tracks-divider {
+  position: relative;
+  align-self: stretch;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+  border-radius: 4px;
+}
+.cp-editor-tracks-divider::after {
+  content: "";
+  position: absolute;
+  inset: 8px 3px;
+  border-radius: 2px;
+  background: var(--line, rgba(0,0,0,0.1));
+  transition: background-color 140ms ease;
+}
+.cp-editor-tracks-divider:hover::after,
+.cp-editor-tracks-divider.is-dragging::after { background: var(--accent, #0060e2); }
+.cp-editor-tracks-divider:focus-visible { outline: 2px solid var(--accent, #0060e2); outline-offset: -2px; }
+@media (max-width: 899px) {
+  .cp-editor-tracks-divider { display: none; }
 }
 
 /* Grid: [label column | time lane]. One shared width token keeps the ruler,
@@ -1033,3 +1062,33 @@
   flex-wrap: wrap;
   margin-top: 2px;
 }
+
+/* Library picker (W-070.13): kind tabs + search bar over a compact media list */
+.cp-libpick { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.cp-libpick-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cp-libpick-kinds { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--r-sm, 8px); background: var(--well, rgba(0,0,0,0.04)); }
+.cp-libpick-kind {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border: 0; border-radius: calc(var(--r-sm, 8px) - 2px);
+  background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; line-height: 1;
+  cursor: pointer; white-space: nowrap;
+}
+.cp-libpick-kind.is-active { background: var(--card, #fff); color: var(--ink); box-shadow: 0 0 0 1px var(--line, rgba(0,0,0,0.08)); }
+.cp-libpick-kind:focus-visible { outline: 2px solid var(--accent, #0060e2); outline-offset: 1px; }
+.cp-libpick-bar > :last-child { margin-inline-start: auto; min-width: 180px; }
+.cp-libpick-empty { padding: 24px 4px; text-align: center; color: var(--ink-3); font-size: 13px; }
+.cp-libpick-list {
+  display: flex; flex-direction: column; gap: 2px;
+  margin: 0; padding: 0; list-style: none;
+  max-height: min(52vh, 420px); overflow: auto; overscroll-behavior: contain;
+}
+.cp-libpick-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 7px 8px; border: 0; border-radius: var(--r-sm, 8px);
+  background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer;
+}
+.cp-libpick-item:hover, .cp-libpick-item:focus-visible { background: var(--hover, rgba(0,0,0,0.05)); outline: none; }
+.cp-libpick-ic { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--r-sm, 8px); background: var(--well, rgba(0,0,0,0.04)); color: var(--ink-2); }
+.cp-libpick-main { display: flex; flex-direction: column; min-width: 0; }
+.cp-libpick-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.cp-libpick-meta { color: var(--ink-3); font-size: 12px; line-height: 16px; }

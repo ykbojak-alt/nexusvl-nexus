@@ -10,6 +10,8 @@ import { onEvent } from "@/lib/store";
 import { errText, invoke, reveal } from "@/lib/bridge";
 import { AlertDialog } from "@/components/ui/dialog";
 import { TracksPanel, TrackInspector } from "./TracksPanel";
+import { LibraryPicker } from "./LibraryPicker";
+import type { Asset } from "@/pages/library/model";
 import type { LayerKind, TrackLayer, TextClip, CaptionStyle, TrackMarker } from "./tracks";
 import {
   addLayer,
@@ -373,9 +375,44 @@ export function Editor() {
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, redo, selectedClipId, layers, deleteClipFromLayer, rippleDeleteClipFromLayer, splitSelectedClip, playheadMs]);
 
-  // W-070 CLIP-ADD: pick a media file → import into <project>/media/ → probe
-  // (kind + duration) → append a clip to the target layer. The target layer
-  // is the selected one, or the first layer whose kind matches the probed kind.
+  // W-070 CLIP-ADD: import a media file into <project>/media/, probe (kind +
+  // duration), then append a clip to the right layer. Shared by the file picker
+  // and the Library picker (W-070.13) — both hand a path + kind + duration.
+  const addMediaClip = useCallback(
+    async (layerId: string | undefined, path: string, rawKind: string, durationMsIn: number) => {
+      if (!projectId) return;
+      const kind: LayerKind = rawKind === "audio" ? "audio" : rawKind === "image" ? "image" : "video";
+      const rel = await invoke<string>("recorder_project_media_import", { projectId, path });
+      // Resolve the destination layer: explicit id, else a same-kind layer,
+      // else the selected one, else append a fresh layer of that kind.
+      let target = layerId ? layers.find((l) => l.id === layerId) : undefined;
+      if (!target) target = layers.find((l) => l.kind === kind);
+      if (!target) target = layers.find((l) => l.id === selectedTrackId);
+      let next = layers;
+      let destId: string;
+      if (target) {
+        destId = target.id;
+      } else {
+        const base = t(kind === "audio" ? "Audio track" : kind === "image" ? "Image track" : "Video track");
+        const taken = layers.map((l) => l.name);
+        let name = base;
+        let n = 2;
+        while (taken.includes(name)) name = `${base} ${n++}`;
+        next = addLayer(layers, kind, name);
+        destId = next[next.length - 1].id;
+      }
+      const srcOut = Math.max(1, durationMsIn || (kind === "image" ? 5000 : 3000));
+      // Place the clip at the playhead (clamped to the output duration).
+      const start = Math.min(playheadMs, Math.max(0, durationMs - 1));
+      const clip = newClip(rel, srcOut, start);
+      changeLayers(appendClip(next, destId, clip));
+      setSelectedTrackId(destId);
+      setSelectedClipId(clip.id);
+      notify(t("Clip added"), t("Media imported into the project"));
+    },
+    [projectId, layers, selectedTrackId, playheadMs, durationMs, changeLayers],
+  );
+
   const [clipImporting, setClipImporting] = useState(false);
   const importClip = useCallback(
     async (layerId?: string) => {
@@ -387,44 +424,35 @@ export function Editor() {
           {},
         );
         if (!picked) return;
-        const rel = await invoke<string>("recorder_project_media_import", {
-          projectId,
-          path: picked.path,
-        });
-        // Resolve the destination layer: explicit id, else a same-kind layer,
-        // else the selected one, else append a fresh layer of that kind.
-        const kind: LayerKind =
-          picked.kind === "audio" ? "audio" : picked.kind === "image" ? "image" : "video";
-        let target = layerId ? layers.find((l) => l.id === layerId) : undefined;
-        if (!target) target = layers.find((l) => l.kind === kind);
-        if (!target) target = layers.find((l) => l.id === selectedTrackId);
-        let next = layers;
-        let destId: string;
-        if (target) {
-          destId = target.id;
-        } else {
-          const base = t(kind === "audio" ? "Audio track" : kind === "image" ? "Image track" : "Video track");
-          const taken = layers.map((l) => l.name);
-          let name = base;
-          let n = 2;
-          while (taken.includes(name)) name = `${base} ${n++}`;
-          next = addLayer(layers, kind, name);
-          destId = next[next.length - 1].id;
-        }
-        const srcOut = Math.max(1, picked.durationMs || (kind === "image" ? 5000 : 3000));
-        // Place the clip at the playhead (clamped to the output duration).
-        const start = Math.min(playheadMs, Math.max(0, durationMs - 1));
-        const clip = newClip(rel, srcOut, start);
-        changeLayers(appendClip(next, destId, clip));
-        setSelectedTrackId(destId);
-        notify(t("Clip added"), t("Media imported into the project"));
+        await addMediaClip(layerId, picked.path, picked.kind, picked.durationMs);
       } catch (e) {
         notify(t("Couldn't add clip"), String(e));
       } finally {
         setClipImporting(false);
       }
     },
-    [projectId, clipImporting, layers, selectedTrackId, playheadMs, durationMs, changeLayers],
+    [projectId, clipImporting, addMediaClip],
+  );
+
+  // W-070.13: add a clip straight from a Library asset (in-place ref — the
+  // library stores absolute paths, so we import asset.path, no assetId needed).
+  const [libPickerOpen, setLibPickerOpen] = useState(false);
+  const addFromLibrary = useCallback(
+    async (asset: Asset) => {
+      setLibPickerOpen(false);
+      if (!projectId || clipImporting) return;
+      try {
+        setClipImporting(true);
+        const kind = asset.type === "audio" ? "audio" : asset.type === "image" ? "image" : "video";
+        const durMs = Math.round((asset.durS ?? 0) * 1000);
+        await addMediaClip(undefined, asset.path, kind, durMs);
+      } catch (e) {
+        notify(t("Couldn't add clip"), String(e));
+      } finally {
+        setClipImporting(false);
+      }
+    },
+    [projectId, clipImporting, addMediaClip],
   );
 
   // Canvas drawing state
@@ -1069,6 +1097,54 @@ export function Editor() {
     setDrawingCurrent({ x: 0, y: 0 });
   };
 
+  // W-070.13: drag-resizable inspector column. Width persists in localStorage;
+  // the divider sits between the tracks panel and the inspector (wide layout).
+  const INSP_MIN = 240;
+  const INSP_MAX = 560;
+  const [inspW, setInspW] = useState<number>(() => {
+    try {
+      const v = Number(window.localStorage.getItem("cp.editor.inspW"));
+      if (Number.isFinite(v) && v >= INSP_MIN && v <= INSP_MAX) return v;
+    } catch {
+      /* ignore */
+    }
+    return 300;
+  });
+  const inspDragRef = useRef(false);
+  const beginInspDrag = (e: React.PointerEvent) => {
+    e.preventDefault();
+    inspDragRef.current = true;
+    const el = (e.currentTarget as HTMLElement).closest(".cp-editor-tracks-split") as HTMLElement | null;
+    const startX = e.clientX;
+    const startW = inspW;
+    const rowW = el?.getBoundingClientRect().width ?? 0;
+    (document.body as HTMLElement).style.cursor = "col-resize";
+    const onMove = (ev: PointerEvent) => {
+      if (!inspDragRef.current) return;
+      // Inspector is on the right: dragging left grows it.
+      const next = Math.min(INSP_MAX, Math.max(INSP_MIN, startW - (ev.clientX - startX)));
+      // Keep the tracks panel from collapsing to nothing.
+      const maxByRow = rowW > 0 ? Math.min(INSP_MAX, Math.max(INSP_MIN, rowW - 320 - 8)) : INSP_MAX;
+      setInspW(Math.min(next, maxByRow));
+    };
+    const onUp = () => {
+      inspDragRef.current = false;
+      (document.body as HTMLElement).style.cursor = "";
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      setInspW((w) => {
+        try {
+          window.localStorage.setItem("cp.editor.inspW", String(w));
+        } catch {
+          /* ignore */
+        }
+        return w;
+      });
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
   return (
     <main className="cp-main cp-editor">
       <div className="cp-col cp-page">
@@ -1115,7 +1191,7 @@ export function Editor() {
                 drawingText={drawingText}
               />
               <TimelineView project={project} />
-              <div className="cp-editor-tracks-split">
+              <div className="cp-editor-tracks-split" style={{ ["--cp-insp-w" as string]: `${inspW}px` }}>
                 <TracksPanel
                   projectId={projectId}
                   layers={layers}
@@ -1133,6 +1209,7 @@ export function Editor() {
                   onSeek={seekTo}
                   onSave={saveLayers}
                   onAddClip={(layerId) => void importClip(layerId)}
+                  onAddFromLibrary={() => setLibPickerOpen(true)}
                   onDeleteClip={deleteClipFromLayer}
                   onSplitClip={splitSelectedClip}
                   onUndo={undo}
@@ -1146,6 +1223,14 @@ export function Editor() {
                   onDeleteMarker={deleteMarker}
                   onSeekMarker={seekMarker}
                   onRenameMarker={renameMarkerAt}
+                />
+                <div
+                  className="cp-editor-tracks-divider"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label={t("Resize panels")}
+                  title={t("Drag to resize")}
+                  onPointerDown={beginInspDrag}
                 />
                 <TrackInspector
                   layer={layers.find((l) => l.id === selectedTrackId) ?? null}
@@ -1187,6 +1272,7 @@ export function Editor() {
               <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />
               <CursorOverlay project={project} />
               <PreviewPanel projectId={projectId} />
+              <LibraryPicker open={libPickerOpen} onOpenChange={setLibPickerOpen} onPick={(a) => void addFromLibrary(a)} />
               <div className="cp-editor-actions">
                 <Button
                   size="sm"
