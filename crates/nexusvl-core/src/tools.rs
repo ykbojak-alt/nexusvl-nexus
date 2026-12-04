@@ -662,6 +662,15 @@ pub fn no_window(c: &mut Command) {
 #[cfg(not(windows))]
 pub fn no_window(_: &mut Command) {}
 
+/// Same flag for a synchronous `std::process::Command` (blocking pools).
+#[cfg(windows)]
+pub fn no_window_std(c: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    c.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+}
+#[cfg(not(windows))]
+pub fn no_window_std(_: &mut std::process::Command) {}
+
 /// ffmpeg 9 OpenSSL: , , https 
 /// "certificate verify failed"(2026-11-23 , ). macOS /etc/ssl/cert.pem, 
 ///. yt-dlp : `--download-sections`, ffmpeg ( certifi, ), 

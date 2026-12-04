@@ -12,7 +12,7 @@ use nexusvl_core::Core;
 use nexusvl_recorder::annotations::{self, Annotation};
 use nexusvl_recorder::{NativePipeline, Recorder, RecorderStatus, RecordingSpec, SCHEMA_VERSION};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{Manager, State};
 
@@ -1065,6 +1065,269 @@ pub async fn recorder_project_detach_audio(
         })
         .map_err(e)?;
     Ok(json!({ "file": rel, "clipId": clip_id_new, "layerId": layer_id }))
+}
+
+// ---------- Silence detection & cut (W-070.20) ----------
+
+/// Detect silent spans in a project media file (default `screen.mp4`)
+/// or a bare path via ffmpeg `silencedetect`. Results are cached in
+/// `<project_dir>/silences.json` keyed by file+mtime+params — repeat
+/// calls are free until the file or settings change. ffmpeg runs on the
+/// blocking pool (W-070.15 rule).
+#[tauri::command]
+pub async fn recorder_project_silences(
+    app: State<'_, App>,
+    project_id: Option<String>,
+    path: Option<String>,
+    file: Option<String>,
+    noise_db: Option<f64>,
+    min_dur_ms: Option<u64>,
+) -> R<Value> {
+    let noise_db = noise_db.unwrap_or(-35.0);
+    let min_dur_ms = min_dur_ms.unwrap_or(500).max(50);
+    if !(noise_db > -120.0 && noise_db < 0.0) {
+        return Err(e("noiseDb must be between -120 and 0"));
+    }
+
+    // Resolve target: bare path wins; else project + optional media file.
+    let (media, cache_path) = if let Some(p) = path.filter(|s| !s.is_empty()) {
+        let media = PathBuf::from(&p);
+        if !media.is_file() {
+            return Err(e(tr!("Media file missing: {path}", path = p)));
+        }
+        (media, None)
+    } else {
+        let pid = project_id
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| e(tr!("Pass projectId or path")))?;
+        let recordings_root = app.core.paths.movies.join("Recordings");
+        let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+        let dir = store.project_dir(&pid).map_err(e)?;
+        let rel = file.unwrap_or_else(|| "screen.mp4".into());
+        let media = project_media_path(&dir, &rel).map_err(e)?;
+        if !media.is_file() {
+            return Err(e(format!("media file missing: {rel}")));
+        }
+        (media, Some(dir.join("silences.json")))
+    };
+
+    let mtime = std::fs::metadata(&media)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    // Cache hit (project calls only).
+    if let Some(cp) = &cache_path {
+        if let Ok(raw) = std::fs::read(cp) {
+            if let Ok(cache) = serde_json::from_slice::<Value>(&raw) {
+                let key = media
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                if let Some(entry) = cache
+                    .get("files")
+                    .and_then(|f| f.get(&key))
+                    .filter(|en| {
+                        en.get("mtime").and_then(Value::as_u64) == Some(mtime)
+                            && en.get("noiseDb").and_then(Value::as_f64).map(|v| (v - noise_db).abs() < 0.01).unwrap_or(false)
+                            && en.get("minDurMs").and_then(Value::as_u64) == Some(min_dur_ms)
+                    })
+                {
+                    return Ok(json!({
+                        "ranges": entry.get("ranges").cloned().unwrap_or(json!([])),
+                        "cached": true,
+                    }));
+                }
+            }
+        }
+    }
+
+    // Media duration for closing a trailing open silence + response meta.
+    let probe = nexusvl_core::ffmpeg::probe(&app.core.toolbox(), &media)
+        .await
+        .map_err(e)?;
+    let duration_ms = (probe.duration.unwrap_or(0.0) * 1000.0).round() as i64;
+    if duration_ms <= 0 {
+        return Err(e(tr!("Cannot read media duration")));
+    }
+
+    let ffmpeg = app.core.toolbox().path(nexusvl_core::tools::Tool::Ffmpeg).map_err(e)?;
+    let dur_s = duration_ms as f64 / 1000.0;
+    let d_s = min_dur_ms as f64 / 1000.0;
+    let noise = format!("{noise_db}");
+    let media_key = media
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let media_det = media.clone();
+    let ranges = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<Value>, String> {
+        detect_silences(&ffmpeg, &media_det, &noise, d_s, dur_s).map_err(e)
+    })
+    .await
+    .map_err(|err| err.to_string())??;
+
+    // Merge-write cache (project calls only; unique tmp per F-2).
+    if let Some(cp) = cache_path {
+        let key = media_key;
+        let mut cache: Value = std::fs::read(&cp)
+            .ok()
+            .and_then(|r| serde_json::from_slice(&r).ok())
+            .unwrap_or_else(|| json!({"version": 1, "files": {}}));
+        if cache.get("files").is_none() {
+            cache["files"] = json!({});
+        }
+        cache["files"][&key] = json!({
+            "mtime": mtime,
+            "noiseDb": noise_db,
+            "minDurMs": min_dur_ms,
+            "ranges": ranges,
+        });
+        if let Ok(bytes) = serde_json::to_vec_pretty(&cache) {
+            static SEQ: AtomicU64 = AtomicU64::new(0);
+            let tmp = cp.with_extension(format!("tmp-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
+            if std::fs::write(&tmp, &bytes).is_ok() {
+                let _ = std::fs::rename(&tmp, cp);
+            }
+        }
+    }
+
+    Ok(json!({ "ranges": ranges, "cached": false, "durationMs": duration_ms }))
+}
+
+/// Parse `silencedetect` stderr into `{startMs,endMs,durationMs}` items.
+/// An open `silence_start` (file ends silent) closes at `duration_s`.
+fn detect_silences(ffmpeg: &Path, media: &Path, noise_db: &str, d_s: f64, duration_s: f64) -> Result<Vec<Value>, String> {
+    let mut cmd = std::process::Command::new(ffmpeg);
+    cmd.args(["-hide_banner", "-nostats", "-i"])
+        .arg(media)
+        .args(["-map", "0:a:0?", "-af"])
+        .arg(format!("silencedetect=noise={noise_db}dB:d={d_s}"))
+        .args(["-f", "null", "-"])
+        .stderr(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null());
+    nexusvl_core::tools::no_window_std(&mut cmd);
+    let out = cmd.output()
+        .map_err(|e| format!("ffmpeg spawn failed: {e}"))?;
+    if !out.status.success() {
+        // No audio stream is the common failure — surface it readably.
+        let err = String::from_utf8_lossy(&out.stderr);
+        if err.contains("matches no streams") || err.contains("Stream map") {
+            return Err(tr!("The file has no audio track to analyze"));
+        }
+        return Err(format!("silencedetect failed: {}", err.lines().last().unwrap_or("unknown").trim()));
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let mut ranges = Vec::new();
+    let mut open_start: Option<f64> = None;
+    for line in stderr.lines() {
+        if let Some(s) = line.split("silence_start:").nth(1) {
+            open_start = s.split_whitespace().next().and_then(|v| v.parse::<f64>().ok());
+        } else if let Some(s) = line.split("silence_end:").nth(1) {
+            let end = s.split('|').next().and_then(|v| v.split_whitespace().next()).and_then(|v| v.parse::<f64>().ok());
+            if let (Some(st), Some(en)) = (open_start.take(), end) {
+                if en > st {
+                    ranges.push(json!({
+                        "startMs": (st * 1000.0).round() as i64,
+                        "endMs": (en * 1000.0).round() as i64,
+                        "durationMs": ((en - st) * 1000.0).round() as i64,
+                    }));
+                }
+            }
+        }
+    }
+    if let Some(st) = open_start {
+        if duration_s > st {
+            ranges.push(json!({
+                "startMs": (st * 1000.0).round() as i64,
+                "endMs": (duration_s * 1000.0).round() as i64,
+                "durationMs": ((duration_s - st) * 1000.0).round() as i64,
+            }));
+        }
+    }
+    Ok(ranges)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SilenceCutRange {
+    pub start_ms: i64,
+    pub end_ms: i64,
+}
+
+/// Cut silence ranges out of a project: rewrite `project.json`
+/// `timeline.segments` to the kept ranges (the engine's native
+/// keep-range mechanism — export/preview/annotations all honor it) and
+/// ripple every layers.json clip onto the compressed timeline via
+/// `nexusvl_recorder::silence`. Both writes serialize on the shared
+/// `manifest_write` lock (F-D1 pattern). Non-destructive to media files.
+#[tauri::command]
+pub async fn recorder_project_cut_silences(
+    app: State<'_, App>,
+    project_id: String,
+    ranges: Vec<SilenceCutRange>,
+) -> R<Value> {
+    if ranges.is_empty() {
+        return Err(e(tr!("No ranges to cut")));
+    }
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let project = store.load(&project_id).map_err(e)?;
+    let duration_ms = project.timeline.duration_ms;
+    if duration_ms <= 0 {
+        return Err(e(tr!("Project has no timeline duration")));
+    }
+    let cuts = nexusvl_recorder::silence::merge_cut_ranges(
+        &ranges
+            .iter()
+            .map(|r| nexusvl_recorder::silence::CutRange { start_ms: r.start_ms, end_ms: r.end_ms })
+            .collect::<Vec<_>>(),
+        duration_ms,
+        33, // ~1 frame @30fps: adjacent silences read as one cut
+    );
+    if cuts.is_empty() {
+        return Err(e(tr!("Cut ranges are outside the recording")));
+    }
+    let kept = nexusvl_recorder::silence::kept_ranges(&cuts, duration_ms);
+    if kept.is_empty() {
+        return Err(e(tr!("Cut would remove the whole recording")));
+    }
+    let removed_ms = nexusvl_recorder::silence::output_duration(&cuts);
+    let out_ms = nexusvl_recorder::silence::output_duration(&kept);
+
+    // 1) Segments: kept ranges become enabled segments seg_1..seg_N.
+    let segments: Vec<nexusvl_recorder::project::TimelineSegment> = kept
+        .iter()
+        .enumerate()
+        .map(|(i, k)| nexusvl_recorder::project::TimelineSegment {
+            id: format!("seg_{}", i + 1),
+            start_ms: k.start_ms,
+            end_ms: k.end_ms,
+            enabled: true,
+        })
+        .collect();
+    store
+        .update_project(&project_id, |p| {
+            p.timeline.segments = segments.clone();
+        })
+        .map_err(e)?;
+
+    // 2) Clips: ripple every layer onto the compressed timeline.
+    let (dropped, split) = store
+        .update_layers(&project_id, |doc| {
+            nexusvl_recorder::silence::apply_cuts_to_layers(doc, &kept)
+                .map_err(|err| err.to_string())
+        })
+        .map_err(|err| err.to_string())?;
+
+    Ok(json!({
+        "removedMs": removed_ms,
+        "keptMs": out_ms,
+        "segments": kept.len(),
+        "clipsDropped": dropped,
+        "clipsSplit": split,
+    }))
 }
 
 /// Narration track (0.7.0): synthesize each `captions.json` cue with the
