@@ -693,5 +693,15 @@
   "No matching media in the Library": "Aucun média correspondant dans la bibliothèque",
   "Pick a video, audio or image to add at the playhead": "Choisissez une vidéo, un audio ou une image à ajouter à la tête de lecture",
   "Resize panels": "Redimensionner les panneaux",
-  "Drag to resize": "Faites glisser pour redimensionner"
+  "Drag to resize": "Faites glisser pour redimensionner",
+  "No project open": "Aucun projet ouvert",
+  "Open a recording project, or start one from a Library video, audio or image.": "Ouvrez un projet d'enregistrement ou démarrez avec une vidéo, un audio ou une image de la bibliothèque.",
+  "Open project…": "Ouvrir un projet…",
+  "Open project": "Ouvrir un projet",
+  "Pick a recording project to edit": "Choisissez un projet d'enregistrement à modifier",
+  "Couldn't load projects": "Impossible de charger les projets",
+  "Projects": "Projets",
+  "Panel": "Panneau",
+  "Preview surface": "Surface d'aperçu",
+  "bitmap · in panel": "bitmap · dans le panneau"
 }

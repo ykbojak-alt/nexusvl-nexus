@@ -693,5 +693,15 @@
   "No matching media in the Library": "ライブラリに一致するメディアがありません",
   "Pick a video, audio or image to add at the playhead": "再生ヘッドの位置に追加するビデオ、オーディオ、画像を選択してください",
   "Resize panels": "パネルのサイズ変更",
-  "Drag to resize": "ドラッグしてサイズ変更"
+  "Drag to resize": "ドラッグしてサイズ変更",
+  "No project open": "プロジェクトが開かれていません",
+  "Open a recording project, or start one from a Library video, audio or image.": "録画プロジェクトを開くか、ライブラリのビデオ、オーディオ、画像から開始してください。",
+  "Open project…": "プロジェクトを開く…",
+  "Open project": "プロジェクトを開く",
+  "Pick a recording project to edit": "編集する録画プロジェクトを選択してください",
+  "Couldn't load projects": "プロジェクトを読み込めませんでした",
+  "Projects": "プロジェクト",
+  "Panel": "パネル",
+  "Preview surface": "プレビュー表示",
+  "bitmap · in panel": "bitmap · パネル内"
 }
