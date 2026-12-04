@@ -1370,6 +1370,13 @@ impl PreviewSession {
         self.surface = surface;
     }
 
+    /// Latest presented frame as owned RGBA8 — `Some` only for surfaces
+    /// that keep pixels readable (BitmapSurface); `None` for native/GPU
+    /// surfaces and when nothing was presented yet.
+    pub fn snapshot_rgba(&self) -> Option<(u32, u32, Vec<u8>)> {
+        self.surface.as_ref().and_then(|s| s.latest_rgba())
+    }
+
     /// Resize the attached surface (window resize / DPI change).
     /// No-op when no surface is attached.
     pub fn resize_surface(&mut self, width: u32, height: u32) -> Result<()> {

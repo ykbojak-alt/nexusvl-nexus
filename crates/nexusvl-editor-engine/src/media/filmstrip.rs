@@ -60,6 +60,7 @@ pub fn thumbnails(
         pattern.display().to_string(),
     ];
     let mut cmd = Command::new(ffmpeg);
+    crate::no_window(&mut cmd);
     cmd.args(&args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())

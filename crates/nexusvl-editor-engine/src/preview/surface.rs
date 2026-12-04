@@ -34,6 +34,11 @@ pub trait PreviewSurface: Send {
     fn size(&self) -> (u32, u32);
     /// Human label for warnings/reports ("low perf/fallback" etc.).
     fn label(&self) -> &'static str;
+    /// Latest presented frame as owned RGBA8 — `None` when the surface
+    /// can't hand back pixels (native/GPU surfaces). BitmapSurface only.
+    fn latest_rgba(&self) -> Option<(u32, u32, Vec<u8>)> {
+        None
+    }
 }
 
 /// Debug/compat surface: keeps the latest RGBA frame in memory.
@@ -64,6 +69,9 @@ impl BitmapSurface {
 }
 
 impl PreviewSurface for BitmapSurface {
+    fn latest_rgba(&self) -> Option<(u32, u32, Vec<u8>)> {
+        Some((self.width, self.height, self.rgba.clone()))
+    }
     fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         self.width = width.max(1);
         self.height = height.max(1);

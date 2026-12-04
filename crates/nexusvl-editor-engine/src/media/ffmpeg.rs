@@ -77,14 +77,16 @@ struct Format {
 /// Probe `path` with ffprobe. Errors when the file can't be probed at all;
 /// a successful probe of a non-media file yields `has_video=false`.
 pub fn probe(ffprobe: &Path, path: &Path) -> Result<MediaInfo> {
-    let out = Command::new(ffprobe)
-        .args([
-            "-v", "error",
-            "-print_format", "json",
-            "-show_format",
-            "-show_streams",
-            &path.display().to_string(),
-        ])
+    let mut cmd = Command::new(ffprobe);
+    cmd.args([
+        "-v", "error",
+        "-print_format", "json",
+        "-show_format",
+        "-show_streams",
+        &path.display().to_string(),
+    ]);
+    crate::no_window(&mut cmd);
+    let out = cmd
         .output()
         .map_err(|e| EngineError::Media(format!("ffprobe spawn failed: {e}")))?;
     if !out.status.success() {
@@ -128,6 +130,7 @@ fn parse_rate(s: Option<&str>) -> f64 {
 /// [`EngineError::Export`] with the tail attached.
 pub fn run_ffmpeg(ffmpeg: &Path, args: &[String], timeout: Duration) -> Result<()> {
     let mut cmd = Command::new(ffmpeg);
+    crate::no_window(&mut cmd);
     cmd.args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -186,6 +189,7 @@ pub fn run_ffmpeg_feed(
     use std::sync::{Arc, Mutex};
 
     let mut cmd = Command::new(ffmpeg);
+    crate::no_window(&mut cmd);
     cmd.args(args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
@@ -303,6 +307,7 @@ pub fn run_ffmpeg_progress(
     use std::sync::{Arc, Mutex};
 
     let mut cmd = Command::new(ffmpeg);
+    crate::no_window(&mut cmd);
     cmd.args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())

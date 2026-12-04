@@ -50,8 +50,10 @@ pub struct EncoderSelection {
 
 /// Parse `ffmpeg -encoders` stdout → encoder names (` V..... libx264`).
 pub fn list_encoders(ffmpeg: &Path) -> Result<Vec<String>> {
-    let out = Command::new(ffmpeg)
-        .args(["-hide_banner", "-encoders"])
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-hide_banner", "-encoders"]);
+    crate::no_window(&mut cmd);
+    let out = cmd
         .output()
         .map_err(|e| EngineError::Media(format!("ffmpeg -encoders spawn: {e}")))?;
     if !out.status.success() {
@@ -223,12 +225,13 @@ pub fn smoke_encode(ffmpeg: &Path, encoder: &str) -> bool {
     ];
     argv.extend(args);
     argv.extend(["-f".into(), "null".into(), "-".into()]);
-    Command::new(ffmpeg)
-        .args(&argv)
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(&argv)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
+        .stderr(std::process::Stdio::null());
+    crate::no_window(&mut cmd);
+    cmd.status()
         .map(|s| s.success())
         .unwrap_or(false)
 }

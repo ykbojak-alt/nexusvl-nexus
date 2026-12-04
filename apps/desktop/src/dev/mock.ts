@@ -865,6 +865,65 @@ export function createMock() {
       }
       return { width: w, height: h, timestampMs: Date.now(), bgra: btoa(bin) };
     },
+    // W-070.17 in-panel preview: open a bitmap-backed session, hand back a
+    // synthetic RGBA frame on each snapshot (mirrors the real command shapes).
+    editor_preview_open: async ({ mode }: { mode?: string }) => {
+      const m = mode === "auto" ? "native" : "bitmap";
+      return {
+        sessionId: "prev_mock",
+        mode: m,
+        warnings: [],
+        state: {
+          state: "paused",
+          positionMs: 0,
+          durationMs: 12_000,
+          rate: 1,
+          degradeLevel: "full",
+          surfaceKind: m === "native" ? "native" : "bitmap",
+          overlaysDegraded: false,
+          hasAudio: false,
+          canvas: [1920, 1080, 30],
+        },
+      };
+    },
+    editor_preview_state: () => ({
+      state: {
+        state: "paused",
+        positionMs: 0,
+        durationMs: 12_000,
+        rate: 1,
+        degradeLevel: "full",
+        surfaceKind: "bitmap",
+        overlaysDegraded: false,
+        hasAudio: false,
+        canvas: [1920, 1080, 30],
+      },
+    }),
+    editor_preview_snapshot: () => {
+      const w = 256;
+      const h = 144;
+      const rgba = new Uint8Array(w * h * 4);
+      const t = Date.now() / 40;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          rgba[i] = (x * 2 + t) & 0xff; // R
+          rgba[i + 1] = (y * 2) & 0xff; // G
+          rgba[i + 2] = (x + y) & 0xff; // B
+          rgba[i + 3] = 255;
+        }
+      }
+      let bin = "";
+      const CHUNK = 0x8000;
+      for (let i = 0; i < rgba.length; i += CHUNK) bin += String.fromCharCode(...rgba.subarray(i, i + CHUNK));
+      return { width: w, height: h, rgba: btoa(bin) };
+    },
+    editor_preview_close: async () => null,
+    editor_preview_play: () => ({ state: { state: "playing", positionMs: 0, durationMs: 12_000, rate: 1, degradeLevel: "full", surfaceKind: "bitmap", overlaysDegraded: false } }),
+    editor_preview_pause: () => ({ state: { state: "paused", positionMs: 0, durationMs: 12_000, rate: 1, degradeLevel: "full", surfaceKind: "bitmap", overlaysDegraded: false } }),
+    editor_preview_step: () => ({ state: { state: "paused", positionMs: 0, durationMs: 12_000, rate: 1, degradeLevel: "full", surfaceKind: "bitmap", overlaysDegraded: false } }),
+    editor_preview_scrub: () => ({ state: { state: "paused", positionMs: 0, durationMs: 12_000, rate: 1, degradeLevel: "full", surfaceKind: "bitmap", overlaysDegraded: false } }),
+    editor_preview_audio: () => ({ pcm: "", }),
     recorder_start: async () => {
       await sleep(300);
       recState.state = "recording";

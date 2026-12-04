@@ -13,6 +13,7 @@ use nexusvl_recorder::annotations::{self, Annotation};
 use nexusvl_recorder::{NativePipeline, Recorder, RecorderStatus, RecordingSpec, SCHEMA_VERSION};
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::State;
 
 use crate::recorder_native::NativeSlot;
@@ -2368,7 +2369,15 @@ pub async fn recorder_project_waveform(
             "peaks": peaks_val,
         });
         if let Ok(bytes) = serde_json::to_vec_pretty(&cache) {
-            let tmp = cache_path.with_extension("json.tmp");
+            // Unique tmp name per call — a fixed `waveform.json.tmp`
+            // raced between parallel cache writes (F-2).
+            static CACHE_SEQ: AtomicU64 = AtomicU64::new(0);
+            let seq = CACHE_SEQ.fetch_add(1, Ordering::Relaxed);
+            let tmp = cache_path.with_extension(format!(
+                "tmp-{}-{}",
+                std::process::id(),
+                seq
+            ));
             if std::fs::write(&tmp, &bytes).is_ok() {
                 let _ = std::fs::rename(&tmp, &cache_path);
             }
@@ -2407,7 +2416,16 @@ pub async fn recorder_project_filmstrip(
     let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
     let dir = store.project_dir(&project_id).map_err(e)?;
     let ffmpeg = app.core.toolbox().path(nexusvl_core::tools::Tool::Ffmpeg).map_err(e)?;
-    let tmp = std::env::temp_dir().join(format!("nexusvl-filmstrip-{}", project_id));
+    // Unique tmp dir per call — a shared per-project dir let parallel
+    // filmstrip requests delete each other's in-flight thumbnails (F-1).
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = std::env::temp_dir().join(format!(
+        "nexusvl-filmstrip-{}-{}-{}",
+        project_id,
+        std::process::id(),
+        seq
+    ));
     let _ = std::fs::remove_dir_all(&tmp);
 
     // thumbnails() spawns ffmpeg synchronously per item — the whole batch

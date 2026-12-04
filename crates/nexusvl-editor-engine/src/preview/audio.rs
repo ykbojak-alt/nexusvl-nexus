@@ -131,15 +131,17 @@ impl AudioDecoder for FfmpegAudioDecoder {
         }
         let secs = src_ms.max(0) as f64 / 1000.0;
         let dur_s = dur_ms as f64 / 1000.0;
-        let out = std::process::Command::new(&self.ffmpeg)
-            .args([
-                "-hide_banner", "-loglevel", "error", "-y",
-                "-ss", &format!("{secs:.3}"),
-                "-t", &format!("{dur_s:.3}"),
-                "-i", &self.input.display().to_string(),
-                "-vn", "-f", "f32le", "-ac", "2", "-ar", "48000",
-                "pipe:1",
-            ])
+        let mut cmd = std::process::Command::new(&self.ffmpeg);
+        cmd.args([
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-ss", &format!("{secs:.3}"),
+            "-t", &format!("{dur_s:.3}"),
+            "-i", &self.input.display().to_string(),
+            "-vn", "-f", "f32le", "-ac", "2", "-ar", "48000",
+            "pipe:1",
+        ]);
+        crate::no_window(&mut cmd);
+        let out = cmd
             .output()
             .map_err(|e| EngineError::Media(format!("ffmpeg spawn: {e}")))?;
         if !out.status.success() {

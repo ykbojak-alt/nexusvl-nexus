@@ -750,6 +750,33 @@ pub async fn editor_preview_audio(
     .await
 }
 
+/// Snapshot the last presented preview frame as base64 RGBA8. Only works
+/// for bitmap-backed sessions — native/GPU surfaces can't hand back
+/// pixels, so they get an honest error instead of a black frame.
+#[tauri::command]
+pub async fn editor_preview_snapshot(
+    app: tauri::AppHandle,
+    reg: State<'_, PreviewRegistry>,
+    session_id: String,
+) -> R<Value> {
+    use base64::Engine;
+    let _ = reg;
+    blocking_session(&app, &session_id, move |_app, reg, sid| {
+        with_session(reg, sid, |s| {
+            match s.snapshot_rgba() {
+                Some((w, h, rgba)) => Ok(json!({
+                    "width": w,
+                    "height": h,
+                    "rgba": base64::engine::general_purpose::STANDARD.encode(&rgba),
+                })),
+                None => Err("native preview has no readable frame".to_string()),
+            }
+        })
+        .map_err(e)?
+    })
+    .await
+}
+
 #[tauri::command]
 pub fn editor_preview_stats(
     reg: State<'_, PreviewRegistry>,

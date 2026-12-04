@@ -411,6 +411,7 @@ impl ProjectStore {
             editor_state: EditorState::default(),
         };
         write_json(&dir, "project.json", &project)?;
+        self.seed_default_layers(&id)?;
         Ok((id, dir))
     }
 
@@ -526,6 +527,42 @@ impl ProjectStore {
         Ok(out)
     }
 
+    /// Seed `layers.json` with the default editable tracks — an empty
+    /// video lane and an empty audio lane — so a fresh project opens with
+    /// "1 video + 1 audio track" ready for B-roll/music. Only writes when
+    /// `layers.json` is absent: existing projects (user edits, detached
+    /// audio, narrate layers) are never touched. Serialized on
+    /// `manifest_write` like every other layers writer.
+    ///
+    /// Deliberately EMPTY clips: the recording itself is the mandatory
+    /// base `screen` track (export errors when it is disabled), so a clip
+    /// duplicating `screen.mp4` would double-render and — since only
+    /// `LayerKind::Audio` clips feed the audio bus while base screen audio
+    /// always plays — an audio clip on the same file would double the
+    /// sound with no per-project mute channel to prevent it.
+    pub fn seed_default_layers(&self, id: &str) -> Result<()> {
+        let _guard = self.manifest_write.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = self.project_dir(id)?;
+        let path = dir.join("layers.json");
+        if path.is_file() {
+            return Ok(());
+        }
+        let doc = serde_json::json!({
+            "version": 1,
+            "layers": [
+                { "id": "lyr_video_1", "kind": "video", "name": "Video 1",
+                  "enabled": true, "locked": false, "opacity": 1, "blend": "normal",
+                  "clips": [] },
+                { "id": "lyr_audio_1", "kind": "audio", "name": "Audio 1",
+                  "enabled": true, "locked": false, "opacity": 1, "blend": "normal",
+                  "clips": [] }
+            ]
+        });
+        let bytes = serde_json::to_vec_pretty(&doc)?;
+        atomic_write(&path, &bytes)?;
+        Ok(())
+    }
+
     /// Atomically write `meta.json`.
     pub fn save_meta(&self, id: &str, meta: &ProjectMeta) -> Result<()> {
         let dir = self.project_dir(id)?;
@@ -605,6 +642,7 @@ impl ProjectStore {
         write_json(&dir, "project.json", &project)?;
         let _ = bytes; // size recorded in meta below via save_meta
         self.save_meta(&id, &ProjectMeta { duration_seconds: 0.0, ..Default::default() })?;
+        self.seed_default_layers(&id)?;
         Ok(FinalizedProject { project, dir, screen_path })
     }
 
@@ -637,8 +675,14 @@ impl ProjectStore {
         let dir = self.project_dir(&id)?;
         if dir.join("project.json").is_file() {
             // Merge into a visible project — serialize against other writers.
-            let _guard = self.manifest_write.lock().unwrap_or_else(|e| e.into_inner());
-            let project = self.finalize_into(&dir, &id, input)?;
+            let project = {
+                let _guard = self.manifest_write.lock().unwrap_or_else(|e| e.into_inner());
+                self.finalize_into(&dir, &id, input)?
+            };
+            // Seed after the manifest lock drops — seed_default_layers
+            // takes the same mutex (non-reentrant). Best-effort: a layers
+            // hiccup must not fail recording finalize.
+            let _ = self.seed_default_layers(&id);
             return Ok(FinalizedProject {
                 project,
                 screen_path: dir.join("screen.mp4"),
@@ -663,8 +707,11 @@ impl ProjectStore {
                     // removal would destroy the only copy (data loss).
                     restore_staging_media(&staging, input);
                     let _ = std::fs::remove_dir_all(&staging);
-                    let _guard = self.manifest_write.lock().unwrap_or_else(|e| e.into_inner());
-                    let project = self.finalize_into(&dir, &id, input)?;
+                    let project = {
+                        let _guard = self.manifest_write.lock().unwrap_or_else(|e| e.into_inner());
+                        self.finalize_into(&dir, &id, input)?
+                    };
+                    let _ = self.seed_default_layers(&id);
                     return Ok(FinalizedProject {
                         project,
                         screen_path: dir.join("screen.mp4"),
@@ -674,6 +721,7 @@ impl ProjectStore {
                 std::fs::rename(&staging, &dir).with_context(|| {
                     format!("publish project dir {} → {}", staging.display(), dir.display())
                 })?;
+                let _ = self.seed_default_layers(&id);
                 Ok(FinalizedProject {
                     project,
                     screen_path: dir.join("screen.mp4"),

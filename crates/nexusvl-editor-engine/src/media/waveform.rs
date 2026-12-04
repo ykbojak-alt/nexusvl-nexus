@@ -44,6 +44,7 @@ pub struct WaveformPeaks {
 pub fn peaks(ffmpeg: &Path, path: &Path, file_label: &str) -> Result<WaveformPeaks> {
     let block_samples = (RATE as u64 * BLOCK_MS / 1000) as usize; // 2000 @8k/250ms
     let mut cmd = Command::new(ffmpeg);
+    crate::no_window(&mut cmd);
     cmd.args([
         "-v", "error",
         "-i",

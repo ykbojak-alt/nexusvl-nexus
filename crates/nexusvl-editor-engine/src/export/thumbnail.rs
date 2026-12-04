@@ -37,11 +37,13 @@ pub fn extract(ffmpeg: &Path, input: &Path, at_ms: i64, dest: &Path) -> Result<(
         argv.extend(["-c:v".into(), "mjpeg".into()]);
     }
     argv.push(dest.display().to_string());
-    let mut child = Command::new(ffmpeg)
-        .args(&argv)
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(&argv)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    crate::no_window(&mut cmd);
+    let mut child = cmd
         .spawn()
         .map_err(|e| EngineError::Media(format!("thumbnail spawn: {e}")))?;
     let deadline = std::time::Instant::now() + THUMB_TIMEOUT;

@@ -32,6 +32,16 @@ pub mod timeline;
 pub mod textclips;
 pub mod zoom;
 
+/// Windows: console-subsystem children (ffmpeg/ffprobe) would flash a
+/// terminal window without `CREATE_NO_WINDOW`. No-op elsewhere.
+#[cfg(windows)]
+pub(crate) fn no_window(c: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+}
+#[cfg(not(windows))]
+pub(crate) fn no_window(_: &mut std::process::Command) {}
+
 pub use compositor::{
     AssetContext, Compositor, FrameInput, FrameTarget, ParityGrade, RendererBackend, SegmentResolver,
     TimelineResolver,
