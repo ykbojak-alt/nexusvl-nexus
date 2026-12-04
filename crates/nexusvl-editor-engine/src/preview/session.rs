@@ -1377,6 +1377,12 @@ impl PreviewSession {
         self.surface.as_ref().and_then(|s| s.latest_rgba())
     }
 
+    /// Presented-frame counter of the attached surface (`0` when none or
+    /// the surface doesn't count) — snapshot change detection (W-070.18).
+    pub fn surface_presents(&self) -> u64 {
+        self.surface.as_ref().map(|s| s.presents()).unwrap_or(0)
+    }
+
     /// Resize the attached surface (window resize / DPI change).
     /// No-op when no surface is attached.
     pub fn resize_surface(&mut self, width: u32, height: u32) -> Result<()> {

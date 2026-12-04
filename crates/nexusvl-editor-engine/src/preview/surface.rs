@@ -39,6 +39,11 @@ pub trait PreviewSurface: Send {
     fn latest_rgba(&self) -> Option<(u32, u32, Vec<u8>)> {
         None
     }
+    /// Number of frames presented so far — snapshot change detection.
+    /// `0` for surfaces that don't count (they can't serve snapshots anyway).
+    fn presents(&self) -> u64 {
+        0
+    }
 }
 
 /// Debug/compat surface: keeps the latest RGBA frame in memory.
@@ -71,6 +76,9 @@ impl BitmapSurface {
 impl PreviewSurface for BitmapSurface {
     fn latest_rgba(&self) -> Option<(u32, u32, Vec<u8>)> {
         Some((self.width, self.height, self.rgba.clone()))
+    }
+    fn presents(&self) -> u64 {
+        self.presents
     }
     fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         self.width = width.max(1);

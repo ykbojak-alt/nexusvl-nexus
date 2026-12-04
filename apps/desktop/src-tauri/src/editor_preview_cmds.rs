@@ -46,6 +46,12 @@ struct PreviewEntry {
     session: PreviewSession,
     last_time_emit: Instant,
     frame_gate: FrameGate,
+    /// W-070.18 snapshot gate: presents count of the last payload sent.
+    /// `u64::MAX` sentinel = never sent (first call always sends).
+    snap_presents: u64,
+    /// Cached downscaled snapshot keyed by presents count — rebuilt only
+    /// when a new frame was presented.
+    snap_cache: Option<(u64, u32, u32, Vec<u8>)>,
 }
 
 /// Debounces `editor://preview/frame` events: at most one payload per
@@ -239,6 +245,18 @@ fn slot_for(reg: &PreviewRegistry, session_id: &str) -> R<Arc<PreviewSlot>> {
         .ok_or_else(|| format!("unknown preview session: {session_id}"))
 }
 
+/// Like [`with_session`] but hands out the whole entry — snapshot caching
+/// state lives next to the session (W-070.18).
+fn with_entry<R2>(
+    reg: &PreviewRegistry,
+    session_id: &str,
+    f: impl FnOnce(&mut PreviewEntry) -> R2,
+) -> R<R2> {
+    let slot = slot_for(reg, session_id)?;
+    let mut entry = slot.entry.lock().map_err(|_| "preview session poisoned".to_string())?;
+    Ok(f(&mut entry))
+}
+
 fn with_session<R2>(
     reg: &PreviewRegistry,
     session_id: &str,
@@ -427,6 +445,8 @@ pub async fn editor_preview_open(
             session,
             last_time_emit: Instant::now(),
             frame_gate: FrameGate::new(),
+            snap_presents: u64::MAX,
+            snap_cache: None,
         }),
     });
     upsert_slot(reg.inner(), &session_id, slot)?;
@@ -750,9 +770,53 @@ pub async fn editor_preview_audio(
     .await
 }
 
-/// Snapshot the last presented preview frame as base64 RGBA8. Only works
-/// for bitmap-backed sessions — native/GPU surfaces can't hand back
-/// pixels, so they get an honest error instead of a black frame.
+/// Snapshot downscale cap — 1080p/4K canvases would otherwise ship
+/// 8–33 MB of RGBA per call (~100–550 MB/s base64 at 12 fps, W-070.18 F-1).
+const SNAP_MAX_W: u32 = 640;
+
+/// Box-filter downscale of an RGBA8 buffer to at most `max_w` wide.
+/// Returns `(w, h, pixels)`; `src` is returned unchanged (copied) when
+/// already narrow enough.
+fn downscale_rgba(sw: u32, sh: u32, src: &[u8], max_w: u32) -> (u32, u32, Vec<u8>) {
+    if sw <= max_w || sw == 0 || sh == 0 {
+        return (sw, sh, src.to_vec());
+    }
+    let dw = max_w.max(1);
+    let dh = ((sh as f64 * dw as f64 / sw as f64).round() as u32).max(1);
+    let mut out = vec![0u8; dw as usize * dh as usize * 4];
+    for y in 0..dh {
+        let sy0 = y as u64 * sh as u64 / dh as u64;
+        let sy1 = ((y + 1) as u64 * sh as u64 / dh as u64).max(sy0 + 1).min(sh as u64);
+        for x in 0..dw {
+            let sx0 = x as u64 * sw as u64 / dw as u64;
+            let sx1 = ((x + 1) as u64 * sw as u64 / dw as u64).max(sx0 + 1).min(sw as u64);
+            let (mut r, mut g, mut b, mut a, mut n) = (0u64, 0u64, 0u64, 0u64, 0u64);
+            for sy in sy0..sy1 {
+                for sx in sx0..sx1 {
+                    let i = ((sy * sw as u64 + sx) * 4) as usize;
+                    r += src[i] as u64;
+                    g += src[i + 1] as u64;
+                    b += src[i + 2] as u64;
+                    a += src[i + 3] as u64;
+                    n += 1;
+                }
+            }
+            let o = ((y as u64 * dw as u64 + x as u64) * 4) as usize;
+            out[o] = (r / n) as u8;
+            out[o + 1] = (g / n) as u8;
+            out[o + 2] = (b / n) as u8;
+            out[o + 3] = (a / n) as u8;
+        }
+    }
+    (dw, dh, out)
+}
+
+/// Snapshot the last presented preview frame as base64 RGBA8, downscaled
+/// to [`SNAP_MAX_W`]. Only works for bitmap-backed sessions — native/GPU
+/// surfaces can't hand back pixels, so they get an honest error instead
+/// of a black frame. Change-gated: while paused and no new frame was
+/// presented since the last payload, returns `{"unchanged": true}` with
+/// no pixel data (W-070.18 F-1).
 #[tauri::command]
 pub async fn editor_preview_snapshot(
     app: tauri::AppHandle,
@@ -762,15 +826,30 @@ pub async fn editor_preview_snapshot(
     use base64::Engine;
     let _ = reg;
     blocking_session(&app, &session_id, move |_app, reg, sid| {
-        with_session(reg, sid, |s| {
-            match s.snapshot_rgba() {
-                Some((w, h, rgba)) => Ok(json!({
-                    "width": w,
-                    "height": h,
-                    "rgba": base64::engine::general_purpose::STANDARD.encode(&rgba),
-                })),
-                None => Err("native preview has no readable frame".to_string()),
+        with_entry(reg, sid, |entry| {
+            let s = &mut entry.session;
+            let playing = s.state().state == ClockState::Playing;
+            let Some((w, h, rgba)) = s.snapshot_rgba() else {
+                return Err("native preview has no readable frame".to_string());
+            };
+            let presents = s.surface_presents();
+            if presents == entry.snap_presents && !playing {
+                return Ok(json!({ "unchanged": true }));
             }
+            entry.snap_presents = presents;
+            let (w, h, small) = match &entry.snap_cache {
+                Some((p, cw, ch, buf)) if *p == presents => (*cw, *ch, buf.clone()),
+                _ => {
+                    let d = downscale_rgba(w, h, &rgba, SNAP_MAX_W);
+                    entry.snap_cache = Some((presents, d.0, d.1, d.2.clone()));
+                    d
+                }
+            };
+            Ok(json!({
+                "width": w,
+                "height": h,
+                "rgba": base64::engine::general_purpose::STANDARD.encode(&small),
+            }))
         })
         .map_err(e)?
     })
@@ -944,6 +1023,8 @@ mod tests {
                 session: session(),
                 last_time_emit: Instant::now(),
                 frame_gate: FrameGate::new(),
+                snap_presents: u64::MAX,
+                snap_cache: None,
             }),
         })
     }
