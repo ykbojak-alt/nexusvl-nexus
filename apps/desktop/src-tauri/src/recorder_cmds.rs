@@ -14,7 +14,7 @@ use nexusvl_recorder::{NativePipeline, Recorder, RecorderStatus, RecordingSpec, 
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::recorder_native::NativeSlot;
 use crate::{e, App, R};
@@ -27,12 +27,12 @@ use nexusvl_editor_engine::{
 /// The live recorder session (sidecar process), created lazily on the first `start`.
 /// tokio::Mutex (not std): the guard must stay Send across the `.await` in start/stop.
 pub struct RecorderSlot {
-    rec: tokio::sync::Mutex<Option<Recorder>>,
+    pub(crate) rec: tokio::sync::Mutex<Option<Recorder>>,
     /// Held for the whole `recorder_start` (busy-check → session install is
     /// not atomic otherwise — a second start could pass both slot checks while
     /// the first is still inside `pipeline.start`, W-REC desktop review HIGH-1).
     /// Serializes starts across BOTH engines (sidecar + native).
-    start_gate: tokio::sync::Mutex<()>,
+    pub(crate) start_gate: tokio::sync::Mutex<()>,
 }
 
 impl Default for RecorderSlot {
@@ -174,8 +174,16 @@ fn classify_start_error(spec: &RecordingSpec, err: &anyhow::Error) -> Value {
 /// Errors are the structured [`RecorderStartError`] wire shape
 /// (ARCH-wrecpermimpl §4): `{code, permission?, message, recovery?, platform?, detail?}`.
 #[tauri::command]
-pub async fn recorder_start(app: State<'_, App>, slot: State<'_, RecorderSlot>, nslot: State<'_, NativeSlot>, spec: Option<RecordingSpec>) -> Result<(), Value> {
-    if let Err(m) = enabled(&app) {
+pub async fn recorder_start(handle: tauri::AppHandle, slot: State<'_, RecorderSlot>, nslot: State<'_, NativeSlot>, spec: Option<RecordingSpec>) -> Result<(), Value> {
+    start_inner(&handle, slot.inner(), nslot.inner(), spec).await
+}
+
+/// Start path shared by `recorder_start` and the OS-wide hotkey (W-070.19):
+/// same busy gates, same spec validation, both engines.
+pub(crate) async fn start_inner(handle: &tauri::AppHandle, slot: &RecorderSlot, nslot: &NativeSlot, spec: Option<RecordingSpec>) -> Result<(), Value> {
+    let app_state = handle.state::<App>();
+    let app = app_state.inner();
+    if let Err(m) = enabled(app) {
         return Err(start_err("internal", m));
     }
     // One start at a time across both engines: the busy checks below and the
@@ -230,7 +238,7 @@ pub async fn recorder_start(app: State<'_, App>, slot: State<'_, RecorderSlot>, 
     }
     let mut g = slot.rec.lock().await;
     if g.is_none() {
-        *g = Some(Recorder::from_setting(&settings_bin(&app)));
+        *g = Some(Recorder::from_setting(&settings_bin(app)));
     }
     let rec = g.as_mut().unwrap();
     match rec.start(spec).await {
@@ -250,7 +258,14 @@ pub async fn recorder_start(app: State<'_, App>, slot: State<'_, RecorderSlot>, 
 /// import the produced file into the library.
 /// Best-effort import: the recording row is kept even when probing fails (e.g. a mock file).
 #[tauri::command]
-pub async fn recorder_stop(app: State<'_, App>, slot: State<'_, RecorderSlot>, nslot: State<'_, NativeSlot>) -> R<Value> {
+pub async fn recorder_stop(handle: tauri::AppHandle, slot: State<'_, RecorderSlot>, nslot: State<'_, NativeSlot>) -> R<Value> {
+    stop_inner(&handle, slot.inner(), nslot.inner()).await
+}
+
+/// Stop path shared by `recorder_stop` and the OS-wide hotkey (W-070.19).
+pub(crate) async fn stop_inner(handle: &tauri::AppHandle, slot: &RecorderSlot, nslot: &NativeSlot) -> R<Value> {
+    let app_state = handle.state::<App>();
+    let app = app_state.inner();
     // No `enabled()` gate: stopping a live session is cleanup and must work
     // even if the user turned the feature off mid-recording (W-REC review
     // MED-Z — otherwise the capture keeps running with no way to stop it).
@@ -259,7 +274,7 @@ pub async fn recorder_stop(app: State<'_, App>, slot: State<'_, RecorderSlot>, n
         if let Some(session) = g.take() {
             drop(g);
             let recording = session.stop().await.map_err(e)?;
-            let (asset_id, import_error) = import_recording(&app, &recording.path, &recording.id).await;
+            let (asset_id, import_error) = import_recording(app, &recording.path, &recording.id).await;
             return Ok(json!({
                 "recording": recording,
                 "assetId": asset_id,
@@ -274,7 +289,7 @@ pub async fn recorder_stop(app: State<'_, App>, slot: State<'_, RecorderSlot>, n
         };
         rec.stop().await.map_err(e)?
     };
-    let (asset_id, import_error) = import_recording(&app, &recording.path, &recording.id).await;
+    let (asset_id, import_error) = import_recording(app, &recording.path, &recording.id).await;
     Ok(json!({
         "recording": recording,
         "assetId": asset_id,

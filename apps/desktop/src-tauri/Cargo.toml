@@ -53,6 +53,8 @@ tauri-plugin-single-instance = "2"
 # NexusVL self-update (src/app_update.rs): check latest.json on the GitHub Release, verify the minisign signature, install by install method (macOS replaces the whole .app, Windows runs the NSIS installer,
 # AppImage swaps files, deb uses pkexec dpkg -i). 2.14 needs tauri 2.12+. MIT OR Apache-2.0
 tauri-plugin-updater = "2.14"
+# OS-wide record hotkey (src/hotkey.rs): register/unregister accelerators system-wide. MIT OR Apache-2.0
+tauri-plugin-global-shortcut = "2"
 # The updater plugin uses reqwest 0.13: this is only to enable its socks feature for it (features of the same version merge), so checking updates and downloading also go through a proxy when a socks5 proxy is set manually in Settings
 reqwest13 = { package = "reqwest", version = "0.13", default-features = false, features = ["socks"] }
 # Check whether the install location is writable (app_update.rs creates a temp file and deletes it); also used by unit tests. The updater plugin already uses it, MIT OR Apache-2.0

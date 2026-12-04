@@ -149,6 +149,9 @@ export type Settings = {
   recorderEnabled?: boolean;
 
   recorderBin?: string;
+
+  /** OS-wide record toggle accelerator ("" = off); applied by hotkey.rs. */
+  recorderHotkey?: string;
 };
 
 /// One screen recording kept in the library, as stored by the backend.

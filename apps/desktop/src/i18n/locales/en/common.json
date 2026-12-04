@@ -683,5 +683,10 @@
   "Pick a recording project to edit": "Pick a recording project to edit",
   "No recording projects yet": "No recording projects yet",
   "Couldn't load projects": "Couldn't load projects",
-  "Projects": "Projects"
+  "Projects": "Projects",
+  "Global hotkey": "Global hotkey",
+  "Set hotkey…": "Set hotkey…",
+  "Press shortcut…": "Press shortcut…",
+  "Starts or stops recording from any app": "Starts or stops recording from any app",
+  "Add a modifier (Ctrl, Alt or Shift) and a letter, digit or F-key": "Add a modifier (Ctrl, Alt or Shift) and a letter, digit or F-key"
 }

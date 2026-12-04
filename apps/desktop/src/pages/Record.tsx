@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { Delete02Icon, RecordIcon, Tag01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -9,10 +10,11 @@ import { Switch } from "@/components/ui/switch";
 import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { t } from "@/i18n";
-import { errText, invoke, reveal } from "@/lib/bridge";
+import { errText, invoke, native, reveal } from "@/lib/bridge";
 import { bytes, clock, whenLabel } from "@/lib/format";
 import { go, useRoute } from "@/lib/route";
 import { notify } from "@/lib/notify";
+import { setSettings, useApp } from "@/lib/store";
 import { modKey } from "@/lib/os";
 import type { Annotation, RecorderPermissionSnapshot, RecorderStatus, ScreenRecording, RecorderSources, RecorderStartError } from "@/lib/types";
 import { Icon } from "@/parts";
@@ -211,7 +213,23 @@ export function Record() {
 
   const enabled = status?.enabled ?? true;
   const state = status?.status?.state ?? "idle";
-  const native = status?.native ?? false;
+  const nativeEngine = status?.native ?? false;
+  const hotkeyAccel = useApp((s) => s.settings?.recorderHotkey ?? "");
+
+  // OS-wide hotkey results (hotkey.rs emits after each toggle): refresh the
+  // status and surface start failures — the combo works with the window in
+  // the background, so the page can't rely on its own invoke path.
+  useEffect(() => {
+    if (!native) return;
+    const un = listen<{ ok?: boolean; error?: unknown; action?: string }>("nexusvl://recorder-hotkey", (e) => {
+      const p = e.payload;
+      if (p?.ok === false) notify(t("Recording failed"), typeof p.error === "string" ? p.error : t("Unknown error"));
+      void refresh();
+    });
+    return () => {
+      void un.then((f) => f());
+    };
+  }, [refresh]);
 
   // ---------- Annotations ----------
 
@@ -567,9 +585,10 @@ export function Record() {
                   </Button>
                   <span className="cp-gen-meta">
                     {state === "unavailable" ? t("Recorder unavailable") : <>{t("Ready")} · {t("Ctrl/Cmd+Shift+R")}</>}
-                    {native && <span> · native</span>}
+                    {nativeEngine && <span> · native</span>}
                   </span>
                 </div>
+                <HotkeyRow accel={hotkeyAccel} />
               </div>
 
               <CaptureOptions
@@ -658,5 +677,55 @@ export function Record() {
         />
       )}
     </main>
+  );
+}
+
+// OS-wide record hotkey (W-070.19): accelerator from Settings.recorderHotkey,
+// applied live by hotkey.rs. Click → capture the next chord; Esc cancels.
+// Requires at least one modifier so a plain key can't start recording globally.
+function HotkeyRow({ accel }: { accel: string }) {
+  const [capturing, setCapturing] = useState(false);
+  useEffect(() => {
+    if (!capturing) return;
+    const f = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        setCapturing(false);
+        return;
+      }
+      if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return; // wait for the full chord
+      const mods: string[] = [];
+      if (e.ctrlKey || e.metaKey) mods.push(e.ctrlKey ? "Ctrl" : "CmdOrCtrl");
+      if (e.altKey) mods.push("Alt");
+      if (e.shiftKey) mods.push("Shift");
+      const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+      if (mods.length === 0 || !/^[A-Z0-9]$|^F([1-9]|1[0-9]|2[0-4])$/.test(key)) {
+        notify(t("Add a modifier (Ctrl, Alt or Shift) and a letter, digit or F-key"));
+        return;
+      }
+      setCapturing(false);
+      void setSettings({ recorderHotkey: [...mods, key].join("+") });
+    };
+    window.addEventListener("keydown", f, true);
+    return () => window.removeEventListener("keydown", f, true);
+  }, [capturing]);
+  return (
+    <div className="cp-gen-row" style={{ marginTop: 10, gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <span className="cp-gen-meta">{t("Global hotkey")}</span>
+      {capturing ? (
+        <span className="cp-gen-meta">{t("Press shortcut…")}</span>
+      ) : (
+        <Button size="sm" variant="secondary" onClick={() => setCapturing(true)}>
+          {accel || t("Set hotkey…")}
+        </Button>
+      )}
+      {accel && !capturing && (
+        <Button size="sm" variant="ghost" onClick={() => void setSettings({ recorderHotkey: "" })}>
+          {t("Off")}
+        </Button>
+      )}
+      <span className="cp-gen-meta">{t("Starts or stops recording from any app")}</span>
+    </div>
   );
 }

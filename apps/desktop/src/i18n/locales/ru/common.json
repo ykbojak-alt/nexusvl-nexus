@@ -686,5 +686,10 @@
   "Pick a recording project to edit": "Выберите проект записи для редактирования",
   "No recording projects yet": "Проектов записи пока нет",
   "Couldn't load projects": "Не удалось загрузить проекты",
-  "Projects": "Проекты"
+  "Projects": "Проекты",
+  "Global hotkey": "Глобальная горячая клавиша",
+  "Set hotkey…": "Задать клавишу…",
+  "Press shortcut…": "Нажмите сочетание…",
+  "Starts or stops recording from any app": "Запускает или останавливает запись из любого приложения",
+  "Add a modifier (Ctrl, Alt or Shift) and a letter, digit or F-key": "Добавьте модификатор (Ctrl, Alt или Shift) и букву, цифру или F-клавишу"
 }

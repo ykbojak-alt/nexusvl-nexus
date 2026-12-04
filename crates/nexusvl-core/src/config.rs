@@ -211,6 +211,10 @@ pub struct Settings {
     pub recorder_enabled: bool,
     /// Path/name of the recorder sidecar binary; empty = look up `capptivo` on PATH
     pub recorder_bin: String,
+    /// OS-wide hotkey that toggles screen recording from any app
+    /// (tauri-plugin-global-shortcut accelerator, e.g. "Ctrl+Shift+F9").
+    /// Empty = off. Applied live by hotkey.rs in the desktop shell.
+    pub recorder_hotkey: String,
 }
 
 impl Default for Settings {
@@ -258,6 +262,8 @@ impl Default for Settings {
             // Per-user opt-out via Settings; existing stored values win.
             recorder_enabled: cfg!(windows),
             recorder_bin: String::new(),
+            // Off by default: a system-wide grab is opt-in (Record page → Global hotkey).
+            recorder_hotkey: String::new(),
         }
     }
 }

@@ -24,6 +24,7 @@ mod category_cmds;
 mod clip_ask;
 mod editor_preview_cmds;
 mod ext_cmds;
+mod hotkey;
 mod login;
 mod media_server;
 mod page_reader;
@@ -86,6 +87,10 @@ fn boot(app: State<App>) -> R<Value> {
 #[tauri::command]
 fn set_settings(handle: tauri::AppHandle, app: State<App>, patch: Value) -> R<Settings> {
     let s = app.core.patch_settings(&patch).map_err(e)?;
+    // The OS-wide record hotkey changed: swap the registration live (hotkey.rs)
+    if patch.get("recorderHotkey").is_some() {
+        hotkey::apply(&handle);
+    }
     // The UI language changed (already swapped in patch_settings): rebuild the macOS menu bar in the new language
     #[cfg(target_os = "macos")]
     if patch.get("language").is_some() {
@@ -640,6 +645,8 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // OS-wide record hotkey (hotkey.rs): registered from Settings.recorder_hotkey at setup and on every set_settings patch
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         // NexusVL's own updater (app_update.rs): used only from Rust; the page does not call the plugin directly (no updater:* permission granted)
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
@@ -737,6 +744,8 @@ fn main() {
             // E4D1: live preview sessions (engine PreviewSession; bitmap
             // surface until the native wgpu attach lands in E4D2)
             app.manage(editor_preview_cmds::PreviewRegistry::default());
+            // Global record hotkey: reads Settings.recorder_hotkey ("" = off); re-applied by set_settings on change
+            hotkey::apply(app.handle());
             // AppImage: copy the extension folder to the data directory at startup (updating it when the AppImage moves to a new version); the extension reloads itself from there
             #[cfg(target_os = "linux")]
             let _ = extension_dir(app.handle());
