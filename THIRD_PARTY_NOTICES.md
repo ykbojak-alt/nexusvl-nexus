@@ -13,14 +13,16 @@ NexusVL invokes them as subprocesses (CLI args, reads output) and does not link 
 | FFmpeg / ffprobe (static build) | 9.0.2 | GPL-3.0-or-later (`--enable-gpl --enable-version3`, includes libass, x264, x265, etc.) | macOS: martin-riedl.de arm64 build; Windows/Linux: BtbN/FFmpeg-Builds GPL build (n9.0.2-39-g7adfbe40dc) | https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz | `licenses/ffmpeg/` |
 | aria2 | 1.37.0 | GPL-2.0-or-later with OpenSSL exception; macOS/Linux builds linked with OpenSSL 3 (Apache-2.0) distributed as GPL-3.0-or-later; bundled libs have their own licenses in details | macOS: Homebrew build with OpenSSL, libssh2, c-ares, SQLite, libintl dynamic libs; Windows: official build (static GMP, Expat, SQLite, zlib, c-ares, libssh2); Linux: `scripts/fetch-sidecars-linux.sh` builds from source (static OpenSSL 3.5, c-ares, zlib, Expat, SQLite) | https://github.com/aria2/aria2 | `licenses/aria2/` |
 | deno (used by yt-dlp for YouTube JS challenge) | 2.9.8 | MIT | Official binary | https://github.com/denoland/deno | `licenses/deno/` |
-| WanGP (wgp.py) - local generative media server | 1.30.0+ | WanGP Community License 2.0 (UI/documentation credit required) | User installs separately (Python venv + wgp.py) and points Settings -> WanGP -> "WAN2 folder" at that directory | https://github.com/deepbeepmeep/WanGP | Not bundled: installed by the user, license text in that repository's `LICENSE.txt` |
 | Capptivo (screen recorder, optional sidecar) | 1.0.4 | MIT | User installs separately (official release from https://github.com/SECHAK-AG/capptivo) and points Settings -> Recording at the binary, or places `capptivo`/`capptivo.exe` on PATH; env override `NEXUSVL_RECORDER_BIN` | https://github.com/SECHAK-AG/capptivo | Not bundled: installed by the user, license text in that repository's `LICENSE.txt` |
 
 GPL program source acquisition and written offer: see `licenses/README.md`.
 
-### WanGP notice (required when integrated)
+### ComfyUI note (W-071)
 
-This product integrates WanGP for local generative media. WanGP is available at https://github.com/deepbeepmeep/WanGP; install it separately and point Settings -> WanGP -> "WAN2 folder" at it. See its LICENSE.txt for terms.
+The episode video runner talks to a ComfyUI server the user runs themselves
+(default `http://127.0.0.1:8188`, configurable in Settings -> "ComfyUI
+server"). No ComfyUI code or models are bundled; see https://github.com/comfyanonymous/ComfyUI
+for its license.
 
 ### Capptivo notice (required when integrated)
 

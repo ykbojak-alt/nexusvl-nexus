@@ -44,8 +44,6 @@ pub enum Tool {
  /// JS : yt-dlp YouTube JS. deno, 
  /// , node / bun
     Deno,
-    /// WanGP: WAN-мост к generative-art серверу через MCP stdio + Python subprocess.
-    WanGp,
 }
 
 impl Tool {
@@ -57,7 +55,6 @@ impl Tool {
             Tool::Aria2 => "aria2c",
             Tool::Python => "python3",
             Tool::Deno => "deno",
-            Tool::WanGp => "wgp.py",
         }
     }
 }
@@ -175,7 +172,6 @@ impl AndroidRunner {
             Tool::Aria2 => "libaria2c.so",
             Tool::Python => "libpython3.so",
             Tool::Deno => "libqjs.so",
-            Tool::WanGp => "libwgp.so",
         }
     }
 }

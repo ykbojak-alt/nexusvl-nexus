@@ -168,5 +168,7 @@
   "{n} at a time§legacy-133417c5": "{n} at a time",
   "{version} is downloaded. Relaunch to use it": "{version} is downloaded. Relaunch to use it",
   "{version} is downloaded. The last install failed: {error}": "{version} is downloaded. The last install failed: {error}",
-  "“{name}” model not downloaded yet · {size}": "“{name}” model not downloaded yet · {size}"
+  "“{name}” model not downloaded yet · {size}": "“{name}” model not downloaded yet · {size}",
+  "Local video generation (ComfyUI)": "Local video generation (ComfyUI)",
+  "ComfyUI server": "ComfyUI server"
 }

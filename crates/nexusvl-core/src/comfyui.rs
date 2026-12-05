@@ -1,0 +1,1237 @@
+//! ComfyUI episode runner (W-071) — Rust port of `D:\tools\Runner\vi\runner.py`.
+//!
+//! Generates every FL2VA clip of one episode through a local ComfyUI
+//! (`MiniMaxH3ImageToVideo` FL2VA + VedaSparseAttention + turbo-LoRA),
+//! `variants` seeds per neighbouring frame pair, output
+//! `<out>/<first>-<last>_v<k>.mp4`.
+//!
+//! Contract (fixed for SPARK — do not change shapes):
+//! - commands live in `apps/desktop/src-tauri/src/comfyui_cmds.rs`;
+//! - progress events go out as `nexusvl://comfy` payloads built from
+//!   [`ComfyEvent`] (serde `type`-tagged: `run` / `clip`);
+//! - `clip_seconds` is a parameter, but only `5.0` hits the compiled Veda
+//!   kernel shape on the reference machine — other values are logged as a
+//!   warning (a different length is a new Triton kernel → `ptxas
+//!   0xC0000142` there).
+//!
+//! Deliberate deviations from runner.py, all documented:
+//! - `stage()` copied PNGs into ComfyUI's `input/` dir; we upload via
+//!   `POST /upload/image` instead (no shared filesystem assumption).
+//! - runner.py polled `/queue` + `/history` only; we additionally attach a
+//!   `/ws?clientId=` listener for live `progress` events. Completion stays
+//!   history-poll authoritative (runner.py semantics), WS only enriches.
+//! - `wait_for_empty_queue` (default true) preserves "manual runs keep
+//!   priority" — the queue is re-checked before EVERY submit, like the
+//!   original's inner `while True`.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{bail, Context, Result};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tokio::sync::mpsc;
+
+pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:8188";
+pub const DEFAULT_CLIP_SECONDS: f64 = 5.0;
+pub const DEFAULT_VARIANTS: i64 = 3;
+pub const DEFAULT_SEED_MAX: i64 = 2_147_483_647;
+const MIN_CLIP_BYTES: u64 = 100_000;
+const DEFAULT_ATTEMPTS: u32 = 3;
+const RETRY_WAIT: Duration = Duration::from_secs(90);
+const SUBMIT_RETRY_WAIT: Duration = Duration::from_secs(30);
+const QUEUE_EMPTY_POLL: Duration = Duration::from_secs(5);
+const HISTORY_POLL: Duration = Duration::from_secs(20);
+const CANCEL_TICK: Duration = Duration::from_millis(500);
+
+// ------------------------------------------------------------------ events
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunStatus {
+    Running,
+    Done,
+    Cancelled,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClipStatus {
+    Queued,
+    Uploading,
+    Running,
+    Retrying,
+    Done,
+    Error,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipProgress {
+    pub value: i64,
+    pub max: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+}
+
+/// One `nexusvl://comfy` event payload (`#[serde(tag = "type")]`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ComfyEvent {
+    Run {
+        run_id: String,
+        status: RunStatus,
+        done: i64,
+        total: i64,
+    },
+    Clip {
+        run_id: String,
+        first: String,
+        last: String,
+        variant: i64,
+        status: ClipStatus,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        progress: Option<ClipProgress>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        attempt: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        seed: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+}
+
+// ------------------------------------------------------------------ client
+
+/// Thin async client over the ComfyUI HTTP API (`base` has no trailing `/`).
+#[derive(Clone)]
+pub struct Client {
+    http: reqwest::Client,
+    base: String,
+}
+
+impl Client {
+    pub fn new(base: &str) -> Self {
+        Client {
+            http: reqwest::Client::new(),
+            base: base.trim_end_matches('/').to_string(),
+        }
+    }
+
+    pub fn base_url(&self) -> &str {
+        &self.base
+    }
+
+    /// `GET /system_stats` — connectivity + version probe.
+    pub async fn system_stats(&self) -> Result<Value> {
+        self.http
+            .get(format!("{}/system_stats", self.base))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await
+            .context("system_stats json")
+    }
+
+    /// `GET /queue` → `{queue_running: [[..prompt_id..]..], queue_pending: [...]}`.
+    pub async fn queue(&self) -> Result<Value> {
+        self.http
+            .get(format!("{}/queue", self.base))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await
+            .context("queue json")
+    }
+
+    /// `POST /upload/image` (multipart `image` + `type=input`,
+    /// `overwrite=true`) — replaces runner.py's `stage()` copy into the
+    /// ComfyUI input dir. Returns the name to feed `LoadImage` (with
+    /// `subfolder/` prefix when the server reports one).
+    pub async fn upload_image(&self, path: &Path) -> Result<String> {
+        let bytes = tokio::fs::read(path)
+            .await
+            .with_context(|| format!("read {}", path.display()))?;
+        let file_name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "frame.png".into());
+        let part = reqwest::multipart::Part::bytes(bytes)
+            .file_name(file_name)
+            .mime_str("image/png")
+            .context("multipart mime")?;
+        let form = reqwest::multipart::Form::new()
+            .part("image", part)
+            .text("type", "input")
+            .text("overwrite", "true");
+        let v: Value = self
+            .http
+            .post(format!("{}/upload/image", self.base))
+            .multipart(form)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await
+            .context("upload/image json")?;
+        let name = v
+            .get("name")
+            .and_then(Value::as_str)
+            .context("upload/image response has no name")?
+            .to_string();
+        Ok(match v.get("subfolder").and_then(Value::as_str) {
+            Some(sub) if !sub.is_empty() => format!("{sub}/{name}"),
+            _ => name,
+        })
+    }
+
+    /// `POST /prompt {prompt, client_id}` → `prompt_id`. Non-200 surfaces
+    /// the response body (ComfyUI's node-error detail) in the error.
+    pub async fn submit(&self, workflow: &Value, client_id: &str) -> Result<String> {
+        let resp = self
+            .http
+            .post(format!("{}/prompt", self.base))
+            .json(&json!({ "prompt": workflow, "client_id": client_id }))
+            .send()
+            .await?;
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        if !status.is_success() {
+            bail!("submit HTTP {status}: {}", truncate(&body, 400));
+        }
+        let v: Value = serde_json::from_str(&body).context("prompt response json")?;
+        v.get("prompt_id")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .context("prompt response has no prompt_id")
+    }
+
+    /// `GET /history/{prompt_id}` → `{pid: {status, outputs, …}}`.
+    pub async fn history(&self, prompt_id: &str) -> Result<Value> {
+        self.http
+            .get(format!("{}/history/{prompt_id}", self.base))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await
+            .context("history json")
+    }
+
+    /// `GET /view?filename=&subfolder=&type=` → raw bytes (output media).
+    pub async fn view(&self, filename: &str, subfolder: &str, kind: &str) -> Result<Vec<u8>> {
+        self.http
+            .get(format!("{}/view", self.base))
+            .query(&[
+                ("filename", filename),
+                ("subfolder", subfolder),
+                ("type", kind),
+            ])
+            .send()
+            .await?
+            .error_for_status()?
+            .bytes()
+            .await
+            .map(|b| b.to_vec())
+            .context("view bytes")
+    }
+
+    /// `POST /interrupt` — stop the running prompt.
+    pub async fn interrupt(&self) -> Result<()> {
+        self.http
+            .post(format!("{}/interrupt", self.base))
+            .send()
+            .await?
+            .error_for_status()?;
+        Ok(())
+    }
+
+    /// `DELETE /queue` — drop pending prompts.
+    pub async fn clear_queue(&self) -> Result<()> {
+        self.http
+            .delete(format!("{}/queue", self.base))
+            .send()
+            .await?
+            .error_for_status()?;
+        Ok(())
+    }
+
+    /// `ws(s)://…/ws?clientId=…` for the progress stream; `None` when the
+    /// base URL can't map to a ws scheme (progress is optional anyway).
+    pub fn ws_url(&self, client_id: &str) -> Option<String> {
+        let url = if let Some(rest) = self.base.strip_prefix("http://") {
+            format!("ws://{rest}")
+        } else if let Some(rest) = self.base.strip_prefix("https://") {
+            format!("wss://{rest}")
+        } else {
+            return None;
+        };
+        Some(format!("{url}/ws?clientId={client_id}"))
+    }
+}
+
+fn truncate(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        s.to_string()
+    } else {
+        s.chars().take(n).collect::<String>() + "…"
+    }
+}
+
+/// `comfyui_status` payload — never hard-fails: unreachable ComfyUI is
+/// `{ok:false, error}` so the UI can show an honest state.
+pub async fn status(client: &Client) -> Value {
+    let stats = client.system_stats().await;
+    let queue = client.queue().await;
+    match (stats, queue) {
+        (Ok(s), Ok(q)) => {
+            let version = s
+                .pointer("/system/comfyui_version")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            json!({
+                "ok": true,
+                "version": version,
+                "queue_running": q.get("queue_running").and_then(Value::as_array).map_or(0, |a| a.len() as i64),
+                "queue_pending": q.get("queue_pending").and_then(Value::as_array).map_or(0, |a| a.len() as i64),
+            })
+        }
+        (Err(e), _) | (_, Err(e)) => json!({
+            "ok": false,
+            "error": format!("{e:#}"),
+        }),
+    }
+}
+
+// ------------------------------------------------------------------ scan
+
+/// One neighbouring frame pair from the episode dir.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FramePair {
+    pub first: String,
+    pub last: String,
+    pub has_prompt: bool,
+}
+
+/// `comfyui_scan` payload.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpisodeScan {
+    pub frames: i64,
+    pub pairs: Vec<FramePair>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompts_file: Option<String>,
+    pub out_dir: String,
+    pub done: i64,
+    pub todo: i64,
+}
+
+fn is_frame_png(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    bytes.len() > 4
+        && bytes[..bytes.len() - 4].iter().all(|b| b.is_ascii_digit())
+        && name.ends_with(".png")
+}
+
+fn frame_stem(name: &str) -> i64 {
+    name.trim_end_matches(".png").parse().unwrap_or(i64::MAX)
+}
+
+/// Sorted `\d+.png` files of `dir` (numeric order, like runner.py's
+/// `key=int(x[:-4])`).
+fn frame_files(dir: &Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(|e| e.ok())
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| is_frame_png(n))
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort_by_key(|n| frame_stem(n));
+    v
+}
+
+/// Consecutive pairs `(fs[i], fs[i+1])` — runner.py `frames()`.
+pub fn frame_pairs(files: &[String]) -> Vec<(String, String)> {
+    files
+        .windows(2)
+        .map(|w| (w[0].clone(), w[1].clone()))
+        .collect()
+}
+
+/// Output file name for a clip: `<first>-<last>_v<k>.mp4` with `.png`
+/// stripped from both stems (runner.py `first[:-4]`).
+pub fn clip_dst_name(first: &str, last: &str, variant: i64) -> String {
+    fn stem<'a>(n: &'a str) -> &'a str {
+        n.trim_end_matches(".png")
+    }
+    format!("{}-{}_v{}.mp4", stem(first), stem(last), variant)
+}
+
+/// `<out>/_meta/<dst-stem>.json` path (runner.py `meta_path`).
+pub fn meta_path(out_dir: &Path, dst_name: &str) -> PathBuf {
+    out_dir
+        .join("_meta")
+        .join(dst_name.trim_end_matches(".mp4").to_string() + ".json")
+}
+
+/// Read a previously written seed for this exact clip (`_meta` reuse).
+pub fn meta_seed(out_dir: &Path, dst_name: &str) -> Option<i64> {
+    let text = std::fs::read_to_string(meta_path(out_dir, dst_name)).ok()?;
+    serde_json::from_str::<Value>(&text)
+        .ok()?
+        .get("seed")?
+        .as_i64()
+}
+
+/// Write the `_meta` sidecar BEFORE submit (runner.py order): seed is
+/// reused on retry/resume so a rerun doesn't reshuffle completed seeds.
+pub fn write_meta(
+    out_dir: &Path,
+    dst_name: &str,
+    first: &str,
+    last: &str,
+    variant: i64,
+    seed: i64,
+    seconds: f64,
+    prompt_file: &str,
+) -> Result<()> {
+    let path = meta_path(out_dir, dst_name);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let v = json!({
+        "first": first,
+        "last": last,
+        "variant": variant,
+        "seed": seed,
+        "seconds": seconds,
+        "prompt_file": prompt_file,
+    });
+    std::fs::write(&path, serde_json::to_string_pretty(&v)?)?;
+    Ok(())
+}
+
+/// `parse_md` port: `{(first,last): (prompt, seconds)}` in document order.
+/// `clip_seconds` fills the "Picture 2 aligns with X.XX seconds" line and
+/// the per-pair duration (runner.py hardcoded the module constant).
+pub fn parse_md(text: &str, clip_seconds: f64) -> HashMap<(String, String), (String, f64)> {
+    let block_re = Regex::new(r"(?m)^### ").unwrap();
+    let head_re = Regex::new(
+        r"\A\d+\.\s+frames\s+\d+\s*→\s*\d+\s*·\s*`([^`]+)`\s*→\s*`([^`]+)`",
+    )
+    .unwrap();
+    let mut out = HashMap::new();
+    for block in block_re.split(text) {
+        let Some(caps) = head_re.captures(block) else {
+            continue;
+        };
+        let (a, c) = (caps[1].to_string(), caps[2].to_string());
+        let body = &block[caps.get(0).unwrap().end()..];
+        let pm = field_until(body, "integrated_multimodal_description:", "overall_soundscape:");
+        let sm = field_until(body, "overall_soundscape:", "non_diegetic_music:");
+        let nm = field_until_end(body, "non_diegetic_music:");
+        let prompt = [
+            format!(
+                "How the reference pictures align with the target video — Picture 1 aligns with 0.00 seconds; \
+                 Picture 2 aligns with {clip_seconds:.2} seconds."
+            ),
+            format!("integrated_multimodal_description: {}", pm.unwrap_or_default()),
+            format!("overall_soundscape: {}", sm.unwrap_or_default()),
+            format!(
+                "non_diegetic_music: {}",
+                nm.unwrap_or_else(|| "N/A.".into())
+            ),
+        ]
+        .join("\n\n");
+        out.insert((a, c), (prompt, clip_seconds));
+    }
+    out
+}
+
+/// Text of `label`'s value up to the next `next_label` at a line start
+/// (whitespace-only between the newline and the label), mirroring the
+/// python `.+?(?=\n\s*next:)` lookahead which Rust regex lacks.
+fn field_until(body: &str, label: &str, next_label: &str) -> Option<String> {
+    let start = line_label(body, label, 0)? + label.len();
+    let end = line_label(body, next_label, start)
+        .and_then(|pos| body[..pos].rfind('\n'))
+        .unwrap_or(body.len());
+    Some(body[start..end].trim().to_string())
+}
+
+/// Value of `label` up to end-of-block or an indented `###` heading
+/// (python lookahead `\n\s*###|\Z`).
+fn field_until_end(body: &str, label: &str) -> Option<String> {
+    let start = line_label(body, label, 0)? + label.len();
+    let mut end = body.len();
+    let mut off = start;
+    for line in body[start..].split_inclusive('\n') {
+        if line.trim_start().starts_with("###") {
+            end = off;
+            break;
+        }
+        off += line.len();
+    }
+    Some(body[start..end].trim().to_string())
+}
+
+/// Byte offset of `label` occurring at a line start (only whitespace
+/// between the preceding `\n` and the label), searching from `from`.
+fn line_label(body: &str, label: &str, from: usize) -> Option<usize> {
+    let mut pos = from;
+    while let Some(rel) = body[pos..].find(label) {
+        let at = pos + rel;
+        let line_start = body[..at].rfind('\n').map_or(0, |i| i + 1);
+        if body[line_start..at].trim().is_empty() {
+            return Some(at);
+        }
+        pos = at + label.len();
+    }
+    None
+}
+
+/// Locate the prompts markdown: runner.py's default
+/// `H3_prompts_<episode-name>.md`, falling back to the first
+/// `H3_prompts_*.md` in the dir (sorted — deterministic).
+pub fn find_prompts_md(episode_dir: &Path) -> Option<PathBuf> {
+    let name = episode_dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let exact = episode_dir.join(format!("H3_prompts_{name}.md"));
+    if exact.is_file() {
+        return Some(exact);
+    }
+    let mut candidates: Vec<PathBuf> = std::fs::read_dir(episode_dir)
+        .ok()?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("H3_prompts_") && n.ends_with(".md"))
+        })
+        .collect();
+    candidates.sort();
+    candidates.into_iter().next()
+}
+
+/// `comfyui_scan`: frames + prompt coverage + done/todo counts.
+/// `done` = existing `.mp4` outputs larger than 100 KB;
+/// `todo` = `pairs_with_prompt × variants − done` (floored at 0) — the
+/// scan has no variants arg, callers pass the default for the estimate.
+pub fn scan_episode(
+    episode_dir: &Path,
+    out_dir: Option<&Path>,
+    variants: i64,
+) -> Result<EpisodeScan> {
+    let out_dir = out_dir
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| episode_dir.join("VIDEO_NEW"));
+    let files = frame_files(episode_dir);
+    let pairs = frame_pairs(&files);
+    let frames = files.len() as i64;
+
+    let md = find_prompts_md(episode_dir);
+    let prompts: HashMap<(String, String), (String, f64)> = md
+        .as_ref()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|t| parse_md(&t, DEFAULT_CLIP_SECONDS))
+        .unwrap_or_default();
+
+    let mut done = 0i64;
+    if out_dir.is_dir() {
+        for e in std::fs::read_dir(&out_dir)?.filter_map(|e| e.ok()) {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".mp4")
+                && e.metadata().map(|m| m.len() > MIN_CLIP_BYTES).unwrap_or(false)
+            {
+                done += 1;
+            }
+        }
+    }
+    let with_prompt = pairs.iter().filter(|p| prompts.contains_key(p)).count() as i64;
+    let todo = (with_prompt * variants.max(1) - done).max(0);
+
+    Ok(EpisodeScan {
+        frames,
+        pairs: pairs
+            .into_iter()
+            .map(|(first, last)| FramePair {
+                has_prompt: prompts.contains_key(&(first.clone(), last.clone())),
+                first,
+                last,
+            })
+            .collect(),
+        prompts_file: md.map(|p| p.to_string_lossy().into_owned()),
+        out_dir: out_dir.to_string_lossy().into_owned(),
+        done,
+        todo,
+    })
+}
+
+// ------------------------------------------------------------- workflow
+
+/// ResolutionSelector `aspect_ratio` label for the contract's `aspect`
+/// codes. runner.py hardcoded the 9:16 label; 16:9 maps to the matching
+/// built-in label of the same node.
+pub fn aspect_label(code: &str) -> Result<&'static str> {
+    match code {
+        "9:16" => Ok("9:16 (Portrait Widescreen)"),
+        "16:9" => Ok("16:9 (Widescreen)"),
+        other => bail!("unknown aspect '{other}' (expected 9:16 or 16:9)"),
+    }
+}
+
+/// Output frame count for `seconds` at 24 fps — the ComfyMathExpression
+/// `max(5, round(a*24)) + (5 - (max(5,round(a*24)) % 17)) % 17` evaluated
+/// in Rust (python `round` = ties-to-even → `round_ties_even`).
+pub fn clip_frames(seconds: f64) -> i64 {
+    let base = (seconds * 24.0).round_ties_even().max(5.0) as i64;
+    base + (5 - base.rem_euclid(17)).rem_euclid(17)
+}
+
+fn n(class_type: &str, inputs: Value) -> Value {
+    json!({ "class_type": class_type, "inputs": inputs })
+}
+
+/// `build()` port — node ids and wiring are verbatim runner.py.
+/// `first`/`last` are the UPLOADED image names (from `/upload/image`),
+/// `prefix` the SaveVideo `filename_prefix`, `turbo` drives switch 140:139
+/// (LoRA+8 steps vs base+20).
+pub fn build_workflow(
+    prompt: &str,
+    first: &str,
+    last: &str,
+    seconds: f64,
+    seed: i64,
+    prefix: &str,
+    aspect_ratio: &str,
+    turbo: bool,
+) -> Value {
+    let nodes: Vec<(&str, Value)> = vec![
+        ("115", n("ResolutionSelector", json!({
+            "aspect_ratio": aspect_ratio, "megapixels": 0.4, "multiple": 32,
+        }))),
+        ("143", n("LoadImage", json!({ "image": first, "upload": "image" }))),
+        ("144", n("LoadImage", json!({ "image": last, "upload": "image" }))),
+        ("92", n("SaveVideo", json!({
+            "filename_prefix": prefix, "format": "auto", "codec": "auto",
+            "video": ["140:130", 0],
+        }))),
+        ("140:119", n("VAELoader", json!({
+            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors",
+        }))),
+        ("140:120", n("VAELoader", json!({
+            "vae_name": "minimax_h3_audio_vae_fp32.safetensors",
+        }))),
+        ("140:123", n("KSamplerSelect", json!({ "sampler_name": "res_multistep" }))),
+        ("140:127", n("UNETLoader", json!({
+            "unet_name": "minimax_h3_fl2va_pruned_w6a8.safetensors",
+            "weight_dtype": "default",
+        }))),
+        ("140:128", n("CLIPLoader", json!({
+            "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "type": "minimax", "device": "default",
+        }))),
+        ("140:129", n("RandomNoise", json!({ "noise_seed": seed }))),
+        ("140:133", n("PrimitiveFloat", json!({ "value": seconds }))),
+        ("140:137", n("PrimitiveInt", json!({ "value": 20 }))),
+        ("140:138", n("PrimitiveInt", json!({ "value": 8 }))),
+        ("140:139", n("PrimitiveBoolean", json!({ "value": turbo }))),
+        ("140:132", n("ComfyMathExpression", json!({
+            "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+            "values.a": ["140:133", 0],
+        }))),
+        ("140:134", n("LoraLoaderModelOnly", json!({
+            "model": ["140:127", 0],
+            "lora_name": "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+            "strength_model": 1.0,
+        }))),
+        ("140:135", n("ComfySwitchNode", json!({
+            "on_false": ["140:127", 0], "on_true": ["140:134", 0],
+            "switch": ["140:139", 0],
+        }))),
+        ("140:136", n("ComfySwitchNode", json!({
+            "on_false": ["140:137", 0], "on_true": ["140:138", 0],
+            "switch": ["140:139", 0],
+        }))),
+        ("140:141", n("VedaSparseAttention", json!({
+            "model": ["140:135", 0],
+            "predictor": "minimax_h3_t2va_veda_8nfe_600step_preview_fp8.safetensors",
+            "generated_sparsity": "32", "reference_sparsity": "32",
+            "full_attention_layers": "", "full_attention_steps": "", "verbose": false,
+        }))),
+        ("140:124", n("BasicScheduler", json!({
+            "scheduler": "simple", "steps": ["140:136", 0], "denoise": 1.0,
+            "model": ["140:135", 0],
+        }))),
+        ("140:131", n("MiniMaxH3ImageToVideo", json!({
+            "clip": ["140:128", 0], "vae": ["140:119", 0],
+            "first_frame": ["143", 0], "last_frame": ["144", 0],
+            "prompt": prompt,
+            "width": ["115", 0], "height": ["115", 1], "length": ["140:132", 1],
+        }))),
+        ("140:126", n("BasicGuider", json!({
+            "model": ["140:141", 0], "conditioning": ["140:131", 0],
+        }))),
+        ("140:125", n("SamplerCustomAdvanced", json!({
+            "noise": ["140:129", 0], "guider": ["140:126", 0],
+            "sampler": ["140:123", 0], "sigmas": ["140:124", 0],
+            "latent_image": ["140:131", 1],
+        }))),
+        ("140:122", n("VAEDecode", json!({
+            "samples": ["140:125", 0], "vae": ["140:119", 0],
+        }))),
+        ("140:121", n("VAEDecodeAudio", json!({
+            "samples": ["140:125", 0], "vae": ["140:120", 0],
+        }))),
+        ("140:130", n("CreateVideo", json!({
+            "fps": 24.0, "images": ["140:122", 0], "audio": ["140:121", 0],
+            "bit_depth": 8, "color_space": "sRGB",
+            "chroma_subsampling": "auto", "codec": "none",
+        }))),
+    ];
+    Value::Object(nodes.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+}
+
+// ------------------------------------------------------------------ runner
+
+/// `comfyui_start` arguments (camelCase on the wire).
+#[derive(Debug, Clone)]
+pub struct RunSpec {
+    pub episode_dir: PathBuf,
+    pub out_dir: Option<PathBuf>,
+    pub variants: i64,
+    pub clip_seconds: f64,
+    pub turbo: bool,
+    pub aspect: String,
+    pub seed_max: i64,
+    /// Poll `/queue` before every submit and wait for it to drain —
+    /// preserves "manual ComfyUI runs keep priority" (runner.py inner loop).
+    pub wait_for_empty_queue: bool,
+}
+
+/// Final tally of a run (also emitted as the last `run` event).
+#[derive(Debug, Clone)]
+pub struct RunOutput {
+    pub done: i64,
+    pub total: i64,
+    pub error: Option<String>,
+}
+
+struct Todo {
+    first: String,
+    last: String,
+    variant: i64,
+    seed: i64,
+    dst_name: String,
+}
+
+fn clip_event(
+    run_id: &str,
+    t: &Todo,
+    status: ClipStatus,
+    progress: Option<ClipProgress>,
+    attempt: Option<i64>,
+    error: Option<String>,
+) -> ComfyEvent {
+    ComfyEvent::Clip {
+        run_id: run_id.into(),
+        first: t.first.clone(),
+        last: t.last.clone(),
+        variant: t.variant,
+        status,
+        progress,
+        attempt,
+        seed: Some(t.seed),
+        error,
+    }
+}
+
+fn run_event(run_id: &str, status: RunStatus, done: i64, total: i64) -> ComfyEvent {
+    ComfyEvent::Run { run_id: run_id.into(), status, done, total }
+}
+
+/// Cancellable sleep — `true` when the run was cancelled.
+async fn sleep_cancellable(d: Duration, cancel: &AtomicBool) -> bool {
+    let mut left = d;
+    while left > Duration::ZERO {
+        if cancel.load(Ordering::Relaxed) {
+            return true;
+        }
+        let step = left.min(CANCEL_TICK);
+        tokio::time::sleep(step).await;
+        left -= step;
+    }
+    cancel.load(Ordering::Relaxed)
+}
+
+/// Queue entries look like `[number, prompt_id, prompt, extra, outputs]`;
+/// `queue_running`/`queue_pending` are arrays of those.
+fn queue_has_prompt(q: &Value, prompt_id: &str) -> bool {
+    ["queue_running", "queue_pending"].iter().any(|key| {
+        q.get(*key)
+            .and_then(Value::as_array)
+            .is_some_and(|a| a.iter().any(|e| e.get(1).and_then(Value::as_str) == Some(prompt_id)))
+    })
+}
+
+fn queue_busy(q: &Value) -> bool {
+    ["queue_running", "queue_pending"].iter().any(|key| {
+        q.get(*key).and_then(Value::as_array).is_some_and(|a| !a.is_empty())
+    })
+}
+
+/// Extract `(filename, subfolder)` of produced videos from a history
+/// record's `outputs` — any node output list carrying a video file
+/// (runner.py scanned the OUTPUT dir for .mp4/.webm/.mov).
+fn history_output_files(rec: &Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if let Some(outputs) = rec.get("outputs").and_then(Value::as_object) {
+        for node in outputs.values() {
+            if let Some(map) = node.as_object() {
+                for v in map.values() {
+                    if let Some(list) = v.as_array() {
+                        for item in list {
+                            if let Some(f) = item.get("filename").and_then(Value::as_str) {
+                                if f.ends_with(".mp4") || f.ends_with(".webm") || f.ends_with(".mov") {
+                                    out.push((
+                                        f.to_string(),
+                                        item.get("subfolder")
+                                            .and_then(Value::as_str)
+                                            .unwrap_or("")
+                                            .to_string(),
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `execution_error` detail from a history record's status messages
+/// (runner.py `m[0]=="execution_error"` → node_type + exception_message).
+fn history_error(rec: &Value) -> String {
+    if let Some(messages) = rec.pointer("/status/messages").and_then(Value::as_array) {
+        for m in messages {
+            if m.get(0).and_then(Value::as_str) == Some("execution_error") {
+                let d = &m[1];
+                return format!(
+                    "{}: {}",
+                    d.get("node_type").and_then(Value::as_str).unwrap_or("?"),
+                    truncate(
+                        d.get("exception_message")
+                            .and_then(Value::as_str)
+                            .unwrap_or(""),
+                        160
+                    )
+                );
+            }
+        }
+    }
+    rec.pointer("/status/status_str")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown")
+        .to_string()
+}
+
+/// One history-poll verdict for the in-flight prompt.
+enum ClipOutcome {
+    /// Still running / not visible yet.
+    Running,
+    /// Downloaded and written to `dst`.
+    Done,
+    /// Terminal failure description (retryable by the attempts loop).
+    Failed(String),
+}
+
+/// `GET /history/{pid}` evaluation — runner.py's inner poll body:
+/// success → find video output → `/view` → write dst; error status →
+/// `execution_error` detail; absent record + absent from queue →
+/// "lost from queue" (with a grace re-check, history lags the queue).
+async fn check_history(
+    client: &Client,
+    pid: &str,
+    t: &Todo,
+    out_dir: &Path,
+) -> ClipOutcome {
+    let h = match client.history(pid).await {
+        Ok(h) => h,
+        Err(e) => {
+            tracing::debug!("comfyui history poll: {e:#}");
+            return ClipOutcome::Running;
+        }
+    };
+    let Some(rec) = h.get(pid) else {
+        // Not in history yet — detect "lost from queue" like runner.py,
+        // with a short grace period (history can lag the queue).
+        if let Ok(q) = client.queue().await {
+            if !queue_has_prompt(&q, pid) {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                if let Ok(h2) = client.history(pid).await {
+                    if h2.get(pid).is_none() {
+                        return ClipOutcome::Failed("lost from queue".into());
+                    }
+                }
+            }
+        }
+        return ClipOutcome::Running;
+    };
+    let status_str = rec
+        .pointer("/status/status_str")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if status_str != "success" {
+        return ClipOutcome::Failed(format!("ERROR {}", history_error(rec)));
+    }
+    let files = history_output_files(rec);
+    let Some((fname, sub)) = files.last() else {
+        return ClipOutcome::Failed("no output file".into());
+    };
+    let bytes = match client.view(fname, sub, "output").await {
+        Ok(b) => b,
+        Err(e) => return ClipOutcome::Failed(format!("download {fname}: {e:#}")),
+    };
+    let dst = out_dir.join(&t.dst_name);
+    match tokio::fs::write(&dst, &bytes).await {
+        Ok(()) => ClipOutcome::Done,
+        Err(e) => ClipOutcome::Failed(format!("write {}: {e}", dst.display())),
+    }
+}
+
+/// WS progress listener: connects once, forwards `progress` /
+/// `executing` / `execution_error` / `executed` payloads (the runner
+/// filters by `prompt_id`). Failure → `None`, polling still carries
+/// completion (progress events are contract-optional).
+async fn ws_progress(client: Client, client_id: &str) -> Option<mpsc::UnboundedReceiver<Value>> {
+    use futures_util::StreamExt;
+    use tokio_tungstenite::tungstenite::Message;
+
+    let url = client.ws_url(client_id)?;
+    let (mut ws, _) = tokio_tungstenite::connect_async(&url).await.ok()?;
+    let (tx, rx) = mpsc::unbounded_channel::<Value>();
+    tokio::spawn(async move {
+        while let Some(Ok(msg)) = ws.next().await {
+            let Message::Text(text) = msg else { continue };
+            let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
+            let keep = matches!(
+                v.get("type").and_then(Value::as_str),
+                Some("progress" | "executing" | "execution_error" | "executed")
+            );
+            if keep && tx.send(v).is_err() {
+                break;
+            }
+        }
+    });
+    Some(rx)
+}
+
+/// Next WS payload, or pending forever when the listener is absent.
+async fn ws_next(rx: &mut Option<mpsc::UnboundedReceiver<Value>>) -> Option<Value> {
+    match rx {
+        Some(r) => r.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// Run the whole episode: scan → todo → per-clip upload/submit/poll →
+/// download → `dst`. Sequential submits, `wait_for_empty_queue` honored
+/// before each one. `events` receives every contract event; `cancel`
+/// stops between steps and interrupts the remote prompt.
+pub async fn run_episode(
+    client: &Client,
+    spec: &RunSpec,
+    run_id: &str,
+    events: mpsc::UnboundedSender<ComfyEvent>,
+    cancel: Arc<AtomicBool>,
+) -> RunOutput {
+    let ep = spec.episode_dir.clone();
+    let out_dir = spec.out_dir.clone().unwrap_or_else(|| ep.join("VIDEO_NEW"));
+    let _ = std::fs::create_dir_all(&out_dir);
+
+    if spec.clip_seconds != DEFAULT_CLIP_SECONDS {
+        tracing::warn!(
+            seconds = spec.clip_seconds,
+            "comfyui clip_seconds != {DEFAULT_CLIP_SECONDS} — non-default length is a new Triton kernel shape (ptxas 0xC0000142 risk)"
+        );
+    }
+
+    // --- scan + todo (runner.py main(), minus start/end filters) --------
+    let scan = match scan_episode(&ep, Some(&out_dir), spec.variants) {
+        Ok(s) => s,
+        Err(e) => {
+            let _ = events.send(run_event(run_id, RunStatus::Error, 0, 0));
+            return RunOutput { done: 0, total: 0, error: Some(format!("{e:#}")) };
+        }
+    };
+    let md_path = find_prompts_md(&ep);
+    let prompt_file = md_path
+        .as_ref()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_default();
+    let prompts: HashMap<(String, String), (String, f64)> = md_path
+        .as_ref()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|t| parse_md(&t, spec.clip_seconds))
+        .unwrap_or_default();
+
+    use rand::Rng;
+    let mut todo: Vec<Todo> = Vec::new();
+    for pair in &scan.pairs {
+        if !prompts.contains_key(&(pair.first.clone(), pair.last.clone())) {
+            continue;
+        }
+        for k in 1..=spec.variants {
+            let dst_name = clip_dst_name(&pair.first, &pair.last, k);
+            let dst = out_dir.join(&dst_name);
+            if dst.is_file()
+                && std::fs::metadata(&dst).map(|m| m.len() > MIN_CLIP_BYTES).unwrap_or(false)
+            {
+                continue;
+            }
+            // rand::rng() per call: ThreadRng is !Send and must not be
+            // held across an .await in this future.
+            let seed = meta_seed(&out_dir, &dst_name)
+                .unwrap_or_else(|| rand::rng().random_range(0..=spec.seed_max.max(0)));
+            todo.push(Todo {
+                first: pair.first.clone(),
+                last: pair.last.clone(),
+                variant: k,
+                seed,
+                dst_name,
+            });
+        }
+    }
+    let total = todo.len() as i64;
+    let _ = events.send(run_event(run_id, RunStatus::Running, 0, total));
+    if total == 0 {
+        let _ = events.send(run_event(run_id, RunStatus::Done, 0, 0));
+        return RunOutput { done: 0, total: 0, error: None };
+    }
+
+    let aspect = match aspect_label(&spec.aspect) {
+        Ok(a) => a.to_string(),
+        Err(e) => {
+            let _ = events.send(run_event(run_id, RunStatus::Error, 0, total));
+            return RunOutput { done: 0, total, error: Some(format!("{e:#}")) };
+        }
+    };
+    let client_id = format!("nexusvl-{}", std::process::id());
+    let mut ws_rx = ws_progress(client.clone(), &client_id).await;
+    if ws_rx.is_none() {
+        tracing::warn!("comfyui ws unavailable — progress events disabled, polling still authoritative");
+    }
+
+    let mut done = 0i64;
+    let mut uploaded: HashMap<String, String> = HashMap::new();
+
+    'clips: for t in &todo {
+        if cancel.load(Ordering::Relaxed) {
+            break 'clips;
+        }
+        let _ = events.send(clip_event(run_id, t, ClipStatus::Queued, None, None, None));
+        let Some((prompt, seconds)) =
+            prompts.get(&(t.first.clone(), t.last.clone())).cloned()
+        else {
+            continue;
+        };
+
+        // --- upload both frames (cached per filename) --------------------
+        let _ = events.send(clip_event(run_id, t, ClipStatus::Uploading, None, None, None));
+        let mut names = Vec::with_capacity(2);
+        let mut upload_err = None;
+        for frame in [&t.first, &t.last] {
+            if let Some(name) = uploaded.get(frame) {
+                names.push(name.clone());
+                continue;
+            }
+            match client.upload_image(&ep.join(frame)).await {
+                Ok(name) => {
+                    uploaded.insert(frame.clone(), name.clone());
+                    names.push(name);
+                }
+                Err(e) => {
+                    upload_err = Some(format!("upload {frame}: {e:#}"));
+                    break;
+                }
+            }
+        }
+        if let Some(err) = upload_err {
+            let _ = events.send(clip_event(run_id, t, ClipStatus::Error, None, None, Some(err)));
+            continue;
+        }
+
+        // --- _meta sidecar BEFORE submit (runner.py order) ---------------
+        if let Err(e) = write_meta(
+            &out_dir, &t.dst_name, &t.first, &t.last, t.variant, t.seed, seconds,
+            &prompt_file,
+        ) {
+            tracing::warn!("comfyui meta write failed: {e:#}");
+        }
+
+        // --- let manual runs keep priority -------------------------------
+        if spec.wait_for_empty_queue {
+            loop {
+                if cancel.load(Ordering::Relaxed) {
+                    break 'clips;
+                }
+                match client.queue().await {
+                    Ok(q) if !queue_busy(&q) => break,
+                    Ok(_) => {}
+                    Err(e) => {
+                        tracing::warn!("comfyui queue poll failed: {e:#}");
+                        break; // don't wedge the run on a flaky probe
+                    }
+                }
+                if sleep_cancellable(QUEUE_EMPTY_POLL, &cancel).await {
+                    break 'clips;
+                }
+            }
+        }
+
+        // --- attempts -----------------------------------------------------
+        let prefix = format!(
+            "video/NexusVL_{}_{}_v{}",
+            t.first.trim_end_matches(".png"),
+            t.last.trim_end_matches(".png"),
+            t.variant
+        );
+        let workflow = build_workflow(
+            &prompt, &names[0], &names[1], seconds, t.seed, &prefix, &aspect, spec.turbo,
+        );
+        for attempt in 1..=DEFAULT_ATTEMPTS {
+            if cancel.load(Ordering::Relaxed) {
+                break 'clips;
+            }
+            if attempt > 1 {
+                let _ = events.send(clip_event(
+                    run_id, t, ClipStatus::Retrying, None, Some(attempt as i64), None,
+                ));
+                if sleep_cancellable(RETRY_WAIT, &cancel).await {
+                    break 'clips;
+                }
+            }
+            let pid = match client.submit(&workflow, &client_id).await {
+                Ok(p) => p,
+                Err(e) => {
+                    tracing::warn!("comfyui submit failed attempt {attempt}: {e:#}");
+                    let last = attempt == DEFAULT_ATTEMPTS;
+                    let _ = events.send(clip_event(
+                        run_id, t,
+                        if last { ClipStatus::Error } else { ClipStatus::Retrying },
+                        None, Some(attempt as i64), Some(format!("submit failed: {e:#}")),
+                    ));
+                    if last {
+                        break; // gave up on this clip — next pair
+                    }
+                    if sleep_cancellable(SUBMIT_RETRY_WAIT, &cancel).await {
+                        break 'clips;
+                    }
+                    continue;
+                }
+            };
+            let _ = events.send(clip_event(
+                run_id, t, ClipStatus::Running, None, Some(attempt as i64), None,
+            ));
+
+            // Wait for this prompt: history poll is authoritative
+            // (runner.py cadence); WS events only enrich progress and can
+            // trigger an early history check on executed/execution_error.
+            let mut poll = tokio::time::interval(HISTORY_POLL);
+            poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            let mut check_now = true; // first look immediately after submit
+            let clip_result: Result<(), String> = loop {
+                if check_now {
+                    check_now = false;
+                    match check_history(client, &pid, t, &out_dir).await {
+                        ClipOutcome::Done => break Ok(()),
+                        ClipOutcome::Failed(e) => break Err(e),
+                        ClipOutcome::Running => {}
+                    }
+                }
+                tokio::select! {
+                    _ = poll.tick() => check_now = true,
+                    ev = ws_next(&mut ws_rx) => {
+                        if let Some(v) = ev {
+                            let data = v.get("data").cloned().unwrap_or(Value::Null);
+                            let pid_match =
+                                data.get("prompt_id").and_then(Value::as_str) == Some(pid.as_str());
+                            match v.get("type").and_then(Value::as_str) {
+                                Some("progress") if pid_match => {
+                                    let _ = events.send(clip_event(
+                                        run_id, t, ClipStatus::Running,
+                                        Some(ClipProgress {
+                                            value: data.get("value").and_then(Value::as_i64).unwrap_or(0),
+                                            max: data.get("max").and_then(Value::as_i64).unwrap_or(0),
+                                            node: data.get("node").and_then(Value::as_str).map(str::to_string),
+                                        }),
+                                        Some(attempt as i64), None,
+                                    ));
+                                }
+                                Some("executed") | Some("execution_error") if pid_match => {
+                                    check_now = true;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    _ = tokio::time::sleep(CANCEL_TICK) => {
+                        if cancel.load(Ordering::Relaxed) {
+                            break 'clips;
+                        }
+                    }
+                }
+            };
+            match clip_result {
+                Ok(()) => {
+                    done += 1;
+                    let _ = events.send(run_event(run_id, RunStatus::Running, done, total));
+                    let _ = events.send(clip_event(
+                        run_id, t, ClipStatus::Done, None, Some(attempt as i64), None,
+                    ));
+                    break;
+                }
+                Err(e) => {
+                    if e.contains("0xC0000142") {
+                        tracing::warn!("ptxas 0xC0000142 (commit limit) — retry after settle");
+                    }
+                    let last = attempt == DEFAULT_ATTEMPTS;
+                    let _ = events.send(clip_event(
+                        run_id, t,
+                        if last { ClipStatus::Error } else { ClipStatus::Retrying },
+                        None, Some(attempt as i64), Some(e),
+                    ));
+                    if last {
+                        break; // gave up on this clip — next pair
+                    }
+                }
+            }
+        }
+    }
+
+    if cancel.load(Ordering::Relaxed) {
+        let _ = client.interrupt().await;
+        let _ = client.clear_queue().await;
+        let _ = events.send(run_event(run_id, RunStatus::Cancelled, done, total));
+        return RunOutput { done, total, error: None };
+    }
+    let _ = events.send(run_event(run_id, RunStatus::Done, done, total));
+    RunOutput { done, total, error: None }
+}
+
+#[cfg(test)]
+mod tests;

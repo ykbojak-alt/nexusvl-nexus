@@ -253,23 +253,6 @@ pub const TOOLS: &[ToolDef] = &[
         read_only: false,
         schema: || json!({"type": "object", "properties": merge(target_props(), json!({"url": {"type": "string"}, "max_frames": {"type": "integer", "minimum": 1, "maximum": 20, "description": "How many key frames to capture. Leave it out to let NexusVL choose by length (6 to 12, about one every 20 seconds)."}, "language": {"type": "string"}}))}),
     },
-    ToolDef {
-        name: "agent_generate_video",
-        label: crate::tr_key!("Generate local video (WanGP)"),
-        description: "Generate a local video with WanGP (WAN-bridge): submit a generation job with model_type and prompt, then poll its progress until completion. Returns the job id, progress events, and the generated file path once done.",
-        read_only: false,
-        schema: || json!({"type": "object", "properties": {
-            "model_type": {"type": "string", "description": "WanGP model type: t2v_1.3B (fast, ~9 s per clip) or t2v (14B, ~500 s on an 8 GB card)", "default": "t2v_1.3B"},
-            "prompt": {"type": "string", "description": "Generation prompt describing the video to produce"},
-            "wait": {"type": "boolean", "default": true, "description": "Wait for the job to finish before returning"},
-            "timeout_s": {"type": "number", "minimum": 1, "maximum": 7200, "description": "Maximum seconds to wait when wait=true"},
-            "event_limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20, "description": "Number of progress events to retrieve during polling"},
-            "resolution": {"type": "string", "default": "480x272", "description": "Output resolution, WIDTHxHEIGHT (fast demo default 480x272 for 8 GB VRAM)"},
-            "video_length": {"type": "integer", "minimum": 1, "default": 33, "description": "Number of output frames (fast demo: 9)"},
-            "num_inference_steps": {"type": "integer", "minimum": 1, "default": 12, "description": "Diffusion steps (fast demo: 4)"},
-            "seed": {"type": "integer", "default": -1, "description": "Random seed; -1 picks one"}
-        }, "required": ["prompt"]}),
-    },
 ];
 
 pub fn tool(name: &str) -> Option<&'static ToolDef> {
@@ -822,33 +805,6 @@ async fn dispatch(core: &Core, client: &str, name: &str, a: &Value, adv: bool) -
             };
             let b = crate::share::share(core, o, |_, _| {}).await?;
             Ok(json!({"markdown": b.markdown, "frames": b.frames, "bundle_dir": b.dir, "asset_id": b.asset_id, "transcript_source": b.transcript_source}))
-        }
-        "agent_generate_video" => {
-            let settings = crate::engine::wan::WanGenerateSettings {
-                model_type: s(a, "model_type").unwrap_or_else(|| crate::engine::wan::wan_config_from_settings(&core.settings()).model.clone()),
-                prompt: s(a, "prompt").ok_or_else(|| anyhow!(tr!("{name} is required", name = "prompt")))?,
-                wait: a.get("wait").and_then(Value::as_bool).unwrap_or(true),
-                timeout_s: a.get("timeout_s").and_then(Value::as_u64),
-                event_limit: a.get("event_limit").and_then(Value::as_u64).map(|x| x as u32).unwrap_or(20),
-                resolution: s(a, "resolution").unwrap_or_else(|| "480x272".into()),
-                video_length: a.get("video_length").and_then(Value::as_u64).map(|x| x as u32).unwrap_or(33),
-                num_inference_steps: a.get("num_inference_steps").and_then(Value::as_u64).map(|x| x as u32).unwrap_or(12),
-                seed: a.get("seed").and_then(Value::as_i64).unwrap_or(-1),
-            };
-            let config = crate::engine::wan::wan_config_from_settings(&core.settings());
-            let tools = core.toolbox();
-            let r = crate::engine::wan::wan_generate(&settings, &config, &tools).await
-                .map_err(|e| anyhow!("WAN_FAILED: {}", e.to_string()))?;
-            let mut v = json!({ "job_id": r.job_id });
-            if let Some(o) = &r.output {
-                v["path"] = json!(o.path.display().to_string());
-                if !o.file_id.is_empty() {
-                    v["media_id"] = json!(o.file_id);
-                }
-                // credit (WanGP Community License 2.0, §6): output may be sold only with attribution
-                v["credit"] = json!("Made with WanGP");
-            }
-            Ok(v)
         }
         _ => bail!(tr!("No such tool: {name}", name = name)),
     }

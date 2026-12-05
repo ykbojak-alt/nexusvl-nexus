@@ -1,6 +1,7 @@
 //! Line-delimited JSON IPC to a recorder sidecar process (stdin commands, stdout events).
 //!
-//! Same shape as the WanGP stdio bridge in nexusvl-core (`engine/wan.rs`): spawn with
+//! Same shape as the old WanGP stdio bridge (removed in W-071; the ComfyUI
+//! runner lives in nexusvl-core `comfyui.rs`): spawn with
 //! piped stdio, `kill_on_drop`, drain stderr on a task so a full pipe can't deadlock the
 //! child, and skip stdout lines that aren't JSON (banners, progress noise).
 

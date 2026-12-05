@@ -9,6 +9,7 @@ pub mod categorize;
 #[cfg(feature = "desktop")]
 pub mod api;
 pub mod clipboard;
+pub mod comfyui;
 pub mod config;
 pub mod detect;
 pub mod douyin;
@@ -49,9 +50,6 @@ pub mod util;
 pub mod web;
 pub mod webpage;
 pub mod whisper_setup;
-
-#[cfg(test)]
-mod wan_probe;
 
 pub use config::{Paths, Settings};
 pub use model::*;

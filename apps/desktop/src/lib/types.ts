@@ -99,7 +99,7 @@ export type Settings = {
   threads: number;
   clipboard: boolean;
   mcpOn: boolean;
-  wangpOn?: boolean;
+  comfyuiUrl?: string;
   adv: boolean;
   toolsOff: string[];
   pickSeconds: number;
@@ -141,10 +141,6 @@ export type Settings = {
   language?: string;
 
   theme?: string;
-
-  wangpRoot?: string;
-
-  wangpModel?: string;
 
   recorderEnabled?: boolean;
 

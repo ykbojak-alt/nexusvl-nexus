@@ -155,9 +155,14 @@ function Body({ s, open }: { s: Settings; open: boolean }) {
         </div>
       </div>
 
-      <h3 className="cp-set-h">{t("Local video generation (WanGP)")}</h3>
+      <h3 className="cp-set-h">{t("Local video generation (ComfyUI)")}</h3>
       <div className="cp-group">
-        <WanGP s={s} open={open} />
+        <LazyField
+          k="comfyuiUrl"
+          value={s.comfyuiUrl ?? ""}
+          label={t("ComfyUI server")}
+          placeholder="http://127.0.0.1:8188"
+        />
       </div>
 
       <Phones open={open} />
@@ -911,7 +916,7 @@ function LazyField({
   type,
   check,
 }: {
-  k: "llmBaseUrl" | "llmModel" | "proxyUrl" | "wangpRoot" | "wangpModel" | "recorderBin" | "ttsVoice";
+  k: "llmBaseUrl" | "llmModel" | "proxyUrl" | "comfyuiUrl" | "recorderBin" | "ttsVoice";
   value: string;
   label: string;
   placeholder?: string;
@@ -946,70 +951,6 @@ function LazyField({
 
 
 
-
-type WanTest = { st: "idle" | "run" } | { st: "ok"; ms: number; tools: number } | { st: "err"; msg: string };
-
-const WAN_DEFAULT_ROOT = "";
-const WAN_DEFAULT_MODEL = "t2v_1.3B";
-
-function WanGP({ s, open }: { s: Settings; open: boolean }) {
-  const [test, setTest] = useState<WanTest>({ st: "idle" });
-  const root = s.wangpRoot?.trim() || WAN_DEFAULT_ROOT;
-  const model = s.wangpModel?.trim() || WAN_DEFAULT_MODEL;
-
-  useEffect(() => setTest({ st: "idle" }), [s.wangpRoot, s.wangpModel]);
-  useEffect(() => {
-    if (open) setTest({ st: "idle" });
-  }, [open]);
-
-  const runTest = () => {
-    setTest({ st: "run" });
-
-    invoke<{ ok?: boolean; ms: number; tools: number }>("wangp_test", { root, model })
-      .then((r) => setTest({ st: "ok", ms: r.ms, tools: Number(r.tools) || 0 }))
-      .catch((e) => setTest({ st: "err", msg: errText(e) }));
-  };
-
-  return (
-    <>
-      <div className="cp-set-sw">
-        <Switch
-          placement="end"
-          label={t("Allow WanGP local video generation")}
-          description={t("AI can generate video locally through WanGP (WAN bridge, agent_generate_video), no cloud service. Requires consent to WanGP Community License 2.0 — see THIRD_PARTY_NOTICES.md")}
-          checked={s.wangpOn ?? false}
-          onChange={(e) => setSettings({ wangpOn: e.target.checked })}
-        />
-      </div>
-      <div className="cp-set-fields">
-        <LazyField
-          k="wangpRoot"
-          value={s.wangpRoot ?? ""}
-          label={t("WAN2 folder")}
-          placeholder={WAN_DEFAULT_ROOT}
-        />
-        <LazyField
-          k="wangpModel"
-          value={s.wangpModel ?? ""}
-          label={t("Model")}
-          placeholder={WAN_DEFAULT_MODEL}
-        />
-        <div className="cp-set-test">
-          <Button variant="secondary" size="sm" className="cp-pill" disabled={test.st === "run" || !root} onClick={runTest}>
-            {test.st === "run" ? t("Testing…§legacy-c8f30600") : t("Test connection")}
-          </Button>
-          <span className="cp-set-test-r" data-tone={test.st === "err" ? "err" : undefined} aria-live="polite">
-            {test.st === "ok"
-              ? t("Connected · {s} s · {n} tools", { s: (test.ms / 1000).toFixed(1), n: test.tools })
-              : test.st === "err"
-                ? test.msg
-                : t("Generates videos on this computer with WanGP, no cloud service needed")}
-          </span>
-        </div>
-      </div>
-    </>
-  );
-}
 
 
 // Screen recording settings used to live here (external Capptivo app with a

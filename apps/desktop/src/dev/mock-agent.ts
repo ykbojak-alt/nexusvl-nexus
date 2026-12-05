@@ -37,7 +37,6 @@ export const AGENT_TOOLS = [
   { name: "nexusvl.preset.run", label: "Use your presets" },
   { name: "nexusvl.preset.list", label: "List your presets" },
   { name: "nexusvl.share.video", label: "Turn videos into transcripts and key frames" },
-  { name: "nexusvl.agent.generate.video", label: "Local video generation (WanGP)" },
 ];
 
 

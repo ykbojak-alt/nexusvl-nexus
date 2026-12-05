@@ -161,7 +161,6 @@ const TOOL_ICON: Record<string, HugeIcon> = {
   preset_run: SparklesIcon,
   preset_list: PlayListIcon,
   share_video: AiBrain01Icon,
-  agent_generate_video: AiBrain01Icon,
 };
 export const toolIcon = (n: string): HugeIcon => TOOL_ICON[normTool(n)] ?? SparklesIcon;
 
@@ -177,7 +176,6 @@ export const TOOL_LABELS = [
   N_("Use your presets"),
   N_("List your presets"),
   N_("Turn videos into transcripts and key frames"),
-  N_("Generate a video locally (WanGP)"),
 ];
 /** Translate known labels and show unknown labels as received. */
 export const toolLabel = (label: string) => tAny(label);

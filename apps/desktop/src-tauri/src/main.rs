@@ -22,6 +22,7 @@ mod app_update;
 mod asset_scope;
 mod category_cmds;
 mod clip_ask;
+mod comfyui_cmds;
 mod editor_preview_cmds;
 mod ext_cmds;
 mod hotkey;
@@ -744,6 +745,8 @@ fn main() {
             // E4D1: live preview sessions (engine PreviewSession; bitmap
             // surface until the native wgpu attach lands in E4D2)
             app.manage(editor_preview_cmds::PreviewRegistry::default());
+            // W-071: active ComfyUI episode runs (run_id → cancel flag)
+            app.manage(comfyui_cmds::ComfyRuns::default());
             // Global record hotkey: reads Settings.recorder_hotkey ("" = off); re-applied by set_settings on change
             hotkey::apply(app.handle());
             // AppImage: copy the extension folder to the data directory at startup (updating it when the AppImage moves to a new version); the extension reloads itself from there
@@ -973,7 +976,8 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             category_cmds::category_reorder, category_cmds::asset_set_category, category_cmds::categorize_estimate, category_cmds::categorize_propose,
             category_cmds::categorize_apply, category_cmds::categorize_discard, category_cmds::categorize_rest, category_cmds::ai_tags_clear, category_cmds::llm_test, category_cmds::tts_test,
             agent_cmds::mcp_status, agent_cmds::agent_info, agent_cmds::mcp_config_plan, agent_cmds::mcp_config_write,
-            agent_cmds::pick_folder, agent_cmds::export_skill, agent_cmds::preset_trial, agent_cmds::wangp_test, agent_cmds::wangp_generate,
+            agent_cmds::pick_folder, agent_cmds::export_skill, agent_cmds::preset_trial,
+            comfyui_cmds::comfyui_status, comfyui_cmds::comfyui_scan, comfyui_cmds::comfyui_start, comfyui_cmds::comfyui_cancel,
             ext_cmds::extension_status, ext_cmds::extension_register, ext_cmds::extension_test,
             engine_status, engine_update, proxy_status, choose_entries,
             login::login_open, login::login_close, login::login_sites, login::login_logout,

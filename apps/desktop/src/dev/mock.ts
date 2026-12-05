@@ -854,11 +854,18 @@ export function createMock() {
       if ("concurrency" in patch) schedule();
       return { ...state.settings };
     },
-    wangp_generate: async ({ prompt }: { prompt?: string }) => {
-      await sleep(1500);
-      const name = (prompt || "video").replace(/[^\w]+/g, "_").slice(0, 24) || "clip";
-      return { job_id: `mock-${Date.now()}`, path: `/Users/demo/Movies/NexusVL/${name}.mp4`, media_id: `mock-${name}`, credit: "Made with WanGP" };
-    },
+    // W-071 ComfyUI episode runner — demo stubs so the contract surface
+    // renders without a live ComfyUI. scan returns an empty episode.
+    comfyui_status: async () => ({ ok: true, version: "0.3.x-demo", queue_running: 0, queue_pending: 0 }),
+    comfyui_scan: async ({ episode_dir }: { episode_dir?: string }) => ({
+      frames: 0,
+      pairs: [],
+      out_dir: `${episode_dir || "/demo/episode"}/VIDEO_NEW`,
+      done: 0,
+      todo: 0,
+    }),
+    comfyui_start: async () => ({ run_id: `mock-run-${Date.now()}` }),
+    comfyui_cancel: async () => ({}),
 
     // Screen recorder: demo data so the Record page renders under ?mock&rec
     recorder_status: () => ({
