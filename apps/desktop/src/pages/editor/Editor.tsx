@@ -516,8 +516,9 @@ export function Editor() {
           if (key === "k") bridge.toggle();
           else if (key === "l") {
             // Shuttle forward: first press plays at 1×, then escalates 2×→4×
-            // (capped) on repeat presses while already playing (F-5).
-            const next = bridge.playing ? Math.min(4, bridge.rate * 2) : 1;
+            // (capped) on repeat presses while already playing (F-5). L while
+            // reversing returns to +1× instead of continuing backward (F-13).
+            const next = bridge.playing && bridge.rate > 0 ? Math.min(4, bridge.rate * 2) : 1;
             bridge.cmd("editor_preview_play", { rate: next });
           } else if (e.shiftKey && key === "j") {
             // Shuttle backward: mirror of L — −1× first, then −2×→−4× on
