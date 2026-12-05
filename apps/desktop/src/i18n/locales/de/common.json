@@ -712,7 +712,6 @@
   "Keys that work anywhere in the editor": "Tasten, die überall im Editor funktionieren",
   "Play / pause": "Abspielen / Pause",
   "Step one frame": "Ein Bild weiter",
-  "Shuttle back / pause / forward": "Zurückspulen / Pause / Vorspulen",
   "Split clip at playhead": "Clip an der Abspielposition teilen",
   "Duplicate clip": "Clip duplizieren",
   "Nudge clip (±100 ms; Shift = 1 s)": "Clip verschieben (±100 ms; Umschalt = 1 s)",
@@ -750,5 +749,6 @@
   "Couldn't cut silences": "Stille konnte nicht ausgeschnitten werden",
   "Select at least one silence to cut": "Wähle mindestens eine Stille zum Ausschneiden",
   "Silences cut": "Stille ausgeschnitten",
-  "{n} cut · removed {sec}s": "{n} ausgeschnitten · {sec}s entfernt"
+  "{n} cut · removed {sec}s": "{n} ausgeschnitten · {sec}s entfernt",
+  "Frame step / pause / shuttle": "Bildschritt / Pause / Transport"
 }

@@ -712,7 +712,6 @@
   "Keys that work anywhere in the editor": "エディタのどこでも使えるキー",
   "Play / pause": "再生 / 一時停止",
   "Step one frame": "1フレーム進む",
-  "Shuttle back / pause / forward": "逆送り / 一時停止 / 送り",
   "Split clip at playhead": "再生ヘッドでクリップを分割",
   "Duplicate clip": "クリップを複製",
   "Nudge clip (±100 ms; Shift = 1 s)": "クリップをナッジ (±100 ms、Shift = 1 秒)",
@@ -750,5 +749,6 @@
   "Couldn't cut silences": "無音をカットできませんでした",
   "Select at least one silence to cut": "カットする無音を少なくとも 1 つ選択してください",
   "Silences cut": "無音をカットしました",
-  "{n} cut · removed {sec}s": "{n} 件カット · {sec} 秒削除"
+  "{n} cut · removed {sec}s": "{n} 件カット · {sec} 秒削除",
+  "Frame step / pause / shuttle": "フレーム送り / 一時停止 / シャトル"
 }

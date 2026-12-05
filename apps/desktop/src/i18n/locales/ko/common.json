@@ -712,7 +712,6 @@
   "Keys that work anywhere in the editor": "편집기 어디에서나 사용할 수 있는 키",
   "Play / pause": "재생 / 일시정지",
   "Step one frame": "한 프레임 이동",
-  "Shuttle back / pause / forward": "되감기 / 일시정지 / 앞으로",
   "Split clip at playhead": "재생 헤드에서 클립 분할",
   "Duplicate clip": "클립 복제",
   "Nudge clip (±100 ms; Shift = 1 s)": "클립 이동 (±100 ms, Shift = 1초)",
@@ -750,5 +749,6 @@
   "Couldn't cut silences": "무음을 자를 수 없습니다",
   "Select at least one silence to cut": "자를 무음을 하나 이상 선택하세요",
   "Silences cut": "무음 잘림",
-  "{n} cut · removed {sec}s": "{n}개 잘림 · {sec}초 제거됨"
+  "{n} cut · removed {sec}s": "{n}개 잘림 · {sec}초 제거됨",
+  "Frame step / pause / shuttle": "프레임 이동 / 일시정지 / 셔틀"
 }

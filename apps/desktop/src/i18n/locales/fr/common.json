@@ -712,7 +712,6 @@
   "Keys that work anywhere in the editor": "Touches qui fonctionnent partout dans l'éditeur",
   "Play / pause": "Lecture / pause",
   "Step one frame": "Image suivante",
-  "Shuttle back / pause / forward": "Retour / pause / avance",
   "Split clip at playhead": "Couper le clip à la tête de lecture",
   "Duplicate clip": "Dupliquer le clip",
   "Nudge clip (±100 ms; Shift = 1 s)": "Décaler le clip (±100 ms ; Maj = 1 s)",
@@ -750,5 +749,6 @@
   "Couldn't cut silences": "Impossible de couper les silences",
   "Select at least one silence to cut": "Sélectionnez au moins un silence à couper",
   "Silences cut": "Silences coupés",
-  "{n} cut · removed {sec}s": "{n} coupés · {sec}s supprimées"
+  "{n} cut · removed {sec}s": "{n} coupés · {sec}s supprimées",
+  "Frame step / pause / shuttle": "Image par image / pause / défilement"
 }
