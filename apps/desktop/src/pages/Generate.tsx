@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert01Icon, FolderOpenIcon, Image01Icon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
   COMFY_DEFAULT_VARIANTS,
   comfyClipKey,
   comfyClipName,
+  getState,
   setComfy,
   useApp,
   type ComfyClip,
@@ -26,6 +27,13 @@ import { Topbar } from "@/shell/Topbar";
 import "./generate/generate.css";
 
 const DEFAULT_COMFY_URL = "http://127.0.0.1:8188";
+
+/// A live run whose last event is older than this may mean the event stream
+/// dropped (window reload, backend restart) — surface a hint + poll status.
+const STALE_AFTER_MS = 20_000;
+/// While a run is live, re-check ComfyUI queue depth on this cadence so the
+/// "busy" pill and a dead stream are noticed without the event channel.
+const LIVE_POLL_MS = 5_000;
 
 type ComfyStartResp = { run_id: string };
 
@@ -44,6 +52,9 @@ const clipStatusLabel = (s: ComfyClip["status"]): string => {
   }
 };
 
+/// True while the run is still going (queued/running/cancelling), not terminal.
+const runActive = (status: string | undefined) => status === "running" || status === "queued" || status === "cancelling";
+
 export function Generate() {
   const comfy = useApp((s) => s.comfy);
   const settings = useApp((s) => s.settings);
@@ -53,8 +64,15 @@ export function Generate() {
   const [starting, setStarting] = useState(false);
 
   const run = comfy.run;
-  const running = run != null && (run.status === "running" || run.status === "queued");
-  const canStart = comfy.episodeDir.trim() !== "" && (comfy.scan?.pairs.length ?? 0) > 0 && !running && !starting;
+  const running = run != null && runActive(run.status);
+  const canStart =
+    comfy.episodeDir.trim() !== "" &&
+    comfy.status?.ok === true &&
+    (comfy.scan?.pairs.length ?? 0) > 0 &&
+    !running &&
+    !starting;
+  const doneCount = run ? run.done : 0;
+  const allDone = run != null && !runActive(run.status) && run.status !== "error" && run.status !== "cancelled" && run.total > 0 && doneCount >= run.total;
 
   const refreshStatus = useCallback(async () => {
     setStatusBusy(true);
@@ -72,6 +90,27 @@ export function Generate() {
   useEffect(() => {
     void refreshStatus();
   }, [refreshStatus]);
+
+  // While a run is live, poll the queue so a dropped event stream (window
+  // reload, backend hiccup) still surfaces as a stale hint + fresh status.
+  // Polls don't touch the run state; the run events own that.
+  useEffect(() => {
+    if (!runActive(run?.status)) return;
+    const id = setInterval(() => void refreshStatus(), LIVE_POLL_MS);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runActive(run?.status), refreshStatus]);
+
+  // Stale watchdog: re-render every few seconds so the "still running?" hint
+  // appears when no event has arrived for a while, without a manual reload.
+  const [, forceTick] = useState(0);
+  useEffect(() => {
+    if (!runActive(run?.status)) return;
+    const id = setInterval(() => forceTick((n) => n + 1), 5000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runActive(run?.status), run?.id]);
+  const stale = runActive(run?.status) && run ? Date.now() - run.updatedAt > STALE_AFTER_MS : false;
 
   const chooseFolder = useCallback(async () => {
     try {
@@ -127,8 +166,13 @@ export function Generate() {
         aspect: comfy.aspect,
         seedMax: comfy.seedMax,
       });
-      setComfy({ run: { id: resp.run_id, status: "running", done: 0, total: 0, clips: {} } });
-    } catch (e) {
+      // The first run event can arrive before this returns (fast local backend).
+      // Only seed a placeholder if nothing has been folded for this id yet —
+      // otherwise keep the event's note/total/clips.
+      const cur = getState().comfy.run;
+      if (!cur || cur.id !== resp.run_id) {
+        setComfy({ run: { id: resp.run_id, status: "running", done: 0, total: 0, note: null, updatedAt: Date.now(), clips: {} } });
+      }    } catch (e) {
       notify(t("Couldn't start the run"), errText(e));
     } finally {
       setStarting(false);
@@ -136,11 +180,16 @@ export function Generate() {
   }, [canStart, comfy]);
 
   const onCancel = useCallback(async () => {
-    if (!run) return;
+    if (!run || !runActive(run.status)) return;
+    // Mark it cancelling right away so the button reads "Cancelling…" even if
+    // the run is stuck in the "waiting for queue" phase (no clip events yet).
+    setComfy({ run: { ...run, status: "cancelling", updatedAt: Date.now() } });
     try {
       await invoke("comfyui_cancel", { runId: run.id });
     } catch (e) {
       notify(t("Couldn't cancel the run"), errText(e));
+      // Undo the optimistic "cancelling" if the backend rejected it.
+      setComfy({ run: { ...run } });
     }
   }, [run]);
 
@@ -231,20 +280,36 @@ export function Generate() {
                   <Stat label={t("To do")} value={comfy.scan.todo} />
                   {missingPrompts > 0 && <Stat label={t("Missing prompts")} value={missingPrompts} tone="warn" />}
                 </div>
-                <div className="cp-gen-pairs" role="table" aria-label={t("Episode pairs")}>
-                  {comfy.scan.pairs.map((p) => (
-                    <div className="cp-gen-pair" role="row" key={`${p.first}-${p.last}`}>
-                      <span className="cp-gen-pair-range" role="cell">
-                        {p.first} <span className="cp-gen-pair-arrow">→</span> {p.last}
-                      </span>
-                      {p.hasPrompt ? (
-                        <Badge tone="success" dot>{t("Prompt")}</Badge>
-                      ) : (
-                        <Badge tone="warning" dot>{t("No prompt")}</Badge>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                {comfy.scan.pairs.length === 0 ? (
+                  <div className="cp-gen-empty" role="status">
+                    <span className="cp-gen-label">{t("No frame pairs found")}</span>
+                    <span className="cp-gen-meta">
+                      {t("This folder has no numbered PNG frames to pair. Pick the folder that holds the episode frames.")}
+                    </span>
+                  </div>
+                ) : comfy.scan.pairs.every((p) => !p.hasPrompt) ? (
+                  <div className="cp-gen-empty" role="status">
+                    <Badge tone="warning" icon={<Icon icon={Alert01Icon} size={12} />}>{t("no prompts file found")}</Badge>
+                    <span className="cp-gen-meta">
+                      {t("None of the pairs has a prompt — add an H3_prompts_*.md file before starting.")}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="cp-gen-pairs" role="table" aria-label={t("Episode pairs")}>
+                    {comfy.scan.pairs.map((p) => (
+                      <div className="cp-gen-pair" role="row" key={`${p.first}-${p.last}`}>
+                        <span className="cp-gen-pair-range" role="cell">
+                          {p.first} <span className="cp-gen-pair-arrow">→</span> {p.last}
+                        </span>
+                        {p.hasPrompt ? (
+                          <Badge tone="success" dot>{t("Prompt")}</Badge>
+                        ) : (
+                          <Badge tone="warning" dot>{t("No prompt")}</Badge>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -313,8 +378,13 @@ export function Generate() {
             <div className="cp-pane cp-gen-card">
               <div className="cp-gen-row">
                 {running ? (
-                  <Button variant="destructive" onClick={() => void onCancel()}>
-                    {t("Cancel run")}
+                  <Button
+                    variant="destructive"
+                    loading={run?.status === "cancelling"}
+                    disabled={run?.status === "cancelling"}
+                    onClick={() => void onCancel()}
+                  >
+                    {run?.status === "cancelling" ? t("Cancelling…") : t("Cancel run")}
                   </Button>
                 ) : (
                   <Button onClick={() => void onStart()} loading={starting} disabled={!canStart}>
@@ -327,14 +397,63 @@ export function Generate() {
                   </span>
                 )}
               </div>
-              {run && run.total > 0 && (
-                <div className="cp-gen-runbar" aria-hidden="true">
-                  <span className="cp-gen-runbar-fill" style={{ width: `${Math.round((run.done / run.total) * 100)}%` }} data-status={run.status} />
+
+              {/* Why the Start button is off, in the order that matters. */}
+              {!running && !canStart && (
+                <span className="cp-gen-meta">
+                  {comfy.status && !comfy.status.ok
+                    ? t("Start a run once ComfyUI is reachable.")
+                    : !comfy.episodeDir.trim()
+                      ? t("Choose an episode folder to begin.")
+                      : (comfy.scan?.pairs.length ?? 0) === 0
+                        ? t("No frame pairs to render in this folder.")
+                        : t("Scan the folder before starting.")}
+                </span>
+              )}
+
+              {/* Waiting for ComfyUI's queue to drain (manual runs keep priority). */}
+              {running && run?.note && (
+                <div className="cp-gen-status" data-tone="warn">
+                  <Badge tone="warning" dot live>{t("Waiting for ComfyUI queue")}</Badge>
+                  <span className="cp-gen-meta">{run.note}</span>
                 </div>
               )}
+
+              {run && run.total > 0 && (
+                <div className="cp-gen-runbar" aria-hidden="true">
+                  <span
+                    className="cp-gen-runbar-fill"
+                    style={{ width: `${Math.round((run.done / run.total) * 100)}%` }}
+                    data-status={run.status === "cancelling" ? "running" : run.status}
+                  />
+                </div>
+              )}
+
+              {stale && (
+                <div className="cp-gen-status" data-tone="warn">
+                  <span className="cp-gen-label">{t("No updates for a while")}</span>
+                  <span className="cp-gen-meta">
+                    {t("The event stream may have dropped. Refresh the status; the run keeps going in ComfyUI.")}
+                  </span>
+                  <Button variant="secondary" size="sm" loading={statusBusy} onClick={() => void refreshStatus()}>
+                    {t("Refresh")}
+                  </Button>
+                </div>
+              )}
+
               {run && run.status === "error" && (
                 <div className="cp-gen-status" data-tone="err">
                   <span className="cp-gen-label">{t("The run stopped with an error")}</span>
+                </div>
+              )}
+              {run && run.status === "cancelled" && (
+                <div className="cp-gen-status">
+                  <span className="cp-gen-label">{t("Run cancelled")}</span>
+                </div>
+              )}
+              {allDone && (
+                <div className="cp-gen-status">
+                  <Badge tone="success" dot>{t("All clips done")}</Badge>
                 </div>
               )}
               {rows.length > 0 && (

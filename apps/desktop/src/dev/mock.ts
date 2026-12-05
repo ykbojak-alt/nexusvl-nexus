@@ -691,6 +691,8 @@ export function createMock() {
     });
 
   let loginCur: { site: string; name: string; kind: "login" | "verify"; jobs: number[] } | null = null;
+  // The active comfy run id + totals, so comfyui_cancel can emit the terminal event.
+  let comfyCur: { runId: string; total: number } | null = null;
   const loginRows = demoSites();
   const copy = (j: Job): Job => ({ ...j, log: [...j.log], segs: j.segs && [...j.segs] });
   const send = (j: Job) => emit({ type: "job", job: copy(j) });
@@ -863,35 +865,34 @@ export function createMock() {
     },
     // W-071 ComfyUI episode runner — demo stubs so the contract surface
     // renders (and streams) without a live ComfyUI. Args are camelCase on
-    // the wire; scan builds a small synthetic episode, start replays a run.
+    // the wire; scan builds a synthetic episode, start replays a run.
+    // Edge-case query flags: ?comfy=down|busy|error|empty|big|wait|slow.
     comfyui_status: async () => {
-      const down = q.get("comfy") === "down";
-      return down
-        ? { ok: false, url: "http://127.0.0.1:8188", queue_running: 0, queue_pending: 0, error: "connect ECONNREFUSED 127.0.0.1:8188" }
-        : { ok: true, url: "http://127.0.0.1:8188", version: "0.3.x-demo", queue_running: 0, queue_pending: q.get("comfy") === "busy" ? 2 : 0 };
+      const mode = q.get("comfy");
+      if (mode === "down") {
+        return { ok: false, url: "http://127.0.0.1:8188", queue_running: 0, queue_pending: 0, error: "connect ECONNREFUSED 127.0.0.1:8188" };
+      }
+      return { ok: true, url: "http://127.0.0.1:8188", version: "0.3.x-demo", queue_running: 0, queue_pending: mode === "busy" ? 2 : 0 };
     },
     comfyui_scan: async ({ episodeDir, outDir, variants }: { episodeDir?: string; outDir?: string; variants?: number }) => {
       await sleep(250);
+      const mode = q.get("comfy");
+      if (mode === "error") throw new Error("EACCES: permission denied, scandir 'episode'");
       const ep = episodeDir || "/demo/episode";
-      const n = 6; // 7 frames → 6 pairs
-      const firsts: string[] = [];
-      for (let i = 0; i < n; i++) {
-        const a = String(i + 1).padStart(3, "0");
-        const b = String(i + 2).padStart(3, "0");
-        firsts.push(a);
-        void b;
-      }
-      const pairs = firsts.map((first, i) => ({
-        first,
+      // ?comfy=big — 119 frames → 118 pairs to check long-list render.
+      const n = mode === "empty" ? 1 : mode === "big" ? 118 : 6;
+      const pairs = Array.from({ length: n }, (_, i) => ({
+        first: String(i + 1).padStart(3, "0"),
         last: String(i + 2).padStart(3, "0"),
-        hasPrompt: i !== 2, // one pair deliberately missing a prompt
+        // the 3rd pair is missing a prompt unless we're in empty (all missing)
+        hasPrompt: mode === "empty" ? false : i !== 2,
       }));
       const variantsN = Math.max(1, variants ?? 1);
       const withPrompt = pairs.filter((p) => p.hasPrompt).length;
       return {
-        frames: n + 1,
-        pairs,
-        promptsFile: `${ep}/H3_prompts_01.md`,
+        frames: n + (mode === "empty" ? 0 : 1),
+        pairs: mode === "empty" ? [] : pairs,
+        promptsFile: mode === "empty" ? null : `${ep}/H3_prompts_01.md`,
         outDir: outDir || `${ep}/VIDEO_NEW`,
         done: 0,
         todo: withPrompt * variantsN,
@@ -899,7 +900,6 @@ export function createMock() {
     },
     comfyui_start: async ({ variants }: { variants?: number }) => {
       const runId = `mock-run-${Date.now()}`;
-      const n = 6;
       const withPrompt = [0, 1, 3, 4, 5]; // pair indexes that have a prompt
       const variantsN = Math.max(1, variants ?? 1);
       const clips: { first: string; last: string; variant: number }[] = [];
@@ -907,17 +907,34 @@ export function createMock() {
         for (let v = 1; v <= variantsN; v++) clips.push({ first: String(i + 1).padStart(3, "0"), last: String(i + 2).padStart(3, "0"), variant: v });
       }
       const total = clips.length;
-      void n;
+      const mode = q.get("comfy");
+      comfyCur = { runId, total };
       (async () => {
+        // ?comfy=wait — replay the "waiting for ComfyUI queue to drain" note
+        // (a run stuck before the first clip), so Cancel-during-wait is testable.
+        if (mode === "wait") {
+          ctx.emitComfy({ type: "run", run_id: runId, status: "running", done: 0, total, note: "waiting for ComfyUI queue to drain" });
+          return;
+        }
+        // ?comfy=slow — a single run event, then silence: exercises the
+        // stale/no-updates watchdog + manual Refresh recovery.
+        if (mode === "slow") {
+          ctx.emitComfy({ type: "run", run_id: runId, status: "running", done: 0, total });
+          return;
+        }
         await sleep(200);
         ctx.emitComfy({ type: "run", run_id: runId, status: "running", done: 0, total });
         let done = 0;
         for (const c of clips) {
+          // Cancelled mid-run: stop streaming (comfyui_cancel emitted the terminal event).
+          if (!comfyCur || comfyCur.runId !== runId) return;
           ctx.emitComfy({ type: "clip", run_id: runId, ...c, status: "queued" });
           await sleep(80);
+          if (!comfyCur || comfyCur.runId !== runId) return;
           ctx.emitComfy({ type: "clip", run_id: runId, ...c, status: "running", attempt: 1, seed: 1000 + done, progress: { value: 0, max: 20, node: "KSampler" } });
           for (let step = 1; step <= 4; step++) {
             await sleep(70);
+            if (!comfyCur || comfyCur.runId !== runId) return;
             ctx.emitComfy({ type: "clip", run_id: runId, ...c, status: "running", attempt: 1, seed: 1000 + done, progress: { value: step * 5, max: 20, node: "KSampler" } });
           }
           // One clip fails to prove the per-clip error path renders.
@@ -929,11 +946,21 @@ export function createMock() {
           done += 1;
           ctx.emitComfy({ type: "run", run_id: runId, status: "running", done, total });
         }
+        if (!comfyCur || comfyCur.runId !== runId) return;
         ctx.emitComfy({ type: "run", run_id: runId, status: "done", done, total });
+        comfyCur = null;
       })();
       return { run_id: runId };
     },
-    comfyui_cancel: async () => ({}),
+    // Cancel emits the contract's terminal Cancelled run event so the UI's
+    // "Run cancelled" state renders (real backend sends the same shape).
+    comfyui_cancel: async () => {
+      if (comfyCur) {
+        ctx.emitComfy({ type: "run", run_id: comfyCur.runId, status: "cancelled", done: 0, total: comfyCur.total });
+        comfyCur = null;
+      }
+      return {};
+    },
 
     // Screen recorder: demo data so the Record page renders under ?mock&rec
     recorder_status: () => ({

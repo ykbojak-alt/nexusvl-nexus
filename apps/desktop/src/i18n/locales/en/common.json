@@ -766,5 +766,18 @@
   "Uploading": "Uploading",
   "Running": "Running",
   "Attempt {n}": "Attempt {n}",
-  "Seed {n}": "Seed {n}"
+  "Seed {n}": "Seed {n}",
+  "Cancelling…": "Cancelling…",
+  "No frame pairs found": "No frame pairs found",
+  "This folder has no numbered PNG frames to pair. Pick the folder that holds the episode frames.": "This folder has no numbered PNG frames to pair. Pick the folder that holds the episode frames.",
+  "None of the pairs has a prompt — add an H3_prompts_*.md file before starting.": "None of the pairs has a prompt — add an H3_prompts_*.md file before starting.",
+  "Start a run once ComfyUI is reachable.": "Start a run once ComfyUI is reachable.",
+  "Choose an episode folder to begin.": "Choose an episode folder to begin.",
+  "No frame pairs to render in this folder.": "No frame pairs to render in this folder.",
+  "Scan the folder before starting.": "Scan the folder before starting.",
+  "Waiting for ComfyUI queue": "Waiting for ComfyUI queue",
+  "No updates for a while": "No updates for a while",
+  "The event stream may have dropped. Refresh the status; the run keeps going in ComfyUI.": "The event stream may have dropped. Refresh the status; the run keeps going in ComfyUI.",
+  "Run cancelled": "Run cancelled",
+  "All clips done": "All clips done"
 }

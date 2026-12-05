@@ -162,6 +162,18 @@
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
 }
+
+/* Empty / zero-pairs / no-prompts state inside the summary card. */
+.cp-gen-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--well);
+}
 .cp-gen-pair {
   display: flex;
   align-items: center;

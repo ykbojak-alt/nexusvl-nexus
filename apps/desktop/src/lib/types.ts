@@ -435,7 +435,7 @@ export type NexusVLEvent =
 
 /** ComfyUI episode runner events, streamed on their own `nexusvl://comfy` channel. */
 export type ComfyEvent =
-  | { type: "run"; run_id: string; status: string; done: number; total: number }
+  | { type: "run"; run_id: string; status: string; done: number; total: number; note?: string | null }
   | {
       type: "clip";
       run_id: string;

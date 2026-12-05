@@ -20,7 +20,7 @@ export type ComfyClip = {
   seed?: number;
   error?: string | null;
 };
-export type ComfyRun = { id: string; status: string; done: number; total: number; clips: Record<string, ComfyClip> };
+export type ComfyRun = { id: string; status: string; done: number; total: number; note?: string | null; updatedAt: number; clips: Record<string, ComfyClip> };
 export type ComfyParams = {
   episodeDir: string;
   outDir: string;
@@ -227,14 +227,14 @@ function handleComfy(ev: ComfyEvent) {
     const prev = s.comfy;
     if (ev.type === "run") {
       const run = prev.run && prev.run.id === ev.run_id
-        ? { ...prev.run, status: ev.status, done: ev.done, total: ev.total }
-        : { id: ev.run_id, status: ev.status, done: ev.done, total: ev.total, clips: prev.run?.clips ?? {} };
+        ? { ...prev.run, status: ev.status, done: ev.done, total: ev.total, note: ev.note ?? prev.run.note ?? null, updatedAt: Date.now() }
+        : { id: ev.run_id, status: ev.status, done: ev.done, total: ev.total, note: ev.note ?? null, updatedAt: Date.now(), clips: prev.run?.clips ?? {} };
       return { comfy: { ...prev, run } };
     }
     // clip
     const base: ComfyRun = prev.run && prev.run.id === ev.run_id
       ? prev.run
-      : { id: ev.run_id, status: "running", done: 0, total: 0, clips: {} };
+      : { id: ev.run_id, status: "running", done: 0, total: 0, note: null, updatedAt: Date.now(), clips: {} };
     const key = comfyClipKey(ev.first, ev.last, ev.variant);
     const existing = base.clips[key];
     const clip: ComfyClip = {
@@ -248,7 +248,7 @@ function handleComfy(ev: ComfyEvent) {
       seed: ev.seed ?? existing?.seed,
       error: ev.error ?? (ev.status === "error" ? existing?.error : null),
     };
-    return { comfy: { ...prev, run: { ...base, clips: { ...base.clips, [key]: clip } } } };
+    return { comfy: { ...prev, run: { ...base, updatedAt: Date.now(), clips: { ...base.clips, [key]: clip } } } };
   });
 }
 

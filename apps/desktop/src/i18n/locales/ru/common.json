@@ -769,5 +769,18 @@
   "Uploading": "Загрузка",
   "Running": "Выполняется",
   "Attempt {n}": "Попытка {n}",
-  "Seed {n}": "Seed {n}"
+  "Seed {n}": "Seed {n}",
+  "Cancelling…": "Отмена…",
+  "No frame pairs found": "Пары кадров не найдены",
+  "This folder has no numbered PNG frames to pair. Pick the folder that holds the episode frames.": "В этой папке нет пронумерованных PNG-кадров для составления пар. Выберите папку с кадрами эпизода.",
+  "None of the pairs has a prompt — add an H3_prompts_*.md file before starting.": "Ни у одной пары нет промпта — добавьте файл H3_prompts_*.md перед запуском.",
+  "Start a run once ComfyUI is reachable.": "Запуск станет доступен, когда ComfyUI будет доступен.",
+  "Choose an episode folder to begin.": "Выберите папку эпизода, чтобы начать.",
+  "No frame pairs to render in this folder.": "В этой папке нет пар кадров для рендера.",
+  "Scan the folder before starting.": "Просканируйте папку перед запуском.",
+  "Waiting for ComfyUI queue": "Ожидание очереди ComfyUI",
+  "No updates for a while": "Давно нет обновлений",
+  "The event stream may have dropped. Refresh the status; the run keeps going in ComfyUI.": "Поток событий мог прерваться. Обновите статус; прогон продолжается в ComfyUI.",
+  "Run cancelled": "Прогон отменён",
+  "All clips done": "Все клипы готовы"
 }
