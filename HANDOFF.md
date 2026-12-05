@@ -61,6 +61,15 @@
 - Tauri contract: `comfyui_status/scan/start/cancel` + `nexusvl://comfy` run/clip events; base URL from `settings.comfyuiUrl` (empty -> `http://127.0.0.1:8188`).
 - THIRD_PARTY_NOTICES updated with ComfyUI note (no ComfyUI code/models bundled; user-run local server).
 
+#### W-071 night test (operator checklist, no rebuild)
+- Source checklist: `D:\nexus\reports\CODEX-w071-testplan.md` (CODEX, verified against 1x01 dataset). Dataset: `F:\CONTENT\DAvinci\Vi\1x01` (119 frame PNGs `001..119`, 118 pairs, `H3_prompts_1x01.md`, `VIDEO_NEW/` with existing clips/_meta).
+- **Prereq/order:** ComfyUI running at `http://127.0.0.1:8188` is recommended, but **not required before app start** (client polls; status returns `ok:false` with error when unreachable). Start ComfyUI: `cd D:\ComfyUI_windows_portable` then `python_embeded\python.exe -s ComfyUI\main.py --windows-standalone-build --enable-manager`.
+- **Settings:** `Settings -> ComfyUI server` = `http://127.0.0.1:8188` (empty = same default).
+- **Steps:** (1) `comfyui_status` -> expect `ok:true`, url/version/queue/gpu_info. (2) `comfyui_scan` episodeDir=`F:\CONTENT\DAvinci\Vi\1x01` -> expect frames 119, pairs 118, promptsFile `H3_prompts_1x01.md`, outDir `...\VIDEO_NEW`, done 5 / todo 113 on that dataset (after clip-name fix), all pairs `hasPrompt:true`. (3) `comfyui_start` variants=1, clipSeconds=5, turbo=true, aspect `9:16` -> expect `run_id`; second start while active should error. (4) Watch `nexusvl://comfy` events: run running, clip queued/uploading/running/done, optional progress only when WS connected. (5) Verify new `VIDEO_NEW\NNN-NNN_v1.mp4` (>100 KB) + `_meta\NNN-NNN_v1.json` (first/last/variant/seed/seconds/prompt_file). (6) Re-scan: done increases, todo decreases.
+- **Stop/cancel:** Cancel in UI (`comfyui_cancel`) sets flag, interrupts queue, emits cancelled run event; existing mp4/_meta are kept.
+- **State/resume:** run state is **in-memory** (app restart loses progress tracking), but generated mp4/_meta persist on disk and resume skips already-done clips.
+- **Watch for:** launch.log (`comfyui ... failed/poll failed/ws unavailable/meta write failed`), ComfyUI console for `ptxas 0xC0000142` / OOM; non-5s clip length may trigger Triton kernel rebuild risk.
+
 ## Directory map
 
 - `crates/nexusvl-core/` - core logic (no Tauri): queue, engine, library, pipeline, subtitles, speech, MCP, i18n.
