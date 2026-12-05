@@ -724,5 +724,9 @@
   "Press shortcut…": "단축키를 누르세요…",
   "Starts or stops recording from any app": "모든 앱에서 녹화를 시작하거나 중지합니다",
   "Add a modifier (Ctrl, Alt or Shift) and a letter, digit or F-key": "수정 키(Ctrl, Alt 또는 Shift)와 문자, 숫자 또는 F 키를 추가하세요",
-  "Timeline overview": "타임라인 개요"
+  "Timeline overview": "타임라인 개요",
+  "Detect scenes": "장면 감지",
+  "Scene detection finished": "장면 감지 완료",
+  "{n} scene markers added": "장면 마커 {n}개 추가됨",
+  "No new scene cuts found": "새로운 장면 컷을 찾지 못했습니다"
 }

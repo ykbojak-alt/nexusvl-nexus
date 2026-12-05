@@ -724,5 +724,9 @@
   "Press shortcut…": "ショートカットを押す…",
   "Starts or stops recording from any app": "どのアプリからでも録画を開始または停止します",
   "Add a modifier (Ctrl, Alt or Shift) and a letter, digit or F-key": "修飾キー（Ctrl、Alt または Shift）と、英字、数字、F キーを追加します",
-  "Timeline overview": "タイムラインの概要"
+  "Timeline overview": "タイムラインの概要",
+  "Detect scenes": "シーンを検出",
+  "Scene detection finished": "シーン検出が完了しました",
+  "{n} scene markers added": "シーンマーカーを {n} 個追加しました",
+  "No new scene cuts found": "新しいシーンのカットは見つかりませんでした"
 }

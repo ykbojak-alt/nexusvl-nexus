@@ -724,5 +724,9 @@
   "Press shortcut…": "Appuyez sur le raccourci…",
   "Starts or stops recording from any app": "Démarre ou arrête l'enregistrement depuis n'importe quelle application",
   "Add a modifier (Ctrl, Alt or Shift) and a letter, digit or F-key": "Ajoutez un modificateur (Ctrl, Alt ou Maj) et une lettre, un chiffre ou une touche F",
-  "Timeline overview": "Vue d'ensemble de la timeline"
+  "Timeline overview": "Vue d'ensemble de la timeline",
+  "Detect scenes": "Détecter les scènes",
+  "Scene detection finished": "Détection des scènes terminée",
+  "{n} scene markers added": "Marqueurs de scène ajoutés : {n}",
+  "No new scene cuts found": "Aucune nouvelle coupe de scène trouvée"
 }
