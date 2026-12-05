@@ -41,6 +41,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import {
   addLayer,
+  adjacentPairAt,
   clipOutEndMs,
   clampView,
   followPlayhead,
@@ -55,6 +56,7 @@ import {
   reorderLayer,
   rippleMoveClip,
   rippleTrimEnd,
+  rollEdit,
   snapMs,
   trimClip,
   viewMs,
@@ -245,6 +247,10 @@ export function TracksPanel({
   const [markerDrag, setMarkerDrag] = useState<{ id: string } | null>(null);
   const markerDragRawBegin = useRef(0);
   const markerDragStartAt = useRef(0);
+  // Roll edit (Ctrl+drag on a shared cut): the pair being rolled + grab geometry.
+  const [rollDrag, setRollDrag] = useState<{ leftId: string; rightId: string; cutMs: number } | null>(null);
+  const rollBaseLayer = useRef<TrackLayer | null>(null);
+  const rollRawBegin = useRef(0);
   // Timeline viewport (zoom/pan). Default = the whole duration; ctrl+wheel zooms
   // around the cursor, drag on the ruler pans. Clamped to [MIN_SPAN, duration].
   const [view, setView] = useState<TimelineView>(() => fullView(durationMs));
@@ -613,6 +619,79 @@ export function TracksPanel({
     markerDragRawBegin.current = pctToMs(e.clientX);
     markerDragStartAt.current = atMs;
     setMarkerDrag({ id });
+  };
+
+  // Roll edit (Ctrl+drag on a shared cut): the cut between two adjacent clips
+  // moves, left's out and right's in shift together, the outer edges stay put.
+  // Snap to playhead / other cuts / grid; one undo step via the base snapshot.
+  useEffect(() => {
+    if (!rollDrag) return;
+    const { leftId, rightId } = rollDrag;
+    const targets: number[] = [Math.round(playheadMs)];
+    for (const l of layers) for (const c of l.clips) targets.push(c.timelineStartMs, clipOutEndMs(c));
+    for (const m of markers) targets.push(m.atMs);
+    const onMove = (e: PointerEvent) => {
+      const base = rollBaseLayer.current;
+      if (!base) return;
+      const raw = pctToMs(e.clientX);
+      const target = rollDrag.cutMs + (raw - rollRawBegin.current);
+      const snapped =
+        e.shiftKey || !snapEnabled
+          ? Math.round(target)
+          : snapMs(target, { playheadMs, gridMs: 100, targets, thresholdMs: 120 });
+      setSnapLineMs(snapped !== Math.round(target) ? snapped : null);
+      // Roll with a large min span so both clips keep material (100ms).
+      const nextLayer = rollEdit(base, leftId, rightId, snapped, { minSpanMs: 100 });
+      onChange(
+        layers.map((l) => (l.id === base.id ? nextLayer : l)),
+        true,
+      );
+    };
+    const onUp = () => {
+      setRollDrag(null);
+      setSnapLineMs(null);
+      rollBaseLayer.current = null;
+      onEndDrag();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setRollDrag(null);
+      setSnapLineMs(null);
+      rollBaseLayer.current = null;
+      onCancelDrag();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp, { once: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [rollDrag, layers, markers, playheadMs, pctToMs, snapEnabled, onChange, onEndDrag, onCancelDrag]);
+
+  // Arm a roll edit on Ctrl+pointerdown near a shared clip boundary. Runs in the
+  // capture phase on the lane so it pre-empts the clip's own trim/move drag;
+  // returns whether it took the gesture. TOL_PX is the grab tolerance.
+  const ROLL_TOL_PX = 8;
+  const tryArmRoll = (e: React.PointerEvent, layerId: string): boolean => {
+    if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return false;
+    const layer = layers.find((l) => l.id === layerId);
+    if (!layer || layer.locked) return false;
+    // Convert the pointer x to ms, then find a shared cut within the px tolerance.
+    const rect = rulerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return false;
+    const pxPerMs = rect.width / Math.max(1, viewRef.current.spanMs);
+    const tolMs = ROLL_TOL_PX / Math.max(pxPerMs, Number.EPSILON);
+    const pair = adjacentPairAt(layer, pctToMs(e.clientX), tolMs);
+    if (!pair) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    rollBaseLayer.current = { ...layer };
+    rollRawBegin.current = pctToMs(e.clientX);
+    setRollDrag(pair);
+    return true;
   };
 
   const beginDrag = (e: React.PointerEvent, layerId: string, clipId: string, edge: "body" | "start" | "end") => {
@@ -1090,7 +1169,15 @@ export function TracksPanel({
                     />
                   </div>
                 </div>
-                <div className="cp-editor-tracks-lane" data-layer-id={layer.id}>
+                <div
+                  className="cp-editor-tracks-lane"
+                  data-layer-id={layer.id}
+                  onPointerDownCapture={(e) => {
+                    // Ctrl+drag near a shared cut rolls the edit; the clip's own
+                    // pointerdown never fires when this takes the gesture.
+                    if (tryArmRoll(e, layer.id)) e.stopPropagation();
+                  }}
+                >
                   {layer.clips.map((clip) => (
                     <ClipView
                       key={clip.id}

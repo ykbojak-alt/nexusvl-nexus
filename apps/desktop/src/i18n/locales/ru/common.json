@@ -652,6 +652,7 @@
   "Nudge clip (±100 ms; Shift = 1 s)": "Сдвинуть клип (±100 мс; Shift = 1 с)",
   "Ripple move (shift later clips)": "Ripple-перенос (сдвиг последующих клипов)",
   "Rate stretch (slow / speed up)": "Растяжение темпа (замедлить / ускорить)",
+  "Roll edit (move the cut between clips)": "Roll-монтаж (сдвиг стыка между клипами)",
   "Ripple trim on collision": "Ripple-обрезка при столкновении",
   "Delete clip (Shift = ripple)": "Удалить клип (Shift = со сдвигом)",
   "Show this cheatsheet": "Показать шпаргалку",

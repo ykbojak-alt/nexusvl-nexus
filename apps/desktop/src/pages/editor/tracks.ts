@@ -735,12 +735,101 @@ export function snapMs(
 }
 
 /**
+ * Find the adjacent pair (left → right) sharing the cut nearest an absolute
+ * time on one layer: `left` ends exactly where `right` begins (no gap/overlap)
+ * and both are media-backed (not text). Returns null when no such cut is within
+ * `tolMs`. Used to arm a roll edit (Ctrl+drag on a shared edge).
+ */
+export function adjacentPairAt(
+  layer: TrackLayer,
+  atMs: number,
+  tolMs: number,
+): { leftId: string; rightId: string; cutMs: number } | null {
+  let best: { leftId: string; rightId: string; cutMs: number } | null = null;
+  let bestDist = Infinity;
+  for (const a of layer.clips) {
+    if (a.text) continue;
+    const aEnd = clipOutEndMs(a);
+    for (const b of layer.clips) {
+      if (b.id === a.id || b.text) continue;
+      // The cut between a and b must be exact (butt-up neighbours).
+      if (b.timelineStartMs !== aEnd) continue;
+      const dist = Math.abs(aEnd - atMs);
+      if (dist <= tolMs && dist < bestDist) {
+        best = { leftId: a.id, rightId: b.id, cutMs: aEnd };
+        bestDist = dist;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Roll edit: move the shared cut between two butt-up clips. The left clip's out
+ * point and the right clip's in point shift together by the same delta, so the
+ * combined span and the outer edges stay put — only where the cut falls moves.
+ * `valueMs` is the requested absolute cut position. Clamped so neither clip
+ * collapses below `minSpanMs` and neither source is pushed out of bounds
+ * (`srcIn ≥ 0`, `srcOut ≥ srcIn`). Source edits are scaled by each clip's speed
+ * so the timeline delta is what the pointer drives. Absolute (from the
+ * gesture-start layer snapshot) → one undo step per drag.
+ */
+export function rollEdit(
+  layer: TrackLayer,
+  leftId: string,
+  rightId: string,
+  valueMs: number,
+  opts: { minSpanMs?: number } = {},
+): TrackLayer {
+  const minSpan = Math.max(1, Math.round(opts.minSpanMs ?? 100));
+  const left = layer.clips.find((c) => c.id === leftId);
+  const right = layer.clips.find((c) => c.id === rightId);
+  if (!left || !right) return layer;
+  const cut = clipOutEndMs(left);
+  if (right.timelineStartMs !== cut) return layer; // not butt-up
+
+  const leftOutSpan = cut - left.timelineStartMs; // timeline length of left
+  const rightOutSpan = clipOutEndMs(right) - right.timelineStartMs; // of right
+  const rs = Math.max(right.speed, Number.EPSILON);
+
+  // Delta > 0 rolls the cut right: left plays more (unbounded, play-on), right
+  // shrinks — bounded by right staying ≥ minSpan. Delta < 0 rolls left: left
+  // shrinks (≥ minSpan), right plays more from earlier source — bounded by
+  // right's srcIn not going below 0.
+  const leftMin = -(leftOutSpan - minSpan);
+  const rightMin = -(right.srcInMs / rs);
+  const rightMax = rightOutSpan - minSpan;
+
+  let delta = Math.round(valueMs) - cut;
+  delta = clamp(delta, Math.max(leftMin, rightMin), rightMax);
+  if (delta === 0) return layer;
+
+  return {
+    ...layer,
+    clips: layer.clips.map((c) => {
+      if (c.id === leftId) {
+        const srcDelta = Math.round(delta * Math.max(c.speed, Number.EPSILON));
+        return { ...c, srcOutMs: Math.max(c.srcInMs + minSpan, c.srcOutMs + srcDelta) };
+      }
+      if (c.id === rightId) {
+        const srcDelta = Math.round(delta * Math.max(c.speed, Number.EPSILON));
+        return {
+          ...c,
+          timelineStartMs: Math.max(0, c.timelineStartMs + delta),
+          srcInMs: Math.max(0, c.srcInMs + srcDelta),
+        };
+      }
+      return c;
+    }),
+  };
+}
+
+/**
  * Timeline viewport: a window `[startMs, startMs+spanMs)` of the output timeline
  * the panel draws. Default = the whole duration. Zoom keeps `anchorMs` (the time
  * under the cursor / playhead) fixed on screen while the span shrinks/grows.
  */
 export type TimelineView = { startMs: number; spanMs: number };
-
 export function fullView(durationMs: number): TimelineView {
   return { startMs: 0, spanMs: Math.max(1, durationMs) };
 }

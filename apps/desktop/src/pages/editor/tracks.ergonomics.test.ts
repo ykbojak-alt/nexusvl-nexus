@@ -3,6 +3,8 @@
 // tracks.ts stays self-contained (relative import only) so Node can load it.
 import assert from "node:assert/strict";
 import {
+  adjacentPairAt,
+  rollEdit,
   duplicateClip,
   nudgeClip,
   reorderLayer,
@@ -239,6 +241,77 @@ const layer = (id: string, clips = [] as ReturnType<typeof newClip>[]): TrackLay
   const zeroSrc = { ...newClip("z.mp4", 1, 0), srcInMs: 0, srcOutMs: 0 };
   const zbase = layer("Z", [zeroSrc]);
   assert.equal(rateStretchClip(zbase, zeroSrc.id, 3000), zbase, "zero source span → identity");
+}
+
+// adjacentPairAt: finds the butt-up pair whose shared cut is nearest a time.
+{
+  // a [0,1000) ends exactly where b [1000,2000) starts.
+  const a = { ...newClip("a.mp4", 1000, 0) };
+  const b = { ...newClip("b.mp4", 1000, 1000) };
+  const c = { ...newClip("c.mp4", 1000, 5000) }; // isolated, no neighbours
+  const L = layer("L", [a, b, c]);
+  const near = adjacentPairAt(L, 1005, 8);
+  assert.equal(near?.leftId, a.id, "left = earlier clip");
+  assert.equal(near?.rightId, b.id, "right = later clip");
+  assert.equal(near?.cutMs, 1000, "cut reported");
+  assert.equal(adjacentPairAt(L, 1100, 8), null, "beyond tolerance → none");
+  // Gap between b and c (c starts at 5000, b ends at 2000) ⇒ no cut there.
+  assert.equal(adjacentPairAt(L, 2000, 8), null, "gap has no pair at b/c");
+  // Text clips are ineligible as either side.
+  const t = { ...a, id: "t", text: { text: "x", style: "", align: 5, x: 0, y: 0 } };
+  const L2 = layer("L2", [t, b]);
+  assert.equal(adjacentPairAt(L2, 1000, 8), null, "text left excluded");
+}
+
+// rollEdit: move the cut; left out & right in shift together; combined span fixed.
+{
+  const a = { ...newClip("a.mp4", 1000, 0) }; // [0,1000)
+  // b starts 400ms into its media so there's room to roll the cut both ways.
+  const b = { ...newClip("b.mp4", 1400, 1000), srcInMs: 400, srcOutMs: 1400 }; // [1000,2000)
+  const base = layer("L", [a, b]);
+  // Roll cut right to 1400: a grows to 1400, b starts 1400, b's srcIn +400.
+  const out = rollEdit(base, a.id, b.id, 1400);
+  const ra = out.clips.find((c) => c.id === a.id)!;
+  const rb = out.clips.find((c) => c.id === b.id)!;
+  assert.equal(clipOutEndMs(ra), 1400, "left out moved to 1400");
+  assert.equal(rb.timelineStartMs, 1400, "right start moved to 1400");
+  assert.equal(rb.srcInMs, 800, "right src in trimmed by +400");
+  assert.equal(clipOutEndMs(rb), 2000, "right outer edge unchanged");
+
+  // Roll cut left to 600: a shrinks to 600, b starts 600, b's srcIn back to 0.
+  const back = rollEdit(base, a.id, b.id, 600);
+  const ba = back.clips.find((c) => c.id === a.id)!;
+  const bb = back.clips.find((c) => c.id === b.id)!;
+  assert.equal(clipOutEndMs(ba), 600, "left shrunk");
+  assert.equal(bb.timelineStartMs, 600, "right start back");
+  assert.equal(bb.srcInMs, 0, "right src in rolled to 0");
+  assert.equal(clipOutEndMs(bb), 2000, "right outer edge still unchanged");
+
+  // Idempotent from base: same target reproduces (one undo step per drag).
+  const again = rollEdit(base, a.id, b.id, 1400);
+  assert.deepEqual(
+    again.clips.map((c) => [c.srcInMs, c.srcOutMs, c.timelineStartMs]),
+    out.clips.map((c) => [c.srcInMs, c.srcOutMs, c.timelineStartMs]),
+    "absolute from base",
+  );
+
+  // Source-bound clamp: with b.srcIn=0 there's no earlier source, so rolling
+  // left past the current cut is blocked (delta clamped to 0 → identity).
+  const noRoom = { ...newClip("b2.mp4", 1000, 1000), srcInMs: 0, srcOutMs: 1000 }; // [1000,2000)
+  const nb = layer("N", [a, noRoom]);
+  assert.equal(rollEdit(nb, a.id, noRoom.id, 600), nb, "no srcIn room → identity");
+
+  // Min-span clamp: can't shrink left below 100ms.
+  const tight = rollEdit(base, a.id, b.id, 50, { minSpanMs: 100 });
+  assert.ok(clipOutEndMs(tight.clips.find((c) => c.id === a.id)!) >= 100, "left clamped ≥ minSpan");
+
+  // Not butt-up (gap) → no-op identity.
+  const gapB = { ...b, timelineStartMs: 1200 };
+  const gbase = layer("G", [a, gapB]);
+  assert.equal(rollEdit(gbase, a.id, gapB.id, 1400), gbase, "gap is identity");
+
+  // No-op when the cut doesn't actually move.
+  assert.equal(rollEdit(base, a.id, b.id, 1000), base, "same cut → identity");
 }
 
 console.log("tracks.ergonomics: all checks passed");
