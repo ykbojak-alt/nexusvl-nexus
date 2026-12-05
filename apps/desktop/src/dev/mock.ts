@@ -937,6 +937,21 @@ export function createMock() {
       for (let i = 0; i < rgba.length; i += CHUNK) bin += String.fromCharCode(...rgba.subarray(i, i + CHUNK));
       return { width: w, height: h, rgba: btoa(bin) };
     },
+    // W-070.25 still export: tiny synthetic 8x8 PNG (real PNG bytes,
+    // gradient-ish) so the save flow can be exercised in mock mode.
+    editor_export_frame: async ({ at_ms, atMs }: { at_ms?: number; atMs?: number } = {}) => {
+      await sleep(STILL ? 0 : 400);
+      const at = Number(at_ms ?? atMs ?? 0);
+      return {
+        pngBase64:
+          "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAhUlEQVR4nBXKMREAQQjAwFOCEpSgBCUoQURqDOXnt973HsbDfFgP++E83If38L3ACMzACuzACdzAiz8kRmImVmInTuImXv6hMAqzsAq7cAq38OoPjdGYjdXYjdO4jdd/GIzBHKzBHpzBHbz5w2Is5mIt9uIs7uLtHw7jMA/rsA/ncA/v8APJqaZBKa/rmgAAAABJRU5ErkJggg==",
+        width: 8,
+        height: 8,
+        atMs: at,
+        durationMs: prevState.durationMs,
+        warnings: [],
+      };
+    },
     editor_preview_close: async () => {
       prevState.state = "idle";
       return null;

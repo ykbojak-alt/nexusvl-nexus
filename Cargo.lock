@@ -4262,6 +4262,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-web-kit",
+ "png",
  "pollster",
  "rand 0.9.5",
  "reqwest 0.12.28",

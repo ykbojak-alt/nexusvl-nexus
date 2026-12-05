@@ -42,6 +42,9 @@ nexusvl-recorder = { path = "../../../crates/nexusvl-recorder" }
 nexusvl-remote = { path = "../../../crates/nexusvl-remote", default-features = false, features = ["server"] }
 anyhow.workspace = true
 base64 = "0.22"
+# Still export PNG encode (editor_export_frame, W-070.25) — already in the
+# lockfile as a transitive dep at 0.18.1.
+png = "0.18"
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

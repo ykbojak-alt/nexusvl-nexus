@@ -1000,6 +1000,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
             editor_preview_cmds::editor_preview_state,
             editor_preview_cmds::editor_preview_stats, editor_preview_cmds::editor_preview_tick,
             editor_preview_cmds::editor_preview_audio, editor_preview_cmds::editor_preview_resize, editor_preview_cmds::editor_preview_close,
+            editor_preview_cmds::editor_export_frame,
             recorder_cmds::recorder_project_asset_id, recorder_cmds::editor_project_from_asset, recorder_cmds::recorder_project_annotations_get, recorder_cmds::recorder_project_annotations_save,
             recorder_cmds::recorder_project_layers_get, recorder_cmds::recorder_project_layers_save,
             recorder_cmds::recorder_project_media_import, recorder_cmds::recorder_project_waveform,

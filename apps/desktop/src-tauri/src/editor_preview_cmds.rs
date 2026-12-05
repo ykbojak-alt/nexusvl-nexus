@@ -299,49 +299,25 @@ fn probe_screen(tools: &Tools, doc: &RenderDocument, dir: &std::path::Path) -> (
     (doc.canvas.width, doc.canvas.height, doc.timeline.duration_ms)
 }
 
-#[tauri::command]
-// async: window creation for the native surface must not run in a sync
-// command handler (WebView2 deadlock, tauri WindowBuilder docs).
-#[allow(clippy::unused_async)]
-pub async fn editor_preview_open(
-    app: tauri::AppHandle,
-    reg: State<'_, PreviewRegistry>,
-    project_id: String,
-    preset_id: Option<String>,
-    canvas: Option<CanvasArg>,
-    include_annotations: Option<bool>,
-    include_captions: Option<bool>,
-    // Spec §4.3 names — `include_*` kept as accepted aliases.
-    annotations: Option<bool>,
-    captions: Option<bool>,
-    mode: Option<String>,
-) -> R<Value> {
-    let recordings_root = app.state::<App>().core.paths.movies.join("Recordings");
-    let store = ProjectStore::new(&recordings_root);
-    let dir = store.project_dir(&project_id).map_err(e)?;
-
-    let resolved = load_project(&dir).map_err(|err| err.to_string())?;
-    let mut doc: RenderDocument = build_render_document(&resolved);
-
-    if let Some(pid) = preset_id.as_deref() {
-        if find_preset(pid).is_none() {
-            return Err(format!("unknown export preset: {pid}"));
-        }
-        doc.export.preset_id = pid.to_string();
-    }
-    if let Some(c) = canvas {
-        doc.canvas = Canvas { width: c.w, height: c.h, fps: c.fps.max(1), background: doc.canvas.background.clone() };
-    }
-
-    // Same tools resolution the session will do — needed up-front for the
-    // annotation legacy-pixel dims and caption duration hint.
-    let tools = Tools::resolve(None, None).map_err(|err| err.to_string())?;
-    let (px_w, px_h, src_duration) = probe_screen(&tools, &doc, &dir);
-
-    let mut warnings: Vec<String> = Vec::new();
-    let want_annotations = annotations.or(include_annotations).unwrap_or(true);
-    let want_captions = captions.or(include_captions).unwrap_or(true);
-
+/// Shared annotation+caption loading for preview open and still export —
+/// identical resolution rules (N2): annotations via the shared loader at
+/// probed source pixel dims, captions via the track's file (default
+/// `captions.json`) with format hint + probed duration fallback.
+/// Unreadable/absent overlays degrade to warnings, never errors.
+#[allow(clippy::too_many_arguments)]
+fn load_overlay_docs(
+    dir: &std::path::Path,
+    doc: &RenderDocument,
+    px_w: u32,
+    px_h: u32,
+    src_duration: i64,
+    want_annotations: bool,
+    want_captions: bool,
+    warnings: &mut Vec<String>,
+) -> (
+    Option<nexusvl_recorder::project::AnnotationDocument>,
+    Option<nexusvl_editor_engine::captions::CaptionDocument>,
+) {
     // Annotations — same shared loader as validate/export (N2).
     let mut annotations = None;
     if want_annotations && doc.tracks.annotations.enabled {
@@ -392,6 +368,55 @@ pub async fn editor_preview_open(
             }
         }
     }
+    (annotations, captions)
+}
+
+#[tauri::command]
+// async: window creation for the native surface must not run in a sync
+// command handler (WebView2 deadlock, tauri WindowBuilder docs).
+#[allow(clippy::unused_async)]
+pub async fn editor_preview_open(
+    app: tauri::AppHandle,
+    reg: State<'_, PreviewRegistry>,
+    project_id: String,
+    preset_id: Option<String>,
+    canvas: Option<CanvasArg>,
+    include_annotations: Option<bool>,
+    include_captions: Option<bool>,
+    // Spec §4.3 names — `include_*` kept as accepted aliases.
+    annotations: Option<bool>,
+    captions: Option<bool>,
+    mode: Option<String>,
+) -> R<Value> {
+    let recordings_root = app.state::<App>().core.paths.movies.join("Recordings");
+    let store = ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+
+    let resolved = load_project(&dir).map_err(|err| err.to_string())?;
+    let mut doc: RenderDocument = build_render_document(&resolved);
+
+    if let Some(pid) = preset_id.as_deref() {
+        if find_preset(pid).is_none() {
+            return Err(format!("unknown export preset: {pid}"));
+        }
+        doc.export.preset_id = pid.to_string();
+    }
+    if let Some(c) = canvas {
+        doc.canvas = Canvas { width: c.w, height: c.h, fps: c.fps.max(1), background: doc.canvas.background.clone() };
+    }
+
+    // Same tools resolution the session will do — needed up-front for the
+    // annotation legacy-pixel dims and caption duration hint.
+    let tools = Tools::resolve(None, None).map_err(|err| err.to_string())?;
+    let (px_w, px_h, src_duration) = probe_screen(&tools, &doc, &dir);
+
+    let mut warnings: Vec<String> = Vec::new();
+    let want_annotations = annotations.or(include_annotations).unwrap_or(true);
+    let want_captions = captions.or(include_captions).unwrap_or(true);
+    let (annotations, captions) = load_overlay_docs(
+        &dir, &doc, px_w, px_h, src_duration,
+        want_annotations, want_captions, &mut warnings,
+    );
 
     // Surface: bitmap fallback by default; `mode: "native"` (or auto with
     // the `preview` feature) attaches a real wgpu surface to a dedicated
@@ -461,6 +486,81 @@ pub async fn editor_preview_open(
         "warnings": warnings,
         "mode": surface_mode,
     }))
+}
+
+/// W-070.25 still export: render the composited timeline frame at `at_ms`
+/// (output-timeline ms — same space as the preview playhead) at full
+/// project canvas resolution and return it as a PNG (base64).
+///
+/// One-shot session on purpose: a live preview session may run a
+/// downscaled canvas (the `canvas` arg) and is owned by the transport
+/// registry — a still must not depend on preview state, so this opens
+/// its own session without a surface and calls `render_at` once. Same
+/// document + overlay resolution as `editor_preview_open`; pixels are
+/// the Rust `SceneCompositor` output — the parity reference (E4 §1).
+#[tauri::command]
+pub async fn editor_export_frame(
+    app: tauri::AppHandle,
+    project_id: String,
+    at_ms: i64,
+) -> R<Value> {
+    use base64::Engine;
+    let recordings_root = app.state::<App>().core.paths.movies.join("Recordings");
+    let store = ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+    let at_ms = at_ms.max(0);
+
+    tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+        let resolved = load_project(&dir).map_err(|err| err.to_string())?;
+        let doc: RenderDocument = build_render_document(&resolved);
+        let tools = Tools::resolve(None, None).map_err(|err| err.to_string())?;
+        let (px_w, px_h, src_duration) = probe_screen(&tools, &doc, &dir);
+        let mut warnings: Vec<String> = Vec::new();
+        let (annotations, captions) = load_overlay_docs(
+            &dir, &doc, px_w, px_h, src_duration, true, true, &mut warnings,
+        );
+
+        let mut session = PreviewSession::open(PreviewOpenRequest {
+            project_dir: dir,
+            document: doc,
+            ffmpeg_path: None,
+            ffprobe_path: None,
+            annotations,
+            captions,
+            surface: None,
+        })
+        .map_err(|err| format!("preview session open failed: {err}"))?;
+        warnings.extend(session.warnings().iter().cloned());
+        let duration_ms = session.state().duration_ms;
+        let at = at_ms.min(duration_ms.max(0));
+        let frame = session
+            .render_at(at)
+            .map_err(|err| format!("frame render failed: {err}"))?;
+        let png = encode_png_rgba(frame.width, frame.height, &frame.rgba)?;
+        Ok(json!({
+            "pngBase64": base64::engine::general_purpose::STANDARD.encode(&png),
+            "width": frame.width,
+            "height": frame.height,
+            "atMs": at,
+            "durationMs": duration_ms,
+            "warnings": warnings,
+        }))
+    })
+    .await
+    .map_err(|err| format!("still export task failed: {err}"))?
+}
+
+/// RGBA8 → PNG bytes (truecolor+alpha, 8-bit). Pure encode — no ffmpeg
+/// roundtrip for a single frame.
+fn encode_png_rgba(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
+    let mut buf = Vec::new();
+    let mut encoder = png::Encoder::new(&mut buf, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().map_err(|err| err.to_string())?;
+    writer.write_image_data(rgba).map_err(|err| err.to_string())?;
+    drop(writer);
+    Ok(buf)
 }
 
 /// Drain events for a session right after open (open may emit warnings).
@@ -1115,5 +1215,21 @@ mod tests {
         assert_eq!((c.w, c.h, c.fps), (640, 360, 60));
         let c: CanvasArg = serde_json::from_str(r#"{"w":1,"h":1}"#).unwrap();
         assert_eq!(c.fps, 30, "fps defaults");
+    }
+
+    #[test]
+    fn encode_png_rgba_produces_valid_png() {
+        // 2x2 RGBA — encoder must emit the PNG signature + IHDR dims.
+        let rgba = vec![
+            255, 0, 0, 255, 0, 255, 0, 255,
+            0, 0, 255, 255, 255, 255, 255, 255,
+        ];
+        let png = encode_png_rgba(2, 2, &rgba).unwrap();
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n", "PNG signature");
+        // IHDR width/height big-endian at fixed offsets after signature+len+type.
+        assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()), 2);
+        assert_eq!(u32::from_be_bytes(png[20..24].try_into().unwrap()), 2);
+        assert!(png.windows(4).any(|w| w == b"IDAT"), "has image data");
+        assert!(png.windows(4).any(|w| w == b"IEND"), "has end chunk");
     }
 }
