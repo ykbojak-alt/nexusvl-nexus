@@ -1228,6 +1228,26 @@ export function Editor() {
     void runExport(resolvedOutputPath(), false);
   }, [projectId, exporting, runExport, exportFolder, exportName, exportPreset]);
 
+  // W-070.25: export the composited frame at the current playhead as a PNG. The
+  // backend renders it (SceneCompositor parity path) and opens a native save
+  // dialog; the user chooses the destination, so nothing lands outside it.
+  const [frameExporting, setFrameExporting] = useState(false);
+  const exportFrame = useCallback(async () => {
+    if (!projectId || frameExporting) return;
+    setFrameExporting(true);
+    try {
+      const saved = await invoke<string | null>("editor_export_frame_save", {
+        projectId,
+        atMs: Math.round(playheadMs),
+      });
+      if (saved) notify(t("Export completed"), saved);
+    } catch (e) {
+      notify(t("Couldn't do that"), errText(e));
+    } finally {
+      setFrameExporting(false);
+    }
+  }, [projectId, frameExporting, playheadMs]);
+
   const pickExportFolder = useCallback(async () => {
     try {
       const dir = await invoke<string | null>("pick_folder", { title: t("Choose where to save") });
@@ -1764,6 +1784,16 @@ export function Editor() {
                   disabled={exporting || !projectId || !project}
                 >
                   {exporting ? t("Exporting…") : exportDone ? t("Export again") : t("Export project")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void exportFrame()}
+                  loading={frameExporting}
+                  disabled={frameExporting || exporting || !projectId || !project}
+                  title={t("Save the current frame as a PNG")}
+                >
+                  {t("Export frame")}
                 </Button>
                 {exporting && (
                   <span className="cp-editor-export-progress" role="status">

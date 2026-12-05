@@ -49,6 +49,8 @@
     "other": "{n} items"
   },
   "Annotations§file type in the annotations file picker": "Annotations",
+  "Export frame": "Export frame",
+  "PNG image§file type in the save picker": "PNG image",
   "Lets phones you paired on the same Wi-Fi find this computer": "Lets phones you paired on the same Wi-Fi find this computer",
   "Unknown export quality: {q}": "Unknown export quality: {q}",
   "Invalid layers document: {e}": "Invalid layers document: {e}",

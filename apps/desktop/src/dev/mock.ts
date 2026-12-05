@@ -952,6 +952,15 @@ export function createMock() {
         warnings: [],
       };
     },
+    // W-070.25: save flow — mock has no real filesystem, so pretend the user
+    // picked a path and report it. Returns null to simulate a cancelled dialog
+    // when `cancel: true` is passed (used by tests).
+    editor_export_frame_save: async ({ at_ms, atMs, cancel }: { at_ms?: number; atMs?: number; cancel?: boolean } = {}) => {
+      await sleep(STILL ? 0 : 400);
+      if (cancel) return null;
+      const at = Number(at_ms ?? atMs ?? 0);
+      return `/mock/Recordings/frame-${at}.png`;
+    },
     editor_preview_close: async () => {
       prevState.state = "idle";
       return null;

@@ -653,6 +653,8 @@
   "Ripple move (shift later clips)": "Ripple-перенос (сдвиг последующих клипов)",
   "Rate stretch (slow / speed up)": "Растяжение темпа (замедлить / ускорить)",
   "Roll edit (move the cut between clips)": "Roll-монтаж (сдвиг стыка между клипами)",
+  "Save the current frame as a PNG": "Сохранить текущий кадр как PNG",
+  "Export frame": "Экспорт кадра",
   "Ripple trim on collision": "Ripple-обрезка при столкновении",
   "Delete clip (Shift = ripple)": "Удалить клип (Shift = со сдвигом)",
   "Show this cheatsheet": "Показать шпаргалку",

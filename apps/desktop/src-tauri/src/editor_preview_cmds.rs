@@ -15,8 +15,7 @@
 //! duplicated here — document resolution reuses the exact
 //! `load_project`/`build_render_document` path `editor_export` uses.
 
-use nexusvl_editor_engine::contract::build_render_document;
-use nexusvl_editor_engine::document::{Canvas, RenderDocument};
+use nexusvl_editor_engine::contract::build_render_document;use nexusvl_editor_engine::document::{Canvas, RenderDocument};
 use nexusvl_editor_engine::export::presets::find as find_preset;
 use nexusvl_editor_engine::load_project;
 use nexusvl_editor_engine::media::ffmpeg::Tools;
@@ -34,6 +33,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager, State};
 
+use nexusvl_core::tr;
 use crate::{e, App, R};
 
 /// Debounce window for `time_updated` events (spec §4.4).
@@ -488,6 +488,43 @@ pub async fn editor_preview_open(
     }))
 }
 
+/// Core still-frame render shared by the base64 and save commands. Opens a
+/// one-shot session (no surface) and renders one composited frame at `at_ms`
+/// (output-timeline ms), clamped to the session duration. Returns the PNG bytes
+/// plus the metadata the callers surface. Blocking — call inside spawn_blocking.
+fn render_frame_png(
+    dir: std::path::PathBuf,
+    at_ms: i64,
+) -> Result<(Vec<u8>, u32, u32, i64, i64, Vec<String>), String> {
+    let resolved = load_project(&dir).map_err(|err| err.to_string())?;
+    let doc: RenderDocument = build_render_document(&resolved);
+    let tools = Tools::resolve(None, None).map_err(|err| err.to_string())?;
+    let (px_w, px_h, src_duration) = probe_screen(&tools, &doc, &dir);
+    let mut warnings: Vec<String> = Vec::new();
+    let (annotations, captions) = load_overlay_docs(
+        &dir, &doc, px_w, px_h, src_duration, true, true, &mut warnings,
+    );
+
+    let mut session = PreviewSession::open(PreviewOpenRequest {
+        project_dir: dir,
+        document: doc,
+        ffmpeg_path: None,
+        ffprobe_path: None,
+        annotations,
+        captions,
+        surface: None,
+    })
+    .map_err(|err| format!("preview session open failed: {err}"))?;
+    warnings.extend(session.warnings().iter().cloned());
+    let duration_ms = session.state().duration_ms;
+    let at = at_ms.max(0).min(duration_ms.max(0));
+    let frame = session
+        .render_at(at)
+        .map_err(|err| format!("frame render failed: {err}"))?;
+    let png = encode_png_rgba(frame.width, frame.height, &frame.rgba)?;
+    Ok((png, frame.width, frame.height, at, duration_ms, warnings))
+}
+
 /// W-070.25 still export: render the composited timeline frame at `at_ms`
 /// (output-timeline ms — same space as the preview playhead) at full
 /// project canvas resolution and return it as a PNG (base64).
@@ -508,39 +545,13 @@ pub async fn editor_export_frame(
     let recordings_root = app.state::<App>().core.paths.movies.join("Recordings");
     let store = ProjectStore::new(&recordings_root);
     let dir = store.project_dir(&project_id).map_err(e)?;
-    let at_ms = at_ms.max(0);
 
     tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
-        let resolved = load_project(&dir).map_err(|err| err.to_string())?;
-        let doc: RenderDocument = build_render_document(&resolved);
-        let tools = Tools::resolve(None, None).map_err(|err| err.to_string())?;
-        let (px_w, px_h, src_duration) = probe_screen(&tools, &doc, &dir);
-        let mut warnings: Vec<String> = Vec::new();
-        let (annotations, captions) = load_overlay_docs(
-            &dir, &doc, px_w, px_h, src_duration, true, true, &mut warnings,
-        );
-
-        let mut session = PreviewSession::open(PreviewOpenRequest {
-            project_dir: dir,
-            document: doc,
-            ffmpeg_path: None,
-            ffprobe_path: None,
-            annotations,
-            captions,
-            surface: None,
-        })
-        .map_err(|err| format!("preview session open failed: {err}"))?;
-        warnings.extend(session.warnings().iter().cloned());
-        let duration_ms = session.state().duration_ms;
-        let at = at_ms.min(duration_ms.max(0));
-        let frame = session
-            .render_at(at)
-            .map_err(|err| format!("frame render failed: {err}"))?;
-        let png = encode_png_rgba(frame.width, frame.height, &frame.rgba)?;
+        let (png, w, h, at, duration_ms, warnings) = render_frame_png(dir, at_ms)?;
         Ok(json!({
             "pngBase64": base64::engine::general_purpose::STANDARD.encode(&png),
-            "width": frame.width,
-            "height": frame.height,
+            "width": w,
+            "height": h,
             "atMs": at,
             "durationMs": duration_ms,
             "warnings": warnings,
@@ -548,6 +559,42 @@ pub async fn editor_export_frame(
     })
     .await
     .map_err(|err| format!("still export task failed: {err}"))?
+}
+
+/// W-070.25 still export → save: render the same frame and write it to a
+/// user-picked PNG via a native save dialog (mirrors `recorder_annotations_export`).
+/// Returns the saved absolute path, or `null` when the dialog was cancelled.
+/// The user chooses the destination, so nothing is written outside it.
+#[tauri::command]
+pub async fn editor_export_frame_save(
+    app: tauri::AppHandle,
+    project_id: String,
+    at_ms: i64,
+) -> R<Option<String>> {
+    let recordings_root = app.state::<App>().core.paths.movies.join("Recordings");
+    let store = ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+
+    let (png, _w, _h, at, _duration_ms, _warnings) =
+        tauri::async_runtime::spawn_blocking(move || render_frame_png(dir, at_ms))
+            .await
+            .map_err(|err| format!("still export task failed: {err}"))?
+            .map_err(e)?;
+
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title(tr!("Export frame"))
+        .set_file_name(format!("frame-{at}.png"))
+        .add_filter(tr!("PNG image§file type in the save picker"), &["png"])
+        .save_file(move |f| {
+            let _ = tx.send(f);
+        });
+    let Some(f) = rx.await.map_err(e)? else { return Ok(None) };
+    let dst = f.into_path().map_err(e)?;
+    tokio::fs::write(&dst, &png).await.map_err(e)?;
+    Ok(Some(dst.display().to_string()))
 }
 
 /// RGBA8 → PNG bytes (truecolor+alpha, 8-bit). Pure encode — no ffmpeg

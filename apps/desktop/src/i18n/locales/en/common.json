@@ -650,6 +650,8 @@
   "Ripple move (shift later clips)": "Ripple move (shift later clips)",
   "Rate stretch (slow / speed up)": "Rate stretch (slow / speed up)",
   "Roll edit (move the cut between clips)": "Roll edit (move the cut between clips)",
+  "Save the current frame as a PNG": "Save the current frame as a PNG",
+  "Export frame": "Export frame",
   "Ripple trim on collision": "Ripple trim on collision",
   "Delete clip (Shift = ripple)": "Delete clip (Shift = ripple)",
   "Show this cheatsheet": "Show this cheatsheet",
