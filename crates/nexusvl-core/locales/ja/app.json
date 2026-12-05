@@ -270,5 +270,7 @@
   "Clip has no duration to detach": "クリップに分離できる長さがありません",
   "The media file is missing: {path}": "メディアファイルがありません: {path}",
   "This video has no audio track": "この動画には音声トラックがありません",
-  "This clip is already an audio clip": "このクリップはすでにオーディオクリップです"
+  "This clip is already an audio clip": "このクリップはすでにオーディオクリップです",
+  "Export frame": "フレームを書き出し",
+  "PNG image§file type in the save picker": "PNG 画像"
 }

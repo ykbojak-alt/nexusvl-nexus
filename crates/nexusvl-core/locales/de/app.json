@@ -285,5 +285,7 @@
   "Clip has no duration to detach": "Der Clip hat keine Dauer zum Extrahieren",
   "The media file is missing: {path}": "Die Mediendatei fehlt: {path}",
   "This video has no audio track": "Dieses Video hat keine Tonspur",
-  "This clip is already an audio clip": "Dieser Clip ist bereits ein Audioclip"
+  "This clip is already an audio clip": "Dieser Clip ist bereits ein Audioclip",
+  "Export frame": "Frame exportieren",
+  "PNG image§file type in the save picker": "PNG-Bild"
 }

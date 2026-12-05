@@ -754,5 +754,6 @@
   "Ripple move (shift later clips)": "リップル移動 (後続クリップをずらす)",
   "Ripple trim on collision": "衝突時にリップルトリム",
   "Rate stretch (slow / speed up)": "レートストレッチ (スロー / スピードアップ)",
-  "Chapter actions": "チャプターの操作"
+  "Chapter actions": "チャプターの操作",
+  "Roll edit (move the cut between clips)": "ロール編集 (クリップ間のカットを移動)"
 }

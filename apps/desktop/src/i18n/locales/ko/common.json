@@ -754,5 +754,6 @@
   "Ripple move (shift later clips)": "립플 이동 (다음 클립 이동)",
   "Ripple trim on collision": "충돌 시 립플 자르기",
   "Rate stretch (slow / speed up)": "속도 조절 (느리게 / 빠르게)",
-  "Chapter actions": "챕터 작업"
+  "Chapter actions": "챕터 작업",
+  "Roll edit (move the cut between clips)": "롤 편집 (클립 사이 컷 이동)"
 }

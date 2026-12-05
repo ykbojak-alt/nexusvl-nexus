@@ -754,5 +754,6 @@
   "Ripple move (shift later clips)": "Mover en cascada (desplaza clips posteriores)",
   "Ripple trim on collision": "Recorte ripple al colisionar",
   "Rate stretch (slow / speed up)": "Estiramiento de velocidad (ralentizar / acelerar)",
-  "Chapter actions": "Acciones del capítulo"
+  "Chapter actions": "Acciones del capítulo",
+  "Roll edit (move the cut between clips)": "Edición de roll (mover el corte entre clips)"
 }
