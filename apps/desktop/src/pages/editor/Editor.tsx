@@ -905,6 +905,12 @@ export function Editor() {
       return;
     }
     try {
+      // F-1 (CODEX-w0701920): the backend rewrites layers.json on disk — persist
+      // pending edits first or they are silently lost, same as detectScenes.
+      if (layersDirty) {
+        await invoke("recorder_project_layers_save", { projectId, layers, textClipStyles, markers });
+        setLayersDirty(false);
+      }
       const res = await invoke<{ removedMs: number; keptMs: number; segments: number; clipsDropped: number; clipsSplit: number }>(
         "recorder_project_cut_silences",
         { projectId, ranges: picked.map((r) => ({ startMs: r.startMs, endMs: r.endMs })) },
@@ -912,6 +918,10 @@ export function Editor() {
       setSilenceOpen(false);
       // The cut rewrites timeline segments + ripples layers on disk → reload.
       await reloadLayers();
+      // F-2: project.timeline.segments (overview/minimap) changed too — refetch.
+      try {
+        setProject(await invoke<Project>("recorder_project_get", { projectId }));
+      } catch {}
       notify(
         t("Silences cut"),
         t("{n} cut · removed {sec}s", { n: picked.length, sec: (res?.removedMs ?? 0) / 1000 }),
@@ -919,7 +929,7 @@ export function Editor() {
     } catch (e) {
       notify(t("Couldn't cut silences"), errText(e));
     }
-  }, [projectId, silenceRanges, silenceChecked, reloadLayers]);
+  }, [projectId, silenceRanges, silenceChecked, reloadLayers, layersDirty, layers, textClipStyles, markers]);
 
   // Relink a clip whose source media went missing: pick a replacement file, let
   // the backend rewrite every clip pointing at the old path, then reload.
