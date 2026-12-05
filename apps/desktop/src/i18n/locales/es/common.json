@@ -750,5 +750,7 @@
   "Select at least one silence to cut": "Selecciona al menos un silencio para cortar",
   "Silences cut": "Silencios cortados",
   "{n} cut · removed {sec}s": "{n} cortados · {sec}s eliminados",
-  "Frame step / pause / shuttle": "Paso de fotograma / pausa / avance"
+  "Frame step / pause / shuttle": "Paso de fotograma / pausa / avance",
+  "Ripple move (shift later clips)": "Mover en cascada (desplaza clips posteriores)",
+  "Ripple trim on collision": "Recorte ripple al colisionar"
 }

@@ -750,5 +750,7 @@
   "Select at least one silence to cut": "カットする無音を少なくとも 1 つ選択してください",
   "Silences cut": "無音をカットしました",
   "{n} cut · removed {sec}s": "{n} 件カット · {sec} 秒削除",
-  "Frame step / pause / shuttle": "フレーム送り / 一時停止 / シャトル"
+  "Frame step / pause / shuttle": "フレーム送り / 一時停止 / シャトル",
+  "Ripple move (shift later clips)": "リップル移動 (後続クリップをずらす)",
+  "Ripple trim on collision": "衝突時にリップルトリム"
 }
