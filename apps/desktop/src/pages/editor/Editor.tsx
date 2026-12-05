@@ -507,7 +507,8 @@ export function Editor() {
           return;
         }
         // Vim-style hjkl shuttle: h/j = frame step back/forward, k = pause,
-        // l = forward shuttle 1×→2×→4×. (J used to step back — now h does.)
+        // l = forward shuttle 1×→2×→4×, Shift+J = backward shuttle −1×→−4×
+        // (W-070.24; J used to step back — h took that role).
         if (!mod && (key === "h" || key === "j" || key === "k" || key === "l")) {
           e.preventDefault();
           if (key === "k") bridge.toggle();
@@ -515,6 +516,11 @@ export function Editor() {
             // Shuttle forward: first press plays at 1×, then escalates 2×→4×
             // (capped) on repeat presses while already playing (F-5).
             const next = bridge.playing ? Math.min(4, bridge.rate * 2) : 1;
+            bridge.cmd("editor_preview_play", { rate: next });
+          } else if (e.shiftKey && key === "j") {
+            // Shuttle backward: mirror of L — −1× first, then −2×→−4× on
+            // repeat presses while already reversing.
+            const next = bridge.playing && bridge.rate < 0 ? Math.max(-4, bridge.rate * 2) : -1;
             bridge.cmd("editor_preview_play", { rate: next });
           } else {
             bridge.cmd("editor_preview_step", { deltaFrames: key === "h" ? -1 : 1 });
@@ -2490,7 +2496,7 @@ function schedulePreviewChunk(
 /// Keep the schedule horizon filled; skip frames whose slot already passed.
 function pumpPreviewAudio(st: PreviewAudioState, sid: string, fps: number, rate: number) {
   const ctx = st.ctx;
-  if (!ctx) return;
+  if (!ctx || rate <= 0) return; // reverse shuttle is silent (W-070.24)
   const step = 1 / Math.max(1, fps) / Math.max(0.01, rate); // sec of ctx time per frame
   // Catch up after IPC stalls: drop frames whose slot already passed.
   while (st.nextTime < ctx.currentTime - 0.03) {
@@ -2771,13 +2777,16 @@ function PreviewPanel({ projectId, bridgeRef }: { projectId: string; bridgeRef: 
     [],
   );
 
-  // Schedule ahead while playing; stop everything otherwise.
+  // Schedule ahead while playing FORWARD; stop everything otherwise.
+  // Reverse shuttle (rate < 0, W-070.24) has no meaningful audio — the bus
+  // can't play backwards, so the preview goes silent while rewinding.
   const hasAudio = !!snap?.hasAudio;
+  const rate = snap?.rate ?? 1;
   useEffect(() => {
-    if (sessionId && playing && hasAudio) startAudio(sessionId);
+    if (sessionId && playing && hasAudio && rate > 0) startAudio(sessionId);
     else stopAudio();
     return () => stopAudio();
-  }, [sessionId, playing, hasAudio, startAudio, stopAudio]);
+  }, [sessionId, playing, hasAudio, rate, startAudio, stopAudio]);
 
   // Mute is a gain node — scheduled chunks keep flowing so unmute is instant.
   useEffect(() => {
@@ -2996,6 +3005,7 @@ const CHEATSHEET: { keys: string; label: string }[] = [
   { keys: "Space", label: "Play / pause" },
   { keys: "← / →", label: "Step one frame" },
   { keys: "H / J / K / L", label: "Frame step / pause / shuttle" },
+  { keys: "Shift+J", label: "Shuttle backward (−1×→−4×)" },
   { keys: "S", label: "Split clip at playhead" },
   { keys: "Ctrl+D", label: "Duplicate clip" },
   { keys: "Alt+← / →", label: "Nudge clip (±100 ms; Shift = 1 s)" },

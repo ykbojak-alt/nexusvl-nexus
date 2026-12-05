@@ -123,10 +123,12 @@ const recState = { state: "idle" as "idle" | "recording", since: 0 };
 const prevState = { state: "paused" as "idle" | "paused" | "playing", posMs: 0, since: 0, rate: 1, durationMs: 12_000 };
 function prevSnapshot() {
   const elapsed = prevState.state === "playing" ? (Date.now() - prevState.since) * prevState.rate : 0;
-  const positionMs = Math.min(prevState.durationMs, Math.round(prevState.posMs + elapsed));
-  if (positionMs >= prevState.durationMs && prevState.state === "playing") {
+  // Negative rate (reverse shuttle, W-070.24) walks back to 0 and pauses.
+  const positionMs = Math.min(prevState.durationMs, Math.max(0, Math.round(prevState.posMs + elapsed)));
+  const hitEnd = prevState.rate > 0 ? positionMs >= prevState.durationMs : positionMs <= 0;
+  if (hitEnd && prevState.state === "playing") {
     prevState.state = "paused";
-    prevState.posMs = prevState.durationMs;
+    prevState.posMs = positionMs;
     prevState.since = Date.now();
   }
   return {

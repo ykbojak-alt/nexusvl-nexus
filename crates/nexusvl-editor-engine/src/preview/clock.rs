@@ -99,7 +99,10 @@ impl PlaybackClock {
         if self.state == ClockState::Idle || self.state == ClockState::Error {
             return Err(format!("cannot play from {:?}", self.state));
         }
-        self.rate = rate.clamp(0.1, 8.0);
+        // Sign-preserving magnitude clamp (W-070.24): negative rates are
+        // reverse shuttle; |rate| < 0.1 snaps to ±0.1, 0 → +0.1 forward.
+        let mag = rate.abs().clamp(0.1, 8.0);
+        self.rate = if rate < 0.0 { -mag } else { mag };
         match self.state {
             ClockState::Ready | ClockState::Paused => self.set_state(ClockState::Playing),
             ClockState::Scrubbing | ClockState::Seeking => {
@@ -145,17 +148,21 @@ impl PlaybackClock {
     }
 
     /// Advance playhead by `dt_ms` wall time. Only advances while Playing;
-    /// clamps at duration end → Paused.
+    /// clamps at either end → Paused (negative rate walks back to 0,
+    /// W-070.24 reverse shuttle).
     pub fn tick(&mut self, dt_ms: i64) {
-        if self.state != ClockState::Playing || self.rate <= 0.0 {
+        if self.state != ClockState::Playing || self.rate == 0.0 {
             return;
         }
         let next = self.position_ms + (dt_ms as f64 * self.rate) as i64;
-        if next >= self.duration_ms {
+        if self.rate > 0.0 && next >= self.duration_ms {
             self.position_ms = self.duration_ms;
             self.set_state(ClockState::Paused);
+        } else if self.rate < 0.0 && next <= 0 {
+            self.position_ms = 0;
+            self.set_state(ClockState::Paused);
         } else {
-            self.position_ms = next;
+            self.position_ms = next.clamp(0, self.duration_ms.max(0));
         }
         self.events.push(PlaybackEvent::TimeUpdated { out_ms: self.position_ms });
     }
@@ -287,6 +294,37 @@ mod tests {
         let mut c = PlaybackClock::default();
         assert!(c.play(1.0).is_err());
         assert!(c.step(1, 30).is_err());
+    }
+
+    #[test]
+    fn reverse_rate_walks_backward_and_stops_at_zero() {
+        let mut c = PlaybackClock::default();
+        c.open(10_000);
+        c.seek(5000);
+        c.finish_seek();
+        c.play(-2.0).unwrap();
+        assert_eq!(c.state(), ClockState::Playing);
+        assert_eq!(c.rate(), -2.0);
+        c.tick(500); // -2.0 × 500ms = -1000ms
+        assert_eq!(c.position_ms(), 4000);
+        // Clamp at 0 → pause, never negative.
+        for _ in 0..10 {
+            c.tick(500);
+        }
+        assert_eq!(c.position_ms(), 0);
+        assert_eq!(c.state(), ClockState::Paused);
+    }
+
+    #[test]
+    fn play_rate_sign_and_magnitude_clamp() {
+        let mut c = PlaybackClock::default();
+        c.open(10_000);
+        c.play(-0.01).unwrap();
+        assert_eq!(c.rate(), -0.1, "tiny negative snaps to -0.1");
+        c.play(-99.0).unwrap();
+        assert_eq!(c.rate(), -8.0, "magnitude caps at 8");
+        c.play(0.0).unwrap();
+        assert_eq!(c.rate(), 0.1, "zero falls back to forward crawl");
     }
 
     #[test]
