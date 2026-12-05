@@ -67,12 +67,12 @@
 - **Settings:** `Settings -> ComfyUI server` = `http://127.0.0.1:8188` (empty = same default).
 - **Steps:** (1) `comfyui_status` -> expect `ok:true`, url/version/queue/gpu_info. (2) `comfyui_scan` episodeDir=`F:\CONTENT\DAvinci\Vi\1x01` -> expect frames 119, pairs 118, promptsFile `H3_prompts_1x01.md`, outDir `...\VIDEO_NEW`, done 5 / todo 113 on that dataset (after clip-name fix), all pairs `hasPrompt:true`. (3) `comfyui_start` variants=1, clipSeconds=5, turbo=true, aspect `9:16` -> expect `run_id`; second start while active should error. (4) Watch `nexusvl://comfy` events: run running, clip queued/uploading/running/done, optional progress only when WS connected. (5) Verify new `VIDEO_NEW\NNN-NNN_v1.mp4` (>100 KB) + `_meta\NNN-NNN_v1.json` (first/last/variant/seed/seconds/prompt_file). (6) Re-scan: done increases, todo decreases.
 - **Stop/cancel:** Cancel in UI (`comfyui_cancel`) sets flag, interrupts queue, emits cancelled run event; existing mp4/_meta are kept.
-- **State/resume:** run state is **in-memory** (app restart loses progress tracking), but generated mp4/_meta persist on disk and resume skips already-done clips.
+- **State/resume:** (superseded by W-072) live run progress was in-memory before W-072; W-072 persists last-run state to `<out_dir>/_run/last-run.json` (`comfyui_last_run` / UI banner after restart, F-N9). Generated mp4/_meta still persist on disk and resume skips already-done clips.
 - **Watch for:** launch.log (`comfyui ... failed/poll failed/ws unavailable/meta write failed`), ComfyUI console for `ptxas 0xC0000142` / OOM; non-5s clip length may trigger Triton kernel rebuild risk.
 
 ### W-072 - ComfyUI run persistence + operator checklist
 
-- **Last-run contract:** runner persists `<out_dir>/_run/last-run.json` (atomic write) with `{ run_id, started_at, updated_at, status, done, total, failed, errors }`.
+- **Last-run contract:** runner persists `<out_dir>/_run/last-run.json` (atomic write) with `{ run_id, started_at, updated_at, status, done, total, failed, errors }`. `started_at`/`updated_at` are **epoch milliseconds UTC numbers** (not ISO strings); frontend reads them as numbers (`shortAgo`).
   - `status`: run lifecycle (`running` / `done` / `cancelled` / `error` / `crashed` as reported by runner).
   - Written at run start and on each run-state update (progress/completion/failure/cancel); `updated_at` advances on writes. `failed` counts clips that ended in error; `errors` keeps recent unique error strings.
   - Tauri command: `comfyui_last_run(out_dir)` -> `{ ok, run | null }` (reads persisted record; `run=null` when none).
