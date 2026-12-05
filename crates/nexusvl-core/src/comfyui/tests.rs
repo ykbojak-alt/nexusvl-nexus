@@ -902,3 +902,312 @@ async fn cancel_during_queue_wait_aborts_promptly() {
     }
     assert!(saw_cancelled, "expected run cancelled event");
 }
+
+// ------------------------------------------------------- W-072 nightfix tests
+
+/// F-N9: last-run.json round-trips exactly the SPARK `LastRun` shape —
+/// epoch-millis numbers, always-an-array `errors`, string `status`.
+#[test]
+fn last_run_roundtrip_shape() {
+    let dir = std::env::temp_dir().join(format!("nexusvl-comfy-lr-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let lr = LastRun {
+        run_id: "run-1-0".into(),
+        started_at: 1_700_000_000_000,
+        updated_at: 1_700_000_120_000,
+        status: "error".into(),
+        done: 41,
+        total: 118,
+        failed: 3,
+        errors: vec!["Node OOM: CUDA out of memory".into(), "lost from queue".into()],
+    };
+    write_last_run(&dir, &lr);
+    let raw: Value =
+        serde_json::from_str(&std::fs::read_to_string(last_run_path(&dir)).unwrap()).unwrap();
+    // Exact on-disk field names / types (what the Tauri reader parses).
+    assert_eq!(raw["run_id"], "run-1-0");
+    assert!(raw["started_at"].is_number(), "started_at must be a JSON number");
+    assert!(raw["updated_at"].is_number(), "updated_at must be a JSON number");
+    assert_eq!(raw["started_at"].as_i64(), Some(1_700_000_000_000));
+    assert_eq!(raw["status"], "error");
+    assert_eq!(raw["done"], 41);
+    assert_eq!(raw["total"], 118);
+    assert_eq!(raw["failed"], 3);
+    assert!(raw["errors"].is_array());
+    assert_eq!(raw["errors"].as_array().unwrap().len(), 2);
+
+    let back = read_last_run(&dir).unwrap();
+    assert_eq!(back.run_id, "run-1-0");
+    assert_eq!(back.status, "error");
+    assert_eq!(back.failed, 3);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `errors` is ALWAYS an array, even with zero failures — the frontend does
+/// `errors.length`/`.filter(Boolean)` and would crash on null/absent.
+#[test]
+fn last_run_errors_always_array() {
+    let dir = std::env::temp_dir().join(format!("nexusvl-comfy-lrz-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    write_last_run(
+        &dir,
+        &LastRun {
+            run_id: "r".into(),
+            started_at: 1,
+            updated_at: 2,
+            status: "done".into(),
+            done: 5,
+            total: 5,
+            failed: 0,
+            errors: vec![],
+        },
+    );
+    let raw: Value =
+        serde_json::from_str(&std::fs::read_to_string(last_run_path(&dir)).unwrap()).unwrap();
+    assert_eq!(raw["errors"], json!([]));
+    assert_eq!(read_last_run(&dir).unwrap().errors.len(), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A leftover `running` on disk = the process died mid-run → read back as
+/// `crashed`. Missing file → `None`, never a panic.
+#[test]
+fn last_run_running_reads_as_crashed_and_missing_is_none() {
+    let dir = std::env::temp_dir().join(format!("nexusvl-comfy-lrc-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // Missing file first.
+    assert!(read_last_run(&dir).is_none());
+    write_last_run(
+        &dir,
+        &LastRun {
+            run_id: "r".into(),
+            started_at: 1,
+            updated_at: 2,
+            status: "running".into(),
+            done: 10,
+            total: 20,
+            failed: 1,
+            errors: vec!["x".into()],
+        },
+    );
+    assert_eq!(read_last_run(&dir).unwrap().status, "crashed");
+    // Corrupt file → None (no panic).
+    std::fs::write(last_run_path(&dir), b"{not json").unwrap();
+    assert!(read_last_run(&dir).is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// F-N6: the error summary keeps only the last MAX_ERROR_LINES unique
+/// lines (newest last), counting every failure.
+#[test]
+fn run_record_keeps_last_unique_errors() {
+    let mut rec = RunRecord {
+        run_id: "r".into(),
+        started_at: 0,
+        done: 0,
+        total: 0,
+        failed: 0,
+        errors: vec![],
+    };
+    rec.note_error("A: boom");
+    rec.note_error("B: bang");
+    rec.note_error("A: boom"); // duplicate moves to tail
+    rec.note_error("C: crash");
+    rec.note_error("D: dead");
+    assert_eq!(rec.failed, 5);
+    // last 3 unique: B dropped, order B?→ A?→ C → so ["A: boom","C: crash","D: dead"]
+    assert_eq!(rec.errors, vec!["A: boom", "C: crash", "D: dead"]);
+}
+
+/// F-N6: a `run` event carrying the summary serializes `failed` + `errors`;
+/// a clean run omits both (additive optional fields).
+#[test]
+fn run_event_failed_errors_additive() {
+    let rec = RunRecord {
+        run_id: "r1".into(),
+        started_at: 0,
+        done: 5,
+        total: 9,
+        failed: 2,
+        errors: vec!["disk write failed".into()],
+    };
+    let v = serde_json::to_value(final_run_event(&rec, RunStatus::Done, 5, 9)).unwrap();
+    assert_eq!(v["type"], "run");
+    assert_eq!(v["failed"], 2);
+    assert_eq!(v["errors"], json!(["disk write failed"]));
+
+    let clean = RunRecord { failed: 0, errors: vec![], ..rec };
+    let v2 = serde_json::to_value(final_run_event(&clean, RunStatus::Done, 9, 9)).unwrap();
+    assert!(v2.get("failed").is_none());
+    assert!(v2.get("errors").is_none());
+}
+
+/// F-N6: history_error keeps node_type + first exception line and allows
+/// up to ~400 chars (not the old 160).
+#[test]
+fn history_error_keeps_node_and_first_line() {
+    let long = format!(
+        "torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB. {}",
+        "x".repeat(500)
+    );
+    let rec = json!({
+        "status": {"messages": [["execution_error", {"node_type": "MiniMaxH3ImageToVideo", "exception_message": long}]]}
+    });
+    let s = history_error(&rec);
+    assert!(s.starts_with("MiniMaxH3ImageToVideo: torch.OutOfMemoryError: CUDA out of memory"));
+    // node_type prefix + first line + up to 400 chars of body → >160.
+    assert!(s.chars().count() > 160, "old 160-char cap regressed: {s}");
+}
+
+/// F-N7: a write failure is non-retryable — one `disk write failed`
+/// clip error, no repeated `/view` re-downloads, the run still finishes.
+#[tokio::test]
+async fn disk_write_failure_is_non_retryable() {
+    use axum::body::Bytes;
+    use axum::extract::State;
+    use axum::routing::{get, post};
+    use axum::{Json, Router};
+    use std::sync::atomic::AtomicUsize;
+
+    async fn queue() -> Json<Value> {
+        Json(json!({"queue_running": [], "queue_pending": []}))
+    }
+    async fn upload() -> Json<Value> {
+        Json(json!({"name": "up.png", "subfolder": ""}))
+    }
+    async fn prompt() -> Json<Value> {
+        Json(json!({"prompt_id": "pid-ok"}))
+    }
+    async fn history() -> Json<Value> {
+        Json(json!({
+            "pid-ok": {
+                "status": {"status_str": "success", "completed": true, "messages": []},
+                "outputs": {"92": {"videos": [{"filename": "clip.mp4", "subfolder": "", "type": "output"}]}},
+            }
+        }))
+    }
+    async fn view(State(n): State<Arc<AtomicUsize>>) -> Bytes {
+        n.fetch_add(1, Ordering::Relaxed);
+        Bytes::from_static(b"MP4")
+    }
+
+    let views = Arc::new(AtomicUsize::new(0));
+    let app = Router::new()
+        .route("/queue", get(queue))
+        .route("/upload/image", post(upload))
+        .route("/prompt", post(prompt))
+        .route("/history/{pid}", get(history))
+        .route("/view", get(view))
+        .with_state(views.clone());
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+
+    let tmp = tempfile::tempdir().unwrap();
+    let ep = test_episode(tmp.path());
+    // Force the write to fail: put a DIRECTORY where the `.part` file must go.
+    let out = ep.join("VIDEO_NEW");
+    std::fs::create_dir_all(out.join("001-002_v1.mp4.part")).unwrap();
+    let mut spec = test_spec(ep);
+    spec.wait_for_empty_queue = false;
+    spec.clip_timeout_seconds = 30;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let client = Client::new(&format!("http://127.0.0.1:{port}"));
+    let out_run = run_episode(&client, &spec, "r-disk", tx, Arc::new(AtomicBool::new(false))).await;
+    assert_eq!((out_run.done, out_run.total), (0, 1));
+    assert!(out_run.error.is_none());
+    // Non-retryable: exactly ONE /view (no 3× re-download).
+    assert_eq!(views.load(Ordering::Relaxed), 1, "disk failure must not re-download");
+    let mut err_msg = None;
+    while let Ok(ev) = rx.try_recv() {
+        if let ComfyEvent::Clip { status, error, .. } = ev {
+            if status == ClipStatus::Error {
+                err_msg = error;
+            }
+        }
+    }
+    assert!(
+        err_msg.as_deref().unwrap_or("").contains("disk write failed"),
+        "unexpected error: {err_msg:?}"
+    );
+}
+
+/// F-N5: when the prompt vanishes from history+queue AND the server is
+/// gone, the clip error says so ("unreachable") instead of "lost from
+/// queue" — the diagnostic an unattended operator needs.
+#[tokio::test]
+async fn lost_from_queue_reports_unreachable_when_server_down() {
+    use axum::routing::{get, post};
+    use axum::{Json, Router};
+
+    async fn empty_queue() -> Json<Value> {
+        Json(json!({"queue_running": [], "queue_pending": []}))
+    }
+    async fn upload() -> Json<Value> {
+        Json(json!({"name": "up.png", "subfolder": ""}))
+    }
+    async fn prompt() -> Json<Value> {
+        Json(json!({"prompt_id": "pid-gone"}))
+    }
+    async fn history() -> Json<Value> {
+        Json(json!({})) // record never appears; queue also empty → lost
+    }
+    // NOTE: no /system_stats route → the F-N5 probe returns 404 → "down".
+    let app = Router::new()
+        .route("/queue", get(empty_queue))
+        .route("/upload/image", post(upload))
+        .route("/prompt", post(prompt))
+        .route("/history/{pid}", get(history));
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+
+    let tmp = tempfile::tempdir().unwrap();
+    let ep = test_episode(tmp.path());
+    let mut spec = test_spec(ep);
+    spec.wait_for_empty_queue = false;
+    spec.clip_timeout_seconds = 5; // bound the retry dance for the test
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let client = Client::new(&format!("http://127.0.0.1:{port}"));
+    let _ = run_episode(&client, &spec, "r-lost", tx, Arc::new(AtomicBool::new(false))).await;
+    // The diagnostic lands on the first attempt's error (Retrying or Error) —
+    // the operator sees it immediately, before the retry dance.
+    let mut saw_unreachable = false;
+    while let Ok(ev) = rx.try_recv() {
+        if let ComfyEvent::Clip { error, .. } = ev {
+            if let Some(e) = error {
+                saw_unreachable |= e.contains("unreachable");
+            }
+        }
+    }
+    assert!(saw_unreachable, "expected 'ComfyUI unreachable' clip diagnostic");
+}
+
+/// F-N9: a run writes last-run.json on start and final; a done run ends
+/// as `status:"done"` with `total` matching the todo count.
+#[tokio::test]
+async fn run_episode_persists_last_run() {
+    let (base, _mock) = mock_comfy_server().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let ep = test_episode(tmp.path());
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let client = Client::new(&base);
+    let out = run_episode(
+        &client,
+        &test_spec(ep.clone()),
+        "r-persist",
+        tx,
+        Arc::new(AtomicBool::new(false)),
+    )
+    .await;
+    assert_eq!((out.done, out.total), (1, 1));
+    let lr = read_last_run(&ep.join("VIDEO_NEW")).expect("last-run.json written");
+    assert_eq!(lr.run_id, "r-persist");
+    assert_eq!(lr.status, "done");
+    assert_eq!((lr.done, lr.total, lr.failed), (1, 1, 0));
+    assert!(lr.errors.is_empty());
+    assert!(lr.started_at > 0 && lr.updated_at >= lr.started_at);
+}

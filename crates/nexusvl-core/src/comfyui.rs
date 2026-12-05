@@ -65,6 +65,10 @@ pub enum RunStatus {
     Done,
     Cancelled,
     Error,
+    /// Only ever produced when READING `_run/last-run.json`: a run left
+    /// `running` on disk means the process died mid-run (F-N9). Never
+    /// emitted as a live event.
+    Crashed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +104,13 @@ pub enum ComfyEvent {
         /// drain"). Additive — older consumers ignore it.
         #[serde(skip_serializing_if = "Option::is_none")]
         note: Option<String>,
+        /// Clips that ended in `error` so far (F-N6) — makes "done 40/118,
+        /// 3 failed" legible instead of a bare `done` that hides failures.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        failed: Option<i64>,
+        /// Last few unique clip error lines (F-N6), newest last.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        errors: Option<Vec<String>>,
     },
     Clip {
         run_id: String,
@@ -505,6 +516,202 @@ pub fn write_meta(
     Ok(())
 }
 
+// ------------------------------------------------------- last-run.json (F-N9)
+
+/// On-disk run snapshot written to `<out>/_run/last-run.json` so an app
+/// restart can still say "last run: 41/118, 3 errors, crashed" (F-N9).
+/// Field names/shapes match the SPARK `LastRun` type exactly:
+/// `started_at`/`updated_at` are epoch-millisecond numbers (UTC), `errors`
+/// is ALWAYS an array (empty when none), `status` is a plain string.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LastRun {
+    pub run_id: String,
+    pub started_at: i64,
+    pub updated_at: i64,
+    pub status: String,
+    pub done: i64,
+    pub total: i64,
+    pub failed: i64,
+    #[serde(default)]
+    pub errors: Vec<String>,
+}
+
+/// `<out>/_run/last-run.json`.
+pub fn last_run_path(out_dir: &Path) -> PathBuf {
+    out_dir.join("_run").join("last-run.json")
+}
+
+/// Write the snapshot atomically (temp + rename, like the mp4 publish) so
+/// a crash mid-write never leaves a half JSON the reader chokes on.
+/// Best-effort: persistence must never abort a run.
+pub fn write_last_run(out_dir: &Path, run: &LastRun) {
+    let path = last_run_path(out_dir);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let Ok(text) = serde_json::to_string_pretty(run) else {
+        return;
+    };
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, text).is_ok() {
+        // Windows rename over an existing file needs the target gone first.
+        let _ = std::fs::remove_file(&path);
+        if std::fs::rename(&tmp, &path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
+}
+
+/// Read `<out>/_run/last-run.json` for the UI banner. Never fails on a
+/// missing/corrupt file — a leftover `running` status is reported as
+/// `crashed` (the process died mid-run; nothing is actually executing).
+pub fn read_last_run(out_dir: &Path) -> Option<LastRun> {
+    let text = std::fs::read_to_string(last_run_path(out_dir)).ok()?;
+    let mut run: LastRun = serde_json::from_str(&text).ok()?;
+    if run.status == "running" {
+        run.status = "crashed".into();
+    }
+    Some(run)
+}
+
+/// Running tally kept inside `run_episode` and flushed to disk on start,
+/// after every clip, and on the final state change.
+struct RunRecord {
+    run_id: String,
+    started_at: i64,
+    done: i64,
+    total: i64,
+    failed: i64,
+    errors: Vec<String>,
+}
+
+/// `MAX_ERROR_LINES` newest unique error lines are retained for the
+/// snapshot/event summary (F-N6) — enough to see the cause class, not a
+/// wall of 118 identical lines.
+const MAX_ERROR_LINES: usize = 3;
+
+impl RunRecord {
+    fn note_error(&mut self, err: &str) {
+        self.failed += 1;
+        let line = err.lines().next().unwrap_or(err).trim().to_string();
+        // Unique set, newest last: drop an earlier duplicate, cap the tail.
+        if let Some(pos) = self.errors.iter().position(|e| e == &line) {
+            self.errors.remove(pos);
+        }
+        self.errors.push(line);
+        if self.errors.len() > MAX_ERROR_LINES {
+            let drop = self.errors.len() - MAX_ERROR_LINES;
+            self.errors.drain(0..drop);
+        }
+    }
+
+    fn snapshot(&self, status: RunStatus) -> LastRun {
+        LastRun {
+            run_id: self.run_id.clone(),
+            started_at: self.started_at,
+            updated_at: crate::util::now_ms(),
+            status: status_name(status).to_string(),
+            done: self.done,
+            total: self.total,
+            failed: self.failed,
+            errors: self.errors.clone(),
+        }
+    }
+
+    fn write(&self, out_dir: &Path, status: RunStatus) {
+        write_last_run(out_dir, &self.snapshot(status));
+    }
+}
+
+/// `RunStatus` → the snake_case wire string (matches serde).
+fn status_name(s: RunStatus) -> &'static str {
+    match s {
+        RunStatus::Running => "running",
+        RunStatus::Done => "done",
+        RunStatus::Cancelled => "cancelled",
+        RunStatus::Error => "error",
+        RunStatus::Crashed => "crashed",
+    }
+}
+
+/// Per-clip disk budget for the free-space precheck: a 5 s 9:16 clip is
+/// ~1–3 MB, but .part + final + slack makes 4 MB a safe planning figure.
+const BYTES_PER_CLIP: u64 = 4 * 1024 * 1024;
+
+/// Free bytes available on the volume holding `dir` (creating it first so
+/// the probe measures the real target). `None` when it can't be measured —
+/// callers must treat that as "unknown, don't block the run".
+#[cfg(windows)]
+pub fn free_space(dir: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDiskFreeSpaceExW(
+            lp_directory_name: *const u16,
+            lp_free_bytes_available: *mut u64,
+            lp_total_number_of_bytes: *mut u64,
+            lp_total_number_of_free_bytes: *mut u64,
+        ) -> i32;
+    }
+    let _ = std::fs::create_dir_all(dir);
+    let mut wide: Vec<u16> = dir.as_os_str().encode_wide().collect();
+    wide.push(0);
+    let mut free: u64 = 0;
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut())
+    };
+    (ok != 0).then_some(free)
+}
+
+/// Unix: `statvfs(dir).f_bavail * f_frsize`. `None` if the call fails.
+#[cfg(unix)]
+pub fn free_space(dir: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    #[repr(C)]
+    struct StatVfs {
+        f_bsize: u64,
+        f_frsize: u64,
+        f_blocks: u64,
+        f_bfree: u64,
+        f_bavail: u64,
+        f_files: u64,
+        f_ffree: u64,
+        f_favail: u64,
+        f_fsid: u64,
+        f_flag: u64,
+        f_namemax: u64,
+        f_spare: [u64; 6],
+    }
+    extern "C" {
+        fn statvfs(path: *const std::os::raw::c_char, buf: *mut StatVfs) -> i32;
+    }
+    let _ = std::fs::create_dir_all(dir);
+    let cpath = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+    let mut st: StatVfs = unsafe { std::mem::zeroed() };
+    let rc = unsafe { statvfs(cpath.as_ptr(), &mut st) };
+    (rc == 0).then(|| st.f_bavail.saturating_mul(st.f_frsize))
+}
+
+/// Free-space precheck against `clips × BYTES_PER_CLIP`. `Ok(())` when
+/// there's room (or the volume size is unknowable); `Err(message)` when
+/// the run must not start (F-N7).
+fn check_free_space(out_dir: &Path, clips: i64) -> Result<()> {
+    let Some(free) = free_space(out_dir) else {
+        return Ok(()); // can't measure — don't block on a guess
+    };
+    let need = (clips.max(0) as u64).saturating_mul(BYTES_PER_CLIP);
+    if free < need {
+        bail!(
+            "not enough disk space in {}: need ~{} MB for {} clips, {} MB free",
+            out_dir.display(),
+            need / 1_000_000,
+            clips,
+            free / 1_000_000
+        );
+    }
+    Ok(())
+}
+
 /// `parse_md` port: `{(first,last): (prompt, seconds)}` in document order.
 /// `clip_seconds` fills the "Picture 2 aligns with X.XX seconds" line and
 /// the per-pair duration (runner.py hardcoded the module constant).
@@ -862,7 +1069,7 @@ fn clip_event(
 }
 
 fn run_event(run_id: &str, status: RunStatus, done: i64, total: i64) -> ComfyEvent {
-    run_event_note(run_id, status, done, total, None)
+    run_event_full(run_id, status, done, total, None, None, None)
 }
 
 fn run_event_note(
@@ -872,7 +1079,21 @@ fn run_event_note(
     total: i64,
     note: Option<String>,
 ) -> ComfyEvent {
-    ComfyEvent::Run { run_id: run_id.into(), status, done, total, note }
+    run_event_full(run_id, status, done, total, note, None, None)
+}
+
+/// Run event with the full F-N6 summary. `failed`/`errors` are attached
+/// only when there is something to report (additive, optional fields).
+fn run_event_full(
+    run_id: &str,
+    status: RunStatus,
+    done: i64,
+    total: i64,
+    note: Option<String>,
+    failed: Option<i64>,
+    errors: Option<Vec<String>>,
+) -> ComfyEvent {
+    ComfyEvent::Run { run_id: run_id.into(), status, done, total, note, failed, errors }
 }
 
 /// Cancellable sleep — `true` when the run was cancelled.
@@ -962,21 +1183,24 @@ fn history_output_files(rec: &Value) -> Vec<(String, String)> {
 
 /// `execution_error` detail from a history record's status messages
 /// (runner.py `m[0]=="execution_error"` → node_type + exception_message).
+/// F-N6: keep `node_type` AND up to 400 chars incl. traceback, but lead
+/// with the FIRST line of the exception (the class + message an operator
+/// reads first — "torch.OutOfMemoryError: CUDA out of memory…"). The tail
+/// (sizes, the OOM node) still rides along for context.
 fn history_error(rec: &Value) -> String {
     if let Some(messages) = rec.pointer("/status/messages").and_then(Value::as_array) {
         for m in messages {
             if m.get(0).and_then(Value::as_str) == Some("execution_error") {
                 let d = &m[1];
-                return format!(
-                    "{}: {}",
-                    d.get("node_type").and_then(Value::as_str).unwrap_or("?"),
-                    truncate(
-                        d.get("exception_message")
-                            .and_then(Value::as_str)
-                            .unwrap_or(""),
-                        160
-                    )
-                );
+                let node = d.get("node_type").and_then(Value::as_str).unwrap_or("?");
+                let msg = d.get("exception_message").and_then(Value::as_str).unwrap_or("");
+                let first = msg.trim().lines().next().unwrap_or("").trim();
+                let body = truncate(msg.trim(), 400);
+                return if body == first {
+                    format!("{node}: {first}")
+                } else {
+                    format!("{node}: {first} — {body}")
+                };
             }
         }
     }
@@ -997,6 +1221,17 @@ enum ClipOutcome {
     Done,
     /// Terminal failure description (retryable by the attempts loop).
     Failed(String),
+    /// Non-retryable failure (e.g. disk write failed): retrying can only
+    /// repeat it and re-download bytes pointlessly (F-N7). Aborts the clip
+    /// immediately, no further attempts.
+    Fatal(String),
+}
+
+/// Classified clip failure carried out of the poll loop: `Retry` feeds the
+/// bounded attempts; `Fatal` ends this clip on the spot (F-N7).
+enum ClipFail {
+    Retry(String),
+    Fatal(String),
 }
 
 /// `GET /history/{pid}` evaluation — runner.py's inner poll body:
@@ -1024,6 +1259,15 @@ async fn check_history(
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 if let Ok(h2) = client.history(pid).await {
                     if h2.get(pid).is_none() {
+                        // F-N5: distinguish "my prompt vanished" from "the
+                        // whole server died" — one cheap probe before the
+                        // 3×90 s retry dance. An unreachable server is the
+                        // real cause; say so instead of "lost from queue".
+                        if client.system_stats().await.is_err() {
+                            return ClipOutcome::Failed(
+                                "ComfyUI unreachable — is the server running?".into(),
+                            );
+                        }
                         return ClipOutcome::Failed("lost from queue".into());
                     }
                 }
@@ -1053,7 +1297,11 @@ async fn check_history(
     let dst = out_dir.join(&t.dst_name);
     let part = out_dir.join(format!("{}.part", t.dst_name));
     if let Err(e) = tokio::fs::write(&part, &bytes).await {
-        return ClipOutcome::Failed(format!("write {}: {e}", part.display()));
+        // F-N7: a disk that refused the write won't accept it 90 s later;
+        // retrying only re-downloads the same mp4 into the same full disk.
+        tracing::warn!("comfyui clip write failed ({}): {e}", part.display());
+        let _ = tokio::fs::remove_file(&part).await;
+        return ClipOutcome::Fatal("disk write failed — check free space".into());
     }
     if dst.exists() {
         let _ = tokio::fs::remove_file(&dst).await;
@@ -1061,8 +1309,11 @@ async fn check_history(
     match tokio::fs::rename(&part, &dst).await {
         Ok(()) => ClipOutcome::Done,
         Err(e) => {
+            // Same reasoning: a rename failure is disk/permission state,
+            // not a transient remote hiccup — don't re-download.
             let _ = tokio::fs::remove_file(&part).await;
-            ClipOutcome::Failed(format!("rename {}: {e}", dst.display()))
+            tracing::warn!("comfyui clip rename failed ({}): {e}", dst.display());
+            ClipOutcome::Fatal("disk write failed — check free space".into())
         }
     }
 }
@@ -1124,11 +1375,23 @@ pub async fn run_episode(
         );
     }
 
+    // F-N9: the on-disk run record is created before the scan so even a
+    // scan failure leaves "what happened" behind for the restart banner.
+    let mut record = RunRecord {
+        run_id: run_id.to_string(),
+        started_at: crate::util::now_ms(),
+        done: 0,
+        total: 0,
+        failed: 0,
+        errors: Vec::new(),
+    };
+
     // --- scan + todo (runner.py main(), minus start/end filters) --------
     let scan = match scan_episode(&ep, Some(&out_dir), spec.variants) {
         Ok(s) => s,
         Err(e) => {
             let _ = events.send(run_event(run_id, RunStatus::Error, 0, 0));
+            record.write(&out_dir, RunStatus::Error);
             return RunOutput { done: 0, total: 0, error: Some(format!("{e:#}")) };
         }
     };
@@ -1171,9 +1434,20 @@ pub async fn run_episode(
         }
     }
     let total = todo.len() as i64;
+    record.total = total;
+    // F-N7 pre-check: refuse to start a run that can't possibly fit the
+    // clips on disk (variants×pairs×~4 MB) — better than filling it up.
+    if let Err(e) = check_free_space(&out_dir, total) {
+        let _ = events.send(run_event(run_id, RunStatus::Error, 0, total));
+        record.note_error(&format!("{e:#}"));
+        record.write(&out_dir, RunStatus::Error);
+        return RunOutput { done: 0, total, error: Some(format!("{e:#}")) };
+    }
     let _ = events.send(run_event(run_id, RunStatus::Running, 0, total));
+    record.write(&out_dir, RunStatus::Running);
     if total == 0 {
         let _ = events.send(run_event(run_id, RunStatus::Done, 0, 0));
+        record.write(&out_dir, RunStatus::Done);
         return RunOutput { done: 0, total: 0, error: None };
     }
 
@@ -1181,6 +1455,7 @@ pub async fn run_episode(
         Ok(a) => a.to_string(),
         Err(e) => {
             let _ = events.send(run_event(run_id, RunStatus::Error, 0, total));
+            record.write(&out_dir, RunStatus::Error);
             return RunOutput { done: 0, total, error: Some(format!("{e:#}")) };
         }
     };
@@ -1234,7 +1509,10 @@ pub async fn run_episode(
             }
         }
         if let Some(err) = upload_err {
-            let _ = events.send(clip_event(run_id, t, ClipStatus::Error, None, None, Some(err)));
+            let _ = events.send(clip_event(run_id, t, ClipStatus::Error, None, None, Some(err.clone())));
+            record.note_error(&err);
+            record.done = done;
+            record.write(&out_dir, RunStatus::Running);
             continue;
         }
 
@@ -1292,28 +1570,26 @@ pub async fn run_episode(
                 }
             }
             if deadline_hit {
+                let msg = format!("clip timed out after {}s", spec.clip_timeout_seconds);
                 let _ = events.send(clip_event(
-                    run_id,
-                    t,
-                    ClipStatus::Error,
-                    None,
-                    None,
-                    Some(format!("clip timed out after {}s", spec.clip_timeout_seconds)),
+                    run_id, t, ClipStatus::Error, None, None, Some(msg.clone()),
                 ));
+                record.note_error(&msg);
+                record.done = done;
+                record.write(&out_dir, RunStatus::Running);
                 continue 'clips;
             }
             if timed_out {
+                let msg = format!(
+                    "timed out waiting {}s for ComfyUI queue to drain",
+                    spec.wait_max_seconds
+                );
                 let _ = events.send(clip_event(
-                    run_id,
-                    t,
-                    ClipStatus::Error,
-                    None,
-                    None,
-                    Some(format!(
-                        "timed out waiting {}s for ComfyUI queue to drain",
-                        spec.wait_max_seconds
-                    )),
+                    run_id, t, ClipStatus::Error, None, None, Some(msg.clone()),
                 ));
+                record.note_error(&msg);
+                record.done = done;
+                record.write(&out_dir, RunStatus::Running);
                 continue 'clips; // next clip — the run itself continues
             }
         }
@@ -1345,10 +1621,13 @@ pub async fn run_episode(
                 }
             }
             if clip_expired() {
+                let msg = format!("clip timed out after {}s", spec.clip_timeout_seconds);
                 let _ = events.send(clip_event(
-                    run_id, t, ClipStatus::Error, None, None,
-                    Some(format!("clip timed out after {}s", spec.clip_timeout_seconds)),
+                    run_id, t, ClipStatus::Error, None, None, Some(msg.clone()),
                 ));
+                record.note_error(&msg);
+                record.done = done;
+                record.write(&out_dir, RunStatus::Running);
                 break; // deadline spent — next clip
             }
             let pid = match client.submit(&workflow, &client_id).await {
@@ -1356,12 +1635,16 @@ pub async fn run_episode(
                 Err(e) => {
                     tracing::warn!("comfyui submit failed attempt {attempt}: {e:#}");
                     let last = attempt == DEFAULT_ATTEMPTS;
+                    let msg = format!("submit failed: {e:#}");
                     let _ = events.send(clip_event(
                         run_id, t,
                         if last { ClipStatus::Error } else { ClipStatus::Retrying },
-                        None, Some(attempt as i64), Some(format!("submit failed: {e:#}")),
+                        None, Some(attempt as i64), Some(msg.clone()),
                     ));
                     if last {
+                        record.note_error(&msg);
+                        record.done = done;
+                        record.write(&out_dir, RunStatus::Running);
                         break; // gave up on this clip — next pair
                     }
                     if sleep_cancellable(SUBMIT_RETRY_WAIT, &cancel).await {
@@ -1387,19 +1670,20 @@ pub async fn run_episode(
             poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             let mut check_now = true; // first look immediately after submit
             let mut hist_errs = 0u32;
-            let clip_result: Result<(), String> = loop {
+            let clip_result: Result<(), ClipFail> = loop {
                 if check_now {
                     check_now = false;
                     match check_history(client, &pid, t, &out_dir).await {
                         ClipOutcome::Done => break Ok(()),
-                        ClipOutcome::Failed(e) => break Err(e),
+                        ClipOutcome::Failed(e) => break Err(ClipFail::Retry(e)),
+                        ClipOutcome::Fatal(e) => break Err(ClipFail::Fatal(e)),
                         ClipOutcome::Running => hist_errs = 0,
                         ClipOutcome::PollError => {
                             hist_errs += 1;
                             if hist_errs >= HISTORY_ERR_MAX {
-                                break Err(format!(
+                                break Err(ClipFail::Retry(format!(
                                     "history endpoint unreachable ({hist_errs} consecutive poll errors)"
-                                ));
+                                )));
                             }
                             // Fast recheck — a dead endpoint should fail
                             // the clip in seconds, not at the next 20 s tick.
@@ -1454,9 +1738,9 @@ pub async fn run_episode(
                             .await,
                             None => std::future::pending::<()>().await,
                         }
-                    } => break Err(format!(
+                    } => break Err(ClipFail::Retry(format!(
                         "clip timed out after {}s", spec.clip_timeout_seconds
-                    )),
+                    ))),
                     _ = tokio::time::sleep(CANCEL_TICK) => {
                         if cancel.load(Ordering::Relaxed) {
                             break 'clips;
@@ -1467,24 +1751,33 @@ pub async fn run_episode(
             match clip_result {
                 Ok(()) => {
                     done += 1;
+                    record.done = done;
                     let _ = events.send(run_event(run_id, RunStatus::Running, done, total));
+                    record.write(&out_dir, RunStatus::Running);
                     let _ = events.send(clip_event(
                         run_id, t, ClipStatus::Done, None, Some(attempt as i64), None,
                     ));
                     break;
                 }
-                Err(e) => {
-                    if e.contains("0xC0000142") {
+                Err(fail) => {
+                    let (msg, fatal) = match fail {
+                        ClipFail::Fatal(e) => (e, true),
+                        ClipFail::Retry(e) => (e, false),
+                    };
+                    if msg.contains("0xC0000142") {
                         tracing::warn!("ptxas 0xC0000142 (commit limit) — retry after settle");
                     }
-                    // Deadline spent → terminal for this clip, no retry.
-                    let last = attempt == DEFAULT_ATTEMPTS || clip_expired();
+                    // Deadline spent or non-retryable (disk write) → terminal.
+                    let last = fatal || attempt == DEFAULT_ATTEMPTS || clip_expired();
                     let _ = events.send(clip_event(
                         run_id, t,
                         if last { ClipStatus::Error } else { ClipStatus::Retrying },
-                        None, Some(attempt as i64), Some(e),
+                        None, Some(attempt as i64), Some(msg.clone()),
                     ));
                     if last {
+                        record.note_error(&msg);
+                        record.done = done;
+                        record.write(&out_dir, RunStatus::Running);
                         break; // gave up on this clip — next pair
                     }
                 }
@@ -1505,11 +1798,34 @@ pub async fn run_episode(
         // Scoped cancel: delete/interrupt ONLY our prompt id — manual
         // ComfyUI runs queued meanwhile are left alone.
         cancel_in_flight(client, spec.active_prompt.as_ref()).await;
-        let _ = events.send(run_event(run_id, RunStatus::Cancelled, done, total));
+        record.done = done;
+        let _ = events.send(final_run_event(&record, RunStatus::Cancelled, done, total));
+        record.write(&out_dir, RunStatus::Cancelled);
         return RunOutput { done, total, error: None };
     }
-    let _ = events.send(run_event(run_id, RunStatus::Done, done, total));
+    record.done = done;
+    let _ = events.send(final_run_event(&record, RunStatus::Done, done, total));
+    record.write(&out_dir, RunStatus::Done);
     RunOutput { done, total, error: None }
+}
+
+/// Final run event carrying the F-N6 summary (`failed` + recent `errors`)
+/// only when something actually failed — a clean run stays a bare
+/// `run{done,total}` (additive, invisible to older consumers).
+fn final_run_event(record: &RunRecord, status: RunStatus, done: i64, total: i64) -> ComfyEvent {
+    if record.failed > 0 {
+        run_event_full(
+            &record.run_id,
+            status,
+            done,
+            total,
+            None,
+            Some(record.failed),
+            Some(record.errors.clone()),
+        )
+    } else {
+        run_event(&record.run_id, status, done, total)
+    }
 }
 
 #[cfg(test)]
