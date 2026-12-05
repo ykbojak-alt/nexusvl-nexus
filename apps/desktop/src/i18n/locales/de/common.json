@@ -755,5 +755,8 @@
   "Ripple trim on collision": "Ripple-Kürzen bei Kollision",
   "Rate stretch (slow / speed up)": "Tempodehnung (verlangsamen / beschleunigen)",
   "Chapter actions": "Kapitelaktionen",
-  "Roll edit (move the cut between clips)": "Roll-Schnitt (Schnitt zwischen Clips verschieben)"
+  "Roll edit (move the cut between clips)": "Roll-Schnitt (Schnitt zwischen Clips verschieben)",
+  "Previous chapter": "Vorheriges Kapitel",
+  "Next chapter": "Nächstes Kapitel",
+  "Jump to start / end": "Zum Anfang / Ende springen"
 }
