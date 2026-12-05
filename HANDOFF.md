@@ -100,7 +100,7 @@
 - No `.bak` files; preserve unrelated dirty worktree changes.
 - User-facing docs/product strings: English/Russian only, no CJK.
 
-## Recorder/editor (W-070.12 snapshot)
+## Recorder/editor (W-070.12 snapshot + W-070.18-26 updates)
 
 - Native recorder is the only supported capture source (Windows WGC pipeline). Capptivo sidecar removed from product; legacy sidecar JSON-lines fallback code remains only for compatibility when no native backend is available.
 - `recorderEnabled` / `recorderBin` / `recorderImportDir` remain legacy config fields for compatibility (not Capptivo sidecar setup).
@@ -108,6 +108,34 @@
 - `recorder_import_file()`: generic Record-page file import (picker) into library + recordings row; intentionally not gated by `recorder_enabled`.
 - `recorder_preview_frame()`: live native-recording preview frame (`{width,height,timestampMs,bgra}` base64 BGRA) for canvas/UI.
 - `recorder_project_detach_audio(project_id, clip_id)`: implemented (registered). Extracts clip audio via ffmpeg to `media/<stem>-audio.m4a`, validates safe project-relative media, rejects audio/no-audio/missing/invalid clip, appends audio clip to `layers.json`, returns detach result.
+- `recorder_probe_media(path)` (W-070.18): probes existing local media file for OS drag-drop timeline import (no picker).
+
+### W-070.18 (landed)
+- Engine preview is single playhead source while open (timeline mirrors `posMs` ~60ms; seek -> `editor_preview_scrub`; raw `<video>` does not drive playhead while session live). Transport: Space/Left/Right/J/K/L (J = backward frame step; rate clamped >=0.1). Timecode `HH:MM:SS:FF`, auto-scroll follow.
+- Editing ergonomics: clip context menu (Split/Duplicate/Detach audio/Nudge/Relink/Delete), Ctrl+D duplicate, Alt+Left/Right nudge (Shift=1s), track reorder by lane-label drag, OS file drag-drop -> `recorder_probe_media` -> clip, `?` cheatsheet. F-2: Library "Open in editor"/empty-editor picker gated to video|audio.
+- `editor_preview_snapshot` downscale (`SNAP_MAX_W=640`) + presents/change gate (`{unchanged:true}` when paused/no new present); bitmap-backed sessions only.
+
+### W-070.19 (landed)
+- Global record hotkey: `Settings.recorderHotkey` (tauri-plugin-global-shortcut, `hotkey.rs`) toggles via same start/stop path as Record page; `nexusvl://recorder-hotkey` event; Record page hotkey capture row.
+- Replay buffer backend: shadow segmented ffmpeg encoder, rolling fMP4 segments, `recorder_replay_save{includeAudio}`, `replayBufferSeconds` 0-3600, `recorder_status.replayAvailable`. Save replay UI + replay-buffer setting landed (W-070.19b). Runtime E2E on live WGC session still manual.
+- Editor marquee multi-select + minimap + CODEX F1-F8 fixes.
+
+### W-070.20 (landed)
+- Scene-cut detection: `recorder_project_scene_markers` (ffmpeg scene-detect, blocking worker, 300s cap) appends deduped `Scene N` markers (500ms, idempotent); "Detect scenes" UI persists dirty layers before invoke, reloads markers. Markers export as MP4/MOV chapters.
+- Silence detect/cut: `recorder_project_silences` + `recorder_project_cut_silences` (`silence.rs`) + Detect & cut silences UI; cut rewrites segments and ripples clip timing (metadata/non-destructive).
+
+### W-070.21-26 (landed)
+- W-070.21: heavy sync commands moved off main thread (`async + spawn_blocking`; recorder_sources/request_microphone_permission/recorder_list/categorize_estimate + sweep), ripple trim/move, vim-style hjkl shuttle.
+- W-070.22: Alt+edge rate stretch; CODEX F-3/F-4/F-8 fixes.
+- W-070.23: marker drag, ruler double-click, chapter/marker row menu.
+- W-070.24: reverse shuttle (negative preview rate) + roll edit (Ctrl+drag shared cut) + CODEX F-16/17/18.
+- W-070.25: export current frame as PNG (`editor_export_frame`).
+- W-070.26: chapter navigation + Home/End seek.
+
+### Linux recorder backend (PLANNED / partial in-flight, not shipped)
+- Spike: `D:\research\nexusvl-linux-backend.md` (W-070.22, ashpd+gst 0.25, PipeWire/GStreamer, MVP ~500-700 LOC, W-L1..W-L4).
+- Landed on master: W-L1 portal capture backend video (`c931f7d`), W-L2 pulsesrc audio lanes (`1334c5b`). W-L3 camera/polish and W-L4 GPU/DMABuf not landed.
+- Not shipped / not claimed: Linux capture support, parity, or Docker/manual runtime verification complete.
 
 ## Public release (2026-11-26 decision)
 

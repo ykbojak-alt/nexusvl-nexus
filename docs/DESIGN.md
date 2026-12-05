@@ -288,22 +288,91 @@ ASS-overlay annotation burn-in.
 
 ### 16.1 Recorder/editor project flows (W-070.9+)
 
-- **`editor_project_from_asset(asset_id)`** — Library → Editor. Loads a video/audio
+- **`editor_project_from_asset(asset_id)`** - Library -> Editor. Loads a video/audio
   asset, probes it, wraps the source file into a recorder project via
   `ProjectStore::wrap_file` (hardlink/copy into `projects/<id>/screen.mp4`), writes
   `project.json`/`meta.json`, sets source metadata (`kind=library`,
   `source_id=asset:<id>`, title/duration/size). Returns `{ projectId, assetId }`.
-- **`recorder_import_file()`** — generic "Import recording…" file picker on the
+- **`recorder_import_file()`** - generic "Import recording..." file picker on the
   Record page. Accepts video files, imports into library and remembers a recording
   row. Not Capptivo-specific and intentionally **not** gated by
   `recorder_enabled`.
-- **`recorder_preview_frame()`** — live native-recording preview snapshot.
+- **`recorder_preview_frame()`** - live native-recording preview snapshot.
   Returns `null` when idle/no frame, else `{ width, height, timestampMs, bgra }`
   where `bgra` is base64-encoded BGRA bytes for UI canvas/image rendering.
-- **`recorder_project_detach_audio(project_id, clip_id)`** — implemented command.
+- **`recorder_project_detach_audio(project_id, clip_id)`** - implemented command.
   Contract: resolves clip from project `layers.json`, rejects audio clips / missing
   media / unsafe project path / clips with no duration / sources without audio,
   extracts audio with ffmpeg to `media/<stem>-audio.m4a` (deduped name), then
   appends an audio clip into `layers.json` (same timeline span, speed, src in/out;
   gain/mute defaults) and saves atomically. Returns
   `{ ok, projectId, clipId, audioFile, layerId, ... }`.
+- **`recorder_probe_media(path)`** (W-070.18, additive): probes an existing local
+  media file (no picker) for OS drag-drop timeline import. Returns
+  `{ path, kind, durationMs, width, height }`; rejects missing files.
+
+### 16.2 Editor preview bridge and ergonomics (W-070.18)
+
+- **Preview bridge (single playhead source):** when an engine preview session is open,
+  timeline playhead mirrors engine `posMs` on ~60ms sync; seek routes through
+  `editor_preview_scrub` (not `video.currentTime`). While the engine session is live,
+  the raw `<video>` path does not drive playhead. During play, `PreviewPanel` polls
+  `editor_preview_state` (~100ms).
+- **Transport:** global editor keys Space play/pause, Left/Right frame step, J/K/L
+  shuttle (L 1x/2x/4x, K pause, J backward frame step; preview clock clamps rate to
+  `>=0.1`, so J is step-back, not true reverse playback). PreviewPanel no longer owns
+  a conflicting keydown handler.
+- **Timeline ergonomics:** ruler timecode `HH:MM:SS:FF` (project/meta fps), auto-scroll
+  follows playhead during playback when zoomed in, clip context menu (Split/Duplicate/
+  Detach audio/Nudge/Relink/Delete), `Ctrl+D` duplicate, `Alt+Left/Right` nudge
+  (±100ms, Shift ±1s, clamped >=0), track reorder by lane-label drag, OS file drag-drop
+  (native) probes via `recorder_probe_media` and imports clip, `?` opens cheatsheet.
+- **F-2 guard:** Library "Open in editor" and empty-editor Library picker are gated to
+  `video|audio` (backend `editor_project_from_asset` rejects images).
+- **Preview snapshot (6d4cb4b):** `editor_preview_snapshot` (bitmap-backed sessions only)
+  downscales RGBA to `SNAP_MAX_W=640` (box filter), caches by surface presents count,
+  and returns `{unchanged:true}` when paused/no new present; first call always sends.
+  Native/GPU surfaces return explicit error (no black-frame fallback).
+
+### 16.3 Recorder/editor additions (W-070.19-W-070.26, shipped code)
+
+- **Global record hotkey (W-070.19):** `Settings.recorderHotkey` accelerator string (`""` = off),
+  registered via `tauri-plugin-global-shortcut` (`hotkey.rs`); toggles recording through the same
+  start/stop paths as Record page. Record page has hotkey capture row; `nexusvl://recorder-hotkey`
+  event refreshes/notifies on background toggles. Default hotkey-start spec mirrors default capture.
+- **Replay buffer (W-070.19):** shadow segmented ffmpeg encoder writes rolling fMP4 segments in
+  per-recording work dir; main encode path unchanged (replay failure disables buffer only).
+  `recorder_replay_save { includeAudio }` concats kept segments and optionally muxes aligned PCM
+  sidecars, then wraps/imports as a normal project (`{ projectId, dir, assetId, importError, durationMs }`).
+  Config: `replayBufferSeconds` 0-3600 (0 off), injected at start; `recorder_status.replayAvailable`.
+  Record page Save replay UI + replay-buffer setting landed (W-070.19b). Runtime E2E verification on
+  live WGC session remains manual.
+- **Timeline multi-select/minimap (W-070.19):** marquee selection, Shift extend/toggle, Ctrl+A,
+  Delete selected (single undo step), Shift+Delete ripple-delete path; minimap when zoomed.
+- **Scene-cut markers (W-070.20):** `recorder_project_scene_markers` runs ffmpeg scene-detect
+  (`select=gt(scene,T),showinfo`, 300s cap) in blocking worker, appends deduped `Scene N` markers
+  (500ms dedup, idempotent) to `layers.json`; Editor "Detect scenes" persists dirty layers first,
+  invokes command, reloads markers. Markers export as MP4/MOV chapters.
+- **Silence detect/cut (W-070.20/20b):** `recorder_project_silences` (ffmpeg silencedetect, cached
+  `silences.json`) and `recorder_project_cut_silences` (merge/cut ranges, rewrite segments, ripple
+  clip timing across layers) landed with UI; cut is metadata/non-destructive (segments + remapped clips).
+- **Sync-command sweep (W-070.21):** heavy commands moved off main thread via `async + spawn_blocking`
+  (`recorder_sources`, `recorder_request_microphone_permission`, `recorder_list`, `categorize_estimate`;
+  plus W-070.21 sweep for heavy sync commands). Cheap commands remain sync by audit.
+- **Editing ergonomics (W-070.21-26):** vim-style hjkl shuttle + frame step/pause/shuttle semantics;
+  ripple trim/move; Alt+edge rate stretch; reverse shuttle (negative preview rate, L returns to +1x);
+  marker drag/ruler double-click/row menu; roll edit (Ctrl+drag shared cut, CODEX F-16/17/18 fixes);
+  export current frame as PNG (`editor_export_frame` / UI); chapter navigation + Home/End seek.
+
+### 16.4 Linux recorder backend (PLANNED / partial in-flight, not shipped)
+
+- **Status:** not shipped. No Linux native recorder backend is claimed production-ready.
+- **Spike:** `D:\research\nexusvl-linux-backend.md` (W-070.22, DEVIN) defines ashpd+GStreamer/PipeWire
+  direction (`pipewiresrc -> videorate -> appsink` BGRA frames into existing `NativePipeline`; pulsesrc
+  48kHz stereo f32 audio), MVP ~500-700 LOC, split W-L1..W-L4.
+- **Landed code (in-progress):** W-L1 portal capture backend video (`c931f7d`) and W-L2 pulsesrc audio
+  lanes (`1334c5b`) are present on master; W-L3 camera/polish and W-L4 GPU/DMABuf are not landed.
+- **Gates before claiming support:** Linux desktop-session/manual runtime verification, Docker/CI compile
+  evidence recorded, packaging/runtime deps (gstreamer/pipewire/portal) decided/documented, and parity
+  limits documented in `docs/RECORDER-LIMITATIONS.md`/DESIGN.
+- **Do not claim:** Linux capture shipped, Windows parity, or Docker/manual verification complete.
