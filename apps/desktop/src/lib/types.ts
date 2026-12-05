@@ -433,6 +433,22 @@ export type NexusVLEvent =
 
   | { type: "app_update"; status: AppUpdateStatus };
 
+/** ComfyUI episode runner events, streamed on their own `nexusvl://comfy` channel. */
+export type ComfyEvent =
+  | { type: "run"; run_id: string; status: string; done: number; total: number }
+  | {
+      type: "clip";
+      run_id: string;
+      first: string;
+      last: string;
+      variant: number;
+      status: "queued" | "uploading" | "running" | "retrying" | "done" | "error";
+      progress?: { value: number; max: number; node?: string | null };
+      attempt?: number;
+      seed?: number;
+      error?: string | null;
+    };
+
 
 export type AppUpdateStatus = {
   current: string;

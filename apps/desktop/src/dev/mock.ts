@@ -22,7 +22,7 @@
 
 //
 
-import type { CallRecord, NexusVLEvent, Entry, Job, Preset, ScreenRecording, SegState, Settings, Sniffed, TaskStatus } from "@/lib/types";
+import type { CallRecord, ComfyEvent, NexusVLEvent, Entry, Job, Preset, ScreenRecording, SegState, Settings, Sniffed, TaskStatus } from "@/lib/types";
 import { AGENT_TOOLS, agentHandlers, DEMO_PRESETS, demoCalls } from "./mock-agent";
 import { extensionHandlers } from "./mock-extension";
 import { libraryHandlers } from "./mock-library";
@@ -54,6 +54,8 @@ export type MockState = {
 export type MockCtx = {
   state: MockState;
   emit: (ev: NexusVLEvent) => void;
+  /** Stream a ComfyUI episode-runner event on its own `nexusvl://comfy` channel. */
+  emitComfy: (ev: ComfyEvent) => void;
 
   still: boolean;
   img: typeof IMG;
@@ -668,6 +670,7 @@ export function createMock() {
     nextId: 100,
   };
   const subs = new Set<(ev: NexusVLEvent) => void>();
+  const comfySubs = new Set<(ev: ComfyEvent) => void>();
 
   const loc = localizer(q.get("lang"));
   const emit = (ev: NexusVLEvent) =>
@@ -675,7 +678,11 @@ export function createMock() {
       const e = loc(ev);
       subs.forEach((f) => f(e));
     });
-  const ctx: MockCtx = { state, emit, still: STILL, img: IMG };
+  const emitComfy = (ev: ComfyEvent) =>
+    queueMicrotask(() => {
+      comfySubs.forEach((f) => f(ev));
+    });
+  const ctx: MockCtx = { state, emit, emitComfy, still: STILL, img: IMG };
 
   if (TOUR)
     addEventListener("message", (e: MessageEvent) => {
@@ -855,16 +862,77 @@ export function createMock() {
       return { ...state.settings };
     },
     // W-071 ComfyUI episode runner — demo stubs so the contract surface
-    // renders without a live ComfyUI. scan returns an empty episode.
-    comfyui_status: async () => ({ ok: true, version: "0.3.x-demo", queue_running: 0, queue_pending: 0 }),
-    comfyui_scan: async ({ episode_dir }: { episode_dir?: string }) => ({
-      frames: 0,
-      pairs: [],
-      out_dir: `${episode_dir || "/demo/episode"}/VIDEO_NEW`,
-      done: 0,
-      todo: 0,
-    }),
-    comfyui_start: async () => ({ run_id: `mock-run-${Date.now()}` }),
+    // renders (and streams) without a live ComfyUI. Args are camelCase on
+    // the wire; scan builds a small synthetic episode, start replays a run.
+    comfyui_status: async () => {
+      const down = q.get("comfy") === "down";
+      return down
+        ? { ok: false, url: "http://127.0.0.1:8188", queue_running: 0, queue_pending: 0, error: "connect ECONNREFUSED 127.0.0.1:8188" }
+        : { ok: true, url: "http://127.0.0.1:8188", version: "0.3.x-demo", queue_running: 0, queue_pending: q.get("comfy") === "busy" ? 2 : 0 };
+    },
+    comfyui_scan: async ({ episodeDir, outDir, variants }: { episodeDir?: string; outDir?: string; variants?: number }) => {
+      await sleep(250);
+      const ep = episodeDir || "/demo/episode";
+      const n = 6; // 7 frames → 6 pairs
+      const firsts: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const a = String(i + 1).padStart(3, "0");
+        const b = String(i + 2).padStart(3, "0");
+        firsts.push(a);
+        void b;
+      }
+      const pairs = firsts.map((first, i) => ({
+        first,
+        last: String(i + 2).padStart(3, "0"),
+        hasPrompt: i !== 2, // one pair deliberately missing a prompt
+      }));
+      const variantsN = Math.max(1, variants ?? 1);
+      const withPrompt = pairs.filter((p) => p.hasPrompt).length;
+      return {
+        frames: n + 1,
+        pairs,
+        promptsFile: `${ep}/H3_prompts_01.md`,
+        outDir: outDir || `${ep}/VIDEO_NEW`,
+        done: 0,
+        todo: withPrompt * variantsN,
+      };
+    },
+    comfyui_start: async ({ variants }: { variants?: number }) => {
+      const runId = `mock-run-${Date.now()}`;
+      const n = 6;
+      const withPrompt = [0, 1, 3, 4, 5]; // pair indexes that have a prompt
+      const variantsN = Math.max(1, variants ?? 1);
+      const clips: { first: string; last: string; variant: number }[] = [];
+      for (const i of withPrompt) {
+        for (let v = 1; v <= variantsN; v++) clips.push({ first: String(i + 1).padStart(3, "0"), last: String(i + 2).padStart(3, "0"), variant: v });
+      }
+      const total = clips.length;
+      void n;
+      (async () => {
+        await sleep(200);
+        ctx.emitComfy({ type: "run", run_id: runId, status: "running", done: 0, total });
+        let done = 0;
+        for (const c of clips) {
+          ctx.emitComfy({ type: "clip", run_id: runId, ...c, status: "queued" });
+          await sleep(80);
+          ctx.emitComfy({ type: "clip", run_id: runId, ...c, status: "running", attempt: 1, seed: 1000 + done, progress: { value: 0, max: 20, node: "KSampler" } });
+          for (let step = 1; step <= 4; step++) {
+            await sleep(70);
+            ctx.emitComfy({ type: "clip", run_id: runId, ...c, status: "running", attempt: 1, seed: 1000 + done, progress: { value: step * 5, max: 20, node: "KSampler" } });
+          }
+          // One clip fails to prove the per-clip error path renders.
+          if (done === 1) {
+            ctx.emitComfy({ type: "clip", run_id: runId, ...c, status: "error", attempt: 2, error: "CUDA out of memory (demo)" });
+          } else {
+            ctx.emitComfy({ type: "clip", run_id: runId, ...c, status: "done", attempt: 1, seed: 1000 + done });
+          }
+          done += 1;
+          ctx.emitComfy({ type: "run", run_id: runId, status: "running", done, total });
+        }
+        ctx.emitComfy({ type: "run", run_id: runId, status: "done", done, total });
+      })();
+      return { run_id: runId };
+    },
     comfyui_cancel: async () => ({}),
 
     // Screen recorder: demo data so the Record page renders under ?mock&rec
@@ -1595,6 +1663,12 @@ export function createMock() {
       subs.add(fn);
       return () => {
         subs.delete(fn);
+      };
+    },
+    listenComfy(fn: (ev: ComfyEvent) => void) {
+      comfySubs.add(fn);
+      return () => {
+        comfySubs.delete(fn);
       };
     },
   };

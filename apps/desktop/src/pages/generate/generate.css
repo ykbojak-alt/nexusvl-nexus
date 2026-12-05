@@ -100,3 +100,198 @@
   border-radius: var(--r-sm);
   background: #000;
 }
+
+/* ---- Episode runner (W-071) ---- */
+
+/* Topbar status bar: reachability pill + Refresh, sits at the right end. */
+.cp-gen-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Episode folder row: the path field grows, the pick button stays its size. */
+.cp-gen-episode {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.cp-gen-episode > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.cp-gen-promptpath {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 60%;
+}
+
+/* Scan summary: a row of small stat blocks. */
+.cp-gen-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+}
+.cp-gen-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.cp-gen-stat-value {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.cp-gen-stat[data-tone="ok"] .cp-gen-stat-value { color: var(--ok); }
+.cp-gen-stat[data-tone="warn"] .cp-gen-stat-value { color: var(--warn); }
+.cp-gen-stat-label {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+/* Pair list: a compact scroll of first → last rows with a prompt badge. */
+.cp-gen-pairs {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.cp-gen-pair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+.cp-gen-pair + .cp-gen-pair {
+  border-top: 1px solid var(--line);
+}
+.cp-gen-pair-range {
+  font-family: "Geist Mono", monospace;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.cp-gen-pair-arrow {
+  color: var(--ink-3);
+}
+
+/* Parameter grid: three columns; the aspect control is a field with a label. */
+.cp-gen-params-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+@media (max-width: 640px) {
+  .cp-gen-params-3 { grid-template-columns: 1fr; }
+}
+.cp-gen-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cp-gen-field-label {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.cp-gen-switchrow {
+  display: flex;
+  align-items: center;
+}
+
+/* Run progress bar + per-clip progress: a thin track with a fill. */
+.cp-gen-runbar {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  background: var(--well);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.cp-gen-runbar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+.cp-gen-runbar-fill[data-status="error"] { background: var(--err); }
+.cp-gen-runbar-fill[data-status="cancelled"] { background: var(--ink-3); }
+.cp-gen-runbar-fill[data-status="done"] { background: var(--ok); }
+
+/* Clip list: one row per clip with status badge, progress and meta. */
+.cp-gen-clips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.cp-gen-clip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.cp-gen-clip[data-status="error"] {
+  border-color: color-mix(in srgb, var(--err) 40%, transparent);
+}
+.cp-gen-clip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cp-gen-clip-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "Geist Mono", monospace;
+  font-size: 12.5px;
+  color: var(--ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-gen-clip-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cp-gen-clip-progress .cp-gen-runbar {
+  width: auto;
+  flex: 1;
+}
+.cp-gen-clip-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.cp-gen-clip-error {
+  padding: 8px 10px;
+  background: var(--well);
+  border-radius: var(--r-sm);
+  color: var(--err);
+  font-family: "Geist Mono", monospace;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 640px) {
+  .cp-gen-episode { flex-direction: column; align-items: stretch; }
+  .cp-gen-promptpath { max-width: 100%; }
+}

@@ -1,280 +1,421 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Alert01Icon, FolderOpenIcon, Image01Icon, RefreshIcon } from "@hugeicons/core-free-icons";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
-import { TextArea } from "@/components/ui/text-area";
+import { NumberInput } from "@/components/ui/number-input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Switch } from "@/components/ui/switch";
+import { TextField } from "@/components/ui/text-field";
+import { Icon } from "@/parts";
 import { t } from "@/i18n";
-import { errText, fileSrc, invoke, reveal } from "@/lib/bridge";
+import { errText, invoke, reveal } from "@/lib/bridge";
 import { notify } from "@/lib/notify";
-import { setGen, useApp, type GenResult } from "@/lib/store";
+import {
+  COMFY_ASPECTS,
+  COMFY_DEFAULT_CLIP_SECONDS,
+  COMFY_DEFAULT_VARIANTS,
+  comfyClipKey,
+  comfyClipName,
+  setComfy,
+  useApp,
+  type ComfyClip,
+  type ComfyScan,
+  type ComfyStatus,
+} from "@/lib/store";
 import { Topbar } from "@/shell/Topbar";
 import "./generate/generate.css";
 
-const DEFAULT_MODEL = "t2v_1.3B";
+const DEFAULT_COMFY_URL = "http://127.0.0.1:8188";
 
-const MODELS = [
-  { value: "t2v_1.3B", label: "Wan 2.1 t2v 1.3B" },
-  { value: "t2v", label: "Wan 2.1 t2v 14B" },
-];
+type ComfyStartResp = { run_id: string };
 
-const RESOLUTIONS = [
-  { value: "480x272", label: "480 × 272" },
-  { value: "480x480", label: "480 × 480" },
-  { value: "480x832", label: "480 × 832" },
-  { value: "720x480", label: "720 × 480" },
-];
+/// A running clip is the only one with live task progress.
+const isLive = (s: ComfyClip["status"]) => s === "running" || s === "uploading" || s === "retrying";
 
-// Descriptions are resolved per render (module-load t() would not pick up runtime language switches).
-function modelOptions(): { value: string; label: string; description?: string }[] {
-  return MODELS.map((m) => (m.value === "t2v" ? { ...m, description: t("Slow on 8 GB: about 8 minutes per clip") } : m));
-}
-
-function stepOptions(): { value: string; label: string; description?: string }[] {
-  return [
-    { value: "4", label: "4", description: t("Fastest") },
-    { value: "8", label: "8" },
-    { value: "12", label: "12", description: t("Balanced") },
-    { value: "20", label: "20" },
-  ];
-}
-
-const DURATIONS = [
-  { value: "9", label: "0.5 s" },
-  { value: "17", label: "1 s" },
-  { value: "33", label: "2 s" },
-  { value: "49", label: "3 s" },
-  { value: "81", label: "5 s" },
-];
-
-/// Rough seconds to expect, from measured runs on an 8 GB card: 480x272/9f/4st = 8.7 s,
-/// 480x480/17f/8st = 66.3 s. Cost scales with pixels × frames × steps, so a plain product
-/// ratio is enough for a hint. The 14B model measured ~58x slower on the same clip.
-function estimateSec(model: string, resolution: string, frames: number, steps: number): number {
-  const [w, h] = resolution.split("x").map(Number);
-  if (!w || !h) return 0;
-  const baseline = 480 * 272 * 9 * 4;
-  const base = (8.7 * (w * h * frames * steps)) / baseline;
-  return Math.round(model === "t2v" ? base * 58 : base);
-}
-
-/// "under a minute" / "about 3 min" / "about 2 hours" — a hint, not a promise, so no seconds beyond 90.
-function roughTime(sec: number): string {
-  if (sec < 20) return t("under a minute");
-  if (sec < 90) return t("about a minute");
-  if (sec < 5400) return t("about {n} min", { n: Math.round(sec / 60) });
-  return t("about {n} hours", { n: Math.round(sec / 3600) });
-}
-
-/// Turn the raw Rust/MCP error into a sentence the user can act on.
-/// The substrings below are the literal texts WanGP returns — keep them in sync with
-/// wgp.py / shared/api.py, an "insufficient" search will NOT match WanGP's "unsufficient" typo.
-function friendlyError(raw: string): string {
-  const s = raw.toLowerCase();
-  // Another job is already running on this WanGP session (shared/api.py:994). Most common failure.
-  if (s.includes("already has a generation in progress")) {
-    return t("WanGP is busy with another generation. Wait for it to finish and try again.");
+/// Human status label for a clip row.
+const clipStatusLabel = (s: ComfyClip["status"]): string => {
+  switch (s) {
+    case "queued": return t("Queued");
+    case "uploading": return t("Uploading");
+    case "running": return t("Running");
+    case "retrying": return t("Retrying");
+    case "done": return t("Done");
+    case "error": return t("Failed");
   }
-  // Out of video memory — wgp.py:9214, note WanGP's own "unsufficient" spelling.
-  if (s.includes("unsufficient vram") || s.includes("insufficient vram") || s.includes("out of memory") || s.includes("cuda out of memory") || s.includes("vram")) {
-    return t("Not enough graphics memory. Lower the resolution or the duration, or pick the 1.3B model.");
-  }
-  if (s.includes("more than the") && s.includes("frames")) {
-    return t("This model can't keep that many frames in memory. Choose a shorter duration.");
-  }
-  if (s.includes("exceeds this model") || s.includes("maximum resolution") || s.includes("resolution")) {
-    return t("This resolution is too large for the selected model. Pick a smaller one.");
-  }
-  if (s.includes("unknown model") || s.includes("nothing was submitted")) {
-    return t("That model isn't available in WanGP. Pick another one in the list.");
-  }
-  if (s.includes("превысила") || s.includes("exceeded") || s.includes("took too long")) {
-    return t("Generation took too long and was stopped. Try a smaller model (1.3B) or a shorter prompt.");
-  }
-  if (s.includes("unknown setting") || s.includes("checkpoint availability") || s.includes("missing")) {
-    return t("Model unavailable or invalid settings. Check the model and prompt.");
-  }
-  if (s.includes("not found") || s.includes("no such") || s.includes("not downloaded") || s.includes("не найден")) {
-    return t("This model isn't downloaded yet. Pick another model or download it in WanGP.");
-  }
-  if (s.includes("no such file") || s.includes("wgp.py") || s.includes("failed to start") || s.includes("python")) {
-    return t("Couldn't start WanGP. Check the WAN2 folder in Settings.");
-  }
-  if (s.includes("timeout") || s.includes("timed out")) {
-    return t("Generation took too long and was stopped. Try a shorter prompt or a smaller model.");
-  }
-  if (s.includes("has encountered an error")) {
-    return t("WanGP reported an error during generation. Check the WanGP window for details.");
-  }
-  return raw;
-}
-
-/// After this many seconds a normal run should have finished — switch the status to the "this is unusually long" hint.
-const LONG_RUN_SEC = 150;
-
-/// mm:ss from a duration in whole seconds.
-function fmt(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
-
-/// The "queued" line: a plain message when there is no ready file, with the job number when WanGP gave one.
-function jobStatus(jobId?: string): string {
-  return jobId ? t("Job {id} queued in WanGP", { id: jobId }) : t("Task submitted to WanGP");
-}
+};
 
 export function Generate() {
+  const comfy = useApp((s) => s.comfy);
   const settings = useApp((s) => s.settings);
-  const gen = useApp((s) => s.gen);
-  const [now, setNow] = useState(Date.now());
-  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
 
-  // Seed the model once, if the store has none yet (survives tab switches).
-  useEffect(() => {
-    if (!gen.model) setGen({ model: settings?.wangpModel || DEFAULT_MODEL });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const run = comfy.run;
+  const running = run != null && (run.status === "running" || run.status === "queued");
+  const canStart = comfy.episodeDir.trim() !== "" && (comfy.scan?.pairs.length ?? 0) > 0 && !running && !starting;
 
-  // Elapsed timer while a generation is running (backend is blocking, no intermediate status).
-  useEffect(() => {
-    if (!gen.busy) return;
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [gen.busy]);
-
-  const elapsedSec = gen.startedAt ? Math.max(0, Math.floor((now - gen.startedAt) / 1000)) : 0;
-  const longRun = gen.busy && elapsedSec >= LONG_RUN_SEC;
-
-  const run = async () => {
-    const text = gen.prompt.trim();
-    if (!text || gen.busy) return;
-    setGen({ busy: true, error: null, result: null, startedAt: Date.now() });
+  const refreshStatus = useCallback(async () => {
+    setStatusBusy(true);
     try {
-      const r = await invoke<GenResult>("wangp_generate", {
-        prompt: text,
-        model: gen.model,
-        resolution: gen.resolution,
-        videoLength: gen.videoLength,
-        numInferenceSteps: gen.numInferenceSteps,
-        seed: gen.seed,
-      });
-      setGen({ result: r, busy: false });
-      notify(t("Video generated"), r.path);
+      const st = await invoke<ComfyStatus>("comfyui_status");
+      setComfy({ status: st });
     } catch (e) {
-      setGen({ error: friendlyError(errText(e)), busy: false });
+      setComfy({ status: { ok: false, url: settings?.comfyuiUrl || DEFAULT_COMFY_URL, queue_running: 0, queue_pending: 0, error: errText(e) } });
+    } finally {
+      setStatusBusy(false);
     }
-  };
+  }, [settings?.comfyuiUrl]);
 
-  // An empty prompt isn't a hard block: the button stays live and nudges the field instead of sitting greyed out.
-  const onGenerate = () => {
-    if (gen.busy) return;
-    if (!gen.prompt.trim()) {
-      promptRef.current?.focus();
-      return;
+  // Status on mount (backend reachability + queue depth for the status bar).
+  useEffect(() => {
+    void refreshStatus();
+  }, [refreshStatus]);
+
+  const chooseFolder = useCallback(async () => {
+    try {
+      const dir = await invoke<string | null>("pick_folder", { title: t("Choose the episode folder") });
+      if (!dir) return;
+      setComfy({ episodeDir: dir, scan: null });
+      setScanError(null);
+      // Scan right away so the prompts file and pair list show without a second click.
+      setScanning(true);
+      try {
+        const s = await invoke<ComfyScan>("comfyui_scan", { episodeDir: dir, outDir: comfy.outDir.trim() || null, variants: comfy.variants });
+        if (!comfy.outDir.trim()) setComfy({ scan: s, outDir: s.outDir });
+        else setComfy({ scan: s });
+      } catch (e) {
+        setScanError(errText(e));
+      } finally {
+        setScanning(false);
+      }
+    } catch (e) {
+      notify(t("Couldn't pick a folder"), errText(e));
     }
-    void run();
-  };
+  }, [comfy.outDir, comfy.variants]);
+
+  const scan = useCallback(async () => {
+    const ep = comfy.episodeDir.trim();
+    if (!ep) return;
+    setScanning(true);
+    setScanError(null);
+    try {
+      const out = comfy.outDir.trim();
+      const s = await invoke<ComfyScan>("comfyui_scan", { episodeDir: ep, outDir: out || null, variants: comfy.variants });
+      // First scan defaults the out dir to what the backend resolved.
+      if (!out) setComfy({ scan: s, outDir: s.outDir });
+      else setComfy({ scan: s });
+    } catch (e) {
+      setScanError(errText(e));
+      setComfy({ scan: null });
+    } finally {
+      setScanning(false);
+    }
+  }, [comfy.episodeDir, comfy.outDir, comfy.variants]);
+
+  const onStart = useCallback(async () => {
+    if (!canStart) return;
+    setStarting(true);
+    try {
+      const resp = await invoke<ComfyStartResp>("comfyui_start", {
+        episodeDir: comfy.episodeDir.trim(),
+        outDir: comfy.outDir.trim() || null,
+        variants: comfy.variants,
+        clipSeconds: comfy.clipSeconds,
+        turbo: comfy.turbo,
+        aspect: comfy.aspect,
+        seedMax: comfy.seedMax,
+      });
+      setComfy({ run: { id: resp.run_id, status: "running", done: 0, total: 0, clips: {} } });
+    } catch (e) {
+      notify(t("Couldn't start the run"), errText(e));
+    } finally {
+      setStarting(false);
+    }
+  }, [canStart, comfy]);
+
+  const onCancel = useCallback(async () => {
+    if (!run) return;
+    try {
+      await invoke("comfyui_cancel", { runId: run.id });
+    } catch (e) {
+      notify(t("Couldn't cancel the run"), errText(e));
+    }
+  }, [run]);
+
+  // Ordered clip rows: by first→last, then variant.
+  const rows = useMemo(() => {
+    if (!run) return [];
+    return Object.values(run.clips).sort((a, b) =>
+      a.first === b.first ? (a.last === b.last ? a.variant - b.variant : a.last.localeCompare(b.last)) : a.first.localeCompare(b.first),
+    );
+  }, [run]);
+
+  const status = comfy.status;
+  const missingPrompts = comfy.scan ? comfy.scan.pairs.filter((p) => !p.hasPrompt).length : 0;
 
   return (
     <main className="cp-main solo">
       <div className="cp-col cp-page">
-        <Topbar title={t("Generate video")} sub={t("Locally with WanGP, no cloud")} />
+        <Topbar
+          title={t("Generate episode")}
+          sub={t("Locally with ComfyUI, no cloud")}
+          end={
+            <div className="cp-gen-statusbar">
+              <ComfyStatusPill status={status} busy={statusBusy} />
+              <Button variant="secondary" size="sm" icon={<Icon icon={RefreshIcon} size={14} />} loading={statusBusy} onClick={() => void refreshStatus()}>
+                {t("Refresh")}
+              </Button>
+            </div>
+          }
+        />
         <div className="cp-page-in">
           <div className="cp-gen">
+            {status && !status.ok && (
+              <div className="cp-pane cp-gen-card cp-gen-status" data-tone="err">
+                <span className="cp-gen-label">
+                  {t("ComfyUI not reachable at {url}", { url: status.url || settings?.comfyuiUrl || DEFAULT_COMFY_URL })}
+                </span>
+                <span className="cp-gen-meta">{t("Start the ComfyUI environment in D:\\tools\\Runner, then Refresh.")}</span>
+                {status.error && <code>{status.error}</code>}
+              </div>
+            )}
+
+            {/* 1. Episode folder + prompts detection */}
             <div className="cp-pane cp-gen-card">
-              <TextArea
-                ref={promptRef}
-                label={t("What to generate")}
-                placeholder={t("A red fox running through a snowy forest, cinematic light")}
-                hint={!gen.prompt.trim() ? t("Describe the scene: what happens, the setting, the light") : undefined}
-                minRows={3}
-                maxRows={8}
-                value={gen.prompt}
-                onChange={(e) => setGen({ prompt: e.target.value })}
-                onSubmitShortcut={run}
-                disabled={gen.busy}
-              />
-              <div className="cp-gen-params">
-                <Select
-                  aria-label={t("Model")}
-                  options={modelOptions()}
-                  value={gen.model}
-                  onChange={(v) => setGen({ model: v })}
-                  hint={t("For 8 GB graphics cards, 1.3B is recommended")}
+              <div className="cp-gen-episode">
+                <TextField
+                  label={t("Episode folder")}
+                  placeholder={t("Folder with the frame PNGs and the prompts markdown")}
+                  value={comfy.episodeDir}
+                  onChange={(e) => setComfy({ episodeDir: e.target.value })}
+                  prefix={<Icon icon={FolderOpenIcon} size={15} />}
+                  hint={t("Frames are numbered PNGs; prompts are read from H3_prompts_*.md")}
                 />
-                <Select
-                  aria-label={t("Resolution")}
-                  options={RESOLUTIONS}
-                  value={gen.resolution}
-                  onChange={(v) => setGen({ resolution: v })}
+                <Button variant="secondary" icon={<Icon icon={FolderOpenIcon} size={15} />} onClick={() => void chooseFolder()}>
+                  {t("Choose folder")}
+                </Button>
+              </div>
+              {comfy.episodeDir.trim() !== "" && (
+                <div className="cp-gen-row">
+                  <Button variant="secondary" size="sm" loading={scanning} onClick={() => void scan()}>
+                    {t("Scan folder")}
+                  </Button>
+                  {comfy.scan?.promptsFile ? (
+                    <span className="cp-gen-meta cp-gen-promptpath" title={comfy.scan.promptsFile}>
+                      {t("Prompts: {file}", { file: baseName(comfy.scan.promptsFile) })}
+                    </span>
+                  ) : (
+                    <Badge tone="warning" icon={<Icon icon={Alert01Icon} size={12} />}>
+                      {t("no prompts file found")}
+                    </Badge>
+                  )}
+                </div>
+              )}
+              {scanError && (
+                <div className="cp-gen-status" data-tone="err">
+                  <span className="cp-gen-label">{t("Scan failed")}</span>
+                  <code>{scanError}</code>
+                </div>
+              )}
+            </div>
+
+            {/* 2. Scan summary */}
+            {comfy.scan && (
+              <div className="cp-pane cp-gen-card">
+                <div className="cp-gen-summary">
+                  <Stat label={t("Frames")} value={comfy.scan.frames} />
+                  <Stat label={t("Pairs")} value={comfy.scan.pairs.length} />
+                  <Stat label={t("Done")} value={comfy.scan.done} tone="ok" />
+                  <Stat label={t("To do")} value={comfy.scan.todo} />
+                  {missingPrompts > 0 && <Stat label={t("Missing prompts")} value={missingPrompts} tone="warn" />}
+                </div>
+                <div className="cp-gen-pairs" role="table" aria-label={t("Episode pairs")}>
+                  {comfy.scan.pairs.map((p) => (
+                    <div className="cp-gen-pair" role="row" key={`${p.first}-${p.last}`}>
+                      <span className="cp-gen-pair-range" role="cell">
+                        {p.first} <span className="cp-gen-pair-arrow">→</span> {p.last}
+                      </span>
+                      {p.hasPrompt ? (
+                        <Badge tone="success" dot>{t("Prompt")}</Badge>
+                      ) : (
+                        <Badge tone="warning" dot>{t("No prompt")}</Badge>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* 3. Parameters */}
+            <div className="cp-pane cp-gen-card">
+              <div className="cp-gen-params cp-gen-params-3">
+                <NumberInput
+                  size="sm"
+                  label={t("Variants")}
+                  value={comfy.variants}
+                  min={1}
+                  max={5}
+                  step={1}
+                  onValueChange={(v) => setComfy({ variants: Math.max(1, Math.min(5, v ?? COMFY_DEFAULT_VARIANTS)) })}
                 />
-                <Select
-                  aria-label={t("Duration")}
-                  options={DURATIONS}
-                  value={String(gen.videoLength)}
-                  onChange={(v) => setGen({ videoLength: Number(v) })}
+                <NumberInput
+                  size="sm"
+                  label={t("Clip length")}
+                  value={comfy.clipSeconds}
+                  min={1}
+                  max={30}
+                  step={0.5}
+                  unit="s"
+                  formatOptions={{ maximumFractionDigits: 1 }}
+                  onValueChange={(v) => setComfy({ clipSeconds: v ?? COMFY_DEFAULT_CLIP_SECONDS })}
                 />
-                <Select
-                  aria-label={t("Steps")}
-                  options={stepOptions()}
-                  value={String(gen.numInferenceSteps)}
-                  onChange={(v) => setGen({ numInferenceSteps: Number(v) })}
+                <div className="cp-gen-field">
+                  <span className="cp-gen-field-label">{t("Aspect ratio")}</span>
+                  <SegmentedControl
+                    size="sm"
+                    fullWidth
+                    value={comfy.aspect}
+                    onChange={(v) => setComfy({ aspect: v as "9:16" | "16:9" })}
+                    options={COMFY_ASPECTS.map((a) => ({ value: a, label: a }))}
+                  />
+                </div>
+              </div>
+              <div className="cp-gen-switchrow">
+                <Switch
+                  size="sm"
+                  label={t("Turbo")}
+                  description={t("Faster sampling; turn off for a slower, cleaner result")}
+                  checked={comfy.turbo}
+                  onChange={(e) => setComfy({ turbo: e.target.checked })}
                 />
               </div>
-              <div className="cp-gen-row">
-                <Button onClick={onGenerate} loading={gen.busy} disabled={gen.busy}>
-                  {t("Generate")}
-                </Button>
-                <span className="cp-gen-meta" title={t("Rough estimate from measured runs on an 8 GB graphics card")}>
-                  {roughTime(estimateSec(gen.model, gen.resolution, gen.videoLength, gen.numInferenceSteps))}
-                </span>
+              {Math.abs(comfy.clipSeconds - COMFY_DEFAULT_CLIP_SECONDS) > 1e-6 && (
+                <div className="cp-gen-status" data-tone="warn">
+                  <span className="cp-gen-meta">
+                    {t("Other clip lengths recompile GPU kernels and may crash on this machine. 5.0 s is the safe default.")}
+                  </span>
+                </div>
+              )}
+              <div className="cp-gen-field">
+                <span className="cp-gen-field-label">{t("Output folder")}</span>
+                <TextField
+                  size="sm"
+                  value={comfy.outDir}
+                  placeholder={comfy.episodeDir ? `${comfy.episodeDir}\\VIDEO_NEW` : t("Defaults to VIDEO_NEW in the episode folder")}
+                  onChange={(e) => setComfy({ outDir: e.target.value })}
+                />
               </div>
             </div>
 
-            {gen.busy && (
-              <div className="cp-pane cp-gen-card cp-gen-status" data-tone={longRun ? "warn" : undefined}>
-                <Spinner size={16} />
-                <span>{t("Generating… this can take a few minutes")}</span>
-                <span className="cp-gen-meta">{t("Elapsed {time}", { time: fmt(elapsedSec) })}</span>
-                <span className="cp-gen-meta">
-                  {t("First run on an 8 GB graphics card can take up to 10 minutes while the model loads into memory. Subsequent runs are faster.")}
-                </span>
-                {longRun && (
+            {/* 5. Start / Cancel + run progress */}
+            <div className="cp-pane cp-gen-card">
+              <div className="cp-gen-row">
+                {running ? (
+                  <Button variant="destructive" onClick={() => void onCancel()}>
+                    {t("Cancel run")}
+                  </Button>
+                ) : (
+                  <Button onClick={() => void onStart()} loading={starting} disabled={!canStart}>
+                    {t("Start run")}
+                  </Button>
+                )}
+                {run && (
                   <span className="cp-gen-meta">
-                    {t("Generation is taking longer than usual. The 14B model runs on 8 GB cards by offloading to memory, which is much slower than 1.3B.")}
+                    {t("{done} of {total} clips done", { done: run.done, total: run.total || rows.length })}
                   </span>
                 )}
               </div>
-            )}
-
-            {gen.error && !gen.busy && (
-              <div className="cp-pane cp-gen-card cp-gen-status" data-tone="err">
-                <span className="cp-gen-label">{t("Generation failed")}</span>
-                <code>{gen.error}</code>
-              </div>
-            )}
-
-            {gen.result && !gen.busy && (
-              <div className="cp-pane cp-gen-card">
-                <span className="cp-gen-label">{t("Done")}</span>
-                {gen.result.path ? (
-                  <>
-                    <video className="cp-gen-video" controls src={fileSrc(gen.result.path)} />
-                    <code className="cp-gen-path">{gen.result.path}</code>
-                    <Button variant="secondary" size="sm" onClick={() => reveal(gen.result!.path!)}>
-                      {t("Show in folder")}
-                    </Button>
-                  </>
-                ) : (
-                  <span className="cp-gen-meta">{jobStatus(gen.result.job_id)}</span>
-                )}
-                {gen.result.credit && <span className="cp-gen-meta">{gen.result.credit}</span>}
-              </div>
-            )}
+              {run && run.total > 0 && (
+                <div className="cp-gen-runbar" aria-hidden="true">
+                  <span className="cp-gen-runbar-fill" style={{ width: `${Math.round((run.done / run.total) * 100)}%` }} data-status={run.status} />
+                </div>
+              )}
+              {run && run.status === "error" && (
+                <div className="cp-gen-status" data-tone="err">
+                  <span className="cp-gen-label">{t("The run stopped with an error")}</span>
+                </div>
+              )}
+              {rows.length > 0 && (
+                <ul className="cp-gen-clips" aria-label={t("Clips")}>
+                  {rows.map((c) => (
+                    <ClipRow key={c.key} clip={c} outDir={comfy.outDir || comfy.scan?.outDir || ""} />
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         </div>
       </div>
     </main>
   );
+}
+
+function ComfyStatusPill({ status, busy }: { status: ComfyStatus | null; busy: boolean }) {
+  if (!status) return busy ? <Badge tone="neutral" dot>{t("Checking…")}</Badge> : null;
+  if (!status.ok) return <Badge tone="danger" dot>{t("ComfyUI offline")}</Badge>;
+  if (status.queue_pending > 0 || status.queue_running > 0) {
+    return (
+      <Badge tone="warning" dot live>
+        {t("ComfyUI busy · {n} in queue", { n: status.queue_pending + status.queue_running })}
+      </Badge>
+    );
+  }
+  return <Badge tone="success" dot>{t("ComfyUI ready")}{status.version ? ` · ${status.version}` : ""}</Badge>;
+}
+
+function ClipRow({ clip, outDir }: { clip: ComfyClip; outDir: string }) {
+  const name = comfyClipName(clip.first, clip.last, clip.variant);
+  const tone =
+    clip.status === "done" ? "success" : clip.status === "error" ? "danger" : clip.status === "retrying" ? "warning" : isLive(clip.status) ? "info" : "neutral";
+  const pct = clip.progress && clip.progress.max > 0 ? Math.round((clip.progress.value / clip.progress.max) * 100) : 0;
+  const path = outDir ? `${outDir.replace(/[\\/]+$/, "")}\\${name}` : name;
+  return (
+    <li className="cp-gen-clip" data-status={clip.status}>
+      <div className="cp-gen-clip-head">
+        <span className="cp-gen-clip-name">
+          <Icon icon={Image01Icon} size={13} /> {name}
+        </span>
+        <Badge tone={tone} dot={!isLive(clip.status)} live={isLive(clip.status)}>
+          {clipStatusLabel(clip.status)}
+        </Badge>
+      </div>
+      {clip.status === "running" && clip.progress && (
+        <div className="cp-gen-clip-progress">
+          <div className="cp-gen-runbar" aria-hidden="true">
+            <span className="cp-gen-runbar-fill" style={{ width: `${pct}%` }} />
+          </div>
+          <span className="cp-gen-meta">
+            {clip.progress.value}/{clip.progress.max}
+            {clip.progress.node ? ` · ${clip.progress.node}` : ""}
+          </span>
+        </div>
+      )}
+      <div className="cp-gen-clip-meta">
+        {clip.attempt != null && clip.status === "retrying" && <span>{t("Attempt {n}", { n: clip.attempt })}</span>}
+        {clip.seed != null && <span>{t("Seed {n}", { n: clip.seed })}</span>}
+        {clip.status === "done" && (
+          <Button variant="ghost" size="sm" onClick={() => void reveal(path)}>
+            {t("Show in folder")}
+          </Button>
+        )}
+      </div>
+      {clip.error && <code className="cp-gen-clip-error">{clip.error}</code>}
+    </li>
+  );
+}
+
+function Stat({ label, value, tone }: { label: string; value: number; tone?: "ok" | "warn" }) {
+  return (
+    <div className="cp-gen-stat" data-tone={tone}>
+      <span className="cp-gen-stat-value">{value}</span>
+      <span className="cp-gen-stat-label">{label}</span>
+    </div>
+  );
+}
+
+function baseName(p: string): string {
+  const m = p.match(/[^\\/]+$/);
+  return m ? m[0] : p;
 }

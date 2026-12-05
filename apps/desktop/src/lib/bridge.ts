@@ -4,7 +4,7 @@
 import { convertFileSrc, invoke as tauriInvoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { t } from "@/i18n";
-import type { NexusVLEvent } from "./types";
+import type { ComfyEvent, NexusVLEvent } from "./types";
 
 export const native = isTauri();
 export type Platform = "mac" | "win" | "linux";
@@ -18,6 +18,7 @@ document.documentElement.dataset.os = platform;
 type Mock = {
   invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
   listen: (fn: (ev: NexusVLEvent) => void) => () => void;
+  listenComfy?: (fn: (ev: ComfyEvent) => void) => () => void;
 };
 let mock: Mock | null = null;
 
@@ -52,6 +53,24 @@ export function listenEvents(fn: (ev: NexusVLEvent) => void): () => void {
     };
   }
   if (mock) return mock.listen(fn);
+  return () => undefined;
+}
+
+/** ComfyUI episode-runner events ride their own `nexusvl://comfy` channel. */
+export function listenComfy(fn: (ev: ComfyEvent) => void): () => void {
+  if (native) {
+    let off: (() => void) | null = null;
+    let dead = false;
+    listen<ComfyEvent>("nexusvl://comfy", (e) => fn(e.payload)).then((u) => {
+      if (dead) u();
+      else off = u;
+    });
+    return () => {
+      dead = true;
+      off?.();
+    };
+  }
+  if (mock?.listenComfy) return mock.listenComfy(fn);
   return () => undefined;
 }
 

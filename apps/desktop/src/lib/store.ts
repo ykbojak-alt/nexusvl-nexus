@@ -2,23 +2,51 @@
 
 import { useSyncExternalStore } from "react";
 import { loadLang, parseLang, setLang, loadAndSetLang, t, type Lang } from "@/i18n";
-import { errText, invoke, listenEvents } from "./bridge";
-import type { AddRequest, AppUpdateStatus, Boot, CallRecord, NexusVLEvent, Category, DepStatus, Job, McpClient, Preset, Settings, Sniffed, TaskStatus } from "./types";
+import { errText, invoke, listenComfy, listenEvents } from "./bridge";
+import type { AddRequest, AppUpdateStatus, Boot, CallRecord, ComfyEvent, NexusVLEvent, Category, DepStatus, Job, McpClient, Preset, Settings, Sniffed, TaskStatus } from "./types";
 import { notify } from "./notify";
 
-export type GenResult = { job_id: string; path?: string; media_id?: string; credit?: string };
-export type GenState = {
-  prompt: string;
-  model: string;
-  busy: boolean;
-  error: string | null;
-  result: GenResult | null;
-  startedAt: number | null;
-  resolution: string;
-  videoLength: number;
-  numInferenceSteps: number;
-  seed: number;
+export type ComfyStatus = { ok: boolean; url?: string | null; version?: string | null; queue_running: number; queue_pending: number; error?: string | null };
+export type ComfyPair = { first: string; last: string; hasPrompt: boolean };
+export type ComfyScan = { frames: number; pairs: ComfyPair[]; promptsFile?: string | null; outDir: string; done: number; todo: number };
+export type ComfyClip = {
+  key: string;
+  first: string;
+  last: string;
+  variant: number;
+  status: "queued" | "uploading" | "running" | "retrying" | "done" | "error";
+  progress?: { value: number; max: number; node?: string | null };
+  attempt?: number;
+  seed?: number;
+  error?: string | null;
 };
+export type ComfyRun = { id: string; status: string; done: number; total: number; clips: Record<string, ComfyClip> };
+export type ComfyParams = {
+  episodeDir: string;
+  outDir: string;
+  variants: number;
+  clipSeconds: number;
+  turbo: boolean;
+  aspect: "9:16" | "16:9";
+  seedMax: number | null;
+};
+export type ComfyState = ComfyParams & {
+  status: ComfyStatus | null;
+  scan: ComfyScan | null;
+  run: ComfyRun | null;
+};
+
+export const COMFY_ASPECTS = ["9:16", "16:9"] as const;
+export const COMFY_DEFAULT_VARIANTS = 3;
+export const COMFY_DEFAULT_CLIP_SECONDS = 5;
+
+/** The clip file name the runner writes: 001-002_v1.mp4 (variant is 1-based, zero-padded frame stems). */
+export function comfyClipName(first: string, last: string, variant: number): string {
+  const stem = (n: string) => n.replace(/\.png$/i, "").padStart(3, "0");
+  return `${stem(first)}-${stem(last)}_v${variant}.mp4`;
+}
+
+export const comfyClipKey = (first: string, last: string, variant: number) => `${first}|${last}|${variant}`;
 
 export type AppState = {
 
@@ -52,7 +80,7 @@ export type AppState = {
 
   appUpdate: AppUpdateStatus | null;
 
-  gen: GenState;
+  comfy: ComfyState;
 };
 
 let state: AppState = {
@@ -75,7 +103,18 @@ let state: AppState = {
   tasks: {},
   lang: "en",
   appUpdate: null,
-  gen: { prompt: "", model: "t2v_1.3B", busy: false, error: null, result: null, startedAt: null, resolution: "480x272", videoLength: 33, numInferenceSteps: 12, seed: -1 },
+  comfy: {
+    episodeDir: "",
+    outDir: "",
+    variants: COMFY_DEFAULT_VARIANTS,
+    clipSeconds: COMFY_DEFAULT_CLIP_SECONDS,
+    turbo: true,
+    aspect: "9:16",
+    seedMax: null,
+    status: null,
+    scan: null,
+    run: null,
+  },
 };
 
 const subs = new Set<() => void>();
@@ -182,6 +221,37 @@ function handle(ev: NexusVLEvent) {
   });
 }
 
+/** Fold one `nexusvl://comfy` event into the comfy run state. */
+function handleComfy(ev: ComfyEvent) {
+  setState((s) => {
+    const prev = s.comfy;
+    if (ev.type === "run") {
+      const run = prev.run && prev.run.id === ev.run_id
+        ? { ...prev.run, status: ev.status, done: ev.done, total: ev.total }
+        : { id: ev.run_id, status: ev.status, done: ev.done, total: ev.total, clips: prev.run?.clips ?? {} };
+      return { comfy: { ...prev, run } };
+    }
+    // clip
+    const base: ComfyRun = prev.run && prev.run.id === ev.run_id
+      ? prev.run
+      : { id: ev.run_id, status: "running", done: 0, total: 0, clips: {} };
+    const key = comfyClipKey(ev.first, ev.last, ev.variant);
+    const existing = base.clips[key];
+    const clip: ComfyClip = {
+      key,
+      first: ev.first,
+      last: ev.last,
+      variant: ev.variant,
+      status: ev.status,
+      progress: ev.progress ?? (ev.status === "running" ? existing?.progress : undefined),
+      attempt: ev.attempt ?? existing?.attempt,
+      seed: ev.seed ?? existing?.seed,
+      error: ev.error ?? (ev.status === "error" ? existing?.error : null),
+    };
+    return { comfy: { ...prev, run: { ...base, clips: { ...base.clips, [key]: clip } } } };
+  });
+}
+
 
 
 let catSeq = 0;
@@ -235,6 +305,7 @@ function switchLang(l: Lang) {
 
 export async function boot() {
   listenEvents(handle);
+  listenComfy(handleComfy);
   try {
     const b = await invoke<Boot>("boot");
     systemLang = parseLang(b.systemLang);
@@ -314,8 +385,8 @@ export function setPresets(presets: Preset[]): Promise<void> {
   return invoke<void>("set_presets", { presets }).catch((e) => void notify(t("Presets weren't saved"), errText(e)));
 }
 
-export function setGen(patch: Partial<GenState>) {
-  setState((s) => ({ gen: { ...s.gen, ...patch } }));
+export function setComfy(patch: Partial<ComfyState>) {
+  setState((s) => ({ comfy: { ...s.comfy, ...patch } }));
 }
 
 

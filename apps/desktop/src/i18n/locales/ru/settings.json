@@ -173,5 +173,7 @@
   },
   "{version} is downloaded. Relaunch to use it": "Версия {version} загружена. Перезапустите приложение, чтобы установить её",
   "{version} is downloaded. The last install failed: {error}": "Версия {version} загружена. Последняя попытка установки не удалась: {error}",
-  "“{name}” model not downloaded yet · {size}": "Модель «{name}» ещё не загружена · {size}"
+  "“{name}” model not downloaded yet · {size}": "Модель «{name}» ещё не загружена · {size}",
+  "Local video generation (ComfyUI)": "Локальная генерация видео (ComfyUI)",
+  "ComfyUI server": "Сервер ComfyUI"
 }
