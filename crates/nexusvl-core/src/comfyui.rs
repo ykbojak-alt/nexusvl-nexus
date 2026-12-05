@@ -405,6 +405,25 @@ pub fn clip_dst_name(first: &str, last: &str, variant: i64) -> String {
     format!("{}-{}_v{}.mp4", stem(first), stem(last), variant)
 }
 
+/// `^[0-9]+-[0-9]+_v[0-9]+\.mp4$` — the exact shape `clip_dst_name`
+/// emits (frames are `\d+.png`, so stems are always digits). Anything
+/// else in the out dir (timecode mp4s, stray renders) is not a clip.
+fn is_clip_dst_name(name: &str) -> bool {
+    fn digits(s: &str) -> bool {
+        !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+    }
+    let Some(rest) = name.strip_suffix(".mp4") else {
+        return false;
+    };
+    let Some((a, bc)) = rest.split_once('-') else {
+        return false;
+    };
+    let Some((b, v)) = bc.split_once("_v") else {
+        return false;
+    };
+    digits(a) && digits(b) && digits(v)
+}
+
 /// `<out>/_meta/<dst-stem>.json` path (runner.py `meta_path`).
 pub fn meta_path(out_dir: &Path, dst_name: &str) -> PathBuf {
     out_dir
@@ -554,7 +573,9 @@ pub fn find_prompts_md(episode_dir: &Path) -> Option<PathBuf> {
 }
 
 /// `comfyui_scan`: frames + prompt coverage + done/todo counts.
-/// `done` = existing `.mp4` outputs larger than 100 KB;
+/// `done` = existing clip outputs (`<d+>-<d+>_v<d+>.mp4`, the exact
+/// `clip_dst_name` shape) larger than 100 KB — stray mp4s in the out
+/// dir (e.g. timecode files `0.00-0.05.mp4`) must not inflate it;
 /// `todo` = `pairs_with_prompt × variants − done` (floored at 0) — the
 /// scan has no variants arg, callers pass the default for the estimate.
 pub fn scan_episode(
@@ -580,7 +601,7 @@ pub fn scan_episode(
     if out_dir.is_dir() {
         for e in std::fs::read_dir(&out_dir)?.filter_map(|e| e.ok()) {
             let name = e.file_name().to_string_lossy().into_owned();
-            if name.ends_with(".mp4")
+            if is_clip_dst_name(&name)
                 && e.metadata().map(|m| m.len() > MIN_CLIP_BYTES).unwrap_or(false)
             {
                 done += 1;

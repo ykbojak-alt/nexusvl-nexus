@@ -584,3 +584,46 @@ async fn wait_max_seconds_times_out_clip_not_run() {
     assert!(saw_clip_error, "expected clip error event");
     assert!(saw_note, "expected queue-drain note on run event");
 }
+
+/// F-T1: scan `done` counts only clip-shaped mp4s — timecode/stray files
+/// in the out dir must not inflate it (CODEX testplan finding).
+#[test]
+fn scan_done_ignores_non_clip_mp4_names() {
+    let dir = std::env::temp_dir().join(format!("nexusvl-comfy-stray-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let ep = dir.join("ep01");
+    let out = ep.join("VIDEO_NEW");
+    std::fs::create_dir_all(&out).unwrap();
+    for n in ["001.png", "002.png"] {
+        std::fs::write(ep.join(n), b"png").unwrap();
+    }
+    // >100 KB bodies so only the NAME decides.
+    let big = vec![0u8; 100_001];
+    for n in ["0.00-0.05.mp4", "random.mp4", "001-002_v1.mp4"] {
+        std::fs::write(out.join(n), &big).unwrap();
+    }
+    std::fs::write(out.join("003-004_v2.mp4"), b"tiny").unwrap(); // <100 KB
+    let s = scan_episode(&ep, None, 1).unwrap();
+    assert_eq!(s.done, 1, "only 001-002_v1.mp4 is a clip output");
+    assert_eq!(s.todo, 0); // no md → with_prompt=0 → todo floors at 0
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The dst-name predicate itself: exact clip shape only.
+#[test]
+fn clip_dst_name_shape_is_strict() {
+    for ok in ["001-002_v1.mp4", "0-9_v12.mp4"] {
+        assert!(super::is_clip_dst_name(ok), "{ok} should match");
+    }
+    for bad in [
+        "0.00-0.05.mp4", "random.mp4", "001-002_v1_extra.mp4",
+        "001-002.mp4", "a-b_v1.mp4", "001-002_vx.mp4", "001--002_v1.mp4",
+        "001-002_v1.MP4", "_meta/001-002_v1.mp4",
+    ] {
+        assert!(!super::is_clip_dst_name(bad), "{bad} should not match");
+    }
+    // Round-trip: every name clip_dst_name emits must match.
+    for (f, l, v) in [("001.png", "002.png", 1), ("007.png", "008.png", 12)] {
+        assert!(super::is_clip_dst_name(&clip_dst_name(f, l, v)));
+    }
+}
