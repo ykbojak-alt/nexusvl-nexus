@@ -801,5 +801,13 @@
   "Uploading": "Wird hochgeladen",
   "Variants": "Varianten",
   "no prompts file found": "keine Prompts-Datei gefunden",
-  "{done} of {total} clips done": "{done} von {total} Clips fertig"
+  "{done} of {total} clips done": "{done} von {total} Clips fertig",
+  "Hide": "Ausblenden",
+  "Last run": "Letzter Lauf",
+  "Recent errors": "Letzte Fehler",
+  "{done}/{total} · {failed} errors · {time}": "{done}/{total} · Fehler: {failed} · {time}",
+  "{n} d ago": "vor {n} T",
+  "{n} failed": "{n} fehlgeschlagen",
+  "{n} h ago": "vor {n} Std",
+  "{n} min ago": "vor {n} Min"
 }

@@ -801,5 +801,13 @@
   "Uploading": "Subiendo",
   "Variants": "Variantes",
   "no prompts file found": "no se encontró el archivo de prompts",
-  "{done} of {total} clips done": "{done} de {total} clips hechos"
+  "{done} of {total} clips done": "{done} de {total} clips hechos",
+  "Hide": "Ocultar",
+  "Last run": "Última ejecución",
+  "Recent errors": "Errores recientes",
+  "{done}/{total} · {failed} errors · {time}": "{done}/{total} · errores: {failed} · {time}",
+  "{n} d ago": "hace {n} d",
+  "{n} failed": "{n} fallidos",
+  "{n} h ago": "hace {n} h",
+  "{n} min ago": "hace {n} min"
 }

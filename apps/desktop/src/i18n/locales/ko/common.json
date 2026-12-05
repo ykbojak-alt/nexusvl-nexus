@@ -801,5 +801,13 @@
   "Uploading": "업로드 중",
   "Variants": "변형",
   "no prompts file found": "프롬프트 파일을 찾지 못함",
-  "{done} of {total} clips done": "클립 {done}/{total} 완료"
+  "{done} of {total} clips done": "클립 {done}/{total} 완료",
+  "Hide": "숨기기",
+  "Last run": "마지막 실행",
+  "Recent errors": "최근 오류",
+  "{done}/{total} · {failed} errors · {time}": "{done}/{total} · 오류 {failed} · {time}",
+  "{n} d ago": "{n}일 전",
+  "{n} failed": "{n}개 실패",
+  "{n} h ago": "{n}시간 전",
+  "{n} min ago": "{n}분 전"
 }
