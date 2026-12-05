@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import {
   adjacentPairAt,
   rollEdit,
+  applyClipAttrs,
+  copyClipAttrs,
   duplicateClip,
   nudgeClip,
   reorderLayer,
@@ -358,6 +360,61 @@ const layer = (id: string, clips = [] as ReturnType<typeof newClip>[]): TrackLay
   assert.equal(clipOutEndMs(rb), 2000, "second cut (b→c) untouched");
   assert.equal(rc.timelineStartMs, 2000, "third clip start unchanged");
   assert.equal(rb.timelineStartMs, clipOutEndMs(out.clips.find((c) => c.id === a.id)!), "first seam exact");
+}
+
+// copyClipAttrs / applyClipAttrs: copy visual+audio attributes, keep timing/source.
+{
+  const src = {
+    ...newClip("src.mp4", 2000, 1000),
+    opacity: 0.8,
+    fadeInMs: 200,
+    fadeOutMs: 300,
+    speed: 1.5,
+    transitionIn: { kind: "crossfade" as const, durationMs: 250 },
+    transitionOut: { kind: "dip" as const, durationMs: 150 },
+  };
+  const attrs = copyClipAttrs(src);
+  assert.equal(attrs.opacity, 0.8);
+  assert.equal(attrs.speed, 1.5);
+  assert.deepEqual(attrs.transitionIn, { kind: "crossfade", durationMs: 250 });
+  // Deep copy: mutating the snapshot must not touch the source clip.
+  (attrs.transitionIn as { durationMs: number }).durationMs = 999;
+  assert.equal(src.transitionIn!.durationMs, 250, "transition deep-copied");
+
+  // Target clip on another layer, different timing/source — attributes copied,
+  // start/src window untouched.
+  const target = { ...newClip("t.mp4", 3000, 5000) }; // start 5000, src 0..3000
+  const tLayer = layer("T", [target]);
+  const out = applyClipAttrs([tLayer], new Set([target.id]), copyClipAttrs(src));
+  const r = out[0].clips[0];
+  assert.equal(r.timelineStartMs, 5000, "timing preserved");
+  assert.equal(r.srcInMs, 0, "source preserved");
+  assert.equal(r.srcOutMs, 3000, "source preserved");
+  assert.equal(r.opacity, 0.8, "opacity copied");
+  assert.equal(r.fadeInMs, 200, "fade in copied");
+  assert.equal(r.fadeOutMs, 300, "fade out copied");
+  assert.equal(r.speed, 1.5, "speed copied");
+  assert.deepEqual(r.transitionIn, { kind: "crossfade", durationMs: 250 });
+  assert.deepEqual(r.transitionOut, { kind: "dip", durationMs: 150 });
+
+  // Multi-select across two layers.
+  const a = { ...newClip("a.mp4", 1000, 0) };
+  const b = { ...newClip("b.mp4", 1000, 2000) };
+  const multi = applyClipAttrs(
+    [layer("L1", [a]), layer("L2", [b])],
+    new Set([a.id, b.id]),
+    copyClipAttrs(src),
+  );
+  assert.equal(multi[0].clips[0].speed, 1.5, "layer1 target patched");
+  assert.equal(multi[1].clips[0].speed, 1.5, "layer2 target patched");
+
+  // Identity when nothing changes (already matches) — no undo entry.
+  const unchangedLayers = [layer("Z", [target])];
+  assert.equal(applyClipAttrs(unchangedLayers, new Set([target.id]), copyClipAttrs(target)), unchangedLayers, "no-op identity");
+
+  // Locked layer is skipped.
+  const locked = { ...layer("K", [{ ...newClip("k.mp4", 1000, 0) }]), locked: true };
+  assert.equal(applyClipAttrs([locked], new Set([locked.clips[0].id]), copyClipAttrs(src))[0].clips[0].speed, 1, "locked untouched");
 }
 
 console.log("tracks.ergonomics: all checks passed");

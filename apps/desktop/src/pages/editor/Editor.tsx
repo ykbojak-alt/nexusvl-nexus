@@ -15,12 +15,14 @@ import { TracksPanel, TrackInspector } from "./TracksPanel";
 import { LibraryPicker } from "./LibraryPicker";
 import type { Asset } from "@/pages/library/model";
 import type { ScreenRecording } from "@/lib/types";
-import type { LayerKind, TrackLayer, TextClip, CaptionStyle, TrackMarker } from "./tracks";
+import type { LayerKind, TrackLayer, TextClip, CaptionStyle, TrackMarker, ClipAttrs } from "./tracks";
 import {
   addLayer,
   appendClip,
   addMarker,
   renameMarker,
+  applyClipAttrs,
+  copyClipAttrs,
   DEFAULT_CAPTION_STYLE,
   deleteClip,
   duplicateClip,
@@ -1123,6 +1125,32 @@ export function Editor() {
     if (at !== null) seekTo(at);
   }, [seekTo, playheadMs]);
 
+  // W-070.27: copy / paste clip attributes (opacity, fades, speed, transitions).
+  // In-memory per editor session; timing and source are never touched.
+  const [clipAttrsClipboard, setClipAttrsClipboard] = useState<ClipAttrs | null>(null);
+  const copyAttributes = useCallback((clipId: string) => {
+    let clip: TrackLayer["clips"][number] | undefined;
+    for (const l of layersRef.current) {
+      clip = l.clips.find((c) => c.id === clipId);
+      if (clip) break;
+    }
+    if (!clip) return;
+    setClipAttrsClipboard(copyClipAttrs(clip));
+    notify(t("Attributes copied"), t("Paste them on another clip"));
+  }, []);
+  const pasteAttributes = useCallback(
+    (clipIds: string[]) => {
+      const attrs = clipAttrsClipboard;
+      if (!attrs || clipIds.length === 0) return;
+      const next = applyClipAttrs(layersRef.current, new Set(clipIds), attrs);
+      if (next === layersRef.current) return;
+      // One undo step for the whole paste across every selected clip.
+      changeLayers(next);
+      notify(t("Attributes pasted"), t("{n} clips updated", { n: clipIds.length }));
+    },
+    [clipAttrsClipboard, changeLayers],
+  );
+
   // Update the selected clip's opacity / fades (engine fd75afe: opacity
   // multiplies layer.opacity; fadeIn/OutMs drive ASS \fad + preview alpha).
   const changeClipFx = useCallback(
@@ -1684,6 +1712,9 @@ export function Editor() {
                   onDuplicateClip={duplicateClipOnLayer}
                   onNudgeClip={nudgeClipOnLayer}
                   onDetachAudio={(layerId, clipId) => void detachAudio(layerId, clipId)}
+                  onCopyAttrs={copyAttributes}
+                  onPasteAttrs={pasteAttributes}
+                  canPasteAttrs={clipAttrsClipboard !== null}
                   onDropFile={handleDropFile}
                   onUndo={undo}
                   onRedo={redo}

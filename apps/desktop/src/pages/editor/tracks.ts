@@ -415,8 +415,81 @@ export function duplicateClip(layer: TrackLayer, clipId: string, offsetMs?: numb
 }
 
 /**
- * Nudge a clip's start by `deltaMs` (keyboard frame/step move), clamped to 0 and
- * rounded. Returns the same layer object when the clip is absent or the start
+ * The visual/audio attributes an NLE copy/paste carries between clips — timing
+ * and source are deliberately excluded. Transitions are deep-ish copies so the
+ * clipboard can't be mutated through the source clip afterwards.
+ */
+export type ClipAttrs = {
+  opacity: number | null;
+  fadeInMs: number;
+  fadeOutMs: number;
+  speed: number;
+  transitionIn: ClipTransition | null;
+  transitionOut: ClipTransition | null;
+};
+
+/** Snapshot a clip's copyable attributes (timing/source excluded). */
+export function copyClipAttrs(clip: TrackClip): ClipAttrs {
+  return {
+    opacity: clip.opacity,
+    fadeInMs: clip.fadeInMs,
+    fadeOutMs: clip.fadeOutMs,
+    speed: clip.speed,
+    transitionIn: clip.transitionIn ? { ...clip.transitionIn } : null,
+    transitionOut: clip.transitionOut ? { ...clip.transitionOut } : null,
+  };
+}
+
+/**
+ * Apply copied attributes to every clip in `clipIds` (across layers), keeping
+ * each clip's timing and source untouched. Returns the SAME layers array when
+ * nothing changes (no undo entry). Locked layers are left alone.
+ */
+export function applyClipAttrs(
+  layers: TrackLayer[],
+  clipIds: Set<string>,
+  attrs: ClipAttrs,
+): TrackLayer[] {
+  let changed = false;
+  const next = layers.map((l) => {
+    if (l.locked || !l.clips.some((c) => clipIds.has(c.id))) return l;
+    const clips = l.clips.map((c) => {
+      if (!clipIds.has(c.id)) return c;
+      const patch: Partial<TrackClip> = {
+        opacity: attrs.opacity,
+        fadeInMs: attrs.fadeInMs,
+        fadeOutMs: attrs.fadeOutMs,
+        speed: attrs.speed,
+        transitionIn: attrs.transitionIn ? { ...attrs.transitionIn } : null,
+        transitionOut: attrs.transitionOut ? { ...attrs.transitionOut } : null,
+      };
+      // Skip a clip that already matches on every attribute (no needless churn).
+      if (
+        c.opacity === attrs.opacity &&
+        c.fadeInMs === attrs.fadeInMs &&
+        c.fadeOutMs === attrs.fadeOutMs &&
+        c.speed === attrs.speed &&
+        sameTransition(c.transitionIn, attrs.transitionIn) &&
+        sameTransition(c.transitionOut, attrs.transitionOut)
+      ) {
+        return c;
+      }
+      changed = true;
+      return { ...c, ...patch };
+    });
+    return { ...l, clips };
+  });
+  return changed ? next : layers;
+}
+
+function sameTransition(a: ClipTransition | null, b: ClipTransition | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.kind === b.kind && a.durationMs === b.durationMs;
+}
+
+/**
+ * Nudge a clip's start by `deltaMs` (keyboard frame/step move), clamped to 0 and * rounded. Returns the same layer object when the clip is absent or the start
  * already equals the clamped target (so the no-op skips an undo entry).
  */
 export function nudgeClip(layer: TrackLayer, clipId: string, deltaMs: number): TrackLayer {

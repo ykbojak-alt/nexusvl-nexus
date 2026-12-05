@@ -16,6 +16,8 @@ import {
   ArrowDown01Icon,
   ArrowUp01Icon,
   Cancel01Icon,
+  ClipboardCopyIcon,
+  ClipboardPasteIcon,
   Copy01Icon,
   Delete02Icon,
   EyeIcon,
@@ -147,6 +149,9 @@ export function TracksPanel({
   onDuplicateClip,
   onNudgeClip,
   onDetachAudio,
+  onCopyAttrs,
+  onPasteAttrs,
+  canPasteAttrs,
   onDropFile,
   onUndo,
   onRedo,
@@ -198,6 +203,11 @@ export function TracksPanel({
   onDuplicateClip: (layerId: string, clipId: string) => void;
   onNudgeClip: (layerId: string, clipId: string, deltaMs: number) => void;
   onDetachAudio: (layerId: string, clipId: string) => void;
+  /** W-070.27: copy a clip's attributes, or paste them onto the selected clip(s). */
+  onCopyAttrs: (clipId: string) => void;
+  onPasteAttrs: (clipIds: string[]) => void;
+  /** True when an attributes clipboard is available (enables the paste entry). */
+  canPasteAttrs: boolean;
   /** A file dragged from the OS onto the timeline; layerId is the drop lane (null = auto). */
   onDropFile: (path: string, layerId: string | null) => void;
   onUndo: () => void;
@@ -1196,6 +1206,15 @@ export function TracksPanel({
                       onNudge={(d) => onNudgeClip(layer.id, clip.id, d)}
                       onDetach={() => onDetachAudio(layer.id, clip.id)}
                       onRelink={() => onRelinkClip(layer.id, clip.id, clip.source.file)}
+                      onCopyAttrs={() => onCopyAttrs(clip.id)}
+                      // Paste onto the whole selection when this clip is part of
+                      // it; otherwise just this clip.
+                      onPasteAttrs={() =>
+                        onPasteAttrs(
+                          selectedClipIds.includes(clip.id) ? selectedClipIds : [clip.id],
+                        )
+                      }
+                      canPasteAttrs={canPasteAttrs}
                       isImageOrAudio={layer.kind === "audio" || layer.kind === "image"}
                     />
                   ))}
@@ -1368,6 +1387,9 @@ function ClipView({
   onNudge,
   onDetach,
   onRelink,
+  onCopyAttrs,
+  onPasteAttrs,
+  canPasteAttrs,
 }: {
   projectId: string;
   layerKind: TrackLayer["kind"];
@@ -1387,6 +1409,9 @@ function ClipView({
   onNudge: (deltaMs: number) => void;
   onDetach: () => void;
   onRelink: () => void;
+  onCopyAttrs: () => void;
+  onPasteAttrs: () => void;
+  canPasteAttrs: boolean;
 }) {
   // Media gone → the waveform/filmstrip fetch reports it; show a Relink affordance.
   const [missing, setMissing] = useState(false);
@@ -1406,6 +1431,9 @@ function ClipView({
   // Right-click menu: the fast path to split / duplicate / detach / delete that
   // otherwise lives in the inspector or a toolbar button.
   const menuItems: ContextMenuItem[] = [
+    // W-070.27: copy / paste visual+audio attributes (timing/source preserved).
+    { label: t("Copy attributes"), icon: ClipboardCopyIcon, onSelect: onCopyAttrs },
+    { label: t("Paste attributes"), icon: ClipboardPasteIcon, divider: true, disabled: !canPasteAttrs, onSelect: onPasteAttrs },
     { label: t("Split"), icon: ScissorIcon, shortcut: "S", divider: true, onSelect: onSplit },
     { label: t("Duplicate"), icon: Copy01Icon, shortcut: "Ctrl+D", onSelect: onDuplicate },
     ...(!clip.text && !isImageOrAudio ? [{ label: t("Detach audio"), icon: MusicNote01Icon, divider: true, onSelect: onDetach }] : []),
