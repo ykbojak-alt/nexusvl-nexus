@@ -650,6 +650,8 @@
   "Split clip at playhead": "Разрезать клип по курсору",
   "Duplicate clip": "Дублировать клип",
   "Nudge clip (±100 ms; Shift = 1 s)": "Сдвинуть клип (±100 мс; Shift = 1 с)",
+  "Ripple move (shift later clips)": "Ripple-перенос (сдвиг последующих клипов)",
+  "Ripple trim on collision": "Ripple-обрезка при столкновении",
   "Delete clip (Shift = ripple)": "Удалить клип (Shift = со сдвигом)",
   "Show this cheatsheet": "Показать шпаргалку",
   "Audio detached": "Звук отделён",

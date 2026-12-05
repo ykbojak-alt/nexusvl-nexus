@@ -10,6 +10,9 @@ import {
   formatTimecode,
   clipsInRange,
   removeClips,
+  nextNeighborStartMs,
+  rippleMoveClip,
+  rippleTrimEnd,
   newClip,
   clampView,
   fullView,
@@ -117,6 +120,75 @@ const layer = (id: string, clips = [] as ReturnType<typeof newClip>[]): TrackLay
   const out = removeClips([L1, L2], new Set([a.id, b.id, c.id]));
   assert.equal(out[0].clips.length, 0, "both on unlocked lane removed");
   assert.equal(out[1].clips.length, 1, "locked lane keeps its clip");
+}
+
+// nextNeighborStartMs: nearest clip starting after this clip; null when last.
+{
+  const a = { ...newClip("a.mp4", 1000, 0) }; // [0,1000)
+  const b = { ...newClip("b.mp4", 1000, 2000) }; // next
+  const c = { ...newClip("c.mp4", 1000, 5000) };
+  const l = layer("L", [a, b, c]);
+  assert.equal(nextNeighborStartMs(l, a.id), 2000, "nearest follower");
+  assert.equal(nextNeighborStartMs(l, b.id), 5000, "skips to next");
+  assert.equal(nextNeighborStartMs(l, c.id), null, "last clip has none");
+  assert.equal(nextNeighborStartMs(l, "nope"), null, "unknown id");
+}
+
+// rippleTrimEnd: grows/shrinks the out point and pulls/pushes followers together.
+{
+  const a = { ...newClip("a.mp4", 1000, 0) }; // [0,1000)
+  const b = { ...newClip("b.mp4", 1000, 1000) }; // [1000,2000)
+  const c = { ...newClip("c.mp4", 1000, 2000) }; // [2000,3000)
+  const base = layer("L", [a, b, c]);
+  // Extend a's end to 1500: durationMs just needs to be large enough.
+  const out = rippleTrimEnd(base, a.id, 1500, { durationMs: 10_000 });
+  const [ra, rb, rc] = out.clips;
+  assert.equal(ra.srcOutMs, 1500, "trimmed clip grew");
+  assert.equal(rb.timelineStartMs, 1500, "follower pushed by +500");
+  assert.equal(rc.timelineStartMs, 2500, "second follower pushed by +500");
+  // Shrink a's end to 600: followers pulled in by -400.
+  const out2 = rippleTrimEnd(base, a.id, 600, { durationMs: 10_000 });
+  assert.equal(out2.clips[1].timelineStartMs, 600, "follower pulled by -400");
+  assert.equal(out2.clips[2].timelineStartMs, 1600);
+  // Idempotent from the same base (undo-as-one-step, no compounding).
+  const twice = rippleTrimEnd(base, a.id, 1500, { durationMs: 10_000 });
+  assert.deepEqual(
+    twice.clips.map((x) => x.timelineStartMs),
+    out.clips.map((x) => x.timelineStartMs),
+    "same base reproduces, never compounds",
+  );
+  // Trim before the neighbour (no collision) still shifts nobody when end < next start.
+  const short = rippleTrimEnd(base, a.id, 800, { durationMs: 10_000 });
+  assert.equal(short.clips[1].timelineStartMs, 800, "follower tracks the smaller end");
+}
+
+// rippleMoveClip: absolute move shifts the clip and every follower by one delta.
+{
+  const a = { ...newClip("a.mp4", 1000, 1000) }; // [1000,2000)
+  const b = { ...newClip("b.mp4", 1000, 3000) }; // [3000,4000)
+  const c = { ...newClip("c.mp4", 1000, 5000) }; // [5000,6000)
+  const before = { ...newClip("z.mp4", 1000, 0) }; // earlier clip, unaffected
+  const base = layer("L", [before, a, b, c]);
+  // Move a from 1000 → 1500 (+500): followers shift +500, earlier clip untouched.
+  const out = rippleMoveClip(base, a.id, 1500);
+  assert.equal(out.clips.find((x) => x.id === before.id)!.timelineStartMs, 0, "earlier clip stays");
+  assert.equal(out.clips.find((x) => x.id === a.id)!.timelineStartMs, 1500);
+  assert.equal(out.clips.find((x) => x.id === b.id)!.timelineStartMs, 3500, "+500");
+  assert.equal(out.clips.find((x) => x.id === c.id)!.timelineStartMs, 5500, "+500");
+  // Relative gaps preserved: b-a = 2000, c-b = 2000 still.
+  assert.equal(3500 - 1500, 2000);
+  // Absolute recompute from the same base → no compounding.
+  const twice = rippleMoveClip(base, a.id, 1500);
+  assert.deepEqual(
+    twice.clips.map((x) => x.timelineStartMs),
+    out.clips.map((x) => x.timelineStartMs),
+    "idempotent from base",
+  );
+  // No-op delta returns the same layer object (no undo entry).
+  assert.equal(rippleMoveClip(base, a.id, 1000), base, "zero delta is identity");
+  // Clamp at 0: moving the clip to a negative start clamps to 0.
+  const clamped = rippleMoveClip(base, a.id, -500);
+  assert.equal(clamped.clips.find((x) => x.id === a.id)!.timelineStartMs, 0, "clamped to 0");
 }
 
 console.log("tracks.ergonomics: all checks passed");

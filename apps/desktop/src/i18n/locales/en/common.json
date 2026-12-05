@@ -647,6 +647,8 @@
   "Split clip at playhead": "Split clip at playhead",
   "Duplicate clip": "Duplicate clip",
   "Nudge clip (±100 ms; Shift = 1 s)": "Nudge clip (±100 ms; Shift = 1 s)",
+  "Ripple move (shift later clips)": "Ripple move (shift later clips)",
+  "Ripple trim on collision": "Ripple trim on collision",
   "Delete clip (Shift = ripple)": "Delete clip (Shift = ripple)",
   "Show this cheatsheet": "Show this cheatsheet",
   "Audio detached": "Audio detached",

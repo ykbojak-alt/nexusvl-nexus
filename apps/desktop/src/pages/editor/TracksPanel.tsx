@@ -48,9 +48,12 @@ import {
   fullView,
   moveClipToLayer,
   moveLayer,
+  nextNeighborStartMs,
   panView,
   removeLayer,
   reorderLayer,
+  rippleMoveClip,
+  rippleTrimEnd,
   snapMs,
   trimClip,
   viewMs,
@@ -213,6 +216,10 @@ export function TracksPanel({
   // start, so snapping applies to the *result*, not the delta.
   const dragRawBegin = useRef(0);
   const dragOrigStart = useRef(0);
+  // Layer snapshot from the gesture start. Ripple helpers are absolute (recomputed
+  // from this base each move), so a whole drag stays one undo step and repeated
+  // moves never compound.
+  const dragBaseLayer = useRef<TrackLayer | null>(null);
   const [drag, setDrag] = useState<{ layerId: string; clipId: string; edge: "body" | "start" | "end" } | null>(null);
   // Snap ON/OFF (grid + playhead). Shift still bypasses it per-gesture.
   const [snapEnabled, setSnapEnabled] = useState(true);
@@ -453,6 +460,17 @@ export function TracksPanel({
       let guide: number | null = null;
       if (drag.edge === "body") {
         const r = snap(dragOrigStart.current + delta, bypass);
+        // Ripple move: Alt-drag shifts the clip and everything after it on the
+        // same layer by the same delta (base snapshot keeps it one undo step).
+        if (e.altKey && dragBaseLayer.current && dragBaseLayer.current.id === owner.id) {
+          const nextLayer = rippleMoveClip(dragBaseLayer.current, drag.clipId, r.ms);
+          setSnapLineMs(r.snapped ? r.ms : null);
+          onChange(
+            layers.map((l) => (l.id === owner!.id ? nextLayer : l)),
+            true,
+          );
+          return;
+        }
         // Cross-track drop: if the pointer is over a different (compatible,
         // unlocked) lane, move there; otherwise stay in the current owner lane.
         const overId = laneLayerIdAt(e.clientX, e.clientY);
@@ -463,18 +481,32 @@ export function TracksPanel({
         return;
       }
       const r = snap(raw, bypass);
-      const nextLayer = trimClip(owner, drag.clipId, drag.edge, r.ms, { durationMs });
+      // Right-edge ripple trim: with Alt held, or when the trimmed end runs into
+      // the following clip, pull/push the followers instead of overlapping.
+      // Always computed from the gesture-start layer so it stays one undo step.
+      const base = dragBaseLayer.current;
+      const canRipple = drag.edge === "end" && base && base.id === owner.id;
+      const collides = canRipple
+        ? (nextNeighborStartMs(base!, drag.clipId) ?? Infinity) < r.ms
+        : false;
+      let nextLayer: TrackLayer;
+      if (canRipple && (e.altKey || collides)) {
+        nextLayer = rippleTrimEnd(base!, drag.clipId, r.ms, { durationMs });
+      } else {
+        nextLayer = trimClip(owner, drag.clipId, drag.edge, r.ms, { durationMs });
+      }
       guide = r.snapped ? r.at : null;
       setSnapLineMs(guide);
       // Transient: the whole gesture becomes one undo step (committed on up).
       onChange(
-        layers.map((l) => (l.id === owner.id ? nextLayer : l)),
+        layers.map((l) => (l.id === owner!.id ? nextLayer : l)),
         true,
       );
     };
     const onUp = () => {
       setDrag(null);
       setSnapLineMs(null);
+      dragBaseLayer.current = null;
       onEndDrag();
     };
     // ESC cancels: the parent's undo-snapshot machinery drops the transient
@@ -484,6 +516,7 @@ export function TracksPanel({
       e.preventDefault();
       setDrag(null);
       setSnapLineMs(null);
+      dragBaseLayer.current = null;
       onCancelDrag();
     };
     window.addEventListener("pointermove", onMove);
@@ -511,6 +544,8 @@ export function TracksPanel({
     dragRawBegin.current = pctToMs(e.clientX);
     const clip = layer?.clips.find((c) => c.id === clipId);
     dragOrigStart.current = clip?.timelineStartMs ?? dragRawBegin.current;
+    // Snapshot the owner layer at grab: ripple helpers recompute from here.
+    dragBaseLayer.current = layer ? { ...layer } : null;
     setDrag({ layerId, clipId, edge });
   };
 

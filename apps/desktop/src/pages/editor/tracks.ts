@@ -494,6 +494,82 @@ export function rippleDeleteClip(layer: TrackLayer, clipId: string): TrackLayer 
 }
 
 /**
+ * Start of the nearest clip that begins after this clip (the neighbour a
+ * right-edge trim runs into), or null when this clip is the last on its layer.
+ */
+export function nextNeighborStartMs(layer: TrackLayer, clipId: string): number | null {
+  const c = layer.clips.find((x) => x.id === clipId);
+  if (!c) return null;
+  let best = Infinity;
+  for (const x of layer.clips) {
+    if (x.id === clipId) continue;
+    if (x.timelineStartMs > c.timelineStartMs && x.timelineStartMs < best) best = x.timelineStartMs;
+  }
+  return best === Infinity ? null : best;
+}
+
+/**
+ * Ripple trim on the right edge: trims the clip's out point, then shifts every
+ * later clip on the same layer by the same delta so the edit leaves no gap and
+ * no overlap (standard NLE ripple trim — dragging the end right pushes the
+ * followers, dragging it left pulls them in). Feed the layer snapshot from the
+ * start of the gesture: the delta is recomputed from that layer's out end each
+ * call, so repeating a move never compounds.
+ */
+export function rippleTrimEnd(
+  layer: TrackLayer,
+  clipId: string,
+  valueMs: number,
+  opts: { durationMs: number },
+): TrackLayer {
+  const c = layer.clips.find((x) => x.id === clipId);
+  if (!c) return layer;
+  const oldEnd = clipOutEndMs(c);
+  const trimmed = trimClip(layer, clipId, "end", valueMs, opts);
+  const tc = trimmed.clips.find((x) => x.id === clipId);
+  if (!tc) return trimmed;
+  const delta = clipOutEndMs(tc) - oldEnd;
+  if (delta === 0) return trimmed;
+  return {
+    ...trimmed,
+    clips: trimmed.clips.map((x) =>
+      x.id !== clipId && x.timelineStartMs >= oldEnd
+        ? { ...x, timelineStartMs: Math.max(0, x.timelineStartMs + delta) }
+        : x,
+    ),
+  };
+}
+
+/**
+ * Ripple move: move one clip to an absolute start and shift every clip that
+ * follows it on the same layer by the same delta, preserving their relative
+ * gaps. Absolute target (not incremental), so the same pre-gesture layer can be
+ * passed on every pointer move and the whole drag stays one undo step.
+ */
+export function rippleMoveClip(
+  layer: TrackLayer,
+  clipId: string,
+  timelineStartMs: number,
+): TrackLayer {
+  const c = layer.clips.find((x) => x.id === clipId);
+  if (!c) return layer;
+  const start = Math.max(0, Math.round(timelineStartMs));
+  const delta = start - c.timelineStartMs;
+  if (delta === 0) return layer;
+  const end = clipOutEndMs(c);
+  return {
+    ...layer,
+    clips: layer.clips.map((x) => {
+      if (x.id === clipId) return { ...x, timelineStartMs: start };
+      if (x.timelineStartMs >= end) {
+        return { ...x, timelineStartMs: Math.max(0, x.timelineStartMs + delta) };
+      }
+      return x;
+    }),
+  };
+}
+
+/**
  * Set (or clear) one edge transition on a clip. Pure + undo-stack friendly:
  * returns the same layer when nothing changes. `transition = null` clears the
  * edge (hard cut). Duration is clamped to `>= 0` and rounded; a `0` duration

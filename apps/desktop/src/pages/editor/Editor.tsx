@@ -2999,6 +2999,8 @@ const CHEATSHEET: { keys: string; label: string }[] = [
   { keys: "S", label: "Split clip at playhead" },
   { keys: "Ctrl+D", label: "Duplicate clip" },
   { keys: "Alt+← / →", label: "Nudge clip (±100 ms; Shift = 1 s)" },
+  { keys: "Alt+drag", label: "Ripple move (shift later clips)" },
+  { keys: "Drag edge", label: "Ripple trim on collision" },
   { keys: "Delete", label: "Delete clip (Shift = ripple)" },
   { keys: "Ctrl+Z", label: "Undo" },
   { keys: "Ctrl+Shift+Z", label: "Redo" },
