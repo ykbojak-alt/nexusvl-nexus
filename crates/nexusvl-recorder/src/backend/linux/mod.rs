@@ -12,6 +12,7 @@
 //! Reference: ObsLite `src/linux/` (MIT) and the porting plan at
 //! `docs/research/nexusvl-linux-backend.md`.
 
+mod audio;
 mod capture;
 mod portal;
 

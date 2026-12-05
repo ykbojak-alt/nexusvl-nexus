@@ -103,9 +103,10 @@ fn permission_snapshot_inner(
         let mut picker = RecorderPermissionItem::new(PermissionState::NotDetermined);
         picker.required = true;
         picker.can_request = true;
-        // Audio lanes are W-L2 — report honestly unsupported, not unknown.
-        let mut mic = RecorderPermissionItem::new(PermissionState::NotApplicable);
-        mic.detail = Some("Linux audio capture lands in W-L2.".into());
+        // W-L2: pulsesrc covers system (default monitor) + mic lanes; a
+        // missing element degrades per-lane to a notice, never fails start.
+        let mut mic = RecorderPermissionItem::new(PermissionState::Unknown);
+        mic.detail = Some("Enumerated via PulseAudio/PipeWire device monitor.".into());
         let camera = RecorderPermissionItem::new(PermissionState::NotApplicable);
         let can_enum = b.list_sources(false).is_ok();
         return RecorderPermissionSnapshot {
@@ -119,8 +120,8 @@ fn permission_snapshot_inner(
             source_picker_consent: picker,
             can_enumerate_sources: can_enum,
             can_pick_area: true, // portal stream + backend row-slice crop
-            can_capture_system_audio: false,
-            can_capture_microphone: false,
+            can_capture_system_audio: true,  // pulsesrc @DEFAULT_MONITOR@
+            can_capture_microphone: true,    // pulsesrc default/device
             can_exclude_own_windows: false,
             has_permission: b.has_permission(),
         };
@@ -250,8 +251,8 @@ mod tests {
             assert_eq!(v["backend"], "linux-portal");
             assert_eq!(v["screenCapture"]["state"], "not_applicable");
             assert_eq!(v["sourcePickerConsent"]["state"], "not_determined");
-            assert_eq!(v["canCaptureSystemAudio"], false);
-            assert_eq!(v["canCaptureMicrophone"], false);
+            assert_eq!(v["canCaptureSystemAudio"], true);
+            assert_eq!(v["canCaptureMicrophone"], true);
         }
         #[cfg(not(all(feature = "native-recorder", any(windows, target_os = "linux"))))]
         {

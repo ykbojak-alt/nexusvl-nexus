@@ -10,11 +10,12 @@
 //! relative timestamps, crop applied as row slices, graceful degradation via
 //! `notice` instead of failure.
 //!
-//! Video only for now — system audio/microphone land in W-L2 (pulsesrc).
-//! Camera overlay needs a v2 ingest path (our camera input is file-based).
+//! Video (portal ScreenCast) + audio (pulsesrc system/mic, W-L2).
+//! Camera overlay still needs a v2 ingest path (our camera input is
+//! file-based) — W-L3.
 
-use super::portal;
-use crate::backend::{CaptureBackend, CaptureHandle, RawFrame};
+use super::{audio, portal};
+use crate::backend::{CaptureBackend, CaptureHandle, RawAudio, RawFrame};
 use crate::model::{CaptureConfig, CaptureSource, CaptureSourceKind, MicrophoneDevice, CaptureDevice, Rect};
 use crate::permissions::SourceAvailability;
 use anyhow::{anyhow, bail, Result};
@@ -95,7 +96,7 @@ impl CaptureBackend for LinuxBackend {
     }
 
     fn list_microphones(&self) -> Result<Vec<MicrophoneDevice>> {
-        Ok(Vec::new()) // pulsesrc device monitor is W-L2
+        audio::list_microphones()
     }
 
     fn start(&self, config: &CaptureConfig) -> Result<CaptureHandle> {
@@ -113,6 +114,34 @@ impl CaptureBackend for LinuxBackend {
         let fps = if config.fps > 0 { config.fps } else { 30 };
         let crop = config.crop;
         let show_cursor = config.show_cursor;
+
+        // Audio lanes (W-L2): independent of the portal — they start now and
+        // simply buffer/drop until the picker is answered. A lane that fails
+        // to spawn degrades to a notice, never fails the recording.
+        let mut audio = None;
+        let mut mic = None;
+        let mut audio_guards = Vec::new();
+        let mut notes = vec!["Linux portal capture (xdg-desktop-portal + PipeWire)".to_string()];
+        if config.system_audio {
+            match audio::start_system(epoch) {
+                Ok((rx, guard)) => {
+                    audio = Some(rx);
+                    audio_guards.push(guard);
+                }
+                Err(e) => notes.push(format!("system audio unavailable: {e}")),
+            }
+        }
+        if config.microphone {
+            match audio::start_mic(epoch, config.mic_device_id.as_deref()) {
+                Ok((rx, guard)) => {
+                    mic = Some(rx);
+                    audio_guards.push(guard);
+                }
+                Err(e) => notes.push(format!("microphone unavailable: {e}")),
+            }
+        }
+        let notice = Some(notes.join("; "));
+
         let thread = {
             let (tx, dropped, stop, asking) =
                 (tx.clone(), dropped.clone(), stop.clone(), asking.clone());
@@ -142,7 +171,7 @@ impl CaptureBackend for LinuxBackend {
             Ok(Ok(Ready::Size(w, h))) => {
                 return Ok(build_handle(
                     w, h, fps, rx, dropped, epoch, stop, asking, thread,
-                    notice_for(config),
+                    audio, mic, audio_guards, notice,
                 ));
             }
             Ok(Err(e)) => {
@@ -175,18 +204,9 @@ impl CaptureBackend for LinuxBackend {
 
         Ok(build_handle(
             width, height, fps, rx, dropped, epoch, stop, asking, thread,
-            notice_for(config),
+            audio, mic, audio_guards, notice,
         ))
     }
-}
-
-/// Degradations the UI should surface (audio lanes arrive in W-L2).
-fn notice_for(config: &CaptureConfig) -> Option<String> {
-    let mut notes = vec!["Linux portal capture (xdg-desktop-portal + PipeWire)".to_string()];
-    if config.system_audio || config.microphone {
-        notes.push("system audio and microphone are not yet supported on Linux".into());
-    }
-    Some(notes.join("; "))
 }
 
 fn build_handle(
@@ -199,6 +219,9 @@ fn build_handle(
     stop: Arc<AtomicBool>,
     asking: Arc<AtomicBool>,
     thread: JoinHandle<()>,
+    audio: Option<mpsc::Receiver<RawAudio>>,
+    mic: Option<mpsc::Receiver<RawAudio>>,
+    audio_guards: Vec<audio::AudioGuard>,
     notice: Option<String>,
 ) -> CaptureHandle {
     let mut handle = CaptureHandle::new(
@@ -216,9 +239,13 @@ fn build_handle(
             if !asking.load(Ordering::SeqCst) {
                 let _ = thread.join();
             }
+            // Audio lane guards stop their gst threads on drop.
+            drop(audio_guards);
         }) as Box<dyn FnOnce() + Send>,
     );
     handle.epoch = epoch;
+    handle.audio = audio;
+    handle.mic = mic;
     handle.notice = notice;
     handle
 }
@@ -602,7 +629,9 @@ mod tests {
         assert!(sources[0].reason.is_some());
 
         assert!(b.list_devices().unwrap().is_empty());
-        assert!(b.list_microphones().unwrap().is_empty());
+        // Mic enumeration needs a live PulseAudio/PipeWire server — call it
+        // but don't assert emptiness (a dev box may have real devices).
+        let _ = b.list_microphones();
     }
 
     /// Crop math mirrors the WGC backend: scale, clamp, full-frame passthrough.
