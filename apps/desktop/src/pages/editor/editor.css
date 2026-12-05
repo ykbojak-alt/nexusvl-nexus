@@ -328,9 +328,24 @@
   z-index: 1;
   text-shadow: 0 0 2px var(--accent-soft);
 }
-/* E5: audio waveform canvas, painted across the clip behind the labels. */
-.cp-editor-tracks-clip-wave {
+/* W-070.22: live speed badge shown over the clip while Alt-dragging its right edge. */
+.cp-editor-tracks-clip-rate {
   position: absolute;
+  top: 2px;
+  right: 18px;
+  z-index: 3;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.62);
+  pointer-events: none;
+  white-space: nowrap;
+}
+/* E5: audio waveform canvas, painted across the clip behind the labels. */
+.cp-editor-tracks-clip-wave {  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;

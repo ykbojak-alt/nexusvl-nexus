@@ -3000,6 +3000,7 @@ const CHEATSHEET: { keys: string; label: string }[] = [
   { keys: "Ctrl+D", label: "Duplicate clip" },
   { keys: "Alt+← / →", label: "Nudge clip (±100 ms; Shift = 1 s)" },
   { keys: "Alt+drag", label: "Ripple move (shift later clips)" },
+  { keys: "Alt+edge", label: "Rate stretch (slow / speed up)" },
   { keys: "Drag edge", label: "Ripple trim on collision" },
   { keys: "Delete", label: "Delete clip (Shift = ripple)" },
   { keys: "Ctrl+Z", label: "Undo" },

@@ -493,6 +493,45 @@ export function rippleDeleteClip(layer: TrackLayer, clipId: string): TrackLayer 
   };
 }
 
+/** Speed clamp for rate-stretch — mirrors what export/preview honour in practice. */
+export const MIN_SPEED = 0.25;
+export const MAX_SPEED = 4;
+
+/** Minimum output span kept by rate-stretch, so a clip never collapses to nothing. */
+export const MIN_STRETCH_MS = 100;
+
+/** Source (media) span of a clip — fixed during a rate-stretch; only `speed` changes. */
+export function clipSrcSpanMs(c: TrackClip): number {
+  return Math.max(0, c.srcOutMs - c.srcInMs);
+}
+
+/**
+ * Rate-stretch: keep the clip's source window and start fixed, and pick the
+ * speed that makes its output span reach `valueMs` on the timeline (Premiere-
+ * style Alt-drag on the right edge). Slow down = output grows, speed up =
+ * output shrinks. Speed is clamped to [MIN_SPEED, MAX_SPEED] and the output
+ * span to `MIN_STRETCH_MS`. Derived from the gesture-start layer snapshot so
+ * repeating a move reproduces the same result (one undo step per drag).
+ */
+export function rateStretchClip(
+  layer: TrackLayer,
+  clipId: string,
+  valueMs: number,
+): TrackLayer {
+  const c = layer.clips.find((x) => x.id === clipId);
+  if (!c) return layer;
+  const srcSpan = clipSrcSpanMs(c);
+  if (srcSpan <= 0) return layer;
+  const desiredOut = Math.max(MIN_STRETCH_MS, Math.round(valueMs) - c.timelineStartMs);
+  const rawSpeed = srcSpan / desiredOut;
+  const speed = clamp(Math.round(rawSpeed * 1000) / 1000, MIN_SPEED, MAX_SPEED);
+  if (speed === c.speed) return layer;
+  return {
+    ...layer,
+    clips: layer.clips.map((x) => (x.id === clipId ? { ...x, speed } : x)),
+  };
+}
+
 /**
  * Start of the nearest clip that begins after this clip (the neighbour a
  * right-edge trim runs into), or null when this clip is the last on its layer.

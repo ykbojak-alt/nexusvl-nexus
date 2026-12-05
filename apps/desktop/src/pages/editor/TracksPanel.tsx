@@ -50,6 +50,7 @@ import {
   moveLayer,
   nextNeighborStartMs,
   panView,
+  rateStretchClip,
   removeLayer,
   reorderLayer,
   rippleMoveClip,
@@ -220,6 +221,9 @@ export function TracksPanel({
   // from this base each move), so a whole drag stays one undo step and repeated
   // moves never compound.
   const dragBaseLayer = useRef<TrackLayer | null>(null);
+  // Live rate-stretch feedback: the speed being applied to the dragged clip's
+  // right edge (Alt+drag). Null while not stretching.
+  const [rateBadge, setRateBadge] = useState<{ clipId: string; speed: number } | null>(null);
   const [drag, setDrag] = useState<{ layerId: string; clipId: string; edge: "body" | "start" | "end" } | null>(null);
   // Snap ON/OFF (grid + playhead). Shift still bypasses it per-gesture.
   const [snapEnabled, setSnapEnabled] = useState(true);
@@ -481,20 +485,33 @@ export function TracksPanel({
         return;
       }
       const r = snap(raw, bypass);
-      // Right-edge ripple trim: with Alt held, or when the trimmed end runs into
-      // the following clip, pull/push the followers instead of overlapping.
-      // Always computed from the gesture-start layer so it stays one undo step.
       const base = dragBaseLayer.current;
-      const canRipple = drag.edge === "end" && base && base.id === owner.id;
-      const collides = canRipple
-        ? (nextNeighborStartMs(base!, drag.clipId) ?? Infinity) < r.ms
-        : false;
+      const onEnd = drag.edge === "end" && base && base.id === owner.id;
+      // Alt on the right edge = rate-stretch (Premiere-style): keep the source
+      // window fixed and change the clip's speed so its output span reaches the
+      // pointer. Absolute from the gesture-start layer → one undo step.
+      if (onEnd && e.altKey) {
+        const nextLayer = rateStretchClip(base!, drag.clipId, r.ms);
+        const stretched = nextLayer.clips.find((c) => c.id === drag.clipId);
+        setRateBadge(stretched ? { clipId: drag.clipId, speed: stretched.speed } : null);
+        setSnapLineMs(r.snapped ? r.ms : null);
+        onChange(
+          layers.map((l) => (l.id === owner!.id ? nextLayer : l)),
+          true,
+        );
+        return;
+      }
+      // Right-edge ripple trim: when the trimmed end runs into the following
+      // clip, pull/push the followers instead of overlapping. Always computed
+      // from the gesture-start layer so it stays one undo step.
+      const collides = onEnd ? (nextNeighborStartMs(base!, drag.clipId) ?? Infinity) < r.ms : false;
       let nextLayer: TrackLayer;
-      if (canRipple && (e.altKey || collides)) {
+      if (onEnd && collides) {
         nextLayer = rippleTrimEnd(base!, drag.clipId, r.ms, { durationMs });
       } else {
         nextLayer = trimClip(owner, drag.clipId, drag.edge, r.ms, { durationMs });
       }
+      setRateBadge(null);
       guide = r.snapped ? r.at : null;
       setSnapLineMs(guide);
       // Transient: the whole gesture becomes one undo step (committed on up).
@@ -506,6 +523,7 @@ export function TracksPanel({
     const onUp = () => {
       setDrag(null);
       setSnapLineMs(null);
+      setRateBadge(null);
       dragBaseLayer.current = null;
       onEndDrag();
     };
@@ -516,6 +534,7 @@ export function TracksPanel({
       e.preventDefault();
       setDrag(null);
       setSnapLineMs(null);
+      setRateBadge(null);
       dragBaseLayer.current = null;
       onCancelDrag();
     };
@@ -975,6 +994,7 @@ export function TracksPanel({
                       view={view}
                       selected={selectedClipIds.includes(clip.id)}
                       primary={clip.id === selectedClipId}
+                      speed={rateBadge && rateBadge.clipId === clip.id ? rateBadge.speed : null}
                       onBeginDrag={(e, edge) => beginDrag(e, layer.id, clip.id, edge)}
                       onSelect={() => onSelectClip(clip.id)}
                       onDelete={() => onDeleteClip(layer.id, clip.id)}
@@ -1136,6 +1156,7 @@ function ClipView({
   view,
   selected,
   primary,
+  speed,
   isImageOrAudio,
   onBeginDrag,
   onSelect,
@@ -1153,6 +1174,8 @@ function ClipView({
   selected: boolean;
   /** The primary selection — the one the inspector edits. */
   primary: boolean;
+  /** Live rate-stretch speed while the gesture is active (percent badge), else null. */
+  speed: number | null;
   isImageOrAudio: boolean;
   onBeginDrag: (e: React.PointerEvent, edge: "body" | "start" | "end") => void;
   onSelect: () => void;
@@ -1223,6 +1246,11 @@ function ClipView({
       <span className="cp-editor-tracks-clip-handle cp-editor-tracks-clip-handle-start" onPointerDown={(e) => onBeginDrag(e, "start")} />
       {clip.transitionIn && <span className="cp-editor-tracks-clip-tr cp-editor-tracks-clip-tr-in" title={transitionHint(clip.transitionIn)} />}
       <span className="cp-editor-tracks-clip-name">{clip.text ? clip.text.text || t("Text clip") : clip.source.file}</span>
+      {speed != null && (
+        <span className="cp-editor-tracks-clip-rate" aria-live="polite">
+          {Math.round(speed * 100)}%
+        </span>
+      )}
       {missing && !clip.text && (
         <button
           type="button"

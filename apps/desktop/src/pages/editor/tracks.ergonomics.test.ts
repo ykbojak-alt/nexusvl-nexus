@@ -13,6 +13,10 @@ import {
   nextNeighborStartMs,
   rippleMoveClip,
   rippleTrimEnd,
+  rateStretchClip,
+  MIN_SPEED,
+  MAX_SPEED,
+  clipOutEndMs,
   newClip,
   clampView,
   fullView,
@@ -189,6 +193,52 @@ const layer = (id: string, clips = [] as ReturnType<typeof newClip>[]): TrackLay
   // Clamp at 0: moving the clip to a negative start clamps to 0.
   const clamped = rippleMoveClip(base, a.id, -500);
   assert.equal(clamped.clips.find((x) => x.id === a.id)!.timelineStartMs, 0, "clamped to 0");
+}
+
+// rateStretchClip: keep source window, change speed so the out span hits the
+// pointer; right = slower (bigger span), left = faster (smaller span).
+{
+  // 1000ms source at speed 1 → [0,1000) at start 0.
+  const c = { ...newClip("m.mp4", 1000, 0) };
+  const base = layer("L", [c]);
+  assert.equal(MIN_SPEED, 0.25);
+  assert.equal(MAX_SPEED, 4);
+
+  // Drag end out to 2000ms: twice as long → half speed.
+  const slow = rateStretchClip(base, c.id, 2000).clips[0];
+  assert.equal(slow.speed, 0.5, "grow span → slower");
+  assert.equal(clipOutEndMs(slow), 2000, "out span reaches the pointer");
+  assert.equal(slow.srcInMs, 0, "source window untouched");
+  assert.equal(slow.srcOutMs, 1000, "source window untouched");
+
+  // Drag end in to 500ms: half as long → double speed.
+  const fast = rateStretchClip(base, c.id, 500).clips[0];
+  assert.equal(fast.speed, 2, "shrink span → faster");
+  assert.equal(clipOutEndMs(fast), 500);
+
+  // Clamp: dragging past 4× the source (end < 25% of span) → capped at 4×.
+  const capped = rateStretchClip(base, c.id, 100).clips[0];
+  assert.equal(capped.speed, MAX_SPEED, "speed clamped to 4×");
+  assert.equal(clipOutEndMs(capped), 250, "min output span at max speed");
+
+  // Clamp the other way: a huge drag → slower than 0.25× is capped.
+  const slowCap = rateStretchClip(base, c.id, 100_000).clips[0];
+  assert.equal(slowCap.speed, MIN_SPEED, "speed clamped to 0.25×");
+  assert.equal(clipOutEndMs(slowCap), 4000, "1000ms source at 0.25× → 4000ms out");
+
+  // Respects the clip's start: a clip at 1000ms dragged to 2000ms → 1000ms span.
+  const moved = { ...newClip("m.mp4", 1000, 1000) };
+  const sl = layer("L", [moved]);
+  assert.equal(rateStretchClip(sl, moved.id, 2000).clips[0].speed, 1, "span unchanged → 1×");
+
+  // Idempotent from the same base; identity when the speed would not change.
+  const again = rateStretchClip(base, c.id, 2000);
+  assert.equal(again.clips[0].speed, 0.5, "reproduces from base");
+  assert.equal(rateStretchClip(base, c.id, 1000), base, "no change → identity object");
+  // Unknown clip / empty source span are no-ops.
+  const zeroSrc = { ...newClip("z.mp4", 1, 0), srcInMs: 0, srcOutMs: 0 };
+  const zbase = layer("Z", [zeroSrc]);
+  assert.equal(rateStretchClip(zbase, zeroSrc.id, 3000), zbase, "zero source span → identity");
 }
 
 console.log("tracks.ergonomics: all checks passed");
