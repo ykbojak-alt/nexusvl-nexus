@@ -434,8 +434,21 @@ export type NexusVLEvent =
   | { type: "app_update"; status: AppUpdateStatus };
 
 /** ComfyUI episode runner events, streamed on their own `nexusvl://comfy` channel. */
+export type RunEvent = {
+  type: "run";
+  run_id: string;
+  status: string;
+  done: number;
+  total: number;
+  note?: string | null;
+  /** Clips that ended in error so far (additive — not always present). */
+  failed?: number;
+  /** Recent unique error strings for the run (additive — not always present). */
+  errors?: string[];
+};
+
 export type ComfyEvent =
-  | { type: "run"; run_id: string; status: string; done: number; total: number; note?: string | null }
+  | RunEvent
   | {
       type: "clip";
       run_id: string;
@@ -448,6 +461,18 @@ export type ComfyEvent =
       seed?: number;
       error?: string | null;
     };
+
+/** Previous run persisted in the out dir (comfyui_last_run). */
+export type LastRun = {
+  run_id: string;
+  started_at: number;
+  updated_at: number;
+  status: string;
+  done: number;
+  total: number;
+  failed: number;
+  errors: string[];
+};
 
 
 export type AppUpdateStatus = {

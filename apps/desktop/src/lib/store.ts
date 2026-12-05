@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { loadLang, parseLang, setLang, loadAndSetLang, t, type Lang } from "@/i18n";
 import { errText, invoke, listenComfy, listenEvents } from "./bridge";
-import type { AddRequest, AppUpdateStatus, Boot, CallRecord, ComfyEvent, NexusVLEvent, Category, DepStatus, Job, McpClient, Preset, Settings, Sniffed, TaskStatus } from "./types";
+import type { AddRequest, AppUpdateStatus, Boot, CallRecord, ComfyEvent, LastRun, NexusVLEvent, Category, DepStatus, Job, McpClient, Preset, Settings, Sniffed, TaskStatus } from "./types";
 import { notify } from "./notify";
 
 export type ComfyStatus = { ok: boolean; url?: string | null; version?: string | null; queue_running: number; queue_pending: number; error?: string | null };
@@ -20,7 +20,17 @@ export type ComfyClip = {
   seed?: number;
   error?: string | null;
 };
-export type ComfyRun = { id: string; status: string; done: number; total: number; note?: string | null; updatedAt: number; clips: Record<string, ComfyClip> };
+export type ComfyRun = {
+  id: string;
+  status: string;
+  done: number;
+  total: number;
+  note?: string | null;
+  failed?: number;
+  errors?: string[];
+  updatedAt: number;
+  clips: Record<string, ComfyClip>;
+};
 export type ComfyParams = {
   episodeDir: string;
   outDir: string;
@@ -34,6 +44,10 @@ export type ComfyState = ComfyParams & {
   status: ComfyStatus | null;
   scan: ComfyScan | null;
   run: ComfyRun | null;
+  /** The previous run persisted in the out dir (comfyui_last_run), shown as a banner. */
+  lastRun: LastRun | null;
+  /** Set once a last-run query failed or the command is missing, so we don't retry noisily. */
+  lastRunChecked: boolean;
 };
 
 export const COMFY_ASPECTS = ["9:16", "16:9"] as const;
@@ -114,6 +128,8 @@ let state: AppState = {
     status: null,
     scan: null,
     run: null,
+    lastRun: null,
+    lastRunChecked: false,
   },
 };
 
@@ -227,8 +243,8 @@ function handleComfy(ev: ComfyEvent) {
     const prev = s.comfy;
     if (ev.type === "run") {
       const run = prev.run && prev.run.id === ev.run_id
-        ? { ...prev.run, status: ev.status, done: ev.done, total: ev.total, note: ev.note ?? prev.run.note ?? null, updatedAt: Date.now() }
-        : { id: ev.run_id, status: ev.status, done: ev.done, total: ev.total, note: ev.note ?? null, updatedAt: Date.now(), clips: prev.run?.clips ?? {} };
+        ? { ...prev.run, status: ev.status, done: ev.done, total: ev.total, note: ev.note ?? prev.run.note ?? null, failed: ev.failed ?? prev.run.failed, errors: ev.errors ?? prev.run.errors, updatedAt: Date.now() }
+        : { id: ev.run_id, status: ev.status, done: ev.done, total: ev.total, note: ev.note ?? null, failed: ev.failed, errors: ev.errors, updatedAt: Date.now(), clips: prev.run?.clips ?? {} };
       return { comfy: { ...prev, run } };
     }
     // clip

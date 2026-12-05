@@ -779,5 +779,13 @@
   "No updates for a while": "No updates for a while",
   "The event stream may have dropped. Refresh the status; the run keeps going in ComfyUI.": "The event stream may have dropped. Refresh the status; the run keeps going in ComfyUI.",
   "Run cancelled": "Run cancelled",
-  "All clips done": "All clips done"
+  "All clips done": "All clips done",
+  "Last run": "Last run",
+  "{done}/{total} · {failed} errors · {time}": "{done}/{total} · {failed} errors · {time}",
+  "Hide": "Hide",
+  "{n} failed": "{n} failed",
+  "Recent errors": "Recent errors",
+  "{n} min ago": "{n} min ago",
+  "{n} h ago": "{n} h ago",
+  "{n} d ago": "{n} d ago"
 }

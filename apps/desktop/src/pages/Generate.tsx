@@ -23,6 +23,7 @@ import {
   type ComfyScan,
   type ComfyStatus,
 } from "@/lib/store";
+import type { LastRun } from "@/lib/types";
 import { Topbar } from "@/shell/Topbar";
 import "./generate/generate.css";
 
@@ -74,6 +75,22 @@ export function Generate() {
   const doneCount = run ? run.done : 0;
   const allDone = run != null && !runActive(run.status) && run.status !== "error" && run.status !== "cancelled" && run.total > 0 && doneCount >= run.total;
 
+  // Ask the backend for the previous run persisted in the out dir. If the
+  // command doesn't exist yet (older binary) or reports ok:false, hide the
+  // banner silently — no toast, no console error.
+  const loadLastRun = useCallback(async (outDir: string) => {
+    if (!outDir.trim()) {
+      setComfy({ lastRun: null });
+      return;
+    }
+    try {
+      const r = await invoke<{ ok: boolean; run: LastRun | null }>("comfyui_last_run", { outDir });
+      setComfy({ lastRun: r?.ok && r.run ? r.run : null, lastRunChecked: true });
+    } catch {
+      setComfy({ lastRun: null, lastRunChecked: true });
+    }
+  }, []);
+
   const refreshStatus = useCallback(async () => {
     setStatusBusy(true);
     try {
@@ -124,6 +141,7 @@ export function Generate() {
         const s = await invoke<ComfyScan>("comfyui_scan", { episodeDir: dir, outDir: comfy.outDir.trim() || null, variants: comfy.variants });
         if (!comfy.outDir.trim()) setComfy({ scan: s, outDir: s.outDir });
         else setComfy({ scan: s });
+        void loadLastRun(s.outDir);
       } catch (e) {
         setScanError(errText(e));
       } finally {
@@ -132,7 +150,7 @@ export function Generate() {
     } catch (e) {
       notify(t("Couldn't pick a folder"), errText(e));
     }
-  }, [comfy.outDir, comfy.variants]);
+  }, [comfy.outDir, comfy.variants, loadLastRun]);
 
   const scan = useCallback(async () => {
     const ep = comfy.episodeDir.trim();
@@ -145,13 +163,14 @@ export function Generate() {
       // First scan defaults the out dir to what the backend resolved.
       if (!out) setComfy({ scan: s, outDir: s.outDir });
       else setComfy({ scan: s });
+      void loadLastRun(s.outDir);
     } catch (e) {
       setScanError(errText(e));
       setComfy({ scan: null });
     } finally {
       setScanning(false);
     }
-  }, [comfy.episodeDir, comfy.outDir, comfy.variants]);
+  }, [comfy.episodeDir, comfy.outDir, comfy.variants, loadLastRun]);
 
   const onStart = useCallback(async () => {
     if (!canStart) return;
@@ -203,6 +222,15 @@ export function Generate() {
 
   const status = comfy.status;
   const missingPrompts = comfy.scan ? comfy.scan.pairs.filter((p) => !p.hasPrompt).length : 0;
+  // Failed-clip summary for the run header: the backend's failed count (when
+  // present) plus the last unique error strings. Errors are deduped, newest last.
+  const failedCount = run?.failed ?? 0;
+  const runErrors = useMemo(() => {
+    const list = run?.errors;
+    if (!list || list.length === 0) return [];
+    return [...new Set(list.filter(Boolean))].slice(-3);
+  }, [run?.errors]);
+  const lastRun = comfy.lastRun;
 
   return (
     <main className="cp-main solo">
@@ -228,6 +256,43 @@ export function Generate() {
                 </span>
                 <span className="cp-gen-meta">{t("Start the ComfyUI environment in D:\\tools\\Runner, then Refresh.")}</span>
                 {status.error && <code>{status.error}</code>}
+              </div>
+            )}
+
+            {/* Last run persisted in the out dir — shown once a scan resolved it. */}
+            {lastRun && (
+              <div className="cp-pane cp-gen-card cp-gen-lastrun">
+                <div className="cp-gen-row">
+                  <Badge
+                    tone={lastRun.failed > 0 ? "warning" : lastRun.status === "done" ? "success" : "neutral"}
+                    dot
+                  >
+                    {t("Last run")}
+                  </Badge>
+                  <span className="cp-gen-meta cp-gen-lastrun-sum">
+                    {t("{done}/{total} · {failed} errors · {time}", {
+                      done: lastRun.done,
+                      total: lastRun.total,
+                      failed: lastRun.failed,
+                      time: shortAgo(lastRun.updated_at),
+                    })}
+                  </span>
+                  <span className="cp-gen-lastrun-actions">
+                    <Button variant="secondary" size="sm" onClick={() => void loadLastRun(comfy.outDir || comfy.scan?.outDir || "")}>
+                      {t("Refresh")}
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setComfy({ lastRun: null })}>
+                      {t("Hide")}
+                    </Button>
+                  </span>
+                </div>
+                {lastRun.errors.length > 0 && (
+                  <ul className="cp-gen-lastrun-errors">
+                    {[...new Set(lastRun.errors.filter(Boolean))].slice(-3).map((err) => (
+                      <li key={err}><code>{err}</code></li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
 
@@ -396,7 +461,19 @@ export function Generate() {
                     {t("{done} of {total} clips done", { done: run.done, total: run.total || rows.length })}
                   </span>
                 )}
+                {failedCount > 0 && (
+                  <Badge tone="danger" dot>{t("{n} failed", { n: failedCount })}</Badge>
+                )}
               </div>
+
+              {/* Last few unique errors from the run, newest last. */}
+              {runErrors.length > 0 && (
+                <ul className="cp-gen-runerrors" aria-label={t("Recent errors")}>
+                  {runErrors.map((err) => (
+                    <li key={err}><code>{err}</code></li>
+                  ))}
+                </ul>
+              )}
 
               {/* Why the Start button is off, in the order that matters. */}
               {!running && !canStart && (
@@ -537,4 +614,16 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: "ok
 function baseName(p: string): string {
   const m = p.match(/[^\\/]+$/);
   return m ? m[0] : p;
+}
+
+/// Short "time ago" for the last-run banner: "just now", "5 min ago", "2 h ago", "3 d ago".
+function shortAgo(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return "—";
+  const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (sec < 60) return t("just now");
+  const min = Math.round(sec / 60);
+  if (min < 60) return t("{n} min ago", { n: min });
+  const h = Math.round(min / 60);
+  if (h < 48) return t("{n} h ago", { n: h });
+  return t("{n} d ago", { n: Math.round(h / 24) });
 }

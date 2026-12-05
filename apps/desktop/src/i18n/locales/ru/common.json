@@ -782,5 +782,13 @@
   "No updates for a while": "Давно нет обновлений",
   "The event stream may have dropped. Refresh the status; the run keeps going in ComfyUI.": "Поток событий мог прерваться. Обновите статус; прогон продолжается в ComfyUI.",
   "Run cancelled": "Прогон отменён",
-  "All clips done": "Все клипы готовы"
+  "All clips done": "Все клипы готовы",
+  "Last run": "Прошлый прогон",
+  "{done}/{total} · {failed} errors · {time}": "{done}/{total} · ошибок: {failed} · {time}",
+  "Hide": "Скрыть",
+  "{n} failed": "Ошибок: {n}",
+  "Recent errors": "Последние ошибки",
+  "{n} min ago": "{n} мин назад",
+  "{n} h ago": "{n} ч назад",
+  "{n} d ago": "{n} дн назад"
 }

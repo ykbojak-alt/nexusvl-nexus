@@ -925,6 +925,12 @@ export function createMock() {
         await sleep(200);
         ctx.emitComfy({ type: "run", run_id: runId, status: "running", done: 0, total });
         let done = 0;
+        let failed = 0;
+        const errors: string[] = [];
+        const pushErr = (e: string) => {
+          failed += 1;
+          if (!errors.includes(e)) errors.push(e);
+        };
         for (const c of clips) {
           // Cancelled mid-run: stop streaming (comfyui_cancel emitted the terminal event).
           if (!comfyCur || comfyCur.runId !== runId) return;
@@ -940,14 +946,15 @@ export function createMock() {
           // One clip fails to prove the per-clip error path renders.
           if (done === 1) {
             ctx.emitComfy({ type: "clip", run_id: runId, ...c, status: "error", attempt: 2, error: "CUDA out of memory (demo)" });
+            pushErr("CUDA out of memory (demo)");
           } else {
             ctx.emitComfy({ type: "clip", run_id: runId, ...c, status: "done", attempt: 1, seed: 1000 + done });
           }
           done += 1;
-          ctx.emitComfy({ type: "run", run_id: runId, status: "running", done, total });
+          ctx.emitComfy({ type: "run", run_id: runId, status: "running", done, total, failed, errors: [...errors] });
         }
         if (!comfyCur || comfyCur.runId !== runId) return;
-        ctx.emitComfy({ type: "run", run_id: runId, status: "done", done, total });
+        ctx.emitComfy({ type: "run", run_id: runId, status: "done", done, total, failed, errors: [...errors] });
         comfyCur = null;
       })();
       return { run_id: runId };
@@ -960,6 +967,33 @@ export function createMock() {
         comfyCur = null;
       }
       return {};
+    },
+    // The previous run persisted in the out dir. ?comfy=nolastrun simulates a
+    // binary that predates the command (throws "not supported" — the UI must
+    // hide the banner silently). ?comfy=nolast simulates ok:false (no prior run).
+    comfyui_last_run: async ({ outDir }: { outDir?: string }) => {
+      void outDir;
+      const mode = q.get("comfy");
+      if (mode === "nolastrun") throw new Error("comfyui_last_run is not supported by this build");
+      if (mode === "nolast") return { ok: false, run: null };
+      const now = Date.now();
+      return {
+        ok: true,
+        run: {
+          run_id: "run-demo-41",
+          started_at: now - 1000 * 60 * 42,
+          updated_at: now - 1000 * 60 * 3,
+          status: "done",
+          done: 41,
+          total: 118,
+          failed: 3,
+          errors: [
+            "CUDA out of memory: tried to allocate 2.5 GiB",
+            "ptxas 0xC0000142 (commit limit)",
+            "timeout waiting 60s for ComfyUI queue to drain",
+          ],
+        },
+      };
     },
 
     // Screen recorder: demo data so the Record page renders under ?mock&rec
