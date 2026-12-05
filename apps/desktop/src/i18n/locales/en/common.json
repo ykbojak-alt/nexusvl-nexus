@@ -643,7 +643,7 @@
   "Keys that work anywhere in the editor": "Keys that work anywhere in the editor",
   "Play / pause": "Play / pause",
   "Step one frame": "Step one frame",
-  "Shuttle back / pause / forward": "Shuttle back / pause / forward",
+  "Frame step / pause / shuttle": "Frame step / pause / shuttle",
   "Split clip at playhead": "Split clip at playhead",
   "Duplicate clip": "Duplicate clip",
   "Nudge clip (±100 ms; Shift = 1 s)": "Nudge clip (±100 ms; Shift = 1 s)",

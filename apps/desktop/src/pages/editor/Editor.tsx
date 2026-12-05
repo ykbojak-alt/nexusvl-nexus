@@ -506,7 +506,9 @@ export function Editor() {
           bridge.toggle();
           return;
         }
-        if (!mod && (key === "j" || key === "k" || key === "l")) {
+        // Vim-style hjkl shuttle: h/j = frame step back/forward, k = pause,
+        // l = forward shuttle 1×→2×→4×. (J used to step back — now h does.)
+        if (!mod && (key === "h" || key === "j" || key === "k" || key === "l")) {
           e.preventDefault();
           if (key === "k") bridge.toggle();
           else if (key === "l") {
@@ -515,9 +517,7 @@ export function Editor() {
             const next = bridge.playing ? Math.min(4, bridge.rate * 2) : 1;
             bridge.cmd("editor_preview_play", { rate: next });
           } else {
-            // Reverse is not supported by the clock (clamped ≥0.1×); step back
-            // one frame per press instead — the honest reverse past a cut.
-            bridge.cmd("editor_preview_step", { deltaFrames: -1 });
+            bridge.cmd("editor_preview_step", { deltaFrames: key === "h" ? -1 : 1 });
           }
           return;
         }
@@ -2995,7 +2995,7 @@ function ProjectPicker({
 const CHEATSHEET: { keys: string; label: string }[] = [
   { keys: "Space", label: "Play / pause" },
   { keys: "← / →", label: "Step one frame" },
-  { keys: "J / K / L", label: "Shuttle back / pause / forward" },
+  { keys: "H / J / K / L", label: "Frame step / pause / shuttle" },
   { keys: "S", label: "Split clip at playhead" },
   { keys: "Ctrl+D", label: "Duplicate clip" },
   { keys: "Alt+← / →", label: "Nudge clip (±100 ms; Shift = 1 s)" },

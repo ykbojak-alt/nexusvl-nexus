@@ -646,7 +646,7 @@
   "Keys that work anywhere in the editor": "Клавиши, работающие в любом месте редактора",
   "Play / pause": "Играть / пауза",
   "Step one frame": "Шаг на один кадр",
-  "Shuttle back / pause / forward": "Перемотка назад / пауза / вперёд",
+  "Frame step / pause / shuttle": "Шаг кадра / пауза / шаттл",
   "Split clip at playhead": "Разрезать клип по курсору",
   "Duplicate clip": "Дублировать клип",
   "Nudge clip (±100 ms; Shift = 1 s)": "Сдвинуть клип (±100 мс; Shift = 1 с)",
