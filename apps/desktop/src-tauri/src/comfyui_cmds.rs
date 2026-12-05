@@ -118,6 +118,9 @@ pub struct StartArgs {
     /// Wait for an empty `/queue` before every submit (runner.py
     /// semantics: manual ComfyUI runs keep priority). Default true.
     pub wait_for_empty_queue: Option<bool>,
+    /// Max seconds to wait for an empty queue per clip; 0/absent =
+    /// unlimited. On expiry the clip errors and the run continues.
+    pub wait_max_seconds: Option<i64>,
     /// Optional per-call override; empty/missing → settings.comfyuiUrl.
     pub base_url: Option<String>,
 }
@@ -141,6 +144,7 @@ pub async fn comfyui_start(app: AppHandle, st: State<'_, App>, args: StartArgs) 
         aspect: args.aspect.unwrap_or_else(|| "9:16".into()),
         seed_max: args.seed_max.unwrap_or(comfyui::DEFAULT_SEED_MAX),
         wait_for_empty_queue: args.wait_for_empty_queue.unwrap_or(true),
+        wait_max_seconds: args.wait_max_seconds.unwrap_or(0).max(0),
     };
     // Validate aspect up front so a typo fails the command, not the run.
     comfyui::aspect_label(&spec.aspect).map_err(e)?;

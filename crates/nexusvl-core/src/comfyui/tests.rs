@@ -244,3 +244,343 @@ fn find_prompts_md_prefers_episode_named_file() {
     assert!(found.file_name().unwrap().to_string_lossy().starts_with("H3_prompts_"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ------------------------------------------------------- W-071 hardening
+
+#[test]
+fn scan_pairs_non_zero_start_numbering() {
+    // Frames needn't start at 001 — pairing is positional, stems are names.
+    let dir = std::env::temp_dir().join(format!("nexusvl-comfy-nz-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for n in ["007.png", "008.png", "009.png"] {
+        std::fs::write(dir.join(n), b"png").unwrap();
+    }
+    let s = scan_episode(&dir, None, 1).unwrap();
+    assert_eq!(s.frames, 3);
+    assert_eq!(s.pairs.len(), 2);
+    assert_eq!(s.pairs[0].first, "007.png");
+    assert_eq!(s.pairs[0].last, "008.png");
+    assert!(!s.pairs[0].has_prompt);
+    assert_eq!(s.todo, 0); // no md → nothing to do
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn scan_without_md_reports_none_and_zero_todo() {
+    let dir = std::env::temp_dir().join(format!("nexusvl-comfy-nomd-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for n in ["001.png", "002.png"] {
+        std::fs::write(dir.join(n), b"png").unwrap();
+    }
+    let s = scan_episode(&dir, None, 3).unwrap();
+    assert_eq!(s.prompts_file, None);
+    assert_eq!(s.pairs.len(), 1);
+    assert!(!s.pairs[0].has_prompt);
+    assert_eq!(s.todo, 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn scan_numeric_stem_collisions_do_not_panic() {
+    // "1.png" and "01.png" parse to the same stem — order between them is
+    // filesystem-dependent but the scan must stay total (n-1 pairs).
+    let dir = std::env::temp_dir().join(format!("nexusvl-comfy-dup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for n in ["1.png", "01.png", "2.png"] {
+        std::fs::write(dir.join(n), b"png").unwrap();
+    }
+    let s = scan_episode(&dir, None, 1).unwrap();
+    assert_eq!(s.frames, 3);
+    assert_eq!(s.pairs.len(), 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A run over an episode with no prompts md finishes `done=0, total=0`
+/// without touching the network — the "nothing to do" contract the UI
+/// relies on for the empty state.
+#[tokio::test]
+async fn run_episode_without_prompts_finishes_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let ep = dir.path().join("ep01");
+    std::fs::create_dir_all(&ep).unwrap();
+    for n in ["001.png", "002.png"] {
+        std::fs::write(ep.join(n), b"png").unwrap();
+    }
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let spec = RunSpec {
+        episode_dir: ep,
+        out_dir: None,
+        variants: 3,
+        clip_seconds: 5.0,
+        turbo: true,
+        aspect: "9:16".into(),
+        seed_max: 100,
+        wait_for_empty_queue: true,
+        wait_max_seconds: 0,
+    };
+    // No server listening — proves the empty path never calls ComfyUI.
+    let client = Client::new("http://127.0.0.1:1");
+    let out = run_episode(&client, &spec, "r-empty", tx, Arc::new(AtomicBool::new(false))).await;
+    assert_eq!((out.done, out.total), (0, 0));
+    assert!(out.error.is_none());
+    let mut saw_done = false;
+    while let Ok(ev) = rx.try_recv() {
+        if let ComfyEvent::Run { status, done, total, .. } = ev {
+            if status == RunStatus::Done {
+                saw_done = true;
+                assert_eq!((done, total), (0, 0));
+            }
+        }
+    }
+    assert!(saw_done);
+}
+
+/// upload_image on a missing frame file errors cleanly — the runner maps
+/// that to a per-clip `error` event, no panic, no partial state.
+#[tokio::test]
+async fn upload_image_missing_file_errors() {
+    let client = Client::new("http://127.0.0.1:1");
+    let missing = std::env::temp_dir().join("nexusvl-comfy-no-such-frame.png");
+    let _ = std::fs::remove_file(&missing);
+    assert!(client.upload_image(&missing).await.is_err());
+}
+
+// ------------------------------------------------- mock ComfyUI server
+
+#[derive(Clone, Default)]
+struct MockComfy {
+    uploads: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    prompts: std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
+}
+
+/// Minimal ComfyUI HTTP surface for run_episode: queue always empty,
+/// uploads get sequential names, /prompt is recorded, /history answers
+/// success immediately with one video output, /view serves fake mp4.
+async fn mock_comfy_server() -> (String, MockComfy) {
+    use axum::body::Bytes;
+    use axum::extract::{Path, State};
+    use axum::routing::{get, post};
+    use axum::{Json, Router};
+
+    async fn queue() -> Json<Value> {
+        Json(json!({"queue_running": [], "queue_pending": []}))
+    }
+    async fn system_stats() -> Json<Value> {
+        Json(json!({
+            "system": {"comfyui_version": "0.3.0-test"},
+            "devices": [{
+                "name": "cuda:0 NVIDIA Test GPU", "type": "cuda",
+                "vram_total": 81_604_378_688i64, "vram_free": 40_000_000_000i64,
+            }],
+        }))
+    }
+    async fn upload(State(st): State<MockComfy>, _body: Bytes) -> Json<Value> {
+        let n = st.uploads.fetch_add(1, Ordering::Relaxed);
+        Json(json!({"name": format!("up-{n}.png"), "subfolder": "", "type": "input"}))
+    }
+    async fn prompt(State(st): State<MockComfy>, Json(v): Json<Value>) -> Json<Value> {
+        st.prompts.lock().unwrap().push(v);
+        Json(json!({"prompt_id": "pid-1", "number": 1, "node_errors": {}}))
+    }
+    async fn history(Path(pid): Path<String>) -> Json<Value> {
+        Json(json!({
+            pid: {
+                "status": {"status_str": "success", "completed": true, "messages": []},
+                "outputs": {"92": {"videos": [{"filename": "clip.mp4", "subfolder": "", "type": "output"}]}},
+            }
+        }))
+    }
+    async fn view() -> Bytes {
+        Bytes::from_static(b"FAKE-MP4-BYTES")
+    }
+
+    let state = MockComfy::default();
+    let app = Router::new()
+        .route("/system_stats", get(system_stats))
+        .route("/queue", get(queue))
+        .route("/upload/image", post(upload))
+        .route("/prompt", post(prompt))
+        .route("/history/{pid}", get(history))
+        .route("/view", get(view))
+        .with_state(state.clone());
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    (format!("http://127.0.0.1:{port}"), state)
+}
+
+fn test_episode(root: &Path) -> PathBuf {
+    let ep = root.join("ep01");
+    std::fs::create_dir_all(&ep).unwrap();
+    for n in ["001.png", "002.png", "003.png"] {
+        std::fs::write(ep.join(n), b"png-bytes").unwrap();
+    }
+    // Only ONE block → exactly one pair has a prompt → todo = 1 clip.
+    std::fs::write(
+        ep.join("H3_prompts_ep01.md"),
+        "### 1. frames 001 → 002 · `001.png` → `002.png`\n\
+         integrated_multimodal_description: test prompt body\n\
+         overall_soundscape: test sound\n\
+         non_diegetic_music: N/A.\n",
+    )
+    .unwrap();
+    ep
+}
+
+fn test_spec(ep: PathBuf) -> RunSpec {
+    RunSpec {
+        episode_dir: ep,
+        out_dir: None,
+        variants: 1,
+        clip_seconds: 5.0,
+        turbo: true,
+        aspect: "9:16".into(),
+        seed_max: 100,
+        wait_for_empty_queue: true,
+        wait_max_seconds: 0,
+    }
+}
+
+/// End-to-end: 3 frames + 1-prompt md → upload → submit → history →
+/// /view → dst mp4 + _meta json, done=1, contract events emitted.
+#[tokio::test]
+async fn run_episode_against_mock_comfyui() {
+    let (base, mock) = mock_comfy_server().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let ep = test_episode(tmp.path());
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let client = Client::new(&base);
+    let out = run_episode(
+        &client,
+        &test_spec(ep.clone()),
+        "r-mock",
+        tx,
+        Arc::new(AtomicBool::new(false)),
+    )
+    .await;
+    assert_eq!((out.done, out.total), (1, 1));
+    assert!(out.error.is_none(), "run error: {:?}", out.error);
+
+    // Output mp4 written with the /view bytes.
+    let dst = ep.join("VIDEO_NEW").join("001-002_v1.mp4");
+    assert_eq!(std::fs::read(&dst).unwrap(), b"FAKE-MP4-BYTES");
+
+    // _meta sidecar: seed within range, prompt_file basename.
+    let meta: Value = serde_json::from_str(
+        &std::fs::read_to_string(ep.join("VIDEO_NEW").join("_meta").join("001-002_v1.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(meta["first"], "001.png");
+    assert_eq!(meta["last"], "002.png");
+    assert_eq!(meta["variant"], 1);
+    assert!((0..=100).contains(&meta["seed"].as_i64().unwrap()));
+    assert_eq!(meta["seconds"], 5.0);
+    assert_eq!(meta["prompt_file"], "H3_prompts_ep01.md");
+
+    // Exactly one submit; the workflow carried the UPLOADED names
+    // (upload counter → up-0.png / up-1.png), proving returned-name use.
+    assert_eq!(mock.uploads.load(Ordering::Relaxed), 2);
+    let prompts = mock.prompts.lock().unwrap();
+    assert_eq!(prompts.len(), 1);
+    let wf = &prompts[0]["prompt"];
+    assert_eq!(wf["143"]["inputs"]["image"], "up-0.png");
+    assert_eq!(wf["144"]["inputs"]["image"], "up-1.png");
+    // The workflow prompt is the full assembled text (alignment line +
+    // all three md fields), not just the description field.
+    let wf_prompt = wf["140:131"]["inputs"]["prompt"].as_str().unwrap();
+    assert!(wf_prompt.contains("test prompt body"), "wf prompt: {wf_prompt}");
+    assert!(wf_prompt.contains("CLIP_SECONDS") || wf_prompt.contains("5.00 seconds"), "wf prompt: {wf_prompt}");
+    drop(prompts);
+
+    // Contract events: run running → clip queued/uploading/running/done
+    // → run done(1/1).
+    let mut statuses = Vec::new();
+    let mut clip_done = false;
+    let mut run_done = false;
+    while let Ok(ev) = rx.try_recv() {
+        match ev {
+            ComfyEvent::Clip { status, .. } => {
+                statuses.push(format!("{status:?}"));
+                clip_done |= status == ClipStatus::Done;
+            }
+            ComfyEvent::Run { status, done, total, .. } => {
+                if status == RunStatus::Done {
+                    run_done = true;
+                    assert_eq!((done, total), (1, 1));
+                }
+            }
+        }
+    }
+    for want in ["Queued", "Uploading", "Running", "Done"] {
+        assert!(statuses.iter().any(|s| s == want), "missing clip {want}: {statuses:?}");
+    }
+    assert!(clip_done && run_done);
+}
+
+/// comfyui_status surfaces gpu_info from /system_stats.devices.
+#[tokio::test]
+async fn status_reports_gpu_info() {
+    let (base, _mock) = mock_comfy_server().await;
+    let client = Client::new(&base);
+    let v = status(&client).await;
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["url"], base);
+    assert_eq!(v["queue_running"], 0);
+    assert_eq!(v["gpu_info"][0]["name"], "cuda:0 NVIDIA Test GPU");
+    assert_eq!(v["gpu_info"][0]["vram_free"], 40_000_000_000i64);
+}
+
+/// wait_max_seconds: a permanently busy queue fails the clip with a clear
+/// error and the run finishes (done=0, total=1 — no run-level error).
+#[tokio::test]
+async fn wait_max_seconds_times_out_clip_not_run() {
+    use axum::routing::{get, post};
+    use axum::{Json, Router};
+
+    async fn busy_queue() -> Json<Value> {
+        Json(json!({"queue_running": [[1, "other-pid", {}, {}, {}]], "queue_pending": []}))
+    }
+    async fn upload() -> Json<Value> {
+        Json(json!({"name": "x.png", "subfolder": ""}))
+    }
+    async fn prompt() -> Json<Value> {
+        Json(json!({"prompt_id": "pid-x"}))
+    }
+    let app = Router::new()
+        .route("/queue", get(busy_queue))
+        .route("/upload/image", post(upload))
+        .route("/prompt", post(prompt));
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+
+    let tmp = tempfile::tempdir().unwrap();
+    let ep = test_episode(tmp.path());
+    let mut spec = test_spec(ep);
+    spec.wait_max_seconds = 1; // QUEUE_EMPTY_POLL is 5 s — elapsed is checked
+    // on each busy observation, so the first poll already sees elapsed < 1 s
+    // and sleeps 5 s; the second poll then times out. ~5 s runtime.
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let client = Client::new(&format!("http://127.0.0.1:{port}"));
+    let out = run_episode(&client, &spec, "r-wait", tx, Arc::new(AtomicBool::new(false))).await;
+    assert_eq!((out.done, out.total), (0, 1));
+    assert!(out.error.is_none());
+    let mut saw_clip_error = false;
+    let mut saw_note = false;
+    while let Ok(ev) = rx.try_recv() {
+        match ev {
+            ComfyEvent::Clip { status, error, .. } => {
+                if status == ClipStatus::Error {
+                    saw_clip_error = true;
+                    assert!(error.unwrap().contains("timed out waiting"));
+                }
+            }
+            ComfyEvent::Run { note, .. } => saw_note |= note.is_some(),
+        }
+    }
+    assert!(saw_clip_error, "expected clip error event");
+    assert!(saw_note, "expected queue-drain note on run event");
+}

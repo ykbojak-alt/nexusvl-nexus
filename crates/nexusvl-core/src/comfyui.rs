@@ -88,6 +88,10 @@ pub enum ComfyEvent {
         status: RunStatus,
         done: i64,
         total: i64,
+        /// Transient runner note (e.g. "waiting for ComfyUI queue to
+        /// drain"). Additive — older consumers ignore it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
     },
     Clip {
         run_id: String,
@@ -296,13 +300,35 @@ pub async fn status(client: &Client) -> Value {
                 .pointer("/system/comfyui_version")
                 .and_then(Value::as_str)
                 .map(str::to_string);
-            json!({
+            // /system_stats.devices[] → compact {name,type,vram_total,
+            // vram_free} for the UI's free-VRAM display (optional field).
+            let gpu_info = s.get("devices").and_then(Value::as_array).map(|devs| {
+                Value::Array(
+                    devs.iter()
+                        .filter_map(|d| {
+                            let name = d.get("name").and_then(Value::as_str)?;
+                            let mut o = json!({ "name": name });
+                            for k in ["type", "vram_total", "vram_free"] {
+                                if let Some(v) = d.get(k) {
+                                    o[k] = v.clone();
+                                }
+                            }
+                            Some(o)
+                        })
+                        .collect(),
+                )
+            });
+            let mut v = json!({
                 "ok": true,
                 "url": client.base_url(),
                 "version": version,
                 "queue_running": q.get("queue_running").and_then(Value::as_array).map_or(0, |a| a.len() as i64),
                 "queue_pending": q.get("queue_pending").and_then(Value::as_array).map_or(0, |a| a.len() as i64),
-            })
+            });
+            if let Some(g) = gpu_info {
+                v["gpu_info"] = g;
+            }
+            v
         }
         (Err(e), _) | (_, Err(e)) => json!({
             "ok": false,
@@ -721,6 +747,10 @@ pub struct RunSpec {
     /// Poll `/queue` before every submit and wait for it to drain —
     /// preserves "manual ComfyUI runs keep priority" (runner.py inner loop).
     pub wait_for_empty_queue: bool,
+    /// Max seconds to wait for an empty queue per clip; 0 = unlimited
+    /// (runner.py semantics). On expiry the clip fails and the run moves
+    /// on to the next one.
+    pub wait_max_seconds: i64,
 }
 
 /// Final tally of a run (also emitted as the last `run` event).
@@ -761,7 +791,17 @@ fn clip_event(
 }
 
 fn run_event(run_id: &str, status: RunStatus, done: i64, total: i64) -> ComfyEvent {
-    ComfyEvent::Run { run_id: run_id.into(), status, done, total }
+    run_event_note(run_id, status, done, total, None)
+}
+
+fn run_event_note(
+    run_id: &str,
+    status: RunStatus,
+    done: i64,
+    total: i64,
+    note: Option<String>,
+) -> ComfyEvent {
+    ComfyEvent::Run { run_id: run_id.into(), status, done, total, note }
 }
 
 /// Cancellable sleep — `true` when the run was cancelled.
@@ -1087,21 +1127,55 @@ pub async fn run_episode(
 
         // --- let manual runs keep priority -------------------------------
         if spec.wait_for_empty_queue {
+            let wait_start = std::time::Instant::now();
+            let mut noted = false;
+            let mut timed_out = false;
             loop {
                 if cancel.load(Ordering::Relaxed) {
                     break 'clips;
                 }
                 match client.queue().await {
                     Ok(q) if !queue_busy(&q) => break,
-                    Ok(_) => {}
+                    Ok(_) => {
+                        if !noted {
+                            noted = true;
+                            let _ = events.send(run_event_note(
+                                run_id,
+                                RunStatus::Running,
+                                done,
+                                total,
+                                Some("waiting for ComfyUI queue to drain".into()),
+                            ));
+                        }
+                    }
                     Err(e) => {
                         tracing::warn!("comfyui queue poll failed: {e:#}");
                         break; // don't wedge the run on a flaky probe
                     }
                 }
+                if spec.wait_max_seconds > 0
+                    && wait_start.elapsed() >= Duration::from_secs(spec.wait_max_seconds.max(0) as u64)
+                {
+                    timed_out = true;
+                    break;
+                }
                 if sleep_cancellable(QUEUE_EMPTY_POLL, &cancel).await {
                     break 'clips;
                 }
+            }
+            if timed_out {
+                let _ = events.send(clip_event(
+                    run_id,
+                    t,
+                    ClipStatus::Error,
+                    None,
+                    None,
+                    Some(format!(
+                        "timed out waiting {}s for ComfyUI queue to drain",
+                        spec.wait_max_seconds
+                    )),
+                ));
+                continue 'clips; // next clip — the run itself continues
             }
         }
 
