@@ -34,7 +34,7 @@ import "./record/record.css";
 export function Record() {
   const [status, setStatus] = useState<RecorderStatus | null>(null);
   const [items, setItems] = useState<ScreenRecording[]>([]);
-  const [busy, setBusy] = useState<"" | "start" | "stop" | "import">("");
+  const [busy, setBusy] = useState<"" | "start" | "stop" | "import" | "replay">("");
   const [sel, setSel] = useState<ScreenRecording | null>(null);
   const [anns, setAnns] = useState<Annotation[]>([]);
   const [selAnn, setSelAnn] = useState<string | null>(null);
@@ -200,6 +200,22 @@ export function Record() {
       const r = await invoke<{ importError?: string | null }>("recorder_stop");
       if (r?.importError) notify(t("Recording saved, but couldn't be added to Library"), r.importError);
       else notify(t("Recording saved"));
+    });
+  // W-070.19b: save the rolling replay buffer to a project + Library entry
+  // without stopping the recording. Returns the saved duration for a toast.
+  const saveReplay = (includeAudio: boolean) =>
+    act("replay", async () => {
+      try {
+        const r = await invoke<{ projectId?: string; durationMs?: number; importError?: string | null }>(
+          "recorder_replay_save",
+          { includeAudio },
+        );
+        if (r?.importError) notify(t("Replay saved, but couldn't be added to Library"), r.importError);
+        else notify(t("Replay saved"));
+        await refresh();
+      } catch (e) {
+        notify(t("Couldn't save replay"), String(e));
+      }
     });
   const pick = () =>
     act("import", async () => {
@@ -567,8 +583,10 @@ export function Record() {
               audio={capture.audio}
               faceCam={capture.faceCam}
               paused={paused}
+              replayAvailable={!!status?.replayAvailable}
               onPause={() => setPaused((p) => !p)}
               onAnnotate={() => notify(t("Stop the recording to add annotations"))}
+              onSaveReplay={saveReplay}
               onStop={stop}
             />
           ) : (

@@ -128,6 +128,32 @@ export function CaptureOptions({
           />
         </div>
       </div>
+
+      <div className="cp-rec-opt">
+        <div className="lab">
+          <b>{t("Replay buffer")}</b>
+          <span>{t("Keep the last few minutes so you can save a replay without stopping")}</span>
+        </div>
+        <div className="ctl">
+          <Select
+            size="sm"
+            value={String(config.replayBufferSeconds ?? 0)}
+            onChange={(v) => onChange({ replayBufferSeconds: Number(v) })}
+            options={replayBufferOptions()}
+            aria-label={t("Replay buffer")}
+          />
+        </div>
+      </div>
     </div>
   );
+}
+
+// Replay-buffer length presets (seconds). 0 = off. The backend caps at 3600.
+function replayBufferOptions() {
+  return [
+    { value: "0", label: t("Off") },
+    { value: "30", label: t("30 seconds") },
+    { value: "60", label: t("1 minute") },
+    { value: "300", label: t("5 minutes") },
+  ];
 }

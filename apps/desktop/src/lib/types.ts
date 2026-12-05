@@ -180,6 +180,8 @@ export type ScreenRecording = {
 export type RecorderStatus = {
   enabled: boolean;
   status?: { state: "idle" | "recording" | "unavailable"; started_at?: number; reason?: string };
+  /** W-070.19b: rolling replay buffer can be saved without stopping. */
+  replayAvailable?: boolean;
   /** M3: local speech-recognition readiness (faster-whisper component + model). */
   whisper?: { available: boolean; model: string; modelReady: boolean };
   /** W-REC-R0: whether a native capture backend is compiled in. */

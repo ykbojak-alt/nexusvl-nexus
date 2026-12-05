@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera01Icon, PauseIcon, PencilEdit01Icon, PlayIcon, StopIcon } from "@hugeicons/core-free-icons";
+import { Camera01Icon, PauseIcon, PencilEdit01Icon, PlayIcon, StopIcon, VideoReplayIcon } from "@hugeicons/core-free-icons";
 import { t } from "@/i18n";
 import { Icon } from "@/parts";
 import { clock } from "@/lib/format";
@@ -22,8 +22,10 @@ export function RecordingView({
   audio,
   faceCam,
   paused,
+  replayAvailable,
   onPause,
   onAnnotate,
+  onSaveReplay,
   onStop,
 }: {
   startedAt?: number;
@@ -33,8 +35,11 @@ export function RecordingView({
   audio: boolean;
   faceCam: boolean;
   paused: boolean;
+  /** W-070.19b: the rolling replay buffer can be saved without stopping. */
+  replayAvailable: boolean;
   onPause: () => void;
   onAnnotate: () => void;
+  onSaveReplay: (includeAudio: boolean) => void;
   onStop: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
@@ -42,6 +47,9 @@ export function RecordingView({
   const streamRef = useRef<MediaStream | null>(null);
   const [cameraAvailable, setCameraAvailable] = useState(false);
   const [cameraError, setCameraError] = useState(false);
+  // W-070.19b: include-audio choice for the replay save (default on — the user
+  // is recording audio anyway). Reset on remount since it's per-save.
+  const [replayAudio, setReplayAudio] = useState(audio);
 
   // Live captured frame from the native recorder. `hasFrame` gates the canvas
   // over the placeholder; a null/errored frame keeps the placeholder.
@@ -244,6 +252,22 @@ export function RecordingView({
         <button type="button" className="cp-rec-ctl" onClick={onAnnotate}>
           <Icon icon={PencilEdit01Icon} size={16} /> {t("Annotate")}
         </button>
+        {replayAvailable && (
+          <span className="cp-rec-replay">
+            <button
+              type="button"
+              className="cp-rec-ctl"
+              onClick={() => onSaveReplay(replayAudio)}
+              aria-label={t("Save replay")}
+            >
+              <Icon icon={VideoReplayIcon} size={16} /> {t("Save replay")}
+            </button>
+            <label className="cp-rec-replay-audio">
+              <input type="checkbox" checked={replayAudio} onChange={(e) => setReplayAudio(e.target.checked)} />
+              {t("With audio")}
+            </label>
+          </span>
+        )}
         <button type="button" className="cp-rec-ctl dark" onClick={onStop} aria-label={t("Stop")}>
           <Icon icon={StopIcon} size={16} /> {t("Stop")}
         </button>
