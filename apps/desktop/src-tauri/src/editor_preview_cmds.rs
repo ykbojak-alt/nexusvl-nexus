@@ -658,6 +658,13 @@ pub async fn editor_export_frame_save(
 /// RGBA8 → PNG bytes (truecolor+alpha, 8-bit). Pure encode — no ffmpeg
 /// roundtrip for a single frame.
 fn encode_png_rgba(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
+    let expected = width as usize * height as usize * 4;
+    if rgba.len() != expected {
+        return Err(format!(
+            "rgba buffer {} bytes != {width}x{height}x4",
+            rgba.len()
+        ));
+    }
     let mut buf = Vec::new();
     let mut encoder = png::Encoder::new(&mut buf, width, height);
     encoder.set_color(png::ColorType::Rgba);
