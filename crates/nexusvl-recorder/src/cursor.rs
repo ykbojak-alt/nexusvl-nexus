@@ -85,6 +85,23 @@ pub struct CursorSample {
     pub button: Option<CursorButton>,
 }
 
+/// Rebase sample times onto the video-start timeline: subtract the first
+/// frame's epoch offset and drop pre-first-frame samples — the same
+/// "video_start" semantics audio lanes get via `fit_pcm_to` (F-8: on Linux
+/// the portal picker can wait arbitrarily long, so epoch-relative cursor
+/// times would otherwise shift the whole track).
+pub fn rebase_to_video_start(track: &mut CursorTrack, first_frame_ts: Duration) {
+    let off = first_frame_ts.as_secs_f64();
+    track.samples.retain_mut(|s| {
+        s.t -= off;
+        // 1 ms tolerance for float/clock jitter at the boundary.
+        if s.t < 0.0 && s.t > -0.001 {
+            s.t = 0.0;
+        }
+        s.t >= 0.0
+    });
+}
+
 /// The finished artifact written as `cursor.json`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -331,5 +348,25 @@ mod tests {
         assert_eq!(v["scaleFactor"], 1.5);
         assert_eq!(v["samples"][0]["kind"], "move");
         assert_eq!(v["samples"][0]["shape"], "text");
+    }
+
+    /// F-8: epoch-relative samples rebase onto first_frame_ts — the Linux
+    /// portal picker can delay the first frame arbitrarily.
+    #[test]
+    fn rebase_drops_pre_first_frame_and_shifts() {
+        let mut track = CursorTrack {
+            version: 1,
+            capture_rect: Rect { x: 0.0, y: 0.0, w: 100.0, h: 50.0 },
+            scale_factor: 1.0,
+            samples: vec![
+                CursorSample { t: 10.0, x: 0.0, y: 0.0, kind: CursorKind::Move, shape: None, button: None },
+                CursorSample { t: 12.0, x: 0.0, y: 0.0, kind: CursorKind::Move, shape: None, button: None },
+                CursorSample { t: 12.5, x: 0.0, y: 0.0, kind: CursorKind::Move, shape: None, button: None },
+            ],
+        };
+        rebase_to_video_start(&mut track, Duration::from_secs_f64(12.0));
+        assert_eq!(track.samples.len(), 2);
+        assert_eq!(track.samples[0].t, 0.0);
+        assert!((track.samples[1].t - 0.5).abs() < 1e-9);
     }
 }

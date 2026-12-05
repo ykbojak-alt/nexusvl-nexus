@@ -1097,12 +1097,15 @@ pub async fn recorder_project_silences(
     }
 
     // Resolve target: bare path wins; else project + optional media file.
-    let (media, cache_path) = if let Some(p) = path.filter(|s| !s.is_empty()) {
+    // Project calls also load the timeline so detected source-ms ranges can
+    // be remapped onto the current (possibly already cut) output timeline —
+    // F-3: without this a second detect returns ranges in the wrong timebase.
+    let (media, cache_path, kept, out_dur_ms, seg_key) = if let Some(p) = path.filter(|s| !s.is_empty()) {
         let media = PathBuf::from(&p);
         if !media.is_file() {
             return Err(e(tr!("Media file missing: {path}", path = p)));
         }
-        (media, None)
+        (media, None, None, 0i64, String::new())
     } else {
         let pid = project_id
             .filter(|s| !s.is_empty())
@@ -1110,12 +1113,17 @@ pub async fn recorder_project_silences(
         let recordings_root = app.core.paths.movies.join("Recordings");
         let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
         let dir = store.project_dir(&pid).map_err(e)?;
+        let project = store.load(&pid).map_err(e)?;
+        let duration_ms = project.timeline.duration_ms;
+        let kept = nexusvl_recorder::silence::segments_kept(&project.timeline.segments, duration_ms);
+        let out_dur = nexusvl_recorder::silence::output_duration(&kept);
+        let seg_key = serde_json::to_string(&project.timeline.segments).unwrap_or_default();
         let rel = file.unwrap_or_else(|| "screen.mp4".into());
         let media = project_media_path(&dir, &rel).map_err(e)?;
         if !media.is_file() {
             return Err(e(format!("media file missing: {rel}")));
         }
-        (media, Some(dir.join("silences.json")))
+        (media, Some(dir.join("silences.json")), Some(kept), out_dur, seg_key)
     };
 
     let mtime = std::fs::metadata(&media)
@@ -1140,6 +1148,10 @@ pub async fn recorder_project_silences(
                         en.get("mtime").and_then(Value::as_u64) == Some(mtime)
                             && en.get("noiseDb").and_then(Value::as_f64).map(|v| (v - noise_db).abs() < 0.01).unwrap_or(false)
                             && en.get("minDurMs").and_then(Value::as_u64) == Some(min_dur_ms)
+                            // F-3: a cut rewrites timeline.segments — the
+                            // cached ranges are only valid for that
+                            // generation of the timeline.
+                            && en.get("segKey").and_then(Value::as_str) == Some(seg_key.as_str())
                     })
                 {
                     return Ok(json!({
@@ -1175,6 +1187,29 @@ pub async fn recorder_project_silences(
     .await
     .map_err(|err| err.to_string())??;
 
+    // F-3: project calls return ranges on the CURRENT output timeline —
+    // silences inside already-cut regions drop out, partial overlaps clamp
+    // and shift. Bare-path calls stay in media time.
+    let (ranges, duration_ms_out) = if let Some(k) = &kept {
+        let mapped: Vec<Value> = ranges
+            .iter()
+            .filter_map(|r| {
+                let s = r.get("startMs").and_then(Value::as_i64)?;
+                let e = r.get("endMs").and_then(Value::as_i64)?;
+                nexusvl_recorder::silence::range_to_output(k, s, e).map(|o| {
+                    json!({
+                        "startMs": o.start_ms,
+                        "endMs": o.end_ms,
+                        "durationMs": o.end_ms - o.start_ms,
+                    })
+                })
+            })
+            .collect();
+        (mapped, out_dur_ms)
+    } else {
+        (ranges, duration_ms)
+    };
+
     // Merge-write cache (project calls only; unique tmp per F-2).
     if let Some(cp) = cache_path {
         let key = media_key;
@@ -1189,6 +1224,7 @@ pub async fn recorder_project_silences(
             "mtime": mtime,
             "noiseDb": noise_db,
             "minDurMs": min_dur_ms,
+            "segKey": seg_key,
             "ranges": ranges,
         });
         if let Ok(bytes) = serde_json::to_vec_pretty(&cache) {
@@ -1200,7 +1236,7 @@ pub async fn recorder_project_silences(
         }
     }
 
-    Ok(json!({ "ranges": ranges, "cached": false, "durationMs": duration_ms }))
+    Ok(json!({ "ranges": ranges, "cached": false, "durationMs": duration_ms_out }))
 }
 
 /// Parse `silencedetect` stderr into `{startMs,endMs,durationMs}` items.
@@ -1285,26 +1321,47 @@ pub async fn recorder_project_cut_silences(
     if duration_ms <= 0 {
         return Err(e(tr!("Project has no timeline duration")));
     }
-    let cuts = nexusvl_recorder::silence::merge_cut_ranges(
+    // F-3: ranges arrive on the CURRENT output timeline (what the editor
+    // shows). Map them back to source ms, union with already-removed
+    // regions, and ripple clips in output space — repeated detect→cut
+    // cycles stay correct instead of restoring earlier cuts.
+    let kept_src = nexusvl_recorder::silence::segments_kept(&project.timeline.segments, duration_ms);
+    let out_dur = nexusvl_recorder::silence::output_duration(&kept_src);
+    if out_dur <= 0 {
+        return Err(e(tr!("Project has no timeline duration")));
+    }
+    let cuts_out = nexusvl_recorder::silence::merge_cut_ranges(
         &ranges
             .iter()
             .map(|r| nexusvl_recorder::silence::CutRange { start_ms: r.start_ms, end_ms: r.end_ms })
             .collect::<Vec<_>>(),
-        duration_ms,
+        out_dur,
         33, // ~1 frame @30fps: adjacent silences read as one cut
     );
-    if cuts.is_empty() {
+    if cuts_out.is_empty() {
         return Err(e(tr!("Cut ranges are outside the recording")));
     }
-    let kept = nexusvl_recorder::silence::kept_ranges(&cuts, duration_ms);
-    if kept.is_empty() {
+    let kept_out = nexusvl_recorder::silence::kept_ranges(&cuts_out, out_dur);
+    if kept_out.is_empty() {
         return Err(e(tr!("Cut would remove the whole recording")));
     }
-    let removed_ms = nexusvl_recorder::silence::output_duration(&cuts);
-    let out_ms = nexusvl_recorder::silence::output_duration(&kept);
+    // Output cuts → source cuts (an output range can span several kept
+    // pieces), merged, then subtracted from the current kept list.
+    let mut new_cuts_src: Vec<nexusvl_recorder::silence::CutRange> = cuts_out
+        .iter()
+        .flat_map(|c| nexusvl_recorder::silence::output_to_source(&kept_src, c.start_ms, c.end_ms))
+        .collect();
+    new_cuts_src = nexusvl_recorder::silence::merge_cut_ranges(&new_cuts_src, duration_ms, 0);
+    let new_kept_src = nexusvl_recorder::silence::kept_minus(&kept_src, &new_cuts_src);
+    if new_kept_src.is_empty() {
+        return Err(e(tr!("Cut would remove the whole recording")));
+    }
+    let removed_ms = nexusvl_recorder::silence::output_duration(&cuts_out);
+    let out_ms = nexusvl_recorder::silence::output_duration(&kept_out);
 
-    // 1) Segments: kept ranges become enabled segments seg_1..seg_N.
-    let segments: Vec<nexusvl_recorder::project::TimelineSegment> = kept
+    // 1) Segments: the new kept ranges become enabled segments seg_1..seg_N
+    //    (source ms — the engine's media-keep contract).
+    let segments: Vec<nexusvl_recorder::project::TimelineSegment> = new_kept_src
         .iter()
         .enumerate()
         .map(|(i, k)| nexusvl_recorder::project::TimelineSegment {
@@ -1320,10 +1377,12 @@ pub async fn recorder_project_cut_silences(
         })
         .map_err(e)?;
 
-    // 2) Clips: ripple every layer onto the compressed timeline.
+    // 2) Clips: ripple every layer in CURRENT output ms — clip times are
+    //    already compressed from previous cuts, and kept_out is the same
+    //    space, so repeat cuts compose correctly.
     let (dropped, split) = store
         .update_layers(&project_id, |doc| {
-            nexusvl_recorder::silence::apply_cuts_to_layers(doc, &kept)
+            nexusvl_recorder::silence::apply_cuts_to_layers(doc, &kept_out)
                 .map_err(|err| err.to_string())
         })
         .map_err(|err| err.to_string())?;
@@ -1331,7 +1390,7 @@ pub async fn recorder_project_cut_silences(
     Ok(json!({
         "removedMs": removed_ms,
         "keptMs": out_ms,
-        "segments": kept.len(),
+        "segments": new_kept_src.len(),
         "clipsDropped": dropped,
         "clipsSplit": split,
     }))

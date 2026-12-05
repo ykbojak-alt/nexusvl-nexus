@@ -631,8 +631,14 @@ impl NativeSession {
         };
         // R3 artifact: cursor.json next to final.mp4, atomic tmp+rename.
         // Best-effort per ARCH §4.3 — a cursor failure never fails the video.
+        // F-8: samples are epoch-relative; rebase onto first_frame_ts like
+        // the audio lanes or the track shifts by the capture warm-up
+        // (unbounded on Linux — the portal picker can wait on the user).
         let cursor_path = self.work_dir.join("cursor.json");
-        if let Some(track) = cursor_track {
+        if let Some(mut track) = cursor_track {
+            if let Some(ft) = first_frame_ts {
+                crate::cursor::rebase_to_video_start(&mut track, ft);
+            }
             if let Err(e) = crate::cursor::write_track(&cursor_path, &track) {
                 tracing::warn!("cursor.json write failed: {e}");
             }

@@ -14,6 +14,7 @@ use crate::encoder::{self, AudioLane, VideoEncoder};
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::process::{Child, ChildStdin, Command};
 use tokio::time::timeout;
@@ -305,7 +306,15 @@ pub async fn finalize_replay(
     out_dir: &Path,
 ) -> Result<PathBuf> {
     std::fs::create_dir_all(out_dir)?;
-    let scratch = out_dir.join(format!("replay-scratch-{}", std::process::id()));
+    // F-4: unique scratch per call — two saves in one process (or a stale
+    // dir from a crashed run) must not share list.txt/joined.mp4.
+    static SCRATCH_SEQ: AtomicU64 = AtomicU64::new(0);
+    let scratch = out_dir.join(format!(
+        "replay-scratch-{}-{}-{}",
+        std::process::id(),
+        now_ms(),
+        SCRATCH_SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(&scratch)?;
     let list = scratch.join("list.txt");
     let joined = scratch.join("joined.mp4");

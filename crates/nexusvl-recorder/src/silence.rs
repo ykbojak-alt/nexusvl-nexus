@@ -94,6 +94,92 @@ pub fn output_duration(kept: &[CutRange]) -> i64 {
     kept.iter().map(CutRange::len).sum()
 }
 
+/// Enabled `timeline.segments` → kept ranges (source ms). Empty segment
+/// list means the untouched single-range timeline.
+pub fn segments_kept(
+    segments: &[crate::project::TimelineSegment],
+    duration_ms: i64,
+) -> Vec<CutRange> {
+    let mut kept: Vec<CutRange> = segments
+        .iter()
+        .filter(|s| s.enabled)
+        .map(|s| CutRange { start_ms: s.start_ms, end_ms: s.end_ms })
+        .filter(|r| r.end_ms > r.start_ms)
+        .collect();
+    kept.sort_by_key(|r| r.start_ms);
+    if kept.is_empty() {
+        kept.push(CutRange { start_ms: 0, end_ms: duration_ms.max(0) });
+    }
+    kept
+}
+
+/// Map a source-timeline range onto the compressed output timeline,
+/// intersecting it with `kept` first. Returns the merged output-ms range,
+/// or `None` when the range lies entirely inside removed regions.
+pub fn range_to_output(kept: &[CutRange], s: i64, e: i64) -> Option<CutRange> {
+    let mut res: Option<CutRange> = None;
+    for k in kept {
+        let os = s.max(k.start_ms);
+        let oe = e.min(k.end_ms);
+        if oe <= os {
+            continue;
+        }
+        // os/oe are inside (or at the end edge of) this kept piece → Some.
+        let a = out_pos(kept, os)?;
+        let b = out_pos(kept, oe)?;
+        res = Some(match res {
+            None => CutRange { start_ms: a, end_ms: b },
+            Some(r) => CutRange { start_ms: r.start_ms.min(a), end_ms: r.end_ms.max(b) },
+        });
+    }
+    res
+}
+
+/// Inverse of [`range_to_output`]: map an output-timeline range back to the
+/// source-timeline intervals it covers (one per kept piece it spans).
+pub fn output_to_source(kept: &[CutRange], out_s: i64, out_e: i64) -> Vec<CutRange> {
+    let mut src = Vec::new();
+    let mut out_cursor = 0i64;
+    for k in kept {
+        let k_out_end = out_cursor + k.len();
+        let os = out_s.max(out_cursor);
+        let oe = out_e.min(k_out_end);
+        if oe > os {
+            src.push(CutRange {
+                start_ms: k.start_ms + (os - out_cursor),
+                end_ms: k.start_ms + (oe - out_cursor),
+            });
+        }
+        out_cursor = k_out_end;
+    }
+    src
+}
+
+/// Subtract source-ms `cuts` (sorted, merged) from each kept piece —
+/// the kept list after additional regions are removed.
+pub fn kept_minus(kept: &[CutRange], cuts: &[CutRange]) -> Vec<CutRange> {
+    let mut out = Vec::new();
+    for k in kept {
+        let mut cursor = k.start_ms;
+        for c in cuts {
+            if c.end_ms <= k.start_ms || c.start_ms >= k.end_ms {
+                continue;
+            }
+            if c.start_ms > cursor {
+                out.push(CutRange { start_ms: cursor, end_ms: c.start_ms.min(k.end_ms) });
+            }
+            cursor = cursor.max(c.end_ms.min(k.end_ms));
+            if cursor >= k.end_ms {
+                break;
+            }
+        }
+        if cursor < k.end_ms {
+            out.push(CutRange { start_ms: cursor, end_ms: k.end_ms });
+        }
+    }
+    out
+}
+
 fn num(v: Option<&Value>) -> Option<f64> {
     v.and_then(Value::as_f64)
 }
@@ -310,6 +396,68 @@ mod tests {
         assert_eq!(clips[0]["id"], json!("b"));
         // old [9500,10000) → out [1500,2000) (8000ms cut before it)
         assert_eq!(clips[0]["timelineStartMs"], json!(1500));
+    }
+
+    #[test]
+    fn segments_kept_defaults_and_filters_disabled() {
+        use crate::project::TimelineSegment;
+        let seg = |s: i64, e: i64, en: bool| TimelineSegment {
+            id: "x".into(), start_ms: s, end_ms: e, enabled: en,
+        };
+        // Empty → full range.
+        assert_eq!(segments_kept(&[], 10_000), vec![r(0, 10_000)]);
+        // Disabled segments are removed regions.
+        assert_eq!(
+            segments_kept(&[seg(0, 2000, true), seg(2000, 4000, false), seg(4000, 10_000, true)], 10_000),
+            vec![r(0, 2000), r(4000, 10_000)]
+        );
+    }
+
+    #[test]
+    fn range_to_output_maps_and_drops() {
+        // kept = [0,2000) + [4000,10000) → output 8000ms
+        let kept = vec![r(0, 2000), r(4000, 10_000)];
+        // Silence fully inside a cut → gone.
+        assert_eq!(range_to_output(&kept, 2500, 3500), None);
+        // Silence fully inside kept → identity-ish shift after the cut.
+        assert_eq!(range_to_output(&kept, 5000, 6000), Some(r(3000, 4000)));
+        // Spanning the cut: [1500,4500) → output [1500,2500).
+        assert_eq!(range_to_output(&kept, 1500, 4500), Some(r(1500, 2500)));
+        // Partial overlap at kept edge.
+        assert_eq!(range_to_output(&kept, 1000, 2500), Some(r(1000, 2000)));
+    }
+
+    #[test]
+    fn output_to_source_inverts() {
+        let kept = vec![r(0, 2000), r(4000, 10_000)];
+        // Output [1500,2500) covers end of piece1 + start of piece2 →
+        // two source intervals.
+        let src = output_to_source(&kept, 1500, 2500);
+        assert_eq!(src, vec![r(1500, 2000), r(4000, 4500)]);
+        // Round-trip: output range → source → output is identity.
+        for (os, oe) in [(0, 8000), (100, 7900), (1999, 2001)] {
+            let back: Vec<_> = output_to_source(&kept, os, oe)
+                .iter()
+                .filter_map(|c| range_to_output(&kept, c.start_ms, c.end_ms))
+                .collect();
+            let merged = merge_cut_ranges(
+                &back.iter().map(|c| CutRange{start_ms:c.start_ms,end_ms:c.end_ms}).collect::<Vec<_>>(),
+                8000, 0,
+            );
+            assert_eq!(merged, vec![r(os, oe)], "round-trip {os}..{oe}");
+        }
+    }
+
+    #[test]
+    fn kept_minus_subtracts_cuts() {
+        let kept = vec![r(0, 2000), r(4000, 10_000)];
+        // Cut the middle of piece2 in source ms.
+        assert_eq!(
+            kept_minus(&kept, &[r(5000, 6000)]),
+            vec![r(0, 2000), r(4000, 5000), r(6000, 10_000)]
+        );
+        // Cut spanning the removed gap is a no-op for kept.
+        assert_eq!(kept_minus(&kept, &[r(2000, 4000)]), kept);
     }
 
     #[test]
