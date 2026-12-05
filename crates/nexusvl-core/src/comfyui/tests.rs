@@ -320,6 +320,8 @@ async fn run_episode_without_prompts_finishes_empty() {
         seed_max: 100,
         wait_for_empty_queue: true,
         wait_max_seconds: 0,
+        clip_timeout_seconds: 0,
+        active_prompt: None,
     };
     // No server listening — proves the empty path never calls ComfyUI.
     let client = Client::new("http://127.0.0.1:1");
@@ -441,6 +443,8 @@ fn test_spec(ep: PathBuf) -> RunSpec {
         seed_max: 100,
         wait_for_empty_queue: true,
         wait_max_seconds: 0,
+        clip_timeout_seconds: 0,
+        active_prompt: None,
     }
 }
 
@@ -599,7 +603,7 @@ fn scan_done_ignores_non_clip_mp4_names() {
     }
     // >100 KB bodies so only the NAME decides.
     let big = vec![0u8; 100_001];
-    for n in ["0.00-0.05.mp4", "random.mp4", "001-002_v1.mp4"] {
+    for n in ["0.00-0.05.mp4", "random.mp4", "001-002_v1.mp4", "003-004_v1.mp4.part"] {
         std::fs::write(out.join(n), &big).unwrap();
     }
     std::fs::write(out.join("003-004_v2.mp4"), b"tiny").unwrap(); // <100 KB
@@ -618,7 +622,7 @@ fn clip_dst_name_shape_is_strict() {
     for bad in [
         "0.00-0.05.mp4", "random.mp4", "001-002_v1_extra.mp4",
         "001-002.mp4", "a-b_v1.mp4", "001-002_vx.mp4", "001--002_v1.mp4",
-        "001-002_v1.MP4", "_meta/001-002_v1.mp4",
+        "001-002_v1.MP4", "_meta/001-002_v1.mp4", "001-002_v1.mp4.part",
     ] {
         assert!(!super::is_clip_dst_name(bad), "{bad} should not match");
     }
@@ -626,4 +630,275 @@ fn clip_dst_name_shape_is_strict() {
     for (f, l, v) in [("001.png", "002.png", 1), ("007.png", "008.png", 12)] {
         assert!(super::is_clip_dst_name(&clip_dst_name(f, l, v)));
     }
+}
+
+// ------------------------------------------------- W-071 polish tests
+
+#[test]
+fn validate_base_url_rejects_bad_scheme_and_creds() {
+    for ok in [
+        "http://127.0.0.1:8188",
+        "https://gpu.local:8188",
+        "  http://localhost  ",
+    ] {
+        assert!(validate_base_url(ok).is_ok(), "{ok} should pass");
+    }
+    for bad in [
+        "127.0.0.1:8188",       // no scheme
+        "ftp://host",           // wrong scheme
+        "ws://host:8188",       // ws is derived, not accepted as base
+        "http://user:pass@host:8188", // creds would leak into error strings
+        "http://user@host",
+    ] {
+        // Errors must be one of the two generic strings — never echo
+        // the (credential-bearing) input URL back.
+        let e = validate_base_url(bad).unwrap_err();
+        let msg = format!("{e:#}");
+        assert!(
+            msg == "comfyui url must start with http:// or https://"
+                || msg == "comfyui url must not contain credentials (user@host)",
+            "unexpected error text: {msg}"
+        );
+    }
+}
+
+/// Minimal mock for the clip-timeout test: prompt accepted, but
+/// /history never reports the prompt and /queue shows it "running"
+/// forever — the clip can only end via clip_timeout_seconds.
+async fn mock_comfy_hung() -> String {
+    use axum::routing::{get, post};
+    use axum::{Json, Router};
+
+    async fn queue() -> Json<Value> {
+        Json(json!({"queue_running": [[1, "pid-hung", {}, {}, {}]], "queue_pending": []}))
+    }
+    async fn upload() -> Json<Value> {
+        Json(json!({"name": "up.png", "subfolder": ""}))
+    }
+    async fn prompt() -> Json<Value> {
+        Json(json!({"prompt_id": "pid-hung"}))
+    }
+    async fn history() -> Json<Value> {
+        Json(json!({})) // record never appears → Running forever
+    }
+    let app = Router::new()
+        .route("/queue", get(queue))
+        .route("/upload/image", post(upload))
+        .route("/prompt", post(prompt))
+        .route("/history/{pid}", get(history));
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    format!("http://127.0.0.1:{port}")
+}
+
+/// clip_timeout_seconds: a clip whose prompt never finishes errors out
+/// on the deadline instead of polling forever; the run still completes.
+#[tokio::test]
+async fn clip_timeout_fails_hung_clip_and_run_continues() {
+    let base = mock_comfy_hung().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let ep = test_episode(tmp.path());
+    let mut spec = test_spec(ep);
+    spec.wait_for_empty_queue = false; // reach submit → poll-loop deadline
+    spec.clip_timeout_seconds = 2;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let client = Client::new(&base);
+    let t0 = std::time::Instant::now();
+    let out = run_episode(&client, &spec, "r-timeout", tx, Arc::new(AtomicBool::new(false))).await;
+    let elapsed = t0.elapsed();
+    assert_eq!((out.done, out.total), (0, 1));
+    assert!(out.error.is_none());
+    assert!(elapsed < Duration::from_secs(30), "clip timeout not honored: {elapsed:?}");
+    let mut saw_clip_error = false;
+    let mut saw_run_done = false;
+    while let Ok(ev) = rx.try_recv() {
+        match ev {
+            ComfyEvent::Clip { status, error, .. } => {
+                if status == ClipStatus::Error {
+                    saw_clip_error = true;
+                    assert!(error.unwrap().contains("timed out"), "unexpected clip error");
+                }
+            }
+            ComfyEvent::Run { status, .. } => saw_run_done |= status == RunStatus::Done,
+        }
+    }
+    assert!(saw_clip_error && saw_run_done);
+}
+
+/// Consecutive /history transport failures fail the clip after
+/// HISTORY_ERR_MAX fast rechecks and enter the bounded attempts retry —
+/// the clip_timeout caps the total so the run can't stall either.
+#[tokio::test]
+async fn history_poll_errors_are_bounded() {
+    use axum::routing::{get, post};
+    use axum::{Json, Router};
+
+    async fn upload() -> Json<Value> {
+        Json(json!({"name": "up.png", "subfolder": ""}))
+    }
+    async fn prompt() -> Json<Value> {
+        Json(json!({"prompt_id": "pid-err"}))
+    }
+    async fn history() -> axum::http::StatusCode {
+        axum::http::StatusCode::INTERNAL_SERVER_ERROR
+    }
+    let app = Router::new()
+        .route("/upload/image", post(upload))
+        .route("/prompt", post(prompt))
+        .route("/history/{pid}", get(history));
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+
+    let tmp = tempfile::tempdir().unwrap();
+    let ep = test_episode(tmp.path());
+    let mut spec = test_spec(ep);
+    spec.wait_for_empty_queue = false; // no /queue route on this mock
+    spec.clip_timeout_seconds = 15; // bound the whole clip incl. retries
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let client = Client::new(&format!("http://127.0.0.1:{port}"));
+    let t0 = std::time::Instant::now();
+    let out = run_episode(&client, &spec, "r-histerr", tx, Arc::new(AtomicBool::new(false))).await;
+    let elapsed = t0.elapsed();
+    assert_eq!((out.done, out.total), (0, 1));
+    // Bounded: poll errors fail fast (~10 s) + capped retry sleep hits
+    // the 15 s deadline — far below the old infinite-poll behavior.
+    assert!(elapsed < Duration::from_secs(40), "unbounded: {elapsed:?}");
+    let mut saw_clip_error = false;
+    while let Ok(ev) = rx.try_recv() {
+        if let ComfyEvent::Clip { status, error, .. } = ev {
+            if status == ClipStatus::Error {
+                saw_clip_error = true;
+                let e = error.unwrap();
+                assert!(
+                    e.contains("timed out") || e.contains("unreachable"),
+                    "unexpected clip error: {e}"
+                );
+            }
+        }
+    }
+    assert!(saw_clip_error, "expected a terminal clip error");
+}
+
+/// WS that accepts the upgrade then immediately closes — the runner
+/// must complete the clip via history poll alone (and not spin).
+#[tokio::test]
+async fn ws_drop_mid_clip_still_completes_via_history() {
+    use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+    use axum::extract::{Path, State};
+    use axum::routing::{get, post};
+    use axum::{Json, Router};
+    use std::sync::atomic::AtomicUsize;
+
+    async fn ws_drop(ws: WebSocketUpgrade) -> impl axum::response::IntoResponse {
+        ws.on_upgrade(|mut socket: WebSocket| async move {
+            // Hold briefly so the runner is mid-clip, then drop.
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let _ = socket.send(Message::Close(None)).await;
+        })
+    }
+    async fn queue() -> Json<Value> {
+        // Our prompt "running" remotely → absent history record = Running.
+        Json(json!({"queue_running": [[1, "pid-ws", {}, {}, {}]], "queue_pending": []}))
+    }
+    async fn upload() -> Json<Value> {
+        Json(json!({"name": "up.png", "subfolder": ""}))
+    }
+    async fn prompt() -> Json<Value> {
+        Json(json!({"prompt_id": "pid-ws"}))
+    }
+    async fn history(State(n): State<Arc<AtomicUsize>>, Path(_pid): Path<String>) -> Json<Value> {
+        // First poll: still running (no record). Later: success.
+        if n.fetch_add(1, Ordering::Relaxed) == 0 {
+            return Json(json!({}));
+        }
+        Json(json!({
+            "pid-ws": {
+                "status": {"status_str": "success", "completed": true, "messages": []},
+                "outputs": {"92": {"videos": [{"filename": "clip.mp4", "subfolder": "", "type": "output"}]}},
+            }
+        }))
+    }
+    async fn view() -> axum::body::Bytes {
+        axum::body::Bytes::from_static(b"WS-DROP-MP4")
+    }
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let app = Router::new()
+        .route("/ws", get(ws_drop))
+        .route("/queue", get(queue))
+        .route("/upload/image", post(upload))
+        .route("/prompt", post(prompt))
+        .route("/history/{pid}", get(history))
+        .route("/view", get(view))
+        .with_state(calls);
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+
+    let tmp = tempfile::tempdir().unwrap();
+    let ep = test_episode(tmp.path());
+    let mut spec = test_spec(ep);
+    spec.wait_for_empty_queue = false; // queue mock is for the poll path
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let client = Client::new(&format!("http://127.0.0.1:{port}"));
+    let out = run_episode(&client, &spec, "r-wsdrop", tx, Arc::new(AtomicBool::new(false))).await;
+    assert_eq!((out.done, out.total), (1, 1), "clip must complete via history after WS drop");
+    assert!(out.error.is_none());
+    assert_eq!(
+        std::fs::read(ep_out(&tmp.path())).unwrap(),
+        b"WS-DROP-MP4"
+    );
+}
+
+fn ep_out(root: &Path) -> PathBuf {
+    root.join("ep01").join("VIDEO_NEW").join("001-002_v1.mp4")
+}
+
+/// Cancel during wait_for_empty_queue aborts promptly (cancel flag is
+/// honored inside the 5 s queue poll, not after it).
+#[tokio::test]
+async fn cancel_during_queue_wait_aborts_promptly() {
+    use axum::routing::{get, post};
+    use axum::{Json, Router};
+
+    async fn busy_queue() -> Json<Value> {
+        Json(json!({"queue_running": [[1, "other", {}, {}, {}]], "queue_pending": []}))
+    }
+    async fn upload() -> Json<Value> {
+        Json(json!({"name": "up.png", "subfolder": ""}))
+    }
+    let app = Router::new()
+        .route("/queue", get(busy_queue))
+        .route("/upload/image", post(upload));
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+
+    let tmp = tempfile::tempdir().unwrap();
+    let ep = test_episode(tmp.path());
+    let mut spec = test_spec(ep);
+    spec.wait_for_empty_queue = true;
+    spec.wait_max_seconds = 0; // would wait forever without cancel
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let client = Client::new(&format!("http://127.0.0.1:{port}"));
+    let flag = cancel.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        flag.store(true, Ordering::Relaxed);
+    });
+    let t0 = std::time::Instant::now();
+    let out = run_episode(&client, &spec, "r-cancelwait", tx, cancel).await;
+    let elapsed = t0.elapsed();
+    assert!(elapsed < Duration::from_secs(10), "cancel not prompt: {elapsed:?}");
+    assert_eq!((out.done, out.total), (0, 1));
+    let mut saw_cancelled = false;
+    while let Ok(ev) = rx.try_recv() {
+        if let ComfyEvent::Run { status, .. } = ev {
+            saw_cancelled |= status == RunStatus::Cancelled;
+        }
+    }
+    assert!(saw_cancelled, "expected run cancelled event");
 }

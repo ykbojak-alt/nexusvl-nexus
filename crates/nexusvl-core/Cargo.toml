@@ -75,5 +75,6 @@ winreg = "0.55"
 
 [dev-dependencies]
 tempfile = "3"
-# 测试里起本机假服务器（subtitle.rs 的翻译接口、engine/direct.rs 的 Range 续传）
-axum = "0.8"
+# 测试里起本机假服务器（subtitle.rs 的翻译接口、engine/direct.rs 的 Range 续传；
+# ws feature 供 comfyui WS-drop 测试）
+axum = { version = "0.8", features = ["ws"] }

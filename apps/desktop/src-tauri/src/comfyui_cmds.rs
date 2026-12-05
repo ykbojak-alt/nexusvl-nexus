@@ -25,31 +25,40 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// Active runs: run_id → cancel flag. The entry is removed when the
-/// runner task finishes, so "already running" = key present. `Arc` inside
+/// Per-run shared state: cancel flag + the runner's in-flight
+/// `prompt_id` slot (lets cancel target OUR prompt only). `Arc` inside
 /// so a clone can move into the 'static runner task.
+#[derive(Default)]
+pub struct ComfyRun {
+    cancel: Arc<AtomicBool>,
+    prompt_slot: comfyui::ActivePromptSlot,
+}
+
+/// Active runs: run_id → state. The entry is removed when the runner
+/// task finishes, so "already running" = key present.
 #[derive(Clone, Default)]
 pub struct ComfyRuns {
-    map: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    map: Arc<Mutex<HashMap<String, Arc<ComfyRun>>>>,
 }
 
 impl ComfyRuns {
-    fn insert(&self, run_id: &str, flag: Arc<AtomicBool>) -> bool {
+    fn insert(&self, run_id: &str, run: Arc<ComfyRun>) -> bool {
         self.map
             .lock()
-            .map(|mut m| m.insert(run_id.to_string(), flag).is_none())
+            .map(|mut m| m.insert(run_id.to_string(), run).is_none())
             .unwrap_or(false)
     }
 
-    fn cancel(&self, run_id: &str) -> bool {
-        self.map
+    /// Flag the run for cancel and hand back its state so the caller
+    /// can read the in-flight prompt_id for a scoped remote cancel.
+    fn cancel(&self, run_id: &str) -> Option<Arc<ComfyRun>> {
+        let run = self
+            .map
             .lock()
             .ok()
-            .and_then(|m| m.get(run_id).cloned())
-            .is_some_and(|f| {
-                f.store(true, Ordering::Relaxed);
-                true
-            })
+            .and_then(|m| m.get(run_id).cloned())?;
+        run.cancel.store(true, Ordering::Relaxed);
+        Some(run)
     }
 
     fn remove(&self, run_id: &str) {
@@ -79,7 +88,13 @@ fn resolve_base(st: &State<'_, App>, override_url: Option<&str>) -> String {
 /// command failure.
 #[tauri::command]
 pub async fn comfyui_status(st: State<'_, App>, base_url: Option<String>) -> R<Value> {
-    let client = Client::new(&resolve_base(&st, base_url.as_deref()));
+    let base = resolve_base(&st, base_url.as_deref());
+    // Invalid URL → honest ok:false; the error never echoes the URL
+    // (it may contain credentials — validate_base_url rejects those).
+    if let Err(e) = comfyui::validate_base_url(&base) {
+        return Ok(json!({ "ok": false, "error": format!("{e:#}") }));
+    }
+    let client = Client::new(&base);
     Ok(comfyui::status(&client).await)
 }
 
@@ -121,6 +136,9 @@ pub struct StartArgs {
     /// Max seconds to wait for an empty queue per clip; 0/absent =
     /// unlimited. On expiry the clip errors and the run continues.
     pub wait_max_seconds: Option<i64>,
+    /// Max seconds per clip across all attempts; 0/absent = 7200 s
+    /// (generous — one hung clip can't stall an overnight run).
+    pub clip_timeout_seconds: Option<i64>,
     /// Optional per-call override; empty/missing → settings.comfyuiUrl.
     pub base_url: Option<String>,
 }
@@ -145,9 +163,14 @@ pub async fn comfyui_start(app: AppHandle, st: State<'_, App>, args: StartArgs) 
         seed_max: args.seed_max.unwrap_or(comfyui::DEFAULT_SEED_MAX),
         wait_for_empty_queue: args.wait_for_empty_queue.unwrap_or(true),
         wait_max_seconds: args.wait_max_seconds.unwrap_or(0).max(0),
+        clip_timeout_seconds: args.clip_timeout_seconds.unwrap_or(7200).max(0),
+        active_prompt: None, // set below once the run state exists
     };
     // Validate aspect up front so a typo fails the command, not the run.
     comfyui::aspect_label(&spec.aspect).map_err(e)?;
+
+    let base = resolve_base(&st, args.base_url.as_deref());
+    comfyui::validate_base_url(&base).map_err(e)?;
 
     let runs = app.state::<ComfyRuns>().inner().clone();
     let run_id = format!(
@@ -155,12 +178,14 @@ pub async fn comfyui_start(app: AppHandle, st: State<'_, App>, args: StartArgs) 
         nexusvl_core::util::now_ms(),
         RUN_SEQ.fetch_add(1, Ordering::Relaxed)
     );
-    let cancel = Arc::new(AtomicBool::new(false));
-    if !runs.insert(&run_id, cancel.clone()) {
+    let run = Arc::new(ComfyRun::default());
+    // Share the prompt_id slot between runner and cancel path.
+    let mut spec = spec;
+    spec.active_prompt = Some(run.prompt_slot.clone());
+    if !runs.insert(&run_id, run.clone()) {
         return Err("a comfyui run is already active".into());
     }
 
-    let base = resolve_base(&st, args.base_url.as_deref());
     let client = Client::new(&base);
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<ComfyEvent>();
 
@@ -176,6 +201,7 @@ pub async fn comfyui_start(app: AppHandle, st: State<'_, App>, args: StartArgs) 
 
     let rid = run_id.clone();
     tauri::async_runtime::spawn(async move {
+        let cancel = run.cancel.clone();
         let out = comfyui::run_episode(&client, &spec, &rid, tx, cancel).await;
         if let Some(err) = out.error {
             tracing::warn!("comfyui run {rid} finished with error: {err}");
@@ -186,18 +212,22 @@ pub async fn comfyui_start(app: AppHandle, st: State<'_, App>, args: StartArgs) 
     Ok(json!({ "run_id": run_id }))
 }
 
-/// Cancel a run: flag the runner (it interrupts + clears the queue when it
-/// notices, within ~500 ms) AND fire interrupt/clear immediately so a
-/// long submit-gap doesn't leave ComfyUI busy. Unknown id → error.
+/// Cancel a run: flag the runner (it notices within ~500 ms and does a
+/// scoped remote cancel itself) AND fire a scoped remote cancel now so
+/// a long submit-gap doesn't leave our prompt queued. The remote side
+/// deletes/interrupts ONLY our prompt_id — manual ComfyUI runs the user
+/// queued meanwhile are untouched. Unknown id → error.
 #[tauri::command]
 pub async fn comfyui_cancel(app: AppHandle, st: State<'_, App>, run_id: String, base_url: Option<String>) -> R<Value> {
     let runs = app.state::<ComfyRuns>().inner().clone();
-    if !runs.cancel(&run_id) {
+    let Some(run) = runs.cancel(&run_id) else {
         return Err(format!("no active comfyui run '{run_id}'"));
-    }
+    };
     let base = resolve_base(&st, base_url.as_deref());
+    if comfyui::validate_base_url(&base).is_err() {
+        return Ok(json!({})); // runner will still stop locally
+    }
     let client = Client::new(&base);
-    let _ = client.interrupt().await;
-    let _ = client.clear_queue().await;
+    comfyui::cancel_in_flight(&client, Some(&run.prompt_slot)).await;
     Ok(json!({}))
 }

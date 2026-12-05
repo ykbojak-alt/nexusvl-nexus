@@ -47,6 +47,14 @@ const SUBMIT_RETRY_WAIT: Duration = Duration::from_secs(30);
 const QUEUE_EMPTY_POLL: Duration = Duration::from_secs(5);
 const HISTORY_POLL: Duration = Duration::from_secs(20);
 const CANCEL_TICK: Duration = Duration::from_millis(500);
+/// Per-request HTTP cap — a wedged ComfyUI must not hang a call forever
+/// (the per-clip deadline bounds the clip as a whole on top of this).
+const HTTP_TIMEOUT: Duration = Duration::from_secs(300);
+/// Consecutive `/history` transport failures before the clip is failed
+/// (and thus eligible for the bounded attempts retry). ~10 s at the
+/// error-recheck cadence — covers model reloads, not dead servers.
+const HISTORY_ERR_MAX: u32 = 10;
+const HISTORY_ERR_RETRY: Duration = Duration::from_secs(1);
 
 // ------------------------------------------------------------------ events
 
@@ -122,7 +130,10 @@ pub struct Client {
 impl Client {
     pub fn new(base: &str) -> Self {
         Client {
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder()
+                .timeout(HTTP_TIMEOUT)
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new()),
             base: base.trim_end_matches('/').to_string(),
         }
     }
@@ -267,6 +278,18 @@ impl Client {
         Ok(())
     }
 
+    /// `POST /queue {"delete":[ids]}` — remove OUR pending prompts by id
+    /// without touching anything else in the queue (ComfyUI queue API).
+    pub async fn delete_queue_prompts(&self, ids: &[String]) -> Result<()> {
+        self.http
+            .post(format!("{}/queue", self.base))
+            .json(&json!({ "delete": ids }))
+            .send()
+            .await?
+            .error_for_status()?;
+        Ok(())
+    }
+
     /// `ws(s)://…/ws?clientId=…` for the progress stream; `None` when the
     /// base URL can't map to a ws scheme (progress is optional anyway).
     pub fn ws_url(&self, client_id: &str) -> Option<String> {
@@ -287,6 +310,20 @@ fn truncate(s: &str, n: usize) -> String {
     } else {
         s.chars().take(n).collect::<String>() + "…"
     }
+}
+
+/// Base-URL sanity for the commands: http(s) only, and NO userinfo —
+/// reqwest errors embed the URL, so `user:pass@host` would leak into
+/// clip/run error strings and events. Errors never echo the URL back.
+pub fn validate_base_url(base: &str) -> Result<()> {
+    let b = base.trim();
+    if !(b.starts_with("http://") || b.starts_with("https://")) {
+        bail!("comfyui url must start with http:// or https://");
+    }
+    if b.contains('@') {
+        bail!("comfyui url must not contain credentials (user@host)");
+    }
+    Ok(())
 }
 
 /// `comfyui_status` payload — never hard-fails: unreachable ComfyUI is
@@ -772,7 +809,20 @@ pub struct RunSpec {
     /// (runner.py semantics). On expiry the clip fails and the run moves
     /// on to the next one.
     pub wait_max_seconds: i64,
+    /// Max seconds per clip across ALL attempts (submit + poll +
+    /// download); 0 = unlimited. A hung clip can no longer stall a
+    /// multi-hour run — the clip errors and the run continues.
+    pub clip_timeout_seconds: i64,
+    /// Shared slot the runner keeps updated with the in-flight
+    /// `prompt_id`, so the cancel path can delete/interrupt OUR prompt
+    /// only — a manual ComfyUI run queued meanwhile must survive.
+    pub active_prompt: Option<ActivePromptSlot>,
 }
+
+/// `Arc<Mutex<Option<prompt_id>>>` — written by `run_episode` after each
+/// successful submit, cleared when the clip resolves. Read by the cancel
+/// path (`cancel_in_flight`).
+pub type ActivePromptSlot = Arc<std::sync::Mutex<Option<String>>>;
 
 /// Final tally of a run (also emitted as the last `run` event).
 #[derive(Debug, Clone)]
@@ -837,6 +887,30 @@ async fn sleep_cancellable(d: Duration, cancel: &AtomicBool) -> bool {
         left -= step;
     }
     cancel.load(Ordering::Relaxed)
+}
+
+/// Cancel ONLY our in-flight prompt: delete it from the queue by id and
+/// interrupt only when it is the executing one — a manual ComfyUI run
+/// the user queued meanwhile must survive our cancel. No-op when no
+/// prompt is in flight (between clips there is nothing of ours remote).
+pub async fn cancel_in_flight(client: &Client, slot: Option<&ActivePromptSlot>) {
+    let pid = slot.and_then(|s| s.lock().ok().and_then(|g| g.clone()));
+    let Some(pid) = pid else { return };
+    let _ = client.delete_queue_prompts(std::slice::from_ref(&pid)).await;
+    let executing = client
+        .queue()
+        .await
+        .ok()
+        .and_then(|q| {
+            q.get("queue_running").and_then(Value::as_array).map(|a| {
+                a.iter()
+                    .any(|e| e.get(1).and_then(Value::as_str) == Some(pid.as_str()))
+            })
+        })
+        .unwrap_or(false);
+    if executing {
+        let _ = client.interrupt().await;
+    }
 }
 
 /// Queue entries look like `[number, prompt_id, prompt, extra, outputs]`;
@@ -914,8 +988,11 @@ fn history_error(rec: &Value) -> String {
 
 /// One history-poll verdict for the in-flight prompt.
 enum ClipOutcome {
-    /// Still running / not visible yet.
+    /// Still running / not visible yet (HTTP worked).
     Running,
+    /// `/history` itself failed (transport/5xx) — counted separately so
+    /// consecutive failures can fail the clip instead of polling forever.
+    PollError,
     /// Downloaded and written to `dst`.
     Done,
     /// Terminal failure description (retryable by the attempts loop).
@@ -936,7 +1013,7 @@ async fn check_history(
         Ok(h) => h,
         Err(e) => {
             tracing::debug!("comfyui history poll: {e:#}");
-            return ClipOutcome::Running;
+            return ClipOutcome::PollError;
         }
     };
     let Some(rec) = h.get(pid) else {
@@ -969,10 +1046,24 @@ async fn check_history(
         Ok(b) => b,
         Err(e) => return ClipOutcome::Failed(format!("download {fname}: {e:#}")),
     };
+    // Atomic publish: `.part` never matches `is_clip_dst_name`, so a
+    // crash mid-download can't leave a >100 KB partial that a later
+    // scan would count as done forever. Rename over any stale ≤100 KB
+    // dst (the skip-check only guarantees no COMPLETE clip exists).
     let dst = out_dir.join(&t.dst_name);
-    match tokio::fs::write(&dst, &bytes).await {
+    let part = out_dir.join(format!("{}.part", t.dst_name));
+    if let Err(e) = tokio::fs::write(&part, &bytes).await {
+        return ClipOutcome::Failed(format!("write {}: {e}", part.display()));
+    }
+    if dst.exists() {
+        let _ = tokio::fs::remove_file(&dst).await;
+    }
+    match tokio::fs::rename(&part, &dst).await {
         Ok(()) => ClipOutcome::Done,
-        Err(e) => ClipOutcome::Failed(format!("write {}: {e}", dst.display())),
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&part).await;
+            ClipOutcome::Failed(format!("rename {}: {e}", dst.display()))
+        }
     }
 }
 
@@ -1106,6 +1197,15 @@ pub async fn run_episode(
         if cancel.load(Ordering::Relaxed) {
             break 'clips;
         }
+        // Per-clip deadline covers upload + queue wait + all attempts —
+        // one hung clip must not stall a multi-hour run.
+        let clip_start = std::time::Instant::now();
+        let clip_deadline = (spec.clip_timeout_seconds > 0).then(|| {
+            clip_start + Duration::from_secs(spec.clip_timeout_seconds.max(0) as u64)
+        });
+        let clip_expired = || {
+            clip_deadline.is_some_and(|d| std::time::Instant::now() >= d)
+        };
         let _ = events.send(clip_event(run_id, t, ClipStatus::Queued, None, None, None));
         let Some((prompt, seconds)) =
             prompts.get(&(t.first.clone(), t.last.clone())).cloned()
@@ -1151,6 +1251,7 @@ pub async fn run_episode(
             let wait_start = std::time::Instant::now();
             let mut noted = false;
             let mut timed_out = false;
+            let mut deadline_hit = false;
             loop {
                 if cancel.load(Ordering::Relaxed) {
                     break 'clips;
@@ -1180,9 +1281,26 @@ pub async fn run_episode(
                     timed_out = true;
                     break;
                 }
+                // The clip budget covers queue wait too — otherwise a
+                // permanently busy queue hangs the clip past timeout.
+                if clip_expired() {
+                    deadline_hit = true;
+                    break;
+                }
                 if sleep_cancellable(QUEUE_EMPTY_POLL, &cancel).await {
                     break 'clips;
                 }
+            }
+            if deadline_hit {
+                let _ = events.send(clip_event(
+                    run_id,
+                    t,
+                    ClipStatus::Error,
+                    None,
+                    None,
+                    Some(format!("clip timed out after {}s", spec.clip_timeout_seconds)),
+                ));
+                continue 'clips;
             }
             if timed_out {
                 let _ = events.send(clip_event(
@@ -1218,9 +1336,20 @@ pub async fn run_episode(
                 let _ = events.send(clip_event(
                     run_id, t, ClipStatus::Retrying, None, Some(attempt as i64), None,
                 ));
-                if sleep_cancellable(RETRY_WAIT, &cancel).await {
+                // Never sleep past the clip deadline.
+                let wait = clip_deadline.map_or(RETRY_WAIT, |d| {
+                    RETRY_WAIT.min(d.saturating_duration_since(std::time::Instant::now()))
+                });
+                if sleep_cancellable(wait, &cancel).await {
                     break 'clips;
                 }
+            }
+            if clip_expired() {
+                let _ = events.send(clip_event(
+                    run_id, t, ClipStatus::Error, None, None,
+                    Some(format!("clip timed out after {}s", spec.clip_timeout_seconds)),
+                ));
+                break; // deadline spent — next clip
             }
             let pid = match client.submit(&workflow, &client_id).await {
                 Ok(p) => p,
@@ -1241,6 +1370,12 @@ pub async fn run_episode(
                     continue;
                 }
             };
+            // Track the in-flight prompt so cancel can target OUR id.
+            if let Some(slot) = &spec.active_prompt {
+                if let Ok(mut g) = slot.lock() {
+                    *g = Some(pid.clone());
+                }
+            }
             let _ = events.send(clip_event(
                 run_id, t, ClipStatus::Running, None, Some(attempt as i64), None,
             ));
@@ -1251,41 +1386,77 @@ pub async fn run_episode(
             let mut poll = tokio::time::interval(HISTORY_POLL);
             poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             let mut check_now = true; // first look immediately after submit
+            let mut hist_errs = 0u32;
             let clip_result: Result<(), String> = loop {
                 if check_now {
                     check_now = false;
                     match check_history(client, &pid, t, &out_dir).await {
                         ClipOutcome::Done => break Ok(()),
                         ClipOutcome::Failed(e) => break Err(e),
-                        ClipOutcome::Running => {}
+                        ClipOutcome::Running => hist_errs = 0,
+                        ClipOutcome::PollError => {
+                            hist_errs += 1;
+                            if hist_errs >= HISTORY_ERR_MAX {
+                                break Err(format!(
+                                    "history endpoint unreachable ({hist_errs} consecutive poll errors)"
+                                ));
+                            }
+                            // Fast recheck — a dead endpoint should fail
+                            // the clip in seconds, not at the next 20 s tick.
+                            if sleep_cancellable(HISTORY_ERR_RETRY, &cancel).await {
+                                break 'clips;
+                            }
+                            check_now = true;
+                        }
                     }
                 }
                 tokio::select! {
                     _ = poll.tick() => check_now = true,
                     ev = ws_next(&mut ws_rx) => {
-                        if let Some(v) = ev {
-                            let data = v.get("data").cloned().unwrap_or(Value::Null);
-                            let pid_match =
-                                data.get("prompt_id").and_then(Value::as_str) == Some(pid.as_str());
-                            match v.get("type").and_then(Value::as_str) {
-                                Some("progress") if pid_match => {
-                                    let _ = events.send(clip_event(
-                                        run_id, t, ClipStatus::Running,
-                                        Some(ClipProgress {
-                                            value: data.get("value").and_then(Value::as_i64).unwrap_or(0),
-                                            max: data.get("max").and_then(Value::as_i64).unwrap_or(0),
-                                            node: data.get("node").and_then(Value::as_str).map(str::to_string),
-                                        }),
-                                        Some(attempt as i64), None,
-                                    ));
+                        match ev {
+                            // WS channel closed (drop/error): disable it
+                            // and force an immediate authoritative history
+                            // recheck — a dead channel must not spin the
+                            // select loop nor delay completion.
+                            None => {
+                                ws_rx = None;
+                                check_now = true;
+                            }
+                            Some(v) => {
+                                let data = v.get("data").cloned().unwrap_or(Value::Null);
+                                let pid_match =
+                                    data.get("prompt_id").and_then(Value::as_str) == Some(pid.as_str());
+                                match v.get("type").and_then(Value::as_str) {
+                                    Some("progress") if pid_match => {
+                                        let _ = events.send(clip_event(
+                                            run_id, t, ClipStatus::Running,
+                                            Some(ClipProgress {
+                                                value: data.get("value").and_then(Value::as_i64).unwrap_or(0),
+                                                max: data.get("max").and_then(Value::as_i64).unwrap_or(0),
+                                                node: data.get("node").and_then(Value::as_str).map(str::to_string),
+                                            }),
+                                            Some(attempt as i64), None,
+                                        ));
+                                    }
+                                    Some("executed") | Some("execution_error") if pid_match => {
+                                        check_now = true;
+                                    }
+                                    _ => {}
                                 }
-                                Some("executed") | Some("execution_error") if pid_match => {
-                                    check_now = true;
-                                }
-                                _ => {}
                             }
                         }
                     }
+                    _ = async {
+                        match clip_deadline {
+                            Some(d) => tokio::time::sleep_until(
+                                tokio::time::Instant::from_std(d),
+                            )
+                            .await,
+                            None => std::future::pending::<()>().await,
+                        }
+                    } => break Err(format!(
+                        "clip timed out after {}s", spec.clip_timeout_seconds
+                    )),
                     _ = tokio::time::sleep(CANCEL_TICK) => {
                         if cancel.load(Ordering::Relaxed) {
                             break 'clips;
@@ -1306,7 +1477,8 @@ pub async fn run_episode(
                     if e.contains("0xC0000142") {
                         tracing::warn!("ptxas 0xC0000142 (commit limit) — retry after settle");
                     }
-                    let last = attempt == DEFAULT_ATTEMPTS;
+                    // Deadline spent → terminal for this clip, no retry.
+                    let last = attempt == DEFAULT_ATTEMPTS || clip_expired();
                     let _ = events.send(clip_event(
                         run_id, t,
                         if last { ClipStatus::Error } else { ClipStatus::Retrying },
@@ -1318,11 +1490,21 @@ pub async fn run_episode(
                 }
             }
         }
+        // Clip resolved (done / gave up / deadline) — clear the
+        // in-flight marker so a later cancel can't touch a stale id.
+        // `break 'clips` paths skip this on purpose: the prompt may
+        // still be live and the post-loop cancel needs its id.
+        if let Some(slot) = &spec.active_prompt {
+            if let Ok(mut g) = slot.lock() {
+                *g = None;
+            }
+        }
     }
 
     if cancel.load(Ordering::Relaxed) {
-        let _ = client.interrupt().await;
-        let _ = client.clear_queue().await;
+        // Scoped cancel: delete/interrupt ONLY our prompt id — manual
+        // ComfyUI runs queued meanwhile are left alone.
+        cancel_in_flight(client, spec.active_prompt.as_ref()).await;
         let _ = events.send(run_event(run_id, RunStatus::Cancelled, done, total));
         return RunOutput { done, total, error: None };
     }
