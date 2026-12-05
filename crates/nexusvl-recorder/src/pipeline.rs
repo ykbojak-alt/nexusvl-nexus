@@ -203,7 +203,14 @@ impl NativePipeline {
         let encoder = crate::encoder::pick_encoder(&self.ffmpeg).await;
         tracing::info!("native recorder: video encoder = {}", encoder.label);
         let encoder_label = encoder.label.clone();
-        let handle = self.backend.start(&config)?;
+        // `backend.start` may block while the OS grants the capture — on
+        // Linux the portal picker can wait on the user indefinitely — so it
+        // runs on the blocking pool, never on an async worker (W-L1).
+        let backend = self.backend.clone();
+        let start_config = config.clone();
+        let handle = tokio::task::spawn_blocking(move || backend.start(&start_config))
+            .await
+            .map_err(|e| anyhow::anyhow!("capture backend join: {e}"))??;
         let mut parts = handle.into_parts();
         // MED-1 (CODEX-wrecr1review): the stop closure must run on EVERY exit
         // path after into_parts — encoder spawn failure, 0x0 geometry, any

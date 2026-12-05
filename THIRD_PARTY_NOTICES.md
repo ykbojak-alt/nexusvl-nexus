@@ -39,6 +39,12 @@ NexusVL incorporates this code into an AGPL-3.0-or-later project, which the
 MIT License permits. Once the native module ships, the Capptivo sidecar is no
 longer required.
 
+The Linux capture backend (`crates/nexusvl-recorder/src/backend/linux/`,
+W-L1) is derived from **ObsLite** (https://github.com/25Dark25/ObsLite),
+Copyright its authors, licensed under the MIT License. Derived files carry an
+ObsLite attribution header; the MIT license text is in that repository's
+`LICENSE.txt`.
+
 ## 2. Bundled into NexusVL app and browser extension
 
 | Component | License | Copyright | Used in | Details |

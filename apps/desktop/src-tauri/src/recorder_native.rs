@@ -43,7 +43,16 @@ fn backend_inner() -> Option<Arc<dyn CaptureBackend>> {
     b.is_supported().then_some(b)
 }
 
-#[cfg(not(all(feature = "native-recorder", windows)))]
+/// Linux portal backend (W-L1): xdg-desktop-portal ScreenCast → PipeWire →
+/// GStreamer. `is_supported` checks gstreamer init + the pipewiresrc element,
+/// so a host without the PipeWire plugin honestly reports no backend.
+#[cfg(all(feature = "native-recorder", target_os = "linux"))]
+fn backend_inner() -> Option<Arc<dyn CaptureBackend>> {
+    let b: Arc<dyn CaptureBackend> = Arc::new(nexusvl_recorder::backend::linux::LinuxBackend::new());
+    b.is_supported().then_some(b)
+}
+
+#[cfg(not(all(feature = "native-recorder", any(windows, target_os = "linux"))))]
 fn backend_inner() -> Option<Arc<dyn CaptureBackend>> {
     None
 }
@@ -83,6 +92,39 @@ fn permission_snapshot_inner(
     let Some(b) = backend else {
         return platform_fallback_snapshot(platform);
     };
+
+    // --- Linux portal backend (W-L1): consent lives in the portal picker ---
+    if platform == "linux" {
+        let mut screen = RecorderPermissionItem::new(PermissionState::NotApplicable);
+        screen.required = true;
+        screen.detail = Some(
+            "Consent is handled by the xdg-desktop-portal picker at record time.".into(),
+        );
+        let mut picker = RecorderPermissionItem::new(PermissionState::NotDetermined);
+        picker.required = true;
+        picker.can_request = true;
+        // Audio lanes are W-L2 — report honestly unsupported, not unknown.
+        let mut mic = RecorderPermissionItem::new(PermissionState::NotApplicable);
+        mic.detail = Some("Linux audio capture lands in W-L2.".into());
+        let camera = RecorderPermissionItem::new(PermissionState::NotApplicable);
+        let can_enum = b.list_sources(false).is_ok();
+        return RecorderPermissionSnapshot {
+            schema_version: nexusvl_recorder::PERMISSION_SCHEMA_VERSION,
+            platform: platform.to_string(),
+            native_available: true,
+            backend: Some(b.name().to_string()),
+            screen_capture: screen,
+            microphone: mic,
+            camera,
+            source_picker_consent: picker,
+            can_enumerate_sources: can_enum,
+            can_pick_area: true, // portal stream + backend row-slice crop
+            can_capture_system_audio: false,
+            can_capture_microphone: false,
+            can_exclude_own_windows: false,
+            has_permission: b.has_permission(),
+        };
+    }
 
     // --- Windows WGC (only backend that can reach this branch today) -------
     let mut screen = RecorderPermissionItem::new(PermissionState::NotApplicable);
@@ -168,7 +210,7 @@ mod tests {
     /// there is no backend — the fallback contract the commands rely on.
     #[test]
     fn backend_absent_without_feature_or_platform() {
-        #[cfg(not(all(feature = "native-recorder", windows)))]
+        #[cfg(not(all(feature = "native-recorder", any(windows, target_os = "linux"))))]
         assert!(backend().is_none());
         // With the feature on Windows the backend exists and reports support;
         // that case is covered by the recorder crate's own WGC smoke test.
@@ -201,7 +243,17 @@ mod tests {
             assert_eq!(v["hasPermission"], true);
             assert_eq!(v["backend"], "windows-wgc");
         }
-        #[cfg(not(all(feature = "native-recorder", windows)))]
+        #[cfg(all(feature = "native-recorder", target_os = "linux"))]
+        {
+            // Live portal backend: picker consent model, video-only for now.
+            assert_eq!(v["nativeAvailable"], true);
+            assert_eq!(v["backend"], "linux-portal");
+            assert_eq!(v["screenCapture"]["state"], "not_applicable");
+            assert_eq!(v["sourcePickerConsent"]["state"], "not_determined");
+            assert_eq!(v["canCaptureSystemAudio"], false);
+            assert_eq!(v["canCaptureMicrophone"], false);
+        }
+        #[cfg(not(all(feature = "native-recorder", any(windows, target_os = "linux"))))]
         {
             // No backend: honest unsupported snapshot, never a faked grant.
             assert_eq!(v["nativeAvailable"], false);

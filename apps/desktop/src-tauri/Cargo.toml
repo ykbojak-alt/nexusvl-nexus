@@ -14,12 +14,14 @@ default = ["native-recorder"]
 # the bitmap fallback without this feature.
 preview = ["dep:wgpu", "dep:pollster", "nexusvl-editor-engine/preview"]
 # Native in-process screen capture: enables nexusvl-recorder/wgc-capture
-# (Windows WGC video + cpal loopback/mic). Compile-time gate on top of the
-# runtime `recorderEnabled` setting — without it recorder_start/stop fall back
-# to the sidecar/Capptivo flow. Windows/MSVC only (windows-capture needs WinRT);
-# on macOS/Linux the feature is a no-op (all deps are cfg(windows)-gated) and
-# recorder_native::backend() returns None → sidecar fallback path unchanged.
-native-recorder = ["nexusvl-recorder/wgc-capture", "nexusvl-recorder/hw-encode"]
+# (Windows WGC video + cpal loopback/mic) and nexusvl-recorder/linux-portal
+# (Linux xdg-desktop-portal + PipeWire video, W-L1). Compile-time gate on top
+# of the runtime `recorderEnabled` setting — without it recorder_start/stop
+# fall back to the sidecar/Capptivo flow. All backend deps are
+# cfg(target)-gated: wgc-capture is a no-op off Windows, linux-portal a no-op
+# off Linux; on macOS recorder_native::backend() still returns None →
+# sidecar fallback path unchanged.
+native-recorder = ["nexusvl-recorder/wgc-capture", "nexusvl-recorder/hw-encode", "nexusvl-recorder/linux-portal"]
 
 [[bin]]
 name = "nexusvl-desktop"

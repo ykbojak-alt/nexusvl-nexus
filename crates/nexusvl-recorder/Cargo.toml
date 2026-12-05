@@ -15,6 +15,17 @@ wgc-capture = ["dep:windows-capture", "dep:cpal", "dep:windows-sys"]
 # test-encode + ffprobe through the same ffmpeg, fallback libx264 veryfast).
 # CODEX-wrechenc strategy; no extra deps — just different ffmpeg args.
 hw-encode = []
+# Linux portal capture (W-L1): xdg-desktop-portal ScreenCast → PipeWire →
+# GStreamer pipewiresrc → appsink → RawFrame. Video only; audio is W-L2.
+# System deps at build+runtime: gstreamer1.0 dev libs + plugins, pipewire,
+# xdg-desktop-portal — see docs/research plan (not bundled).
+linux-portal = [
+    "dep:ashpd",
+    "dep:gstreamer",
+    "dep:gstreamer-app",
+    "dep:gstreamer-video",
+    "dep:pollster",
+]
 
 [target.'cfg(windows)'.dependencies]
 windows-capture = { version = "2.0.1", optional = true }
@@ -28,6 +39,14 @@ windows-sys = { version = "0.61", optional = true, features = [
     "Win32_UI_HiDpi",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# W-L1 portal capture deps — optional, enabled by `linux-portal`.
+ashpd = { version = "0.14.0", default-features = false, features = ["async-io", "screencast"], optional = true }
+gstreamer = { version = "0.25.4", optional = true }
+gstreamer-app = { version = "0.25.2", optional = true }
+gstreamer-video = { version = "0.25.4", optional = true }
+pollster = { version = "0.4.0", optional = true }
 
 [dependencies]
 anyhow.workspace = true

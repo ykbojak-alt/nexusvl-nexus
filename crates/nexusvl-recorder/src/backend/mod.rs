@@ -68,6 +68,11 @@ pub struct RawAudio {
 #[cfg(all(windows, feature = "wgc-capture"))]
 pub mod windows;
 
+/// Linux native backend (W-L1): xdg-desktop-portal ScreenCast → PipeWire →
+/// GStreamer, video only. Compiled only on Linux with `linux-portal`.
+#[cfg(all(target_os = "linux", feature = "linux-portal"))]
+pub mod linux;
+
 /// Live capture session. Dropping it (or calling [`CaptureHandle::stop`]) stops
 /// the backend producer; channels close once buffered data drains.
 pub struct CaptureHandle {
