@@ -758,5 +758,13 @@
   "Roll edit (move the cut between clips)": "롤 편집 (클립 사이 컷 이동)",
   "Previous chapter": "이전 챕터",
   "Next chapter": "다음 챕터",
-  "Jump to start / end": "시작 / 끝으로 이동"
+  "Jump to start / end": "시작 / 끝으로 이동",
+  "Copy attributes": "속성 복사",
+  "Paste attributes": "속성 붙여넣기",
+  "Attributes copied": "속성 복사됨",
+  "Paste them on another clip": "다른 클립에 붙여넣으세요",
+  "Attributes pasted": "속성 붙여넣음",
+  "{n} clips updated": "클립 {n}개 업데이트됨",
+  "Export frame": "프레임 내보내기",
+  "Save the current frame as a PNG": "현재 프레임을 PNG로 저장"
 }

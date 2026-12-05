@@ -758,5 +758,13 @@
   "Roll edit (move the cut between clips)": "ロール編集 (クリップ間のカットを移動)",
   "Previous chapter": "前のチャプター",
   "Next chapter": "次のチャプター",
-  "Jump to start / end": "先頭 / 末尾へジャンプ"
+  "Jump to start / end": "先頭 / 末尾へジャンプ",
+  "Copy attributes": "属性をコピー",
+  "Paste attributes": "属性を貼り付け",
+  "Attributes copied": "属性をコピーしました",
+  "Paste them on another clip": "別のクリップに貼り付けてください",
+  "Attributes pasted": "属性を貼り付けました",
+  "{n} clips updated": "クリップ {n} 個を更新しました",
+  "Export frame": "フレームを書き出し",
+  "Save the current frame as a PNG": "現在のフレームを PNG として保存"
 }

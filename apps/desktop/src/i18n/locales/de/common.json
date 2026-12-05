@@ -758,5 +758,13 @@
   "Roll edit (move the cut between clips)": "Roll-Schnitt (Schnitt zwischen Clips verschieben)",
   "Previous chapter": "Vorheriges Kapitel",
   "Next chapter": "Nächstes Kapitel",
-  "Jump to start / end": "Zum Anfang / Ende springen"
+  "Jump to start / end": "Zum Anfang / Ende springen",
+  "Copy attributes": "Attribute kopieren",
+  "Paste attributes": "Attribute einfügen",
+  "Attributes copied": "Attribute kopiert",
+  "Paste them on another clip": "Füge sie auf einem anderen Clip ein",
+  "Attributes pasted": "Attribute eingefügt",
+  "{n} clips updated": "Clips aktualisiert: {n}",
+  "Export frame": "Frame exportieren",
+  "Save the current frame as a PNG": "Aktuellen Frame als PNG speichern"
 }
