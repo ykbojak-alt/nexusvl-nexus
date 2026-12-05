@@ -752,5 +752,6 @@
   "{n} cut · removed {sec}s": "{n} ausgeschnitten · {sec}s entfernt",
   "Frame step / pause / shuttle": "Bildschritt / Pause / Transport",
   "Ripple move (shift later clips)": "Ripple-Verschieben (spätere Clips verschieben)",
-  "Ripple trim on collision": "Ripple-Kürzen bei Kollision"
+  "Ripple trim on collision": "Ripple-Kürzen bei Kollision",
+  "Rate stretch (slow / speed up)": "Tempodehnung (verlangsamen / beschleunigen)"
 }

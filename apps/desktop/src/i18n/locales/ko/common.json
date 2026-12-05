@@ -752,5 +752,6 @@
   "{n} cut · removed {sec}s": "{n}개 잘림 · {sec}초 제거됨",
   "Frame step / pause / shuttle": "프레임 이동 / 일시정지 / 셔틀",
   "Ripple move (shift later clips)": "립플 이동 (다음 클립 이동)",
-  "Ripple trim on collision": "충돌 시 립플 자르기"
+  "Ripple trim on collision": "충돌 시 립플 자르기",
+  "Rate stretch (slow / speed up)": "속도 조절 (느리게 / 빠르게)"
 }
