@@ -788,14 +788,15 @@ export function rollEdit(
   const cut = clipOutEndMs(left);
   if (right.timelineStartMs !== cut) return layer; // not butt-up
 
-  const leftOutSpan = cut - left.timelineStartMs; // timeline length of left
+  const leftOutSpan = cut - left.timelineStartMs; // timeline (output) length of left
   const rightOutSpan = clipOutEndMs(right) - right.timelineStartMs; // of right
+  const ls = Math.max(left.speed, Number.EPSILON);
   const rs = Math.max(right.speed, Number.EPSILON);
 
   // Delta > 0 rolls the cut right: left plays more (unbounded, play-on), right
   // shrinks — bounded by right staying ≥ minSpan. Delta < 0 rolls left: left
   // shrinks (≥ minSpan), right plays more from earlier source — bounded by
-  // right's srcIn not going below 0.
+  // right's srcIn not going below 0. All bounds are in OUTPUT ms.
   const leftMin = -(leftOutSpan - minSpan);
   const rightMin = -(right.srcInMs / rs);
   const rightMax = rightOutSpan - minSpan;
@@ -804,21 +805,28 @@ export function rollEdit(
   delta = clamp(delta, Math.max(leftMin, rightMin), rightMax);
   if (delta === 0) return layer;
 
+  // Two-pass so rounding can't leave a 1ms sliver when speed ≠ 1 (F-16/F-17):
+  // first move left's out (min-span floor converted to SOURCE units via speed),
+  // then start right exactly at left's ACTUAL new out end and derive right's
+  // srcIn from the fixed outer edge — keeping every butt-up seam exact.
+  const newLeft: TrackClip = {
+    ...left,
+    srcOutMs: Math.max(left.srcInMs + Math.round(minSpan * ls), left.srcOutMs + Math.round(delta * ls)),
+  };
+  const newCut = clipOutEndMs(newLeft);
+  const oldRightOutEnd = clipOutEndMs(right);
+  const rightSpanOut = Math.max(minSpan, oldRightOutEnd - newCut); // desired output span
+  const newRight: TrackClip = {
+    ...right,
+    timelineStartMs: newCut,
+    srcInMs: Math.max(0, right.srcOutMs - Math.round(rightSpanOut * rs)),
+  };
+
   return {
     ...layer,
     clips: layer.clips.map((c) => {
-      if (c.id === leftId) {
-        const srcDelta = Math.round(delta * Math.max(c.speed, Number.EPSILON));
-        return { ...c, srcOutMs: Math.max(c.srcInMs + minSpan, c.srcOutMs + srcDelta) };
-      }
-      if (c.id === rightId) {
-        const srcDelta = Math.round(delta * Math.max(c.speed, Number.EPSILON));
-        return {
-          ...c,
-          timelineStartMs: Math.max(0, c.timelineStartMs + delta),
-          srcInMs: Math.max(0, c.srcInMs + srcDelta),
-        };
-      }
+      if (c.id === leftId) return newLeft;
+      if (c.id === rightId) return newRight;
       return c;
     }),
   };

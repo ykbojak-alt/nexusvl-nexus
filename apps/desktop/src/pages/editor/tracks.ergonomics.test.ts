@@ -314,4 +314,50 @@ const layer = (id: string, clips = [] as ReturnType<typeof newClip>[]): TrackLay
   assert.equal(rollEdit(base, a.id, b.id, 1000), base, "same cut → identity");
 }
 
+// F-16: the min-span floor is OUTPUT ms, not source ms — with speed ≠ 1 the
+// roll must keep each clip's output span ≥ minSpan (not shrink to minSpan×speed
+// or, worse, allow a tiny output span at high speed).
+{
+  // Left at 0.25×: src 0..800 (span 800) → output 3200ms at start 0. Right at
+  // 1×: src 4000..5000 (span 1000) starting at 3200 — srcIn 4000 is ample so the
+  // roll-left bound is the LEFT clip's floor, not the right's source headroom.
+  const a = { ...newClip("a.mp4", 1, 0), srcInMs: 0, srcOutMs: 800, speed: 0.25 }; // out end 3200
+  const b = { ...newClip("b.mp4", 1, 3200), srcInMs: 4000, srcOutMs: 5000, speed: 1 }; // out end 4200
+  const L = layer("L", [a, b]);
+  assert.equal(clipOutEndMs(a), 3200);
+  // Roll hard left: left shrinks to its floor. Output floor must be minSpan
+  // (100ms output), NOT minSpan×speed (25 source → 100 output would be right;
+  // the old source-floor bug would let it stop early / mis-size the clip).
+  const leftTight = rollEdit(L, a.id, b.id, -99000, { minSpanMs: 100 });
+  const la = leftTight.clips.find((c) => c.id === a.id)!;
+  const lb = leftTight.clips.find((c) => c.id === b.id)!;
+  assert.equal(clipOutEndMs(la) - la.timelineStartMs, 100, "left shrinks to exactly minSpan OUTPUT ms");
+  assert.equal(lb.timelineStartMs, clipOutEndMs(la), "butt-up seam exact on roll-left");
+
+  // Right at 4×: src span 400 (100 output ms floor test) — roll right to the
+  // right clip's floor; its OUTPUT span must reach minSpan, not stop at source.
+  const a2 = { ...newClip("a.mp4", 1, 0), srcInMs: 0, srcOutMs: 1000, speed: 1 }; // out 0..1000
+  const b2 = { ...newClip("b.mp4", 1, 1000), srcInMs: 0, srcOutMs: 1600, speed: 4 }; // span 1600/4=400 output
+  const L2 = layer("L2", [a2, b2]);
+  const rightTight = rollEdit(L2, a2.id, b2.id, 99000, { minSpanMs: 100 });
+  const rb2 = rightTight.clips.find((c) => c.id === b2.id)!;
+  assert.equal(clipOutEndMs(rb2) - rb2.timelineStartMs, 100, "right shrinks to exactly minSpan OUTPUT ms");
+  assert.equal(rb2.timelineStartMs, clipOutEndMs(rightTight.clips.find((c) => c.id === a2.id)!), "seam exact on roll-right");
+}
+
+// F-17: rolling one cut in a 3-clip ring doesn't leave a sliver at the far seam.
+{
+  // Three butt-up clips at speed 1, 1s each: [0,1000) [1000,2000) [2000,3000).
+  const a = { ...newClip("a.mp4", 1000, 0) };
+  const b = { ...newClip("b.mp4", 1000, 1000) };
+  const c = { ...newClip("c.mp4", 1000, 2000) };
+  const L = layer("L", [a, b, c]);
+  const out = rollEdit(L, a.id, b.id, 1300); // roll first cut +300
+  const [ra, rb, rc] = ["a", "b", "c"].map((_, i) => out.clips[i]);
+  void ra;
+  assert.equal(clipOutEndMs(rb), 2000, "second cut (b→c) untouched");
+  assert.equal(rc.timelineStartMs, 2000, "third clip start unchanged");
+  assert.equal(rb.timelineStartMs, clipOutEndMs(out.clips.find((c) => c.id === a.id)!), "first seam exact");
+}
+
 console.log("tracks.ergonomics: all checks passed");

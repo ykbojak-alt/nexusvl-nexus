@@ -15,14 +15,13 @@
 //! duplicated here — document resolution reuses the exact
 //! `load_project`/`build_render_document` path `editor_export` uses.
 
-use nexusvl_editor_engine::contract::build_render_document;use nexusvl_editor_engine::document::{Canvas, RenderDocument};
+use nexusvl_editor_engine::contract::build_render_document;
+use nexusvl_editor_engine::document::{Canvas, RenderDocument};
 use nexusvl_editor_engine::export::presets::find as find_preset;
 use nexusvl_editor_engine::load_project;
 use nexusvl_editor_engine::media::ffmpeg::Tools;
 use nexusvl_editor_engine::preview::clock::{ClockState, PlaybackEvent};
-use nexusvl_editor_engine::preview::session::{
-    PreviewEvent, PreviewOpenRequest, PreviewSession,
-};
+use nexusvl_editor_engine::preview::session::{PreviewEvent, PreviewOpenRequest, PreviewSession};
 use nexusvl_editor_engine::preview::surface::{BitmapSurface, PreviewSurface};
 use nexusvl_recorder::project::ProjectStore;
 use serde::Deserialize;
@@ -33,8 +32,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager, State};
 
-use nexusvl_core::tr;
 use crate::{e, App, R};
+use nexusvl_core::tr;
 
 /// Debounce window for `time_updated` events (spec §4.4).
 const TIME_EVENT_DEBOUNCE: Duration = Duration::from_millis(100);
@@ -65,7 +64,10 @@ struct FrameGate {
 
 impl FrameGate {
     fn new() -> Self {
-        Self { last_emit: Instant::now(), pending: None }
+        Self {
+            last_emit: Instant::now(),
+            pending: None,
+        }
     }
 
     /// Feed a presented-frame payload; `Some` = emit now, `None` = held.
@@ -82,7 +84,9 @@ impl FrameGate {
 
     /// Take the held payload (caller emits it when appropriate).
     fn flush(&mut self) -> Option<Value> {
-        self.pending.take().inspect(|_| self.last_emit = Instant::now())
+        self.pending
+            .take()
+            .inspect(|_| self.last_emit = Instant::now())
     }
 }
 
@@ -220,7 +224,10 @@ fn emit_events(app: &tauri::AppHandle, session_id: &str, entry: &mut PreviewEntr
 /// Insert a session slot, evicting+closing any previous session of the
 /// same project (one active preview per project, spec §4.2).
 fn upsert_slot(reg: &PreviewRegistry, session_id: &str, slot: Arc<PreviewSlot>) -> R<()> {
-    let mut map = reg.sessions.lock().map_err(|_| "preview registry poisoned".to_string())?;
+    let mut map = reg
+        .sessions
+        .lock()
+        .map_err(|_| "preview registry poisoned".to_string())?;
     let project_id = slot.project_id.clone();
     let stale: Vec<(String, Arc<PreviewSlot>)> = map
         .iter()
@@ -239,7 +246,10 @@ fn upsert_slot(reg: &PreviewRegistry, session_id: &str, slot: Arc<PreviewSlot>) 
 }
 
 fn slot_for(reg: &PreviewRegistry, session_id: &str) -> R<Arc<PreviewSlot>> {
-    let map = reg.sessions.lock().map_err(|_| "preview registry poisoned".to_string())?;
+    let map = reg
+        .sessions
+        .lock()
+        .map_err(|_| "preview registry poisoned".to_string())?;
     map.get(session_id)
         .cloned()
         .ok_or_else(|| format!("unknown preview session: {session_id}"))
@@ -253,7 +263,10 @@ fn with_entry<R2>(
     f: impl FnOnce(&mut PreviewEntry) -> R2,
 ) -> R<R2> {
     let slot = slot_for(reg, session_id)?;
-    let mut entry = slot.entry.lock().map_err(|_| "preview session poisoned".to_string())?;
+    let mut entry = slot
+        .entry
+        .lock()
+        .map_err(|_| "preview session poisoned".to_string())?;
     Ok(f(&mut entry))
 }
 
@@ -263,7 +276,10 @@ fn with_session<R2>(
     f: impl FnOnce(&mut PreviewSession) -> R2,
 ) -> R<R2> {
     let slot = slot_for(reg, session_id)?;
-    let mut entry = slot.entry.lock().map_err(|_| "preview session poisoned".to_string())?;
+    let mut entry = slot
+        .entry
+        .lock()
+        .map_err(|_| "preview session poisoned".to_string())?;
     Ok(f(&mut entry.session))
 }
 
@@ -275,7 +291,10 @@ fn with_session_emit(
     f: impl FnOnce(&mut PreviewSession) -> R<()>,
 ) -> R<()> {
     let slot = slot_for(reg, session_id)?;
-    let mut entry = slot.entry.lock().map_err(|_| "preview session poisoned".to_string())?;
+    let mut entry = slot
+        .entry
+        .lock()
+        .map_err(|_| "preview session poisoned".to_string())?;
     f(&mut entry.session)?;
     emit_events(app, session_id, &mut entry);
     Ok(())
@@ -290,13 +309,29 @@ fn probe_screen(tools: &Tools, doc: &RenderDocument, dir: &std::path::Path) -> (
     let screen = dir.join(&doc.source.screen);
     if let Some(fp) = tools.ffprobe.as_deref() {
         if let Ok(info) = nexusvl_editor_engine::media::ffmpeg::probe(fp, &screen) {
-            let w = if info.width > 0 { info.width } else { doc.canvas.width };
-            let h = if info.height > 0 { info.height } else { doc.canvas.height };
-            let d = if info.duration_ms > 0 { info.duration_ms } else { doc.timeline.duration_ms };
+            let w = if info.width > 0 {
+                info.width
+            } else {
+                doc.canvas.width
+            };
+            let h = if info.height > 0 {
+                info.height
+            } else {
+                doc.canvas.height
+            };
+            let d = if info.duration_ms > 0 {
+                info.duration_ms
+            } else {
+                doc.timeline.duration_ms
+            };
             return (w, h, d);
         }
     }
-    (doc.canvas.width, doc.canvas.height, doc.timeline.duration_ms)
+    (
+        doc.canvas.width,
+        doc.canvas.height,
+        doc.timeline.duration_ms,
+    )
 }
 
 /// Shared annotation+caption loading for preview open and still export —
@@ -321,7 +356,12 @@ fn load_overlay_docs(
     // Annotations — same shared loader as validate/export (N2).
     let mut annotations = None;
     if want_annotations && doc.tracks.annotations.enabled {
-        let name = doc.tracks.annotations.file.clone().or_else(|| doc.source.annotations.clone());
+        let name = doc
+            .tracks
+            .annotations
+            .file
+            .clone()
+            .or_else(|| doc.source.annotations.clone());
         if let Some(name) = name {
             let p = dir.join(&name);
             if p.is_file() {
@@ -358,7 +398,8 @@ fn load_overlay_docs(
                     let hint = doc.tracks.captions.format.as_deref().unwrap_or("auto");
                     match nexusvl_editor_engine::captions::parse(&text, hint, src_duration) {
                         Ok(outcome) => {
-                            warnings.extend(outcome.warnings.iter().map(|w| format!("captions: {w}")));
+                            warnings
+                                .extend(outcome.warnings.iter().map(|w| format!("captions: {w}")));
                             captions = Some(outcome.doc);
                         }
                         Err(err) => warnings.push(format!("captions parse failed, skipped: {err}")),
@@ -402,7 +443,12 @@ pub async fn editor_preview_open(
         doc.export.preset_id = pid.to_string();
     }
     if let Some(c) = canvas {
-        doc.canvas = Canvas { width: c.w, height: c.h, fps: c.fps.max(1), background: doc.canvas.background.clone() };
+        doc.canvas = Canvas {
+            width: c.w,
+            height: c.h,
+            fps: c.fps.max(1),
+            background: doc.canvas.background.clone(),
+        };
     }
 
     // Same tools resolution the session will do — needed up-front for the
@@ -414,8 +460,14 @@ pub async fn editor_preview_open(
     let want_annotations = annotations.or(include_annotations).unwrap_or(true);
     let want_captions = captions.or(include_captions).unwrap_or(true);
     let (annotations, captions) = load_overlay_docs(
-        &dir, &doc, px_w, px_h, src_duration,
-        want_annotations, want_captions, &mut warnings,
+        &dir,
+        &doc,
+        px_w,
+        px_h,
+        src_duration,
+        want_annotations,
+        want_captions,
+        &mut warnings,
     );
 
     // Surface: bitmap fallback by default; `mode: "native"` (or auto with
@@ -444,10 +496,7 @@ pub async fn editor_preview_open(
     }
     warnings.extend(warnings_native);
 
-    let session_id = format!(
-        "preview-{}",
-        reg.next_id.fetch_add(1, Ordering::Relaxed)
-    );
+    let session_id = format!("preview-{}", reg.next_id.fetch_add(1, Ordering::Relaxed));
 
     let req = PreviewOpenRequest {
         project_dir: dir,
@@ -502,7 +551,14 @@ fn render_frame_png(
     let (px_w, px_h, src_duration) = probe_screen(&tools, &doc, &dir);
     let mut warnings: Vec<String> = Vec::new();
     let (annotations, captions) = load_overlay_docs(
-        &dir, &doc, px_w, px_h, src_duration, true, true, &mut warnings,
+        &dir,
+        &doc,
+        px_w,
+        px_h,
+        src_duration,
+        true,
+        true,
+        &mut warnings,
     );
 
     let mut session = PreviewSession::open(PreviewOpenRequest {
@@ -591,7 +647,9 @@ pub async fn editor_export_frame_save(
         .save_file(move |f| {
             let _ = tx.send(f);
         });
-    let Some(f) = rx.await.map_err(e)? else { return Ok(None) };
+    let Some(f) = rx.await.map_err(e)? else {
+        return Ok(None);
+    };
     let dst = f.into_path().map_err(e)?;
     tokio::fs::write(&dst, &png).await.map_err(e)?;
     Ok(Some(dst.display().to_string()))
@@ -605,7 +663,9 @@ fn encode_png_rgba(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, Stri
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     let mut writer = encoder.write_header().map_err(|err| err.to_string())?;
-    writer.write_image_data(rgba).map_err(|err| err.to_string())?;
+    writer
+        .write_image_data(rgba)
+        .map_err(|err| err.to_string())?;
     drop(writer);
     Ok(buf)
 }
@@ -613,7 +673,10 @@ fn encode_png_rgba(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, Stri
 /// Drain events for a session right after open (open may emit warnings).
 fn emit_events_into(app: &tauri::AppHandle, reg: &PreviewRegistry, session_id: &str) -> R<()> {
     let slot = slot_for(reg, session_id)?;
-    let mut entry = slot.entry.lock().map_err(|_| "preview session poisoned".to_string())?;
+    let mut entry = slot
+        .entry
+        .lock()
+        .map_err(|_| "preview session poisoned".to_string())?;
     emit_events(app, session_id, &mut entry);
     Ok(())
 }
@@ -697,12 +760,7 @@ fn try_native_surface(
 /// cadence while `Playing`, drains events to the frontend, and exits on
 /// pause/seek-away/close or when a newer pump generation replaces it.
 /// Command-driven `editor_preview_tick` remains for manual/scrub use.
-fn pump_loop(
-    app: tauri::AppHandle,
-    slot: Arc<PreviewSlot>,
-    session_id: String,
-    gen: u64,
-) {
+fn pump_loop(app: tauri::AppHandle, slot: Arc<PreviewSlot>, session_id: String, gen: u64) {
     loop {
         // The registry map is NOT held here — only this session's slot
         // mutex, so a decode tick never blocks other sessions' commands.
@@ -739,7 +797,9 @@ fn pump_loop(
 
 /// Spawn (or replace) the pump for a session. Called after `play`.
 fn spawn_pump(app: &tauri::AppHandle, reg: &PreviewRegistry, session_id: &str) {
-    let Ok(slot) = slot_for(reg, session_id) else { return };
+    let Ok(slot) = slot_for(reg, session_id) else {
+        return;
+    };
     let gen = slot.pump_gen.fetch_add(1, Ordering::SeqCst) + 1;
     let app2 = app.clone();
     let sid = session_id.to_string();
@@ -877,10 +937,7 @@ pub async fn editor_preview_frame(
 }
 
 #[tauri::command]
-pub fn editor_preview_state(
-    reg: State<'_, PreviewRegistry>,
-    session_id: String,
-) -> R<Value> {
+pub fn editor_preview_state(reg: State<'_, PreviewRegistry>, session_id: String) -> R<Value> {
     with_session(reg.inner(), &session_id, |s| state_payload(s, &session_id)).map_err(e)
 }
 
@@ -933,10 +990,14 @@ fn downscale_rgba(sw: u32, sh: u32, src: &[u8], max_w: u32) -> (u32, u32, Vec<u8
     let mut out = vec![0u8; dw as usize * dh as usize * 4];
     for y in 0..dh {
         let sy0 = y as u64 * sh as u64 / dh as u64;
-        let sy1 = ((y + 1) as u64 * sh as u64 / dh as u64).max(sy0 + 1).min(sh as u64);
+        let sy1 = ((y + 1) as u64 * sh as u64 / dh as u64)
+            .max(sy0 + 1)
+            .min(sh as u64);
         for x in 0..dw {
             let sx0 = x as u64 * sw as u64 / dw as u64;
-            let sx1 = ((x + 1) as u64 * sw as u64 / dw as u64).max(sx0 + 1).min(sw as u64);
+            let sx1 = ((x + 1) as u64 * sw as u64 / dw as u64)
+                .max(sx0 + 1)
+                .min(sw as u64);
             let (mut r, mut g, mut b, mut a, mut n) = (0u64, 0u64, 0u64, 0u64, 0u64);
             for sy in sy0..sy1 {
                 for sx in sx0..sx1 {
@@ -1006,10 +1067,7 @@ pub async fn editor_preview_snapshot(
 }
 
 #[tauri::command]
-pub fn editor_preview_stats(
-    reg: State<'_, PreviewRegistry>,
-    session_id: String,
-) -> R<Value> {
+pub fn editor_preview_stats(reg: State<'_, PreviewRegistry>, session_id: String) -> R<Value> {
     with_session(reg.inner(), &session_id, |s| {
         let snap = s.state();
         json!({
@@ -1066,12 +1124,18 @@ pub fn editor_preview_close(
     session_id: String,
 ) -> R<Value> {
     let slot = {
-        let mut map = reg.sessions.lock().map_err(|_| "preview registry poisoned".to_string())?;
+        let mut map = reg
+            .sessions
+            .lock()
+            .map_err(|_| "preview registry poisoned".to_string())?;
         map.remove(&session_id)
     };
     if let Some(slot) = slot {
         slot.closed.store(true, Ordering::SeqCst);
-        let mut entry = slot.entry.lock().map_err(|_| "preview session poisoned".to_string())?;
+        let mut entry = slot
+            .entry
+            .lock()
+            .map_err(|_| "preview session poisoned".to_string())?;
         entry.session.close();
         emit_events(&app, &session_id, &mut entry);
     }
@@ -1150,7 +1214,11 @@ mod tests {
         PreviewSession::open_with_decoders(
             doc(),
             PathBuf::from("."),
-            Box::new(MockDecoder { w: 16, h: 16, shade: 200 }),
+            Box::new(MockDecoder {
+                w: 16,
+                h: 16,
+                shade: 200,
+            }),
             None,
             (16, 16),
             None,
@@ -1229,7 +1297,9 @@ mod tests {
 
         let payload = with_session(&reg, "s1", |s| state_payload(s, "s1")).unwrap();
         assert_eq!(payload["sessionId"], "s1");
-        assert!(payload["documentRev"].as_str().is_some_and(|r| !r.is_empty()));
+        assert!(payload["documentRev"]
+            .as_str()
+            .is_some_and(|r| !r.is_empty()));
 
         with_session(&reg, "s1", |s| s.close()).unwrap();
         assert_eq!(
@@ -1247,7 +1317,11 @@ mod tests {
         // First push inside the window is held, not emitted.
         assert!(g.push(p(1)).is_none());
         assert!(g.push(p(2)).is_none(), "second push overwrites pending");
-        assert_eq!(g.flush().unwrap()["frameIndex"], 2, "flush keeps the latest");
+        assert_eq!(
+            g.flush().unwrap()["frameIndex"],
+            2,
+            "flush keeps the latest"
+        );
         assert!(g.flush().is_none(), "flush is one-shot");
 
         // Outside the window the next push emits immediately.
@@ -1268,8 +1342,7 @@ mod tests {
     fn encode_png_rgba_produces_valid_png() {
         // 2x2 RGBA — encoder must emit the PNG signature + IHDR dims.
         let rgba = vec![
-            255, 0, 0, 255, 0, 255, 0, 255,
-            0, 0, 255, 255, 255, 255, 255, 255,
+            255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
         ];
         let png = encode_png_rgba(2, 2, &rgba).unwrap();
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n", "PNG signature");
