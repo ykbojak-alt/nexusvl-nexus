@@ -70,6 +70,27 @@
 - **State/resume:** run state is **in-memory** (app restart loses progress tracking), but generated mp4/_meta persist on disk and resume skips already-done clips.
 - **Watch for:** launch.log (`comfyui ... failed/poll failed/ws unavailable/meta write failed`), ComfyUI console for `ptxas 0xC0000142` / OOM; non-5s clip length may trigger Triton kernel rebuild risk.
 
+### W-072 - ComfyUI run persistence + operator checklist
+
+- **Last-run contract:** runner persists `<out_dir>/_run/last-run.json` (atomic write) with `{ run_id, started_at, updated_at, status, done, total, failed, errors }`.
+  - `status`: run lifecycle (`running` / `done` / `cancelled` / `error` / `crashed` as reported by runner).
+  - Written at run start and on each run-state update (progress/completion/failure/cancel); `updated_at` advances on writes. `failed` counts clips that ended in error; `errors` keeps recent unique error strings.
+  - Tauri command: `comfyui_last_run(out_dir)` -> `{ ok, run | null }` (reads persisted record; `run=null` when none).
+- **Run events (`nexusvl://comfy`, `type:"run"`):** carry `run_id/status/done/total` plus additive fields `note?`, `failed?`, `errors?`.
+  - `note`: transient operator hint (e.g. waiting for ComfyUI queue to drain / queue wait timeout context); not fatal by itself.
+  - `failed`/`errors`: accumulated clip-failure count and recent unique messages for the active run. Consumed by Generate UI (SPARK) for progress/banner/error display; older consumers may ignore additive fields.
+- **Seed contract (F-N10):** `_meta/<pair>_v<k>.json` is written **before submit** and stores the selected `seed` (plus first/last/variant/seconds/prompt_file). If an mp4 exists but its `_meta` is missing, the seed is **unknown** (do not guess). Resume skips clips whose output mp4 is already present/ready (>100 KB, matching `NNN-NNN_vK.mp4` name); existing mp4/_meta are not overwritten by resume.
+
+#### Night-run operator checklist (W-072, no rebuild)
+- **Pre-flight:** run `scripts/comfy-preflight.ps1` (checks ComfyUI reachability/disk/basic readiness). ComfyUI at `http://127.0.0.1:8188` is recommended but not required before app start (client polls; status returns `ok:false` when unreachable).
+- **Scan:** `comfyui_scan` episodeDir=`F:\CONTENT\DAvinci\Vi\1x01` -> expect 119 frames / 118 pairs / promptsFile `H3_prompts_1x01.md` / outDir `...\VIDEO_NEW` / **done 5 / todo 113** (reference dataset).
+- **Start:** `comfyui_start` with `variants=1`, `clipSeconds=5`, `turbo=true`, `aspect="9:16"` (seedMax default unless needed). Confirm run_id returned; second active start errors.
+- **Observe:** `nexusvl://comfy` run+clip events (queued/uploading/running/retrying/done/error, optional progress when WS connected); note/failed/errors may appear on run events.
+- **After app restart:** last-run banner reads `comfyui_last_run(out_dir)` / `_run/last-run.json` and shows status + done/total/failed/errors.
+- **Verify outputs:** new `VIDEO_NEW\NNN-NNN_vK.mp4` (>100 KB) + matching `_meta\NNN-NNN_vK.json` (seed present because meta is written before submit). Re-scan: done increases, todo decreases.
+- **Green run criteria:** scan/start succeed, clips advance to done, mp4+_meta pairs appear, final run status done with expected done/total and no unexplained failures.
+- **Failure signs / actions:** ComfyUI unreachable (status ok:false) -> start/fix ComfyUI; queue wait note persists -> inspect ComfyUI queue (`waitMaxSeconds` bounds wait); `ptxas 0xC0000142` or OOM in ComfyUI console/logs -> reduce load/clip settings and retry; disk full/write errors -> free disk, then resume (ready mp4/_meta preserved).
+
 ## Directory map
 
 - `crates/nexusvl-core/` - core logic (no Tauri): queue, engine, library, pipeline, subtitles, speech, MCP, i18n.
