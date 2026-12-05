@@ -298,6 +298,7 @@ pub async fn status(client: &Client) -> Value {
                 .map(str::to_string);
             json!({
                 "ok": true,
+                "url": client.base_url(),
                 "version": version,
                 "queue_running": q.get("queue_running").and_then(Value::as_array).map_or(0, |a| a.len() as i64),
                 "queue_pending": q.get("queue_pending").and_then(Value::as_array).map_or(0, |a| a.len() as i64),
@@ -305,6 +306,7 @@ pub async fn status(client: &Client) -> Value {
         }
         (Err(e), _) | (_, Err(e)) => json!({
             "ok": false,
+            "url": client.base_url(),
             "error": format!("{e:#}"),
         }),
     }

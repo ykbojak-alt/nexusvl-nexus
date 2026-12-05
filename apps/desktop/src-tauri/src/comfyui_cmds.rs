@@ -74,8 +74,9 @@ fn resolve_base(st: &State<'_, App>, override_url: Option<&str>) -> String {
     .to_string()
 }
 
-/// `{ok, version?, queue_running, queue_pending, error?}` — unreachable
-/// ComfyUI reports `ok:false` + `error`, never a command failure.
+/// `{ok, url, version?, queue_running, queue_pending, error?}` —
+/// unreachable ComfyUI reports `ok:false` + `error` + `url`, never a
+/// command failure.
 #[tauri::command]
 pub async fn comfyui_status(st: State<'_, App>, base_url: Option<String>) -> R<Value> {
     let client = Client::new(&resolve_base(&st, base_url.as_deref()));
