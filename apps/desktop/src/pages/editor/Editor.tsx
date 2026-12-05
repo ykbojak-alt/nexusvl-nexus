@@ -10,7 +10,7 @@ import { onEvent } from "@/lib/store";
 import { errText, invoke, native, reveal } from "@/lib/bridge";
 import { AlertDialog, Dialog } from "@/components/ui/dialog";
 import { Icon } from "@/parts";
-import { Film01Icon } from "@hugeicons/core-free-icons";
+import { Film01Icon, ArrowLeft02Icon, ArrowRight02Icon } from "@hugeicons/core-free-icons";
 import { TracksPanel, TrackInspector } from "./TracksPanel";
 import { LibraryPicker } from "./LibraryPicker";
 import type { Asset } from "@/pages/library/model";
@@ -34,6 +34,8 @@ import {
   removeMarker,
   moveMarker,
   nextChapterName,
+  nextMarkerMs,
+  prevMarkerMs,
   setTextClip,
   setTransition,
   splitClip,
@@ -586,11 +588,20 @@ export function Editor() {
           e.preventDefault();
           duplicateClipOnLayer(owner.id, selectedClipId);
         }
+        return;
+      }
+      // Home / End jump the playhead to the start / end of the timeline. Skipped
+      // on the ruler (it handles its own Home/End) and when a text field has
+      // focus (the early return above already covers inputs).
+      if (!mod && (e.key === "Home" || e.key === "End") && !onRuler) {
+        e.preventDefault();
+        seekTo(e.key === "Home" ? 0 : durationMs);
+        return;
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, selectedClipId, selectedClipIds, layers, deleteClipFromLayer, deleteClipsByIds, rippleDeleteClipFromLayer, splitSelectedClip, duplicateClipOnLayer, nudgeClipOnLayer, playheadMs]);
+  }, [undo, redo, selectedClipId, selectedClipIds, layers, deleteClipFromLayer, deleteClipsByIds, rippleDeleteClipFromLayer, splitSelectedClip, duplicateClipOnLayer, nudgeClipOnLayer, playheadMs, seekTo, durationMs]);
 
   // W-070 CLIP-ADD: import a media file into <project>/media/, probe (kind +
   // duration), then append a clip to the right layer. Shared by the file picker
@@ -1101,6 +1112,17 @@ export function Editor() {
 
   const seekMarker = useCallback((atMs: number) => seekTo(atMs), [seekTo]);
 
+  // W-070.26: chapter navigation — jump the playhead to the previous / next
+  // marker (clamped at the ends). Shared by the header buttons and keys.
+  const chapterPrev = useCallback(() => {
+    const at = prevMarkerMs(markersRef.current, playheadMs);
+    if (at !== null) seekTo(at);
+  }, [seekTo, playheadMs]);
+  const chapterNext = useCallback(() => {
+    const at = nextMarkerMs(markersRef.current, playheadMs);
+    if (at !== null) seekTo(at);
+  }, [seekTo, playheadMs]);
+
   // Update the selected clip's opacity / fades (engine fd75afe: opacity
   // multiplies layer.opacity; fadeIn/OutMs drive ASS \fad + preview alpha).
   const changeClipFx = useCallback(
@@ -1577,6 +1599,25 @@ export function Editor() {
             <b>{project?.title ?? t("Editor")}</b>
             <span className="cp-editor-id">{projectId}</span>
           </div>
+          {/* W-070.26: chapter navigation — prev/next marker, disabled with none. */}
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Icon icon={ArrowLeft02Icon} size={16} />}
+            onClick={chapterPrev}
+            disabled={markers.length === 0}
+            title={t("Previous chapter")}
+            aria-label={t("Previous chapter")}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Icon icon={ArrowRight02Icon} size={16} />}
+            onClick={chapterNext}
+            disabled={markers.length === 0}
+            title={t("Next chapter")}
+            aria-label={t("Next chapter")}
+          />
           <Button size="sm" variant="ghost" onClick={() => setCheatsheetOpen(true)} title="?">
             {t("Shortcuts")}
           </Button>
@@ -3091,6 +3132,7 @@ const CHEATSHEET: { keys: string; label: string }[] = [
   { keys: "Alt+drag", label: "Ripple move (shift later clips)" },
   { keys: "Alt+edge", label: "Rate stretch (slow / speed up)" },
   { keys: "Ctrl+drag cut", label: "Roll edit (move the cut between clips)" },
+  { keys: "Home / End", label: "Jump to start / end" },
   { keys: "Drag edge", label: "Ripple trim on collision" },
   { keys: "Delete", label: "Delete clip (Shift = ripple)" },
   { keys: "Ctrl+Z", label: "Undo" },

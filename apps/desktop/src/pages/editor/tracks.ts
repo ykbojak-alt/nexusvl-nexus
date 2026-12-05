@@ -1018,8 +1018,35 @@ export function moveMarker(markers: TrackMarker[], id: string, atMs: number): Tr
 }
 
 /**
- * Next free auto chapter name: start at `count + 1` and bump past any name the
- * `format` function would produce for an existing marker, so a delete/drag
+ * Chapter navigation: the ms of the previous marker strictly before `fromMs`,
+ * or the last marker when none is before it (so prev stops at the first
+ * chapter instead of doing nothing). `null` when there are no markers.
+ */
+export function prevMarkerMs(markers: TrackMarker[], fromMs: number): number | null {
+  if (markers.length === 0) return null;
+  const sorted = sortMarkers(markers);
+  let prev: number | null = null;
+  for (const m of sorted) {
+    if (m.atMs < fromMs) prev = m.atMs;
+    else break;
+  }
+  return prev ?? sorted[0].atMs;
+}
+
+/**
+ * Chapter navigation: the ms of the next marker strictly after `fromMs`, or the
+ * last marker when none is after it (next stops at the final chapter). `null`
+ * when there are no markers.
+ */
+export function nextMarkerMs(markers: TrackMarker[], fromMs: number): number | null {
+  if (markers.length === 0) return null;
+  const sorted = sortMarkers(markers);
+  for (const m of sorted) if (m.atMs > fromMs) return m.atMs;
+  return sorted[sorted.length - 1].atMs;
+}
+
+/**
+ * Next free auto chapter name: start at `count + 1` and bump past any name the * `format` function would produce for an existing marker, so a delete/drag
  * never yields a duplicate. `format(n)` localizes the whole name (i18n-safe).
  */
 export function nextChapterName(markers: TrackMarker[], format: (n: number) => string): string {

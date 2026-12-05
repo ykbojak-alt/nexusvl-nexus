@@ -6,6 +6,8 @@ import {
   addMarker,
   moveMarker,
   nextChapterName,
+  nextMarkerMs,
+  prevMarkerMs,
   removeMarker,
   renameMarker,
   sortMarkers,
@@ -84,6 +86,22 @@ const mk = (atMs: number, name: string): TrackMarker => ({ id: `x${atMs}`, atMs,
   // Custom names don't collide: starts from count+1.
   const custom = [mk(1000, "Intro"), mk(2000, "Outro")];
   assert.equal(nextChapterName(custom, fmt), "Chapter 3", "custom names ignored for N");
+}
+
+// prev/next chapter navigation: strict before/after, clamped at the ends.
+{
+  const list = [mk(2000, "b"), mk(1000, "a"), mk(3000, "c")]; // unsorted
+  // prev strictly before 2500 → 2000; before 1000 → none → clamp to first (1000).
+  assert.equal(prevMarkerMs(list, 2500), 2000, "prev before 2500");
+  assert.equal(prevMarkerMs(list, 1000), 1000, "at first → clamps to first");
+  assert.equal(prevMarkerMs(list, 500), 1000, "before all → clamps to first");
+  // next strictly after 1500 → 2000; after last → clamp to last (3000).
+  assert.equal(nextMarkerMs(list, 1500), 2000, "next after 1500");
+  assert.equal(nextMarkerMs(list, 3000), 3000, "at last → clamps to last");
+  assert.equal(nextMarkerMs(list, 9999), 3000, "past all → clamps to last");
+  // No markers → null both ways.
+  assert.equal(prevMarkerMs([], 1000), null);
+  assert.equal(nextMarkerMs([], 1000), null);
 }
 
 console.log("tracks.markers: all checks passed");
