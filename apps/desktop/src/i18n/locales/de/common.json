@@ -738,5 +738,17 @@
   "5 minutes": "5 Minuten",
   "Replay saved": "Wiederholung gespeichert",
   "Couldn't save replay": "Wiederholung konnte nicht gespeichert werden",
-  "Replay saved, but couldn't be added to Library": "Wiederholung gespeichert, konnte aber nicht zur Bibliothek hinzugefügt werden"
+  "Replay saved, but couldn't be added to Library": "Wiederholung gespeichert, konnte aber nicht zur Bibliothek hinzugefügt werden",
+  "Detect silences": "Stille erkennen",
+  "Silences": "Stille",
+  "{n} silence ranges found": "{n} Stillebereiche gefunden",
+  "No silences found": "Keine Stille gefunden",
+  "Select all": "Alle auswählen",
+  "{sel} of {total} selected": "{sel} von {total} ausgewählt",
+  "Cut selected": "Ausgewählte ausschneiden",
+  "Couldn't detect silences": "Stille konnte nicht erkannt werden",
+  "Couldn't cut silences": "Stille konnte nicht ausgeschnitten werden",
+  "Select at least one silence to cut": "Wähle mindestens eine Stille zum Ausschneiden",
+  "Silences cut": "Stille ausgeschnitten",
+  "{n} cut · removed {sec}s": "{n} ausgeschnitten · {sec}s entfernt"
 }

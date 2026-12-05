@@ -738,5 +738,17 @@
   "5 minutes": "5 minutos",
   "Replay saved": "Repetición guardada",
   "Couldn't save replay": "No se pudo guardar la repetición",
-  "Replay saved, but couldn't be added to Library": "Repetición guardada, pero no se pudo añadir a la biblioteca"
+  "Replay saved, but couldn't be added to Library": "Repetición guardada, pero no se pudo añadir a la biblioteca",
+  "Detect silences": "Detectar silencios",
+  "Silences": "Silencios",
+  "{n} silence ranges found": "{n} intervalos de silencio encontrados",
+  "No silences found": "No se encontraron silencios",
+  "Select all": "Seleccionar todo",
+  "{sel} of {total} selected": "{sel} de {total} seleccionados",
+  "Cut selected": "Cortar seleccionados",
+  "Couldn't detect silences": "No se pudieron detectar silencios",
+  "Couldn't cut silences": "No se pudieron cortar los silencios",
+  "Select at least one silence to cut": "Selecciona al menos un silencio para cortar",
+  "Silences cut": "Silencios cortados",
+  "{n} cut · removed {sec}s": "{n} cortados · {sec}s eliminados"
 }

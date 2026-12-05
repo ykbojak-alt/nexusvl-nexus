@@ -738,5 +738,17 @@
   "5 minutes": "5 minutes",
   "Replay saved": "Rediffusion enregistrée",
   "Couldn't save replay": "Impossible d'enregistrer la rediffusion",
-  "Replay saved, but couldn't be added to Library": "Rediffusion enregistrée, mais impossible de l'ajouter à la bibliothèque"
+  "Replay saved, but couldn't be added to Library": "Rediffusion enregistrée, mais impossible de l'ajouter à la bibliothèque",
+  "Detect silences": "Détecter les silences",
+  "Silences": "Silences",
+  "{n} silence ranges found": "{n} plages de silence trouvées",
+  "No silences found": "Aucun silence trouvé",
+  "Select all": "Tout sélectionner",
+  "{sel} of {total} selected": "{sel} sur {total} sélectionnés",
+  "Cut selected": "Couper la sélection",
+  "Couldn't detect silences": "Impossible de détecter les silences",
+  "Couldn't cut silences": "Impossible de couper les silences",
+  "Select at least one silence to cut": "Sélectionnez au moins un silence à couper",
+  "Silences cut": "Silences coupés",
+  "{n} cut · removed {sec}s": "{n} coupés · {sec}s supprimées"
 }

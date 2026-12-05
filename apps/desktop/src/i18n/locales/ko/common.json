@@ -738,5 +738,17 @@
   "5 minutes": "5분",
   "Replay saved": "재생 저장됨",
   "Couldn't save replay": "재생을 저장할 수 없습니다",
-  "Replay saved, but couldn't be added to Library": "재생이 저장되었지만 라이브러리에 추가할 수 없습니다"
+  "Replay saved, but couldn't be added to Library": "재생이 저장되었지만 라이브러리에 추가할 수 없습니다",
+  "Detect silences": "무음 감지",
+  "Silences": "무음",
+  "{n} silence ranges found": "{n}개의 무음 구간 발견됨",
+  "No silences found": "무음을 찾지 못했습니다",
+  "Select all": "모두 선택",
+  "{sel} of {total} selected": "{total}개 중 {sel}개 선택됨",
+  "Cut selected": "선택 항목 자르기",
+  "Couldn't detect silences": "무음을 감지할 수 없습니다",
+  "Couldn't cut silences": "무음을 자를 수 없습니다",
+  "Select at least one silence to cut": "자를 무음을 하나 이상 선택하세요",
+  "Silences cut": "무음 잘림",
+  "{n} cut · removed {sec}s": "{n}개 잘림 · {sec}초 제거됨"
 }

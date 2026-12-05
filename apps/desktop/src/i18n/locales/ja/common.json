@@ -738,5 +738,17 @@
   "5 minutes": "5 分",
   "Replay saved": "リプレイを保存しました",
   "Couldn't save replay": "リプレイを保存できませんでした",
-  "Replay saved, but couldn't be added to Library": "リプレイを保存しましたが、ライブラリに追加できませんでした"
+  "Replay saved, but couldn't be added to Library": "リプレイを保存しましたが、ライブラリに追加できませんでした",
+  "Detect silences": "無音を検出",
+  "Silences": "無音",
+  "{n} silence ranges found": "{n} 個の無音区間が見つかりました",
+  "No silences found": "無音が見つかりませんでした",
+  "Select all": "すべて選択",
+  "{sel} of {total} selected": "{total} 個中 {sel} 個を選択中",
+  "Cut selected": "選択範囲をカット",
+  "Couldn't detect silences": "無音を検出できませんでした",
+  "Couldn't cut silences": "無音をカットできませんでした",
+  "Select at least one silence to cut": "カットする無音を少なくとも 1 つ選択してください",
+  "Silences cut": "無音をカットしました",
+  "{n} cut · removed {sec}s": "{n} 件カット · {sec} 秒削除"
 }
