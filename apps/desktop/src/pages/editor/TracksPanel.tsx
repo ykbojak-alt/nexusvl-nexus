@@ -154,6 +154,10 @@ export function TracksPanel({
   onAddTextClip,
   markers,
   onAddMarker,
+  onAddMarkerAt,
+  onMoveMarker,
+  onEndMarkerDrag,
+  onCancelMarkerDrag,
   onDetectScenes,
   sceneDetecting,
   onDetectSilences,
@@ -202,6 +206,12 @@ export function TracksPanel({
   onAddTextClip: () => void;
   markers: TrackMarker[];
   onAddMarker: () => void;
+  /** Drop a marker at an exact position (double-click on empty ruler space). */
+  onAddMarkerAt: (atMs: number) => void;
+  /** Move a marker; `transient` batches a whole drag into one undo step. */
+  onMoveMarker: (id: string, atMs: number, transient?: boolean) => void;
+  onEndMarkerDrag: () => void;
+  onCancelMarkerDrag: () => void;
   /** Scene-cut detection → appends "Scene N" markers (W-070.20). */
   onDetectScenes?: () => void;
   sceneDetecting?: boolean;
@@ -230,6 +240,11 @@ export function TracksPanel({
   // Position (ms) of the last snap the drag landed on — drawn as a guide line
   // on the ruler so the snap is visible, not just felt. null = not snapped.
   const [snapLineMs, setSnapLineMs] = useState<number | null>(null);
+  // Marker drag: the id being dragged plus the raw ms at grab (delta-based so a
+  // small pointer jitter doesn't teleport the marker). null = no marker drag.
+  const [markerDrag, setMarkerDrag] = useState<{ id: string } | null>(null);
+  const markerDragRawBegin = useRef(0);
+  const markerDragStartAt = useRef(0);
   // Timeline viewport (zoom/pan). Default = the whole duration; ctrl+wheel zooms
   // around the cursor, drag on the ruler pans. Clamped to [MIN_SPAN, duration].
   const [view, setView] = useState<TimelineView>(() => fullView(durationMs));
@@ -548,6 +563,58 @@ export function TracksPanel({
     };
   }, [drag, layers, durationMs, pctToMs, onChange, playheadMs, onEndDrag, onCancelDrag, snapEnabled, markers]);
 
+  // Marker drag on the ruler: drag its flag to reposition atMs. Snap to the
+  // playhead / other markers / clips / the 100ms grid (Shift bypasses), clamped
+  // ≥ 0. Delta-based from the grab position; `startAt` is frozen at grab so the
+  // effect restarting on each marker update (markers is a dep) can't compound.
+  useEffect(() => {
+    if (!markerDrag) return;
+    const dragId = markerDrag.id;
+    const startAt = markerDragStartAt.current;
+    const targets: number[] = [Math.round(playheadMs)];
+    for (const m of markers) if (m.id !== dragId) targets.push(m.atMs);
+    for (const l of layers) for (const c of l.clips) targets.push(c.timelineStartMs, clipOutEndMs(c));
+    const onMove = (e: PointerEvent) => {
+      const raw = pctToMs(e.clientX);
+      const next = startAt + (raw - markerDragRawBegin.current);
+      const snapped =
+        e.shiftKey || !snapEnabled
+          ? Math.max(0, Math.round(next))
+          : snapMs(next, { playheadMs, gridMs: 100, targets, thresholdMs: 120 });
+      setSnapLineMs(snapped !== Math.round(next) ? snapped : null);
+      onMoveMarker(dragId, Math.max(0, snapped), true);
+    };
+    const onUp = () => {
+      setMarkerDrag(null);
+      setSnapLineMs(null);
+      onEndMarkerDrag();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setMarkerDrag(null);
+      setSnapLineMs(null);
+      onCancelMarkerDrag();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp, { once: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [markerDrag, markers, layers, playheadMs, pctToMs, snapEnabled, onMoveMarker, onEndMarkerDrag, onCancelMarkerDrag]);
+
+  const beginMarkerDrag = (e: React.PointerEvent, id: string, atMs: number) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    markerDragRawBegin.current = pctToMs(e.clientX);
+    markerDragStartAt.current = atMs;
+    setMarkerDrag({ id });
+  };
+
   const beginDrag = (e: React.PointerEvent, layerId: string, clipId: string, edge: "body" | "start" | "end") => {
     e.preventDefault();
     e.stopPropagation();
@@ -814,6 +881,12 @@ export function TracksPanel({
               }
               panMovedRef.current = false;
             }}
+            onDoubleClick={(e) => {
+              // Double-click empty ruler space drops a marker right there. A
+              // double-click on a marker flag is that flag's own concern.
+              if ((e.target as HTMLElement).closest(".cp-editor-tracks-marker-pin")) return;
+              onAddMarkerAt(pctToMs(e.clientX));
+            }}
             role="slider"
             tabIndex={0}
             aria-label={t("Playhead position")}
@@ -851,9 +924,42 @@ export function TracksPanel({
                 {formatMs(ms)}
               </span>
             ))}
+            {/* Chapter marker pins on the ruler: drag to reposition, click to
+               seek, double-click the flag to rename (W-070.23). */}
+            {markers.map((m) => (
+              <span
+                key={m.id}
+                className={`cp-editor-tracks-marker-pin${markerDrag?.id === m.id ? " is-dragging" : ""}`}
+                style={{ left: `${viewPct(view, m.atMs)}%` }}
+                data-marker-id={m.id}
+                title={`${m.name} · ${formatMs(m.atMs)}`}
+                role="button"
+                tabIndex={0}
+                aria-label={`${t("Go to chapter")}: ${m.name} (${formatMs(m.atMs)})`}
+                onPointerDown={(e) => beginMarkerDrag(e, m.id, m.atMs)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSeekMarker(m.atMs);
+                }}
+                onDoubleClick={(e) => {
+                  // Kills the ruler's add-marker double-click (it would also
+                  // add/seek); the row's rename is reachable from the list.
+                  e.stopPropagation();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onSeekMarker(m.atMs);
+                  }
+                }}
+              >
+                <Icon icon={Flag01Icon} size={12} className="cp-editor-tracks-marker-flag" />
+              </span>
+            ))}
             {/* Snap guide: a thin accent line at the snapped boundary while a
                drag is in flight (see `snapLineMs`). */}
-            {drag && snapLineMs !== null && (
+            {(drag || markerDrag) && snapLineMs !== null && (
               <span className="cp-editor-tracks-snap-line" style={{ left: `${viewPct(view, snapLineMs)}%` }} />
             )}
           </div>
@@ -1118,6 +1224,14 @@ function MarkerRow({
   }
 
   return (
+    <ContextMenu
+      aria-label={t("Chapter actions")}
+      items={[
+        { label: t("Go to chapter"), icon: Flag01Icon, divider: false, onSelect: onSeek },
+        { label: t("Rename chapter"), icon: PencilEdit01Icon, onSelect: beginEdit },
+        { label: t("Remove chapter"), icon: Delete02Icon, danger: true, divider: true, onSelect: onDelete },
+      ]}
+    >
     <div className="cp-editor-tracks-marker-row" role="listitem">
       <button
         type="button"
@@ -1146,6 +1260,7 @@ function MarkerRow({
         onClick={onDelete}
       />
     </div>
+    </ContextMenu>
   );
 }
 

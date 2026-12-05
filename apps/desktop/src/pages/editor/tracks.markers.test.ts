@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import {
   addMarker,
   moveMarker,
+  nextChapterName,
   removeMarker,
   renameMarker,
   sortMarkers,
@@ -65,6 +66,24 @@ const mk = (atMs: number, name: string): TrackMarker => ({ id: `x${atMs}`, atMs,
   assert.equal(out[1].atMs, 3000, "rounded");
   assert.equal(moveMarker(list, "x2000", -10).find((m) => m.name === "b")!.atMs, 0, "clamped");
   assert.equal(moveMarker(list, "nope", 500).length, 2, "unknown id is a no-op");
+  // No-op when the position is unchanged: identity (so a grab-without-move
+  // never records an undo step).
+  assert.equal(moveMarker(list, "x1000", 1000), list, "same position is identity");
+}
+
+// nextChapterName: count+1, bumped past existing auto names (format receives n).
+{
+  const fmt = (n: number) => `Chapter ${n}`;
+  assert.equal(nextChapterName([], fmt), "Chapter 1", "empty list → 1");
+  const one = [mk(1000, "Chapter 1")];
+  assert.equal(nextChapterName(one, fmt), "Chapter 2", "next after existing");
+  // Gap in numbering: two markers named "Chapter 2" and "Chapter 3"; start is
+  // count+1 = 3 (taken) → bump to 4.
+  const gap = [mk(1000, "Chapter 2"), mk(2000, "Chapter 3")];
+  assert.equal(nextChapterName(gap, fmt), "Chapter 4", "skips a taken name");
+  // Custom names don't collide: starts from count+1.
+  const custom = [mk(1000, "Intro"), mk(2000, "Outro")];
+  assert.equal(nextChapterName(custom, fmt), "Chapter 3", "custom names ignored for N");
 }
 
 console.log("tracks.markers: all checks passed");

@@ -198,6 +198,37 @@
   color: var(--ink-3);
   pointer-events: none;
 }
+/* W-070.23: chapter marker pins sitting up on the ruler — grab to reposition. */
+.cp-editor-tracks-marker-pin {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-bottom: -2px;
+  color: var(--accent-ink, #2b6cb0);
+  cursor: grab;
+  z-index: 2;
+  touch-action: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+}
+.cp-editor-tracks-marker-pin:hover {
+  color: var(--accent-2, #1a4f8b);
+}
+.cp-editor-tracks-marker-pin.is-dragging {
+  cursor: grabbing;
+  z-index: 4;
+}
+.cp-editor-tracks-marker-pin:focus-visible {
+  outline: 2px solid var(--accent, #2b6cb0);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+.cp-editor-tracks-marker-flag {
+  pointer-events: none;
+}
 .cp-editor-tracks-layers {
   position: relative;
   display: grid;

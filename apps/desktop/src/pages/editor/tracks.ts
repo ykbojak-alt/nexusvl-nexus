@@ -918,9 +918,25 @@ export function renameMarker(markers: TrackMarker[], id: string, name: string): 
   return markers.map((m) => (m.id === id ? { ...m, name } : m));
 }
 
-/** Move a marker to a new position; returns the list re-sorted. */
+/** Move a marker to a new position; returns the list re-sorted. Identity when
+ * the marker isn't found or the position doesn't change. */
 export function moveMarker(markers: TrackMarker[], id: string, atMs: number): TrackMarker[] {
-  return sortMarkers(
-    markers.map((m) => (m.id === id ? { ...m, atMs: Math.max(0, Math.round(atMs)) } : m)),
-  );
+  const cur = markers.find((m) => m.id === id);
+  if (!cur) return markers;
+  const at = Math.max(0, Math.round(atMs));
+  if (at === cur.atMs) return markers;
+  return sortMarkers(markers.map((m) => (m.id === id ? { ...m, atMs: at } : m)));
 }
+
+/**
+ * Next free auto chapter name: start at `count + 1` and bump past any name the
+ * `format` function would produce for an existing marker, so a delete/drag
+ * never yields a duplicate. `format(n)` localizes the whole name (i18n-safe).
+ */
+export function nextChapterName(markers: TrackMarker[], format: (n: number) => string): string {
+  const taken = new Set(markers.map((m) => m.name));
+  let n = markers.length + 1;
+  while (taken.has(format(n))) n += 1;
+  return format(n);
+}
+

@@ -32,6 +32,8 @@ import {
   newTextClip,
   normalizeLayers,
   removeMarker,
+  moveMarker,
+  nextChapterName,
   setTextClip,
   setTransition,
   splitClip,
@@ -1031,12 +1033,54 @@ export function Editor() {
   // playhead, remove, and they persist via layers_save.
   const addMarkerAtPlayhead = useCallback(() => {
     commitDocEdit();
-    const name = t("Chapter {n}", { n: markersRef.current.length + 1 });
+    const name = nextChapterName(markersRef.current, (n) => t("Chapter {n}", { n }));
     const next = addMarker(markersRef.current, playheadMs, name);
     markersRef.current = next;
     setMarkers(next);
     setLayersDirty(true);
   }, [commitDocEdit, playheadMs]);
+
+  // Double-click on empty ruler space: drop a marker exactly there (same auto
+  // name + one undo step as the playhead button).
+  const addMarkerAt = useCallback(
+    (atMs: number) => {
+      commitDocEdit();
+      const name = nextChapterName(markersRef.current, (n) => t("Chapter {n}", { n }));
+      const next = addMarker(markersRef.current, atMs, name);
+      markersRef.current = next;
+      setMarkers(next);
+      setLayersDirty(true);
+    },
+    [commitDocEdit],
+  );
+
+  // Drag a marker along the ruler. A dedicated baseline ref keeps this
+  // independent of the clip-drag `pendingHistoryRef`; one whole drag = one Ctrl+Z.
+  const pendingMarkerBaseRef = useRef<EditorSnapshot | null>(null);
+  const moveMarkerTo = useCallback((id: string, atMs: number, transient = false) => {
+    const next = moveMarker(markersRef.current, id, atMs);
+    if (next === markersRef.current) return;
+    if (transient) {
+      if (pendingMarkerBaseRef.current === null) pendingMarkerBaseRef.current = snapshot();
+    } else {
+      commitDocEdit();
+    }
+    markersRef.current = next;
+    setMarkers(next);
+    setLayersDirty(true);
+  }, [commitDocEdit]);
+  const endMarkerDrag = useCallback(() => {
+    const base = pendingMarkerBaseRef.current;
+    pendingMarkerBaseRef.current = null;
+    if (base && base.markers !== markersRef.current) commitHistory(base);
+  }, [commitHistory]);
+  const cancelMarkerDrag = useCallback(() => {
+    const base = pendingMarkerBaseRef.current;
+    pendingMarkerBaseRef.current = null;
+    if (!base) return;
+    markersRef.current = base.markers;
+    setMarkers(base.markers);
+  }, []);
 
   const deleteMarker = useCallback((id: string) => {
     commitDocEdit();
@@ -1587,6 +1631,10 @@ export function Editor() {
                   onAddTextClip={addTextClip}
                   markers={markers}
                   onAddMarker={addMarkerAtPlayhead}
+                  onAddMarkerAt={addMarkerAt}
+                  onMoveMarker={moveMarkerTo}
+                  onEndMarkerDrag={endMarkerDrag}
+                  onCancelMarkerDrag={cancelMarkerDrag}
                   onDetectScenes={detectScenes}
                   sceneDetecting={sceneDetecting}
                   onDetectSilences={detectSilences}
