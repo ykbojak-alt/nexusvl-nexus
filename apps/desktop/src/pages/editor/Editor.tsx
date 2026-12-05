@@ -24,6 +24,7 @@ import {
   DEFAULT_CAPTION_STYLE,
   deleteClip,
   duplicateClip,
+  formatTimecode,
   nudgeClip,
   removeClips,
   rippleDeleteClip,
@@ -226,6 +227,11 @@ export function Editor() {
   const [markers, setMarkers] = useState<TrackMarker[]>([]);
   const [layersDirty, setLayersDirty] = useState(false);
   const [sceneDetecting, setSceneDetecting] = useState(false);
+  // W-070.20b: silence detection → cut. Ranges live in a dialog until chosen.
+  const [silenDetecting, setSilenDetecting] = useState(false);
+  const [silenceOpen, setSilenceOpen] = useState(false);
+  const [silenceRanges, setSilenceRanges] = useState<{ startMs: number; endMs: number; durationMs: number }[]>([]);
+  const [silenceChecked, setSilenceChecked] = useState<Set<number>>(new Set());
   const [layersSaving, setLayersSaving] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
   // W-070.19: multi-select. `selectedClipIds` holds every marquee/shift-selected
@@ -865,6 +871,55 @@ export function Editor() {
       setSceneDetecting(false);
     }
   }, [projectId, sceneDetecting, layers, layersDirty, textClipStyles, markers, reloadLayers]);
+
+  // W-070.20b: detect silence ranges (ffmpeg silencedetect, defaults −35 dB /
+  // 0.5 s) and open the range dialog. Cut applies the checked ranges to the
+  // timeline segments + ripples clips (backend), then reloads.
+  const detectSilences = useCallback(async () => {
+    if (!projectId || silenDetecting) return;
+    const file =
+      layers.flatMap((l) => l.clips).find((c) => !c.text && c.source.file)?.source.file ??
+      "screen.mp4";
+    try {
+      setSilenDetecting(true);
+      const res = await invoke<{ ranges: { startMs: number; endMs: number; durationMs: number }[]; cached?: boolean }>(
+        "recorder_project_silences",
+        { projectId, file, noiseDb: -35, minDurMs: 500 },
+      );
+      const ranges = res?.ranges ?? [];
+      setSilenceRanges(ranges);
+      setSilenceChecked(new Set(ranges.map((_, i) => i)));
+      setSilenceOpen(true);
+    } catch (e) {
+      notify(t("Couldn't detect silences"), errText(e));
+    } finally {
+      setSilenDetecting(false);
+    }
+  }, [projectId, silenDetecting, layers]);
+
+  const cutSelectedSilences = useCallback(async () => {
+    if (!projectId) return;
+    const picked = silenceRanges.filter((_, i) => silenceChecked.has(i));
+    if (!picked.length) {
+      notify(t("Select at least one silence to cut"));
+      return;
+    }
+    try {
+      const res = await invoke<{ removedMs: number; keptMs: number; segments: number; clipsDropped: number; clipsSplit: number }>(
+        "recorder_project_cut_silences",
+        { projectId, ranges: picked.map((r) => ({ startMs: r.startMs, endMs: r.endMs })) },
+      );
+      setSilenceOpen(false);
+      // The cut rewrites timeline segments + ripples layers on disk → reload.
+      await reloadLayers();
+      notify(
+        t("Silences cut"),
+        t("{n} cut · removed {sec}s", { n: picked.length, sec: (res?.removedMs ?? 0) / 1000 }),
+      );
+    } catch (e) {
+      notify(t("Couldn't cut silences"), errText(e));
+    }
+  }, [projectId, silenceRanges, silenceChecked, reloadLayers]);
 
   // Relink a clip whose source media went missing: pick a replacement file, let
   // the backend rewrite every clip pointing at the old path, then reload.
@@ -1518,6 +1573,8 @@ export function Editor() {
                   onAddMarker={addMarkerAtPlayhead}
                   onDetectScenes={detectScenes}
                   sceneDetecting={sceneDetecting}
+                  onDetectSilences={detectSilences}
+                  silenceDetecting={silenDetecting}
                   onDeleteMarker={deleteMarker}
                   onSeekMarker={seekMarker}
                   onRenameMarker={renameMarkerAt}
@@ -1732,6 +1789,22 @@ export function Editor() {
         }}
       />
       <CheatsheetDialog open={cheatsheetOpen} onOpenChange={setCheatsheetOpen} />
+      <SilenceDialog
+        open={silenceOpen}
+        ranges={silenceRanges}
+        checked={silenceChecked}
+        onOpenChange={setSilenceOpen}
+        onToggle={(i) =>
+          setSilenceChecked((cur) => {
+            const next = new Set(cur);
+            if (next.has(i)) next.delete(i);
+            else next.add(i);
+            return next;
+          })
+        }
+        onToggleAll={(on) => setSilenceChecked(on ? new Set(silenceRanges.map((_, i) => i)) : new Set())}
+        onCut={() => void cutSelectedSilences()}
+      />
 
       <AlertDialog
         open={overwriteAsk !== null}
@@ -2935,6 +3008,72 @@ function CheatsheetDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
           ))}
         </tbody>
       </table>
+    </Dialog>
+  );
+}
+
+// W-070.20b: silence-range review dialog. Lists detected silence spans with
+// start–end + duration, lets the owner tick which to cut, and cuts on confirm.
+function SilenceDialog({
+  open,
+  ranges,
+  checked,
+  onOpenChange,
+  onToggle,
+  onToggleAll,
+  onCut,
+}: {
+  open: boolean;
+  ranges: { startMs: number; endMs: number; durationMs: number }[];
+  checked: Set<number>;
+  onOpenChange: (open: boolean) => void;
+  onToggle: (i: number) => void;
+  onToggleAll: (on: boolean) => void;
+  onCut: () => void;
+}) {
+  const allOn = ranges.length > 0 && checked.size === ranges.length;
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("Silences")}
+      description={t("{n} silence ranges found", { n: ranges.length })}
+      closeLabel={t("Close")}
+      size="lg"
+    >
+      {ranges.length === 0 ? (
+        <div className="cp-silence-empty">{t("No silences found")}</div>
+      ) : (
+        <div className="cp-silence">
+          <div className="cp-silence-head">
+            <label className="cp-silence-all">
+              <input type="checkbox" checked={allOn} onChange={(e) => onToggleAll(e.target.checked)} />
+              {t("Select all")}
+            </label>
+            <span className="cp-silence-sum">
+              {t("{sel} of {total} selected", { sel: checked.size, total: ranges.length })}
+            </span>
+          </div>
+          <ul className="cp-silence-list" role="list">
+            {ranges.map((r, i) => (
+              <li key={i} className="cp-silence-row">
+                <label className="cp-silence-item">
+                  <input type="checkbox" checked={checked.has(i)} onChange={() => onToggle(i)} />
+                  <span className="cp-silence-range">
+                    {formatTimecode(r.startMs, 30)} – {formatTimecode(r.endMs, 30)}
+                  </span>
+                  <span className="cp-silence-dur">{(r.durationMs / 1000).toFixed(1)}s</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="cp-silence-actions">
+            <Button variant="primary" disabled={checked.size === 0} onClick={onCut}>
+              {t("Cut selected")}
+            </Button>
+          </div>
+        </div>
+      )}
     </Dialog>
   );
 }

@@ -35,6 +35,7 @@ import {
   TextFontIcon,
   UndoIcon,
   ViewOffSlashIcon,
+  VolumeOffIcon,
   ZoomInAreaIcon,
   ZoomOutAreaIcon,
 } from "@hugeicons/core-free-icons";
@@ -151,6 +152,8 @@ export function TracksPanel({
   onAddMarker,
   onDetectScenes,
   sceneDetecting,
+  onDetectSilences,
+  silenceDetecting,
   onDeleteMarker,
   onSeekMarker,
   onRenameMarker,
@@ -198,6 +201,9 @@ export function TracksPanel({
   /** Scene-cut detection → appends "Scene N" markers (W-070.20). */
   onDetectScenes?: () => void;
   sceneDetecting?: boolean;
+  /** W-070.20b: detect silence ranges → cut them from the timeline. */
+  onDetectSilences?: () => void;
+  silenceDetecting?: boolean;
   onDeleteMarker: (id: string) => void;
   onSeekMarker: (atMs: number) => void;
   onRenameMarker: (id: string, name: string) => void;
@@ -652,6 +658,18 @@ export function TracksPanel({
               onClick={onDetectScenes}
             >
               {t("Detect scenes")}
+            </Button>
+          ) : null}
+          {onDetectSilences ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={silenceDetecting}
+              disabled={silenceDetecting}
+              icon={<Icon icon={VolumeOffIcon} size={15} />}
+              onClick={onDetectSilences}
+            >
+              {t("Detect silences")}
             </Button>
           ) : null}
           <Button
