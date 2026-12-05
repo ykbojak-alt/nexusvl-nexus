@@ -11,10 +11,11 @@
 //! `notice` instead of failure.
 //!
 //! Video (portal ScreenCast) + audio (pulsesrc system/mic, W-L2).
-//! Camera overlay still needs a v2 ingest path (our camera input is
-//! file-based) — W-L3.
+//! Camera: `list_devices` reports portal presence (W-L3 safe subset);
+//! the capture lane itself needs a v2 ingest path (our camera input is
+//! file-based) — backlog, see `camera.rs`.
 
-use super::{audio, portal};
+use super::{audio, camera, portal};
 use crate::backend::{CaptureBackend, CaptureHandle, RawAudio, RawFrame};
 use crate::model::{CaptureConfig, CaptureSource, CaptureSourceKind, MicrophoneDevice, CaptureDevice, Rect};
 use crate::permissions::SourceAvailability;
@@ -92,7 +93,18 @@ impl CaptureBackend for LinuxBackend {
     }
 
     fn list_devices(&self) -> Result<Vec<CaptureDevice>> {
-        Ok(Vec::new()) // camera portal is W-L3
+        // W-L3 safe subset: presence-only via the Camera portal's read-only
+        // IsPresent (never prompts). One default-camera entry mirrors the
+        // pre-consent contract ObsLite uses; real node enumeration arrives
+        // with the capture lane (backlog — see camera.rs).
+        Ok(if camera::present() {
+            vec![CaptureDevice {
+                device_id: String::new(),
+                label: "Camera".into(),
+            }]
+        } else {
+            Vec::new()
+        })
     }
 
     fn list_microphones(&self) -> Result<Vec<MicrophoneDevice>> {
@@ -628,7 +640,9 @@ mod tests {
         assert!(sources[0].available);
         assert!(sources[0].reason.is_some());
 
-        assert!(b.list_devices().unwrap().is_empty());
+        // Camera presence needs a live portal — call it but don't assert
+        // (headless CI has none → empty; a dev box may report one).
+        let _ = b.list_devices();
         // Mic enumeration needs a live PulseAudio/PipeWire server — call it
         // but don't assert emptiness (a dev box may have real devices).
         let _ = b.list_microphones();

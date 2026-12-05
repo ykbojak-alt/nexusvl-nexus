@@ -42,7 +42,7 @@ windows-sys = { version = "0.61", optional = true, features = [
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # W-L1 portal capture deps — optional, enabled by `linux-portal`.
-ashpd = { version = "0.14.0", default-features = false, features = ["async-io", "screencast"], optional = true }
+ashpd = { version = "0.14.0", default-features = false, features = ["async-io", "screencast", "camera"], optional = true }
 gstreamer = { version = "0.25.4", optional = true }
 gstreamer-app = { version = "0.25.2", optional = true }
 gstreamer-video = { version = "0.25.4", optional = true }
