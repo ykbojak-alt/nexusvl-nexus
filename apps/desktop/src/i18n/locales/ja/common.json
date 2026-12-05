@@ -728,5 +728,15 @@
   "Detect scenes": "シーンを検出",
   "Scene detection finished": "シーン検出が完了しました",
   "{n} scene markers added": "シーンマーカーを {n} 個追加しました",
-  "No new scene cuts found": "新しいシーンのカットは見つかりませんでした"
+  "No new scene cuts found": "新しいシーンのカットは見つかりませんでした",
+  "Save replay": "リプレイを保存",
+  "With audio": "音声付き",
+  "Replay buffer": "リプレイバッファー",
+  "Keep the last few minutes so you can save a replay without stopping": "停止せずにリプレイを保存できるよう、直近数分を保持します",
+  "30 seconds": "30 秒",
+  "1 minute": "1 分",
+  "5 minutes": "5 分",
+  "Replay saved": "リプレイを保存しました",
+  "Couldn't save replay": "リプレイを保存できませんでした",
+  "Replay saved, but couldn't be added to Library": "リプレイを保存しましたが、ライブラリに追加できませんでした"
 }

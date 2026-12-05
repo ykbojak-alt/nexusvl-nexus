@@ -728,5 +728,15 @@
   "Detect scenes": "장면 감지",
   "Scene detection finished": "장면 감지 완료",
   "{n} scene markers added": "장면 마커 {n}개 추가됨",
-  "No new scene cuts found": "새로운 장면 컷을 찾지 못했습니다"
+  "No new scene cuts found": "새로운 장면 컷을 찾지 못했습니다",
+  "Save replay": "재생 저장",
+  "With audio": "오디오 포함",
+  "Replay buffer": "재생 버퍼",
+  "Keep the last few minutes so you can save a replay without stopping": "중지 없이 재생을 저장할 수 있도록 최근 몇 분을 보관합니다",
+  "30 seconds": "30초",
+  "1 minute": "1분",
+  "5 minutes": "5분",
+  "Replay saved": "재생 저장됨",
+  "Couldn't save replay": "재생을 저장할 수 없습니다",
+  "Replay saved, but couldn't be added to Library": "재생이 저장되었지만 라이브러리에 추가할 수 없습니다"
 }

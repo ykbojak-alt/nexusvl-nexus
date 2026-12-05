@@ -728,5 +728,15 @@
   "Detect scenes": "Szenen erkennen",
   "Scene detection finished": "Szenenerkennung abgeschlossen",
   "{n} scene markers added": "Szenenmarker hinzugefügt: {n}",
-  "No new scene cuts found": "Keine neuen Schnitte gefunden"
+  "No new scene cuts found": "Keine neuen Schnitte gefunden",
+  "Save replay": "Wiederholung speichern",
+  "With audio": "Mit Audio",
+  "Replay buffer": "Wiederholungspuffer",
+  "Keep the last few minutes so you can save a replay without stopping": "Die letzten Minuten behalten, um eine Wiederholung ohne Stopp zu speichern",
+  "30 seconds": "30 Sekunden",
+  "1 minute": "1 Minute",
+  "5 minutes": "5 Minuten",
+  "Replay saved": "Wiederholung gespeichert",
+  "Couldn't save replay": "Wiederholung konnte nicht gespeichert werden",
+  "Replay saved, but couldn't be added to Library": "Wiederholung gespeichert, konnte aber nicht zur Bibliothek hinzugefügt werden"
 }

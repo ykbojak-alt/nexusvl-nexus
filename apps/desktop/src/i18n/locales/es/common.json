@@ -728,5 +728,15 @@
   "Detect scenes": "Detectar escenas",
   "Scene detection finished": "Detección de escenas finalizada",
   "{n} scene markers added": "Marcadores de escena añadidos: {n}",
-  "No new scene cuts found": "No se encontraron nuevos cortes de escena"
+  "No new scene cuts found": "No se encontraron nuevos cortes de escena",
+  "Save replay": "Guardar repetición",
+  "With audio": "Con audio",
+  "Replay buffer": "Búfer de repetición",
+  "Keep the last few minutes so you can save a replay without stopping": "Conserva los últimos minutos para guardar una repetición sin detenerte",
+  "30 seconds": "30 segundos",
+  "1 minute": "1 minuto",
+  "5 minutes": "5 minutos",
+  "Replay saved": "Repetición guardada",
+  "Couldn't save replay": "No se pudo guardar la repetición",
+  "Replay saved, but couldn't be added to Library": "Repetición guardada, pero no se pudo añadir a la biblioteca"
 }

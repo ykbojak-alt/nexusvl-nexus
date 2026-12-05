@@ -728,5 +728,15 @@
   "Detect scenes": "Détecter les scènes",
   "Scene detection finished": "Détection des scènes terminée",
   "{n} scene markers added": "Marqueurs de scène ajoutés : {n}",
-  "No new scene cuts found": "Aucune nouvelle coupe de scène trouvée"
+  "No new scene cuts found": "Aucune nouvelle coupe de scène trouvée",
+  "Save replay": "Enregistrer la rediffusion",
+  "With audio": "Avec l'audio",
+  "Replay buffer": "Tampon de rediffusion",
+  "Keep the last few minutes so you can save a replay without stopping": "Conservez les dernières minutes pour enregistrer une rediffusion sans arrêter",
+  "30 seconds": "30 secondes",
+  "1 minute": "1 minute",
+  "5 minutes": "5 minutes",
+  "Replay saved": "Rediffusion enregistrée",
+  "Couldn't save replay": "Impossible d'enregistrer la rediffusion",
+  "Replay saved, but couldn't be added to Library": "Rediffusion enregistrée, mais impossible de l'ajouter à la bibliothèque"
 }
