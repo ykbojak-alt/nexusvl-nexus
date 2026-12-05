@@ -112,6 +112,14 @@ pub fn start_mic(epoch: Instant, device_id: Option<&str>) -> Result<(mpsc::Recei
     start_lane(epoch, device_id.map(str::to_owned), "mic")
 }
 
+/// Whether the `pulsesrc` element exists — the audio lanes' only hard
+/// dependency. `is_supported` checks `pipewiresrc` (video); a host without
+/// `gstreamer1.0-plugins-good` would otherwise advertise audio it can't
+/// produce (CODEX F-12). Best-effort: init/lookup failure → `false`.
+pub fn pulsesrc_available() -> bool {
+    gst::init().is_ok() && gst::ElementFactory::find("pulsesrc").is_some()
+}
+
 fn start_lane(
     epoch: Instant,
     device: Option<String>,

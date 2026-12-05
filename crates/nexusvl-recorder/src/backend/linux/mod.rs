@@ -20,4 +20,5 @@ mod camera;
 mod capture;
 mod portal;
 
+pub use audio::pulsesrc_available;
 pub use capture::LinuxBackend;

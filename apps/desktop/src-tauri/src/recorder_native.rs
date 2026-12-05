@@ -57,6 +57,19 @@ fn backend_inner() -> Option<Arc<dyn CaptureBackend>> {
     None
 }
 
+/// pulsesrc presence for the Linux permission snapshot (CODEX F-12) — the
+/// audio lanes' real dependency; `is_supported` only proves `pipewiresrc`.
+/// Only exists with `native-recorder` on Linux; false elsewhere (the
+/// `platform == "linux"` branch below is unreachable off-Linux anyway).
+#[cfg(all(feature = "native-recorder", target_os = "linux"))]
+fn linux_audio_available() -> bool {
+    nexusvl_recorder::backend::linux::pulsesrc_available()
+}
+#[cfg(not(all(feature = "native-recorder", target_os = "linux")))]
+fn linux_audio_available() -> bool {
+    false
+}
+
 /// Runtime platform id used in permission snapshots/errors (matches the
 /// `platform` field of ARCH-wrecpermimpl §2.5).
 pub fn platform_name() -> &'static str {
@@ -105,8 +118,15 @@ fn permission_snapshot_inner(
         picker.can_request = true;
         // W-L2: pulsesrc covers system (default monitor) + mic lanes; a
         // missing element degrades per-lane to a notice, never fails start.
+        // F-12: the snapshot reports the element's real presence instead of
+        // promising audio the host can't produce.
+        let audio_ok = linux_audio_available();
         let mut mic = RecorderPermissionItem::new(PermissionState::Unknown);
-        mic.detail = Some("Enumerated via PulseAudio/PipeWire device monitor.".into());
+        mic.detail = Some(if audio_ok {
+            "Enumerated via PulseAudio/PipeWire device monitor.".into()
+        } else {
+            "pulsesrc element missing — install gstreamer1.0-plugins-good.".into()
+        });
         let camera = RecorderPermissionItem::new(PermissionState::NotApplicable);
         let can_enum = b.list_sources(false).is_ok();
         return RecorderPermissionSnapshot {
@@ -120,8 +140,8 @@ fn permission_snapshot_inner(
             source_picker_consent: picker,
             can_enumerate_sources: can_enum,
             can_pick_area: true, // portal stream + backend row-slice crop
-            can_capture_system_audio: true,  // pulsesrc @DEFAULT_MONITOR@
-            can_capture_microphone: true,    // pulsesrc default/device
+            can_capture_system_audio: audio_ok, // pulsesrc @DEFAULT_MONITOR@
+            can_capture_microphone: audio_ok,   // pulsesrc default/device
             can_exclude_own_windows: false,
             has_permission: b.has_permission(),
         };
@@ -251,8 +271,10 @@ mod tests {
             assert_eq!(v["backend"], "linux-portal");
             assert_eq!(v["screenCapture"]["state"], "not_applicable");
             assert_eq!(v["sourcePickerConsent"]["state"], "not_determined");
-            assert_eq!(v["canCaptureSystemAudio"], true);
-            assert_eq!(v["canCaptureMicrophone"], true);
+            // F-12: audio flags mirror real pulsesrc presence, not a promise.
+            let audio_ok = nexusvl_recorder::backend::linux::pulsesrc_available();
+            assert_eq!(v["canCaptureSystemAudio"], audio_ok);
+            assert_eq!(v["canCaptureMicrophone"], audio_ok);
         }
         #[cfg(not(all(feature = "native-recorder", any(windows, target_os = "linux"))))]
         {
