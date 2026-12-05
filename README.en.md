@@ -2,7 +2,7 @@
 
 [Русский](README.md) | English
 
-A local media downloader and manager for **Windows, macOS, Linux, Android and iOS**. Paste a link, or click "Download" next to a video in your browser: NexusVL picks the quality, downloads it, saves it as a file that's easy to use, and adds it to a library you can search by subtitles. It also does **local video generation** with WanGP on your own graphics card — no cloud, no subscription. All files, items and sign-ins stay on your own computer. Open source under AGPL-3.0.
+A local media downloader and manager for **Windows, macOS, Linux, Android and iOS**. Paste a link, or click "Download" next to a video in your browser: NexusVL picks the quality, downloads it, saves it as a file that's easy to use, and adds it to a library you can search by subtitles. It also does **local video generation** through a local ComfyUI episode runner (frame-pair clips + `.md` prompts via your ComfyUI server at `http://127.0.0.1:8188`, configurable) - no cloud, no subscription. All files, items and sign-ins stay on your own computer. Open source under AGPL-3.0.
 
 ![Downloads](screenshots/downloads.png)
 
@@ -13,7 +13,7 @@ A local media downloader and manager for **Windows, macOS, Linux, Android and iO
 - **Says why a download failed**: needs sign-in, needs verification, region-locked, blocked by the network, video removed, DRM-protected... Each case has its own explanation and a button for the next step, not a generic "failed".
 - **Library**: downloads are added automatically; search by title, tag and what's said in the subtitles. Convert formats (MP4, WebM, MOV, ProRes, MP3, FLAC...), trim precisely, combine, swap audio tracks, generate and burn in subtitles, Show in Finder/Explorer.
   You can have your own AI model (DeepSeek, OpenAI, a local Ollama..., with your own key) sort items into categories by content and tag them. Rename or merge the categories as you like, and new downloads are filed automatically.
-- **Local video generation (WanGP)**: the "Generate" tab makes short clips on your own graphics card through WanGP (WAN 2.1), from a text description, with no cloud. Choose model, resolution, duration and steps, with a rough time estimate; the 1.3B model runs on an 8 GB card.
+- **Local video generation (ComfyUI, W-071)**: the "Generate" tab runs an episode runner against your local ComfyUI server (default `http://127.0.0.1:8188`, configurable in Settings). It builds clips from frame pairs (`gen_a/gen_b`) and prompts from an `.md` file (Runner/VI workflow port: MiniMax H3 FL2V + Veda + turbo-LoRA), with no cloud. WanGP was removed.
 - **Speech to text**: videos without subtitles are transcribed on your computer into subtitles and a transcript (faster-whisper; audio is never uploaded).
 - **Player with editing**: a built-in player (speed, volume, fullscreen) with in/out trim, audio replacement, audio-only extraction (`.m4a`), automatic silence removal, frame snapshot and an A→B loop — every result is saved as a new file, the source is untouched ([guide](docs/PLAYER-GUIDE.en.md)).
 - **Recording project editor**: from a recording project (**Record → project → "Open editor"**) — an annotations panel with box/text drawing over the video, project transcription to subtitles and a transcript, export through the engine with presets (vertical 9:16, square 1:1, 4:5 and "ladder" layouts) and annotation burn-in, plus a live preview panel.

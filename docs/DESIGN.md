@@ -376,3 +376,17 @@ ASS-overlay annotation burn-in.
   evidence recorded, packaging/runtime deps (gstreamer/pipewire/portal) decided/documented, and parity
   limits documented in `docs/RECORDER-LIMITATIONS.md`/DESIGN.
 - **Do not claim:** Linux capture shipped, Windows parity, or Docker/manual verification complete.
+
+## 17. Local video generation (W-071, ComfyUI episode runner)
+
+- **Current path:** local ComfyUI episode runner (replaces removed WanGP bridge).
+  Core client lives in `nexusvl-core::comfyui` (async ComfyUI HTTP/WS client:
+  `system_stats/queue/upload-image/prompt/ws/history/view/interrupt`), with a
+  Runner/VI workflow port (MiniMax H3 FL2V + Veda + turbo-LoRA switches), `.md`
+  prompt assembly, sequential queue-gated submits, and retry handling.
+- **Tauri contract:** `comfyui_status/scan/start/cancel` commands + `nexusvl://comfy`
+  run/clip events. Base URL comes from `settings.comfyuiUrl` (empty -> `http://127.0.0.1:8188`).
+- **Privacy/runtime:** no cloud generation path; ComfyUI server is user-run local
+  software (default localhost). No ComfyUI code/models are bundled.
+- **Migration note:** WanGP (`wangp_generate`, `engine/wan.rs`, WanGP settings/commands/UI)
+  removed in W-071; old settings remain loadable via `serde(default)`.

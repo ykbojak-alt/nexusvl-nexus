@@ -49,11 +49,17 @@
 - CJK removal: Chinese comments cleaned from 30 files (729 lines, 445 in 17 desktop UI files).
 - i18n: UI complete en/ru (1520/1520); Rust (814/814) and extension (339/339) also complete for de/es/fr/ja/ko.
 
-### W28 — Generation (2026-11-30)
+### W28 - Generation (2026-11-30)
 - Generate tab in the UI for local WanGP video generation via MCP.
 - `wangp_generate` command: direct HTTP-MCP `tools/call wangp_generate` without prior `initialize`.
 - t2v 1.3B recommended path via streamable-HTTP on port 7870; stdio transport hangs on 8 GB VRAM.
 - Platform cleanup: Bilibili/Douyin/TikTok/Facebook/Xiaohongshu removed from site-recognition modules (direct links still work through yt-dlp).
+
+### W-071 - ComfyUI episode runner (replaces WanGP)
+- WanGP bridge removed (`wangp_generate` agent/MCP path, `engine/wan.rs`, WanGP settings/commands/UI refs). Old settings remain loadable (`serde(default)`).
+- ComfyUI runner added in `nexusvl-core::comfyui`: async ComfyUI client (`system_stats/queue/upload-image/prompt/ws/history/view/interrupt`), Runner/VI workflow port (MiniMax H3 FL2V + Veda + turbo-LoRA switches), `.md` prompt assembly, sequential queue-gated submits, retry handling.
+- Tauri contract: `comfyui_status/scan/start/cancel` + `nexusvl://comfy` run/clip events; base URL from `settings.comfyuiUrl` (empty -> `http://127.0.0.1:8188`).
+- THIRD_PARTY_NOTICES updated with ComfyUI note (no ComfyUI code/models bundled; user-run local server).
 
 ## Directory map
 
