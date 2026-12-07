@@ -873,5 +873,15 @@
   "Double-click to rename": "Двойной клик — переименовать",
   "Add sequence": "Добавить последовательность",
   "Duplicate sequence": "Дублировать последовательность",
-  "Delete sequence": "Удалить последовательность"
+  "Delete sequence": "Удалить последовательность",
+  "Blend": "Смешивание",
+  "Normal": "Обычное",
+  "Multiply": "Умножение",
+  "Screen": "Экран",
+  "Lighten": "Осветление",
+  "Darken": "Затемнение",
+  "Flip horizontal": "Отразить по горизонтали",
+  "Flip vertical": "Отразить по вертикали",
+  "Blend and flips are applied on export.": "Смешивание и отражения применяются при экспорте.",
+  "Additive": "Аддитивное"
 }

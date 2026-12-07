@@ -870,5 +870,15 @@
   "Double-click to rename": "Double-click to rename",
   "Add sequence": "Add sequence",
   "Duplicate sequence": "Duplicate sequence",
-  "Delete sequence": "Delete sequence"
+  "Delete sequence": "Delete sequence",
+  "Blend": "Blend",
+  "Normal": "Normal",
+  "Multiply": "Multiply",
+  "Screen": "Screen",
+  "Lighten": "Lighten",
+  "Darken": "Darken",
+  "Flip horizontal": "Flip horizontal",
+  "Flip vertical": "Flip vertical",
+  "Blend and flips are applied on export.": "Blend and flips are applied on export.",
+  "Additive": "Additive"
 }

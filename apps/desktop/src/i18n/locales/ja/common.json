@@ -883,5 +883,15 @@
   "Import media": "メディアをインポート",
   "Paste": "貼り付け",
   "View": "表示",
-  "Snap to clip edges": "クリップの端にスナップ"
+  "Snap to clip edges": "クリップの端にスナップ",
+  "Blend": "ブレンド",
+  "Normal": "標準",
+  "Multiply": "乗算",
+  "Screen": "スクリーン",
+  "Lighten": "明るくする",
+  "Darken": "暗くする",
+  "Flip horizontal": "水平反転",
+  "Flip vertical": "垂直反転",
+  "Blend and flips are applied on export.": "ブレンドと反転は書き出し時に適用されます。",
+  "Additive": "加算"
 }

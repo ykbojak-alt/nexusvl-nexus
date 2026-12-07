@@ -883,5 +883,15 @@
   "Import media": "Medien importieren",
   "Paste": "Einfügen",
   "View": "Ansicht",
-  "Snap to clip edges": "An Clipränder einrasten"
+  "Snap to clip edges": "An Clipränder einrasten",
+  "Blend": "Mischen",
+  "Normal": "Normal",
+  "Multiply": "Multiplizieren",
+  "Screen": "Bildschirm",
+  "Lighten": "Aufhellen",
+  "Darken": "Abdunkeln",
+  "Flip horizontal": "Horizontal spiegeln",
+  "Flip vertical": "Vertikal spiegeln",
+  "Blend and flips are applied on export.": "Mischen und Spiegeln werden beim Export angewendet.",
+  "Additive": "Additiv"
 }

@@ -883,5 +883,15 @@
   "Import media": "Importer des médias",
   "Paste": "Coller",
   "View": "Affichage",
-  "Snap to clip edges": "Aligner sur les bords du clip"
+  "Snap to clip edges": "Aligner sur les bords du clip",
+  "Blend": "Mélange",
+  "Normal": "Normal",
+  "Multiply": "Multiplier",
+  "Screen": "Écran",
+  "Lighten": "Éclaircir",
+  "Darken": "Assombrir",
+  "Flip horizontal": "Retourner horizontal",
+  "Flip vertical": "Retourner vertical",
+  "Blend and flips are applied on export.": "Le mélange et les retournements sont appliqués à l'export.",
+  "Additive": "Additif"
 }

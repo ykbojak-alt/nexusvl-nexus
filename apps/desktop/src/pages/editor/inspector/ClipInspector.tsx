@@ -1,7 +1,7 @@
 import { t } from "@/i18n";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipRect, TrackClip } from "../tracks";
+import type { BlendMode, ClipRect, TrackClip } from "../tracks";
 import { TRANSITION_KINDS, type ClipTransition, type TransitionKind } from "../tracks";
 import { transitionKindLabel } from "../TracksPanel";
 import { Note, Param, Section, SelectField, SwitchRow, Subhead } from "./controls";
@@ -59,6 +59,26 @@ export function ClipInspector({
   };
 
   const cropMax = srcDims ?? { w: 16384, h: 16384 };
+
+  // W-073 P3: blend modes the engine understands (DEVIN f616af1 —
+  // TrackClip.blend → blend filter chain; clip overrides the lane value,
+  // unset = lane blend wins).
+  const blendOptions: { value: string; label: string }[] = [
+    { value: "normal", label: t("Normal") },
+    { value: "multiply", label: t("Multiply") },
+    { value: "screen", label: t("Screen") },
+    { value: "add", label: t("Additive") },
+    { value: "lighten", label: t("Lighten") },
+    { value: "darken", label: t("Darken") },
+  ];
+  const blendValue = clip.blend ?? "normal";
+  // An unknown blend from an older doc stays visible instead of silently
+  // snapping the select back to "normal".
+  const blendSelect =
+    blendOptions.some((o) => o.value === blendValue)
+      ? blendOptions
+      : [...blendOptions, { value: blendValue, label: blendValue }];
+  const blendSummary = blendSelect.find((o) => o.value === blendValue)?.label ?? blendValue;
 
   return (
     <>
@@ -142,6 +162,31 @@ export function ClipInspector({
               defaultValue={1}
               onCommit={(v) => onPatch({ opacity: v >= 1 ? null : v })}
             />
+          </Section>
+
+          {/* W-073 P3: blend + flips. Engine contract (DEVIN f616af1):
+              flipH/flipV → ffmpeg hflip/vflip, blend → split/crop/blend/
+              overlay chain. Purely a clip-level override — the lane blend
+              applies while this is "normal". */}
+          <Section title={t("Blend")} summary={blendSummary}>
+            <SelectField
+              value={blendValue}
+              options={blendSelect}
+              onChange={(v) =>
+                onPatch({ blend: v === "normal" ? undefined : (v as BlendMode) })
+              }
+            />
+            <SwitchRow
+              label={t("Flip horizontal")}
+              checked={clip.flipH === true}
+              onChange={(v) => onPatch({ flipH: v })}
+            />
+            <SwitchRow
+              label={t("Flip vertical")}
+              checked={clip.flipV === true}
+              onChange={(v) => onPatch({ flipV: v })}
+            />
+            <Note>{t("Blend and flips are applied on export.")}</Note>
           </Section>
 
           <Section

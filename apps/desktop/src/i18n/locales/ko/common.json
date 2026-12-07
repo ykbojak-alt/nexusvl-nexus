@@ -883,5 +883,15 @@
   "Import media": "미디어 가져오기",
   "Paste": "붙여넣기",
   "View": "보기",
-  "Snap to clip edges": "클립 가장자리에 스냅"
+  "Snap to clip edges": "클립 가장자리에 스냅",
+  "Blend": "블렌드",
+  "Normal": "일반",
+  "Multiply": "곱하기",
+  "Screen": "스크린",
+  "Lighten": "밝게",
+  "Darken": "어둡게",
+  "Flip horizontal": "가로 뒤집기",
+  "Flip vertical": "세로 뒤집기",
+  "Blend and flips are applied on export.": "블렌드와 뒤집기는 내보낼 때 적용됩니다.",
+  "Additive": "가산"
 }
