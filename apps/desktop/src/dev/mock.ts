@@ -23,6 +23,7 @@
 //
 
 import type { CallRecord, ComfyEvent, NexusVLEvent, Entry, Job, Preset, ScreenRecording, SegState, Settings, Sniffed, TaskStatus } from "@/lib/types";
+import { pairsFromFrame } from "@/lib/comfy-frames";
 import { AGENT_TOOLS, agentHandlers, DEMO_PRESETS, demoCalls } from "./mock-agent";
 import { extensionHandlers } from "./mock-extension";
 import { libraryHandlers } from "./mock-library";
@@ -874,19 +875,21 @@ export function createMock() {
       }
       return { ok: true, url: "http://127.0.0.1:8188", version: "0.3.x-demo", queue_running: 0, queue_pending: mode === "busy" ? 2 : 0 };
     },
-    comfyui_scan: async ({ episodeDir, outDir, variants }: { episodeDir?: string; outDir?: string; variants?: number }) => {
+    comfyui_scan: async ({ episodeDir, outDir, variants, startFrame }: { episodeDir?: string; outDir?: string; variants?: number; startFrame?: number }) => {
       await sleep(250);
       const mode = q.get("comfy");
       if (mode === "error") throw new Error("EACCES: permission denied, scandir 'episode'");
       const ep = episodeDir || "/demo/episode";
       // ?comfy=big — 119 frames → 118 pairs to check long-list render.
       const n = mode === "empty" ? 1 : mode === "big" ? 118 : 6;
-      const pairs = Array.from({ length: n }, (_, i) => ({
+      const allPairs = Array.from({ length: n }, (_, i) => ({
         first: String(i + 1).padStart(3, "0"),
         last: String(i + 2).padStart(3, "0"),
         // the 3rd pair is missing a prompt unless we're in empty (all missing)
         hasPrompt: mode === "empty" ? false : i !== 2,
       }));
+      // Mirror the Rust backend: drop pairs starting before startFrame.
+      const pairs = pairsFromFrame(allPairs, startFrame ?? 0);
       const variantsN = Math.max(1, variants ?? 1);
       const withPrompt = pairs.filter((p) => p.hasPrompt).length;
       return {
@@ -898,9 +901,11 @@ export function createMock() {
         todo: withPrompt * variantsN,
       };
     },
-    comfyui_start: async ({ variants }: { variants?: number }) => {
+    comfyui_start: async ({ variants, startFrame }: { variants?: number; startFrame?: number }) => {
       const runId = `mock-run-${Date.now()}`;
-      const withPrompt = [0, 1, 3, 4, 5]; // pair indexes that have a prompt
+      // Pair indexes that have a prompt, filtered by the same start-frame rule
+      // the backend applies (drop pairs whose first frame is below startFrame).
+      const withPrompt = [0, 1, 3, 4, 5].filter((i) => (startFrame ?? 0) <= 0 || i + 1 >= (startFrame ?? 0));
       const variantsN = Math.max(1, variants ?? 1);
       const clips: { first: string; last: string; variant: number }[] = [];
       for (const i of withPrompt) {

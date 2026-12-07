@@ -959,5 +959,11 @@
   "at {ms} ms": "{ms} ms 時点",
   "Replace": "置き換え",
   "Already first": "すでに先頭",
-  "Already last": "すでに末尾"
+  "Already last": "すでに末尾",
+  "Start frame": "開始フレーム",
+  "The run starts at this frame; earlier pairs are skipped": "このフレームから実行します。それより前のペアはスキップされます",
+  "Start frame {n} is past the last frame": "開始フレーム {n} は最後のフレームを超えています",
+  "Lower the start frame to include pairs, or set it to 0 to run from the top.": "開始フレームを下げるとペアが含まれます。0 にすると最初から実行します。",
+  "Heard in the preview and on export": "プレビューと書き出しで再生",
+  "Rendered on export only": "書き出し時のみ描画"
 }

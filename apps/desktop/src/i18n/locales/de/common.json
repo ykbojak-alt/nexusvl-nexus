@@ -959,5 +959,11 @@
   "at {ms} ms": "bei {ms} ms",
   "Replace": "Ersetzen",
   "Already first": "Bereits erste",
-  "Already last": "Bereits letzte"
+  "Already last": "Bereits letzte",
+  "Start frame": "Startbild",
+  "The run starts at this frame; earlier pairs are skipped": "Der Lauf beginnt bei diesem Bild; frühere Paare werden übersprungen",
+  "Start frame {n} is past the last frame": "Startbild {n} liegt hinter dem letzten Bild",
+  "Lower the start frame to include pairs, or set it to 0 to run from the top.": "Verringere das Startbild, um Paare einzubeziehen, oder setze es auf 0, um von vorne zu beginnen.",
+  "Heard in the preview and on export": "Im Vorschau- und Export-Ergebnis hörbar",
+  "Rendered on export only": "Nur beim Export gerendert"
 }

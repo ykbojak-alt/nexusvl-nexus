@@ -950,5 +950,11 @@
   "at {ms} ms": "на {ms} мс",
   "Replace": "Заменить",
   "Already first": "Уже первая",
-  "Already last": "Уже последняя"
+  "Already last": "Уже последняя",
+  "Start frame": "Начальный кадр",
+  "The run starts at this frame; earlier pairs are skipped": "Прогон начинается с этого кадра; более ранние пары пропускаются",
+  "Start frame {n} is past the last frame": "Начальный кадр {n} за последним кадром",
+  "Lower the start frame to include pairs, or set it to 0 to run from the top.": "Уменьшите начальный кадр, чтобы включить пары, или поставьте 0, чтобы начать с начала.",
+  "Heard in the preview and on export": "Слышен в превью и на экспорте",
+  "Rendered on export only": "Рисуется только на экспорте"
 }

@@ -39,6 +39,8 @@ export type ComfyParams = {
   turbo: boolean;
   aspect: "9:16" | "16:9";
   seedMax: number | null;
+  /** First frame the run starts at; pairs starting earlier are skipped. 0 = from the top. */
+  startFrame: number;
 };
 export type ComfyState = ComfyParams & {
   status: ComfyStatus | null;
@@ -125,6 +127,7 @@ let state: AppState = {
     turbo: true,
     aspect: "9:16",
     seedMax: null,
+    startFrame: 0,
     status: null,
     scan: null,
     run: null,

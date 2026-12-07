@@ -959,5 +959,11 @@
   "at {ms} ms": "en {ms} ms",
   "Replace": "Reemplazar",
   "Already first": "Ya es la primera",
-  "Already last": "Ya es la última"
+  "Already last": "Ya es la última",
+  "Start frame": "Fotograma inicial",
+  "The run starts at this frame; earlier pairs are skipped": "La ejecución empieza en este fotograma; se omiten los pares anteriores",
+  "Start frame {n} is past the last frame": "El fotograma inicial {n} está más allá del último fotograma",
+  "Lower the start frame to include pairs, or set it to 0 to run from the top.": "Reduce el fotograma inicial para incluir pares, o pon 0 para empezar desde el principio.",
+  "Heard in the preview and on export": "Se escucha en la vista previa y al exportar",
+  "Rendered on export only": "Se procesa solo al exportar"
 }

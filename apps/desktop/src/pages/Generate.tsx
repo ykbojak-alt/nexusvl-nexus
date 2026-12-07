@@ -138,7 +138,7 @@ export function Generate() {
       // Scan right away so the prompts file and pair list show without a second click.
       setScanning(true);
       try {
-        const s = await invoke<ComfyScan>("comfyui_scan", { episodeDir: dir, outDir: comfy.outDir.trim() || null, variants: comfy.variants });
+        const s = await invoke<ComfyScan>("comfyui_scan", { episodeDir: dir, outDir: comfy.outDir.trim() || null, variants: comfy.variants, startFrame: comfy.startFrame });
         if (!comfy.outDir.trim()) setComfy({ scan: s, outDir: s.outDir });
         else setComfy({ scan: s });
         void loadLastRun(s.outDir);
@@ -150,7 +150,7 @@ export function Generate() {
     } catch (e) {
       notify(t("Couldn't pick a folder"), errText(e));
     }
-  }, [comfy.outDir, comfy.variants, loadLastRun]);
+  }, [comfy.outDir, comfy.variants, comfy.startFrame, loadLastRun]);
 
   const scan = useCallback(async () => {
     const ep = comfy.episodeDir.trim();
@@ -159,7 +159,7 @@ export function Generate() {
     setScanError(null);
     try {
       const out = comfy.outDir.trim();
-      const s = await invoke<ComfyScan>("comfyui_scan", { episodeDir: ep, outDir: out || null, variants: comfy.variants });
+      const s = await invoke<ComfyScan>("comfyui_scan", { episodeDir: ep, outDir: out || null, variants: comfy.variants, startFrame: comfy.startFrame });
       // First scan defaults the out dir to what the backend resolved.
       if (!out) setComfy({ scan: s, outDir: s.outDir });
       else setComfy({ scan: s });
@@ -170,7 +170,7 @@ export function Generate() {
     } finally {
       setScanning(false);
     }
-  }, [comfy.episodeDir, comfy.outDir, comfy.variants, loadLastRun]);
+  }, [comfy.episodeDir, comfy.outDir, comfy.variants, comfy.startFrame, loadLastRun]);
 
   const onStart = useCallback(async () => {
     if (!canStart) return;
@@ -184,6 +184,7 @@ export function Generate() {
         turbo: comfy.turbo,
         aspect: comfy.aspect,
         seedMax: comfy.seedMax,
+        startFrame: comfy.startFrame,
       });
       // The first run event can arrive before this returns (fast local backend).
       // Only seed a placeholder if nothing has been folded for this id yet —
@@ -346,12 +347,23 @@ export function Generate() {
                   {missingPrompts > 0 && <Stat label={t("Missing prompts")} value={missingPrompts} tone="warn" />}
                 </div>
                 {comfy.scan.pairs.length === 0 ? (
-                  <div className="cp-gen-empty" role="status">
-                    <span className="cp-gen-label">{t("No frame pairs found")}</span>
-                    <span className="cp-gen-meta">
-                      {t("This folder has no numbered PNG frames to pair. Pick the folder that holds the episode frames.")}
-                    </span>
-                  </div>
+                  comfy.startFrame > 0 ? (
+                    <div className="cp-gen-empty" role="status">
+                      <span className="cp-gen-label">
+                        {t("Start frame {n} is past the last frame").replace("{n}", String(comfy.startFrame))}
+                      </span>
+                      <span className="cp-gen-meta">
+                        {t("Lower the start frame to include pairs, or set it to 0 to run from the top.")}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="cp-gen-empty" role="status">
+                      <span className="cp-gen-label">{t("No frame pairs found")}</span>
+                      <span className="cp-gen-meta">
+                        {t("This folder has no numbered PNG frames to pair. Pick the folder that holds the episode frames.")}
+                      </span>
+                    </div>
+                  )
                 ) : comfy.scan.pairs.every((p) => !p.hasPrompt) ? (
                   <div className="cp-gen-empty" role="status">
                     <Badge tone="warning" icon={<Icon icon={Alert01Icon} size={12} />}>{t("no prompts file found")}</Badge>
@@ -380,7 +392,7 @@ export function Generate() {
 
             {/* 3. Parameters */}
             <div className="cp-pane cp-gen-card">
-              <div className="cp-gen-params cp-gen-params-3">
+              <div className="cp-gen-params">
                 <NumberInput
                   size="sm"
                   label={t("Variants")}
@@ -411,6 +423,15 @@ export function Generate() {
                     options={COMFY_ASPECTS.map((a) => ({ value: a, label: a }))}
                   />
                 </div>
+                <NumberInput
+                  size="sm"
+                  label={t("Start frame")}
+                  value={comfy.startFrame}
+                  min={0}
+                  step={1}
+                  hint={t("The run starts at this frame; earlier pairs are skipped")}
+                  onValueChange={(v) => setComfy({ startFrame: Math.max(0, Math.floor(v ?? 0)) })}
+                />
               </div>
               <div className="cp-gen-switchrow">
                 <Switch

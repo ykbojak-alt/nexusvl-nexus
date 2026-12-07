@@ -959,5 +959,11 @@
   "at {ms} ms": "{ms} ms 지점",
   "Replace": "바꾸기",
   "Already first": "이미 첫 번째",
-  "Already last": "이미 마지막"
+  "Already last": "이미 마지막",
+  "Start frame": "시작 프레임",
+  "The run starts at this frame; earlier pairs are skipped": "이 프레임부터 실행합니다. 더 이른 쌍은 건너뜁니다",
+  "Start frame {n} is past the last frame": "시작 프레임 {n}이(가) 마지막 프레임을 넘었습니다",
+  "Lower the start frame to include pairs, or set it to 0 to run from the top.": "시작 프레임을 낮추면 쌍이 포함됩니다. 0으로 설정하면 처음부터 실행합니다.",
+  "Heard in the preview and on export": "미리보기와 내보내기에서 재생됨",
+  "Rendered on export only": "내보낼 때만 렌더링됨"
 }
