@@ -42,6 +42,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 use crate::captions::CaptionStyle;
+use crate::keyframes::KeyframeTrack;
+use crate::time::{ms_to_ticks, Tick};
 
 /// Current RenderDocument schema version.
 ///
@@ -432,6 +434,25 @@ pub struct TrackClip {
     /// ignored elsewhere (v1: media clips never carry text).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<TextClip>,
+    /// Mirror the picture left↔right (Concat `picture.flip_h`).
+    /// Rendered via ffmpeg `hflip` on visual clips.
+    #[serde(default)]
+    pub flip_h: bool,
+    /// Mirror the picture top↔bottom (Concat `picture.flip_v`).
+    /// Rendered via ffmpeg `vflip` on visual clips.
+    #[serde(default)]
+    pub flip_v: bool,
+    /// Per-clip blend mode — overrides the lane's [`TrackLayer::blend`]
+    /// when set (Concat `picture.blend` lives on the item; our lane field
+    /// predates it, so the clip value wins, else the lane default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blend: Option<BlendMode>,
+    /// Keyframe tracks on the clip's content axis (W-073-P3 doc model —
+    /// Concat `Animated<T>` per field, flattened to `{param, keys[]}`).
+    /// `at` ticks are absolute source-media time inside
+    /// `[src_in_ms, src_out_ms]`; see [`crate::keyframes`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keyframes: Vec<KeyframeTrack>,
 }
 
 fn one_f64() -> f64 {
@@ -444,6 +465,30 @@ impl TrackClip {
         let dur = ((self.src_out_ms.saturating_sub(self.src_in_ms) as f64)
             / self.speed.max(f64::EPSILON)) as i64;
         self.timeline_start_ms + dur.max(0)
+    }
+
+    /// Content-axis tick range `[src_in, src_out]` — the domain clip
+    /// keyframes live on (absolute source-media ticks).
+    pub fn content_tick_range(&self) -> (Tick, Tick) {
+        (ms_to_ticks(self.src_in_ms), ms_to_ticks(self.src_out_ms))
+    }
+
+    /// Source-media ms for an output-timeline ms, speed-linear and
+    /// clamped to `[src_in_ms, src_out_ms]` (crossfade tails clamp at
+    /// the nominal out-point — keys don't extend into tails).
+    pub fn src_ms_at_out_ms(&self, out_ms: i64) -> i64 {
+        let rel = (out_ms - self.timeline_start_ms).max(0) as f64 * self.speed;
+        (self.src_in_ms as f64 + rel)
+            .round()
+            .clamp(self.src_in_ms as f64, self.src_out_ms as f64) as i64
+    }
+
+    /// Sample a keyframed param at output-timeline `out_ms`: maps to
+    /// source time (speed-linear), then evaluates the param's
+    /// [`KeyframeTrack`]. `None` when the param has no keys.
+    pub fn key_value_at_ms(&self, param: &str, out_ms: i64) -> Option<f64> {
+        let src_ms = self.src_ms_at_out_ms(out_ms);
+        crate::keyframes::sample_param(&self.keyframes, param, ms_to_ticks(src_ms))
     }
 }
 
@@ -573,15 +618,97 @@ pub struct TrackLayer {
     /// Layer-wide opacity multiplier for video/image clips (0.0–1.0).
     #[serde(default = "one")]
     pub opacity: f64,
-    /// `"normal"` today; reserved for blend modes (out of MVP scope).
-    #[serde(default = "normal_blend")]
-    pub blend: String,
+    /// Lane-wide blend mode for visual clips (W-073-P3): `"normal"`
+    /// default; a clip's own [`TrackClip::blend`] overrides it.
+    /// Rendered via the ffmpeg `blend` filter region-composite on
+    /// static-geometry clips; animated clips fall back to normal + warn.
+    #[serde(default)]
+    pub blend: BlendMode,
     #[serde(default)]
     pub clips: Vec<TrackClip>,
 }
 
-fn normal_blend() -> String {
-    "normal".into()
+/// How a picture's colour meets what is beneath it — Concat `Blend`
+/// (`model/item.rs`): Normal/Multiply/Screen/Add/Lighten/Darken plus
+/// `Unknown` for forward-compat (unknown wire strings parse to
+/// `Unknown` and serialize back as `"unknown"`).
+///
+/// Wire values are lowercase names (`"normal"`, `"multiply"`, …).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BlendMode {
+    /// Source-over (today's only rendered mode before P3).
+    #[default]
+    Normal,
+    /// Multiplied.
+    Multiply,
+    /// Screened.
+    Screen,
+    /// Added.
+    Add,
+    /// The lighter of the two.
+    Lighten,
+    /// The darker of the two.
+    Darken,
+    /// A blend this build does not know — renders normal.
+    #[serde(other)]
+    Unknown,
+}
+
+impl BlendMode {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            BlendMode::Normal => "normal",
+            BlendMode::Multiply => "multiply",
+            BlendMode::Screen => "screen",
+            BlendMode::Add => "add",
+            BlendMode::Lighten => "lighten",
+            BlendMode::Darken => "darken",
+            BlendMode::Unknown => "unknown",
+        }
+    }
+    /// ffmpeg `blend` filter mode name; `None` for normal/unknown
+    /// (normal needs no blend stage; unknown renders normal).
+    pub fn ffmpeg_mode(&self) -> Option<&'static str> {
+        match self {
+            BlendMode::Multiply => Some("multiply"),
+            BlendMode::Screen => Some("screen"),
+            BlendMode::Add => Some("addition"),
+            BlendMode::Lighten => Some("lighten"),
+            BlendMode::Darken => Some("darken"),
+            _ => None,
+        }
+    }
+    /// Whether this mode composites like `normal` (no blend stage).
+    pub fn is_normal(&self) -> bool {
+        matches!(self, BlendMode::Normal | BlendMode::Unknown)
+    }
+}
+
+impl std::fmt::Display for BlendMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl From<&str> for BlendMode {
+    fn from(s: &str) -> Self {
+        match s {
+            "multiply" => BlendMode::Multiply,
+            "screen" => BlendMode::Screen,
+            "add" | "addition" => BlendMode::Add,
+            "lighten" => BlendMode::Lighten,
+            "darken" => BlendMode::Darken,
+            "normal" => BlendMode::Normal,
+            _ => BlendMode::Unknown,
+        }
+    }
+}
+
+impl From<String> for BlendMode {
+    fn from(s: String) -> Self {
+        Self::from(s.as_str())
+    }
 }
 
 /// True when `file` is a safe project-relative media path: relative only,
@@ -1403,6 +1530,56 @@ impl RenderDocument {
                         layer.id, clip.id
                     ));
                 }
+                // Keyframes (W-073-P3): structural rules only — params
+                // are free-form (unknown preserved for forward-compat),
+                // but keys must be ordered, unique, finite, inside the
+                // clip's content span, with valid easings.
+                let (k0, k1) = clip.content_tick_range();
+                let mut seen_params = std::collections::HashSet::new();
+                for tr in &clip.keyframes {
+                    if tr.param.trim().is_empty() {
+                        return Err(format!(
+                            "layer '{}' clip '{}': keyframe track missing param",
+                            layer.id, clip.id
+                        ));
+                    }
+                    if !seen_params.insert(tr.param.as_str()) {
+                        return Err(format!(
+                            "layer '{}' clip '{}': duplicate keyframe param '{}'",
+                            layer.id, clip.id, tr.param
+                        ));
+                    }
+                    let mut prev_at: Option<Tick> = None;
+                    for k in &tr.keys {
+                        if !k.value.is_finite() {
+                            return Err(format!(
+                                "layer '{}' clip '{}': keyframe '{}' value must be finite",
+                                layer.id, clip.id, tr.param
+                            ));
+                        }
+                        if k.at < k0 || k.at > k1 {
+                            return Err(format!(
+                                "layer '{}' clip '{}': keyframe '{}' at tick {} outside content range {}..={}",
+                                layer.id, clip.id, tr.param, k.at, k0, k1
+                            ));
+                        }
+                        if let Some(p) = prev_at {
+                            if k.at <= p {
+                                return Err(format!(
+                                    "layer '{}' clip '{}': keyframe '{}' keys must be strictly increasing",
+                                    layer.id, clip.id, tr.param
+                                ));
+                            }
+                        }
+                        prev_at = Some(k.at);
+                        if !k.easing.points_ok() {
+                            return Err(format!(
+                                "layer '{}' clip '{}': keyframe '{}' easing control points must be within 0..=1",
+                                layer.id, clip.id, tr.param
+                            ));
+                        }
+                    }
+                }
             }
         }
         // Timeline markers → chapters: bounds-checked; empty names are
@@ -1889,7 +2066,7 @@ mod tests {
         assert_eq!(v.kind.render_kind(), LayerKind::Video);
         assert!(v.enabled && !v.locked);
         assert_eq!(v.opacity, 0.8);
-        assert_eq!(v.blend, "normal");
+        assert_eq!(v.blend, BlendMode::Normal);
         let c = &v.clips[0];
         assert_eq!(c.source.file, "broll.mp4");
         assert_eq!(c.src_in_ms, 1000);
@@ -2099,5 +2276,106 @@ mod tests {
         let back: TrackSet = serde_json::from_str(&json).unwrap();
         assert!(back.layers[1].muted);
         assert_eq!(back.layers[0].size, LaneSize::Large);
+    }
+
+    // ---- W-073-P3: flips, blend modes, clip keyframes ------------------
+
+    #[test]
+    fn p3_clip_fields_parse_and_sample() {
+        let json = r##"{
+            "schemaVersion": 2,
+            "source": {"screen": "screen.mp4"},
+            "canvas": {"width": 640, "height": 360, "fps": 30, "background": "#000"},
+            "timeline": {"durationMs": 10000, "segments": []},
+            "tracks": {"layers": [
+                {"id": "L", "kind": "video", "blend": "multiply", "clips": [
+                    {"id": "c", "source": {"file": "v.mp4"},
+                     "srcInMs": 1000, "srcOutMs": 5000, "timelineStartMs": 0,
+                     "flipH": true, "blend": "screen",
+                     "keyframes": [
+                        {"param": "opacity", "keys": [
+                            {"at": 705600000, "value": 0.0, "easing": {"type": "linear"}},
+                            {"at": 2822400000, "value": 1.0,
+                             "easing": {"type": "bezier", "x1": 0.0, "y1": 0.0, "x2": 1.0, "y2": 1.0}}
+                        ]}
+                     ]}
+                ]}
+            ]}
+        }"##;
+        let doc: RenderDocument = serde_json::from_str(json).unwrap();
+        let layer = &doc.tracks.layers[0];
+        assert_eq!(layer.blend, BlendMode::Multiply);
+        let c = &layer.clips[0];
+        assert!(c.flip_h && !c.flip_v);
+        assert_eq!(c.blend, Some(BlendMode::Screen));
+        assert_eq!(c.keyframes.len(), 1);
+        // Content ticks: srcIn=1000ms → 705600000, srcOut=5000ms → 3528000000.
+        let (k0, k1) = c.content_tick_range();
+        assert_eq!(k0, 705_600_000);
+        assert_eq!(k1, 3_528_000_000);
+        // Keys sit at content ticks 705.6M (=src 1000ms) and 2822.4M
+        // (=src 4000ms). Output→src is speed-linear: out 0→src1000,
+        // out 3000→src4000.
+        assert_eq!(c.key_value_at_ms("opacity", 0), Some(0.0));
+        assert_eq!(c.key_value_at_ms("opacity", 3_000), Some(1.0));
+        // Midpoint output 1500ms → src 2500ms → halfway → ~0.5.
+        let mid = c.key_value_at_ms("opacity", 1_500).unwrap();
+        assert!((mid - 0.5).abs() < 0.05, "mid={mid}");
+        assert!(c.key_value_at_ms("missing", 0).is_none());
+        doc.validate().unwrap();
+        // Blend wire names round-trip; unknown → Unknown.
+        assert_eq!(BlendMode::from("darken"), BlendMode::Darken);
+        assert_eq!(BlendMode::from("bogus"), BlendMode::Unknown);
+        let u: BlendMode = serde_json::from_str("\"bogus\"").unwrap();
+        assert_eq!(u, BlendMode::Unknown);
+        assert_eq!(serde_json::to_string(&BlendMode::Screen).unwrap(), "\"screen\"");
+    }
+
+    #[test]
+    fn p3_validate_rejects_bad_keyframes() {
+        let base = |keys_json: &str| {
+            format!(
+                r##"{{"schemaVersion":2,"source":{{"screen":"s.mp4"}},
+                "canvas":{{"width":64,"height":48,"fps":10,"background":"#000"}},
+                "timeline":{{"durationMs":10000,"segments":[]}},
+                "tracks":{{"layers":[{{"id":"L","kind":"video","clips":[{{
+                    "id":"c","source":{{"file":"v.mp4"}},"srcInMs":1000,"srcOutMs":5000,
+                    "timelineStartMs":0,"keyframes":[{{"param":"opacity","keys":[{keys_json}]}}]}}]}}]}}}}"##
+            )
+        };
+        // Valid baseline.
+        let ok = base(r#"{"at":705600000,"value":0.0},{"at":2822400000,"value":1.0}"#);
+        let doc: RenderDocument = serde_json::from_str(&ok).unwrap();
+        doc.validate().unwrap();
+        // Out-of-order keys.
+        let bad = base(r#"{"at":2822400000,"value":1.0},{"at":705600000,"value":0.0}"#);
+        let doc: RenderDocument = serde_json::from_str(&bad).unwrap();
+        assert!(doc.validate().unwrap_err().contains("increasing"));
+        // Key outside the content span (srcIn=1000ms=705600000).
+        let bad = base(r#"{"at":100,"value":0.0},{"at":705600000,"value":1.0}"#);
+        let doc: RenderDocument = serde_json::from_str(&bad).unwrap();
+        assert!(doc.validate().unwrap_err().contains("outside content range"));
+        // Non-finite value (JSON can't express NaN — set it directly).
+        let mut doc: RenderDocument = serde_json::from_str(&ok).unwrap();
+        doc.tracks.layers[0].clips[0].keyframes[0].keys[0].value = f64::NAN;
+        assert!(doc.validate().unwrap_err().contains("finite"));
+        // Easing control point out of range.
+        let bad = base(r#"{"at":705600000,"value":0.0,"easing":{"type":"bezier","x1":-0.5,"y1":0,"x2":1,"y2":1}}"#);
+        let doc: RenderDocument = serde_json::from_str(&bad).unwrap();
+        assert!(doc.validate().unwrap_err().contains("0..=1"));
+        // Duplicate param tracks.
+        let mut doc: RenderDocument = serde_json::from_str(&ok).unwrap();
+        doc.tracks.layers[0].clips[0].keyframes.push(KeyframeTrack {
+            param: "opacity".into(),
+            keys: vec![],
+        });
+        assert!(doc.validate().unwrap_err().contains("duplicate keyframe param"));
+        // Empty param.
+        doc.tracks.layers[0].clips[0].keyframes.clear();
+        doc.tracks.layers[0].clips[0].keyframes.push(KeyframeTrack {
+            param: "  ".into(),
+            keys: vec![],
+        });
+        assert!(doc.validate().unwrap_err().contains("missing param"));
     }
 }

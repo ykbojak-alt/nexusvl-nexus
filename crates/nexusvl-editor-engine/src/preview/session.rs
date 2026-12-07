@@ -1661,6 +1661,10 @@ mod tests {
             transition_out: None,
             opacity: None,
             text: None,
+                flip_h: false,
+                flip_v: false,
+                blend: None,
+                keyframes: vec![],
             }],
         }];
         let mut s = PreviewSession::open_with_decoders(
@@ -1739,6 +1743,10 @@ mod tests {
             transition_out: None,
             opacity: None,
             text: None,
+                flip_h: false,
+                flip_v: false,
+                blend: None,
+                keyframes: vec![],
             }],
         }];
         d

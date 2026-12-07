@@ -25,12 +25,16 @@
 //! - `muted` audio clips are excluded from the mix (user intent).
 //! - Video/image clip `volume`/`gainDb`/`muted` are ignored — only
 //!   `LayerKind::Audio` clips feed the audio bus.
-//! - `blend` other than `"normal"` warns once and renders normal.
+//! - `blend` (W-073-P3): `normal` composites via `overlay` as before;
+//!   other modes use a `split → crop(region) → blend → overlay` stage
+//!   (`build_argv`). Clips with animated geometry (slide/zoom
+//!   transitions → `pos_expr`) can't be region-cropped statically —
+//!   they warn once per mode and render normal.
 //! - Caps: [`MAX_LAYERS`] enabled layers,
 //!   [`MAX_CLIPS_PER_LAYER`](crate::timeline::clips::MAX_CLIPS_PER_LAYER)
 //!   clips per layer — excess clips are skipped with a warning.
 
-use crate::document::{LayerKind, RenderDocument, TrackClip, TrackLayer};
+use crate::document::{BlendMode, LayerKind, RenderDocument, TrackClip, TrackLayer};
 use crate::timeline::clips::apply_layer_caps;
 use crate::timeline::{resolve_clips, ClipPlan};
 use std::collections::HashMap;
@@ -71,6 +75,13 @@ pub struct ClipChain {
     /// `enable=between(t,…)` window seconds (output timeline).
     pub t0_s: f64,
     pub t1_s: f64,
+    /// Padded clip-frame size (px) — the crop rect for the blend stage.
+    pub w: i64,
+    pub h: i64,
+    /// Non-normal blend mode → `build_argv` composites via
+    /// `split/crop/blend/overlay` instead of plain `overlay`.
+    /// `None` = normal.
+    pub blend: Option<BlendMode>,
 }
 
 /// A resolved audio clip ready to mix.
@@ -155,7 +166,6 @@ pub fn plan(
     let mut input_pos: HashMap<(String, bool), usize> = HashMap::new();
     let mut image_max_span: HashMap<(String, bool), f64> = HashMap::new();
     let mut eligible: Vec<(&ClipPlan, &TrackClip, &TrackLayer)> = Vec::new();
-    let mut non_normal_blend_warned = false;
 
     for p in &final_plans {
         let layer = &doc.tracks.layers[p.layer_index];
@@ -164,13 +174,6 @@ pub fn plan(
         // overlay stage (textclips::collect), never the layer graph.
         if p.layer_kind == LayerKind::Text {
             continue;
-        }
-        if layer.blend != "normal" && !non_normal_blend_warned {
-            non_normal_blend_warned = true;
-            warnings.push(format!(
-                "layer '{}' blend '{}' not supported — rendered normal",
-                layer.id, layer.blend
-            ));
         }
         // muted audio clip = user intent, exclude silently. `muted` on
         // visual clips is irrelevant — we don't take their audio anyway.
@@ -237,6 +240,9 @@ pub fn plan(
     let mut vseq = 0usize;
     let mut aseq = 0usize;
     let mut layer_set: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    // Blend fallback warnings dedupe per mode (W-073-P3).
+    let mut blend_fallback_warned: std::collections::HashSet<BlendMode> =
+        std::collections::HashSet::new();
 
     for (p, clip, layer) in eligible {
         let is_visual = matches!(p.layer_kind, LayerKind::Video | LayerKind::Image);
@@ -330,6 +336,14 @@ pub fn plan(
             f.push_str(&format!(
                 ",scale={tw}:{th}:force_original_aspect_ratio=decrease,pad={tw}:{th}:(ow-iw)/2:(oh-ih)/2,setsar=1"
             ));
+            // Picture flips (W-073-P3, Concat `flip_h`/`flip_v`) — mirror
+            // the placed frame before any transition/alpha work.
+            if clip.flip_h {
+                f.push_str(",hflip");
+            }
+            if clip.flip_v {
+                f.push_str(",vflip");
+            }
             // --- E6 transition catalog -----------------------------------
             // `t`/`T` in every expression = output-timeline seconds: clip
             // frames carry shifted PTS (setpts above), so scale eval=frame
@@ -452,6 +466,25 @@ pub fn plan(
                 }
                 Some((xe, ye))
             };
+            // W-073-P3 blend: clip override wins over the lane default.
+            // Non-normal modes composite via the `blend` filter on the
+            // clip's static rect (build_argv). `pos_expr` means animated
+            // geometry (slide/zoom) — the crop region can't follow it,
+            // so warn once per mode and render normal.
+            let eff_blend = clip.blend.unwrap_or(layer.blend);
+            let mut blend = None;
+            if !eff_blend.is_normal() {
+                if pos_expr.is_some() {
+                    if blend_fallback_warned.insert(eff_blend) {
+                        warnings.push(format!(
+                            "blend '{}' with animated clip geometry — rendered normal",
+                            eff_blend
+                        ));
+                    }
+                } else {
+                    blend = Some(eff_blend);
+                }
+            }
             let label = format!("[lvc{vseq}]");
             f.push_str(&label);
             g.video.push(ClipChain {
@@ -463,6 +496,9 @@ pub fn plan(
                 pos_expr,
                 t0_s: t0,
                 t1_s: t1v,
+                w: tw,
+                h: th,
+                blend,
             });
             vseq += 1;
         } else {
@@ -603,6 +639,10 @@ mod tests {
             transition_out: None,
         opacity: None,
         text: None,
+        flip_h: false,
+        flip_v: false,
+        blend: None,
+        keyframes: vec![],
         }
     }
 
@@ -878,5 +918,79 @@ mod tests {
         assert!(w.iter().any(|x| x.contains("MAX_LAYERS")), "{w:?}");
         // Top layer = L9 → its clip must be present.
         assert!(g.video.iter().any(|c| c.t0_s >= 0.9), "top layer clip kept");
+    }
+
+    #[test]
+    fn flips_emit_hflip_vflip() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        let mut c = clip("c1", "v.mp4", "project");
+        c.flip_h = true;
+        c.flip_v = true;
+        let d = doc_with(vec![layer("L", LayerKind::Video, vec![c])]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let f = &g.video[0].filter;
+        assert!(f.contains(",hflip"), "{f}");
+        assert!(f.contains(",vflip"), "{f}");
+        // Flips land after placement scale, before transition/alpha work.
+        let hi = f.find(",hflip").unwrap();
+        let si = f.find("setsar=1").unwrap();
+        assert!(hi > si, "flip after setsar: {f}");
+    }
+
+    #[test]
+    fn blend_modes_resolve_clip_over_lane() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        // Lane-level multiply applies to clips without an override.
+        let mut l = layer("L", LayerKind::Video, vec![clip("c1", "v.mp4", "project")]);
+        l.blend = BlendMode::Multiply;
+        let d = doc_with(vec![l]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert_eq!(g.video[0].blend, Some(BlendMode::Multiply));
+        assert_eq!((g.video[0].w, g.video[0].h), (64, 48), "full-canvas rect");
+        // Clip override: normal clip on multiply lane → normal composite.
+        let mut l2 = layer("L2", LayerKind::Video, vec![{
+            let mut c = clip("c2", "v.mp4", "project");
+            c.blend = Some(BlendMode::Normal);
+            c
+        }]);
+        l2.blend = BlendMode::Multiply;
+        let d2 = doc_with(vec![l2]);
+        let g2 = plan(&d2, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert_eq!(g2.video[0].blend, None, "clip normal overrides lane");
+        // Clip-level screen on normal lane → screen.
+        let mut c3 = clip("c3", "v.mp4", "project");
+        c3.blend = Some(BlendMode::Screen);
+        let d3 = doc_with(vec![layer("L3", LayerKind::Video, vec![c3])]);
+        let g3 = plan(&d3, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert_eq!(g3.video[0].blend, Some(BlendMode::Screen));
+    }
+
+    #[test]
+    fn blend_with_animated_geometry_falls_back_with_warning() {
+        use crate::document::{ClipTransition, TransitionKind};
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        // Slide transition → pos_expr → static crop impossible.
+        let mut c = clip("c1", "v.mp4", "project");
+        c.blend = Some(BlendMode::Multiply);
+        c.transition_in = Some(ClipTransition { kind: TransitionKind::SlideLeft, duration_ms: 300 });
+        let d = doc_with(vec![layer("L", LayerKind::Video, vec![c])]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert_eq!(g.video[0].blend, None, "animated geometry → normal");
+        assert!(g.video[0].pos_expr.is_some());
+        assert!(w.iter().any(|x| x.contains("blend 'multiply'")), "{w:?}");
+        // Static geometry + wipe (geq alpha, no pos_expr) → blend kept.
+        let mut c2 = clip("c2", "v.mp4", "project");
+        c2.blend = Some(BlendMode::Darken);
+        c2.transition_in = Some(ClipTransition { kind: TransitionKind::Wipe, duration_ms: 300 });
+        let d2 = doc_with(vec![layer("L2", LayerKind::Video, vec![c2])]);
+        let g2 = plan(&d2, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert_eq!(g2.video[0].blend, Some(BlendMode::Darken), "wipe keeps static rect");
+        assert!(g2.video[0].pos_expr.is_none());
     }
 }

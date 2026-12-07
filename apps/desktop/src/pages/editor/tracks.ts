@@ -138,6 +138,44 @@ export type TrackClip = {
   text: TextClip | null;
   /** Per-clip opacity 0..1; multiplies layer.opacity at resolve (null = inherit). */
   opacity: number | null;
+  /** Mirror the picture horizontally (engine `flipH` → ffmpeg hflip). */
+  flipH?: boolean;
+  /** Mirror the picture vertically (engine `flipV` → ffmpeg vflip). */
+  flipV?: boolean;
+  /** Per-clip blend override (engine `blend`); absent = lane `blend` wins. */
+  blend?: BlendMode;
+  /** Keyframe tracks on the clip's content axis (engine `keyframes`). */
+  keyframes?: ClipKeyframeTrack[];
+};
+
+/** Blend modes — engine `BlendMode` / Concat `picture.blend` (string-tolerant for forward-compat). */
+export type BlendMode =
+  | "normal"
+  | "multiply"
+  | "screen"
+  | "add"
+  | "lighten"
+  | "darken"
+  | "unknown"
+  | (string & {});
+
+/** Easing between two keys — engine `Easing` wire shape (internally tagged). */
+export type ClipEasing =
+  | { type: "linear" }
+  | { type: "bezier"; x1: number; y1: number; x2: number; y2: number }
+  | { type: "unknown"; raw: string };
+
+/** One key on a clip's content axis (`at` = source-media ticks). */
+export type ClipKey = {
+  at: number;
+  value: number;
+  easing?: ClipEasing;
+};
+
+/** Per-param keyframe track (engine `KeyframeTrack`). */
+export type ClipKeyframeTrack = {
+  param: string;
+  keys?: ClipKey[];
 };
 
 /** A z-ordered media lane. `kind` is a free-form label (untyped lanes). */

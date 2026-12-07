@@ -24,6 +24,7 @@ pub mod document;
 pub mod error;
 pub mod export;
 pub mod gpu;
+pub mod keyframes;
 pub mod layout;
 pub mod media;
 pub mod preview;
@@ -49,14 +50,15 @@ pub use compositor::{
 };
 pub use contract::{load_project, validate_document, validate_project, CompatibilityReport, ResolvedProject};
 pub use document::{
-    AnnotationTrack, BurnMode, CameraLayout, CameraTrack, Canvas, CaptionTrack, ClickPulse,
-    ClipSource, ClipSourceKind, ClipTransition, CursorRender, CursorSmoothing, CursorTrackRef,
-    Deadzone, ExportMetadata, ExportResolution, ExportSettings, ExportThumbnail, LaneKind,
-    LaneSize, LayerKind, PreviewConfig, RenderDocument, RenderMode, RenderSource, ScreenTrack,
-    RenderTimeline, Segment, Sequence, SpeedLimit, TrackClip, TrackLayer, TrackMarker,
-    TrackRender, TrackSet, Transform, TransitionKind, ZoomKeyframe,
+    AnnotationTrack, BlendMode, BurnMode, CameraLayout, CameraTrack, Canvas, CaptionTrack,
+    ClickPulse, ClipSource, ClipSourceKind, ClipTransition, CursorRender, CursorSmoothing,
+    CursorTrackRef, Deadzone, ExportMetadata, ExportResolution, ExportSettings,
+    ExportThumbnail, LaneKind, LaneSize, LayerKind, PreviewConfig, RenderDocument, RenderMode,
+    RenderSource, ScreenTrack, RenderTimeline, Segment, Sequence, SpeedLimit, TrackClip,
+    TrackLayer, TrackMarker, TrackRender, TrackSet, Transform, TransitionKind, ZoomKeyframe,
     ZoomTrack, RENDER_SCHEMA_VERSION, is_safe_project_rel,
 };
+pub use keyframes::{sample_param, ClipKey, Easing, KeyframeTrack};
 pub use error::EngineError;
 pub use time::{
     ms_to_ticks, seconds_to_ticks, ticks_to_ms, ticks_to_seconds, Rate, Tick, TickDur,

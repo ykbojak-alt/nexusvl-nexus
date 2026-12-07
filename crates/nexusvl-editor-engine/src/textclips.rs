@@ -205,6 +205,10 @@ mod tests {
                 x: Some(100),
                 y: Some(50),
             }),
+            flip_h: false,
+            flip_v: false,
+            blend: None,
+            keyframes: vec![],
         }
     }
 
@@ -265,6 +269,10 @@ mod tests {
                 fade_in_ms: 0, fade_out_ms: 0, transition_in: None, transition_out: None,
                 opacity: None,
                 text: None,
+                flip_h: false,
+                flip_v: false,
+                blend: None,
+                keyframes: vec![],
             }],
         });
         let plans = crate::timeline::resolve_clips(&doc);
@@ -284,7 +292,11 @@ mod tests {
             fade_in_ms: 0, fade_out_ms: 0, transition_in: None, transition_out: None,
             opacity: None,
             text: None,
-        }]);
+                flip_h: false,
+                flip_v: false,
+                blend: None,
+                keyframes: vec![],
+            }]);
         assert!(doc.validate().is_err());
         doc.tracks.layers[0].clips[0].text = Some(TextClip {
             text: "ok".into(), style: None, align: None, x: None, y: None,

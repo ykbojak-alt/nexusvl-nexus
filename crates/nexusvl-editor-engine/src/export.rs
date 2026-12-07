@@ -1518,10 +1518,38 @@ fn build_argv(
             Some((xe, ye)) => format!("x='{xe}':y='{ye}'"),
             None => format!("x={}:y={}", c.x, c.y),
         };
-        filters.push(format!(
-            "{vcur}{}overlay={}:enable='between(t,{:.3},{:.3})':eof_action=pass:format=auto[lv{i}]",
-            c.label, pos, c.t0_s, c.t1_s
-        ));
+        if let Some(mode) = c.blend.and_then(|b| b.ffmpeg_mode()) {
+            // W-073-P3 non-normal blend: ffmpeg `overlay` has no blend
+            // option, so composite the clip's static rect through the
+            // `blend` filter — split the accumulated frame, crop the
+            // clip rect (trim keeps output PTS for framesync pairing),
+            // blend clip(top)×region(bottom), overlay the result back.
+            // c3 stays `normal` → the clip's alpha (fades/wipe) wins.
+            filters.push(format!("{vcur}split=2[vba{i}][vbb{i}]"));
+            filters.push(format!(
+                "[vba{i}]trim=start={:.3}:end={:.3},crop={}:{}:{}:{}[vbr{i}]",
+                c.t0_s, c.t1_s, c.w, c.h, c.x, c.y
+            ));
+            filters.push(format!(
+                "{}[vbr{i}]blend=c0_mode={mode}:c1_mode={mode}:c2_mode={mode}:c3_mode=normal[vbl{i}]",
+                c.label
+            ));
+            // framesync output PTS follows the inputs; re-anchor to the
+            // clip window so `enable` gating is exact either way.
+            filters.push(format!(
+                "[vbl{i}]setpts=PTS-STARTPTS+{:.3}/TB[vblt{i}]",
+                c.t0_s
+            ));
+            filters.push(format!(
+                "[vbb{i}][vblt{i}]overlay={}:enable='between(t,{:.3},{:.3})':eof_action=pass:format=auto[lv{i}]",
+                pos, c.t0_s, c.t1_s
+            ));
+        } else {
+            filters.push(format!(
+                "{vcur}{}overlay={}:enable='between(t,{:.3},{:.3})':eof_action=pass:format=auto[lv{i}]",
+                c.label, pos, c.t0_s, c.t1_s
+            ));
+        }
         vcur = format!("[lv{i}]");
     }
 
@@ -1768,6 +1796,39 @@ mod tests {
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
         let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None, &layers::LayerGraph::default(), None);
         eprintln!("ARGV: {}", argv.join(" "));
+    }
+
+    /// W-073-P3: a non-normal clip blend emits the split/crop/blend/
+    /// overlay region composite instead of a plain overlay.
+    #[test]
+    fn argv_blend_mode_uses_blend_filter_stage() {
+        let d = doc();
+        let plans = resolve_segments(&d.timeline.segments, 4_000);
+        let pl = layout_templates::resolve_layout(None, 640, 360, (640, 360), 0.0);
+        let sc = build_scene(&d, plans.clone(), (640, 360), None, None, None, &pl);
+        let mut graph = layers::LayerGraph::default();
+        graph.video.push(layers::ClipChain {
+            input_idx: 1,
+            filter: "[1:v]trim=0,scale=32:24,setsar=1[lvc0]".into(),
+            label: "[lvc0]".into(),
+            x: 8,
+            y: 8,
+            pos_expr: None,
+            t0_s: 1.0,
+            t1_s: 2.0,
+            w: 32,
+            h: 24,
+            blend: Some(BlendMode::Multiply),
+        });
+        let mut w = Vec::new();
+        let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
+        let argv = build_argv(&d, &sc, &plans, Path::new("screen.mp4"), None, true, Path::new("out.mp4"), 2_000, &mut w, &venc, "aac", &[], None, None, None, &graph, None);
+        let joined = argv.join(" ");
+        assert!(joined.contains("split=2[vba0][vbb0]"), "{joined}");
+        assert!(joined.contains("crop=32:24:8:8"), "{joined}");
+        assert!(joined.contains("blend=c0_mode=multiply:c1_mode=multiply:c2_mode=multiply:c3_mode=normal"), "{joined}");
+        assert!(joined.contains("setpts=PTS-STARTPTS+1.000/TB"), "{joined}");
+        assert!(joined.contains("[vbb0][vblt0]overlay=x=8:y=8:enable='between(t,1.000,2.000)'"), "{joined}");
     }
 
     #[test]
