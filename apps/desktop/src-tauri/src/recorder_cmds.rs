@@ -817,6 +817,36 @@ pub async fn recorder_project_media_import(
     import_media_into_project(&dir, &src).await
 }
 
+/// Probe a project-relative media file (`media/<name>`) already inside the
+/// project — used by the editor inspector to learn source dimensions for
+/// crop defaults without a picker round-trip.
+#[tauri::command]
+pub async fn recorder_project_media_probe(
+    app: State<'_, App>,
+    project_id: String,
+    rel_path: String,
+) -> R<Value> {
+    if !nexusvl_editor_engine::is_safe_project_rel(&rel_path) {
+        return Err(tr!("Media file must be a path inside the project"));
+    }
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+    let p = dir.join(&rel_path);
+    if !p.is_file() {
+        return Err(tr!("The file is no longer there: {path}", path = p.display()));
+    }
+    let info = nexusvl_core::ffmpeg::probe(&app.core.toolbox(), &p)
+        .await
+        .map_err(e)?;
+    Ok(json!({
+        "kind": info.kind,
+        "durationMs": info.duration.map(|d| (d * 1000.0).round() as i64).unwrap_or(0),
+        "width": info.width,
+        "height": info.height,
+    }))
+}
+
 /// Relink: replace every clip whose `source.file` equals `old_file` with a
 /// freshly imported copy of the user-picked `path`. Used when imported
 /// media moved/was deleted — the clip keeps its timing, only the source
