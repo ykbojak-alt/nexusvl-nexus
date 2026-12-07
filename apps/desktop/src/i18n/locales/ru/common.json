@@ -819,5 +819,18 @@
   "Export": "Экспорт",
   "Saving…": "Сохранение…",
   "Unsaved changes": "Есть несохранённые изменения",
-  "Images": "Изображения"
+  "Images": "Изображения",
+  "Folder": "Папка",
+  "Choose folder…": "Выберите папку…",
+  "Codec": "Кодек",
+  "Bitrate (Mbps)": "Битрейт (Мбит/с)",
+  "About half the size": "Примерно вдвое меньше",
+  "Plays everywhere · largest": "Проигрывается везде · самый большой",
+  "Small · less compatible": "Небольшой · менее совместим",
+  "Smallest · slower encode": "Самый маленький · дольше кодируется",
+  "Reveal": "Показать",
+  "Again": "Ещё раз",
+  "Name": "Имя",
+  "Resolution": "Разрешение",
+  "Source": "Исходное"
 }

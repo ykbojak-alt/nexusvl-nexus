@@ -388,3 +388,73 @@
   overflow-x: auto;
 }
 .cx-theme .cx-footer .cp-editor-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+
+/* ── P6 export sheet (spec 06-export.md) ─────────────────────────────── */
+.cx-theme .cx-sheet-scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 10, 12, 0.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 60;
+}
+.cx-theme .cx-sheet {
+  width: min(720px, 100%);
+  max-height: 82vh;
+  background: var(--cx-panel);
+  border: 1px solid var(--cx-line-strong);
+  border-bottom: 0;
+  border-radius: var(--cx-r-xl) var(--cx-r-xl) 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.cx-theme .cx-sheet-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--cx-line);
+}
+.cx-theme .cx-sheet-title { font-size: var(--cx-fs-xl); font-weight: 600; color: var(--cx-fg); }
+.cx-theme .cx-sheet-sub { font-size: var(--cx-fs-sm); color: var(--cx-fg-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-theme .cx-sheet-body { padding: 14px 16px; overflow-y: auto; }
+.cx-theme .cx-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px 14px;
+}
+.cx-theme .cx-sheet-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--cx-fs-sm); color: var(--cx-fg-muted); min-width: 0; }
+.cx-theme .cx-sheet-field > span { font-size: var(--cx-fs-xs); }
+.cx-theme .cx-sheet-field .cx-field { width: 100%; }
+.cx-theme .cx-sheet-folder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+.cx-theme .cx-sheet-folder-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cx-fg); }
+.cx-theme .cx-sheet-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--cx-fs);
+  color: var(--cx-fg);
+  align-self: end;
+  padding-bottom: 6px;
+}
+.cx-theme .cx-sheet-facts { margin-top: 12px; font-size: var(--cx-fs-sm); color: var(--cx-fg-muted); font-variant-numeric: tabular-nums; }
+.cx-theme .cx-sheet-progress { margin-top: 10px; display: flex; align-items: center; gap: 10px; font-size: var(--cx-fs-sm); color: var(--cx-fg-muted); }
+.cx-theme .cx-sheet-progress-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--cx-field); overflow: hidden; }
+.cx-theme .cx-sheet-progress-bar > div { height: 100%; background: var(--cx-accent); transition: width 200ms var(--cx-ease); }
+.cx-theme .cx-sheet-done { margin-top: 10px; display: flex; align-items: center; gap: 8px; font-size: var(--cx-fs-sm); color: var(--cx-green); }
+.cx-theme .cx-sheet-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--cx-line);
+}

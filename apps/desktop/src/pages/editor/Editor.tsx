@@ -17,6 +17,7 @@ import { TitleBar } from "./shell/TitleBar";
 import { MediaPane } from "./shell/MediaPane";
 import { PreviewPane } from "./shell/PreviewPane";
 import { InspectorPane } from "./shell/InspectorPane";
+import { ExportSheet, type ExportSheetOpts } from "./shell/ExportSheet";
 import "./concat-theme.css";
 import type { Asset } from "@/pages/library/model";
 import type { ScreenRecording } from "@/lib/types";
@@ -1225,7 +1226,7 @@ export function Editor() {
   };
 
   const runExport = useCallback(
-    async (outputPath: string | null, overwrite: boolean) => {
+    async (outputPath: string | null, overwrite: boolean, opts?: ExportSheetOpts) => {
       if (!projectId) return;
       setExporting(true);
       setExportStage(null);
@@ -1249,8 +1250,14 @@ export function Editor() {
         const report = await invoke<ExportReport>("editor_export", {
           projectId,
           presetId: exportPreset,
-          includeAnnotations,
-          quality: exportQuality,
+          includeAnnotations: opts?.includeAnnotations ?? includeAnnotations,
+          quality: opts?.quality ?? exportQuality,
+          bitrateKbps: opts?.bitrateKbps,
+          container: opts?.container,
+          videoCodec: opts?.videoCodec,
+          fps: opts?.fps,
+          resolution: opts?.resolution,
+          aspect: opts?.aspect,
           outputPath,
           overwrite,
         });
@@ -1277,11 +1284,25 @@ export function Editor() {
     [projectId, exportPreset, exportQuality, includeAnnotations],
   );
 
+  // W-073 P6: export goes through the Concat-parity sheet; handleExport
+  // (footer button / future Ctrl+E) just opens it.
+  const [exportSheetOpen, setExportSheetOpen] = useState(false);
+  const [lastExportOpts, setLastExportOpts] = useState<ExportSheetOpts | null>(null);
   const handleExport = useCallback(() => {
     if (!projectId || exporting) return;
-    // overwrite=false first: if the file exists the backend refuses so we can ask.
-    void runExport(resolvedOutputPath(), false);
-  }, [projectId, exporting, runExport, exportFolder, exportName, exportPreset]);
+    setExportSheetOpen(true);
+  }, [projectId, exporting]);
+  const submitSheetExport = useCallback(
+    (opts: ExportSheetOpts) => {
+      setLastExportOpts(opts);
+      void runExport(opts.outputPath ?? null, false, opts);
+    },
+    [runExport],
+  );
+  const againSheetExport = useCallback(() => {
+    if (!lastExportOpts) return;
+    void runExport(lastExportOpts.outputPath ?? null, true, lastExportOpts);
+  }, [lastExportOpts, runExport]);
 
   // W-070.25: export the composited frame at the current playhead as a PNG. The
   // backend renders it (SceneCompositor parity path) and opens a native save
@@ -1621,7 +1642,7 @@ export function Editor() {
                 onChapterPrev={chapterPrev}
                 onChapterNext={chapterNext}
                 onShortcuts={() => setCheatsheetOpen(true)}
-                onExport={() => void pickExportFolder()}
+                onExport={() => setExportSheetOpen(true)}
                 exporting={exporting}
               />
               <MediaPane
@@ -1960,6 +1981,33 @@ export function Editor() {
           await runExport(path, true);
         }}
       />
+
+      {project && (
+        <ExportSheet
+          open={exportSheetOpen}
+          onOpenChange={setExportSheetOpen}
+          projectTitle={project.title || t("Editor")}
+          captureW={project.capture.width}
+          captureH={project.capture.height}
+          projectFps={editorFps}
+          durationMs={durationMs}
+          folder={exportFolder}
+          fileName={exportName || exportPreset}
+          includeAnnotations={includeAnnotations}
+          exporting={exporting}
+          pct={exportPct}
+          stageLabel={exportStage ? stageLabel(exportStage) : t("Exporting…")}
+          done={exportDone}
+          outputPath={exportOutput}
+          onPickFolder={() => void pickExportFolder()}
+          onFileName={setExportName}
+          onIncludeAnnotations={setIncludeAnnotations}
+          onExport={submitSheetExport}
+          onCancelExport={() => void cancelExport()}
+          onReveal={(p) => void reveal(p)}
+          onAgain={againSheetExport}
+        />
+      )}
     </main>
   );
 }

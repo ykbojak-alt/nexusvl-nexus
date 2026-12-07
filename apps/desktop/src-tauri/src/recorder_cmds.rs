@@ -1674,6 +1674,14 @@ pub async fn editor_export(
     // `false` surfaces the engine's "output exists" error so the UI can ask
     // before overwriting; `None`/`true` keeps the legacy overwrite behavior.
     overwrite: Option<bool>,
+    // W-073 P6: Concat-parity export controls. All optional — `None` keeps
+    // preset/catalog defaults. Explicit values win over the preset in
+    // `presets::resolve` (document export.* > preset > engine default).
+    container: Option<String>,
+    video_codec: Option<String>,
+    fps: Option<u32>,
+    resolution: Option<nexusvl_editor_engine::document::ExportResolution>,
+    aspect: Option<String>,
 ) -> R<Value> {
     enabled(&app)?;
     let recordings_root = app.core.paths.movies.join("Recordings");
@@ -1723,6 +1731,43 @@ pub async fn editor_export(
     }
     doc.export.crf = crf;
     doc.export.bitrate_kbps = bitrate_kbps;
+    // W-073 P6 explicit overrides — validated, then written onto doc.export
+    // so presets::resolve merges them over the preset values.
+    if let Some(c) = container.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let c = c.to_lowercase();
+        // Engine E5-CORE export supports mp4/mov only (export.rs container gate).
+        if !matches!(c.as_str(), "mp4" | "mov") {
+            return Err(format!("unsupported export container: {c}"));
+        }
+        doc.export.container = Some(c);
+    }
+    if let Some(c) = video_codec.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let c = c.to_lowercase();
+        // Software encoders the engine can actually invoke (encoder_probe).
+        if !matches!(c.as_str(), "h264" | "hevc" | "h265" | "vp9" | "av1") {
+            return Err(format!("unsupported export video codec: {c}"));
+        }
+        doc.export.video_codec = Some(if c == "h265" { "hevc".into() } else { c });
+    }
+    if let Some(f) = fps {
+        if !(1..=240).contains(&f) {
+            return Err(format!("unsupported export fps: {f}"));
+        }
+        doc.export.fps = Some(f);
+    }
+    if let Some(r) = resolution {
+        if r.w == 0 || r.h == 0 || r.w % 2 != 0 || r.h % 2 != 0 || r.w > 7680 || r.h > 4320 {
+            return Err(format!("unsupported export resolution: {}x{}", r.w, r.h));
+        }
+        doc.export.resolution = Some(r);
+    }
+    if let Some(a) = aspect.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let a = a.to_string();
+        if !matches!(a.as_str(), "16:9" | "9:16" | "1:1" | "4:5" | "source") {
+            return Err(format!("unsupported export aspect: {a}"));
+        }
+        doc.export.aspect = Some(a);
+    }
     if !include_annotations {
         doc.tracks.annotations.enabled = false;
         doc.source.annotations = None;
