@@ -160,6 +160,51 @@
 .cx-theme .cx-chip[data-active] { background: var(--cx-accent); color: var(--cx-accent-ink); }
 .cx-theme .cx-chip:hover:not([data-active]) { background: var(--cx-field-hover); color: var(--cx-fg); }
 
+/* IconButton inside the Concat surface. The shared component ships light-theme
+   defaults for its pressed/secondary fills (#f0f0f0 etc.) and only swaps to
+   dark under .dark / [data-theme="dark"], which this shell does not set — so on
+   the dark editor an activated tool rendered near-white-on-white. Map the
+   component's tokens onto Concat tokens, and make a checked tool a lime glyph
+   on a well chip, matching Slint's IconButton checked state (panel.slint). */
+.cx-theme .ui-icb {
+  --ui-icb-icon: var(--cx-fg-muted);
+  --ui-icb-hover: var(--cx-fg-hot);
+  --ui-icb-ink: var(--cx-fg);
+  --ui-icb-fill: var(--cx-field);
+  --ui-icb-pressed: var(--cx-field-active);
+  --ui-icb-surface: var(--cx-raised);
+  --ui-icb-surface-hover: var(--cx-field-hover);
+  --ui-icb-surface-shadow: 0 0 0 1px var(--cx-line);
+  --ui-icb-line: transparent;
+}
+.cx-theme .ui-icb[data-variant="secondary"][aria-pressed="true"] {
+  background: var(--cx-well);
+  color: var(--cx-accent);
+}
+.cx-theme .ui-icb[data-variant="secondary"][aria-pressed="true"]:hover:not(:disabled) { color: var(--cx-accent-hover); }
+
+/* VU-meter column (gap-matrix §3, vu-meter.slint). The stub markup is three
+   bars at each lane's right edge; restyle it into a mini L/R pair sitting on
+   a shared floor with the programme-meter ramp (green→yellow→red). No level is
+   computed here — the Rust audio engine publishes the fills (W-073 P2). */
+.cx-theme .cp-editor-tracks-vu {
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  padding: 3px 0;
+}
+.cx-theme .cp-editor-tracks-vu i {
+  width: 3px;
+  flex: 0 0 auto;
+  border-radius: 1px;
+  opacity: 0.85;
+}
+.cx-theme .cp-editor-tracks-vu i:nth-child(1) { height: 34%; background: var(--cx-meter-low); }
+.cx-theme .cp-editor-tracks-vu i:nth-child(2) { height: 58%; background: var(--cx-meter-mid); }
+.cx-theme .cp-editor-tracks-vu i:nth-child(3) { height: 82%; background: var(--cx-meter-high); }
+.cx-theme .cp-editor-tracks-row.is-muted .cp-editor-tracks-vu i { opacity: 0.25; }
+
 /* ── P1 shell layout (spec 01-layout.md) ─────────────────────────────── */
 
 .cx-theme .cx-titlebar {
@@ -520,19 +565,26 @@
   transition: background 100ms var(--cx-ease);
 }
 .cx-theme .cx-section-head:hover { background: var(--cx-field); }
+/* Keeps the chevron on the trailing edge whether or not a summary is present */
+.cx-theme .cx-section-head > :last-child { margin-left: auto; }
+/* Summary is a folded-state readout only (panel.slint:170) — hide it when open */
+.cx-theme .cx-section-head[aria-expanded="true"] .cx-section-summary { display: none; }
 .cx-theme .cx-section-summary {
   flex: 1;
   font-size: var(--cx-fs-sm);
   font-weight: 400;
+  font-family: "Hanken Grotesk", "Geist", system-ui, sans-serif;
   color: var(--cx-fg-dim);
   text-align: right;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cx-theme .cx-section-body { padding: 4px 14px 12px; display: flex; flex-direction: column; gap: 2px; }
+/* SectionBody: padding-top 4, bottom 12, row gap Theme.gap (6) — panel.slint:183-191 */
+.cx-theme .cx-section-body { padding: 4px 14px 12px; display: flex; flex-direction: column; gap: var(--cx-gap); }
 .cx-theme .cx-subhead { font-size: var(--cx-fs-xs); color: var(--cx-fg-dim); text-transform: uppercase; letter-spacing: 0.04em; padding: 8px 0 4px; }
-.cx-theme .cx-note { font-size: var(--cx-fs-sm); color: var(--cx-fg-dim); padding: 6px 0; }
+/* Note: fs-prose 13, fg-muted (NOT fg-dim), pad-top 2 / bottom 4 — controls.slint:697-711 */
+.cx-theme .cx-note { font-size: var(--cx-fs-prose); color: var(--cx-fg-muted); padding: 2px 0 4px; }
 
 .cx-theme .cx-switch {
   width: 30px;
@@ -558,7 +610,8 @@
   transition: transform 120ms var(--cx-ease);
 }
 .cx-theme .cx-switch[data-on] .cx-switch-knob { transform: translateX(13px); background: var(--cx-on-accent); }
-.cx-theme .cx-switchrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; font-size: var(--cx-fs); color: var(--cx-fg); }
+/* SwitchRow: min-height Theme.h(28), label fg-muted, spacing 6 — controls.slint:634-663 */
+.cx-theme .cx-switchrow { display: flex; align-items: center; justify-content: space-between; gap: var(--cx-gap); min-height: var(--cx-h); font-size: var(--cx-fs); color: var(--cx-fg-muted); }
 
 .cx-theme .cx-select { flex: 0 0 auto; width: 100%; min-width: 0; }
 .cx-theme select.cx-field { appearance: none; }
