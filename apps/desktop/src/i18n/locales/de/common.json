@@ -942,5 +942,7 @@
   "Only rendered": "Nur gerenderte",
   "No filters match your search": "Keine Filter passen zur Suche",
   "The engine does not draw filters yet": "Die Engine zeichnet Filter noch nicht",
-  "{rendering} of {total} render": "{rendering} von {total} rendern"
+  "{rendering} of {total} render": "{rendering} von {total} rendern",
+  "Heard in preview and on export": "Hörbar in der Vorschau und im Export",
+  "Rendered on export": "Wird im Export gerendert"
 }

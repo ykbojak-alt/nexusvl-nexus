@@ -942,5 +942,7 @@
   "Only rendered": "Solo renderizados",
   "No filters match your search": "Ningún filtro coincide con la búsqueda",
   "The engine does not draw filters yet": "El motor aún no dibuja filtros",
-  "{rendering} of {total} render": "{rendering} de {total} se renderizan"
+  "{rendering} of {total} render": "{rendering} de {total} se renderizan",
+  "Heard in preview and on export": "Se oye en la vista previa y en la exportación",
+  "Rendered on export": "Se renderiza en la exportación"
 }

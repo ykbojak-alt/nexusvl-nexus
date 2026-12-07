@@ -933,5 +933,7 @@
   "Only rendered": "Только те, что рисуются",
   "No filters match your search": "Нет фильтров по запросу",
   "The engine does not draw filters yet": "Движок пока не рисует фильтры",
-  "{rendering} of {total} render": "{rendering} из {total} рисуются"
+  "{rendering} of {total} render": "{rendering} из {total} рисуются",
+  "Heard in preview and on export": "Слышно в превью и при экспорте",
+  "Rendered on export": "Рендерится при экспорте"
 }

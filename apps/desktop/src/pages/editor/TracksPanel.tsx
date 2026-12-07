@@ -15,6 +15,8 @@ import {
   Add01Icon,
   ArrowDown01Icon,
   ArrowUp01Icon,
+  Activity01Icon,
+  SparklesIcon,
   Cancel01Icon,
   ClipboardCopyIcon,
   ClipboardPasteIcon,
@@ -91,6 +93,8 @@ import {
 } from "./tracks";
 import { Filmstrip, Waveform } from "./clipMedia";
 import { Dopesheet } from "./Dopesheet";
+import { buildClipBadges, type BadgeState } from "./clipBadges";
+import { byId } from "./effects/effects.data";
 import { outMsAtContentTick, keyframeTickAt, ticksToMs } from "./keyframes";
 
 // Minimum visible span when zoomed in — 1 s keeps clips grabbable.
@@ -1749,6 +1753,48 @@ export function TracksPanel({
   );
 }
 
+// W-075 P4: compact badge strip on a clip — applied effects + keyframe params,
+// coloured by honest render reality. Click selects the clip (the inspector
+// shows the detail; there is no timeline→panel tab switch to reuse).
+const BADGE_STATE_KEY: Record<BadgeState, () => string> = {
+  live: () => t("Heard in preview and on export"),
+  export: () => t("Rendered on export"),
+  none: () => t("Not rendered in export"),
+};
+
+function ClipBadges({ clip, onSelect }: { clip: TrackClip; onSelect: () => void }) {
+  const badges = useMemo(() => buildClipBadges(clip, byId), [clip]);
+  if (badges.length === 0) return null;
+  return (
+    <span className="cp-editor-tracks-clip-badges" aria-hidden="true">
+      {badges.map((b) => {
+        const icon = b.kind === "effect" ? SparklesIcon : Activity01Icon;
+        const stateLabel = BADGE_STATE_KEY[b.state]();
+        const title = `${b.kind === "effect" ? t("Effects") : t("Keyframes")} · ${b.label} · ${stateLabel}`;
+        return (
+          <span
+            key={`${b.kind}:${b.id}`}
+            className={`cp-editor-tracks-clip-badge is-${b.kind} is-${b.state}`}
+            title={title}
+            data-kind={b.kind}
+            data-state={b.state}
+            onPointerDown={(e) => {
+              // Don't start a clip drag; a click just selects the clip.
+              e.stopPropagation();
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect();
+            }}
+          >
+            <Icon icon={icon} size={10} />
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 function MarkerRow({
   marker,
   onSeek,
@@ -1989,6 +2035,7 @@ function ClipView({
       <span className="cp-editor-tracks-clip-handle cp-editor-tracks-clip-handle-start" onPointerDown={(e) => onBeginDrag(e, "start")} />
       {clip.transitionIn && <span className="cp-editor-tracks-clip-tr cp-editor-tracks-clip-tr-in" title={transitionHint(clip.transitionIn)} />}
       <span className="cp-editor-tracks-clip-name">{clip.text ? clip.text.text || t("Text clip") : clip.source.file}</span>
+      <ClipBadges clip={clip} onSelect={onSelect} />
       {speed != null && (
         <span className="cp-editor-tracks-clip-rate" aria-live="polite">
           {Math.round(speed * 100)}%

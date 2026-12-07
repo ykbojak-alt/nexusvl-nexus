@@ -1442,3 +1442,31 @@
   z-index: 5;
   box-shadow: 0 0 0 2px var(--accent, #6b8afd);
 }
+
+/* W-075 P4: clip badge strip — effects + keyframe params, coloured by render
+   reality (live = preview+export, export = export only, none = not rendered). */
+.cp-editor-tracks-clip-badges {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+  z-index: 2;
+}
+.cp-editor-tracks-clip-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  pointer-events: auto;
+  cursor: pointer;
+  color: var(--ink-0, #f5f5f7);
+  background: rgba(0, 0, 0, 0.42);
+}
+.cp-editor-tracks-clip-badge.is-live { color: var(--meter-low, #34c759); }
+.cp-editor-tracks-clip-badge.is-export { color: var(--accent, #6b8afd); }
+.cp-editor-tracks-clip-badge.is-none { color: var(--ink-3, #6e6e73); }
+.cp-editor-tracks-clip-badge:hover { background: rgba(0, 0, 0, 0.6); }

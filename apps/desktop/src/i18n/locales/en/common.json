@@ -930,5 +930,7 @@
   "Only rendered": "Only rendered",
   "No filters match your search": "No filters match your search",
   "The engine does not draw filters yet": "The engine does not draw filters yet",
-  "{rendering} of {total} render": "{rendering} of {total} render"
+  "{rendering} of {total} render": "{rendering} of {total} render",
+  "Heard in preview and on export": "Heard in preview and on export",
+  "Rendered on export": "Rendered on export"
 }

@@ -942,5 +942,7 @@
   "Only rendered": "렌더링되는 것만",
   "No filters match your search": "검색과 일치하는 필터가 없습니다",
   "The engine does not draw filters yet": "엔진이 아직 필터를 렌더링하지 않습니다",
-  "{rendering} of {total} render": "{total}개 중 {rendering}개 렌더링"
+  "{rendering} of {total} render": "{total}개 중 {rendering}개 렌더링",
+  "Heard in preview and on export": "미리보기와 내보내기 모두에서 재생됨",
+  "Rendered on export": "내보내기에서 렌더링됨"
 }

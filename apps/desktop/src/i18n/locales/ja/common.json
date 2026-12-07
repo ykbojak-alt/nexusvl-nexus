@@ -942,5 +942,7 @@
   "Only rendered": "描画されるもののみ",
   "No filters match your search": "検索に一致するフィルターがありません",
   "The engine does not draw filters yet": "エンジンはまだフィルターを描画しません",
-  "{rendering} of {total} render": "{total} 中 {rendering} 件描画"
+  "{rendering} of {total} render": "{total} 中 {rendering} 件描画",
+  "Heard in preview and on export": "プレビューと書き出しの両方で再生",
+  "Rendered on export": "書き出しで描画"
 }
