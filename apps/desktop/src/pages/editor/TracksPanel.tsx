@@ -997,6 +997,25 @@ export function TracksPanel({
     },
     [mapKeyframes],
   );
+  // W-075 P2B: the dopesheet hands a whole new track list per discrete edit
+  // (drag commits once on pointer-up; add/remove are single calls). Write it to
+  // the selected clip and hand `onChange` WITHOUT transient — a non-transient
+  // change is exactly ONE undo step (Editor.changeLayers commits the baseline),
+  // so Ctrl+Z reverts a whole dopesheet edit, same as any other discrete edit.
+  const writeKeyframes = useCallback(
+    (next: ClipKeyframeTrack[]) => {
+      if (!selected) return;
+      const clip = selected.clip;
+      onChange(
+        layers.map((l) =>
+          l.id === selected.layer.id
+            ? { ...l, clips: l.clips.map((c) => (c.id === clip.id ? { ...c, keyframes: next } : c)) }
+            : l,
+        ),
+      );
+    },
+    [selected, layers, onChange],
+  );
   // W-075 P6: jump the playhead to the prev/next key of the selected clip. If a
   // key/param is selected, navigate that track; otherwise navigate every track
   // (keys live in source ticks → convert to timeline ms with the bridge).
@@ -1538,14 +1557,18 @@ export function TracksPanel({
           <div className="cp-editor-tracks-vu" aria-hidden="true" />
         </div>
 
-        {/* W-075 P1: dopesheet under the ruler, sharing the same `view` so its
-           diamonds line up with the ruler's to the pixel. */}
+        {/* W-075 P1/P2B: dopesheet under the ruler, sharing the same `view` so
+           its diamonds line up with the ruler's to the pixel; live editing
+           writes the clip's keyframes in one undo step. */}
         <Dopesheet
           clip={selected?.clip ?? null}
           outEndMs={selected ? clipOutEndMs(selected.clip) : 0}
           view={view}
           selectedKey={selKey}
           onSelectKey={(k) => setSelKey(k)}
+          onEditKeyframes={writeKeyframes}
+          fps={fps}
+          snapEnabled={snapEnabled}
         />
 
         <div className="cp-editor-tracks-layers" ref={layersRef} onPointerDown={beginMarquee}>
