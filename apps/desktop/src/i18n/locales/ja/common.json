@@ -949,5 +949,15 @@
   "Next key": "次のキー",
   "Select a clip to navigate its keys": "クリップを選択するとキーを移動できます",
   "No keyframes on this clip": "このクリップにキーはありません",
-  "All parameters": "すべてのパラメーター"
+  "All parameters": "すべてのパラメーター",
+  "Copy chain to…": "チェーンをコピー…",
+  "Clear chain": "チェーンをクリア",
+  "Applied in order, top to bottom": "上から順に適用されます",
+  "No other clips in this project": "このプロジェクトに他のクリップはありません",
+  "Replace this clip's effects": "このクリップのエフェクトを置き換え",
+  "Copy here": "ここにコピー",
+  "at {ms} ms": "{ms} ms 時点",
+  "Replace": "置き換え",
+  "Already first": "すでに先頭",
+  "Already last": "すでに末尾"
 }

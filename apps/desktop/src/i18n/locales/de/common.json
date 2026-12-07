@@ -949,5 +949,15 @@
   "Next key": "Nächster Keyframe",
   "Select a clip to navigate its keys": "Wähle einen Clip, um durch seine Keyframes zu springen",
   "No keyframes on this clip": "Dieser Clip hat keine Keyframes",
-  "All parameters": "Alle Parameter"
+  "All parameters": "Alle Parameter",
+  "Copy chain to…": "Effektkette kopieren nach…",
+  "Clear chain": "Kette leeren",
+  "Applied in order, top to bottom": "In Reihenfolge angewendet, von oben nach unten",
+  "No other clips in this project": "Keine anderen Clips in diesem Projekt",
+  "Replace this clip's effects": "Effekte dieses Clips ersetzen",
+  "Copy here": "Hierhin kopieren",
+  "at {ms} ms": "bei {ms} ms",
+  "Replace": "Ersetzen",
+  "Already first": "Bereits erste",
+  "Already last": "Bereits letzte"
 }

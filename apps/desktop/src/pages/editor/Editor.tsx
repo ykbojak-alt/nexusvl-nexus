@@ -1380,6 +1380,22 @@ export function Editor() {
     [layers, selectedClipId, changeLayers],
   );
 
+  // W-075-P5: patch a clip by id, not just the selected one — the effect-chain
+  // "copy to…" writes into another clip. Same merge semantics as the above.
+  const patchClipById = useCallback(
+    (clipId: string, patch: Partial<TrackClip>) => {
+      const owner = layers.find((l) => l.clips.some((c) => c.id === clipId));
+      if (!owner) return;
+      const next = layers.map((l) =>
+        l.id === owner.id
+          ? { ...l, clips: l.clips.map((c) => (c.id === clipId ? { ...c, ...patch } : c)) }
+          : l,
+      );
+      changeLayers(next);
+    },
+    [layers, changeLayers],
+  );
+
   // Generate a narration audio layer from captions.json (tracked task). The
   // backend itself rejects when there is no transcript — we surface that error
   // rather than pre-checking, so the button stays simple.
@@ -1971,6 +1987,7 @@ export function Editor() {
                 layers={layers}
                 selectedClipId={selectedClipId}
                 onPatchClip={patchSelectedClip}
+                onPatchClipById={patchClipById}
               />
               <PreviewPane
                 sizeLabel={`${project.capture.width} × ${project.capture.height}`}

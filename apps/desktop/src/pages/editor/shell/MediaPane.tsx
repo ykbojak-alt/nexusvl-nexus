@@ -68,6 +68,7 @@ export function MediaPane({
   layers,
   selectedClipId,
   onPatchClip,
+  onPatchClipById,
 }: {
   busy?: boolean;
   onPick: (a: Asset) => void;
@@ -78,6 +79,9 @@ export function MediaPane({
   layers?: TrackLayer[];
   selectedClipId?: string | null;
   onPatchClip?: (patch: Partial<TrackClip>) => void;
+  /** W-075 P5: patch an arbitrary clip by id — the effect-chain "copy to…"
+   *  writes into another clip, not just the selected one. */
+  onPatchClipById?: (clipId: string, patch: Partial<TrackClip>) => void;
 }) {
   const [page, setPage] = useState<(typeof PAGES)[number]>("Media");
   const [kind, setKind] = useState<PickKind | "">("");
@@ -155,12 +159,14 @@ export function MediaPane({
           layers={layers}
           selectedClipId={selectedClipId}
           onPatchClip={onPatchClip}
+          onPatchClipById={onPatchClipById}
         />
       ) : page === "Audio" ? (
         <EffectsPane
           layers={layers}
           selectedClipId={selectedClipId}
           onPatchClip={onPatchClip}
+          onPatchClipById={onPatchClipById}
           onlyKind="audio"
         />
       ) : page === "Transitions" ? (

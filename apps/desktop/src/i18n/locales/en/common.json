@@ -937,5 +937,15 @@
   "Next key": "Next key",
   "Select a clip to navigate its keys": "Select a clip to navigate its keys",
   "No keyframes on this clip": "No keyframes on this clip",
-  "All parameters": "All parameters"
+  "All parameters": "All parameters",
+  "Copy chain to…": "Copy chain to…",
+  "Clear chain": "Clear chain",
+  "Applied in order, top to bottom": "Applied in order, top to bottom",
+  "No other clips in this project": "No other clips in this project",
+  "Replace this clip's effects": "Replace this clip's effects",
+  "Copy here": "Copy here",
+  "at {ms} ms": "at {ms} ms",
+  "Replace": "Replace",
+  "Already first": "Already first",
+  "Already last": "Already last"
 }

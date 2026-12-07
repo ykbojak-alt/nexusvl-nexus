@@ -940,5 +940,15 @@
   "Next key": "Следующий ключ",
   "Select a clip to navigate its keys": "Выберите клип, чтобы переходить по его ключам",
   "No keyframes on this clip": "У клипа нет ключей",
-  "All parameters": "Все параметры"
+  "All parameters": "Все параметры",
+  "Copy chain to…": "Копировать цепочку в…",
+  "Clear chain": "Очистить цепочку",
+  "Applied in order, top to bottom": "Применяются по порядку, сверху вниз",
+  "No other clips in this project": "В проекте нет других клипов",
+  "Replace this clip's effects": "Заменить эффекты этого клипа",
+  "Copy here": "Скопировать сюда",
+  "at {ms} ms": "на {ms} мс",
+  "Replace": "Заменить",
+  "Already first": "Уже первая",
+  "Already last": "Уже последняя"
 }

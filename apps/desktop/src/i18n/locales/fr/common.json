@@ -949,5 +949,15 @@
   "Next key": "Clé suivante",
   "Select a clip to navigate its keys": "Sélectionnez un clip pour naviguer parmi ses clés",
   "No keyframes on this clip": "Ce clip n'a pas de clés",
-  "All parameters": "Tous les paramètres"
+  "All parameters": "Tous les paramètres",
+  "Copy chain to…": "Copier la chaîne vers…",
+  "Clear chain": "Vider la chaîne",
+  "Applied in order, top to bottom": "Appliqués dans l'ordre, de haut en bas",
+  "No other clips in this project": "Aucun autre clip dans ce projet",
+  "Replace this clip's effects": "Remplacer les effets de ce clip",
+  "Copy here": "Copier ici",
+  "at {ms} ms": "à {ms} ms",
+  "Replace": "Remplacer",
+  "Already first": "Déjà en premier",
+  "Already last": "Déjà en dernier"
 }

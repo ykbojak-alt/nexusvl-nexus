@@ -949,5 +949,15 @@
   "Next key": "다음 키",
   "Select a clip to navigate its keys": "키를 이동하려면 클립을 선택하세요",
   "No keyframes on this clip": "이 클립에는 키가 없습니다",
-  "All parameters": "모든 매개변수"
+  "All parameters": "모든 매개변수",
+  "Copy chain to…": "체인 복사…",
+  "Clear chain": "체인 지우기",
+  "Applied in order, top to bottom": "위에서부터 순서대로 적용됩니다",
+  "No other clips in this project": "이 프로젝트에 다른 클립이 없습니다",
+  "Replace this clip's effects": "이 클립의 효과 바꾸기",
+  "Copy here": "여기에 복사",
+  "at {ms} ms": "{ms} ms 지점",
+  "Replace": "바꾸기",
+  "Already first": "이미 첫 번째",
+  "Already last": "이미 마지막"
 }

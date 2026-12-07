@@ -19,7 +19,13 @@
 import { t, tAny } from "@/i18n";
 import { useMemo, useState } from "react";
 import { Icon } from "@/parts";
-import { Delete02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowDown02Icon,
+  ArrowUp02Icon,
+  Copy01Icon,
+  Delete02Icon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
 import {
   CATALOGUE,
   KIND_TABS,
@@ -32,12 +38,36 @@ import {
   type EffectKind,
 } from "./effects.data";
 import { countRendering, filterRenderable } from "./catalogue-filter";
+import {
+  canTake,
+  clearChain,
+  copyChain,
+  kindTarget,
+  moveDown,
+  moveUp,
+  type ChainTarget,
+} from "./effects-chain";
 import { Param, SelectField, SwitchRow } from "../inspector/controls";
-import type { ClipEffect, TrackClip, TrackLayer } from "../tracks";
+import { renderLaneKind, type ClipEffect, type TrackClip, type TrackLayer } from "../tracks";
 import "./effects.css";
 
 /** The lane kind of the selected clip, which decides what it can take. */
 type ClipTarget = "audio" | "visual";
+
+/** The clip family an entry lives on, from its lane's render kind. */
+function layerTarget(layer: TrackLayer): ChainTarget {
+  return kindTarget(renderLaneKind(layer.kind));
+}
+
+/** A short human label for a clip: text payload, else the source file name. */
+function clipTitle(c: TrackClip): string {
+  if (c.text) {
+    const s = c.text.text.trim();
+    if (s) return s.length > 28 ? `${s.slice(0, 28)}…` : s;
+  }
+  const base = c.source.file.split(/[\\/]/).pop();
+  return base || c.id.slice(0, 8);
+}
 
 function findClip(
   layers: TrackLayer[],
@@ -46,7 +76,7 @@ function findClip(
   if (!clipId) return null;
   for (const layer of layers) {
     const clip = layer.clips.find((c) => c.id === clipId);
-    if (clip) return { clip, target: layer.kind === "audio" ? "audio" : "visual" };
+    if (clip) return { clip, target: layerTarget(layer) };
   }
   return null;
 }
@@ -217,11 +247,14 @@ export function EffectsPane({
   layers = [],
   selectedClipId = null,
   onPatchClip,
+  onPatchClipById,
   onlyKind,
 }: {
   layers?: TrackLayer[];
   selectedClipId?: string | null;
   onPatchClip?: (patch: Partial<TrackClip>) => void;
+  /** W-075 P5: write a chain into another clip (the "copy to…" target). */
+  onPatchClipById?: (clipId: string, patch: Partial<TrackClip>) => void;
   /** Pin to one kind (the Audio page) and hide the kind tabs. */
   onlyKind?: EffectKind;
 }) {
@@ -229,6 +262,7 @@ export function EffectsPane({
   const [q, setQ] = useState("");
   const [renderedOnly, setRenderedOnly] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [copyOpen, setCopyOpen] = useState(false);
 
   const found = useMemo(() => findClip(layers, selectedClipId), [layers, selectedClipId]);
   const clip = found?.clip ?? null;
@@ -277,6 +311,62 @@ export function EffectsPane({
     writeChain(chain.filter((e) => e.id !== id));
     if (openId === id) setOpenId(null);
   };
+
+  // W-075-P5: reorder — operate on the FULL chain by id so the engine's
+  // render order (array index) is what changes. On the scoped (Audio) page the
+  // hidden visual packages stay put; we step past them to the nearest *shown*
+  // neighbour so the visible order and the result agree.
+  const move = (id: string, dir: "up" | "down") => {
+    const sIdx = shownChain.findIndex((e) => e.id === id);
+    if (sIdx < 0) return;
+    const nbIdx = dir === "up" ? sIdx - 1 : sIdx + 1;
+    if (nbIdx < 0 || nbIdx >= shownChain.length) return;
+    if (!onlyKind) {
+      writeChain(dir === "up" ? moveUp(chain, sIdx) : moveDown(chain, sIdx));
+      return;
+    }
+    const neighborId = shownChain[nbIdx].id;
+    const i = chain.findIndex((e) => e.id === id);
+    const j = chain.findIndex((e) => e.id === neighborId);
+    if (i < 0 || j < 0) return;
+    const next = chain.slice();
+    [next[i], next[j]] = [next[j], next[i]];
+    writeChain(next);
+  };
+
+  // Copy this clip's chain onto another clip: a deep copy, replacing the
+  // target's chain (the picker says "Replace" so there is no surprise).
+  const copyTo = (targetClipId: string) => {
+    if (!onPatchClipById) return;
+    onPatchClipById(targetClipId, { effects: copyChain(chain) });
+    setCopyOpen(false);
+  };
+
+  const clear = () => {
+    onPatchClip?.({ effects: clearChain() });
+    setOpenId(null);
+  };
+
+  // Candidate clips for "copy to…": every clip but the source, each with a
+  // compatibility verdict (kind-aware, like apply) so incompatible targets
+  // are disabled with a reason instead of silently hidden.
+  const copyTargets = useMemo(() => {
+    if (!clip) return [];
+    const kinds = chain.map((e) => byId(e.id)?.kind ?? "effect");
+    const out: { clip: TrackClip; layer: TrackLayer; ok: boolean; replace: boolean }[] = [];
+    for (const layer of layers) {
+      for (const c of layer.clips) {
+        if (c.id === clip.id) continue;
+        const ok = canTake(kinds, layerTarget(layer));
+        out.push({ clip: c, layer, ok, replace: (c.effects?.length ?? 0) > 0 });
+      }
+    }
+    return out;
+  }, [clip, layers, chain]);
+
+  // The chain's family, for the "incompatible" title (audio chain ⇒ audio clips).
+  const chainTarget: ChainTarget =
+    chain.length > 0 ? kindTarget(byId(chain[0].id)?.kind ?? "effect") : "visual";
 
   // Why the open package cannot be applied right now, if it cannot.
   const openHint = useMemo(() => {
@@ -362,14 +452,78 @@ export function EffectsPane({
             <div className="cx-fx-applied-head">
               <b>{scoped ? t("Applied audio effects") : t("Applied effects")}</b>
               <span>{shownChain.length ? t("{n} applied", { n: shownChain.length }) : ""}</span>
+              {chain.length > 0 && (
+                <div className="cx-fx-applied-actions">
+                  <button
+                    type="button"
+                    className="cx-iconbtn"
+                    title={t("Copy chain to…")}
+                    onClick={() => setCopyOpen((v) => !v)}
+                    data-active={copyOpen ? "" : undefined}
+                  >
+                    <Icon icon={Copy01Icon} size={14} />
+                    {t("Copy chain to…")}
+                  </button>
+                  <button
+                    type="button"
+                    className="cx-iconbtn"
+                    title={t("Clear chain")}
+                    onClick={clear}
+                  >
+                    {t("Clear chain")}
+                  </button>
+                </div>
+              )}
             </div>
+
+            {chain.length > 0 && (
+              <div className="cx-fx-applied-order-note">{t("Applied in order, top to bottom")}</div>
+            )}
+
+            {copyOpen && chain.length > 0 && (
+              <div className="cx-fx-copy">
+                <div className="cx-fx-copy-head">{t("Copy chain to…")}</div>
+                {copyTargets.length === 0 ? (
+                  <div className="cx-fx-empty">{t("No other clips in this project")}</div>
+                ) : (
+                  copyTargets.map(({ clip: c, layer, ok, replace }) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className="cx-fx-copy-target"
+                      disabled={!ok || !onPatchClipById}
+                      title={
+                        ok
+                          ? replace
+                            ? t("Replace this clip's effects")
+                            : t("Copy here")
+                          : chainTarget === "audio"
+                            ? t("This effect applies to audio clips")
+                            : t("This effect applies to video clips")
+                      }
+                      onClick={() => copyTo(c.id)}
+                    >
+                      <span className="cx-fx-copy-name">{clipTitle(c)}</span>
+                      <span className="cx-fx-copy-meta">
+                        {layer.name} · {t("at {ms} ms", { ms: Math.round(c.timelineStartMs) })}
+                        {replace ? ` · ${t("Replace")}` : ""}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+
             {shownChain.length === 0 ? (
               <div className="cx-fx-empty">{t("No effects applied yet")}</div>
             ) : (
-              shownChain.map((e) => {
+              shownChain.map((e, idx) => {
                 const pkg = byId(e.id);
+                const firstShown = idx === 0;
+                const lastShown = idx === shownChain.length - 1;
                 return (
                   <div key={e.id} className="cx-fx-applied-row" data-off={e.enabled ? undefined : ""}>
+                    <span className="cx-fx-applied-order">{idx + 1}</span>
                     <button
                       type="button"
                       className="cx-iconbtn"
@@ -384,6 +538,24 @@ export function EffectsPane({
                     {pkg && !pkg.renders && (
                       <span className="cx-fx-applied-warn">{t("Soon")}</span>
                     )}
+                    <button
+                      type="button"
+                      className="cx-iconbtn cx-fx-move"
+                      disabled={firstShown}
+                      title={firstShown ? t("Already first") : t("Move up")}
+                      onClick={() => move(e.id, "up")}
+                    >
+                      <Icon icon={ArrowUp02Icon} size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="cx-iconbtn cx-fx-move"
+                      disabled={lastShown}
+                      title={lastShown ? t("Already last") : t("Move down")}
+                      onClick={() => move(e.id, "down")}
+                    >
+                      <Icon icon={ArrowDown02Icon} size={14} />
+                    </button>
                     {pkg && (
                       <button
                         type="button"
