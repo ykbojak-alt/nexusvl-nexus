@@ -810,6 +810,23 @@ impl PreviewSession {
                 Some(db) => 10f64.powf(db / 20.0),
                 None => clip.volume.unwrap_or(1.0),
             };
+            // A keyframed level **replaces** the static one — the export
+            // does the same (its volume filter with eval=frame takes
+            // the place of the static level). volume first, then gainDb:
+            // the export's order.
+            let kf_level = clip
+                .keyframes
+                .iter()
+                .find(|k| k.param == "volume" && !k.keys.is_empty())
+                .or_else(|| {
+                    clip.keyframes
+                        .iter()
+                        .find(|k| k.param == "gainDb" && !k.keys.is_empty())
+                });
+            let (gain_track, gain_track_is_db) = match kf_level {
+                Some(track) => (Some(track.clone()), track.param == "gainDb"),
+                None => (None, false),
+            };
             clip_beds.push(ClipBed {
                 src,
                 src_in_ms: p.src_in_ms,
@@ -820,6 +837,8 @@ impl PreviewSession {
                 transition_out: p.transition_out,
                 speed: p.speed,
                 gain,
+                gain_track,
+                gain_track_is_db,
                 fade_in_ms: clip.fade_in_ms,
                 fade_out_ms: clip.fade_out_ms,
             });
@@ -2121,6 +2140,82 @@ mod tests {
         let w2 = s.audio_frame(0).unwrap(); // frame 0 @10fps = [0,100ms)
         assert_eq!(w2.frames(), 4800);
         assert!(w2.samples.iter().any(|&x| x != 0.0));
+    }
+
+    #[test]
+    fn a_keyframed_level_moves_the_preview_level() {
+        use crate::keyframes::{ClipKey, Easing, KeyframeTrack};
+        use crate::time::ms_to_ticks;
+        let mut d = audio_doc(false, None);
+        // The level climbs from 0 to 1 over the clip's first second. The
+        // export renders this as a volume filter evaluated per frame; the
+        // preview must move with it (it used to keep the static level).
+        d.tracks.layers[0].clips[0].keyframes = vec![KeyframeTrack {
+            param: "volume".into(),
+            keys: vec![
+                ClipKey { at: ms_to_ticks(0), value: 0.0, easing: Easing::LINEAR },
+                ClipKey { at: ms_to_ticks(1_000), value: 1.0, easing: Easing::LINEAR },
+            ],
+        }];
+        let mut s = audio_session(
+            d,
+            AudioDecoderSet {
+                layers: vec![AudioDecoderSpec {
+                    file: "vo.wav".into(),
+                    decoder: Box::new(ConstAudio(0.5)),
+                    effect_chain: None,
+                }],
+                ..Default::default()
+            },
+        );
+        let w = s.audio_window(0, 100).unwrap();
+        // At the very start the level is 0 → silence.
+        assert!(
+            w.samples[0].abs() < 1e-6,
+            "the clip starts silent, got {}",
+            w.samples[0]
+        );
+        // At 50 ms the level is 0.05 of the source (0.5) → 0.025.
+        let frame = 50 * 48;
+        let value = w.samples[frame * 2];
+        assert!(
+            (value - 0.025).abs() < 0.002,
+            "got {value}, expected ~0.025"
+        );
+    }
+
+    #[test]
+    fn a_keyframed_gain_db_is_read_in_decibels() {
+        use crate::keyframes::{ClipKey, Easing, KeyframeTrack};
+        use crate::time::ms_to_ticks;
+        let mut d = audio_doc(false, None);
+        // -6 dB over the clip's first second, then 0 dB.
+        d.tracks.layers[0].clips[0].keyframes = vec![KeyframeTrack {
+            param: "gainDb".into(),
+            keys: vec![
+                ClipKey { at: ms_to_ticks(0), value: -6.0, easing: Easing::LINEAR },
+                ClipKey { at: ms_to_ticks(1_000), value: 0.0, easing: Easing::LINEAR },
+            ],
+        }];
+        let mut s = audio_session(
+            d,
+            AudioDecoderSet {
+                layers: vec![AudioDecoderSpec {
+                    file: "vo.wav".into(),
+                    decoder: Box::new(ConstAudio(0.5)),
+                    effect_chain: None,
+                }],
+                ..Default::default()
+            },
+        );
+        let w = s.audio_window(0, 100).unwrap();
+        // At the start: -6 dB → 10^(-6/20) ≈ 0.5012 of the source.
+        let expect = 0.5 * 10f32.powf(-6.0 / 20.0);
+        assert!(
+            (w.samples[0] - expect).abs() < 0.01,
+            "got {}, expected ~{expect}",
+            w.samples[0]
+        );
     }
 
     #[test]

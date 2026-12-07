@@ -311,6 +311,12 @@ pub(crate) struct ClipBed {
     /// Source ms advanced per output ms (`speed`).
     pub speed: f64,
     pub gain: f64,
+    /// A keyframed level: the track **replaces** the static gain, exactly as
+    /// the export's `volume=volume='…':eval=frame` replaces the static one.
+    /// `None` — the static gain stands.
+    pub gain_track: Option<crate::keyframes::KeyframeTrack>,
+    /// The track holds decibels (`gainDb`) rather than a linear factor.
+    pub gain_track_is_db: bool,
     pub fade_in_ms: i64,
     pub fade_out_ms: i64,
 }
@@ -430,8 +436,29 @@ impl AudioMixer {
             let oe = bed.out_end_ms;
             let tr_in = bed.transition_in;
             let tr_out = bed.transition_out;
+            // The keyframed level, copied out for the closure.
+            let gain_track = bed.gain_track.clone();
+            let gain_track_is_db = bed.gain_track_is_db;
+            let src_in = bed.src_in_ms as f64;
+            let clip_speed = bed.speed;
             let gain = move |ms: f64| {
-                let mut g = g_in;
+                // A keyframed level replaces the static gain (export
+                // parity): the value is read on the CONTENT clock —
+                // `content = (out_ms - clip_start) * speed + src_in` —
+                // the same clock the export's expression walks.
+                let mut g = match &gain_track {
+                    Some(track) => {
+                        let content_ms = src_in + (ms - os) * clip_speed;
+                        let tick = crate::time::ms_to_ticks(content_ms.round() as i64);
+                        let value = track.sample(tick).unwrap_or(0.0);
+                        if gain_track_is_db {
+                            10f64.powf(value / 20.0)
+                        } else {
+                            value
+                        }
+                    }
+                    None => g_in,
+                };
                 if fi > 0 {
                     g *= ((ms - os) / fi as f64).clamp(0.0, 1.0);
                 }
@@ -615,6 +642,8 @@ mod tests {
             transition_out: None,
             speed: 1.0,
             gain,
+            gain_track: None,
+            gain_track_is_db: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
         }
