@@ -37,6 +37,10 @@ required-features = ["cli"]
 nexusvl-recorder = { path = "../nexusvl-recorder" }
 serde.workspace = true
 serde_json.workspace = true
+# WGSL host (W-075 track C): naga parses and validates the effect shaders
+# without a GPU. `wgsl-in` is the WGSL front end; the rest of naga's
+# front ends and back ends stay off.
+naga = { version = "30", default-features = false, features = ["wgsl-in"] }
 sha2 = "0.10"
 tempfile = "3"
 thiserror.workspace = true

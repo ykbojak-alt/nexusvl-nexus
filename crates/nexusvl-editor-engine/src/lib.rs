@@ -34,6 +34,7 @@ pub mod scene;
 pub mod time;
 pub mod timeline;
 pub mod textclips;
+pub mod wgsl;
 pub mod zoom;
 
 /// Windows: console-subsystem children (ffmpeg/ffprobe) would flash a

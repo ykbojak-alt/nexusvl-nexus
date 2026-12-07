@@ -4309,6 +4309,7 @@ version = "0.7.0"
 dependencies = [
  "bytemuck",
  "glyphon",
+ "naga",
  "nexusvl-recorder",
  "pollster",
  "serde",

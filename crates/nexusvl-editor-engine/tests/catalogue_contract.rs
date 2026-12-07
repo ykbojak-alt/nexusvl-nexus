@@ -62,7 +62,9 @@ fn the_desktop_catalogue_and_the_engine_agree_on_what_renders() {
     // 25 Concat audio packages + 12 of ours.
     assert_eq!(live, 37, "the packages that really render");
 
-    // Every package the engine ships is in the catalogue, badged Live.
+    // Every package the engine ships is in the catalogue, and badged
+    // after what it can really do: a package with an ffmpeg chain renders
+    // (Live), a package with only a WGSL shader does not draw yet (Soon).
     for package in engine.packages() {
         // Aliases are plain words; canonical ids are author.name.
         if !package.id.contains('.') {
@@ -77,11 +79,19 @@ fn the_desktop_catalogue_and_the_engine_agree_on_what_renders() {
                     package.id
                 )
             });
-        assert!(
-            claims_live(entry),
-            "{} ships with the engine but is not badged Live",
-            package.id
-        );
+        if package.ffmpeg.is_some() {
+            assert!(
+                claims_live(entry),
+                "{} ships with an ffmpeg chain but is not badged Live",
+                package.id
+            );
+        } else {
+            assert!(
+                !claims_live(entry),
+                "{} has no ffmpeg chain yet but is badged Live",
+                package.id
+            );
+        }
     }
 }
 

@@ -134,6 +134,42 @@ pub struct FfmpegSpec {
     pub chain: String,
 }
 
+/// The colour space a format 2 shader works in — what its ~sample()~
+/// hands it and what its result is read back as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WgslSpace {
+    /// The working space as it is: linear light, 1.0 the white of an SDR
+    /// picture.
+    #[default]
+    Linear,
+    /// The display encoding: BT.1886's 2.4 gamma over the working space,
+    /// SDR white at 1.0, nothing clipped.
+    Display,
+    /// Log: ACEScct's curve over the working space.
+    Log,
+}
+
+/// The ~[wgsl]~ table: the shader file beside the manifest.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WgslSpec {
+    /// The shader file, beside the manifest. It declares
+    /// ~fn effect(uv: vec2<f32>) -> vec4<f32>~.
+    pub entry: String,
+    /// The space the shader works in.
+    #[serde(default)]
+    pub space: WgslSpace,
+    /// The shader's own source — filled in by the catalogue, which reads
+    /// the file beside the manifest. Empty until then.
+    #[serde(default)]
+    pub body: String,
+    /// The passes drawn before ~effect~, each into a picture of its own.
+    /// A package with more than one pass is not drawn by the host yet.
+    #[serde(default)]
+    pub passes: usize,
+}
+
 /// A parsed ~effect.toml~.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -170,6 +206,10 @@ pub struct EffectPackage {
     /// The ffmpeg backend, when the package has one.
     #[serde(default)]
     pub ffmpeg: Option<FfmpegSpec>,
+    /// The WGSL backend, when the package has one — Concat's visual
+    /// packages are shaders, not ffmpeg chains.
+    #[serde(default)]
+    pub wgsl: Option<WgslSpec>,
 }
 
 impl EffectPackage {
@@ -305,6 +345,42 @@ const BUILTIN: &[(&str, &str)] = &[
     ("concat.underwater", include_str!("../assets/effects/concat.underwater/effect.toml")),
     ("concat.vinyl", include_str!("../assets/effects/concat.vinyl/effect.toml")),
     ("concat.whisper", include_str!("../assets/effects/concat.whisper/effect.toml")),
+    ("concat.adjust", include_str!("../assets/effects/concat.adjust/effect.toml")),
+    ("concat.flicker", include_str!("../assets/effects/concat.flicker/effect.toml")),
+    ("concat.posterize", include_str!("../assets/effects/concat.posterize/effect.toml")),
+    ("concat.remove-black", include_str!("../assets/effects/concat.remove-black/effect.toml")),
+    ("concat.vignette", include_str!("../assets/effects/concat.vignette/effect.toml")),
+    ("concat.white-balance", include_str!("../assets/effects/concat.white-balance/effect.toml")),
+];
+
+/// The shaders of the built-in WGSL packages — Concat's visual packages,
+/// copied verbatim beside their manifests (see the README beside them).
+/// The host stitches each of them into the contract and compiles it.
+const BUILTIN_WGSL: &[(&str, &str)] = &[
+    (
+        "concat.adjust",
+        include_str!("../assets/effects/concat.adjust/effect.wgsl"),
+    ),
+    (
+        "concat.flicker",
+        include_str!("../assets/effects/concat.flicker/effect.wgsl"),
+    ),
+    (
+        "concat.posterize",
+        include_str!("../assets/effects/concat.posterize/effect.wgsl"),
+    ),
+    (
+        "concat.remove-black",
+        include_str!("../assets/effects/concat.remove-black/effect.wgsl"),
+    ),
+    (
+        "concat.vignette",
+        include_str!("../assets/effects/concat.vignette/effect.wgsl"),
+    ),
+    (
+        "concat.white-balance",
+        include_str!("../assets/effects/concat.white-balance/effect.wgsl"),
+    ),
 ];
 
 impl EffectCatalogue {
@@ -313,7 +389,14 @@ impl EffectCatalogue {
         let mut catalogue = EffectCatalogue::default();
         for (id, text) in BUILTIN {
             match parse_effect_toml(text) {
-                Ok(package) => {
+                Ok(mut package) => {
+                    if let Some(spec) = package.wgsl.as_mut() {
+                        spec.body = BUILTIN_WGSL
+                            .iter()
+                            .find(|(pkg, _)| *pkg == package.id)
+                            .map(|(_, body)| (*body).to_owned())
+                            .unwrap_or_default();
+                    }
                     catalogue.packages.insert(package.id.clone(), package.clone());
                     for alias in package.aliases.clone() {
                         catalogue.packages.insert(alias, package.clone());
@@ -365,7 +448,21 @@ impl EffectCatalogue {
                 continue;
             };
             match parse_effect_toml(&text) {
-                Ok(package) => {
+                Ok(mut package) => {
+                    // A package with a shader carries it beside the
+                    // manifest: read the body in, so the host has
+                    // something to stitch.
+                    if let Some(spec) = package.wgsl.as_mut() {
+                        let shader = path.join(&spec.entry);
+                        match std::fs::read_to_string(&shader) {
+                            Ok(body) => spec.body = body,
+                            Err(error) => catalogue.warnings.push(format!(
+                                "{}: cannot read the shader {}: {error}",
+                                manifest.display(),
+                                shader.display()
+                            )),
+                        }
+                    }
                     catalogue.packages.insert(package.id.clone(), package.clone());
                     for alias in package.aliases.clone() {
                         catalogue.packages.insert(alias, package.clone());
@@ -424,6 +521,20 @@ pub fn parse_effect_toml(text: &str) -> Result<EffectPackage, String> {
                 .unwrap_or_default(),
             chain: string_of(table, "chain"),
         }),
+        wgsl: doc.tables.get("wgsl").map(|table| WgslSpec {
+            entry: string_of(table, "entry"),
+            space: table
+                .get("space")
+                .and_then(|v| v.as_str())
+                .map(parse_wgsl_space)
+                .unwrap_or_default(),
+            body: String::new(),
+            passes: doc
+                .arrays
+                .get("wgsl.pass")
+                .map(|tables| tables.len())
+                .unwrap_or_default(),
+        }),
     };
     if package.id.is_empty() {
         return Err("missing [effect].id".to_owned());
@@ -472,6 +583,14 @@ fn parse_kind(text: &str) -> PackageKind {
     }
 }
 
+fn parse_wgsl_space(text: &str) -> WgslSpace {
+    match text {
+        "display" => WgslSpace::Display,
+        "log" => WgslSpace::Log,
+        _ => WgslSpace::Linear,
+    }
+}
+
 fn parse_param_type(text: &str) -> ParamType {
     match text {
         "int" => ParamType::Int,
@@ -506,6 +625,8 @@ enum TomlValue {
     Float(f64),
     Bool(bool),
     Array(Vec<TomlValue>),
+    /// An inline table: ~{ key = value, … }~.
+    Table(BTreeMap<String, TomlValue>),
 }
 
 impl TomlValue {
@@ -661,8 +782,8 @@ fn brackets_balanced(text: &str) -> bool {
             continue;
         }
         match c {
-            '[' => depth += 1,
-            ']' => depth -= 1,
+            '[' | '{' => depth += 1,
+            ']' | '}' => depth -= 1,
             _ => {}
         }
     }
@@ -673,6 +794,23 @@ fn parse_toml_value(text: &str) -> Result<TomlValue, String> {
     let text = text.trim();
     if text.is_empty() {
         return Err("empty value".to_owned());
+    }
+    // An inline table: { key = value, key = value }. Concat's manifests
+    // carry one in their [card] table.
+    if let Some(rest) = text.strip_prefix('{') {
+        let inner = rest
+            .strip_suffix('}')
+            .ok_or_else(|| format!("unclosed inline table {text:?}"))?;
+        let mut table = BTreeMap::new();
+        for part in split_top_level(inner) {
+            let part = part.trim();
+            if part.is_empty() {
+                continue;
+            }
+            let (key, value) = split_key_value(part)?;
+            table.insert(key.trim().trim_matches('"').to_owned(), parse_toml_value(&value)?);
+        }
+        return Ok(TomlValue::Table(table));
     }
     if let Some(rest) = text.strip_prefix('[') {
         let inner = rest
@@ -727,11 +865,11 @@ fn split_top_level(text: &str) -> Vec<String> {
             continue;
         }
         match c {
-            '[' => {
+            '[' | '{' => {
                 depth += 1;
                 current.push(c);
             }
-            ']' => {
+            ']' | '}' => {
                 depth -= 1;
                 current.push(c);
             }
@@ -947,18 +1085,35 @@ name = "x"
         // (Aliases share the package, so count the ids, not the entries.)
         let ids: std::collections::BTreeSet<String> =
             catalogue.packages().map(|p| p.id.clone()).collect();
-        assert_eq!(ids.len(), 37, "25 Concat audio + 12 nexus visual");
+        assert_eq!(
+            ids.len(),
+            43,
+            "25 Concat audio + 12 nexus visual + 6 Concat WGSL"
+        );
         let vinyl = catalogue.get("concat.vinyl").expect("vinyl");
         assert_eq!(vinyl.kind, PackageKind::Audio);
         assert!(vinyl.ffmpeg.is_some());
-        // Every built-in renders with ffmpeg alone.
+        // Every built-in has a backend: an ffmpeg chain, or a shader the
+        // WGSL host carries.
         for package in catalogue.packages() {
             assert!(
-                package.ffmpeg.is_some(),
-                "{} has no chain",
+                package.ffmpeg.is_some() || package.wgsl.is_some(),
+                "{} has no backend",
                 package.id
             );
         }
+        // Every audio package renders with ffmpeg alone.
+        for package in catalogue.packages().filter(|p| p.kind.is_audio()) {
+            assert!(package.ffmpeg.is_some(), "{} has no chain", package.id);
+        }
+        // The WGSL packages carry their shader beside the manifest.
+        let vignette = catalogue.get("concat.vignette").expect("vignette");
+        let shader = vignette.wgsl.as_ref().expect("the package has a shader");
+        assert_eq!(shader.entry, "effect.wgsl");
+        assert!(
+            shader.body.contains("fn effect(uv: vec2<f32>)"),
+            "the shader body was not read in"
+        );
     }
 
     /// The frame size the export hands to a chain.

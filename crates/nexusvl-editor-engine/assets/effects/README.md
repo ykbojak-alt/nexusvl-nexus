@@ -43,3 +43,22 @@ first visual packages the engine can really render, through the same
   package the **audio** chain. A package on a clip that has no chain of
   that kind warns instead of being pushed into the wrong filter graph
   (ffmpeg would refuse the whole export over one misplaced filter).
+
+## The WGSL packages (`concat.*` with a shader)
+
+W-075 (track C) brought Concat's **visual** packages in: six of them
+(`concat.adjust`, `concat.flicker`, `concat.posterize`,
+`concat.remove-black`, `concat.vignette`, `concat.white-balance`) with
+their `effect.wgsl` beside their manifest, copied verbatim.
+
+- Origin: Concat v0.2.13 - the same origin and licence as the audio
+  packages above (AGPL-3.0-or-later).
+- What changed against Concat's files: **nothing** - the manifest and the
+  shader are used as they are, which is what makes them portable.
+- The engine stitches a package's shader into the host contract
+  (`src/wgsl/`) and has naga parse and validate the result. The packages
+  copied here are the ones the host can carry: a single pass, format 2.
+  Concat's 23 multi-pass packages are not copied yet.
+- **They do not draw yet.** Batch 1 builds and checks the module; the GPU
+  pipeline is the next step. Until then the UI badges them "Soon", like any
+  visual package without an ffmpeg chain.
