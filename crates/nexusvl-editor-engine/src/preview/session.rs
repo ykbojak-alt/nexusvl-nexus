@@ -638,9 +638,20 @@ impl PreviewSession {
                 Some(t) if t.w > 0 && t.h > 0 => (t.x, t.y, t.w, t.h),
                 _ => (0, 0, canvas_w as i64, canvas_h as i64),
             };
+            // W-073-P3 preview parity: flips + blend mode of the clip
+            // (clip blend overrides the lane default — export rule).
+            let lane = &doc.tracks.layers[p.layer_index];
             clip_draws.insert(
                 (p.layer_index, p.clip_index),
-                ClipDraw { rect, crop: clip.crop, opacity: p.opacity, reveal: None },
+                ClipDraw {
+                    rect,
+                    crop: clip.crop,
+                    opacity: p.opacity,
+                    reveal: None,
+                    flip_h: clip.flip_h,
+                    flip_v: clip.flip_v,
+                    blend: clip.blend.unwrap_or(lane.blend),
+                },
             );
         }
         let layer_decoders: HashMap<String, Box<dyn FrameDecoder>> = layer_decoder_specs

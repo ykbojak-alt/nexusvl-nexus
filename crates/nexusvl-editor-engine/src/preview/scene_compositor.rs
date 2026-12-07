@@ -15,7 +15,7 @@
 //! not disabled for performance, only for missing capability).
 
 use crate::compositor::FrameTarget;
-use crate::document::CropRect;
+use crate::document::{BlendMode, CropRect};
 use crate::error::Result;
 use crate::gpu::shapes::parse_color;
 use crate::layout::CanvasLayoutTransform;
@@ -66,7 +66,7 @@ pub struct LayerFrame<'a> {
 /// Canvas placement for one active media-layer clip (v2 tracks.layers).
 /// Resolved once per session from the clip's `transform`/`crop` and the
 /// layer's `opacity`; the per-frame path only swaps in decoded pixels.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct ClipDraw {
     /// Pixel rect on canvas. Full-canvas contain when the clip has no
     /// explicit transform (same fit rule as the screen track).
@@ -78,6 +78,29 @@ pub struct ClipDraw {
     /// Optional canvas-space scissor rect (wipe transitions): pixels
     /// outside are not drawn. `None` = unclipped.
     pub reveal: Option<(i64, i64, i64, i64)>,
+    /// Mirror the picture left↔right (W-073-P3 preview parity with the
+    /// export's `hflip`).
+    pub flip_h: bool,
+    /// Mirror the picture top↔bottom (export's `vflip`).
+    pub flip_v: bool,
+    /// How the picture meets what is beneath it (W-073-P3 preview parity
+    /// with the export's `blend` filter). `Normal`/`Unknown` = plain
+    /// source-over.
+    pub blend: BlendMode,
+}
+
+/// Per-draw picture options shared by the blit paths.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DrawOpts {
+    pub flip_h: bool,
+    pub flip_v: bool,
+    pub blend: BlendMode,
+}
+
+impl DrawOpts {
+    fn from_draw(d: &ClipDraw) -> DrawOpts {
+        DrawOpts { flip_h: d.flip_h, flip_v: d.flip_v, blend: d.blend }
+    }
 }
 
 impl SceneCompositor {
@@ -178,6 +201,7 @@ impl SceneCompositor {
                         None,
                         1.0,
                         None,
+                        DrawOpts::default(),
                     );
                 }
                 let scratch = self.zoom_scratch.borrow();
@@ -196,6 +220,7 @@ impl SceneCompositor {
                     Some(crop),
                     1.0,
                     None,
+                    DrawOpts::default(),
                 );
             }
             (Some(b), _) => {
@@ -207,6 +232,7 @@ impl SceneCompositor {
                     None,
                     1.0,
                     None,
+                    DrawOpts::default(),
                 );
             }
             (None, _) => {}
@@ -222,6 +248,7 @@ impl SceneCompositor {
                 draw.crop,
                 draw.opacity,
                 draw.reveal,
+                DrawOpts::from_draw(draw),
             );
         }
         // 4. camera PiP
@@ -234,6 +261,7 @@ impl SceneCompositor {
                 None,
                 1.0,
                 None,
+                DrawOpts::default(),
             );
         }
         // 5. cursor overlay (rasterized by caller; export z-order slot:
@@ -273,9 +301,11 @@ impl SceneCompositor {
         src_crop: Option<CropRect>,
         opacity: f64,
         dst_clip: Option<(i64, i64, i64, i64)>,
+        opts: DrawOpts,
     ) {
         self.blit_scaled_buf(
             dst, dst_w, dst_h, src, src_w, src_h, rect, fill_crop, src_crop, opacity, dst_clip,
+            opts,
         );
     }
 
@@ -301,6 +331,7 @@ impl SceneCompositor {
         src_crop: Option<CropRect>,
         opacity: f64,
         dst_clip: Option<(i64, i64, i64, i64)>,
+        opts: DrawOpts,
     ) {
         let (cw, ch) = (dst_w, dst_h);
         if src_w == 0 || src_h == 0 || rect.2 <= 0 || rect.3 <= 0 {
@@ -363,17 +394,25 @@ impl SceneCompositor {
                 for dx in fdx0..fdx1 {
                     // dst px → src px through the fitted box (virtual
                     // coords inside the crop window, then + offset).
-                    let su = ex as usize
+                    let mut su = ex as usize
                         + (((dx as f64 - ox) / dw) * ew as f64)
                             .round()
                             .clamp(0.0, (ew - 1) as f64) as usize;
-                    let sv = ey as usize
+                    let mut sv = ey as usize
                         + (((dy as f64 - oy) / dh) * eh as f64)
                             .round()
                             .clamp(0.0, (eh - 1) as f64) as usize;
+                    // W-073-P3 parity: mirror inside the effective source
+                    // window (export flips the cropped, scaled frame).
+                    if opts.flip_h {
+                        su = (ex + ew - 1).max(0) as usize - (su - ex as usize);
+                    }
+                    if opts.flip_v {
+                        sv = (ey + eh - 1).max(0) as usize - (sv - ey as usize);
+                    }
                     let si = (sv * src_w as usize + su) * 4;
                     let di = (dy * cw + dx) * 4;
-                    put_px(dst, di, src, si, op);
+                    put_px(dst, di, src, si, op, opts.blend);
                 }
             }
             return;
@@ -410,11 +449,17 @@ impl SceneCompositor {
                 let v = ey as f64
                     + map_sy
                     + (dy - dy0) as f64 / (dy1 - dy0).max(1) as f64 * map_sh;
-                let su = (u as i64).clamp(ex, ex + ew - 1) as usize;
-                let sv = (v as i64).clamp(ey, ey + eh - 1) as usize;
+                let mut su = (u as i64).clamp(ex, ex + ew - 1) as usize;
+                let mut sv = (v as i64).clamp(ey, ey + eh - 1) as usize;
+                if opts.flip_h {
+                    su = (ex + ew - 1).max(0) as usize - (su - ex as usize);
+                }
+                if opts.flip_v {
+                    sv = (ey + eh - 1).max(0) as usize - (sv - ey as usize);
+                }
                 let si = (sv * src_w as usize + su) * 4;
                 let di = (dy * cw + dx) * 4;
-                put_px(dst, di, src, si, op);
+                put_px(dst, di, src, si, op, opts.blend);
             }
         }
     }
@@ -422,17 +467,39 @@ impl SceneCompositor {
 
 /// Write one source pixel into `dst` at byte offset `di`, alpha-blending
 /// by `opacity` (1.0 = straight copy, the common path).
+///
+/// W-073-P3: `blend` decides how the picture meets what is beneath it
+/// (parity with the export's `blend` filter). The modes we render are
+/// symmetric, so top/bottom order does not matter.
 #[inline]
-fn put_px(dst: &mut [u8], di: usize, src: &[u8], si: usize, opacity: f64) {
-    if opacity >= 0.999 {
+fn put_px(dst: &mut [u8], di: usize, src: &[u8], si: usize, opacity: f64, blend: BlendMode) {
+    if opacity >= 0.999 && blend.is_normal() {
         dst[di..di + 4].copy_from_slice(&src[si..si + 4]);
         return;
     }
     for c in 0..3 {
-        dst[di + c] =
-            (src[si + c] as f64 * opacity + dst[di + c] as f64 * (1.0 - opacity)).round() as u8;
+        let s = src[si + c] as f64;
+        let d = dst[di + c] as f64;
+        let b = blend_channel(blend, s, d);
+        dst[di + c] = (b * opacity + d * (1.0 - opacity)).round() as u8;
     }
     dst[di + 3] = 255;
+}
+
+/// One channel of a blend mode: `s` = source (the clip), `d` = the
+/// destination (what is beneath). Matches the ffmpeg `blend` filter
+/// modes used by the export.
+#[inline]
+fn blend_channel(mode: BlendMode, s: f64, d: f64) -> f64 {
+    match mode {
+        BlendMode::Multiply => s * d / 255.0,
+        BlendMode::Screen => 255.0 - (255.0 - s) * (255.0 - d) / 255.0,
+        BlendMode::Add => (s + d).min(255.0),
+        BlendMode::Lighten => s.max(d),
+        BlendMode::Darken => s.min(d),
+        // Normal / Unknown → plain source-over.
+        _ => s,
+    }
 }
 
 /// Source-over alpha blend of `src` (RGBA, straight alpha) onto `dst`.
@@ -618,7 +685,7 @@ mod tests {
         let c = SceneCompositor::new(spec()).unwrap();
         let red = vec![255u8, 0, 0, 255].repeat(4);
         let blue = vec![0u8, 0, 255, 255].repeat(4);
-        let draw = |x, y| ClipDraw { rect: (x, y, 2, 2), crop: None, opacity: 1.0, reveal: None };
+        let draw = |x, y| ClipDraw { rect: (x, y, 2, 2), crop: None, opacity: 1.0, reveal: None, ..Default::default() };
         let layers = [
             (LayerFrame { rgba: &red, width: 2, height: 2 }, draw(0, 0)),
             (LayerFrame { rgba: &blue, width: 2, height: 2 }, draw(1, 1)),
@@ -647,6 +714,7 @@ mod tests {
             crop: Some(CropRect { x: 1, y: 0, w: 2, h: 1 }),
             opacity: 0.5,
             reveal: None,
+            ..Default::default()
         };
         let layers = [(LayerFrame { rgba: &src, width: 4, height: 1 }, draw)];
         let mut t = FrameTarget::new(4, 4);
@@ -672,6 +740,7 @@ mod tests {
             opacity: 1.0,
             // Only the left half of the 4x4 rect may draw.
             reveal: Some((0, 0, 2, 4)),
+            ..Default::default()
         };
         let layers = [(LayerFrame { rgba: &red, width: 4, height: 4 }, draw)];
         let mut t = FrameTarget::new(4, 4);
@@ -730,5 +799,120 @@ mod tests {
         assert_eq!(&t.rgba[mid..mid + 4], &[0, 255, 0, 255]);
         let top = 0;
         assert_eq!(&t.rgba[top..top + 4], &[0, 0, 0, 255], "top bar stays bg");
+    }
+
+    // -- W-073-P3 preview parity: flips + blend ------------------------
+
+    #[test]
+    fn flip_h_mirrors_the_drawn_picture() {
+        // Parity with the export's hflip: the source window is mirrored
+        // inside the crop window.
+        let c = SceneCompositor::new(spec()).unwrap();
+        // 4x1: red | green | blue | white.
+        let src = vec![
+            255u8, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+        ];
+        let draw = ClipDraw {
+            rect: (0, 0, 4, 1),
+            crop: None,
+            opacity: 1.0,
+            reveal: None,
+            flip_h: true,
+            flip_v: false,
+            blend: BlendMode::Normal,
+        };
+        let layers = [(LayerFrame { rgba: &src, width: 4, height: 1 }, draw)];
+        let mut t = FrameTarget::new(4, 4);
+        c.render(None, None, &layers, None, None, 0, &mut t).unwrap();
+        let px = |x: usize| [t.rgba[x * 4], t.rgba[x * 4 + 1], t.rgba[x * 4 + 2]];
+        assert_eq!(px(0), [255, 255, 255], "mirrored first pixel");
+        assert_eq!(px(1), [0, 0, 255]);
+        assert_eq!(px(2), [0, 255, 0]);
+        assert_eq!(px(3), [255, 0, 0]);
+    }
+
+    #[test]
+    fn flip_v_mirrors_the_drawn_picture() {
+        let c = SceneCompositor::new(spec()).unwrap();
+        // 1x2: red on top, blue below.
+        let src = vec![255u8, 0, 0, 255, 0, 0, 255, 255];
+        let draw = ClipDraw {
+            rect: (0, 0, 1, 2),
+            crop: None,
+            opacity: 1.0,
+            reveal: None,
+            flip_h: false,
+            flip_v: true,
+            blend: BlendMode::Normal,
+        };
+        let layers = [(LayerFrame { rgba: &src, width: 1, height: 2 }, draw)];
+        let mut t = FrameTarget::new(4, 4);
+        c.render(None, None, &layers, None, None, 0, &mut t).unwrap();
+        // Row 0 is the canvas row 0; the 1x2 source is fitted to (0,0,1,2).
+        assert_eq!(&t.rgba[0..4], &[0, 0, 255, 255], "top row is the flipped blue");
+        // Canvas row 1 starts at 4 px * 4 bytes.
+        assert_eq!(&t.rgba[16..20], &[255, 0, 0, 255], "second row is red");
+    }
+
+    #[test]
+    fn blend_modes_composite_against_the_base() {
+        // Parity with the export's blend filter: the picture meets what
+        // is beneath it per channel, then alpha-composites over it.
+        let c = SceneCompositor::new(spec()).unwrap();
+        let base = vec![128u8, 128, 128, 255].repeat(16);
+        let src = vec![128u8, 128, 128, 255].repeat(16);
+        let mut t = FrameTarget::new(4, 4);
+        // Multiply: 128 * 128 / 255 = 64.25 → 64.
+        let draw = ClipDraw {
+            rect: (0, 0, 4, 4),
+            crop: None,
+            opacity: 1.0,
+            reveal: None,
+            flip_h: false,
+            flip_v: false,
+            blend: BlendMode::Multiply,
+        };
+        let layers = [(LayerFrame { rgba: &src, width: 4, height: 4 }, draw)];
+        c.render(
+            Some(LayerFrame { rgba: &base, width: 4, height: 4 }),
+            None,
+            &layers,
+            None,
+            None,
+            0,
+            &mut t,
+        )
+        .unwrap();
+        assert_eq!(t.rgba[0], 64, "multiply");
+        // Screen: 255 - (127 * 127) / 255 = 191.75 → 192.
+        let mut t2 = FrameTarget::new(4, 4);
+        let draw2 = ClipDraw { blend: BlendMode::Screen, ..draw };
+        let layers2 = [(LayerFrame { rgba: &src, width: 4, height: 4 }, draw2)];
+        c.render(
+            Some(LayerFrame { rgba: &base, width: 4, height: 4 }),
+            None,
+            &layers2,
+            None,
+            None,
+            0,
+            &mut t2,
+        )
+        .unwrap();
+        assert_eq!(t2.rgba[0], 192, "screen");
+        // Darken / lighten of equal values = the value itself.
+        let mut t3 = FrameTarget::new(4, 4);
+        let draw3 = ClipDraw { blend: BlendMode::Darken, ..draw };
+        let layers3 = [(LayerFrame { rgba: &src, width: 4, height: 4 }, draw3)];
+        c.render(
+            Some(LayerFrame { rgba: &base, width: 4, height: 4 }),
+            None,
+            &layers3,
+            None,
+            None,
+            0,
+            &mut t3,
+        )
+        .unwrap();
+        assert_eq!(t3.rgba[0], 128, "darken");
     }
 }
