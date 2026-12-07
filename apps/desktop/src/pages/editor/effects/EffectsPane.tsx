@@ -1,15 +1,20 @@
-// W-073-P4: effect catalogue pane (spec 04-effects.md / 08-media-bin.md §4).
+// W-073-P4 / W-074-P10: effect catalogue pane (spec 04-effects.md /
+// 08-media-bin.md §4).
 //
-// Left: the 154-package catalogue, grouped by kind tab then category, with a
-// search. Click a card to open its parameter panel; "Apply to selected clip"
-// writes the package (id + params) into the clip's `effects` chain via the
-// parent's `onPatchClip`. The applied chain at the top lists the selected
-// clip's effects with on/off, edit and remove.
+// The 154-package catalogue, grouped by kind tab (or a single kind for the
+// Audio page) then category, with a search. Click a card to open its
+// parameter panel; "Apply to selected clip" writes the package (id + params)
+// into the clip's `effects` chain via the parent's `onPatchClip`. The applied
+// chain at the top lists the selected clip's effects with on/off, edit, remove.
 //
-// Honesty (ALICE W-074): only kind:"audio" has an ffmpeg backend today; the
-// 44 effects + 57 filters are WGSL shaders and the 28 transitions are shaders
-// — none render yet. Those cards wear a "Soon" badge and the apply footer says
-// the effect is stored but not yet drawn by the engine.
+// Kind-aware (W-074-P10): a clip's lane kind decides what it can take — an
+// audio clip only takes kind:"audio" packages, a video/image/text clip only
+// takes filter/effect/transition. An incompatible package disables Apply and
+// says why; it is never a silently dead button.
+//
+// Rendering honesty: the badge reads `pkg.renders` only (never the kind) —
+// whoever owns the catalogue sets which packages the engine draws today; the
+// WGSL visuals stay "Soon" until their backend lands.
 
 import { t, tAny } from "@/i18n";
 import { useMemo, useState } from "react";
@@ -30,13 +35,25 @@ import { Param, SelectField, SwitchRow } from "../inspector/controls";
 import type { ClipEffect, TrackClip, TrackLayer } from "../tracks";
 import "./effects.css";
 
-function findClip(layers: TrackLayer[], clipId: string | null): TrackClip | null {
+/** The lane kind of the selected clip, which decides what it can take. */
+type ClipTarget = "audio" | "visual";
+
+function findClip(
+  layers: TrackLayer[],
+  clipId: string | null,
+): { clip: TrackClip; target: ClipTarget } | null {
   if (!clipId) return null;
   for (const layer of layers) {
-    const found = layer.clips.find((c) => c.id === clipId);
-    if (found) return found;
+    const clip = layer.clips.find((c) => c.id === clipId);
+    if (clip) return { clip, target: layer.kind === "audio" ? "audio" : "visual" };
   }
   return null;
+}
+
+/** Audio clip ⇢ audio packages; visual clip ⇢ filter/effect/transition. */
+function compatible(pkgKind: EffectKind, target: ClipTarget | null): boolean {
+  if (!target) return false;
+  return target === "audio" ? pkgKind === "audio" : pkgKind !== "audio";
 }
 
 function formatOf(p: CatalogueParam): "int" | "plain" {
@@ -80,7 +97,8 @@ function ParamRow({
     );
   }
   // Slider / stepper. Curves (no min/max) are not a single-number control —
-  // the panel notes them instead (see ParamPanel).
+  // the panel notes them instead (see ParamPanel). Unit carries dB / % / EV…
+  // straight from the manifest, so audio packages read in dB and percent.
   return (
     <Param
       label={tAny(p.label)}
@@ -101,11 +119,14 @@ function ParamPanel({
   pkg,
   initial,
   canApply,
+  hint,
   onApply,
 }: {
   pkg: CataloguePackage;
   initial: Record<string, number> | null;
   canApply: boolean;
+  /** Why Apply is disabled, when it is — shown instead of a dead button. */
+  hint: string | null;
   onApply: (params: Record<string, number>) => void;
 }) {
   const [draft, setDraft] = useState<Record<string, number>>(
@@ -177,11 +198,15 @@ function ParamPanel({
           <Icon icon={Tick02Icon} size={14} />
           {t("Apply to selected clip")}
         </button>
-        <span className="cx-fx-foot-note">
-          {pkg.renders
-            ? t("Applied · rendered on export")
-            : t("Stored now · drawn by the engine soon")}
-        </span>
+        {hint ? (
+          <span className="cx-fx-foot-note">{hint}</span>
+        ) : (
+          <span className="cx-fx-foot-note">
+            {pkg.renders
+              ? t("Applied · rendered on export")
+              : t("Stored now · drawn by the engine soon")}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -191,20 +216,29 @@ export function EffectsPane({
   layers = [],
   selectedClipId = null,
   onPatchClip,
+  onlyKind,
 }: {
   layers?: TrackLayer[];
   selectedClipId?: string | null;
   onPatchClip?: (patch: Partial<TrackClip>) => void;
+  /** Pin to one kind (the Audio page) and hide the kind tabs. */
+  onlyKind?: EffectKind;
 }) {
-  const [kind, setKind] = useState<EffectKind>("filter");
+  const [kind, setKind] = useState<EffectKind>(onlyKind ?? "filter");
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const clip = useMemo(() => findClip(layers, selectedClipId), [layers, selectedClipId]);
+  const found = useMemo(() => findClip(layers, selectedClipId), [layers, selectedClipId]);
+  const clip = found?.clip ?? null;
+  const target = found?.target ?? null;
   const chain: ClipEffect[] = clip?.effects ?? [];
-  const canApply = !!clip && !!onPatchClip;
 
-  const groups = useMemo(() => groupedByCategory(kind, q), [kind, q]);
+  // The applied chain is scoped to the page: the Audio page shows audio
+  // effects, the catalogue page shows them all.
+  const shownChain = onlyKind ? chain.filter((e) => byId(e.id)?.kind === onlyKind) : chain;
+
+  const activeKind = onlyKind ?? kind;
+  const groups = useMemo(() => groupedByCategory(activeKind, q), [activeKind, q]);
   const openPkg = openId ? byId(openId) : undefined;
   const openInChain = openId ? chain.find((e) => e.id === openId) : undefined;
 
@@ -213,6 +247,7 @@ export function EffectsPane({
   };
 
   const apply = (pkg: CataloguePackage, params: Record<string, number>) => {
+    if (!compatible(pkg.kind, target)) return;
     const existing = chain.findIndex((e) => e.id === pkg.id);
     const entry: ClipEffect = { id: pkg.id, params, enabled: true };
     const next =
@@ -232,27 +267,45 @@ export function EffectsPane({
     if (openId === id) setOpenId(null);
   };
 
+  // Why the open package cannot be applied right now, if it cannot.
+  const openHint = useMemo(() => {
+    if (!openPkg) return null;
+    if (!clip) return t("Select a clip or track");
+    if (!compatible(openPkg.kind, target)) {
+      return openPkg.kind === "audio"
+        ? t("This effect applies to audio clips")
+        : t("This effect applies to video clips");
+    }
+    if (!onPatchClip) return t("This clip cannot take effects");
+    return null;
+  }, [openPkg, clip, target, onPatchClip]);
+
+  const canApply = !!clip && !!onPatchClip && !!openPkg && compatible(openPkg.kind, target);
+  const scoped = onlyKind === "audio";
+
   return (
     <div className="cx-fx">
-      <div className="cx-fx-kinds" role="tablist">
-        {KIND_TABS.map((tab) => (
-          <button
-            key={tab.kind}
-            type="button"
-            role="tab"
-            className="cx-fx-kind"
-            aria-selected={kind === tab.kind}
-            data-active={kind === tab.kind ? "" : undefined}
-            onClick={() => {
-              setKind(tab.kind);
-              setOpenId(null);
-            }}
-          >
-            {t(tab.labelKey)}
-            <span className="cx-fx-kind-count">{countOf(tab.kind)}</span>
-          </button>
-        ))}
-      </div>
+      {!onlyKind && (
+        <div className="cx-fx-kinds" role="tablist">
+          {KIND_TABS.map((tab) => (
+            <button
+              key={tab.kind}
+              type="button"
+              role="tab"
+              className="cx-fx-kind"
+              aria-selected={kind === tab.kind}
+              data-active={kind === tab.kind ? "" : undefined}
+              onClick={() => {
+                setKind(tab.kind);
+                setOpenId(null);
+              }}
+            >
+              {t(tab.labelKey)}
+              <span className="cx-fx-kind-count">{countOf(tab.kind)}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="cx-fx-search">
         <input
@@ -270,13 +323,13 @@ export function EffectsPane({
         ) : (
           <div className="cx-fx-applied">
             <div className="cx-fx-applied-head">
-              <b>{t("Applied effects")}</b>
-              <span>{chain.length ? t("{n} parameters", { n: chain.length }) : ""}</span>
+              <b>{scoped ? t("Applied audio effects") : t("Applied effects")}</b>
+              <span>{shownChain.length ? t("{n} applied", { n: shownChain.length }) : ""}</span>
             </div>
-            {chain.length === 0 ? (
+            {shownChain.length === 0 ? (
               <div className="cx-fx-empty">{t("No effects applied yet")}</div>
             ) : (
-              chain.map((e) => {
+              shownChain.map((e) => {
                 const pkg = byId(e.id);
                 return (
                   <div key={e.id} className="cx-fx-applied-row" data-off={e.enabled ? undefined : ""}>
@@ -325,6 +378,7 @@ export function EffectsPane({
             pkg={openPkg}
             initial={openInChain?.params ?? null}
             canApply={canApply}
+            hint={openHint}
             onApply={(params) => apply(openPkg, params)}
           />
         )}
@@ -336,24 +390,32 @@ export function EffectsPane({
             <div className="cx-fx-group" key={category}>
               <div className="cx-fx-group-head">{category}</div>
               <div className="cx-fx-grid">
-                {items.map((pkg) => (
-                  <button
-                    key={pkg.id}
-                    type="button"
-                    className="cx-fx-card"
-                    data-selected={openId === pkg.id ? "" : undefined}
-                    onClick={() => setOpenId(pkg.id === openId ? null : pkg.id)}
-                    title={pkg.description || pkg.id}
-                  >
-                    <span className="cx-fx-card-name">{pkg.name}</span>
-                    <span className="cx-fx-card-meta">
-                      <span className="cx-fx-badge" data-live={pkg.renders ? "" : undefined} data-soon={pkg.renders ? undefined : ""}>
-                        {pkg.renders ? t("Live") : t("Soon")}
+                {items.map((pkg) => {
+                  const ok = compatible(pkg.kind, target);
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      className="cx-fx-card"
+                      data-selected={openId === pkg.id ? "" : undefined}
+                      data-incompat={clip && !ok ? "" : undefined}
+                      onClick={() => setOpenId(pkg.id === openId ? null : pkg.id)}
+                      title={pkg.description || pkg.id}
+                    >
+                      <span className="cx-fx-card-name">{pkg.name}</span>
+                      <span className="cx-fx-card-meta">
+                        <span
+                          className="cx-fx-badge"
+                          data-live={pkg.renders ? "" : undefined}
+                          data-soon={pkg.renders ? undefined : ""}
+                        >
+                          {pkg.renders ? t("Live") : t("Soon")}
+                        </span>
+                        {t("{n} parameters", { n: pkg.nParams })}
                       </span>
-                      {t("{n} parameters", { n: pkg.nParams })}
-                    </span>
-                  </button>
-                ))}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ))

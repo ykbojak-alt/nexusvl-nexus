@@ -897,5 +897,11 @@
   "Turn off": "Выключить",
   "Turn on": "Включить",
   "{n} parameters": "Параметров: {n}",
-  "Applied · rendered on export": "Применено · отрисуется на экспорте"
+  "Applied · rendered on export": "Применено · отрисуется на экспорте",
+  "Keyframe": "Ключ",
+  "This effect applies to audio clips": "Этот эффект применяется к аудиоклипам",
+  "This effect applies to video clips": "Этот эффект применяется к видеоклипам",
+  "This clip cannot take effects": "Этот клип не принимает эффекты",
+  "Applied audio effects": "Применённые аудиоэффекты",
+  "{n} applied": "Применено: {n}"
 }

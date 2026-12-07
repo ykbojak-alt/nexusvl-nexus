@@ -906,5 +906,11 @@
   "Turn off": "끄기",
   "Turn on": "켜기",
   "{n} parameters": "매개변수 {n}",
-  "Applied · rendered on export": "적용됨 · 내보낼 때 렌더링"
+  "Applied · rendered on export": "적용됨 · 내보낼 때 렌더링",
+  "Keyframe": "키프레임",
+  "This effect applies to audio clips": "이 효과는 오디오 클립에 적용됩니다",
+  "This effect applies to video clips": "이 효과는 비디오 클립에 적용됩니다",
+  "This clip cannot take effects": "이 클립은 효과를 적용할 수 없습니다",
+  "Applied audio effects": "적용된 오디오 효과",
+  "{n} applied": "{n}개 적용됨"
 }

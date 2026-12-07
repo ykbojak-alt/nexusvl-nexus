@@ -906,5 +906,11 @@
   "Turn off": "オフにする",
   "Turn on": "オンにする",
   "{n} parameters": "パラメータ {n}",
-  "Applied · rendered on export": "適用済み · 書き出し時に描画"
+  "Applied · rendered on export": "適用済み · 書き出し時に描画",
+  "Keyframe": "キーフレーム",
+  "This effect applies to audio clips": "このエフェクトは音声クリップに適用されます",
+  "This effect applies to video clips": "このエフェクトは映像クリップに適用されます",
+  "This clip cannot take effects": "このクリップはエフェクトを適用できません",
+  "Applied audio effects": "適用中の音声エフェクト",
+  "{n} applied": "{n} 適用済み"
 }

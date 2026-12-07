@@ -906,5 +906,11 @@
   "Turn off": "Désactiver",
   "Turn on": "Activer",
   "{n} parameters": "{n} paramètres",
-  "Applied · rendered on export": "Appliqué · rendu à l'export"
+  "Applied · rendered on export": "Appliqué · rendu à l'export",
+  "Keyframe": "Image clé",
+  "This effect applies to audio clips": "Cet effet s'applique aux clips audio",
+  "This effect applies to video clips": "Cet effet s'applique aux clips vidéo",
+  "This clip cannot take effects": "Ce clip ne prend pas d'effets",
+  "Applied audio effects": "Effets audio appliqués",
+  "{n} applied": "{n} appliqués"
 }

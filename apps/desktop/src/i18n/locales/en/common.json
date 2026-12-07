@@ -894,5 +894,11 @@
   "Turn off": "Turn off",
   "Turn on": "Turn on",
   "{n} parameters": "{n} parameters",
-  "Applied · rendered on export": "Applied · rendered on export"
+  "Applied · rendered on export": "Applied · rendered on export",
+  "Keyframe": "Keyframe",
+  "This effect applies to audio clips": "This effect applies to audio clips",
+  "This effect applies to video clips": "This effect applies to video clips",
+  "This clip cannot take effects": "This clip cannot take effects",
+  "Applied audio effects": "Applied audio effects",
+  "{n} applied": "{n} applied"
 }

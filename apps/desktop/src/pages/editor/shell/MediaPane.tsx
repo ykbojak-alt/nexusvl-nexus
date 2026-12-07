@@ -103,7 +103,7 @@ export function MediaPane({
     <section className="cx-pane cx-media" aria-label={t("Media")}>
       <div className="cx-media-pages">
         {PAGES.map((p) => {
-          const live = p === "Media" || p === "Effects";
+          const live = p === "Media" || p === "Effects" || p === "Audio";
           return (
             <button
               key={p}
@@ -124,6 +124,13 @@ export function MediaPane({
           layers={layers}
           selectedClipId={selectedClipId}
           onPatchClip={onPatchClip}
+        />
+      ) : page === "Audio" ? (
+        <EffectsPane
+          layers={layers}
+          selectedClipId={selectedClipId}
+          onPatchClip={onPatchClip}
+          onlyKind="audio"
         />
       ) : page !== "Media" ? (
         <div className="cx-media-body">
