@@ -287,5 +287,7 @@
   "This video has no audio track": "Este vídeo no tiene pista de audio",
   "This clip is already an audio clip": "Este clip ya es un clip de audio",
   "Export frame": "Exportar fotograma",
-  "PNG image§file type in the save picker": "Imagen PNG"
+  "PNG image§file type in the save picker": "Imagen PNG",
+  "Media file must be a path inside the project": "El archivo multimedia debe ser una ruta dentro del proyecto",
+  "Sequence name must be 1–80 characters": "El nombre de la secuencia debe tener entre 1 y 80 caracteres"
 }

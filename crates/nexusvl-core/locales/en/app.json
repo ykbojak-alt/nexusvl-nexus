@@ -90,5 +90,7 @@
   "Clip has no duration to detach": "Clip has no duration to detach",
   "The media file is missing: {path}": "The media file is missing: {path}",
   "This video has no audio track": "This video has no audio track",
-  "This clip is already an audio clip": "This clip is already an audio clip"
+  "This clip is already an audio clip": "This clip is already an audio clip",
+  "Media file must be a path inside the project": "Media file must be a path inside the project",
+  "Sequence name must be 1–80 characters": "Sequence name must be 1–80 characters"
 }

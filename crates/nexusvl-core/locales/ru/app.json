@@ -267,5 +267,7 @@
   "Clip has no duration to detach": "У клипа нет длительности для отделения",
   "The media file is missing: {path}": "Медиафайл отсутствует: {path}",
   "This video has no audio track": "У этого видео нет аудиодорожки",
-  "This clip is already an audio clip": "Этот клип уже является аудиоклипом"
+  "This clip is already an audio clip": "Этот клип уже является аудиоклипом",
+  "Media file must be a path inside the project": "Медиафайл должен быть путём внутри проекта",
+  "Sequence name must be 1–80 characters": "Имя последовательности должно содержать от 1 до 80 символов"
 }

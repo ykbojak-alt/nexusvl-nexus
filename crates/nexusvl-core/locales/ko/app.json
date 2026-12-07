@@ -272,5 +272,7 @@
   "This video has no audio track": "이 동영상에는 오디오 트랙이 없습니다",
   "This clip is already an audio clip": "이 클립은 이미 오디오 클립입니다",
   "Export frame": "프레임 내보내기",
-  "PNG image§file type in the save picker": "PNG 이미지"
+  "PNG image§file type in the save picker": "PNG 이미지",
+  "Media file must be a path inside the project": "미디어 파일은 프로젝트 내부 경로여야 합니다",
+  "Sequence name must be 1–80 characters": "시퀀스 이름은 1~80자여야 합니다"
 }

@@ -272,5 +272,7 @@
   "This video has no audio track": "この動画には音声トラックがありません",
   "This clip is already an audio clip": "このクリップはすでにオーディオクリップです",
   "Export frame": "フレームを書き出し",
-  "PNG image§file type in the save picker": "PNG 画像"
+  "PNG image§file type in the save picker": "PNG 画像",
+  "Media file must be a path inside the project": "メディアファイルはプロジェクト内のパスである必要があります",
+  "Sequence name must be 1–80 characters": "シーケンス名は1〜80文字である必要があります"
 }
