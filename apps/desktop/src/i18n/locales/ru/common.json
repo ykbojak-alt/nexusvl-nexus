@@ -867,5 +867,11 @@
   "Paste": "Вставить",
   "View": "Вид",
   "Snap to clip edges": "Привязка к краям клипов",
-  "Resize inspector": "Ширина инспектора"
+  "Resize inspector": "Ширина инспектора",
+  "Couldn't update sequences": "Не удалось обновить последовательности",
+  "Sequence name": "Имя последовательности",
+  "Double-click to rename": "Двойной клик — переименовать",
+  "Add sequence": "Добавить последовательность",
+  "Duplicate sequence": "Дублировать последовательность",
+  "Delete sequence": "Удалить последовательность"
 }

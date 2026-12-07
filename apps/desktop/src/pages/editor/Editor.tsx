@@ -257,6 +257,10 @@ export function Editor() {
   // omitted).
   const [textClipStyles, setTextClipStyles] = useState<Record<string, CaptionStyle>>({});
   const [markers, setMarkers] = useState<TrackMarker[]>([]);
+  // W-073-P2e: multi-sequence tabs (layers.json v2). `sequences` is the
+  // id/name list; `activeSeq` mirrors the doc's activeSequence.
+  const [sequences, setSequences] = useState<{ id: string; name: string }[]>([]);
+  const [activeSeq, setActiveSeq] = useState(0);
   const [layersDirty, setLayersDirty] = useState(false);
   const [sceneDetecting, setSceneDetecting] = useState(false);
   // W-070.20b: silence detection → cut. Ranges live in a dialog until chosen.
@@ -907,6 +911,8 @@ export function Editor() {
           layers?: TrackLayer[];
           textClipStyles?: Record<string, CaptionStyle>;
           markers?: TrackMarker[];
+          sequences?: { id: string; name: string }[];
+          activeSequence?: number;
         }>("recorder_project_layers_get", { projectId });
         const nextLayers = Array.isArray(doc?.layers) ? normalizeLayers(doc.layers) : [];
         layersRef.current = nextLayers;
@@ -916,6 +922,17 @@ export function Editor() {
         const nextMarkers = Array.isArray(doc?.markers) ? doc.markers : [];
         markersRef.current = nextMarkers;
         setMarkers(nextMarkers);
+        // W-073-P2e: v2 sequences — the tab strip reads id/name only;
+        // content always comes from the top-level mirror (active seq).
+        const seqs = Array.isArray(doc?.sequences)
+          ? doc.sequences.map((s, i) => ({ id: s.id || `seq_${i}`, name: s.name || `Sequence ${i + 1}` }))
+          : [];
+        setSequences(seqs.length ? seqs : [{ id: "seq_1", name: "Sequence 1" }]);
+        setActiveSeq(
+          typeof doc?.activeSequence === "number" && doc.activeSequence >= 0 && doc.activeSequence < seqs.length
+            ? doc.activeSequence
+            : 0,
+        );
         setLayersDirty(false);
         // Fresh load is the baseline — no history to undo back to.
         historyRef.current = [];
@@ -936,6 +953,47 @@ export function Editor() {
   useEffect(() => {
     void loadProject();
   }, [loadProject]);
+
+  // W-073-P2e: sequence ops — every mutation reloads the project doc so
+  // the mirror (layers/markers) and the tab list stay consistent. Doc-
+  // level ops bypass the layers undo history by design.
+  const seqBusyRef = useRef(false);
+  const runSequenceOp = useCallback(
+    async (op: () => Promise<unknown>) => {
+      if (seqBusyRef.current || !projectId) return;
+      seqBusyRef.current = true;
+      try {
+        await op();
+        await loadProject();
+      } catch (e) {
+        notify(t("Couldn't update sequences"), String(e));
+      } finally {
+        seqBusyRef.current = false;
+      }
+    },
+    [projectId, loadProject],
+  );
+  const seqSelect = useCallback(
+    (i: number) => runSequenceOp(() => invoke("recorder_project_sequence_select", { projectId, index: i })),
+    [projectId, runSequenceOp],
+  );
+  const seqAdd = useCallback(
+    () => runSequenceOp(() => invoke("recorder_project_sequence_add", { projectId })),
+    [projectId, runSequenceOp],
+  );
+  const seqDuplicate = useCallback(
+    () => runSequenceOp(() => invoke("recorder_project_sequence_duplicate", { projectId, index: activeSeq })),
+    [projectId, activeSeq, runSequenceOp],
+  );
+  const seqDelete = useCallback(
+    () => runSequenceOp(() => invoke("recorder_project_sequence_delete", { projectId, index: activeSeq })),
+    [projectId, activeSeq, runSequenceOp],
+  );
+  const seqRename = useCallback(
+    (i: number, name: string) =>
+      runSequenceOp(() => invoke("recorder_project_sequence_rename", { projectId, index: i, name })),
+    [projectId, runSequenceOp],
+  );
 
   // Preset dropdown comes from the engine catalog (12 presets incl. 4:5 and
   // layout-ladder variants); EXPORT_PRESETS is only the offline fallback.
@@ -1945,6 +2003,45 @@ export function Editor() {
               </PreviewPane>
               <section className="cx-pane cx-timeline-pane">
                 <TimelineView project={project} />
+                {/* W-073-P2e: Concat timeline tabs — one per sequence
+                    (layers.json v2). Double-click renames; +/duplicate/
+                    delete act on the active tab. */}
+                <div className="cx-seq-tabs" role="tablist">
+                  {sequences.map((s, i) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={i === activeSeq}
+                      className="cx-seq-tab"
+                      data-active={i === activeSeq ? "" : undefined}
+                      onClick={() => void seqSelect(i)}
+                      onDoubleClick={() => {
+                        const name = window.prompt(t("Sequence name"), s.name);
+                        if (name && name.trim() && name.trim() !== s.name) void seqRename(i, name.trim());
+                      }}
+                      title={t("Double-click to rename")}
+                    >
+                      {s.name}
+                    </button>
+                  ))}
+                  <button type="button" className="cx-seq-tab cx-seq-tab-add" onClick={() => void seqAdd()} aria-label={t("Add sequence")} title={t("Add sequence")}>
+                    +
+                  </button>
+                  <button type="button" className="cx-seq-tab cx-seq-tab-add" onClick={() => void seqDuplicate()} disabled={sequences.length === 0} aria-label={t("Duplicate sequence")} title={t("Duplicate sequence")}>
+                    ⧉
+                  </button>
+                  <button
+                    type="button"
+                    className="cx-seq-tab cx-seq-tab-add"
+                    onClick={() => void seqDelete()}
+                    disabled={sequences.length <= 1}
+                    aria-label={t("Delete sequence")}
+                    title={t("Delete sequence")}
+                  >
+                    ×
+                  </button>
+                </div>
               <TracksPanel
                   projectId={projectId}
                   layers={layers}

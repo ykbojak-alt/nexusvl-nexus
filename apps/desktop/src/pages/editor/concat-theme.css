@@ -697,3 +697,29 @@
 }
 .cx-theme .cx-pane-resize:hover::after,
 .cx-theme .cx-pane-resize:active::after { background: var(--cx-accent); width: 2px; left: 1.5px; }
+
+/* ── P2e sequence tabs (Concat timeline tabs) ────────────────────────── */
+.cx-theme .cx-seq-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--cx-line);
+  overflow-x: auto;
+  flex: none;
+}
+.cx-theme .cx-seq-tab {
+  border: 0;
+  background: transparent;
+  color: var(--cx-fg-muted);
+  font-size: var(--cx-fs);
+  padding: 5px 12px;
+  border-radius: var(--cx-r-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cx-theme .cx-seq-tab:hover { color: var(--cx-fg); background: var(--cx-field-hover); }
+.cx-theme .cx-seq-tab[data-active] { color: var(--cx-fg); background: var(--cx-field-active); font-weight: 500; }
+.cx-theme .cx-seq-tab-add { padding: 5px 8px; color: var(--cx-fg-dim); }
+.cx-theme .cx-seq-tab-add:hover:not(:disabled) { color: var(--cx-fg); }
+.cx-theme .cx-seq-tab-add:disabled { opacity: 0.35; cursor: default; }

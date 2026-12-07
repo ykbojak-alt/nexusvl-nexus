@@ -731,6 +731,208 @@ pub fn recorder_project_layers_save(
         .map_err(e)
 }
 
+// ---------- Sequences (W-073-P2e, Concat timeline tabs) ----------
+//
+// layers.json v2 keeps `sequences[]` canonical with `layers`/`markers`
+// mirroring the ACTIVE one (layers_doc.rs). These commands mutate the
+// sequence list itself; `layers_save` keeps editing whichever sequence
+// is active.
+
+fn seq_list(doc: &Value) -> Vec<Value> {
+    doc.get("sequences")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn seq_active(doc: &Value) -> usize {
+    doc.get("activeSequence")
+        .and_then(Value::as_u64)
+        .map(|a| a as usize)
+        .unwrap_or(0)
+}
+
+/// Point the top-level mirror at `sequences[i]` so the next
+/// `prepare_for_save` writes it back consistently (mirror ↔ canonical).
+fn mirror_sequence(doc: &mut Value, i: usize) {
+    if let Some(seq) = seq_list(doc).get(i) {
+        doc["layers"] = seq.get("layers").cloned().unwrap_or_else(|| json!([]));
+        doc["markers"] = seq.get("markers").cloned().unwrap_or_else(|| json!([]));
+    }
+    doc["activeSequence"] = json!(i);
+}
+
+fn fresh_seq_id(doc: &Value) -> String {
+    let taken: std::collections::HashSet<String> = seq_list(doc)
+        .iter()
+        .filter_map(|s| s.get("id").and_then(Value::as_str).map(str::to_string))
+        .collect();
+    for n in 1.. {
+        let id = format!("seq_{n}");
+        if !taken.contains(&id) {
+            return id;
+        }
+    }
+    unreachable!()
+}
+
+fn seq_name_taken(doc: &Value, name: &str) -> bool {
+    seq_list(doc)
+        .iter()
+        .any(|s| s.get("name").and_then(Value::as_str) == Some(name))
+}
+
+/// Switch the active sequence; the top-level `layers`/`markers` mirror
+/// follows so `layers_get`/`layers_save` keep working unchanged.
+#[tauri::command]
+pub fn recorder_project_sequence_select(
+    app: State<'_, App>,
+    project_id: String,
+    index: usize,
+) -> R<()> {
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    store
+        .update_layers(&project_id, |doc| {
+            let n = seq_list(doc).len();
+            if index >= n {
+                return Err(format!("sequence index {index} out of range ({n})"));
+            }
+            mirror_sequence(doc, index);
+            Ok(())
+        })
+        .map_err(e)
+}
+
+/// Append a new empty sequence and make it active.
+#[tauri::command]
+pub fn recorder_project_sequence_add(app: State<'_, App>, project_id: String) -> R<usize> {
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    store
+        .update_layers(&project_id, |doc| {
+            let mut seqs = seq_list(doc);
+            let n = seqs.len() + 1;
+            let mut name = format!("Sequence {n}");
+            let mut k = 2;
+            while seq_name_taken(doc, &name) {
+                name = format!("Sequence {n} ({k})");
+                k += 1;
+            }
+            seqs.push(json!({
+                "id": fresh_seq_id(doc),
+                "name": name,
+                "layers": [],
+                "markers": [],
+            }));
+            let idx = seqs.len() - 1;
+            doc["sequences"] = Value::Array(seqs);
+            mirror_sequence(doc, idx);
+            Ok(idx)
+        })
+        .map_err(e)
+}
+
+/// Deep-copy a sequence (new id, "name copy"), append, activate.
+#[tauri::command]
+pub fn recorder_project_sequence_duplicate(
+    app: State<'_, App>,
+    project_id: String,
+    index: usize,
+) -> R<usize> {
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    store
+        .update_layers(&project_id, |doc| {
+            let mut seqs = seq_list(doc);
+            let src = seqs
+                .get(index)
+                .cloned()
+                .ok_or_else(|| format!("sequence index {index} out of range"))?;
+            let mut copy = src.clone();
+            copy["id"] = json!(fresh_seq_id(doc));
+            let base = src
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("Sequence")
+                .to_string();
+            let mut name = format!("{base} copy");
+            let mut k = 2;
+            while seq_name_taken(doc, &name) {
+                name = format!("{base} copy {k}");
+                k += 1;
+            }
+            copy["name"] = json!(name);
+            seqs.push(copy);
+            let idx = seqs.len() - 1;
+            doc["sequences"] = Value::Array(seqs);
+            mirror_sequence(doc, idx);
+            Ok(idx)
+        })
+        .map_err(e)
+}
+
+/// Remove a sequence (never the last one); the neighbour becomes active.
+#[tauri::command]
+pub fn recorder_project_sequence_delete(
+    app: State<'_, App>,
+    project_id: String,
+    index: usize,
+) -> R<()> {
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    store
+        .update_layers(&project_id, |doc| {
+            let mut seqs = seq_list(doc);
+            if seqs.len() <= 1 {
+                return Err("cannot delete the last sequence".to_string());
+            }
+            if index >= seqs.len() {
+                return Err(format!("sequence index {index} out of range"));
+            }
+            seqs.remove(index);
+            doc["sequences"] = Value::Array(seqs);
+            let was_active = seq_active(doc);
+            let next_active = if was_active == index {
+                index.min(seq_list(doc).len() - 1)
+            } else if was_active > index {
+                was_active - 1
+            } else {
+                was_active
+            };
+            mirror_sequence(doc, next_active);
+            Ok(())
+        })
+        .map_err(e)
+}
+
+/// Rename a sequence.
+#[tauri::command]
+pub fn recorder_project_sequence_rename(
+    app: State<'_, App>,
+    project_id: String,
+    index: usize,
+    name: String,
+) -> R<()> {
+    let name = name.trim().to_string();
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err(tr!("Sequence name must be 1–80 characters"));
+    }
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    store
+        .update_layers(&project_id, |doc| {
+            let mut seqs = seq_list(doc);
+            let seq = seqs
+                .get_mut(index)
+                .ok_or_else(|| format!("sequence index {index} out of range"))?;
+            seq["name"] = json!(name);
+            doc["sequences"] = Value::Array(seqs);
+            Ok(())
+        })
+        .map_err(e)
+}
+
 const MEDIA_EXTS: &[&str] = &[
     "mp4", "m4v", "mov", "webm", "mkv", "avi", "mp3", "wav", "aac", "m4a", "flac", "ogg",
     "png", "jpg", "jpeg", "webp", "gif",

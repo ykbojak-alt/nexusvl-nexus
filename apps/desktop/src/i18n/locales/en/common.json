@@ -864,5 +864,11 @@
   "Paste": "Paste",
   "View": "View",
   "Snap to clip edges": "Snap to clip edges",
-  "Resize inspector": "Resize inspector"
+  "Resize inspector": "Resize inspector",
+  "Couldn't update sequences": "Couldn't update sequences",
+  "Sequence name": "Sequence name",
+  "Double-click to rename": "Double-click to rename",
+  "Add sequence": "Add sequence",
+  "Duplicate sequence": "Duplicate sequence",
+  "Delete sequence": "Delete sequence"
 }
