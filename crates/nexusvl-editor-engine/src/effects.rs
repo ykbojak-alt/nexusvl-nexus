@@ -42,6 +42,17 @@ pub enum PackageKind {
 }
 
 impl PackageKind {
+    /// The kind as the catalogue spells it.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            PackageKind::Effect => "effect",
+            PackageKind::Filter => "filter",
+            PackageKind::Audio => "audio",
+            PackageKind::Transition => "transition",
+            PackageKind::Generator => "generator",
+        }
+    }
+
     /// Whether the package treats sound — it belongs to the audio chain
     /// of a clip.
     pub fn is_audio(&self) -> bool {

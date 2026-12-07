@@ -154,6 +154,20 @@ pub struct ZoomInfo {
     pub static_view: bool,
 }
 
+/// The effects sub-object (W-074-P4-B): what the applied effect
+/// packages did. The text warnings say why a package did not render;
+/// this says which packages were in play.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectsInfo {
+    /// Applied package instances (one clip can apply the same package).
+    pub applied: u32,
+    /// How many of them landed in a filter chain.
+    pub rendered: u32,
+    /// Per package: kind, how often it was applied, how often it rendered.
+    pub packages: Vec<layers::EffectUse>,
+}
+
 /// Structured outcome — success or the reason it didn't happen.
 /// This is the single report type for the whole editor epic (CODEX C4):
 /// sub-objects `renderer`/`encoder`/`layout`/`annotations`/`captions`/
@@ -183,6 +197,10 @@ pub struct ExportReport {
     /// v2 multi-track layers — present only when the document has layers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layers: Option<LayersInfo>,
+    /// The effect packages the document applied and what became of them
+    /// (W-074-P4-B) — present only when a package was applied.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effects: Option<EffectsInfo>,
     /// E4X: the fully-resolved export settings actually used (preset +
     /// explicit overrides merged) — lets the UI echo what will be written.
     pub settings: presets::EffectiveExport,
@@ -1359,6 +1377,11 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
             layers: layer_graph.layers_rendered,
             clips: layer_graph.clips_rendered,
             skipped: layer_graph.clips_skipped,
+        }),
+        effects: (!layer_graph.effects.is_empty()).then(|| EffectsInfo {
+            applied: layer_graph.effects.iter().map(|e| e.applied).sum::<u32>(),
+            rendered: layer_graph.effects.iter().map(|e| e.rendered).sum::<u32>(),
+            packages: layer_graph.effects.clone(),
         }),
         settings: eff.clone(),
         fallbacks,

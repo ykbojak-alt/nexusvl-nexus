@@ -38,6 +38,7 @@ use crate::document::{BlendMode, LayerKind, RenderDocument, TrackClip, TrackLaye
 use crate::export::kf;
 use crate::timeline::clips::apply_layer_caps;
 use crate::timeline::{resolve_clips, ClipPlan};
+use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -109,6 +110,9 @@ pub struct LayerGraph {
     pub clips_skipped: u32,
     /// Distinct layers that contributed ≥1 chain.
     pub layers_rendered: u32,
+    /// The effect packages applied across the document and what became
+    /// of them (rendered / not rendered).
+    pub effects: Vec<EffectUse>,
 }
 
 impl LayerGraph {
@@ -249,6 +253,11 @@ pub fn plan(
     let mut blend_fallback_warned: std::collections::HashSet<BlendMode> =
         std::collections::HashSet::new();
 
+    // Which effect packages the document applies, and what became of
+    // them (W-074-P4-B — the report carries this).
+    let mut effect_uses: std::collections::BTreeMap<String, EffectUse> =
+        std::collections::BTreeMap::new();
+
     for (p, clip, layer) in eligible {
         let is_visual = matches!(p.layer_kind, LayerKind::Video | LayerKind::Image);
         let path = base_dir.join(&p.file);
@@ -381,6 +390,7 @@ pub fn plan(
                 false,
                 warnings,
                 &frame_env,
+                &mut effect_uses,
             );
             for fragment in &effects.video {
                 f.push_str(&format!(",{fragment}"));
@@ -626,6 +636,7 @@ pub fn plan(
                 true,
                 warnings,
                 &std::collections::BTreeMap::new(),
+                &mut effect_uses,
             );
             for fragment in &effects.audio {
                 f.push_str(&format!(",{fragment}"));
@@ -680,9 +691,26 @@ pub fn plan(
         g.clips_rendered += 1;
     }
 
+    g.effects = effect_uses.into_values().collect();
     g.clips_skipped += skipped;
     g.layers_rendered = layer_set.len() as u32;
     g
+}
+
+/// One applied effect package and what became of it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectUse {
+    /// The package id.
+    pub id: String,
+    /// The package kind (audio / effect / filter / transition / generator).
+    pub kind: String,
+    /// How many clip instances applied it.
+    pub applied: u32,
+    /// How many of them landed in a filter chain.
+    pub rendered: u32,
+    /// Whether the engine has an ffmpeg chain for the package at all.
+    pub renders: bool,
 }
 
 /// The ffmpeg fragments of a clip's applied effect packages, split
@@ -712,6 +740,7 @@ fn effect_fragments(
     has_audio: bool,
     warnings: &mut Vec<String>,
     extra: &std::collections::BTreeMap<String, f64>,
+    uses: &mut std::collections::BTreeMap<String, EffectUse>,
 ) -> EffectFragments {
     let mut out = EffectFragments::default();
     for (index, effect) in clip.effects.iter().enumerate() {
@@ -728,6 +757,16 @@ fn effect_fragments(
                 continue;
             }
         };
+        let use_entry = uses
+            .entry(effect.id.clone())
+            .or_insert_with(|| EffectUse {
+                id: effect.id.clone(),
+                kind: package.kind.as_str().to_owned(),
+                applied: 0,
+                rendered: 0,
+                renders: package.ffmpeg.is_some(),
+            });
+        use_entry.applied += 1;
         // Which chain can carry this package — checked before the
         // chain is compiled: a package that has no chain here must not
         // even be evaluated (its context may not exist).
@@ -768,6 +807,10 @@ fn effect_fragments(
         } else {
             out.video.push(fragment);
         }
+        uses
+            .get_mut(&effect.id)
+            .expect("the entry was just created")
+            .rendered += 1;
     }
     out
 }
@@ -1364,6 +1407,47 @@ chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + w
                 .any(|x| x.contains("concat.vinyl") && x.contains("no audio chain")),
             "{w:?}"
         );
+    }
+
+    #[test]
+    fn the_graph_records_which_packages_were_applied() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        let mut vc = clip("c1", "v.mp4", "project");
+        vc.effects = vec![
+            crate::document::AppliedEffect {
+                id: "nexus.adjust".into(),
+                params: std::collections::BTreeMap::new(),
+                enabled: true,
+            },
+            crate::document::AppliedEffect {
+                // An audio package on a picture clip: applied, not rendered.
+                id: "concat.vinyl".into(),
+                params: std::collections::BTreeMap::new(),
+                enabled: true,
+            },
+        ];
+        let d = doc_with(vec![layer("L1", LayerKind::Video, vec![vc])]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let adjust = g
+            .effects
+            .iter()
+            .find(|e| e.id == "nexus.adjust")
+            .expect("the visual package is recorded");
+        assert_eq!(adjust.kind, "effect");
+        assert_eq!(adjust.applied, 1);
+        assert_eq!(adjust.rendered, 1);
+        assert!(adjust.renders);
+        let vinyl = g
+            .effects
+            .iter()
+            .find(|e| e.id == "concat.vinyl")
+            .expect("the audio package is recorded");
+        assert_eq!(vinyl.kind, "audio");
+        assert_eq!(vinyl.applied, 1);
+        assert_eq!(vinyl.rendered, 0, "no audio chain on a picture clip");
+        assert!(vinyl.renders, "the package itself has a backend");
     }
 
     #[test]
