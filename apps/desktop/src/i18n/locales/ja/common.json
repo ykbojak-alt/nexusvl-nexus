@@ -893,5 +893,17 @@
   "Flip horizontal": "水平反転",
   "Flip vertical": "垂直反転",
   "Blend and flips are applied on export.": "ブレンドと反転は書き出し時に適用されます。",
-  "Additive": "加算"
+  "Additive": "加算",
+  "Applied effects": "適用中のエフェクト",
+  "Apply to selected clip": "選択中のクリップに適用",
+  "Curves ({n}) are edited on the timeline, not here.": "カーブ（{n}）はタイムラインで編集します。ここではありません。",
+  "Live": "有効",
+  "No effects applied yet": "まだエフェクトが適用されていません",
+  "No effects match your search": "検索に一致するエフェクトがありません",
+  "Remove": "削除",
+  "Soon": "近日",
+  "Stored now · drawn by the engine soon": "今は保存のみ · 近日エンジンが描画",
+  "Turn off": "オフにする",
+  "Turn on": "オンにする",
+  "{n} parameters": "パラメータ {n}"
 }

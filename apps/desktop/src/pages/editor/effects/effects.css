@@ -1,0 +1,277 @@
+/* W-073-P4: effect catalogue pane (spec 04-effects.md / 08-media-bin.md).
+   Reuses the cx-theme tokens + the shared .cx-chip/.cx-field/.cx-btn/.cx-param
+   vocabulary from concat-theme.css; this file only adds what the catalogue and
+   the applied-chain need beyond that. No hard-coded colours. */
+
+.cx-fx {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  gap: var(--cx-gap);
+}
+
+/* ── kind tabs (Filters / Effects / Transitions / Audio) ─────────────────── */
+.cx-fx-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px var(--cx-pad) 0;
+}
+
+.cx-fx-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--cx-r-sm);
+  background: transparent;
+  color: var(--cx-fg-muted);
+  font-size: var(--cx-fs-sm);
+  cursor: pointer;
+}
+
+.cx-fx-kind:hover {
+  background: var(--cx-field);
+  color: var(--cx-fg);
+}
+
+.cx-fx-kind[data-active] {
+  background: var(--cx-field-active);
+  color: var(--cx-fg);
+}
+
+.cx-fx-kind-count {
+  color: var(--cx-fg-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── search row ──────────────────────────────────────────────────────────── */
+.cx-fx-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px var(--cx-pad);
+}
+
+.cx-fx-search .cx-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ── body: applied chain (top) + catalogue scroll (rest) ─────────────────── */
+.cx-fx-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cx-gap);
+  padding: 0 var(--cx-pad) var(--cx-pad);
+  overflow: auto;
+}
+
+.cx-fx-empty {
+  color: var(--cx-fg-muted);
+  font-size: var(--cx-fs-prose);
+  padding: 12px 2px;
+}
+
+/* ── applied chain ───────────────────────────────────────────────────────── */
+.cx-fx-applied {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cx-fx-applied-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--cx-fs-sm);
+  color: var(--cx-fg-muted);
+}
+
+.cx-fx-applied-head b {
+  color: var(--cx-fg);
+  font-weight: 600;
+}
+
+.cx-fx-applied-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--cx-r-sm);
+  background: var(--cx-field);
+}
+
+.cx-fx-applied-row[data-off] .cx-fx-applied-name {
+  color: var(--cx-fg-dim);
+  text-decoration: line-through;
+}
+
+.cx-fx-applied-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cx-fs-sm);
+}
+
+.cx-fx-applied-warn {
+  color: var(--cx-warn);
+  font-size: var(--cx-fs-xs);
+}
+
+/* ── catalogue grid ──────────────────────────────────────────────────────── */
+.cx-fx-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.cx-fx-group-head {
+  font-size: var(--cx-fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cx-fg-dim);
+}
+
+.cx-fx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.cx-fx-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--cx-line);
+  border-radius: var(--cx-r);
+  background: var(--cx-well);
+  color: var(--cx-fg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cx-fx-card:hover {
+  border-color: var(--cx-line-strong);
+  background: var(--cx-field);
+}
+
+.cx-fx-card[data-selected] {
+  border-color: var(--cx-accent);
+  background: var(--cx-accent-soft);
+}
+
+.cx-fx-card-name {
+  font-size: var(--cx-fs-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-fx-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--cx-fs-xs);
+  color: var(--cx-fg-dim);
+}
+
+.cx-fx-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--cx-r-xs);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cx-fx-badge[data-live] {
+  background: var(--cx-green);
+  color: var(--cx-accent-ink);
+}
+
+.cx-fx-badge[data-soon] {
+  background: var(--cx-well);
+  color: var(--cx-fg-dim);
+  border: 1px solid var(--cx-line);
+}
+
+/* ── parameter panel (opened card) ───────────────────────────────────────── */
+.cx-fx-params {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--cx-line-strong);
+  border-radius: var(--cx-r);
+  background: var(--cx-panel);
+}
+
+.cx-fx-params-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.cx-fx-params-title {
+  font-size: var(--cx-fs);
+  font-weight: 600;
+}
+
+.cx-fx-params-desc {
+  font-size: var(--cx-fs-prose);
+  color: var(--cx-fg-muted);
+  line-height: 1.35;
+}
+
+.cx-fx-params-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cx-fx-params-grouphead {
+  font-size: var(--cx-fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cx-fg-dim);
+  margin-top: 2px;
+}
+
+.cx-fx-switchrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--cx-fs-sm);
+}
+
+.cx-fx-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.cx-fx-foot .cx-btn {
+  flex: 1 1 auto;
+}
+
+.cx-fx-foot-note {
+  font-size: var(--cx-fs-xs);
+  color: var(--cx-warn);
+}

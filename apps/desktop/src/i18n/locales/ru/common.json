@@ -883,5 +883,18 @@
   "Flip horizontal": "Отразить по горизонтали",
   "Flip vertical": "Отразить по вертикали",
   "Blend and flips are applied on export.": "Смешивание и отражения применяются при экспорте.",
-  "Additive": "Аддитивное"
+  "Additive": "Аддитивное",
+  "Applied effects": "Применённые эффекты",
+  "Apply to selected clip": "Применить к выбранному клипу",
+  "Curves ({n}) are edited on the timeline, not here.": "Кривые ({n}) редактируются на таймлайне, не здесь.",
+  "Edit": "Изменить",
+  "Live": "Работает",
+  "No effects applied yet": "Эффекты ещё не применены",
+  "No effects match your search": "Нет эффектов по запросу",
+  "Remove": "Удалить",
+  "Soon": "Скоро",
+  "Stored now · drawn by the engine soon": "Сохраняется сейчас · движок отрисует позже",
+  "Turn off": "Выключить",
+  "Turn on": "Включить",
+  "{n} parameters": "Параметров: {n}"
 }

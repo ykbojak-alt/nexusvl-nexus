@@ -1,0 +1,365 @@
+// W-073-P4: effect catalogue pane (spec 04-effects.md / 08-media-bin.md §4).
+//
+// Left: the 154-package catalogue, grouped by kind tab then category, with a
+// search. Click a card to open its parameter panel; "Apply to selected clip"
+// writes the package (id + params) into the clip's `effects` chain via the
+// parent's `onPatchClip`. The applied chain at the top lists the selected
+// clip's effects with on/off, edit and remove.
+//
+// Honesty (ALICE W-074): only kind:"audio" has an ffmpeg backend today; the
+// 44 effects + 57 filters are WGSL shaders and the 28 transitions are shaders
+// — none render yet. Those cards wear a "Soon" badge and the apply footer says
+// the effect is stored but not yet drawn by the engine.
+
+import { t, tAny } from "@/i18n";
+import { useMemo, useState } from "react";
+import { Icon } from "@/parts";
+import { Delete02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import {
+  CATALOGUE,
+  KIND_TABS,
+  byId,
+  countOf,
+  defaultParams,
+  groupedByCategory,
+  type CataloguePackage,
+  type CatalogueParam,
+  type EffectKind,
+} from "./effects.data";
+import { Param, SelectField, SwitchRow } from "../inspector/controls";
+import type { ClipEffect, TrackClip, TrackLayer } from "../tracks";
+import "./effects.css";
+
+function findClip(layers: TrackLayer[], clipId: string | null): TrackClip | null {
+  if (!clipId) return null;
+  for (const layer of layers) {
+    const found = layer.clips.find((c) => c.id === clipId);
+    if (found) return found;
+  }
+  return null;
+}
+
+function formatOf(p: CatalogueParam): "int" | "plain" {
+  return p.control === "stepper" ? "int" : "plain";
+}
+
+/** One parameter row, dispatched on the control the catalogue implies. */
+function ParamRow({
+  p,
+  value,
+  onChange,
+}: {
+  p: CatalogueParam;
+  value: number;
+  onChange: (v: number) => void;
+}) {
+  if (p.control === "toggle") {
+    return (
+      <div className="cx-fx-switchrow">
+        <span>{tAny(p.label)}</span>
+        <SwitchRow
+          label={tAny(p.label)}
+          checked={value >= 0.5}
+          onChange={(on) => onChange(on ? 1 : 0)}
+        />
+      </div>
+    );
+  }
+  if (p.control === "dropdown" && p.values) {
+    return (
+      <div className="cx-param">
+        <span className="cx-param-label" title={tAny(p.label)}>
+          {tAny(p.label)}
+        </span>
+        <SelectField
+          value={String(value)}
+          options={p.values.map((v) => ({ value: String(v.value), label: tAny(v.label) }))}
+          onChange={(v) => onChange(Number(v))}
+        />
+      </div>
+    );
+  }
+  // Slider / stepper. Curves (no min/max) are not a single-number control —
+  // the panel notes them instead (see ParamPanel).
+  return (
+    <Param
+      label={tAny(p.label)}
+      value={value}
+      min={p.min ?? 0}
+      max={p.max ?? 1}
+      step={p.step ?? 0}
+      defaultValue={p.default}
+      format={formatOf(p)}
+      unit={p.unit ?? undefined}
+      onCommit={onChange}
+    />
+  );
+}
+
+/** The opened package: description, grouped parameters, and the apply button. */
+function ParamPanel({
+  pkg,
+  initial,
+  canApply,
+  onApply,
+}: {
+  pkg: CataloguePackage;
+  initial: Record<string, number> | null;
+  canApply: boolean;
+  onApply: (params: Record<string, number>) => void;
+}) {
+  const [draft, setDraft] = useState<Record<string, number>>(
+    () => initial ?? defaultParams(pkg),
+  );
+
+  const set = (key: string, v: number) => setDraft((d) => ({ ...d, [key]: v }));
+
+  // Group params by their `group` label (Adjust's Color/Lightness/Curves…),
+  // keeping catalogue order; ungrouped params fall under one plain list.
+  const sections = useMemo(() => {
+    const order: string[] = [];
+    const map = new Map<string, CatalogueParam[]>();
+    for (const p of pkg.params) {
+      const key = p.group ?? "";
+      if (!map.has(key)) {
+        map.set(key, []);
+        if (key) order.push(key);
+      }
+      map.get(key)!.push(p);
+    }
+    return order.map((g) => ({ group: g, params: map.get(g)! }));
+  }, [pkg]);
+
+  const plain = pkg.params.filter((p) => !p.group);
+  // Curves have no min/max → they can't be a single row; note them.
+  const curves = pkg.params.filter((p) => p.control === "slider" && p.min == null && p.max == null);
+
+  return (
+    <div className="cx-fx-params">
+      <div className="cx-fx-params-head">
+        <span className="cx-fx-params-title">{pkg.name}</span>
+        <span className="cx-fx-card-meta">
+          {pkg.category} · {t("{n} parameters", { n: pkg.params.length })}
+        </span>
+      </div>
+      {pkg.description && <div className="cx-fx-params-desc">{pkg.description}</div>}
+
+      {plain.length > 0 && (
+        <div className="cx-fx-params-group">
+          {plain.map((p) => (
+            <ParamRow key={p.key} p={p} value={draft[p.key] ?? p.default} onChange={(v) => set(p.key, v)} />
+          ))}
+        </div>
+      )}
+
+      {sections.map(({ group, params }) => (
+        <div className="cx-fx-params-group" key={group}>
+          <div className="cx-fx-params-grouphead">{group}</div>
+          {params.map((p) => (
+            <ParamRow key={p.key} p={p} value={draft[p.key] ?? p.default} onChange={(v) => set(p.key, v)} />
+          ))}
+        </div>
+      ))}
+
+      {curves.length > 0 && (
+        <div className="cx-fx-applied-warn">
+          {t("Curves ({n}) are edited on the timeline, not here.", { n: curves.length })}
+        </div>
+      )}
+
+      <div className="cx-fx-foot">
+        <button
+          type="button"
+          className="cx-btn"
+          disabled={!canApply}
+          onClick={() => onApply(draft)}
+        >
+          <Icon icon={Tick02Icon} size={14} />
+          {t("Apply to selected clip")}
+        </button>
+        {!pkg.renders && (
+          <span className="cx-fx-foot-note">{t("Stored now · drawn by the engine soon")}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function EffectsPane({
+  layers = [],
+  selectedClipId = null,
+  onPatchClip,
+}: {
+  layers?: TrackLayer[];
+  selectedClipId?: string | null;
+  onPatchClip?: (patch: Partial<TrackClip>) => void;
+}) {
+  const [kind, setKind] = useState<EffectKind>("filter");
+  const [q, setQ] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const clip = useMemo(() => findClip(layers, selectedClipId), [layers, selectedClipId]);
+  const chain: ClipEffect[] = clip?.effects ?? [];
+  const canApply = !!clip && !!onPatchClip;
+
+  const groups = useMemo(() => groupedByCategory(kind, q), [kind, q]);
+  const openPkg = openId ? byId(openId) : undefined;
+  const openInChain = openId ? chain.find((e) => e.id === openId) : undefined;
+
+  const writeChain = (next: ClipEffect[]) => {
+    onPatchClip?.({ effects: next.length ? next : undefined });
+  };
+
+  const apply = (pkg: CataloguePackage, params: Record<string, number>) => {
+    const existing = chain.findIndex((e) => e.id === pkg.id);
+    const entry: ClipEffect = { id: pkg.id, params, enabled: true };
+    const next =
+      existing >= 0
+        ? chain.map((e, i) => (i === existing ? entry : e))
+        : [...chain, entry];
+    writeChain(next);
+    setOpenId(null);
+  };
+
+  const toggle = (id: string) => {
+    writeChain(chain.map((e) => (e.id === id ? { ...e, enabled: !e.enabled } : e)));
+  };
+
+  const remove = (id: string) => {
+    writeChain(chain.filter((e) => e.id !== id));
+    if (openId === id) setOpenId(null);
+  };
+
+  return (
+    <div className="cx-fx">
+      <div className="cx-fx-kinds" role="tablist">
+        {KIND_TABS.map((tab) => (
+          <button
+            key={tab.kind}
+            type="button"
+            role="tab"
+            className="cx-fx-kind"
+            aria-selected={kind === tab.kind}
+            data-active={kind === tab.kind ? "" : undefined}
+            onClick={() => {
+              setKind(tab.kind);
+              setOpenId(null);
+            }}
+          >
+            {t(tab.labelKey)}
+            <span className="cx-fx-kind-count">{countOf(tab.kind)}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="cx-fx-search">
+        <input
+          className="cx-field"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t("Search")}
+          aria-label={t("Search")}
+        />
+      </div>
+
+      <div className="cx-fx-body">
+        {!clip ? (
+          <div className="cx-fx-empty">{t("Select a clip or track")}</div>
+        ) : (
+          <div className="cx-fx-applied">
+            <div className="cx-fx-applied-head">
+              <b>{t("Applied effects")}</b>
+              <span>{chain.length ? t("{n} parameters", { n: chain.length }) : ""}</span>
+            </div>
+            {chain.length === 0 ? (
+              <div className="cx-fx-empty">{t("No effects applied yet")}</div>
+            ) : (
+              chain.map((e) => {
+                const pkg = byId(e.id);
+                return (
+                  <div key={e.id} className="cx-fx-applied-row" data-off={e.enabled ? undefined : ""}>
+                    <button
+                      type="button"
+                      className="cx-iconbtn"
+                      title={e.enabled ? t("Turn off") : t("Turn on")}
+                      onClick={() => toggle(e.id)}
+                    >
+                      <Icon icon={Tick02Icon} size={14} />
+                    </button>
+                    <span className="cx-fx-applied-name" title={e.id}>
+                      {pkg?.name ?? e.id}
+                    </span>
+                    {pkg && !pkg.renders && (
+                      <span className="cx-fx-applied-warn">{t("Soon")}</span>
+                    )}
+                    {pkg && (
+                      <button
+                        type="button"
+                        className="cx-iconbtn"
+                        title={t("Edit")}
+                        onClick={() => setOpenId(e.id)}
+                      >
+                        {t("Edit")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="cx-iconbtn"
+                      title={t("Remove")}
+                      onClick={() => remove(e.id)}
+                    >
+                      <Icon icon={Delete02Icon} size={14} />
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {openPkg && (
+          <ParamPanel
+            key={`${openPkg.id}:${openInChain ? "chain" : "new"}`}
+            pkg={openPkg}
+            initial={openInChain?.params ?? null}
+            canApply={canApply}
+            onApply={(params) => apply(openPkg, params)}
+          />
+        )}
+
+        {groups.length === 0 ? (
+          <div className="cx-fx-empty">{t("No effects match your search")}</div>
+        ) : (
+          groups.map(({ category, items }) => (
+            <div className="cx-fx-group" key={category}>
+              <div className="cx-fx-group-head">{category}</div>
+              <div className="cx-fx-grid">
+                {items.map((pkg) => (
+                  <button
+                    key={pkg.id}
+                    type="button"
+                    className="cx-fx-card"
+                    data-selected={openId === pkg.id ? "" : undefined}
+                    onClick={() => setOpenId(pkg.id === openId ? null : pkg.id)}
+                    title={pkg.description || pkg.id}
+                  >
+                    <span className="cx-fx-card-name">{pkg.name}</span>
+                    <span className="cx-fx-card-meta">
+                      <span className="cx-fx-badge" data-live={pkg.renders ? "" : undefined} data-soon={pkg.renders ? undefined : ""}>
+                        {pkg.renders ? t("Live") : t("Soon")}
+                      </span>
+                      {t("{n} parameters", { n: pkg.nParams })}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Kept for callers that want the raw catalogue (tests, other shelves). */
+export { CATALOGUE };

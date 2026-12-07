@@ -893,5 +893,17 @@
   "Flip horizontal": "Horizontal spiegeln",
   "Flip vertical": "Vertikal spiegeln",
   "Blend and flips are applied on export.": "Mischen und Spiegeln werden beim Export angewendet.",
-  "Additive": "Additiv"
+  "Additive": "Additiv",
+  "Applied effects": "Angewendete Effekte",
+  "Apply to selected clip": "Auf ausgewählten Clip anwenden",
+  "Curves ({n}) are edited on the timeline, not here.": "Kurven ({n}) werden auf der Zeitleiste bearbeitet, nicht hier.",
+  "Live": "Aktiv",
+  "No effects applied yet": "Noch keine Effekte angewendet",
+  "No effects match your search": "Keine Effekte passen zur Suche",
+  "Remove": "Entfernen",
+  "Soon": "Bald",
+  "Stored now · drawn by the engine soon": "Jetzt gespeichert · bald von der Engine gerendert",
+  "Turn off": "Ausschalten",
+  "Turn on": "Einschalten",
+  "{n} parameters": "{n} Parameter"
 }

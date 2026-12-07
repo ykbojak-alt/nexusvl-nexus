@@ -893,5 +893,17 @@
   "Flip horizontal": "가로 뒤집기",
   "Flip vertical": "세로 뒤집기",
   "Blend and flips are applied on export.": "블렌드와 뒤집기는 내보낼 때 적용됩니다.",
-  "Additive": "가산"
+  "Additive": "가산",
+  "Applied effects": "적용된 효과",
+  "Apply to selected clip": "선택한 클립에 적용",
+  "Curves ({n}) are edited on the timeline, not here.": "커브({n})는 타임라인에서 편집합니다. 여기서는 아닙니다.",
+  "Live": "작동",
+  "No effects applied yet": "아직 적용된 효과가 없습니다",
+  "No effects match your search": "검색과 일치하는 효과가 없습니다",
+  "Remove": "제거",
+  "Soon": "곧",
+  "Stored now · drawn by the engine soon": "지금은 저장만 · 곧 엔진이 렌더링",
+  "Turn off": "끄기",
+  "Turn on": "켜기",
+  "{n} parameters": "매개변수 {n}"
 }

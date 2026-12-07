@@ -4,10 +4,13 @@ import { invoke } from "@/lib/bridge";
 import { Icon } from "@/parts";
 import { Film01Icon, Image02Icon, MusicNote01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
 import type { Asset, AssetKind, LibPage } from "@/pages/library/model";
+import { EffectsPane } from "../effects/EffectsPane";
+import type { TrackClip, TrackLayer } from "../tracks";
 
 // W-073 P1: Concat media bin (spec 08-media-bin.md). Page-chip strip +
 // kind sidebar + card grid over the same `library_query` the picker uses.
-// P2 adds drag payloads `media:{id}`; P4/P5 fill the other shelves.
+// P2 adds drag payloads `media:{id}`; P4 fills the Effects shelf and a real
+// "soon" placeholder for the rest.
 
 type PickKind = "video" | "audio" | "image";
 
@@ -41,10 +44,19 @@ export function MediaPane({
   busy,
   onPick,
   onImport,
+  layers,
+  selectedClipId,
+  onPatchClip,
 }: {
   busy?: boolean;
   onPick: (a: Asset) => void;
   onImport: () => void;
+  /** W-073 P4: the editor's layers + selection + clip patch, for the
+   *  Effects shelf. Optional so the picker (no editor state) still works —
+   *  without them the Effects pane shows "select a clip". */
+  layers?: TrackLayer[];
+  selectedClipId?: string | null;
+  onPatchClip?: (patch: Partial<TrackClip>) => void;
 }) {
   const [page, setPage] = useState<(typeof PAGES)[number]>("Media");
   const [kind, setKind] = useState<PickKind | "">("");
@@ -90,20 +102,36 @@ export function MediaPane({
   return (
     <section className="cx-pane cx-media" aria-label={t("Media")}>
       <div className="cx-media-pages">
-        {PAGES.map((p) => (
-          <button
-            key={p}
-            type="button"
-            className="cx-chip"
-            data-active={page === p ? "" : undefined}
-            disabled={p !== "Media"}
-            title={p === "Media" ? undefined : t("Coming in a later update")}
-            onClick={() => setPage(p)}
-          >
-            {t(p)}
-          </button>
-        ))}
+        {PAGES.map((p) => {
+          const live = p === "Media" || p === "Effects";
+          return (
+            <button
+              key={p}
+              type="button"
+              className="cx-chip"
+              data-active={page === p ? "" : undefined}
+              data-live={live ? "" : undefined}
+              title={live ? undefined : t("Coming in a later update")}
+              onClick={() => setPage(p)}
+            >
+              {t(p)}
+            </button>
+          );
+        })}
       </div>
+      {page === "Effects" ? (
+        <EffectsPane
+          layers={layers}
+          selectedClipId={selectedClipId}
+          onPatchClip={onPatchClip}
+        />
+      ) : page !== "Media" ? (
+        <div className="cx-media-body">
+          <div className="cx-media-empty">
+            {t(page)} · {t("Coming in a later update")}
+          </div>
+        </div>
+      ) : (
       <div className="cx-media-body">
         <div className="cx-media-side">
           {kinds.map((k) => (
@@ -180,6 +208,7 @@ export function MediaPane({
           </div>
         </div>
       </div>
+      )}
     </section>
   );
 }

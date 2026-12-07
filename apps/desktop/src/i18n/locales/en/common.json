@@ -880,5 +880,18 @@
   "Flip horizontal": "Flip horizontal",
   "Flip vertical": "Flip vertical",
   "Blend and flips are applied on export.": "Blend and flips are applied on export.",
-  "Additive": "Additive"
+  "Additive": "Additive",
+  "Applied effects": "Applied effects",
+  "Apply to selected clip": "Apply to selected clip",
+  "Curves ({n}) are edited on the timeline, not here.": "Curves ({n}) are edited on the timeline, not here.",
+  "Edit": "Edit",
+  "Live": "Live",
+  "No effects applied yet": "No effects applied yet",
+  "No effects match your search": "No effects match your search",
+  "Remove": "Remove",
+  "Soon": "Soon",
+  "Stored now · drawn by the engine soon": "Stored now · drawn by the engine soon",
+  "Turn off": "Turn off",
+  "Turn on": "Turn on",
+  "{n} parameters": "{n} parameters"
 }

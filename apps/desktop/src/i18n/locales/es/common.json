@@ -893,5 +893,17 @@
   "Flip horizontal": "Voltear horizontal",
   "Flip vertical": "Voltear vertical",
   "Blend and flips are applied on export.": "La fusión y los volteos se aplican al exportar.",
-  "Additive": "Aditivo"
+  "Additive": "Aditivo",
+  "Applied effects": "Efectos aplicados",
+  "Apply to selected clip": "Aplicar al clip seleccionado",
+  "Curves ({n}) are edited on the timeline, not here.": "Las curvas ({n}) se editan en la línea de tiempo, no aquí.",
+  "Live": "Activo",
+  "No effects applied yet": "Aún no hay efectos aplicados",
+  "No effects match your search": "Ningún efecto coincide con la búsqueda",
+  "Remove": "Quitar",
+  "Soon": "Pronto",
+  "Stored now · drawn by the engine soon": "Se guarda ahora · el motor lo dibujará pronto",
+  "Turn off": "Desactivar",
+  "Turn on": "Activar",
+  "{n} parameters": "{n} parámetros"
 }

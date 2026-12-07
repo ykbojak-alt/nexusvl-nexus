@@ -1,0 +1,4858 @@
+[
+ {
+  "id": "concat.adjust",
+  "name": "Adjust",
+  "kind": "filter",
+  "category": "Adjust",
+  "order": 0,
+  "intensity": "exposure",
+  "version": 2,
+  "description": "The manual colour panel every picture clip carries: exposure, tone, balance, sharpness and edge.",
+  "n_params": 20,
+  "params": [
+   {
+    "key": "temperature",
+    "group": "Color",
+    "label": "Temperature",
+    "min": 2000,
+    "max": 11000,
+    "default": 6500,
+    "step": 50,
+    "unit": "K"
+   },
+   {
+    "key": "tint",
+    "group": "Color",
+    "label": "Tint",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "saturation",
+    "group": "Color",
+    "label": "Saturation",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "exposure",
+    "group": "Lightness",
+    "label": "Exposure",
+    "min": -3,
+    "max": 3,
+    "default": 0,
+    "step": 0.05,
+    "unit": "EV"
+   },
+   {
+    "key": "brightness",
+    "group": "Lightness",
+    "label": "Brightness",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "contrast",
+    "group": "Lightness",
+    "label": "Contrast",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "highlights",
+    "group": "Lightness",
+    "label": "Highlights",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "shadows",
+    "group": "Lightness",
+    "label": "Shadows",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "whites",
+    "group": "Lightness",
+    "label": "Whites",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "blacks",
+    "group": "Lightness",
+    "label": "Blacks",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "sharpen",
+    "group": "Effects",
+    "label": "Sharpen",
+    "min": 0,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "fade",
+    "group": "Effects",
+    "label": "Fade",
+    "min": 0,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "vignette",
+    "group": "Effects",
+    "label": "Vignette",
+    "min": 0,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "lift",
+    "group": "Wheels",
+    "label": "Lift",
+    "min": -1,
+    "max": 1,
+    "default": 0,
+    "step": 0.01
+   },
+   {
+    "key": "gamma",
+    "group": "Wheels",
+    "label": "Gamma",
+    "min": -1,
+    "max": 1,
+    "default": 0,
+    "step": 0.01
+   },
+   {
+    "key": "gain",
+    "group": "Wheels",
+    "label": "Gain",
+    "min": -1,
+    "max": 1,
+    "default": 0,
+    "step": 0.01
+   },
+   {
+    "key": "luma",
+    "group": "Curves",
+    "label": "Luma"
+   },
+   {
+    "key": "red",
+    "group": "Curves",
+    "label": "Red"
+   },
+   {
+    "key": "green",
+    "group": "Curves",
+    "label": "Green"
+   },
+   {
+    "key": "blue",
+    "group": "Curves",
+    "label": "Blue"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.after-hours",
+  "name": "After Hours",
+  "kind": "filter",
+  "category": "Cinematic",
+  "order": 37,
+  "intensity": "depth",
+  "version": null,
+  "description": "Deep blacks, a cool cast over everything but the lamps, colour low, a little grain. Late-night desk and monologue footage.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "depth",
+    "label": "Depth",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "grain",
+    "label": "Grain",
+    "min": 0,
+    "max": 100,
+    "default": 25,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.aquamarine",
+  "name": "Aquamarine",
+  "kind": "filter",
+  "category": "Everyday",
+  "order": 16,
+  "intensity": "water",
+  "version": null,
+  "description": "Water and sky turned aquamarine and brightened, sand and skin left warm and clean. The beach-day look creators reach for first.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "water",
+    "label": "Water",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "brightness",
+    "label": "Brightness",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.autumn",
+  "name": "Autumn",
+  "kind": "filter",
+  "category": "Scenery",
+  "order": 58,
+  "intensity": null,
+  "version": null,
+  "description": "Greens pulled toward amber, the picture dipped in fall light.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.bass",
+  "name": "Bass",
+  "kind": "audio",
+  "category": "Tone",
+  "order": 20,
+  "intensity": "gain",
+  "version": null,
+  "description": "More low end.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "gain",
+    "label": "Gain",
+    "min": 0,
+    "max": 12,
+    "default": 5,
+    "step": 0.5,
+    "unit": "dB"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.beat-pulse",
+  "name": "Beat Pulse",
+  "kind": "effect",
+  "category": "Flash",
+  "order": 4,
+  "intensity": "amount",
+  "version": null,
+  "description": "The picture brightens on every beat of a tempo and falls back between them. Put the clip where the first beat lands.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "bpm",
+    "label": "Tempo",
+    "min": 40,
+    "max": 240,
+    "default": 120,
+    "step": 1,
+    "unit": "BPM"
+   },
+   {
+    "key": "amount",
+    "label": "Brightness",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "length",
+    "label": "Hit Length",
+    "min": 10,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.beat-shake",
+  "name": "Beat Shake",
+  "kind": "effect",
+  "category": "Shake",
+  "order": 6,
+  "intensity": "amount",
+  "version": null,
+  "description": "A hit on every beat at the tempo you set, each knocked a different way, from the moment the clip or layer starts.",
+  "n_params": 5,
+  "params": [
+   {
+    "key": "bpm",
+    "label": "Tempo",
+    "min": 40,
+    "max": 240,
+    "default": 120,
+    "step": 1,
+    "unit": "BPM"
+   },
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "length",
+    "label": "Hit Length",
+    "min": 10,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "punch",
+    "label": "Zoom Punch",
+    "min": 0,
+    "max": 100,
+    "default": 30,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "blur",
+    "label": "Motion Blur",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.bleach-bypass",
+  "name": "Bleach Bypass",
+  "kind": "filter",
+  "category": "Cinematic",
+  "order": 51,
+  "intensity": null,
+  "version": null,
+  "description": "The silver-retention film process: colour washed out, contrast pushed hard.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.blinds",
+  "name": "Blinds",
+  "kind": "transition",
+  "category": "Wipe",
+  "order": 21,
+  "intensity": null,
+  "version": null,
+  "description": "The frame turns over in strips like window blinds, one after another, the next shot on their backs.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "direction",
+    "label": "Direction",
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "key": "count",
+    "label": "Strips",
+    "min": 3,
+    "max": 24,
+    "default": 8,
+    "step": 1
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.bloom-pulse",
+  "name": "Bloom Pulse",
+  "kind": "effect",
+  "category": "Light",
+  "order": 72,
+  "intensity": "amount",
+  "version": 2,
+  "description": "A soft bloom over the highlights that breathes in and out.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "speed",
+    "label": "Speed",
+    "min": 0.5,
+    "max": 5,
+    "default": 2,
+    "step": 0.1
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.blur-dissolve",
+  "name": "Blur Dissolve",
+  "kind": "transition",
+  "category": "Dissolve",
+  "order": 1,
+  "intensity": null,
+  "version": null,
+  "description": "Both shots go soft towards the cut and the swap happens inside the blur, then the next one comes back into focus.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "strength",
+    "label": "Strength",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.blur-frame",
+  "name": "Blur Frame",
+  "kind": "effect",
+  "category": "Blur",
+  "order": 10,
+  "intensity": "blur",
+  "version": null,
+  "description": "The picture shrunk in the middle of the frame over a blurred, enlarged copy of itself, with a soft shadow round its edge.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "size",
+    "label": "Picture Size",
+    "min": 40,
+    "max": 95,
+    "default": 78,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "blur",
+    "label": "Blur",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "shade",
+    "label": "Darken Background",
+    "min": 0,
+    "max": 100,
+    "default": 25,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.blush",
+  "name": "Blush",
+  "kind": "filter",
+  "category": "Portrait",
+  "order": 20,
+  "intensity": "glow",
+  "version": null,
+  "description": "Skin warmed toward peach and softened, shadows lifted so lines ease, contrast low. Portraits and talking heads; it is meant to run at half strength.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "glow",
+    "label": "Glow",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "softness",
+    "label": "Softness",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.bright",
+  "name": "Bright",
+  "kind": "audio",
+  "category": "Tone",
+  "order": 22,
+  "intensity": "gain",
+  "version": null,
+  "description": "Air and presence: a lift above six kilohertz.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "gain",
+    "label": "Gain",
+    "min": 0,
+    "max": 12,
+    "default": 5,
+    "step": 0.5,
+    "unit": "dB"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.bronze",
+  "name": "Bronze",
+  "kind": "filter",
+  "category": "Retro",
+  "order": 42,
+  "intensity": "tone",
+  "version": null,
+  "description": "Sepia that keeps its contrast and its highlights, so it reads as old film rather than a brown wash.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "tone",
+    "label": "Tone",
+    "min": 0,
+    "max": 100,
+    "default": 80,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "contrast",
+    "label": "Contrast",
+    "min": 0,
+    "max": 100,
+    "default": 30,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.cathedral",
+  "name": "Cathedral",
+  "kind": "audio",
+  "category": "Space",
+  "order": 34,
+  "intensity": "size",
+  "version": null,
+  "description": "Stone and height: reflections that take a while to arrive.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "size",
+    "label": "Size",
+    "min": 0,
+    "max": 100,
+    "default": 55,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.chipmunk",
+  "name": "Chipmunk",
+  "kind": "audio",
+  "category": "Voice",
+  "order": 12,
+  "intensity": "pitch",
+  "version": null,
+  "description": "Higher and squeakier.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "pitch",
+    "label": "Pitch",
+    "min": 3,
+    "max": 12,
+    "default": 7,
+    "step": 0.5,
+    "unit": "st"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.chroma-key",
+  "name": "Chroma Key",
+  "kind": "effect",
+  "category": "Cutout",
+  "order": 58,
+  "intensity": "strength",
+  "version": 2,
+  "description": "Keys out a green or blue screen - found by itself, or the colour picked off the picture - even where it is unevenly lit, cleaning its colour off the edges and the spill off the subject. For a black background, use Remove Black.",
+  "n_params": 11,
+  "params": [
+   {
+    "key": "color",
+    "label": "Key colour",
+    "min": 0,
+    "max": 4294967295,
+    "default": 0
+   },
+   {
+    "key": "strength",
+    "label": "Strength",
+    "min": 50,
+    "max": 200,
+    "default": 100,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "shadows",
+    "label": "Shadows",
+    "min": 0,
+    "max": 90,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "balance",
+    "label": "Balance",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "clip_black",
+    "label": "Clip black",
+    "min": 0,
+    "max": 50,
+    "default": 10,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "clip_white",
+    "label": "Clip white",
+    "min": 50,
+    "max": 100,
+    "default": 85,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "grow",
+    "label": "Shrink / grow",
+    "min": -10,
+    "max": 10,
+    "default": 0,
+    "step": 0.5,
+    "unit": "px"
+   },
+   {
+    "key": "feather",
+    "label": "Edge softness",
+    "min": 0,
+    "max": 8,
+    "default": 0,
+    "step": 0.5,
+    "unit": "px"
+   },
+   {
+    "key": "spill",
+    "label": "Spill",
+    "min": 0,
+    "max": 100,
+    "default": 100,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "restore",
+    "label": "Keep brightness",
+    "min": 0,
+    "max": 100,
+    "default": 100,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "view",
+    "label": "View",
+    "min": 0,
+    "max": 2,
+    "default": 0
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.chromatic-aberration",
+  "name": "Chromatic Aberration",
+  "kind": "effect",
+  "category": "Distort",
+  "order": 54,
+  "intensity": "shift",
+  "version": 2,
+  "description": "Red and blue pulled apart towards the edges, the colour fringing of a cheap lens.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "shift",
+    "label": "Shift",
+    "min": 1,
+    "max": 24,
+    "default": 4,
+    "step": 1,
+    "unit": "px"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.city-lights",
+  "name": "City Lights",
+  "kind": "filter",
+  "category": "Stylised",
+  "order": 52,
+  "intensity": "lights",
+  "version": null,
+  "description": "Night city: the lights and signs made vivid and blooming, blacks kept deep and cool, faces left clean. Made for the strip.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "lights",
+    "label": "Lights",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "depth",
+    "label": "Depth",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.classic-chrome",
+  "name": "Classic Chrome",
+  "kind": "filter",
+  "category": "Film",
+  "order": 61,
+  "intensity": null,
+  "version": null,
+  "description": "Muted highlights and deep, open shadows: the restrained look of a classic colour negative.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.clean",
+  "name": "Clean",
+  "kind": "filter",
+  "category": "Everyday",
+  "order": 12,
+  "intensity": "amount",
+  "version": null,
+  "description": "Barely there: neutral, a gentle curve, a touch more colour, and the reds calmed so a face reads even. What a talking head wants.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.clock-wipe",
+  "name": "Clock Wipe",
+  "kind": "transition",
+  "category": "Wipe",
+  "order": 15,
+  "intensity": null,
+  "version": null,
+  "description": "A hand sweeps once round the face of the frame from twelve, leaving the next shot behind it.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.cloudless-sky",
+  "name": "Cloudless Sky",
+  "kind": "filter",
+  "category": "Everyday",
+  "order": 15,
+  "intensity": "sky",
+  "version": null,
+  "description": "Skies deeper and bluer, foliage cooler and calmer, the rest of the picture and every face untouched. Travel footage.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "sky",
+    "label": "Sky",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "greens",
+    "label": "Greens",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.color-wheels",
+  "name": "Color Wheels",
+  "kind": "effect",
+  "category": "Color",
+  "order": 14,
+  "intensity": null,
+  "version": null,
+  "description": "Lift, gamma and gain: the shadows, midtones and highlights each pushed towards a hue and made brighter or darker.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "lift",
+    "group": "Wheels",
+    "label": "Lift",
+    "min": -1,
+    "max": 1,
+    "default": 0,
+    "step": 0.01
+   },
+   {
+    "key": "gamma",
+    "group": "Wheels",
+    "label": "Gamma",
+    "min": -1,
+    "max": 1,
+    "default": 0,
+    "step": 0.01
+   },
+   {
+    "key": "gain",
+    "group": "Wheels",
+    "label": "Gain",
+    "min": -1,
+    "max": 1,
+    "default": 0,
+    "step": 0.01
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.contrast",
+  "name": "Contrast",
+  "kind": "effect",
+  "category": "Color",
+  "order": 11,
+  "intensity": "amount",
+  "version": null,
+  "description": "More or less contrast in stops about middle grey, highlights past white kept and black never crushed.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Contrast",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.contrast-pop",
+  "name": "Contrast Pop",
+  "kind": "filter",
+  "category": "Color",
+  "order": 33,
+  "intensity": "contrast",
+  "version": null,
+  "description": "Deeper shadows, brighter highlights.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "contrast",
+    "label": "Contrast",
+    "min": 1,
+    "max": 2,
+    "default": 1.25,
+    "step": 0.05
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.cool",
+  "name": "Cool",
+  "kind": "filter",
+  "category": "Color",
+  "order": 31,
+  "intensity": "temperature",
+  "version": null,
+  "description": "Shifts the picture towards daylight shade.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "temperature",
+    "label": "Temperature",
+    "min": 7000,
+    "max": 11000,
+    "default": 8500,
+    "step": 50,
+    "unit": "K"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.cool-blue",
+  "name": "Cool Blue",
+  "kind": "filter",
+  "category": "Cinematic",
+  "order": 32,
+  "intensity": "chill",
+  "version": null,
+  "description": "Blue in the shadows and midtones, highlights and skin left neutral, contrast up. Cities at dusk.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "chill",
+    "label": "Chill",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "contrast",
+    "label": "Contrast",
+    "min": 0,
+    "max": 100,
+    "default": 30,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.corona",
+  "name": "Corona",
+  "kind": "effect",
+  "category": "Film",
+  "order": 151,
+  "intensity": "amount",
+  "version": 1,
+  "description": "A cool blue-white corona gathered off the picture's blown highlights by a golden-angle spiral blur - built from nothing, not a port of the stock halation.",
+  "n_params": 4,
+  "params": [
+   {
+    "key": "threshold",
+    "label": "Threshold",
+    "min": 20,
+    "max": 95,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "radius",
+    "label": "Radius",
+    "min": 4,
+    "max": 60,
+    "default": 18,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 55,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "cool",
+    "label": "Coolness",
+    "min": 0,
+    "max": 100,
+    "default": 70,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.cube",
+  "name": "Cube",
+  "kind": "transition",
+  "category": "Spin",
+  "order": 14,
+  "intensity": null,
+  "version": null,
+  "description": "The two shots are neighbouring faces of a box that turns a quarter of the way round, with the turning-away face falling into shade.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.curves",
+  "name": "Curves",
+  "kind": "effect",
+  "category": "Color",
+  "order": 15,
+  "intensity": null,
+  "version": null,
+  "description": "The picture's levels bent along curves you draw: luma for brightness alone, then red, green and blue.",
+  "n_params": 4,
+  "params": [
+   {
+    "key": "luma",
+    "group": "Curves",
+    "label": "Luma"
+   },
+   {
+    "key": "red",
+    "group": "Curves",
+    "label": "Red"
+   },
+   {
+    "key": "green",
+    "group": "Curves",
+    "label": "Green"
+   },
+   {
+    "key": "blue",
+    "group": "Curves",
+    "label": "Blue"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.cyberpunk",
+  "name": "Cyberpunk",
+  "kind": "filter",
+  "category": "Cinematic",
+  "order": 52,
+  "intensity": null,
+  "version": null,
+  "description": "Magenta into the shadows, cyan into the light, pushed hard and neon-bright.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.deep",
+  "name": "Deep",
+  "kind": "audio",
+  "category": "Voice",
+  "order": 11,
+  "intensity": "pitch",
+  "version": null,
+  "description": "Lower and fuller.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "pitch",
+    "label": "Pitch",
+    "min": -8,
+    "max": -1,
+    "default": -3,
+    "step": 0.5,
+    "unit": "st"
+   },
+   {
+    "key": "body",
+    "label": "Body",
+    "min": 0,
+    "max": 8,
+    "default": 3,
+    "step": 0.5,
+    "unit": "dB"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.delicious",
+  "name": "Delicious",
+  "kind": "filter",
+  "category": "Food",
+  "order": 54,
+  "intensity": null,
+  "version": null,
+  "description": "Warm and saturated, the appetising push every food shot wants.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.denoise",
+  "name": "Noise Reduction",
+  "kind": "audio",
+  "category": "Clean",
+  "order": 41,
+  "intensity": "strength",
+  "version": null,
+  "description": "Takes the hum and hiss out from under the voice.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "strength",
+    "label": "Strength",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.dissolve",
+  "name": "Dissolve",
+  "kind": "transition",
+  "category": "Basic",
+  "order": 0,
+  "intensity": null,
+  "version": null,
+  "description": "One shot melts evenly into the next.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.distorted",
+  "name": "Distorted",
+  "kind": "audio",
+  "category": "Tone",
+  "order": 26,
+  "intensity": "drive",
+  "version": null,
+  "description": "Driven hard and clipped.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "drive",
+    "label": "Drive",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.doors",
+  "name": "Doors",
+  "kind": "transition",
+  "category": "Slide",
+  "order": 20,
+  "intensity": null,
+  "version": null,
+  "description": "The last shot splits down the middle and both halves slide away, opening onto the next one - or the next shot closes in from both sides.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "direction",
+    "label": "Direction",
+    "min": 0,
+    "max": 3,
+    "default": 0
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.dreamy",
+  "name": "Dreamy",
+  "kind": "filter",
+  "category": "Vibe",
+  "order": 66,
+  "intensity": null,
+  "version": null,
+  "description": "A soft, hazy bloom over lifted pastel blacks.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.duotone",
+  "name": "Duotone",
+  "kind": "effect",
+  "category": "Stylize",
+  "order": 30,
+  "intensity": "amount",
+  "version": null,
+  "description": "The picture printed in two colours: one for the shadows and one for the highlights, blended through the tones between.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "shadows",
+    "label": "Shadows",
+    "min": 0,
+    "max": 4294967295,
+    "default": 706436863
+   },
+   {
+    "key": "highlights",
+    "label": "Highlights",
+    "min": 0,
+    "max": 4294967295,
+    "default": 4289948671
+   },
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 100,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.echo",
+  "name": "Echo",
+  "kind": "audio",
+  "category": "Space",
+  "order": 30,
+  "intensity": "decay",
+  "version": null,
+  "description": "One repeat, fading.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "delay",
+    "label": "Delay",
+    "min": 0.05,
+    "max": 1,
+    "default": 0.25,
+    "step": 0.05,
+    "unit": "s"
+   },
+   {
+    "key": "decay",
+    "label": "Decay",
+    "min": 0.1,
+    "max": 0.9,
+    "default": 0.4,
+    "step": 0.05
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.enhance-voice",
+  "name": "Enhance Voice",
+  "kind": "audio",
+  "category": "Clean",
+  "order": 42,
+  "intensity": "amount",
+  "version": null,
+  "description": "Clears the room out of a recording: rumble, hiss, sibilance and uneven level.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.exposure",
+  "name": "Exposure",
+  "kind": "effect",
+  "category": "Color",
+  "order": 10,
+  "intensity": "stops",
+  "version": null,
+  "description": "Brighter or darker by stops of light, as the lens would make it, highlights kept.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "stops",
+    "label": "Exposure",
+    "min": -4,
+    "max": 4,
+    "default": 0,
+    "step": 0.05,
+    "unit": "EV"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.fade-black",
+  "name": "Fade to Black",
+  "kind": "transition",
+  "category": "Basic",
+  "order": 1,
+  "intensity": null,
+  "version": null,
+  "description": "The outgoing shot fades down to black, then the incoming one fades up out of it.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.fade-white",
+  "name": "Fade to White",
+  "kind": "transition",
+  "category": "Basic",
+  "order": 2,
+  "intensity": null,
+  "version": null,
+  "description": "The outgoing shot fades up to white, then the incoming one fades down out of it.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.falling-dust",
+  "name": "Falling Dust",
+  "kind": "filter",
+  "category": "Retro",
+  "order": 46,
+  "intensity": "dust",
+  "version": null,
+  "description": "A warm fade with dust drifting down through it and a light leak in one corner. The CPU shows the fade and a whisper of noise.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "dust",
+    "label": "Dust",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "leak",
+    "label": "Light leak",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.film",
+  "name": "Film",
+  "kind": "filter",
+  "category": "Cinematic",
+  "order": 34,
+  "intensity": "grain",
+  "version": null,
+  "description": "A film curve with a real toe and shoulder, warm halation around the lights, and grain that moves. Print stock, not a filter.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "grain",
+    "label": "Grain",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "warmth",
+    "label": "Warmth",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.film-burn",
+  "name": "Film Burn",
+  "kind": "transition",
+  "category": "Dissolve",
+  "order": 2,
+  "intensity": null,
+  "version": null,
+  "description": "A warm over-exposed flash burns through the cut.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "heat",
+    "label": "Heat",
+    "min": 0,
+    "max": 100,
+    "default": 70,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.film-grain",
+  "name": "Film Grain",
+  "kind": "effect",
+  "category": "Stylize",
+  "order": 41,
+  "intensity": "amount",
+  "version": 2,
+  "description": "Dancing grain, the texture of film stock.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 2,
+    "max": 40,
+    "default": 12,
+    "step": 1
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.fisheye",
+  "name": "Fisheye",
+  "kind": "effect",
+  "category": "Distort",
+  "order": 52,
+  "intensity": "strength",
+  "version": 2,
+  "description": "The bulge of a very wide lens.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "strength",
+    "label": "Strength",
+    "min": 5,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.flash",
+  "name": "Flash",
+  "kind": "effect",
+  "category": "Flash",
+  "order": 1,
+  "intensity": "amount",
+  "version": null,
+  "description": "One burst of light when the clip or layer starts, fading back to the picture. Drop it on the beat.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Brightness",
+    "min": 0,
+    "max": 100,
+    "default": 85,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "length",
+    "label": "Length",
+    "min": 0.05,
+    "max": 2,
+    "default": 0.4,
+    "step": 0.05,
+    "unit": "s"
+   },
+   {
+    "key": "colour",
+    "label": "Colour",
+    "min": 0,
+    "max": 4294967295,
+    "default": 4294967295
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.flash-transition",
+  "name": "Flash",
+  "kind": "transition",
+  "category": "Light",
+  "order": 1,
+  "intensity": null,
+  "version": null,
+  "description": "A quick burst of light hides the cut: the last shot blows out and the next one comes out of the glare.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "colour",
+    "label": "Colour",
+    "min": 0,
+    "max": 2,
+    "default": 0
+   },
+   {
+    "key": "strength",
+    "label": "Brightness",
+    "min": 20,
+    "max": 100,
+    "default": 100,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.flicker",
+  "name": "Flicker",
+  "kind": "effect",
+  "category": "Flash",
+  "order": 3,
+  "intensity": "amount",
+  "version": null,
+  "description": "The light stutters and dips at random, like a failing bulb or an old projector.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 55,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "speed",
+    "label": "Speed",
+    "min": 2,
+    "max": 30,
+    "default": 12,
+    "step": 1,
+    "unit": "/s"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.fresh",
+  "name": "Fresh",
+  "kind": "filter",
+  "category": "Everyday",
+  "order": 10,
+  "intensity": "pop",
+  "version": null,
+  "description": "Daylight footage made to pop: midtones lifted, colour brought up where it is muted, a breath of mint in the brightest whites, skin left alone.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "pop",
+    "label": "Pop",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "brightness",
+    "label": "Brightness",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.gaussian-blur",
+  "name": "Gaussian Blur",
+  "kind": "effect",
+  "category": "Blur",
+  "order": 20,
+  "intensity": "radius",
+  "version": 2,
+  "description": "A soft, even blur.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "radius",
+    "label": "Radius",
+    "min": 1,
+    "max": 50,
+    "default": 10,
+    "step": 1,
+    "unit": "px"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.glitch",
+  "name": "Glitch",
+  "kind": "effect",
+  "category": "Glitch",
+  "order": 1,
+  "intensity": "amount",
+  "version": null,
+  "description": "A broken signal: blocks of the picture jump sideways, lines tear, colours slip apart and scan lines show.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "speed",
+    "label": "Speed",
+    "min": 1,
+    "max": 30,
+    "default": 10,
+    "step": 1,
+    "unit": "/s"
+   },
+   {
+    "key": "split",
+    "label": "Colour Split",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.glitch-transition",
+  "name": "Glitch",
+  "kind": "transition",
+  "category": "Glitch",
+  "order": 8,
+  "intensity": null,
+  "version": null,
+  "description": "The picture breaks into torn bands that jump sideways and flicker between the two shots until the next one holds.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 70,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.glitch-warp",
+  "name": "Glitch Warp",
+  "kind": "transition",
+  "category": "Glitch",
+  "order": 17,
+  "intensity": null,
+  "version": null,
+  "description": "Chromatic slice tear and digital pixel displacement transition.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 75,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.glow",
+  "name": "Glow",
+  "kind": "effect",
+  "category": "Stylize",
+  "order": 42,
+  "intensity": "amount",
+  "version": 2,
+  "description": "A soft bloom around the bright parts of the picture.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 10,
+    "max": 100,
+    "default": 45,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.golden-hour",
+  "name": "Golden Hour",
+  "kind": "filter",
+  "category": "Everyday",
+  "order": 14,
+  "intensity": "glow",
+  "version": null,
+  "description": "Late light: a warm balance that keeps its brightness, orange in the highlights, a whisper of magenta in the shadows, blacks lifted a touch.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "glow",
+    "label": "Glow",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "warmth",
+    "label": "Warmth",
+    "min": 3500,
+    "max": 6500,
+    "default": 4600,
+    "step": 50,
+    "unit": "K"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.halation",
+  "name": "Halation",
+  "kind": "effect",
+  "category": "Film",
+  "order": 150,
+  "intensity": "amount",
+  "version": 3,
+  "description": "The red-orange halo film lays around its blown highlights, where light passes through the emulsion, scatters off the backing and comes back.",
+  "n_params": 4,
+  "params": [
+   {
+    "key": "threshold",
+    "label": "Threshold",
+    "min": 20,
+    "max": 95,
+    "default": 55,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "radius",
+    "label": "Radius",
+    "min": 4,
+    "max": 60,
+    "default": 22,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 45,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "tint",
+    "label": "Tint",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.halftone",
+  "name": "Halftone",
+  "kind": "effect",
+  "category": "Retro",
+  "order": 76,
+  "intensity": "size",
+  "version": 2,
+  "description": "The picture reduced to a grid of black and white dots.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "size",
+    "label": "Dot size",
+    "min": 4,
+    "max": 40,
+    "default": 6,
+    "step": 1,
+    "unit": "px"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.hall",
+  "name": "Hall",
+  "kind": "audio",
+  "category": "Space",
+  "order": 32,
+  "intensity": "size",
+  "version": null,
+  "description": "A concert hall: long, even reflections.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "size",
+    "label": "Size",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.high-contrast-mono",
+  "name": "High-Contrast Mono",
+  "kind": "filter",
+  "category": "Black & White",
+  "order": 64,
+  "intensity": null,
+  "version": null,
+  "description": "Black and white pushed hard: deep blacks, bright whites, nothing in between.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.impact",
+  "name": "Impact",
+  "kind": "effect",
+  "category": "Shake",
+  "order": 5,
+  "intensity": "amount",
+  "version": null,
+  "description": "One hard hit when the clip or layer starts: the frame jolts, punches in and rings out. Drop it on the beat.",
+  "n_params": 5,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "length",
+    "label": "Length",
+    "min": 0.1,
+    "max": 2,
+    "default": 0.45,
+    "step": 0.05,
+    "unit": "s"
+   },
+   {
+    "key": "punch",
+    "label": "Zoom Punch",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "direction",
+    "label": "Direction",
+    "min": 0,
+    "max": 2,
+    "default": 0
+   },
+   {
+    "key": "blur",
+    "label": "Motion Blur",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.indie",
+  "name": "Indie",
+  "kind": "filter",
+  "category": "Cinematic",
+  "order": 36,
+  "intensity": "amount",
+  "version": null,
+  "description": "Muted and green-teal through the midtones, a gentle film curve, warmth only where a face is. The quiet grade of an indie film.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.instant-print",
+  "name": "Instant Print",
+  "kind": "filter",
+  "category": "Retro",
+  "order": 41,
+  "intensity": "fade",
+  "version": null,
+  "description": "The instant print: a cream matte, warm highlights, cyan creeping into the shadows, a little softness in the corners.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "fade",
+    "label": "Fade",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "warmth",
+    "label": "Warmth",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.iris",
+  "name": "Iris",
+  "kind": "transition",
+  "category": "Wipe",
+  "order": 11,
+  "intensity": null,
+  "version": null,
+  "description": "A round opening grows from the centre until the next shot fills the frame.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "softness",
+    "label": "Softness",
+    "min": 0,
+    "max": 100,
+    "default": 15,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.kaleidoscope",
+  "name": "Kaleidoscope",
+  "kind": "effect",
+  "category": "Split & Mirror",
+  "order": 3,
+  "intensity": "zoom",
+  "version": null,
+  "description": "The picture reflected round the centre into a ring of mirrored slices that can turn slowly.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "pieces",
+    "label": "Slices",
+    "min": 3,
+    "max": 16,
+    "default": 6,
+    "step": 1
+   },
+   {
+    "key": "spin",
+    "label": "Turn Speed",
+    "min": 0,
+    "max": 100,
+    "default": 15,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "zoom",
+    "label": "Zoom",
+    "min": 0,
+    "max": 100,
+    "default": 30,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.landscape-pop",
+  "name": "Vivid Landscape",
+  "kind": "filter",
+  "category": "Scenery",
+  "order": 57,
+  "intensity": null,
+  "version": null,
+  "description": "Greens and blues pushed richer, the punch a travel shot wants.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.lens-flare",
+  "name": "Lens Flare",
+  "kind": "effect",
+  "category": "Light",
+  "order": 10,
+  "intensity": "amount",
+  "version": null,
+  "description": "A bright light shining into the lens: a glowing source, a streak across it, a faint ring, and reflections strung through the middle of the frame.",
+  "n_params": 4,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Brightness",
+    "min": 0,
+    "max": 100,
+    "default": 70,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "x",
+    "label": "Light X",
+    "min": 0,
+    "max": 100,
+    "default": 72,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "y",
+    "label": "Light Y",
+    "min": 0,
+    "max": 100,
+    "default": 26,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "warmth",
+    "label": "Warmth",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.light-leak",
+  "name": "Light Leak",
+  "kind": "effect",
+  "category": "Light",
+  "order": 11,
+  "intensity": "amount",
+  "version": null,
+  "description": "Warm light spilling in at the edges of the frame, drifting and swelling slowly as on film that let the light in.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "speed",
+    "label": "Speed",
+    "min": 0,
+    "max": 100,
+    "default": 30,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "colour",
+    "label": "Colour",
+    "min": 0,
+    "max": 3,
+    "default": 0
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.light-leak-flash",
+  "name": "Light Leak Flash",
+  "kind": "transition",
+  "category": "Light",
+  "order": 16,
+  "intensity": null,
+  "version": null,
+  "description": "Organic overexposed film burn flash bridging the cut.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "strength",
+    "label": "Strength",
+    "min": 0,
+    "max": 100,
+    "default": 80,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.light-leak-transition",
+  "name": "Light Leak",
+  "kind": "transition",
+  "category": "Light",
+  "order": 13,
+  "intensity": null,
+  "version": null,
+  "description": "A wash of warm light flares across the frame and the next shot is left behind it as it passes.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "warmth",
+    "label": "Warmth",
+    "min": 0,
+    "max": 100,
+    "default": 70,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.linear-wipe",
+  "name": "Linear Wipe",
+  "kind": "transition",
+  "category": "Wipe",
+  "order": 10,
+  "intensity": null,
+  "version": null,
+  "description": "A straight line crosses the frame and leaves the next shot behind it.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "direction",
+    "label": "Direction",
+    "min": 0,
+    "max": 3,
+    "default": 0
+   },
+   {
+    "key": "softness",
+    "label": "Softness",
+    "min": 0,
+    "max": 100,
+    "default": 20,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.linen",
+  "name": "Linen",
+  "kind": "filter",
+  "category": "Everyday",
+  "order": 18,
+  "intensity": "matte",
+  "version": null,
+  "description": "Whitewash's warm twin: the same soft matte with cream in the whites and a little gold in the middle. Interiors and morning light.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "matte",
+    "label": "Matte",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "warmth",
+    "label": "Warmth",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.lofi",
+  "name": "Lo-fi",
+  "kind": "audio",
+  "category": "Tone",
+  "order": 25,
+  "intensity": "bits",
+  "version": null,
+  "description": "A small old speaker: no top end, and a grain to the sound.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "bits",
+    "label": "Bits",
+    "min": 4,
+    "max": 12,
+    "default": 8,
+    "step": 1
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.loudness",
+  "name": "Normalize Loudness",
+  "kind": "audio",
+  "category": "Clean",
+  "order": 40,
+  "intensity": "target",
+  "version": null,
+  "description": "Brings the whole clip to one loudness, the way broadcast and the platforms expect.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "target",
+    "label": "Target",
+    "min": -30,
+    "max": -12,
+    "default": -23,
+    "step": 1,
+    "unit": "dB"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.luma-key",
+  "name": "Luma Key",
+  "kind": "effect",
+  "category": "Cutout",
+  "order": 59,
+  "intensity": "threshold",
+  "version": null,
+  "description": "Keys out the dark of the picture - fire, smoke or sparks shot on black - or, inverted, the light.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "threshold",
+    "label": "Threshold",
+    "min": 0,
+    "max": 100,
+    "default": 10,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "softness",
+    "label": "Softness",
+    "min": 0,
+    "max": 50,
+    "default": 10,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "invert",
+    "label": "Invert",
+    "min": 0,
+    "max": 1,
+    "default": 0,
+    "step": 1
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.luma-wipe",
+  "name": "Luma Wipe",
+  "kind": "transition",
+  "category": "Wipe",
+  "order": 20,
+  "intensity": null,
+  "version": null,
+  "description": "The next shot shows through the last one's brightest parts first and spreads into the shadows, or the other way round.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "order",
+    "label": "Order",
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "key": "softness",
+    "label": "Softness",
+    "min": 0,
+    "max": 100,
+    "default": 30,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.luminous",
+  "name": "Luminous",
+  "kind": "filter",
+  "category": "Portrait",
+  "order": 21,
+  "intensity": "brighten",
+  "version": null,
+  "description": "Faces brightened and evened: skin lifted, reds calmed, the balance neutral, the rest of the frame left where it was.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "brighten",
+    "label": "Brighten",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "even",
+    "label": "Even",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.megaphone",
+  "name": "Megaphone",
+  "kind": "audio",
+  "category": "Voice",
+  "order": 15,
+  "intensity": "drive",
+  "version": null,
+  "description": "Harsh, mid-focused projection from a handheld megaphone.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "drive",
+    "label": "Drive",
+    "min": 1,
+    "max": 10,
+    "default": 5,
+    "step": 0.5
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.mint-haze",
+  "name": "Mint Haze",
+  "kind": "filter",
+  "category": "Stylised",
+  "order": 53,
+  "intensity": "amount",
+  "version": null,
+  "description": "Soft green through the midtones and whites, colour muted, a light matte. The trend look, gentle enough for a face.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.mirror",
+  "name": "Mirror",
+  "kind": "effect",
+  "category": "Split & Mirror",
+  "order": 2,
+  "intensity": null,
+  "version": null,
+  "description": "One half of the picture reflected onto the other, or one quarter into all four corners.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "mode",
+    "label": "Mirror",
+    "min": 0,
+    "max": 4,
+    "default": 0
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.mono",
+  "name": "Mono",
+  "kind": "filter",
+  "category": "Retro",
+  "order": 43,
+  "intensity": "contrast",
+  "version": null,
+  "description": "Black and white through a coloured filter: red darkens skies and lightens skin, green does the reverse. A little grain if you want it.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "colour",
+    "label": "Colour filter",
+    "min": -100,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "contrast",
+    "label": "Contrast",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "grain",
+    "label": "Grain",
+    "min": 0,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.moody",
+  "name": "Moody",
+  "kind": "filter",
+  "category": "Cinematic",
+  "order": 31,
+  "intensity": "depth",
+  "version": null,
+  "description": "Blacks crushed by a film toe, colour drained, bronze through the middle, cool in the shadows, the corners closing in.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "depth",
+    "label": "Depth",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "warmth",
+    "label": "Warmth",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.mosaic",
+  "name": "Mosaic",
+  "kind": "transition",
+  "category": "Dissolve",
+  "order": 20,
+  "intensity": null,
+  "version": null,
+  "description": "The last shot breaks into growing squares that turn over one by one to the next, then sharpen back into a picture.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "size",
+    "label": "Tile Size",
+    "min": 2,
+    "max": 20,
+    "default": 8,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.motion-blur",
+  "name": "Motion Blur",
+  "kind": "effect",
+  "category": "Blur",
+  "order": 22,
+  "intensity": "length",
+  "version": 2,
+  "description": "A streak along a line, as if the camera panned.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "length",
+    "label": "Length",
+    "min": 2,
+    "max": 60,
+    "default": 18,
+    "step": 1,
+    "unit": "px"
+   },
+   {
+    "key": "angle",
+    "label": "Angle",
+    "min": -90,
+    "max": 90,
+    "default": 0,
+    "step": 1,
+    "unit": "°"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.natural",
+  "name": "Natural",
+  "kind": "filter",
+  "category": "Portrait",
+  "order": 55,
+  "intensity": null,
+  "version": null,
+  "description": "A gentle, true-to-life lift: barely-there warmth, skin left alone.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.neon",
+  "name": "Neon",
+  "kind": "filter",
+  "category": "Stylised",
+  "order": 51,
+  "intensity": "glow",
+  "version": null,
+  "description": "Magenta in the shadows, cyan in the highlights, hard contrast, colour turned up, and the lights themselves blooming. Night streets and signage.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "glow",
+    "label": "Glow",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "punch",
+    "label": "Punch",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.night",
+  "name": "Night",
+  "kind": "filter",
+  "category": "Cinematic",
+  "order": 33,
+  "intensity": "lift",
+  "version": null,
+  "description": "Low light opened up: shadows lifted with the noise softened before it rises, whites held, the blue of the night kept.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "lift",
+    "label": "Lift",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "clarity",
+    "label": "Clarity",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.noir",
+  "name": "Noir",
+  "kind": "filter",
+  "category": "Cinematic",
+  "order": 50,
+  "intensity": null,
+  "version": null,
+  "description": "Desaturated and heavy, with a cold cast into the shadows and the corners dimmed.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.old-film",
+  "name": "Old Film",
+  "kind": "effect",
+  "category": "Film",
+  "order": 1,
+  "intensity": "age",
+  "version": null,
+  "description": "Film run through an old projector: faded warm colour, grain, dark corners, a frame that weaves and flickers, scratches and dust.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "age",
+    "label": "Age",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "scratches",
+    "label": "Scratches and Dust",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "grain",
+    "label": "Grain",
+    "min": 0,
+    "max": 100,
+    "default": 45,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.pink-fuzz",
+  "name": "Pink Fuzz",
+  "kind": "filter",
+  "category": "Stylised",
+  "order": 50,
+  "intensity": "haze",
+  "version": null,
+  "description": "Low contrast, pink and lavender in the light, and a soft bloom over it all. The dreamy one.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "haze",
+    "label": "Haze",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "blush",
+    "label": "Blush",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.pitch",
+  "name": "Pitch",
+  "kind": "audio",
+  "category": "Voice",
+  "order": 10,
+  "intensity": "semitones",
+  "version": null,
+  "description": "Up or down by semitones, the length untouched.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "semitones",
+    "label": "Semitones",
+    "min": -12,
+    "max": 12,
+    "default": 0,
+    "step": 0.5,
+    "unit": "st"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.pixelate",
+  "name": "Pixelate",
+  "kind": "effect",
+  "category": "Distort",
+  "order": 50,
+  "intensity": "size",
+  "version": 2,
+  "description": "Big square pixels.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "size",
+    "label": "Size",
+    "min": 2,
+    "max": 64,
+    "default": 16,
+    "step": 1,
+    "unit": "px"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.plate",
+  "name": "Plate",
+  "kind": "audio",
+  "category": "Space",
+  "order": 33,
+  "intensity": "size",
+  "version": null,
+  "description": "A studio plate: dense, bright and short.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "size",
+    "label": "Size",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.point-and-shoot",
+  "name": "Point and Shoot",
+  "kind": "filter",
+  "category": "Retro",
+  "order": 45,
+  "intensity": "flash",
+  "version": null,
+  "description": "The 2000s point-and-shoot: hard flash, whites blown, colour up, a cool cyan cast, over-sharpened with the sensor's noise.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "flash",
+    "label": "Flash",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "noise",
+    "label": "Noise",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.posterize",
+  "name": "Posterize",
+  "kind": "effect",
+  "category": "Stylize",
+  "order": 43,
+  "intensity": "levels",
+  "version": 2,
+  "description": "Flat bands of colour, like a screen print.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "levels",
+    "label": "Levels",
+    "min": 2,
+    "max": 8,
+    "default": 4,
+    "step": 1
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.prism-shake",
+  "name": "Prism Shake",
+  "kind": "effect",
+  "category": "Shake",
+  "order": 7,
+  "intensity": "amount",
+  "version": null,
+  "description": "Red, green and blue each shake on their own, so every edge fringes with colour as the frame trembles.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "speed",
+    "label": "Speed",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "split",
+    "label": "Split",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.push",
+  "name": "Push",
+  "kind": "transition",
+  "category": "Slide",
+  "order": 5,
+  "intensity": null,
+  "version": null,
+  "description": "The next shot shoves the last one out of frame, both moving as one, with a streak of motion blur at full speed.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "direction",
+    "label": "Direction",
+    "min": 0,
+    "max": 3,
+    "default": 0
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.radio",
+  "name": "Radio",
+  "kind": "audio",
+  "category": "Tone",
+  "order": 24,
+  "intensity": "noise",
+  "version": null,
+  "description": "A small speaker on a long wave: narrow band, a little crunch.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "noise",
+    "label": "Noise",
+    "min": 0,
+    "max": 100,
+    "default": 30,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.remove-black",
+  "name": "Remove Black",
+  "kind": "effect",
+  "category": "Cutout",
+  "order": 60,
+  "intensity": "strength",
+  "version": null,
+  "description": "Takes out a black background - fire, sparks, smoke, light leaks or a logo shot on black - keeping its glow as see-through light, with no dark fringe, over whatever is beneath and in an export with transparency.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "threshold",
+    "label": "Black level",
+    "min": 0,
+    "max": 50,
+    "default": 4,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "strength",
+    "label": "Strength",
+    "min": 50,
+    "max": 400,
+    "default": 100,
+    "step": 5,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.retro-70s",
+  "name": "Retro 70s",
+  "kind": "filter",
+  "category": "Film",
+  "order": 63,
+  "intensity": null,
+  "version": null,
+  "description": "A heavy warm fade with a yellowed, sun-bleached cast.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.retro-cartoon",
+  "name": "Retro Cartoon",
+  "kind": "filter",
+  "category": "Stylised",
+  "order": 55,
+  "intensity": "ink",
+  "version": null,
+  "description": "Flat bands of colour with inked edges, like a printed comic.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "levels",
+    "label": "Levels",
+    "min": 2,
+    "max": 8,
+    "default": 5,
+    "step": 1
+   },
+   {
+    "key": "ink",
+    "label": "Ink",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.rgb-flash",
+  "name": "RGB Flash",
+  "kind": "effect",
+  "category": "Flash",
+  "order": 5,
+  "intensity": "amount",
+  "version": null,
+  "description": "Red, green and blue jump apart in a bright hit and snap back, again and again.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 70,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "speed",
+    "label": "Speed",
+    "min": 0.5,
+    "max": 8,
+    "default": 2,
+    "step": 0.5,
+    "unit": "/s"
+   },
+   {
+    "key": "split",
+    "label": "Split",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.rgb-split-wipe",
+  "name": "RGB Split",
+  "kind": "transition",
+  "category": "Glitch",
+  "order": 9,
+  "intensity": null,
+  "version": null,
+  "description": "Red, green and blue tear apart through the cut, each switching shots at its own moment, and lock back together.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "spread",
+    "label": "Spread",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.ripple",
+  "name": "Ripple",
+  "kind": "transition",
+  "category": "Distort",
+  "order": 20,
+  "intensity": null,
+  "version": null,
+  "description": "Rings run out from the middle as if a stone hit water, and the next shot spreads out behind them.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "strength",
+    "label": "Strength",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.robot",
+  "name": "Robot",
+  "kind": "audio",
+  "category": "Voice",
+  "order": 13,
+  "intensity": "depth",
+  "version": null,
+  "description": "A metallic, modulated voice.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "depth",
+    "label": "Depth",
+    "min": 1,
+    "max": 10,
+    "default": 5,
+    "step": 0.5
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.room",
+  "name": "Room",
+  "kind": "audio",
+  "category": "Space",
+  "order": 31,
+  "intensity": "size",
+  "version": null,
+  "description": "The early reflections of a room.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "size",
+    "label": "Size",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.rosy",
+  "name": "Rosy",
+  "kind": "filter",
+  "category": "Portrait",
+  "order": 56,
+  "intensity": null,
+  "version": null,
+  "description": "A soft pink lift into the highlights, flattering and warm.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.saturation",
+  "name": "Saturation",
+  "kind": "effect",
+  "category": "Color",
+  "order": 12,
+  "intensity": "amount",
+  "version": null,
+  "description": "Richer or greyer colour, about each pixel's own brightness.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Saturation",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.sci-fi",
+  "name": "Sci-Fi",
+  "kind": "filter",
+  "category": "Cinematic",
+  "order": 53,
+  "intensity": null,
+  "version": null,
+  "description": "A cool, sterile steel-and-teal grade, saturation held back.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.shake",
+  "name": "Shake",
+  "kind": "effect",
+  "category": "Shake",
+  "order": 4,
+  "intensity": "amount",
+  "version": null,
+  "description": "A camera that will not keep still: a handheld drift, a nervous jitter or a quake, with a turn and a smear of its own.",
+  "n_params": 5,
+  "params": [
+   {
+    "key": "style",
+    "label": "Style",
+    "min": 0,
+    "max": 2,
+    "default": 0
+   },
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "speed",
+    "label": "Speed",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "rotation",
+    "label": "Rotation",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "blur",
+    "label": "Motion Blur",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.shape-wipe",
+  "name": "Shape Wipe",
+  "kind": "transition",
+  "category": "Wipe",
+  "order": 12,
+  "intensity": null,
+  "version": null,
+  "description": "The next shot shows through a circle, heart or star that grows from the centre until it covers the frame.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "shape",
+    "label": "Shape",
+    "min": 0,
+    "max": 2,
+    "default": 0
+   },
+   {
+    "key": "softness",
+    "label": "Softness",
+    "min": 0,
+    "max": 100,
+    "default": 15,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.sharpen",
+  "name": "Sharpen",
+  "kind": "effect",
+  "category": "Basic",
+  "order": 13,
+  "intensity": "amount",
+  "version": 2,
+  "description": "Crisper edges.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0.2,
+    "max": 3,
+    "default": 1,
+    "step": 0.05
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.silver",
+  "name": "Silver",
+  "kind": "filter",
+  "category": "Black & White",
+  "order": 65,
+  "intensity": null,
+  "version": null,
+  "description": "A cool, soft black and white with the shadows lifted, like a silver print.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.slide",
+  "name": "Slide",
+  "kind": "transition",
+  "category": "Slide",
+  "order": 4,
+  "intensity": null,
+  "version": null,
+  "description": "The next shot glides in over the last one and settles, casting a soft shadow on the shot it covers.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "direction",
+    "label": "Direction",
+    "min": 0,
+    "max": 3,
+    "default": 0
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.soft-light",
+  "name": "Soft Light",
+  "kind": "filter",
+  "category": "Everyday",
+  "order": 13,
+  "intensity": "lift",
+  "version": null,
+  "description": "A matte: blacks lifted, whites eased down, contrast low, and a soft bloom in the light with cream in it. Airy and flattering.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "lift",
+    "label": "Lift",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "warmth",
+    "label": "Warmth",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.spin",
+  "name": "Spin",
+  "kind": "transition",
+  "category": "Spin",
+  "order": 6,
+  "intensity": null,
+  "version": null,
+  "description": "The frame whirls round, blurring as it turns, and the next shot spins out of the turn and comes to rest.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "turns",
+    "label": "Turns",
+    "min": 0.5,
+    "max": 2,
+    "default": 1,
+    "step": 0.25
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.split-screen",
+  "name": "Split Screen",
+  "kind": "effect",
+  "category": "Split & Mirror",
+  "order": 1,
+  "intensity": null,
+  "version": null,
+  "description": "The picture repeated in tiles: two side by side or stacked, three, four or nine, with a gap between them.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "tiles",
+    "label": "Tiles",
+    "min": 0,
+    "max": 5,
+    "default": 4
+   },
+   {
+    "key": "gap",
+    "label": "Gap",
+    "min": 0,
+    "max": 100,
+    "default": 25,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "colour",
+    "label": "Gap Colour",
+    "min": 0,
+    "max": 4294967295,
+    "default": 255
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.spooky",
+  "name": "Spooky",
+  "kind": "filter",
+  "category": "Stylised",
+  "order": 54,
+  "intensity": "dread",
+  "version": null,
+  "description": "Drained colour, a green-cyan cast, a hard toe, and a heavy vignette. For the season.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "dread",
+    "label": "Dread",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.stadium",
+  "name": "Stadium",
+  "kind": "audio",
+  "category": "Space",
+  "order": 35,
+  "intensity": "size",
+  "version": null,
+  "description": "Vast stadium echoes and reverberations across a massive arena.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "size",
+    "label": "Size",
+    "min": 1,
+    "max": 10,
+    "default": 6,
+    "step": 0.5
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.strobe",
+  "name": "Strobe",
+  "kind": "effect",
+  "category": "Flash",
+  "order": 2,
+  "intensity": "amount",
+  "version": null,
+  "description": "Flashes of light over and over at a steady speed, like a club light.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "speed",
+    "label": "Speed",
+    "min": 1,
+    "max": 20,
+    "default": 6,
+    "step": 0.5,
+    "unit": "/s"
+   },
+   {
+    "key": "amount",
+    "label": "Brightness",
+    "min": 0,
+    "max": 100,
+    "default": 90,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "colour",
+    "label": "Colour",
+    "min": 0,
+    "max": 4294967295,
+    "default": 4294967295
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.super-8",
+  "name": "Super 8",
+  "kind": "filter",
+  "category": "Film",
+  "order": 62,
+  "intensity": null,
+  "version": null,
+  "description": "Faded, warm and grainy: an old home movie run through a projector.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.sweet",
+  "name": "Sweet",
+  "kind": "audio",
+  "category": "Voice",
+  "order": 10,
+  "intensity": "amount",
+  "version": null,
+  "description": "A brighter, lighter, closer voice. Pitch at 0 follows the amount.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 65,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "pitch",
+    "label": "Pitch",
+    "min": 0,
+    "max": 8,
+    "default": 0,
+    "step": 0.5,
+    "unit": "st"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.swirl",
+  "name": "Swirl",
+  "kind": "transition",
+  "category": "Spin",
+  "order": 7,
+  "intensity": null,
+  "version": null,
+  "description": "Both shots twist round the centre like water down a drain, and the next one untwists out of the whirl.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "twist",
+    "label": "Twist",
+    "min": 0,
+    "max": 100,
+    "default": 70,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.teal-orange",
+  "name": "Teal & Orange",
+  "kind": "filter",
+  "category": "Cinematic",
+  "order": 30,
+  "intensity": "amount",
+  "version": null,
+  "description": "Teal in the shadows, orange in the highlights, skin held as skin, a film curve over it. The blockbuster grade, and the most requested look there is.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 70,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "contrast",
+    "label": "Contrast",
+    "min": 0,
+    "max": 100,
+    "default": 25,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "skin",
+    "label": "Protect skin",
+    "min": 0,
+    "max": 100,
+    "default": 80,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.telephone",
+  "name": "Telephone",
+  "kind": "audio",
+  "category": "Tone",
+  "order": 22,
+  "intensity": "drive",
+  "version": null,
+  "description": "The narrow band of a phone line.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "drive",
+    "label": "Drive",
+    "min": 0,
+    "max": 10,
+    "default": 3,
+    "step": 0.5
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.treble",
+  "name": "Treble",
+  "kind": "audio",
+  "category": "Tone",
+  "order": 21,
+  "intensity": "gain",
+  "version": null,
+  "description": "More sparkle.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "gain",
+    "label": "Gain",
+    "min": 0,
+    "max": 12,
+    "default": 4,
+    "step": 0.5,
+    "unit": "dB"
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.tropical",
+  "name": "Tropical",
+  "kind": "filter",
+  "category": "Scenery",
+  "order": 60,
+  "intensity": null,
+  "version": null,
+  "description": "Saturated and bright, the water pushed teal.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.underwater",
+  "name": "Underwater",
+  "kind": "audio",
+  "category": "Space",
+  "order": 34,
+  "intensity": "depth",
+  "version": null,
+  "description": "Submerged beneath the surface with heavy low-pass filtering.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "depth",
+    "label": "Depth",
+    "min": 1,
+    "max": 10,
+    "default": 5,
+    "step": 0.5
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.vaporwave",
+  "name": "Vaporwave",
+  "kind": "filter",
+  "category": "Vibe",
+  "order": 67,
+  "intensity": null,
+  "version": null,
+  "description": "Magenta and cyan pushed hard, a saturated retro-synth cast.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.vhs",
+  "name": "VHS",
+  "kind": "filter",
+  "category": "Retro",
+  "order": 44,
+  "intensity": "bleed",
+  "version": null,
+  "description": "Colour bleeding sideways, scan lines, softness, tape noise and too much saturation, with the slight vertical smear of a worn head.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "bleed",
+    "label": "Bleed",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "lines",
+    "label": "Lines",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.vhs-tracking",
+  "name": "VHS Tracking",
+  "kind": "effect",
+  "category": "Retro",
+  "order": 2,
+  "intensity": "wear",
+  "version": null,
+  "description": "A worn tape playing back: the picture wobbles, a band of torn lines rolls down the frame, colours smear and the bottom edge frays.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "wear",
+    "label": "Wear",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "tracking",
+    "label": "Rolling Band",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "noise",
+    "label": "Noise",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.vibrance",
+  "name": "Vibrance",
+  "kind": "filter",
+  "category": "Color",
+  "order": 32,
+  "intensity": "amount",
+  "version": 2,
+  "description": "Richer colour where it is muted, without blowing out what is already strong.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0.1,
+    "max": 2,
+    "default": 0.7,
+    "step": 0.05
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.vignette",
+  "name": "Vignette",
+  "kind": "effect",
+  "category": "Stylize",
+  "order": 40,
+  "intensity": "strength",
+  "version": 2,
+  "description": "Darkened corners that draw the eye to the middle.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "strength",
+    "label": "Strength",
+    "min": 10,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.vintage",
+  "name": "Vintage",
+  "kind": "filter",
+  "category": "Retro",
+  "order": 40,
+  "intensity": "age",
+  "version": null,
+  "description": "A seventies print: matte blacks and whites, colour faded, greens gone to yellow, a soft vignette.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "age",
+    "label": "Age",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "tint",
+    "label": "Tint",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.vinyl",
+  "name": "Vinyl",
+  "kind": "audio",
+  "category": "Tone",
+  "order": 24,
+  "intensity": "warmth",
+  "version": null,
+  "description": "Warm, vintage turntable character with band-limited sound.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "warmth",
+    "label": "Warmth",
+    "min": 0,
+    "max": 10,
+    "default": 5,
+    "step": 0.5
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.vivid",
+  "name": "Vivid",
+  "kind": "filter",
+  "category": "Everyday",
+  "order": 11,
+  "intensity": "colour",
+  "version": null,
+  "description": "Colour that sings and contrast that bites, with a little edge: the look that reads as a better camera. Skin is held back from the boost.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "colour",
+    "label": "Colour",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "punch",
+    "label": "Punch",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.walnut",
+  "name": "Walnut",
+  "kind": "filter",
+  "category": "Everyday",
+  "order": 19,
+  "intensity": "warmth",
+  "version": null,
+  "description": "The café look: warm brown through the middle, greens muted to olive, contrast eased. Cosy, and kind to wood and skin alike.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "warmth",
+    "label": "Warmth",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "soften",
+    "label": "Soften",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.warm",
+  "name": "Warm",
+  "kind": "filter",
+  "category": "Color",
+  "order": 30,
+  "intensity": "temperature",
+  "version": null,
+  "description": "Shifts the picture towards candlelight.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "temperature",
+    "label": "Temperature",
+    "min": 3000,
+    "max": 6000,
+    "default": 4600,
+    "step": 50,
+    "unit": "K"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.wet-street",
+  "name": "Wet Street",
+  "kind": "filter",
+  "category": "Cinematic",
+  "order": 38,
+  "intensity": "haze",
+  "version": null,
+  "description": "Cool, hazy and drained, with the wet reflections lifted and blooming. Street-level walks at the end of the day.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "haze",
+    "label": "Haze",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "chill",
+    "label": "Chill",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.whip-pan",
+  "name": "Whip Pan",
+  "kind": "transition",
+  "category": "Wipe",
+  "order": 14,
+  "intensity": null,
+  "version": null,
+  "description": "The camera whips sideways so fast the frame smears, and lands on the next shot.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "speed",
+    "label": "Speed",
+    "min": 20,
+    "max": 100,
+    "default": 80,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.whisper",
+  "name": "Whisper",
+  "kind": "audio",
+  "category": "Voice",
+  "order": 16,
+  "intensity": "air",
+  "version": null,
+  "description": "Airy, breathy tone with attenuated low end and enhanced presence.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "air",
+    "label": "Air",
+    "min": 1,
+    "max": 10,
+    "default": 5,
+    "step": 0.5
+   }
+  ],
+  "files": [
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.white-balance",
+  "name": "White Balance",
+  "kind": "effect",
+  "category": "Color",
+  "order": 13,
+  "intensity": "temperature",
+  "version": null,
+  "description": "The picture as if lit warmer or cooler, and turned towards magenta or green, as the eye adapts to the light.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "temperature",
+    "label": "Temperature",
+    "min": 2000,
+    "max": 11000,
+    "default": 6500,
+    "step": 50,
+    "unit": "K"
+   },
+   {
+    "key": "tint",
+    "label": "Tint",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.whitewash",
+  "name": "Whitewash",
+  "kind": "filter",
+  "category": "Everyday",
+  "order": 17,
+  "intensity": "matte",
+  "version": null,
+  "description": "Bright and matte: whites soft and cool, blacks lifted well off the floor, colour quiet. The clean minimal look of a white room.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "matte",
+    "label": "Matte",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "cool",
+    "label": "Cool",
+    "min": 0,
+    "max": 100,
+    "default": 40,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.window-seat",
+  "name": "Window Seat",
+  "kind": "filter",
+  "category": "Cinematic",
+  "order": 35,
+  "intensity": "haze",
+  "version": null,
+  "description": "Soft cinema: blacks lifted, the light blooming warm, shadows a touch cool, skin kept. The look of a story told in a window seat.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "haze",
+    "label": "Haze",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "warmth",
+    "label": "Warmth",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.winter-cool",
+  "name": "Winter Cool",
+  "kind": "filter",
+  "category": "Scenery",
+  "order": 59,
+  "intensity": null,
+  "version": null,
+  "description": "Desaturated and blue, the blacks lifted to a matte wintry haze.",
+  "n_params": 0,
+  "params": [],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.zoom-blur",
+  "name": "Zoom Blur",
+  "kind": "effect",
+  "category": "Blur",
+  "order": 23,
+  "intensity": "amount",
+  "version": null,
+  "description": "A rush towards a point, as if the lens zoomed during the shot.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "min": 0,
+    "max": 100,
+    "default": 25,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "x",
+    "label": "Centre X",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "y",
+    "label": "Centre Y",
+    "min": 0,
+    "max": 100,
+    "default": 50,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.zoom-blur-transition",
+  "name": "Zoom Blur",
+  "kind": "transition",
+  "category": "Zoom",
+  "order": 15,
+  "intensity": null,
+  "version": null,
+  "description": "The camera lunges into the last shot in a rush of streaks, and the next one rushes back out to meet it.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "strength",
+    "label": "Strength",
+    "min": 0,
+    "max": 100,
+    "default": 70,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.zoom-pulse",
+  "name": "Zoom Pulse",
+  "kind": "effect",
+  "category": "Shake",
+  "order": 6,
+  "intensity": "amount",
+  "version": null,
+  "description": "The picture punches in on every beat of a tempo and eases back out, streaked by the speed of the zoom.",
+  "n_params": 3,
+  "params": [
+   {
+    "key": "bpm",
+    "label": "Tempo",
+    "min": 40,
+    "max": 240,
+    "default": 120,
+    "step": 1,
+    "unit": "BPM"
+   },
+   {
+    "key": "amount",
+    "label": "Zoom",
+    "min": 0,
+    "max": 100,
+    "default": 45,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "blur",
+    "label": "Motion Blur",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ },
+ {
+  "id": "concat.zoom-transition",
+  "name": "Zoom",
+  "kind": "transition",
+  "category": "Zoom",
+  "order": 3,
+  "intensity": null,
+  "version": null,
+  "description": "One unbroken push of the camera: into the last shot and on out of it into the next, streaked by the speed.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "direction",
+    "label": "Direction",
+    "min": 0,
+    "max": 1,
+    "default": 0
+   }
+  ],
+  "files": [
+   "effect.wgsl",
+   "fixtures.toml"
+  ]
+ }
+]
