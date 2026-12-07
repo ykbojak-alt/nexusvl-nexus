@@ -35,6 +35,7 @@
 //!   clips per layer — excess clips are skipped with a warning.
 
 use crate::document::{BlendMode, LayerKind, RenderDocument, TrackClip, TrackLayer};
+use crate::export::kf;
 use crate::timeline::clips::apply_layer_caps;
 use crate::timeline::{resolve_clips, ClipPlan};
 use std::collections::HashMap;
@@ -277,6 +278,20 @@ pub fn plan(
         }
 
         layer_set.insert(p.layer_index);
+        // W-073-P3-EXPORT-KF: keyframed params this build renders.
+        // Anything else keeps its static value — say so out loud
+        // instead of silently dropping the animation.
+        for kf_track in &clip.keyframes {
+            if kf_track.keys.is_empty() {
+                continue;
+            }
+            if !kf::is_renderable(&kf_track.param) {
+                warnings.push(format!(
+                    "layer '{}' clip '{}': keyframed param '{}' is not rendered by the export — static value used",
+                    layer.id, clip.id, kf_track.param
+                ));
+            }
+        }
         if is_visual {
             // E5 transitions: `vis_end` extends the enable window for
             // crossfade-out tails; `ext_src_s` extends the source trim
@@ -424,7 +439,8 @@ pub fn plan(
             let needs_rgba = p.opacity < 1.0
                 || fade_in_d.is_some()
                 || fade_out.is_some()
-                || !geq_factors.is_empty();
+                || !geq_factors.is_empty()
+                || clip.keyframes.iter().any(|k| k.param == "opacity" && !k.keys.is_empty());
             if needs_rgba {
                 f.push_str(",format=rgba");
             }
@@ -443,7 +459,27 @@ pub fn plan(
             if let Some((st, d)) = fade_out {
                 f.push_str(&format!(",fade=t=out:st={st:.3}:d={d:.3}:alpha=1"));
             }
-            if p.opacity < 1.0 {
+            // W-073-P3-EXPORT-KF: a keyframed opacity replaces the
+            // static clip opacity (the lane opacity stays a constant
+            // factor) and is evaluated per frame on the content clock.
+            let kf_opacity = clip
+                .keyframes
+                .iter()
+                .find(|k| k.param == "opacity" && !k.keys.is_empty());
+            if let Some(tr) = kf_opacity {
+                let ct = kf::video_content_time(
+                    "T",
+                    t0,
+                    p.speed,
+                    clip.src_in_ms as f64 / 1000.0,
+                );
+                if let Some(expr) = kf::value_expr(tr, &ct) {
+                    let alpha = format!("alpha(X,Y)*({expr})*{:.6}", layer.opacity);
+                    f.push_str(&format!(
+                        ",geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='{alpha}'"
+                    ));
+                }
+            } else if p.opacity < 1.0 {
                 f.push_str(&format!(",colorchannelmixer=aa={:.3}", p.opacity));
             }
             // Animated overlay position: slide px terms + zoom recenter
@@ -525,7 +561,30 @@ pub fn plan(
                 f.push_str(&atempo_chain(p.speed));
             }
             // Level: gainDb (dB) wins over linear volume when both set.
-            if let Some(db) = clip.gain_db {
+            // W-073-P3-EXPORT-KF: a keyframed level replaces the static
+            // one and is evaluated per frame on the content clock.
+            let kf_level = clip
+                .keyframes
+                .iter()
+                .find(|k| k.param == "volume" && !k.keys.is_empty())
+                .or_else(|| {
+                    clip.keyframes
+                        .iter()
+                        .find(|k| k.param == "gainDb" && !k.keys.is_empty())
+                });
+            if let Some(tr) = kf_level {
+                let ct =
+                    kf::audio_content_time("t", p.speed, clip.src_in_ms as f64 / 1000.0);
+                if let Some(expr) = kf::value_expr(tr, &ct) {
+                    // dB → linear gain.
+                    let expr = if tr.param == "gainDb" {
+                        format!("pow(10,({expr})/20)")
+                    } else {
+                        expr
+                    };
+                    f.push_str(&format!(",volume=volume='{expr}':eval=frame"));
+                }
+            } else if let Some(db) = clip.gain_db {
                 f.push_str(&format!(",volume={db:.2}dB"));
             } else if let Some(v) = clip.volume {
                 f.push_str(&format!(",volume={v:.3}"));
@@ -619,6 +678,7 @@ mod tests {
     use super::*;
     use crate::timeline::clips::MAX_LAYERS;
     use crate::document::*;
+    use crate::keyframes::{ClipKey, Easing, KeyframeTrack};
 
     fn clip(id: &str, file: &str, _kind_src: &str) -> TrackClip {
         TrackClip {
@@ -993,5 +1053,93 @@ mod tests {
         let g2 = plan(&d2, dir.path(), None, 64, 48, 10, 2_000, &mut w);
         assert_eq!(g2.video[0].blend, Some(BlendMode::Darken), "wipe keeps static rect");
         assert!(g2.video[0].pos_expr.is_none());
+    }
+
+    // --- W-073-P3-EXPORT-KF: keyframes reach the filter graph --------
+
+    fn kf_track(param: &str, keys: &[(i64, f64)]) -> KeyframeTrack {
+        KeyframeTrack {
+            param: param.into(),
+            keys: keys
+                .iter()
+                .map(|(at_ms, value)| ClipKey {
+                    at: crate::time::ms_to_ticks(*at_ms),
+                    value: *value,
+                    easing: Easing::LINEAR,
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn keyframed_opacity_emits_animated_alpha() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        let mut vc = clip("c1", "v.mp4", "project");
+        vc.opacity = Some(1.0);
+        vc.keyframes = vec![kf_track("opacity", &[(0, 0.0), (2_000, 1.0)])];
+        let d = doc_with(vec![layer("L1", LayerKind::Video, vec![vc])]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let f = &g.video[0].filter;
+        // Animated alpha on the content clock.
+        assert!(
+            f.contains("geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*"),
+            "{f}"
+        );
+        assert!(f.contains("if(lt("), "{f}");
+        // The static clip opacity is replaced by the animation — no
+        // constant mixer on top of it.
+        assert!(!f.contains("colorchannelmixer"), "{f}");
+        // opacity IS a rendered param → no warning.
+        assert!(!w.iter().any(|x| x.contains("not rendered")), "{w:?}");
+    }
+
+    #[test]
+    fn keyframed_volume_emits_frame_evaluated_gain() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.wav"), b"x").unwrap();
+        let mut ac = clip("a1", "a.wav", "project");
+        ac.volume = Some(1.0);
+        ac.keyframes = vec![kf_track("volume", &[(0, 0.0), (2_000, 2.0)])];
+        let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let f = &g.audio[0].filter;
+        assert!(f.contains("volume=volume='"), "{f}");
+        assert!(f.contains("eval=frame"), "{f}");
+        // The static level is replaced by the animation.
+        assert!(!f.contains("volume=1.000"), "{f}");
+    }
+
+    #[test]
+    fn keyframed_gain_db_converts_to_linear_gain() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.wav"), b"x").unwrap();
+        let mut ac = clip("a1", "a.wav", "project");
+        ac.gain_db = Some(-3.0);
+        ac.keyframes = vec![kf_track("gainDb", &[(0, -6.0), (2_000, 0.0)])];
+        let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let f = &g.audio[0].filter;
+        // dB → linear factor at render time.
+        assert!(f.contains("pow(10,"), "{f}");
+        assert!(!f.contains("volume=-3.00dB"), "{f}");
+    }
+
+    #[test]
+    fn unrenderable_keyframed_param_warns_and_keeps_static_value() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        let mut vc = clip("c1", "v.mp4", "project");
+        vc.keyframes = vec![kf_track("transform.x", &[(0, 10.0), (2_000, 20.0)])];
+        let d = doc_with(vec![layer("L1", LayerKind::Video, vec![vc])]);
+        let mut w = Vec::new();
+        let _g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert!(
+            w.iter().any(|x| x.contains("transform.x") && x.contains("not rendered")),
+            "{w:?}"
+        );
     }
 }

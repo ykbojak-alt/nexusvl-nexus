@@ -14,6 +14,7 @@ pub mod encoder_probe;
 pub mod layers;
 pub mod gpu_overlay;
 pub mod job;
+pub mod kf;
 pub mod layout_templates;
 pub mod metadata;
 pub mod presets;
