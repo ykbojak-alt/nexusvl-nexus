@@ -99,6 +99,8 @@ export type TimelineTool = "select" | "split" | "pan";
 // Volume-line / fade-knob drag scales: vertical px → value.
 const GAIN_PX_PER_UNIT = 24; // 24 px drag = 1.0 gain (range 0..2)
 const FADE_PX_PER_SEC = 10; // 10 px drag = 1 s of fade
+// Media-bin → timeline HTML5 drag payload (Concat `media:{id}` analogue).
+export const MEDIA_DRAG_MIME = "application/x-nexusvl-media";
 
 // Resolve the layer id under a screen point (for cross-track clip drops). The
 // lane carries data-layer-id; walk up from the hit element to find it.
@@ -178,6 +180,7 @@ export function TracksPanel({
   onPasteAttrs,
   canPasteAttrs,
   onDropFile,
+  onDropMedia,
   onUndo,
   onRedo,
   onEndDrag,
@@ -240,6 +243,8 @@ export function TracksPanel({
   canPasteAttrs: boolean;
   /** A file dragged from the OS onto the timeline; layerId is the drop lane (null = auto). */
   onDropFile: (path: string, layerId: string | null) => void;
+  /** W-073 P2c: media-bin card dropped on the timeline (Concat `media:{id}`). */
+  onDropMedia?: (payload: { path: string; kind: string; durMs: number }, layerId: string | null, atMs: number) => void;
   onUndo: () => void;
   onRedo: () => void;
   onEndDrag: () => void;
@@ -1100,7 +1105,29 @@ export function TracksPanel({
         </div>
       </div>
 
-      <div className="cp-editor-tracks-body">
+      <div
+        className="cp-editor-tracks-body"
+        onDragOver={(e) => {
+          // HTML5 media-bin drag (application/x-nexusvl-media) — the native
+          // OS-file path goes through Tauri's drag-drop, not these events.
+          if (onDropMedia && e.dataTransfer.types.includes(MEDIA_DRAG_MIME)) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+          }
+        }}
+        onDrop={(e) => {
+          if (!onDropMedia) return;
+          const raw = e.dataTransfer.getData(MEDIA_DRAG_MIME);
+          if (!raw) return;
+          e.preventDefault();
+          try {
+            const payload = JSON.parse(raw) as { path: string; kind: string; durMs: number };
+            onDropMedia(payload, laneLayerIdAt(e.clientX, e.clientY), pctToMs(e.clientX));
+          } catch {
+            /* malformed payload — ignore */
+          }
+        }}
+      >
         {/* Minimap (W-070.19): the whole timeline as a thin strip of clip blocks
             with the viewport window drawn over it. Only shown when zoomed in
             (full view needs no overview). Click/drag pans the viewport. */}

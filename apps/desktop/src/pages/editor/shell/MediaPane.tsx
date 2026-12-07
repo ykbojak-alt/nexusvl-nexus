@@ -150,6 +150,20 @@ export function MediaPane({
                     className="cx-mediacard"
                     disabled={busy}
                     onClick={() => onPick(a)}
+                    // W-073 P2c: Concat `media:{id}` drag payload — the
+                    // timeline accepts application/x-nexusvl-media drops.
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(
+                        "application/x-nexusvl-media",
+                        JSON.stringify({
+                          path: a.path,
+                          kind: k,
+                          durMs: Math.round((a.durS ?? 0) * 1000),
+                        }),
+                      );
+                      e.dataTransfer.effectAllowed = "copy";
+                    }}
                     title={a.title || a.path}
                   >
                     <span className="cx-mediacard-thumb">

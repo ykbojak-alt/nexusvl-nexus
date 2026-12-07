@@ -731,7 +731,7 @@ export function Editor() {
   // duration), then append a clip to the right layer. Shared by the file picker
   // and the Library picker (W-070.13) — both hand a path + kind + duration.
   const addMediaClip = useCallback(
-    async (layerId: string | undefined, path: string, rawKind: string, durationMsIn: number) => {
+    async (layerId: string | undefined, path: string, rawKind: string, durationMsIn: number, startMs?: number) => {
       if (!projectId) return;
       const kind: LayerKind = rawKind === "audio" ? "audio" : rawKind === "image" ? "image" : "video";
       const rel = await invoke<string>("recorder_project_media_import", { projectId, path });
@@ -760,8 +760,9 @@ export function Editor() {
         destId = next[next.length - 1].id;
       }
       const srcOut = Math.max(1, durationMsIn || (kind === "image" ? 5000 : 3000));
-      // Place the clip at the playhead (clamped to the output duration).
-      const start = Math.min(playheadMs, Math.max(0, durationMs - 1));
+      // Place the clip at the drop point (media-bin drag) or the playhead
+      // (pickers), clamped to the output duration.
+      const start = Math.min(startMs ?? playheadMs, Math.max(0, durationMs - 1));
       const clip = newClip(rel, srcOut, start);
       changeLayers(appendClip(next, destId, clip));
       setSelectedTrackId(destId);
@@ -769,6 +770,15 @@ export function Editor() {
       notify(t("Clip added"), t("Media imported into the project"));
     },
     [projectId, layers, selectedTrackId, playheadMs, durationMs, changeLayers],
+  );
+
+  // W-073 P2c: media-bin card dropped on the timeline — import at the drop
+  // position on the lane under the cursor (Concat `media:{id}` drop).
+  const dropMediaOnTimeline = useCallback(
+    (payload: { path: string; kind: string; durMs: number }, layerId: string | null, atMs: number) => {
+      void addMediaClip(layerId ?? undefined, payload.path, payload.kind, payload.durMs, atMs);
+    },
+    [addMediaClip],
   );
 
   const [clipImporting, setClipImporting] = useState(false);
@@ -1875,6 +1885,7 @@ export function Editor() {
                   onPasteAttrs={pasteAttributes}
                   canPasteAttrs={clipAttrsClipboard !== null}
                   onDropFile={handleDropFile}
+                  onDropMedia={dropMediaOnTimeline}
                   onUndo={undo}
                   onRedo={redo}
                   onEndDrag={endLayersDrag}
