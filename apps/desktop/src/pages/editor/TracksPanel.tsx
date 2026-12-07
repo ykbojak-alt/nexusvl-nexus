@@ -90,6 +90,7 @@ import {
   DEFAULT_CAPTION_STYLE,
 } from "./tracks";
 import { Filmstrip, Waveform } from "./clipMedia";
+import { Dopesheet } from "./Dopesheet";
 import { outMsAtContentTick, keyframeTickAt, ticksToMs } from "./keyframes";
 
 // Minimum visible span when zoomed in — 1 s keeps clips grabbable.
@@ -1478,6 +1479,16 @@ export function TracksPanel({
           {/* Matches the per-row VU column so ruler ticks align with lanes. */}
           <div className="cp-editor-tracks-vu" aria-hidden="true" />
         </div>
+
+        {/* W-075 P1: dopesheet under the ruler, sharing the same `view` so its
+           diamonds line up with the ruler's to the pixel. */}
+        <Dopesheet
+          clip={selected?.clip ?? null}
+          outEndMs={selected ? clipOutEndMs(selected.clip) : 0}
+          view={view}
+          selectedKey={selKey}
+          onSelectKey={(k) => setSelKey(k)}
+        />
 
         <div className="cp-editor-tracks-layers" ref={layersRef} onPointerDown={beginMarquee}>
           {drag && snapLineMs !== null && (

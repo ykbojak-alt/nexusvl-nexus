@@ -924,5 +924,7 @@
   "Not fully rendered": "Not fully rendered",
   "Warnings": "Warnings",
   "Custom": "Custom",
-  "Easing curve": "Easing curve"
+  "Easing curve": "Easing curve",
+  "Dopesheet": "Dopesheet",
+  "Not rendered in export": "Not rendered in export"
 }

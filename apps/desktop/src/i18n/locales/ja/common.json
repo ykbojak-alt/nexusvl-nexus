@@ -936,5 +936,7 @@
   "Not fully rendered": "未完全描画",
   "Warnings": "警告",
   "Custom": "カスタム",
-  "Easing curve": "イージング曲線"
+  "Easing curve": "イージング曲線",
+  "Dopesheet": "ドープシート",
+  "Not rendered in export": "書き出しでは描画されません"
 }

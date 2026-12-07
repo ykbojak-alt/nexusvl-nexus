@@ -927,5 +927,7 @@
   "Not fully rendered": "Отрисовано не полностью",
   "Warnings": "Предупреждения",
   "Custom": "Своя",
-  "Easing curve": "Кривая сглаживания"
+  "Easing curve": "Кривая сглаживания",
+  "Dopesheet": "Доупшит",
+  "Not rendered in export": "Не рендерится при экспорте"
 }

@@ -1,0 +1,78 @@
+/* W-075 P1 — dopesheet skeleton. Mirrors the timeline grid tokens
+   (--cp-trk-label-w 190px · minmax lane · 18px VU tail) so diamond x matches
+   the ruler to the pixel: both compute left% over one shared `view`. */
+.cp-editor-tracks-dopesheet {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--line);
+}
+.cp-editor-tracks-dopesheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cp-editor-tracks-dopesheet-empty {
+  padding: 12px 8px;
+  text-align: center;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.cp-editor-tracks-dopesheet-rows {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.cp-editor-tracks-dopesheet-row {
+  display: grid;
+  /* Same three columns as .cp-editor-tracks-ruler-row / -.row. */
+  grid-template-columns: var(--cp-trk-label-w) minmax(0, 1fr) 18px;
+  align-items: stretch;
+  min-height: 24px;
+  min-width: 0;
+}
+.cp-editor-tracks-dopesheet-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-right: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-2);
+  min-width: 0;
+}
+.cp-editor-tracks-dopesheet-param {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-editor-tracks-dopesheet-nr {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.cp-editor-tracks-dopesheet-lane {
+  position: relative;
+  border-left: 1px solid var(--line);
+  border-radius: 3px;
+  min-width: 0;
+}
+.cp-editor-tracks-dopesheet-span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--accent, #6b8afd) 8%, transparent);
+  border-radius: 3px;
+  pointer-events: none;
+}
+/* Diamonds reuse .cp-editor-tracks-keyframe (top/rotate/select); center them. */
+.cp-editor-tracks-dopesheet-lane .cp-editor-tracks-keyframe {
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.cp-editor-tracks-dopesheet-vu {
+  width: 18px;
+}

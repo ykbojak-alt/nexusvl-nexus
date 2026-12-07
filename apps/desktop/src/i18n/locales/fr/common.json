@@ -936,5 +936,7 @@
   "Not fully rendered": "Pas entièrement rendu",
   "Warnings": "Avertissements",
   "Custom": "Personnalisée",
-  "Easing curve": "Courbe d'accélération"
+  "Easing curve": "Courbe d'accélération",
+  "Dopesheet": "Feuille de clés",
+  "Not rendered in export": "Non rendu à l'export"
 }

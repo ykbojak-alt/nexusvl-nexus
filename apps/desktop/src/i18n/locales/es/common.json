@@ -936,5 +936,7 @@
   "Not fully rendered": "No del todo renderizado",
   "Warnings": "Advertencias",
   "Custom": "Personalizada",
-  "Easing curve": "Curva de suavizado"
+  "Easing curve": "Curva de suavizado",
+  "Dopesheet": "Hoja de claves",
+  "Not rendered in export": "No se renderiza en la exportación"
 }
