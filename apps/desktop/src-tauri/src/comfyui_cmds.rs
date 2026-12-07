@@ -4,8 +4,9 @@
 //! Contract (fixed for SPARK — do not change command names, arg or event
 //! shapes):
 //! - `comfyui_status()` → `{ok, version?, queue_running, queue_pending, error?}`
-//! - `comfyui_scan(episode_dir, out_dir?, variants?)` → `{frames, pairs,
-//!   prompts_file?, out_dir, done, todo}`
+//! - `comfyui_scan(episode_dir, out_dir?, variants?, start_frame?)` →
+//!   `{frames, pairs, prompts_file?, out_dir, done, todo}` — `start_frame`
+//!   is the frame the run starts at (0 = the whole episode).
 //! - `comfyui_start(args)` → `{run_id}`; one active run at a time
 //! - `comfyui_cancel(run_id)` → `{}` — interrupt + clear queue
 //! - `comfyui_last_run(out_dir)` → `{ok, run|null}` — the persisted record
@@ -108,12 +109,14 @@ pub async fn comfyui_scan(
     episode_dir: String,
     out_dir: Option<String>,
     variants: Option<i64>,
+    start_frame: Option<i64>,
 ) -> R<Value> {
     let ep = PathBuf::from(&episode_dir);
     let out = out_dir.map(PathBuf::from);
     let variants = variants.unwrap_or(comfyui::DEFAULT_VARIANTS);
+    let start_frame = start_frame.unwrap_or(0).max(0);
     tauri::async_runtime::spawn_blocking(move || {
-        comfyui::scan_episode(&ep, out.as_deref(), variants)
+        comfyui::scan_episode(&ep, out.as_deref(), variants, start_frame)
             .map(|s| serde_json::to_value(s).unwrap_or(Value::Null))
             .map_err(e)
     })
@@ -143,6 +146,9 @@ pub struct StartArgs {
     pub clip_timeout_seconds: Option<i64>,
     /// Optional per-call override; empty/missing → settings.comfyuiUrl.
     pub base_url: Option<String>,
+    /// The frame number the run starts at: the pairs whose first frame is
+    /// earlier are skipped (absent/0 = from the beginning).
+    pub start_frame: Option<i64>,
 }
 
 static RUN_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -163,6 +169,7 @@ pub async fn comfyui_start(app: AppHandle, st: State<'_, App>, args: StartArgs) 
         turbo: args.turbo.unwrap_or(true),
         aspect: args.aspect.unwrap_or_else(|| "9:16".into()),
         seed_max: args.seed_max.unwrap_or(comfyui::DEFAULT_SEED_MAX),
+        start_frame: args.start_frame.unwrap_or(0).max(0),
         wait_for_empty_queue: args.wait_for_empty_queue.unwrap_or(true),
         wait_max_seconds: args.wait_max_seconds.unwrap_or(0).max(0),
         clip_timeout_seconds: args.clip_timeout_seconds.unwrap_or(7200).max(0),

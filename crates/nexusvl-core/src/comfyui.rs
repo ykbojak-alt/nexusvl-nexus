@@ -444,6 +444,39 @@ pub fn frame_pairs(files: &[String]) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The number of a frame file (``"007.png"` → 7). A name that is not a
+/// number reads as `i64::MAX` — such a frame sorts last.
+fn frame_number(name: &str) -> i64 {
+    frame_stem(name)
+}
+
+/// Whether the pair starts at or after `start_frame`: the run begins at
+/// that frame, the pairs before it are skipped. A pair whose first frame
+/// is exactly `start_frame` IS part of the run.
+fn pair_at_or_after(pair: &(String, String), start_frame: i64) -> bool {
+    if start_frame <= 0 {
+        return true;
+    }
+    frame_number(&pair.0) >= start_frame
+}
+
+/// The pairs a run starting at `start_frame` renders — the whole list
+/// when the start frame is 0.
+pub fn pairs_from_frame(pairs: &[(String, String)], start_frame: i64) -> Vec<(String, String)> {
+    pairs
+        .iter()
+        .filter(|p| pair_at_or_after(p, start_frame))
+        .cloned()
+        .collect()
+}
+
+/// The first frame number of a clip output name (``"001-002_v1.mp4"` → 1).
+fn clip_first_frame(name: &str) -> Option<i64> {
+    let rest = name.strip_suffix(".mp4")?;
+    let (first, _) = rest.split_once('-')?;
+    first.parse().ok()
+}
+
 /// Output file name for a clip: `<first>-<last>_v<k>.mp4` with `.png`
 /// stripped from both stems (runner.py `first[:-4]`).
 pub fn clip_dst_name(first: &str, last: &str, variant: i64) -> String {
@@ -826,12 +859,15 @@ pub fn scan_episode(
     episode_dir: &Path,
     out_dir: Option<&Path>,
     variants: i64,
+    start_frame: i64,
 ) -> Result<EpisodeScan> {
     let out_dir = out_dir
         .map(Path::to_path_buf)
         .unwrap_or_else(|| episode_dir.join("VIDEO_NEW"));
     let files = frame_files(episode_dir);
-    let pairs = frame_pairs(&files);
+    // The run starts at `start_frame`: the pairs before it are skipped —
+    // they are not part of this run, so they are not in the list either.
+    let pairs = pairs_from_frame(&frame_pairs(&files), start_frame);
     let frames = files.len() as i64;
 
     let md = find_prompts_md(episode_dir);
@@ -847,6 +883,9 @@ pub fn scan_episode(
             let name = e.file_name().to_string_lossy().into_owned();
             if is_clip_dst_name(&name)
                 && e.metadata().map(|m| m.len() > MIN_CLIP_BYTES).unwrap_or(false)
+                // A clip from before the start frame belongs to an earlier
+                // run — it must not shrink this run's todo.
+                && clip_first_frame(&name).map(|f| f >= start_frame).unwrap_or(true)
             {
                 done += 1;
             }
@@ -1009,6 +1048,10 @@ pub struct RunSpec {
     pub turbo: bool,
     pub aspect: String,
     pub seed_max: i64,
+    /// The frame number the run starts at: the pairs whose first frame
+    /// is EARLIER are skipped (0 = from the beginning — the whole
+    /// episode). Set from the UI per run; it is not persisted.
+    pub start_frame: i64,
     /// Poll `/queue` before every submit and wait for it to drain —
     /// preserves "manual ComfyUI runs keep priority" (runner.py inner loop).
     pub wait_for_empty_queue: bool,
@@ -1387,7 +1430,7 @@ pub async fn run_episode(
     };
 
     // --- scan + todo (runner.py main(), minus start/end filters) --------
-    let scan = match scan_episode(&ep, Some(&out_dir), spec.variants) {
+    let scan = match scan_episode(&ep, Some(&out_dir), spec.variants, spec.start_frame) {
         Ok(s) => s,
         Err(e) => {
             let _ = events.send(run_event(run_id, RunStatus::Error, 0, 0));
@@ -1409,6 +1452,11 @@ pub async fn run_episode(
     use rand::Rng;
     let mut todo: Vec<Todo> = Vec::new();
     for pair in &scan.pairs {
+        // The run starts at `start_frame` — the pairs before it are not
+        // rendered, even if the scan still lists them.
+        if spec.start_frame > 0 && frame_number(&pair.first) < spec.start_frame {
+            continue;
+        }
         if !prompts.contains_key(&(pair.first.clone(), pair.last.clone())) {
             continue;
         }

@@ -209,7 +209,7 @@ fn scan_episode_counts_frames_pairs_done_todo() {
     std::fs::write(out.join("001-002_v1.mp4"), vec![0u8; 200_000]).unwrap();
     std::fs::write(out.join("001-002_v2.mp4"), vec![0u8; 50]).unwrap();
 
-    let s = scan_episode(&ep, None, 3).unwrap();
+    let s = scan_episode(&ep, None, 3, 0).unwrap();
     assert_eq!(s.frames, 4);
     assert_eq!(s.pairs.len(), 3);
     assert!(s.pairs[0].has_prompt);
@@ -223,10 +223,79 @@ fn scan_episode_counts_frames_pairs_done_todo() {
 
     // explicit out_dir override
     let custom = dir.join("custom_out");
-    let s2 = scan_episode(&ep, Some(&custom), 3).unwrap();
+    let s2 = scan_episode(&ep, Some(&custom), 3, 0).unwrap();
     assert_eq!(s2.out_dir, custom.to_string_lossy());
     assert_eq!(s2.done, 0);
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The run starts at a frame: the pairs before it are not part of it.
+#[test]
+fn scan_episode_from_a_start_frame_skips_the_earlier_pairs() {
+    let dir = std::env::temp_dir().join(format!("nexusvl-comfy-startframe-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let ep = dir.join("ep01");
+    std::fs::create_dir_all(&ep).unwrap();
+    for n in ["001.png", "002.png", "003.png", "004.png"] {
+        std::fs::write(ep.join(n), b"png").unwrap();
+    }
+    // From the beginning: every pair.
+    let all = scan_episode(&ep, None, 1, 0).unwrap();
+    assert_eq!(all.pairs.len(), 3);
+    // From frame 3: the pair 003 → 004 only — the pair that STARTS at 3
+    // is part of the run.
+    let from3 = scan_episode(&ep, None, 1, 3).unwrap();
+    assert_eq!(from3.pairs.len(), 1);
+    assert_eq!(from3.pairs[0].first, "003.png");
+    assert_eq!(from3.pairs[0].last, "004.png");
+    // The folder still holds four frames — the count is the folder's.
+    assert_eq!(from3.frames, 4);
+    // From the last frame: no pair at all (it has no successor).
+    let from4 = scan_episode(&ep, None, 1, 4).unwrap();
+    assert_eq!(from4.pairs.len(), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A clip from before the start frame belongs to an earlier run — it must
+/// not shrink this run's todo.
+#[test]
+fn scan_episode_done_counts_only_the_clips_of_this_run() {
+    let dir = std::env::temp_dir().join(format!("nexusvl-comfy-startdone-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let ep = dir.join("ep01");
+    let out = ep.join("VIDEO_NEW");
+    std::fs::create_dir_all(&out).unwrap();
+    for n in ["001.png", "002.png", "003.png", "004.png"] {
+        std::fs::write(ep.join(n), b"png").unwrap();
+    }
+    std::fs::write(
+        ep.join("H3_prompts_ep01.md"),
+        "### 1. frames 001 → 002 · `001.png` → `002.png`\n\
+         integrated_multimodal_description: a\n\
+         overall_soundscape: b\n\
+         non_diegetic_music: c\n\n\
+         ### 2. frames 003 → 004 · `003.png` → `004.png`\n\
+         integrated_multimodal_description: d\n\
+         overall_soundscape: e\n\
+         non_diegetic_music: f\n",
+    )
+    .unwrap();
+    // One finished clip of the first pair and one of the second.
+    std::fs::write(out.join("001-002_v1.mp4"), vec![0u8; 200_000]).unwrap();
+    std::fs::write(out.join("003-004_v1.mp4"), vec![0u8; 200_000]).unwrap();
+
+    // The whole episode: 2 pairs with a prompt × 2 variants − 2 done.
+    let all = scan_episode(&ep, None, 2, 0).unwrap();
+    assert_eq!(all.done, 2);
+    assert_eq!(all.todo, 2);
+    // From frame 2: only the pair 003 → 004 is in the run, and only its
+    // own clip counts as done — the clip of 001 → 002 belongs to an
+    // earlier run.
+    let from2 = scan_episode(&ep, None, 2, 2).unwrap();
+    assert_eq!(from2.pairs.len(), 2); // 002→003, 003→004
+    assert_eq!(from2.done, 1);
+    assert_eq!(from2.todo, 1); // 1 pair with a prompt × 2 − 1 done
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -256,7 +325,7 @@ fn scan_pairs_non_zero_start_numbering() {
     for n in ["007.png", "008.png", "009.png"] {
         std::fs::write(dir.join(n), b"png").unwrap();
     }
-    let s = scan_episode(&dir, None, 1).unwrap();
+    let s = scan_episode(&dir, None, 1, 0).unwrap();
     assert_eq!(s.frames, 3);
     assert_eq!(s.pairs.len(), 2);
     assert_eq!(s.pairs[0].first, "007.png");
@@ -274,7 +343,7 @@ fn scan_without_md_reports_none_and_zero_todo() {
     for n in ["001.png", "002.png"] {
         std::fs::write(dir.join(n), b"png").unwrap();
     }
-    let s = scan_episode(&dir, None, 3).unwrap();
+    let s = scan_episode(&dir, None, 3, 0).unwrap();
     assert_eq!(s.prompts_file, None);
     assert_eq!(s.pairs.len(), 1);
     assert!(!s.pairs[0].has_prompt);
@@ -292,7 +361,7 @@ fn scan_numeric_stem_collisions_do_not_panic() {
     for n in ["1.png", "01.png", "2.png"] {
         std::fs::write(dir.join(n), b"png").unwrap();
     }
-    let s = scan_episode(&dir, None, 1).unwrap();
+    let s = scan_episode(&dir, None, 1, 0).unwrap();
     assert_eq!(s.frames, 3);
     assert_eq!(s.pairs.len(), 2);
     let _ = std::fs::remove_dir_all(&dir);
@@ -318,6 +387,7 @@ async fn run_episode_without_prompts_finishes_empty() {
         turbo: true,
         aspect: "9:16".into(),
         seed_max: 100,
+        start_frame: 0,
         wait_for_empty_queue: true,
         wait_max_seconds: 0,
         clip_timeout_seconds: 0,
@@ -441,6 +511,7 @@ fn test_spec(ep: PathBuf) -> RunSpec {
         turbo: true,
         aspect: "9:16".into(),
         seed_max: 100,
+        start_frame: 0,
         wait_for_empty_queue: true,
         wait_max_seconds: 0,
         clip_timeout_seconds: 0,
@@ -607,7 +678,7 @@ fn scan_done_ignores_non_clip_mp4_names() {
         std::fs::write(out.join(n), &big).unwrap();
     }
     std::fs::write(out.join("003-004_v2.mp4"), b"tiny").unwrap(); // <100 KB
-    let s = scan_episode(&ep, None, 1).unwrap();
+    let s = scan_episode(&ep, None, 1, 0).unwrap();
     assert_eq!(s.done, 1, "only 001-002_v1.mp4 is a clip output");
     assert_eq!(s.todo, 0); // no md → with_prompt=0 → todo floors at 0
     let _ = std::fs::remove_dir_all(&dir);
