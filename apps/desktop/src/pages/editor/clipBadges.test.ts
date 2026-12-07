@@ -36,38 +36,49 @@ assert.equal(buildClipBadges({ effects: [{ id: "audio.reverb", enabled: false }]
 
 // --- keyframe cases ---
 // engine-rendered params → export; others → none; empty tracks skipped.
+// --- keyframe roll-up: one badge counting keys across rendered params only ---
 const kf = buildClipBadges(
   {
     keyframes: [
-      { param: "opacity", keys: [{ at: 0 }] },
-      { param: "volume", keys: [{ at: 0 }] },
-      { param: "gainDb", keys: [{ at: 0 }] },
-      { param: "transform.x", keys: [{ at: 0 }] },
-      { param: "empty", keys: [] },
+      { param: "opacity", keys: [{ at: 0 }, { at: 1 }] }, // 2 keys
+      { param: "volume", keys: [{ at: 0 }] }, // 1
+      { param: "gainDb", keys: [{ at: 0 }, { at: 1 }, { at: 2 }] }, // 3
+      { param: "transform.x", keys: [{ at: 0 }] }, // not keyframed by engine → excluded
+      { param: "empty", keys: [] }, // empty → excluded
     ],
   },
   lookup,
 );
-assert.equal(kf.length, 4, "empty keyframe track produces no badge");
-const byParam = Object.fromEntries(kf.map((b) => [b.id, b.state]));
-assert.equal(byParam["opacity"], "export");
-assert.equal(byParam["volume"], "export");
-assert.equal(byParam["gainDb"], "export");
-assert.equal(byParam["transform.x"], "none", "non-engine param is marked not rendered");
-assert.ok(!("empty" in byParam));
-assert.ok(kf.every((b) => b.kind === "keyframe"));
+assert.equal(kf.length, 1, "keyframes collapse to one roll-up badge");
+assert.equal(kf[0].kind, "keyframe");
+assert.equal(kf[0].count, 6, "counts only rendered params (2+1+3)");
+assert.equal(kf[0].state, "export");
+assert.deepEqual(
+  kf[0].breakdown,
+  [
+    { param: "opacity", count: 2 },
+    { param: "volume", count: 1 },
+    { param: "gainDb", count: 3 },
+  ],
+  "breakdown lists rendered params only, not transform.x/empty",
+);
 
-// --- mixed clip: effects then keyframes, both kinds present ---
+// Only non-rendered params → no keyframe badge at all (honest: no live keys).
+const unrenderable = buildClipBadges({ keyframes: [{ param: "transform.x", keys: [{ at: 0 }] }] }, lookup);
+assert.equal(unrenderable.length, 0, "non-rendered params produce no keyframe badge");
+
+// --- mixed clip: effects then the keyframe roll-up ---
 const mixed = buildClipBadges(
   {
     effects: [{ id: "audio.reverb", enabled: true }, { id: "wgsl.chromatic", enabled: true }],
-    keyframes: [{ param: "opacity", keys: [{ at: 0 }] }],
+    keyframes: [{ param: "opacity", keys: [{ at: 0 }, { at: 1 }] }],
   },
   lookup,
 );
 assert.equal(mixed.length, 3);
 assert.deepEqual(mixed.map((b) => b.kind), ["effect", "effect", "keyframe"]);
 assert.deepEqual(mixed.map((b) => b.state), ["live", "none", "export"]);
+assert.equal(mixed[2].count, 2);
 
 // Empty clip → no badges (renders nothing, no empty chrome).
 assert.equal(buildClipBadges({}, lookup).length, 0);

@@ -14,6 +14,8 @@ import { ContextMenu, type ContextMenuItem } from "@/components/ui/context-menu"
 import {
   Add01Icon,
   ArrowDown01Icon,
+  ArrowLeft02Icon,
+  ArrowRight02Icon,
   ArrowUp01Icon,
   Activity01Icon,
   SparklesIcon,
@@ -79,6 +81,7 @@ import {
   zoomView,
   type ClipTransition,
   type ClipKey,
+  type ClipKeyframeTrack,
   type TimelineView,
   type TransitionKind,
   type TrackClip,
@@ -95,7 +98,8 @@ import { Filmstrip, Waveform } from "./clipMedia";
 import { Dopesheet } from "./Dopesheet";
 import { buildClipBadges, type BadgeState } from "./clipBadges";
 import { byId } from "./effects/effects.data";
-import { outMsAtContentTick, keyframeTickAt, ticksToMs } from "./keyframes";
+import { contentTickAt, outMsAtContentTick, keyframeTickAt, ticksToMs } from "./keyframes";
+import { nextKeyAt, prevKeyAt } from "./keynav";
 
 // Minimum visible span when zoomed in — 1 s keeps clips grabbable.
 const MIN_SPAN_MS = MIN_VIEW_SPAN_MS;
@@ -993,6 +997,26 @@ export function TracksPanel({
     },
     [mapKeyframes],
   );
+  // W-075 P6: jump the playhead to the prev/next key of the selected clip. If a
+  // key/param is selected, navigate that track; otherwise navigate every track
+  // (keys live in source ticks → convert to timeline ms with the bridge).
+  const keyNavContext = useMemo(() => {
+    if (!selected) return { tracks: [] as ClipKeyframeTrack[] };
+    const all = selected.clip.keyframes ?? [];
+    const tracks = selKey ? all.filter((tr) => tr.param === selKey.param) : all;
+    return { tracks };
+  }, [selected, selKey]);
+  const keyNavHasKeys = keyNavContext.tracks.some((tr) => (tr.keys?.length ?? 0) > 0);
+  const goToKey = useCallback(
+    (dir: "prev" | "next") => {
+      if (!selected) return;
+      const fromTick = contentTickAt(selected.clip, playheadMs);
+      const tick = dir === "next" ? nextKeyAt(keyNavContext.tracks, fromTick) : prevKeyAt(keyNavContext.tracks, fromTick);
+      if (tick === null) return;
+      onSeek(Math.round(outMsAtContentTick(selected.clip, tick)));
+    },
+    [selected, playheadMs, keyNavContext, onSeek],
+  );
   // Drag state: which param is dragging, the key's CURRENT tick (advanced on
   // every move so the next write still finds it), and the live target output-ms.
   const [keyDrag, setKeyDrag] = useState<{ param: string } | null>(null);
@@ -1193,6 +1217,36 @@ export function TracksPanel({
               onClick={() => setView(fullView(durationMs))}
             />
           )}
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon={ArrowLeft02Icon}
+            label={t("Previous key")}
+            disabled={!keyNavHasKeys}
+            title={
+              !selected
+                ? t("Select a clip to navigate its keys")
+                : !keyNavHasKeys
+                  ? t("No keyframes on this clip")
+                  : `${t("Previous key")} · ${selKey ? selKey.param : t("All parameters")}`
+            }
+            onClick={() => goToKey("prev")}
+          />
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon={ArrowRight02Icon}
+            label={t("Next key")}
+            disabled={!keyNavHasKeys}
+            title={
+              !selected
+                ? t("Select a clip to navigate its keys")
+                : !keyNavHasKeys
+                  ? t("No keyframes on this clip")
+                  : `${t("Next key")} · ${selKey ? selKey.param : t("All parameters")}`
+            }
+            onClick={() => goToKey("next")}
+          />
           <Button
             size="sm"
             variant="ghost"
@@ -1768,9 +1822,31 @@ function ClipBadges({ clip, onSelect }: { clip: TrackClip; onSelect: () => void 
   return (
     <span className="cp-editor-tracks-clip-badges" aria-hidden="true">
       {badges.map((b) => {
-        const icon = b.kind === "effect" ? SparklesIcon : Activity01Icon;
+        if (b.kind === "keyframe") {
+          // Roll-up: icon + key count. Tooltip lists per-param counts (rendered
+          // params only) so the number is explainable.
+          const detail = (b.breakdown ?? []).map((x) => `${x.param}: ${x.count}`).join(" · ");
+          const title = `${t("Keyframes")} · ${b.count} · ${detail}`;
+          return (
+            <span
+              key="keyframe:rollup"
+              className={`cp-editor-tracks-clip-badge is-keyframe is-${b.state}`}
+              title={title}
+              data-kind="keyframe"
+              data-state={b.state}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect();
+              }}
+            >
+              <Icon icon={Activity01Icon} size={10} />
+              <span className="cp-editor-tracks-clip-badge-count">{b.count}</span>
+            </span>
+          );
+        }
         const stateLabel = BADGE_STATE_KEY[b.state]();
-        const title = `${b.kind === "effect" ? t("Effects") : t("Keyframes")} · ${b.label} · ${stateLabel}`;
+        const title = `${t("Effects")} · ${b.label} · ${stateLabel}`;
         return (
           <span
             key={`${b.kind}:${b.id}`}
@@ -1787,7 +1863,7 @@ function ClipBadges({ clip, onSelect }: { clip: TrackClip; onSelect: () => void 
               onSelect();
             }}
           >
-            <Icon icon={icon} size={10} />
+            <Icon icon={SparklesIcon} size={10} />
           </span>
         );
       })}

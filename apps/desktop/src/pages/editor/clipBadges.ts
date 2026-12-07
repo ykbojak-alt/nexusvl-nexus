@@ -10,12 +10,16 @@ export type BadgeState = "live" | "export" | "none";
 
 export type ClipBadge = {
   kind: BadgeKind;
-  /** Effect id or keyframe param (stable key for React + data-attr). */
+  /** Effect id; for the keyframe roll-up it is the constant "keyframes". */
   id: string;
-  /** Display label (effect name, or the param). */
+  /** Display label (effect name, or "keyframes"). */
   label: string;
   /** live = preview+export; export = export only; none = not rendered. */
   state: BadgeState;
+  /** Keyframe roll-up only: total keys counted across rendered params. */
+  count?: number;
+  /** Keyframe roll-up only: per-param breakdown (rendered params only). */
+  breakdown?: { param: string; count: number }[];
 };
 
 /** Params the engine actually samples into the render (document.rs). */
@@ -39,9 +43,10 @@ export type BadgeClip = {
  *   A package missing from the catalogue is treated as renders:false → none
  *   (honest: we can't promise what we can't find).
  *
- * Keyframes — one per param track that actually has keys:
- *   - opacity/volume/gainDb   → export (engine samples them)
- *   - any other param         → none   (kept in the doc, not rendered yet)
+ * Keyframes — a single roll-up badge counting keys across the params the
+ * engine actually renders (opacity/volume/gainDb). Params it cannot keyframe
+ * yet are excluded entirely from the count and the breakdown (honest: they
+ * have no live keys). Omitted when the rendered count is 0.
  */
 export function buildClipBadges(
   clip: BadgeClip,
@@ -60,10 +65,18 @@ export function buildClipBadges(
           : "export";
     out.push({ kind: "effect", id: fx.id, label: pkg?.name ?? fx.id, state });
   }
+  // Keyframe roll-up: count only rendered params' keys.
+  const breakdown: { param: string; count: number }[] = [];
+  let count = 0;
   for (const tr of clip.keyframes ?? []) {
-    if (!tr.keys || tr.keys.length === 0) continue;
-    const state: BadgeState = RENDERED_PARAMS.has(tr.param) ? "export" : "none";
-    out.push({ kind: "keyframe", id: tr.param, label: tr.param, state });
+    if (!RENDERED_PARAMS.has(tr.param)) continue;
+    const n = tr.keys?.length ?? 0;
+    if (n === 0) continue;
+    breakdown.push({ param: tr.param, count: n });
+    count += n;
+  }
+  if (count > 0) {
+    out.push({ kind: "keyframe", id: "keyframes", label: "keyframes", state: "export", count, breakdown });
   }
   return out;
 }

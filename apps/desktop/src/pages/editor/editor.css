@@ -1470,3 +1470,17 @@
 .cp-editor-tracks-clip-badge.is-export { color: var(--accent, #6b8afd); }
 .cp-editor-tracks-clip-badge.is-none { color: var(--ink-3, #6e6e73); }
 .cp-editor-tracks-clip-badge:hover { background: rgba(0, 0, 0, 0.6); }
+
+/* W-075 P6: keyframe badge count — icon + number on the roll-up badge. */
+.cp-editor-tracks-clip-badge-count {
+  margin-left: 1px;
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.cp-editor-tracks-clip-badge.is-keyframe {
+  width: auto;
+  padding: 0 3px;
+  gap: 1px;
+}

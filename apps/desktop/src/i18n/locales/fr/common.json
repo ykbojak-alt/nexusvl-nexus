@@ -944,5 +944,10 @@
   "The engine does not draw filters yet": "Le moteur ne rend pas encore les filtres",
   "{rendering} of {total} render": "{rendering} sur {total} rendus",
   "Heard in preview and on export": "Audible dans l'aperçu et à l'export",
-  "Rendered on export": "Rendu à l'export"
+  "Rendered on export": "Rendu à l'export",
+  "Previous key": "Clé précédente",
+  "Next key": "Clé suivante",
+  "Select a clip to navigate its keys": "Sélectionnez un clip pour naviguer parmi ses clés",
+  "No keyframes on this clip": "Ce clip n'a pas de clés",
+  "All parameters": "Tous les paramètres"
 }

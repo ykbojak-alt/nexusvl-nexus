@@ -935,5 +935,10 @@
   "The engine does not draw filters yet": "Движок пока не рисует фильтры",
   "{rendering} of {total} render": "{rendering} из {total} рисуются",
   "Heard in preview and on export": "Слышно в превью и при экспорте",
-  "Rendered on export": "Рендерится при экспорте"
+  "Rendered on export": "Рендерится при экспорте",
+  "Previous key": "Предыдущий ключ",
+  "Next key": "Следующий ключ",
+  "Select a clip to navigate its keys": "Выберите клип, чтобы переходить по его ключам",
+  "No keyframes on this clip": "У клипа нет ключей",
+  "All parameters": "Все параметры"
 }

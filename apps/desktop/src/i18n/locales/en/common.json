@@ -932,5 +932,10 @@
   "The engine does not draw filters yet": "The engine does not draw filters yet",
   "{rendering} of {total} render": "{rendering} of {total} render",
   "Heard in preview and on export": "Heard in preview and on export",
-  "Rendered on export": "Rendered on export"
+  "Rendered on export": "Rendered on export",
+  "Previous key": "Previous key",
+  "Next key": "Next key",
+  "Select a clip to navigate its keys": "Select a clip to navigate its keys",
+  "No keyframes on this clip": "No keyframes on this clip",
+  "All parameters": "All parameters"
 }

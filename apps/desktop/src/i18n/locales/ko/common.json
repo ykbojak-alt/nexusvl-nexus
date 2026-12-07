@@ -944,5 +944,10 @@
   "The engine does not draw filters yet": "엔진이 아직 필터를 렌더링하지 않습니다",
   "{rendering} of {total} render": "{total}개 중 {rendering}개 렌더링",
   "Heard in preview and on export": "미리보기와 내보내기 모두에서 재생됨",
-  "Rendered on export": "내보내기에서 렌더링됨"
+  "Rendered on export": "내보내기에서 렌더링됨",
+  "Previous key": "이전 키",
+  "Next key": "다음 키",
+  "Select a clip to navigate its keys": "키를 이동하려면 클립을 선택하세요",
+  "No keyframes on this clip": "이 클립에는 키가 없습니다",
+  "All parameters": "모든 매개변수"
 }

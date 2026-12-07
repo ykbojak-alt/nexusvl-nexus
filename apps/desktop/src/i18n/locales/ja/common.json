@@ -944,5 +944,10 @@
   "The engine does not draw filters yet": "エンジンはまだフィルターを描画しません",
   "{rendering} of {total} render": "{total} 中 {rendering} 件描画",
   "Heard in preview and on export": "プレビューと書き出しの両方で再生",
-  "Rendered on export": "書き出しで描画"
+  "Rendered on export": "書き出しで描画",
+  "Previous key": "前のキー",
+  "Next key": "次のキー",
+  "Select a clip to navigate its keys": "クリップを選択するとキーを移動できます",
+  "No keyframes on this clip": "このクリップにキーはありません",
+  "All parameters": "すべてのパラメーター"
 }
