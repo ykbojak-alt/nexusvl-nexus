@@ -5,6 +5,7 @@ import type { BlendMode, ClipRect, TrackClip } from "../tracks";
 import { TRANSITION_KINDS, type ClipTransition, type TransitionKind } from "../tracks";
 import { transitionKindLabel } from "../TracksPanel";
 import { Note, Param, Section, SelectField, SwitchRow, Subhead } from "./controls";
+import { KeyframesPanel } from "./KeyframesPanel";
 
 // W-073 P3b: Concat clip inspector (spec 03-inspector.md). Edits the fields
 // the engine already consumes: transform/crop pixel rects (document.rs →
@@ -285,6 +286,10 @@ export function ClipInspector({
           <Param label={t("Fade out")} value={clip.fadeOutMs} min={0} max={60000} step={50} format="plain" unit="ms" onCommit={(v) => onPatch({ fadeOutMs: Math.round(v) })} />
         </Section>
       )}
+
+      {/* W-074 P11: content-axis keyframe tracks (engine `keyframes`). The panel
+          filters params by tab — opacity on video, volume/gainDb on audio. */}
+      {isMedia && <KeyframesPanel clip={clip} tab={tab} onPatch={onPatch} />}
     </>
   );
 }
