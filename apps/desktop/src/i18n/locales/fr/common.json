@@ -836,5 +836,18 @@
   "Export": "Exporter",
   "Saving…": "Enregistrement…",
   "Unsaved changes": "Modifications non enregistrées",
-  "Images": "Images"
+  "Images": "Images",
+  "Folder": "Dossier",
+  "Choose folder…": "Choisir un dossier…",
+  "Codec": "Codec",
+  "Bitrate (Mbps)": "Débit (Mbit/s)",
+  "About half the size": "Environ la moitié de la taille",
+  "Plays everywhere · largest": "Compatible partout · le plus volumineux",
+  "Small · less compatible": "Petit · moins compatible",
+  "Smallest · slower encode": "Le plus petit · encodage plus lent",
+  "Reveal": "Révéler",
+  "Again": "À nouveau",
+  "Name": "Nom",
+  "Resolution": "Résolution",
+  "Source": "Source"
 }

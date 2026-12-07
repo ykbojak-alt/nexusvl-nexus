@@ -158,7 +158,8 @@
 }
 .cp-editor-tracks-ruler-row {
   display: grid;
-  grid-template-columns: var(--cp-trk-label-w) minmax(0, 1fr);
+  /* 18px tail column matches the per-row VU stub so ticks stay aligned. */
+  grid-template-columns: var(--cp-trk-label-w) minmax(0, 1fr) 18px;
   min-width: 0;
 }
 .cp-editor-tracks-label-spacer {
@@ -237,12 +238,49 @@
 }
 .cp-editor-tracks-row {
   display: grid;
-  grid-template-columns: var(--cp-trk-label-w) minmax(0, 1fr);
+  grid-template-columns: var(--cp-trk-label-w) minmax(0, 1fr) 18px;
   align-items: stretch;
   min-height: 34px;
   border-radius: var(--r-sm, 8px);
   cursor: default;
 }
+/* W-073-P2b: per-lane row-height hints (auto stays the 34px default). */
+.cp-editor-tracks-row.is-size-small { min-height: 24px; }
+.cp-editor-tracks-row.is-size-medium { min-height: 46px; }
+.cp-editor-tracks-row.is-size-large { min-height: 66px; }
+.cp-editor-tracks-row.is-size-small .cp-editor-tracks-lane { min-height: 20px; }
+.cp-editor-tracks-row.is-size-medium .cp-editor-tracks-lane { min-height: 42px; }
+.cp-editor-tracks-row.is-size-large .cp-editor-tracks-lane { min-height: 62px; }
+/* Lane mute dims the row like disabled, but keeps it obviously editable. */
+.cp-editor-tracks-row.is-muted .cp-editor-tracks-lane {
+  opacity: 0.55;
+}
+/* W-073-P2b VU meter stub: static bars at the right edge of every lane row. */
+.cp-editor-tracks-vu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-left: 1px solid var(--line);
+  border-radius: 0 var(--r-sm, 8px) var(--r-sm, 8px) 0;
+}
+.cp-editor-tracks-vu i {
+  display: block;
+  width: 8px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0.8;
+}
+.cp-editor-tracks-vu i:nth-child(1) { height: 30%; }
+.cp-editor-tracks-vu i:nth-child(2) { height: 55%; }
+.cp-editor-tracks-vu i:nth-child(3) { height: 80%; }
+.cp-editor-tracks-row.is-muted .cp-editor-tracks-vu i { opacity: 0.3; }
+/* Tool cursors: razor crosshair on clips, grab hand everywhere in pan mode. */
+.cp-editor-tracks.is-tool-split .cp-editor-tracks-clip { cursor: crosshair; }
+.cp-editor-tracks.is-tool-pan .cp-editor-tracks-clip,
+.cp-editor-tracks.is-tool-pan .cp-editor-tracks-lane { cursor: grab; }
+.cp-editor-tracks.is-tool-pan .cp-editor-tracks-clip:active { cursor: grabbing; }
 .cp-editor-tracks-row:hover {
   background: var(--hover);
 }
@@ -294,7 +332,9 @@
     var(--line) calc(12.5% - 1px),
     var(--line) 12.5%
   );
-  border-radius: 0 var(--r-sm, 8px) var(--r-sm, 8px) 0;
+  /* W-073-P2b: the VU column sits right of the lane — the lane no longer owns
+     the row's right edge. */
+  border-radius: 0;
 }
 .cp-editor-tracks-clip {
   position: absolute;
@@ -359,6 +399,58 @@
   z-index: 1;
   text-shadow: 0 0 2px var(--accent-soft);
 }
+/* W-073-P2b: volume line — horizontal gain marker dragged vertically
+   (gain 0..2 maps bottom→top; unity = middle). */
+.cp-editor-tracks-clip-gain {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  height: 0;
+  border-top: 1.5px solid var(--accent-ink);
+  opacity: 0.55;
+  cursor: ns-resize;
+  z-index: 2;
+  touch-action: none;
+}
+.cp-editor-tracks-clip-gain.is-off-unity {
+  opacity: 1;
+  border-top-color: #ffd166;
+}
+.cp-editor-tracks-clip-gain:hover { opacity: 1; }
+/* Fade regions: translucent wedges at the clip's bottom corners. */
+.cp-editor-tracks-clip-fade {
+  position: absolute;
+  bottom: 0;
+  height: 7px;
+  pointer-events: none;
+  z-index: 1;
+}
+.cp-editor-tracks-clip-fade-in {
+  left: 0;
+  background: linear-gradient(to top right, rgba(255, 255, 255, 0.4), transparent);
+  clip-path: polygon(0 100%, 100% 0, 0 0);
+}
+.cp-editor-tracks-clip-fade-out {
+  right: 0;
+  background: linear-gradient(to top left, rgba(255, 255, 255, 0.4), transparent);
+  clip-path: polygon(0 0, 100% 100%, 100% 0);
+}
+/* Fade knobs: small dots on the bottom edge at each fade boundary. */
+.cp-editor-tracks-clip-fade-knob {
+  position: absolute;
+  bottom: 1px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: var(--accent-ink);
+  border: 1px solid var(--card, #fff);
+  cursor: ns-resize;
+  z-index: 3;
+  touch-action: none;
+  opacity: 0.85;
+}
+.cp-editor-tracks-clip-fade-knob:hover { opacity: 1; transform: scale(1.25); }
 /* W-070.22: live speed badge shown over the clip while Alt-dragging its right edge. */
 .cp-editor-tracks-clip-rate {
   position: absolute;

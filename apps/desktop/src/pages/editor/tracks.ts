@@ -27,6 +27,12 @@ export function renderLaneKind(kind: string): LayerKind {
 
 export type ClipSource = { kind: "project"; file: string };
 
+/**
+ * Pixel-space rect on canvas (transform) or inside the source frame (crop).
+ * Mirrors engine `Transform`/`CropRect` (document.rs, serde camelCase).
+ */
+export type ClipRect = { x: number; y: number; w: number; h: number };
+
 // Text-clip payload + style types are defined here (self-contained so the model
 // stays runnable under plain `node` for unit tests). They mirror the public
 // contract in `@/lib/types` (engine document.rs TextClip / captions CaptionStyle,
@@ -114,8 +120,8 @@ export type TrackClip = {
   srcOutMs: number;
   timelineStartMs: number;
   speed: number;
-  transform: null;
-  crop: null;
+  transform: ClipRect | null;
+  crop: ClipRect | null;
   volume: number | null;
   gainDb: number | null;
   muted: boolean;
@@ -806,6 +812,279 @@ export function splitClip(layer: TrackLayer, clipId: string, atMs: number): Trac
   };
 }
 
+// ---------------------------------------------------------------------------
+// W-073-P2b: Concat timeline interactions — razor split, volume-line gain,
+// fade knobs, Q/W trim-to-playhead, clip copy/paste, lane mute.
+// ---------------------------------------------------------------------------
+
+/** Minimum visible span of the timeline viewport (ms) — shared with Editor zoom keys. */
+export const MIN_VIEW_SPAN_MS = 1000;
+
+/**
+ * Razor split (Concat `split-at`): split `clipId` at absolute output-timeline
+ * `atMs`, wherever the clip lives. Identity-preserving: returns the SAME array
+ * when the clip isn't found, its layer is locked, or the split point leaves a
+ * half under `MIN_SPLIT_MS` — so a razor click that can't cut is a no-op (no
+ * undo entry, no "can't split" toast noise on every miss).
+ */
+export function splitClipAtMs(layers: TrackLayer[], clipId: string, atMs: number): TrackLayer[] {
+  let changed = false;
+  const next = layers.map((l) => {
+    if (l.locked || !l.clips.some((c) => c.id === clipId)) return l;
+    const nl = splitClip(l, clipId, atMs);
+    if (nl !== l) changed = true;
+    return nl;
+  });
+  return changed ? next : layers;
+}
+
+/** Linear gain range for the clip volume line (Concat `volume` = gain 0..2). */
+export const MIN_CLIP_GAIN = 0;
+export const MAX_CLIP_GAIN = 2;
+
+/**
+ * Set a clip's linear gain (`volume`, 0..2 — Concat volume-line drag).
+ * `gain === 1` stores `null` (unity = inherit); any drag also clears
+ * `gainDb` because the engine prefers dB when both are set — the line is
+ * the linear-gain authority. Locked layers untouched; same layer back on
+ * no-op.
+ */
+export function setClipGain(layer: TrackLayer, clipId: string, gain: number): TrackLayer {
+  const c = layer.clips.find((x) => x.id === clipId);
+  if (!c) return layer;
+  const g = clamp(Math.round(gain * 100) / 100, MIN_CLIP_GAIN, MAX_CLIP_GAIN);
+  const volume = g === 1 ? null : g;
+  if (c.volume === volume && c.gainDb === null) return layer;
+  return {
+    ...layer,
+    clips: layer.clips.map((x) =>
+      x.id === clipId ? { ...x, volume, gainDb: null } : x,
+    ),
+  };
+}
+
+/**
+ * Set one edge fade in ms (Concat `fade-dragged(out, seconds)` — the UI
+ * converts its px drag to seconds then ms here). Clamped to `[0, clipSpan]`
+ * so a fade never exceeds the clip's own duration. Same layer back on no-op.
+ */
+export function setClipFade(
+  layer: TrackLayer,
+  clipId: string,
+  edge: "in" | "out",
+  ms: number,
+): TrackLayer {
+  const c = layer.clips.find((x) => x.id === clipId);
+  if (!c) return layer;
+  const span = clipOutEndMs(c) - c.timelineStartMs;
+  const v = clamp(Math.round(ms), 0, Math.max(0, span));
+  const field = edge === "in" ? "fadeInMs" : "fadeOutMs";
+  if (c[field] === v) return layer;
+  return {
+    ...layer,
+    clips: layer.clips.map((x) => (x.id === clipId ? { ...x, [field]: v } : x)),
+  };
+}
+
+/**
+ * Q/W delete-left/right at the playhead (Concat §8): every selected clip the
+ * playhead sits strictly inside is cut there and the part on `side` is
+ * removed; the gap closes — clips after the removed span on the same layer
+ * ripple left by the removed duration (one undo step for the whole op).
+ *
+ * `side === "left"` (Q) keeps `[playhead, end)`; `"right"` (W) keeps
+ * `[start, playhead)`. The kept part must stay ≥ `MIN_SPLIT_MS`; the removed
+ * part must be > 0. Locked layers and clips not spanning the playhead are
+ * skipped; returns the SAME array when nothing qualifies.
+ *
+ * Ripple composition: each trimmed clip contributes `(removedMs,
+ * boundaryMs = its original out-end)`; every OTHER clip on that layer whose
+ * start is at/after `boundaryMs` shifts left by the summed removals —
+ * playhead-anchored trims themselves never shift (the playhead defines the
+ * edit point in output time).
+ */
+export function trimClipsToPlayhead(
+  layers: TrackLayer[],
+  clipIds: Set<string>,
+  playheadMs: number,
+  side: "left" | "right",
+): TrackLayer[] {
+  const p = Math.round(playheadMs);
+  if (p < 0 || clipIds.size === 0) return layers;
+  let changed = false;
+  const next = layers.map((layer) => {
+    if (layer.locked) return layer;
+    // Pass 1: plan each qualifying trim against the ORIGINAL geometry.
+    const trims = new Map<string, { clip: TrackClip; removedMs: number; boundaryMs: number }>();
+    for (const c of layer.clips) {
+      if (!clipIds.has(c.id) || c.text) continue;
+      const start = c.timelineStartMs;
+      const end = clipOutEndMs(c);
+      if (p <= start || p >= end) continue;
+      const keptMs = side === "left" ? end - p : p - start;
+      const removedMs = side === "left" ? p - start : end - p;
+      if (keptMs < MIN_SPLIT_MS || removedMs <= 0) continue;
+      trims.set(c.id, { clip: c, removedMs, boundaryMs: end });
+    }
+    if (trims.size === 0) return layer;
+    changed = true;
+    // Pass 2: apply trims + ripple followers (non-trimmed clips only).
+    const clips = layer.clips.map((c) => {
+      const trim = trims.get(c.id);
+      if (trim) {
+        const { clip, removedMs } = trim;
+        const speed = Math.max(clip.speed, Number.EPSILON);
+        if (side === "left") {
+          // Keep [p, end): advance the source in-point by the deleted span;
+          // the timeline start STAYS at s so the gap closes (the kept part
+          // ripples back to fill [s, s + (end - p))).
+          const srcIn = clip.srcInMs + Math.round((p - clip.timelineStartMs) * speed);
+          return { ...clip, srcInMs: Math.min(srcIn, clip.srcOutMs - 1) };
+        }
+        // Keep [start, p): pull the source out-point in; end becomes p.
+        const srcOut = clip.srcInMs + Math.round((p - clip.timelineStartMs) * speed);
+        return { ...clip, srcOutMs: Math.max(clip.srcInMs + 1, Math.min(srcOut, clip.srcOutMs)) };
+      }
+      // Follower ripple: sum removals whose boundary the clip starts at/after.
+      let shift = 0;
+      for (const t of trims.values()) {
+        if (c.timelineStartMs >= t.boundaryMs) shift += t.removedMs;
+      }
+      if (shift === 0) return c;
+      return { ...c, timelineStartMs: Math.max(0, c.timelineStartMs - shift) };
+    });
+    return { ...layer, clips };
+  });
+  return changed ? next : layers;
+}
+
+/** A clip copied to the clipboard: which layer it came from + the clip data. */
+export type ClipClipboardItem = { layerId: string; clip: TrackClip };
+
+/**
+ * Snapshot the selected clips for Ctrl+C (deep-enough copy: transitions and
+ * the text payload are cloned so later edits can't mutate the clipboard).
+ * Locked layers are skipped; returns `[]` when nothing qualifies.
+ */
+export function copyClipsForPaste(layers: TrackLayer[], clipIds: string[]): ClipClipboardItem[] {
+  const want = new Set(clipIds);
+  const out: ClipClipboardItem[] = [];
+  for (const l of layers) {
+    if (l.locked) continue;
+    for (const c of l.clips) {
+      if (!want.has(c.id)) continue;
+      out.push({
+        layerId: l.id,
+        clip: {
+          ...c,
+          source: { ...c.source },
+          transitionIn: c.transitionIn ? { ...c.transitionIn } : null,
+          transitionOut: c.transitionOut ? { ...c.transitionOut } : null,
+          text: c.text ? { ...c.text } : null,
+        },
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Ctrl+V: paste copied clips back onto their ORIGINAL layers, anchored so the
+ * earliest copied clip lands at `anchorMs` (the playhead) with all relative
+ * offsets preserved. Fresh clip ids; locked/missing layers skipped. Returns
+ * `null` when nothing can be pasted, else the new layers + the pasted ids
+ * (for selecting the paste).
+ */
+export function pasteClipsAt(
+  layers: TrackLayer[],
+  items: ClipClipboardItem[],
+  anchorMs: number,
+): { next: TrackLayer[]; pastedIds: string[] } | null {
+  if (items.length === 0) return null;
+  const minStart = Math.min(...items.map((i) => i.clip.timelineStartMs));
+  const delta = Math.round(anchorMs) - minStart;
+  const pastedIds: string[] = [];
+  let changed = false;
+  const next = layers.map((l) => {
+    const group = items.filter((i) => i.layerId === l.id);
+    if (group.length === 0 || l.locked) return l;
+    changed = true;
+    const pasted = group.map((i) => {
+      const id = newId("clip");
+      pastedIds.push(id);
+      // Re-clone nested payloads per paste so two pastes never share objects.
+      return {
+        ...i.clip,
+        id,
+        timelineStartMs: Math.max(0, i.clip.timelineStartMs + delta),
+        source: { ...i.clip.source },
+        transitionIn: i.clip.transitionIn ? { ...i.clip.transitionIn } : null,
+        transitionOut: i.clip.transitionOut ? { ...i.clip.transitionOut } : null,
+        text: i.clip.text ? { ...i.clip.text } : null,
+      };
+    });
+    return { ...l, clips: [...l.clips, ...pasted] };
+  });
+  return changed ? { next, pastedIds } : null;
+}
+
+/**
+ * M key — mute/unmute: invert `muted` on every listed clip (per-clip toggle,
+ * so a mixed selection mutes the unmuted and unmutes the muted). Locked
+ * layers untouched. Same array back when no clip matches.
+ */
+export function toggleClipsMuted(layers: TrackLayer[], clipIds: string[]): TrackLayer[] {
+  const want = new Set(clipIds);
+  if (want.size === 0) return layers;
+  let changed = false;
+  const next = layers.map((l) => {
+    if (l.locked || !l.clips.some((c) => want.has(c.id))) return l;
+    const clips = l.clips.map((c) => {
+      if (!want.has(c.id)) return c;
+      changed = true;
+      return { ...c, muted: !c.muted };
+    });
+    return { ...l, clips };
+  });
+  return changed ? next : layers;
+}
+
+/**
+ * Split every selected clip at `atMs` (Concat `Ctrl+B` parity: selected clips
+ * cut at the playhead). Returns the SAME array when nothing splits.
+ */
+export function splitClipsAtMs(layers: TrackLayer[], clipIds: string[], atMs: number): TrackLayer[] {
+  const want = new Set(clipIds);
+  if (want.size === 0) return layers;
+  let changed = false;
+  const next = layers.map((l) => {
+    if (l.locked) return l;
+    let cur = l;
+    for (const id of want) {
+      if (!cur.clips.some((c) => c.id === id)) continue;
+      const nl = splitClip(cur, id, atMs);
+      if (nl !== cur) {
+        changed = true;
+        cur = nl;
+      }
+    }
+    return cur;
+  });
+  return changed ? next : layers;
+}
+
+/** Ids of every clip spanning `atMs` (for "split all under playhead"). */
+export function clipIdsAtMs(layers: TrackLayer[], atMs: number): string[] {
+  const out: string[] = [];
+  for (const l of layers) {
+    if (l.locked) continue;
+    for (const c of l.clips) {
+      if (atMs > c.timelineStartMs && atMs < clipOutEndMs(c)) out.push(c.id);
+    }
+  }
+  return out;
+}
+
 /**
  * Snap a ms to the nearest "magnetic" target within `thresholdMs`: the playhead,
  * any of `targets` (other clip edges, markers), else the `gridMs` multiple
@@ -1022,7 +1301,7 @@ export function formatTimecode(ms: number, fps: number): string {
   return `${pad(h)}:${pad(m)}:${pad(s)}:${pad(frame)}`;
 }
 
-function clamp(v: number, lo: number, hi: number): number {
+export function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
 

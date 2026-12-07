@@ -836,5 +836,18 @@
   "Export": "Exportieren",
   "Saving…": "Wird gespeichert…",
   "Unsaved changes": "Ungespeicherte Änderungen",
-  "Images": "Bilder"
+  "Images": "Bilder",
+  "Folder": "Ordner",
+  "Choose folder…": "Ordner wählen…",
+  "Codec": "Codec",
+  "Bitrate (Mbps)": "Bitrate (Mbit/s)",
+  "About half the size": "Etwa halb so groß",
+  "Plays everywhere · largest": "Läuft überall · am größten",
+  "Small · less compatible": "Klein · weniger kompatibel",
+  "Smallest · slower encode": "Am kleinsten · langsamere Kodierung",
+  "Reveal": "Anzeigen",
+  "Again": "Erneut",
+  "Name": "Name",
+  "Resolution": "Auflösung",
+  "Source": "Quelle"
 }

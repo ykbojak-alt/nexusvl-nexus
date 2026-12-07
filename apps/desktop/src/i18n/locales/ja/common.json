@@ -836,5 +836,18 @@
   "Export": "エクスポート",
   "Saving…": "保存中…",
   "Unsaved changes": "未保存の変更",
-  "Images": "画像"
+  "Images": "画像",
+  "Folder": "フォルダー",
+  "Choose folder…": "フォルダーを選択…",
+  "Codec": "コーデック",
+  "Bitrate (Mbps)": "ビットレート (Mbps)",
+  "About half the size": "約半分のサイズ",
+  "Plays everywhere · largest": "どこでも再生 · 最大サイズ",
+  "Small · less compatible": "小さい · 互換性は低め",
+  "Smallest · slower encode": "最小 · エンコードが遅い",
+  "Reveal": "場所を表示",
+  "Again": "もう一度",
+  "Name": "名前",
+  "Resolution": "解像度",
+  "Source": "ソース"
 }

@@ -19,12 +19,15 @@ import {
   ClipboardCopyIcon,
   ClipboardPasteIcon,
   Copy01Icon,
+  Cursor01Icon,
   Delete02Icon,
   EyeIcon,
   Film01Icon,
   Flag01Icon,
   Folder01Icon,
+  HandIcon,
   Image02Icon,
+  Layout3RowIcon,
   LockIcon,
   Magnet01Icon,
   MusicNote01Icon,
@@ -37,6 +40,7 @@ import {
   TextFontIcon,
   UndoIcon,
   ViewOffSlashIcon,
+  VolumeHighIcon,
   VolumeOffIcon,
   ZoomInAreaIcon,
   ZoomOutAreaIcon,
@@ -45,20 +49,27 @@ import {
   addLayer,
   adjacentPairAt,
   clipOutEndMs,
+  clamp,
   clampView,
   followPlayhead,
   formatTimecode,
   fullView,
+  MAX_CLIP_GAIN,
+  MIN_CLIP_GAIN,
+  MIN_VIEW_SPAN_MS,
   moveClipToLayer,
   moveLayer,
   nextNeighborStartMs,
   panView,
   rateStretchClip,
   removeLayer,
+  renderLaneKind,
   reorderLayer,
   rippleMoveClip,
   rippleTrimEnd,
   rollEdit,
+  setClipFade,
+  setClipGain,
   snapMs,
   trimClip,
   viewMs,
@@ -80,7 +91,14 @@ import {
 import { Filmstrip, Waveform } from "./clipMedia";
 
 // Minimum visible span when zoomed in — 1 s keeps clips grabbable.
-const MIN_SPAN_MS = 1000;
+const MIN_SPAN_MS = MIN_VIEW_SPAN_MS;
+
+/** Timeline tool mode (W-073-P2b, Concat select/razor/hand). Owned by Editor. */
+export type TimelineTool = "select" | "split" | "pan";
+
+// Volume-line / fade-knob drag scales: vertical px → value.
+const GAIN_PX_PER_UNIT = 24; // 24 px drag = 1.0 gain (range 0..2)
+const FADE_PX_PER_SEC = 10; // 10 px drag = 1 s of fade
 
 // Resolve the layer id under a screen point (for cross-track clip drops). The
 // lane carries data-layer-id; walk up from the hit element to find it.
@@ -110,6 +128,13 @@ function kindLabel(kind: TrackLayer["kind"]): "Video" | "Image" | "Audio" | "Tex
   if (kind === "image") return "Image";
   if (kind === "text") return "Text";
   return "Video";
+}
+
+function laneSizeLabel(size: TrackLayer["size"]): string {
+  if (size === "small") return t("Small");
+  if (size === "medium") return t("Medium");
+  if (size === "large") return t("Large");
+  return t("Auto height");
 }
 
 // ---------------------------------------------------------------------------
@@ -172,6 +197,11 @@ export function TracksPanel({
   onDeleteMarker,
   onSeekMarker,
   onRenameMarker,
+  tool,
+  onToolChange,
+  snapEnabled: snapProp,
+  onSnapChange,
+  viewControlsRef,
 }: {
   projectId: string;
   layers: TrackLayer[];
@@ -233,6 +263,14 @@ export function TracksPanel({
   onDeleteMarker: (id: string) => void;
   onSeekMarker: (atMs: number) => void;
   onRenameMarker: (id: string, name: string) => void;
+  /** W-073-P2b: active timeline tool (select / razor / pan). Owned by Editor. */
+  tool: TimelineTool;
+  onToolChange?: (tool: TimelineTool) => void;
+  /** Snap toggle — controlled when both props are passed (Editor owns the N key). */
+  snapEnabled?: boolean;
+  onSnapChange?: (on: boolean) => void;
+  /** Imperative zoom-in/out for the Editor's Ctrl+= / Ctrl+- keys. */
+  viewControlsRef?: { current: { zoomIn: () => void; zoomOut: () => void } | null };
 }) {
   const rulerRef = useRef<HTMLDivElement>(null);
   // Drag bookkeeping: raw pointer ms at grab + the grabbed clip's original
@@ -248,7 +286,10 @@ export function TracksPanel({
   const [rateBadge, setRateBadge] = useState<{ clipId: string; speed: number } | null>(null);
   const [drag, setDrag] = useState<{ layerId: string; clipId: string; edge: "body" | "start" | "end" } | null>(null);
   // Snap ON/OFF (grid + playhead). Shift still bypasses it per-gesture.
-  const [snapEnabled, setSnapEnabled] = useState(true);
+  // Controlled from Editor when snapEnabled/onSnapChange are passed (N key).
+  const [snapInner, setSnapInner] = useState(true);
+  const snapEnabled = snapProp ?? snapInner;
+  const setSnapEnabled = onSnapChange ?? setSnapInner;
   // Position (ms) of the last snap the drag landed on — drawn as a guide line
   // on the ruler so the snap is visible, not just felt. null = not snapped.
   const [snapLineMs, setSnapLineMs] = useState<number | null>(null);
@@ -326,6 +367,15 @@ export function TracksPanel({
   // the existing selection (additive), plain click clears. Esc cancels.
   const beginMarquee = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
+    // Pan tool: empty-lane press scrolls the viewport (same machinery as the
+    // ruler pan — panStart is consumed by the window-level move/up effect).
+    if (tool === "pan") {
+      panMovedRef.current = false;
+      panStart.current = { x: e.clientX, startMs: viewRef.current.startMs };
+      return;
+    }
+    // Razor mode: clicks off a clip do nothing (no marquee, no seek).
+    if (tool !== "select") return;
     // Only on empty space — a press that landed on a clip/label/handle is theirs.
     if ((e.target as HTMLElement).closest(".cp-editor-tracks-clip, .cp-editor-tracks-label")) return;
     marqueeAdditiveRef.current = e.shiftKey;
@@ -704,9 +754,114 @@ export function TracksPanel({
     return true;
   };
 
+  // Expose zoom in/out to the Editor's Ctrl+= / Ctrl+- keys. Re-assigned every
+  // render so the closures always see fresh playhead/duration.
+  useEffect(() => {
+    if (!viewControlsRef) return;
+    viewControlsRef.current = {
+      zoomIn: () => setView((v) => zoomView(v, 1.5, playheadMs, durationMs, MIN_SPAN_MS)),
+      zoomOut: () => setView((v) => zoomView(v, 1 / 1.5, playheadMs, durationMs, MIN_SPAN_MS)),
+    };
+  });
+
+  // Volume-line / fade-knob drag (W-073-P2b): grab geometry frozen at pointer-
+  // down; each move recomputes an ABSOLUTE value (gain 0..2, fade ms) from the
+  // drag delta and applies it transiently — one undo step per gesture.
+  type FxKind = "gain" | "fadeIn" | "fadeOut";
+  const [fxDrag, setFxDrag] = useState<{
+    layerId: string;
+    clipId: string;
+    kind: FxKind;
+    startY: number;
+    base: number;
+  } | null>(null);
+
+  const beginFxDrag = (e: React.PointerEvent, layerId: string, clipId: string, kind: FxKind) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const layer = layers.find((l) => l.id === layerId);
+    const clip = layer?.clips.find((c) => c.id === clipId);
+    if (!layer || layer.locked || !clip) return;
+    const base =
+      kind === "gain"
+        ? clip.volume ?? 1
+        : kind === "fadeIn"
+          ? clip.fadeInMs
+          : clip.fadeOutMs;
+    setFxDrag({ layerId, clipId, kind, startY: e.clientY, base });
+  };
+
+  useEffect(() => {
+    if (!fxDrag) return;
+    const onMove = (e: PointerEvent) => {
+      const layer = layers.find((l) => l.id === fxDrag.layerId);
+      const clip = layer?.clips.find((c) => c.id === fxDrag.clipId);
+      if (!layer || !clip) return;
+      const dy = fxDrag.startY - e.clientY;
+      let nextLayer = layer;
+      if (fxDrag.kind === "gain") {
+        const gain = clamp(
+          fxDrag.base + dy / GAIN_PX_PER_UNIT,
+          MIN_CLIP_GAIN,
+          MAX_CLIP_GAIN,
+        );
+        nextLayer = setClipGain(layer, fxDrag.clipId, gain);
+      } else {
+        const ms = Math.max(
+          0,
+          fxDrag.base + (dy / FADE_PX_PER_SEC) * 1000,
+        );
+        nextLayer = setClipFade(
+          layer,
+          fxDrag.clipId,
+          fxDrag.kind === "fadeIn" ? "in" : "out",
+          ms,
+        );
+      }
+      if (nextLayer !== layer) {
+        onChange(
+          layers.map((l) => (l.id === layer.id ? nextLayer : l)),
+          true,
+        );
+      }
+    };
+    const onUp = () => {
+      setFxDrag(null);
+      onEndDrag();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setFxDrag(null);
+      onCancelDrag();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp, { once: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [fxDrag, layers, onChange, onEndDrag, onCancelDrag]);
+
   const beginDrag = (e: React.PointerEvent, layerId: string, clipId: string, edge: "body" | "start" | "end") => {
     e.preventDefault();
     e.stopPropagation();
+    // Pan tool: any press on a clip scrolls the viewport instead of editing.
+    if (tool === "pan") {
+      panMovedRef.current = false;
+      panStart.current = { x: e.clientX, startMs: viewRef.current.startMs };
+      return;
+    }
+    // Razor tool: a body click splits the clip AT the click point (Concat
+    // `split-at`); edge handles keep their trim meaning.
+    if (tool === "split" && edge === "body") {
+      onSelectClip(clipId, e.shiftKey);
+      onSplitClip(layerId, clipId, pctToMs(e.clientX));
+      return;
+    }
     // Shift-click (or shift-press on a handle) adds to the selection (W-070.19).
     const additive = e.shiftKey;
     const layer = layers.find((l) => l.id === layerId);
@@ -742,6 +897,13 @@ export function TracksPanel({
     onChange(layers.map((l) => (l.id === id ? { ...l, enabled: !l.enabled } : l)));
   const toggleLocked = (id: string) =>
     onChange(layers.map((l) => (l.id === id ? { ...l, locked: !l.locked } : l)));
+  // W-073-P2b lane chrome: speaker = lane mute (silences every clip's audio),
+  // size = row-height hint (auto|small|medium|large). Both persist via
+  // layers_save like the rest of the layer record.
+  const toggleMuted = (id: string) =>
+    onChange(layers.map((l) => (l.id === id ? { ...l, muted: !l.muted } : l)));
+  const setLayerSize = (id: string, size: TrackLayer["size"]) =>
+    onChange(layers.map((l) => (l.id === id ? { ...l, size } : l)));
   const move = (id: string, dir: "up" | "down") => onChange(moveLayer(layers, id, dir));
   const remove = (id: string) => onChange(removeLayer(layers, id));
 
@@ -779,7 +941,7 @@ export function TracksPanel({
   ];
 
   return (
-    <div className="cp-editor-tracks">
+    <div className={`cp-editor-tracks is-tool-${tool}`}>
       <div className="cp-editor-tracks-head">
         <b>{t("Tracks")}</b>
         <div className="cp-editor-tracks-head-actions">
@@ -801,11 +963,35 @@ export function TracksPanel({
           />
           <IconButton
             size="sm"
+            variant={tool === "select" ? "secondary" : "ghost"}
+            icon={Cursor01Icon}
+            label={`${t("Select tool")} (V)`}
+            pressed={tool === "select"}
+            onClick={() => onToolChange?.("select")}
+          />
+          <IconButton
+            size="sm"
+            variant={tool === "split" ? "secondary" : "ghost"}
+            icon={ScissorIcon}
+            label={`${t("Split tool")} (B)`}
+            pressed={tool === "split"}
+            onClick={() => onToolChange?.("split")}
+          />
+          <IconButton
+            size="sm"
+            variant={tool === "pan" ? "secondary" : "ghost"}
+            icon={HandIcon}
+            label={t("Pan tool")}
+            pressed={tool === "pan"}
+            onClick={() => onToolChange?.("pan")}
+          />
+          <IconButton
+            size="sm"
             variant={snapEnabled ? "secondary" : "ghost"}
             icon={Magnet01Icon}
             label={snapEnabled ? t("Snapping on") : t("Snapping off")}
             pressed={snapEnabled}
-            onClick={() => setSnapEnabled((v) => !v)}
+            onClick={() => setSnapEnabled(!snapEnabled)}
           />
           <IconButton
             size="sm"
@@ -1052,13 +1238,15 @@ export function TracksPanel({
               <span className="cp-editor-tracks-snap-line" style={{ left: `${viewPct(view, snapLineMs)}%` }} />
             )}
           </div>
+          {/* Matches the per-row VU column so ruler ticks align with lanes. */}
+          <div className="cp-editor-tracks-vu" aria-hidden="true" />
         </div>
 
         <div className="cp-editor-tracks-layers" ref={layersRef} onPointerDown={beginMarquee}>
           {drag && snapLineMs !== null && (
             <span
               className="cp-editor-tracks-snap-line cp-editor-tracks-snap-line-full"
-              style={{ left: `calc(var(--cp-trk-label-w) + (100% - var(--cp-trk-label-w)) * ${viewPct(view, snapLineMs) / 100})` }}
+              style={{ left: `calc(var(--cp-trk-label-w) + (100% - var(--cp-trk-label-w) - 18px) * ${viewPct(view, snapLineMs) / 100})` }}
             />
           )}
           {marquee && (
@@ -1079,7 +1267,7 @@ export function TracksPanel({
             ordered.map((layer, uiIdx) => (
               <div
                 key={layer.id}
-                className={`cp-editor-tracks-row${layer.id === selectedId ? " is-selected" : ""}${layer.enabled ? "" : " is-disabled"}${reorderDrag === layer.id ? " is-dragging" : ""}`}
+                className={`cp-editor-tracks-row${layer.id === selectedId ? " is-selected" : ""}${layer.enabled ? "" : " is-disabled"}${layer.muted ? " is-muted" : ""}${layer.size !== "auto" ? ` is-size-${layer.size}` : ""}${reorderDrag === layer.id ? " is-dragging" : ""}`}
                 onClick={() => onSelect(layer.id)}
                 role="group"
                 aria-label={layer.name || t("Untitled track")}
@@ -1135,6 +1323,39 @@ export function TracksPanel({
                         e.stopPropagation();
                         onAddClip(layer.id);
                       }}
+                    />
+                    <IconButton
+                      size="sm"
+                      variant="ghost"
+                      icon={layer.muted ? VolumeOffIcon : VolumeHighIcon}
+                      label={layer.muted ? t("Unmute track") : t("Mute track")}
+                      pressed={layer.muted}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMuted(layer.id);
+                      }}
+                    />
+                    <DropdownMenu
+                      align="start"
+                      aria-label={t("Track height")}
+                      items={(["auto", "small", "medium", "large"] as TrackLayer["size"][]).map((value) => ({
+                        label: laneSizeLabel(value),
+                        icon: Layout3RowIcon,
+                        onSelect: () => setLayerSize(layer.id, value),
+                      }))}
+                      trigger={({ triggerProps }) => (
+                        <IconButton
+                          size="sm"
+                          variant={layer.size !== "auto" ? "secondary" : "ghost"}
+                          icon={Layout3RowIcon}
+                          label={`${t("Track height")}: ${laneSizeLabel(layer.size)}`}
+                          {...triggerProps}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            triggerProps.onClick(e);
+                          }}
+                        />
+                      )}
                     />
                     <IconButton
                       size="sm"
@@ -1216,9 +1437,15 @@ export function TracksPanel({
                       }
                       canPasteAttrs={canPasteAttrs}
                       isImageOrAudio={layer.kind === "audio" || layer.kind === "image"}
+                      onFxDown={(e, kind) => beginFxDrag(e, layer.id, clip.id, kind)}
                     />
                   ))}
                   <span className="cp-editor-tracks-playhead-mini" style={{ left: `${playheadPct}%` }} />
+                </div>
+                {/* VU meter stub (W-073-P2b): static bars at the right edge of
+                    each lane — real level metering lands with the audio engine. */}
+                <div className="cp-editor-tracks-vu" aria-hidden="true">
+                  <i /><i /><i />
                 </div>
               </div>
             ))
@@ -1390,6 +1617,7 @@ function ClipView({
   onCopyAttrs,
   onPasteAttrs,
   canPasteAttrs,
+  onFxDown,
 }: {
   projectId: string;
   layerKind: TrackLayer["kind"];
@@ -1412,6 +1640,8 @@ function ClipView({
   onCopyAttrs: () => void;
   onPasteAttrs: () => void;
   canPasteAttrs: boolean;
+  /** W-073-P2b: volume-line / fade-knob grab start (gain 0..2, fades in ms). */
+  onFxDown: (e: React.PointerEvent, kind: "gain" | "fadeIn" | "fadeOut") => void;
 }) {
   // Media gone → the waveform/filmstrip fetch reports it; show a Relink affordance.
   const [missing, setMissing] = useState(false);
@@ -1427,6 +1657,18 @@ function ClipView({
   const width = Math.max(0.5, clippedEnd - clippedStart);
   const showThumbs = layerKind === "video" || layerKind === "image";
   const label = clip.text ? clip.text.text || t("Text clip") : clip.source.file;
+
+  // W-073-P2b: volume line + fade knobs on audible clips (video/audio lanes —
+  // free-form kinds render as video). Hidden on text clips and stills.
+  const renderKind = renderLaneKind(layerKind);
+  const showFx = !clip.text && (renderKind === "video" || renderKind === "audio");
+  // Linear gain 0..2 (volume field; gainDb wins at export but the line edits
+  // the linear value). gain=2 → line at top, gain=0 → bottom, 1 → middle.
+  const gain = clip.volume ?? 1;
+  const gainPct = ((MAX_CLIP_GAIN - gain) / (MAX_CLIP_GAIN - MIN_CLIP_GAIN)) * 100;
+  const clipSpanMs = Math.max(1, clipOutEndMs(clip) - clip.timelineStartMs);
+  const fadeInPct = Math.min(100, (clip.fadeInMs / clipSpanMs) * 100);
+  const fadeOutPct = Math.min(100, (clip.fadeOutMs / clipSpanMs) * 100);
 
   // Right-click menu: the fast path to split / duplicate / detach / delete that
   // otherwise lives in the inspector or a toolbar button.
@@ -1507,6 +1749,36 @@ function ClipView({
         <Icon icon={Cancel01Icon} size={11} />
       </button>
       {clip.transitionOut && <span className="cp-editor-tracks-clip-tr cp-editor-tracks-clip-tr-out" title={transitionHint(clip.transitionOut)} />}
+      {showFx && (
+        <>
+          {/* Volume line (Concat gain 0..2): drag vertically to change gain. */}
+          <span
+            className={`cp-editor-tracks-clip-gain${gain !== 1 ? " is-off-unity" : ""}`}
+            style={{ top: `${gainPct}%` }}
+            title={t("Volume")}
+            onPointerDown={(e) => onFxDown(e, "gain")}
+          />
+          {/* Fade regions + corner knobs (drag vertically; px→seconds in panel). */}
+          {clip.fadeInMs > 0 && (
+            <span className="cp-editor-tracks-clip-fade cp-editor-tracks-clip-fade-in" style={{ width: `${fadeInPct}%` }} />
+          )}
+          {clip.fadeOutMs > 0 && (
+            <span className="cp-editor-tracks-clip-fade cp-editor-tracks-clip-fade-out" style={{ width: `${fadeOutPct}%` }} />
+          )}
+          <span
+            className="cp-editor-tracks-clip-fade-knob cp-editor-tracks-clip-fade-knob-in"
+            style={{ left: `${fadeInPct}%` }}
+            title={t("Fade in")}
+            onPointerDown={(e) => onFxDown(e, "fadeIn")}
+          />
+          <span
+            className="cp-editor-tracks-clip-fade-knob cp-editor-tracks-clip-fade-knob-out"
+            style={{ left: `${100 - fadeOutPct}%` }}
+            title={t("Fade out")}
+            onPointerDown={(e) => onFxDown(e, "fadeOut")}
+          />
+        </>
+      )}
       <span className="cp-editor-tracks-clip-handle cp-editor-tracks-clip-handle-end" onPointerDown={(e) => onBeginDrag(e, "end")} />
     </div>
     </ContextMenu>

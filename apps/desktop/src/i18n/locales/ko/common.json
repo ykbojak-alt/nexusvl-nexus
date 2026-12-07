@@ -836,5 +836,18 @@
   "Export": "내보내기",
   "Saving…": "저장 중…",
   "Unsaved changes": "저장되지 않은 변경 사항",
-  "Images": "이미지"
+  "Images": "이미지",
+  "Folder": "폴더",
+  "Choose folder…": "폴더 선택…",
+  "Codec": "코덱",
+  "Bitrate (Mbps)": "비트레이트 (Mbps)",
+  "About half the size": "약 절반 크기",
+  "Plays everywhere · largest": "어디서나 재생 · 최대 크기",
+  "Small · less compatible": "작음 · 호환성 낮음",
+  "Smallest · slower encode": "최소 · 인코딩 느림",
+  "Reveal": "위치 표시",
+  "Again": "다시",
+  "Name": "이름",
+  "Resolution": "해상도",
+  "Source": "소스"
 }

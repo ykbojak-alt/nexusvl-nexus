@@ -11,29 +11,33 @@ import { errText, invoke, native, reveal } from "@/lib/bridge";
 import { AlertDialog, Dialog } from "@/components/ui/dialog";
 import { Icon } from "@/parts";
 import { Film01Icon } from "@hugeicons/core-free-icons";
-import { TracksPanel, TrackInspector } from "./TracksPanel";
+import { TracksPanel, TrackInspector, type TimelineTool } from "./TracksPanel";
 import { LibraryPicker } from "./LibraryPicker";
 import { TitleBar } from "./shell/TitleBar";
 import { MediaPane } from "./shell/MediaPane";
 import { PreviewPane } from "./shell/PreviewPane";
 import { InspectorPane } from "./shell/InspectorPane";
+import { ClipInspector } from "./inspector/ClipInspector";
 import { ExportSheet, type ExportSheetOpts } from "./shell/ExportSheet";
 import "./concat-theme.css";
 import type { Asset } from "@/pages/library/model";
 import type { ScreenRecording } from "@/lib/types";
-import type { LayerKind, TrackLayer, TextClip, CaptionStyle, TrackMarker, ClipAttrs } from "./tracks";
+import type { ClipClipboardItem, LayerKind, TrackClip, TrackLayer, TextClip, CaptionStyle, TrackMarker, ClipAttrs } from "./tracks";
 import {
   addLayer,
   appendClip,
   addMarker,
   renameMarker,
   applyClipAttrs,
+  clipIdsAtMs,
   copyClipAttrs,
+  copyClipsForPaste,
   DEFAULT_CAPTION_STYLE,
   deleteClip,
   duplicateClip,
   formatTimecode,
   nudgeClip,
+  pasteClipsAt,
   removeClips,
   rippleDeleteClip,
   newClip,
@@ -47,6 +51,9 @@ import {
   setTextClip,
   setTransition,
   splitClip,
+  splitClipsAtMs,
+  toggleClipsMuted,
+  trimClipsToPlayhead,
 } from "./tracks";
 
 // Format seconds as MM:SS helper
@@ -156,6 +163,17 @@ export function Editor() {
   const [projBusy, setProjBusy] = useState(false);
   // Keyboard cheatsheet (W-070.18), toggled with "?" or the header button.
   const [cheatsheetOpen, setCheatsheetOpen] = useState(false);
+  // W-073-P2b: timeline tool mode (select / razor / pan), snap toggle, clip
+  // clipboard (Ctrl+C/V — separate from the attrs clipboard), and the
+  // imperative zoom handle the TracksPanel fills for Ctrl+= / Ctrl+-.
+  const [toolMode, setToolMode] = useState<TimelineTool>("select");
+  const [snapOn, setSnapOn] = useState(true);
+  const clipClipboardRef = useRef<ClipClipboardItem[]>([]);
+  const timelineZoomRef = useRef<{ zoomIn: () => void; zoomOut: () => void } | null>(null);
+  // importClip / handleExport are declared below the keyboard effect — reach
+  // them through refs (assigned every render) to avoid TDZ in the deps array.
+  const importClipRef = useRef<() => void>(() => {});
+  const exportSheetRef = useRef<() => void>(() => {});
   const openProjPicker = useCallback(async () => {
     setProjPickerOpen(true);
     if (projList) return;
@@ -598,6 +616,95 @@ export function Editor() {
         }
         return;
       }
+      // ---- W-073-P2b: Concat-parity keymap batch ----
+      if (mod && key === "s") {
+        // Ctrl/Cmd+S saves the layers doc (same path as the tracks Save button).
+        e.preventDefault();
+        void saveLayers();
+        return;
+      }
+      if (mod && key === "i") {
+        e.preventDefault();
+        importClipRef.current();
+        return;
+      }
+      if (mod && key === "e") {
+        e.preventDefault();
+        exportSheetRef.current();
+        return;
+      }
+      if (mod && (key === "=" || key === "+")) {
+        e.preventDefault();
+        timelineZoomRef.current?.zoomIn();
+        return;
+      }
+      if (mod && key === "-") {
+        e.preventDefault();
+        timelineZoomRef.current?.zoomOut();
+        return;
+      }
+      // Ctrl+B: Concat parity — split every selected clip at the playhead
+      // (empty selection → every clip under the playhead). Plain S still
+      // splits only the primary clip.
+      if (mod && key === "b") {
+        e.preventDefault();
+        const ids = selectedClipIds.length
+          ? selectedClipIds
+          : selectedClipId
+            ? [selectedClipId]
+            : clipIdsAtMs(layers, playheadMs);
+        if (ids.length) changeLayers(splitClipsAtMs(layers, ids, playheadMs));
+        return;
+      }
+      if (mod && key === "c") {
+        e.preventDefault();
+        const ids = selectedClipIds.length ? selectedClipIds : selectedClipId ? [selectedClipId] : [];
+        clipClipboardRef.current = copyClipsForPaste(layers, ids);
+        return;
+      }
+      if (mod && key === "v") {
+        e.preventDefault();
+        const res = pasteClipsAt(layers, clipClipboardRef.current, playheadMs);
+        if (res) {
+          changeLayers(res.next);
+          setSelectedClipIds(res.pastedIds);
+        }
+        return;
+      }
+      if (!mod && key === "v") {
+        // V = select tool (Concat parity; the panel's tool switcher mirrors it).
+        e.preventDefault();
+        setToolMode("select");
+        return;
+      }
+      if (!mod && key === "b") {
+        // B toggles the razor (Concat): select ⇄ split-at-click.
+        e.preventDefault();
+        setToolMode((m) => (m === "split" ? "select" : "split"));
+        return;
+      }
+      if (!mod && key === "m" && (selectedClipIds.length > 0 || selectedClipId)) {
+        // M mutes/unmutes the selection (per-clip toggle).
+        e.preventDefault();
+        const ids = selectedClipIds.length ? selectedClipIds : [selectedClipId as string];
+        changeLayers(toggleClipsMuted(layers, ids));
+        return;
+      }
+      if (!mod && key === "n") {
+        // N toggles snapping (magnet).
+        e.preventDefault();
+        setSnapOn((v) => !v);
+        return;
+      }
+      if (!mod && (key === "q" || key === "w") && (selectedClipIds.length > 0 || selectedClipId)) {
+        // Q/W: cut selected clips at the playhead and close the gap
+        // (Q keeps the right side, W keeps the left).
+        e.preventDefault();
+        const ids = new Set(selectedClipIds.length ? selectedClipIds : [selectedClipId as string]);
+        const next = trimClipsToPlayhead(layers, ids, playheadMs, key === "q" ? "left" : "right");
+        if (next !== layers) changeLayers(next);
+        return;
+      }
       // Home / End jump the playhead to the start / end of the timeline. Skipped
       // on the ruler (it handles its own Home/End) and when a text field has
       // focus (the early return above already covers inputs).
@@ -609,7 +716,7 @@ export function Editor() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, selectedClipId, selectedClipIds, layers, deleteClipFromLayer, deleteClipsByIds, rippleDeleteClipFromLayer, splitSelectedClip, duplicateClipOnLayer, nudgeClipOnLayer, playheadMs, seekTo, durationMs]);
+  }, [undo, redo, selectedClipId, selectedClipIds, layers, changeLayers, saveLayers, deleteClipFromLayer, deleteClipsByIds, rippleDeleteClipFromLayer, splitSelectedClip, duplicateClipOnLayer, nudgeClipOnLayer, playheadMs, seekTo, durationMs]);
 
   // W-070 CLIP-ADD: import a media file into <project>/media/, probe (kind +
   // duration), then append a clip to the right layer. Shared by the file picker
@@ -1177,6 +1284,24 @@ export function Editor() {
     [layers, selectedClipId, changeLayers],
   );
 
+  // W-073 P3b: generic single-clip patch for the Concat clip inspector
+  // (transform/crop/speed/volume/mute/fades/opacity — all persisted via
+  // layers_save and consumed by the engine document).
+  const patchSelectedClip = useCallback(
+    (patch: Partial<TrackClip>) => {
+      if (!selectedClipId) return;
+      const owner = layers.find((l) => l.clips.some((c) => c.id === selectedClipId));
+      if (!owner) return;
+      const next = layers.map((l) =>
+        l.id === owner.id
+          ? { ...l, clips: l.clips.map((c) => (c.id === selectedClipId ? { ...c, ...patch } : c)) }
+          : l,
+      );
+      changeLayers(next);
+    },
+    [layers, selectedClipId, changeLayers],
+  );
+
   // Generate a narration audio layer from captions.json (tracked task). The
   // backend itself rejects when there is no transcript — we surface that error
   // rather than pre-checking, so the button stays simple.
@@ -1292,6 +1417,12 @@ export function Editor() {
     if (!projectId || exporting) return;
     setExportSheetOpen(true);
   }, [projectId, exporting]);
+  // W-073-P2b: refresh the late-bound action refs the keyboard effect calls
+  // (Ctrl+I import / Ctrl+E export sheet). No dep array — always current.
+  useEffect(() => {
+    importClipRef.current = () => void importClip();
+    exportSheetRef.current = handleExport;
+  });
   const submitSheetExport = useCallback(
     (opts: ExportSheetOpts) => {
       setLastExportOpts(opts);
@@ -1735,9 +1866,27 @@ export function Editor() {
                   onDeleteMarker={deleteMarker}
                   onSeekMarker={seekMarker}
                   onRenameMarker={renameMarkerAt}
+                  tool={toolMode}
+                  onToolChange={setToolMode}
+                  snapEnabled={snapOn}
+                  onSnapChange={setSnapOn}
+                  viewControlsRef={timelineZoomRef}
                 />
               </section>
               <InspectorPane title={inspectorTitle} subtitle={inspectorSub}>
+                {selectedClipId &&
+                  (() => {
+                    const sel = layers.flatMap((l) => l.clips).find((c) => c.id === selectedClipId);
+                    return sel && sel.source.file !== "" ? (
+                      <ClipInspector
+                        clip={sel}
+                        canvasW={meta?.width ?? project?.capture.width ?? 1920}
+                        canvasH={meta?.height ?? project?.capture.height ?? 1080}
+                        projectId={projectId}
+                        onPatch={patchSelectedClip}
+                      />
+                    ) : null;
+                  })()}
                 <TrackInspector
                   layer={layers.find((l) => l.id === selectedTrackId) ?? null}
                   clip={
@@ -3180,6 +3329,16 @@ const CHEATSHEET: { keys: string; label: string }[] = [
   { keys: "H / J / K / L", label: "Frame step / pause / shuttle" },
   { keys: "Shift+J", label: "Shuttle backward (−1×→−4×)" },
   { keys: "S", label: "Split clip at playhead" },
+  { keys: "Ctrl+B", label: "Split selected clips at playhead" },
+  { keys: "B", label: "Toggle razor tool (click clip = split at cursor)" },
+  { keys: "V", label: "Select tool" },
+  { keys: "Q / W", label: "Delete left / right of playhead on selection" },
+  { keys: "M", label: "Mute / unmute selected clips" },
+  { keys: "N", label: "Toggle snapping" },
+  { keys: "Ctrl+C / V", label: "Copy / paste clips at playhead" },
+  { keys: "Ctrl+S", label: "Save tracks" },
+  { keys: "Ctrl+I / E", label: "Import clip / export" },
+  { keys: "Ctrl+= / -", label: "Timeline zoom in / out" },
   { keys: "Ctrl+D", label: "Duplicate clip" },
   { keys: "Alt+← / →", label: "Nudge clip (±100 ms; Shift = 1 s)" },
   { keys: "Alt+drag", label: "Ripple move (shift later clips)" },
