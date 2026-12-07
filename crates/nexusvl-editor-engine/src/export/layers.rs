@@ -622,6 +622,7 @@ mod tests {
 
     fn clip(id: &str, file: &str, _kind_src: &str) -> TrackClip {
         TrackClip {
+            effects: Vec::new(),
             id: id.into(),
             source: ClipSource { kind: ClipSourceKind::Project, file: file.into() },
             src_in_ms: 0,

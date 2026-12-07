@@ -378,6 +378,28 @@ pub struct ClipTransition {
     pub duration_ms: i64,
 }
 
+/// One applied effect package on a clip (W-073-P4 catalogue — Concat
+/// `AppliedFilter`): the clip stores only the package id, its numeric
+/// params and an on/off flag. Compound params use dotted keys
+/// ("transform.x"); unknown package ids are skipped at render, so a
+/// document written by a newer build still loads here.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppliedEffect {
+    /// Package id, e.g. `"concat.adjust"`.
+    pub id: String,
+    /// Param values by key; absent = package default.
+    #[serde(default)]
+    pub params: BTreeMap<String, f64>,
+    /// Whether the package is applied (disabled entries stay in the chain).
+    #[serde(default = "yes")]
+    pub enabled: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
 /// One timed item on a media lane. Timing is absolute on the OUTPUT
 /// timeline: the clip is visible/audible over
 /// `[timelineStartMs, timelineStartMs + (srcOutMs - srcInMs) / speed)`.
@@ -453,6 +475,10 @@ pub struct TrackClip {
     /// `[src_in_ms, src_out_ms]`; see [`crate::keyframes`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keyframes: Vec<KeyframeTrack>,
+    /// Applied effect packages on this clip (W-073-P4 catalogue). Order is
+    /// the application order (first = bottom of the chain).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<AppliedEffect>,
 }
 
 fn one_f64() -> f64 {
@@ -2377,5 +2403,66 @@ mod tests {
             keys: vec![],
         });
         assert!(doc.validate().unwrap_err().contains("missing param"));
+    }
+
+    #[test]
+    fn applied_effect_defaults_and_roundtrip() {
+        // W-073-P4: a bare package id is valid — params fall back to the
+        // package defaults and the entry is enabled unless said otherwise.
+        let e: AppliedEffect = serde_json::from_str(r#"{"id":"concat.adjust"}"#).unwrap();
+        assert_eq!(e.id, "concat.adjust");
+        assert!(e.params.is_empty());
+        assert!(e.enabled);
+        // Explicit false survives the round-trip.
+        let off: AppliedEffect =
+            serde_json::from_str(r#"{"id":"concat.blur","params":{"radius":4},"enabled":false}"#).unwrap();
+        assert!(!off.enabled);
+        assert_eq!(off.params.get("radius"), Some(&4.0));
+        let json = serde_json::to_string(&off).unwrap();
+        assert!(json.contains(r#""enabled":false"#));
+        assert!(json.contains(r#""radius":4"#));
+        let back: AppliedEffect = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, off);
+    }
+
+    #[test]
+    fn clip_effects_roundtrip_and_empty_is_omitted() {
+        // A clip without effects must not grow an "effects" key — old
+        // documents stay byte-identical on save.
+        let mut doc = sample();
+        let clip_json = r#"{"id":"c1","source":{"kind":"project","file":""},"srcInMs":0,"srcOutMs":1000,"timelineStartMs":0,"speed":1.0}"#;
+        let clip: TrackClip = serde_json::from_str(clip_json).unwrap();
+        assert!(clip.effects.is_empty());
+        let doc_json = serde_json::to_string(&doc).unwrap();
+        assert!(!doc_json.contains(r#""effects""#));
+
+        doc.tracks.layers.push(TrackLayer {
+            id: "L1".into(),
+            kind: LayerKind::Video.into(),
+            name: "v".into(),
+            enabled: true,
+            locked: false,
+            opacity: 1.0,
+            blend: "normal".into(),
+            muted: false,
+            size: Default::default(),
+            clips: vec![TrackClip {
+                effects: vec![AppliedEffect {
+                    id: "concat.adjust".into(),
+                    params: BTreeMap::from([("transform.x".to_string(), 12.0)]),
+                    enabled: true,
+                }],
+                ..clip
+            }],
+        });
+        let doc_json = serde_json::to_string(&doc).unwrap();
+        assert!(doc_json.contains(r#""effects""#));
+        assert!(doc_json.contains("concat.adjust"));
+        let back: RenderDocument = serde_json::from_str(&doc_json).unwrap();
+        assert_eq!(back.tracks.layers[0].clips[0].effects.len(), 1);
+        assert_eq!(
+            back.tracks.layers[0].clips[0].effects[0].params.get("transform.x"),
+            Some(&12.0)
+        );
     }
 }

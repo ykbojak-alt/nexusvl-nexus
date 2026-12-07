@@ -182,6 +182,7 @@ mod tests {
 
     fn tclip(id: &str, text: &str, start: i64, dur: i64) -> TrackClip {
         TrackClip {
+            effects: Vec::new(),
             id: id.into(),
             source: ClipSource { kind: ClipSourceKind::Project, file: String::new() },
             src_in_ms: 0,
@@ -262,6 +263,7 @@ mod tests {
             id: "V1".into(), kind: LayerKind::Video.into(), name: String::new(), enabled: true,
             locked: false, opacity: 1.0, blend: "normal".into(), muted: false, size: Default::default(),
             clips: vec![TrackClip {
+                effects: Vec::new(),
                 id: "m1".into(),
                 source: ClipSource { kind: ClipSourceKind::Project, file: "a.mp4".into() },
                 src_in_ms: 0, src_out_ms: 1_000, timeline_start_ms: 0, speed: 1.0,
@@ -285,6 +287,7 @@ mod tests {
     #[test]
     fn validate_requires_text_payload_on_text_layers() {
         let mut doc = doc_with_text_layer(vec![TrackClip {
+            effects: Vec::new(),
             id: "bad".into(),
             source: ClipSource { kind: ClipSourceKind::Project, file: String::new() },
             src_in_ms: 0, src_out_ms: 1_000, timeline_start_ms: 0, speed: 1.0,

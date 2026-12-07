@@ -384,6 +384,7 @@ mod tests {
 
     fn clip(id: &str, file: &str, src_in: i64, src_out: i64, start: i64) -> TrackClip {
         TrackClip {
+            effects: Vec::new(),
             id: id.into(),
             source: ClipSource { kind: ClipSourceKind::Project, file: file.into() },
             src_in_ms: src_in,

@@ -1641,6 +1641,7 @@ mod tests {
             opacity: 1.0,
             blend: "normal".into(), muted: false, size: Default::default(),
             clips: vec![TrackClip {
+                effects: Vec::new(),
                 id: "c1".into(),
                 source: ClipSource {
                     kind: ClipSourceKind::Project,
@@ -1723,6 +1724,7 @@ mod tests {
             opacity: 1.0,
             blend: "normal".into(), muted: false, size: Default::default(),
             clips: vec![TrackClip {
+                effects: Vec::new(),
                 id: "vo".into(),
                 source: ClipSource {
                     kind: ClipSourceKind::Project,
