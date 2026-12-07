@@ -146,7 +146,12 @@ export type TrackClip = {
   blend?: BlendMode;
   /** Keyframe tracks on the clip's content axis (engine `keyframes`). */
   keyframes?: ClipKeyframeTrack[];
+  /** Applied effect packages on this clip (engine effects; P4 catalogue). */
+  effects?: ClipEffect[];
 };
+
+/** One applied effect package: catalogue id + numeric params + on/off (P4). */
+export type ClipEffect = { id: string; params: Record<string, number>; enabled: boolean };
 
 /** Blend modes — engine `BlendMode` / Concat `picture.blend` (string-tolerant for forward-compat). */
 export type BlendMode =

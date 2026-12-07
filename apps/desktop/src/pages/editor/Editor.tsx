@@ -24,6 +24,7 @@ import "./concat-theme.css";
 import type { Asset } from "@/pages/library/model";
 import type { ScreenRecording } from "@/lib/types";
 import type { ClipClipboardItem, LayerKind, TrackClip, TrackLayer, TextClip, CaptionStyle, TrackMarker, ClipAttrs } from "./tracks";
+import { actionHint } from "./keymap";
 import {
   addLayer,
   appendClip,
@@ -1873,22 +1874,22 @@ export function Editor() {
       id: "file",
       label: t("File"),
       items: [
-        { label: t("Save"), shortcut: "Ctrl+S", onSelect: () => void saveLayers() },
-        { label: t("Import media"), shortcut: "Ctrl+I", disabled: clipImporting, onSelect: () => importClipRef.current() },
+        { label: t("Save"), shortcut: actionHint("save"), onSelect: () => void saveLayers() },
+        { label: t("Import media"), shortcut: actionHint("import"), disabled: clipImporting, onSelect: () => importClipRef.current() },
         { label: "", sep: true },
-        { label: t("Export"), shortcut: "Ctrl+E", disabled: exporting, onSelect: () => exportSheetRef.current() },
+        { label: t("Export"), shortcut: actionHint("export"), disabled: exporting, onSelect: () => exportSheetRef.current() },
       ],
     },
     {
       id: "edit",
       label: t("Edit"),
       items: [
-        { label: t("Undo"), shortcut: "Ctrl+Z", disabled: !canUndo, onSelect: undo },
-        { label: t("Redo"), shortcut: "Ctrl+Y", disabled: !canRedo, onSelect: redo },
+        { label: t("Undo"), shortcut: actionHint("undo"), disabled: !canUndo, onSelect: undo },
+        { label: t("Redo"), shortcut: actionHint("redo"), disabled: !canRedo, onSelect: redo },
         { label: "", sep: true },
         {
           label: t("Copy"),
-          shortcut: "Ctrl+C",
+          shortcut: actionHint("copy"),
           disabled: !hasClipSel,
           onSelect: () => {
             clipClipboardRef.current = copyClipsForPaste(layers, selIds());
@@ -1896,7 +1897,7 @@ export function Editor() {
         },
         {
           label: t("Paste"),
-          shortcut: "Ctrl+V",
+          shortcut: actionHint("paste"),
           onSelect: () => {
             const res = pasteClipsAt(layers, clipClipboardRef.current, playheadMs);
             if (res) {
@@ -1908,7 +1909,7 @@ export function Editor() {
         { label: "", sep: true },
         {
           label: t("Delete"),
-          shortcut: "Del",
+          shortcut: actionHint("delete"),
           disabled: !hasClipSel,
           onSelect: () => deleteClipsByIds(selIds()),
         },
@@ -1918,10 +1919,10 @@ export function Editor() {
       id: "view",
       label: t("View"),
       items: [
-        { label: t("Zoom in"), shortcut: "Ctrl+=", onSelect: () => timelineZoomRef.current?.zoomIn() },
-        { label: t("Zoom out"), shortcut: "Ctrl+-", onSelect: () => timelineZoomRef.current?.zoomOut() },
+        { label: t("Zoom in"), shortcut: actionHint("zoom-in"), onSelect: () => timelineZoomRef.current?.zoomIn() },
+        { label: t("Zoom out"), shortcut: actionHint("zoom-out"), onSelect: () => timelineZoomRef.current?.zoomOut() },
         { label: "", sep: true },
-        { label: t("Snap to clip edges"), shortcut: "N", onSelect: () => setSnapOn((v) => !v) },
+        { label: t("Snap to clip edges"), shortcut: actionHint("snap-toggle"), onSelect: () => setSnapOn((v) => !v) },
         { label: "", sep: true },
         { label: t("Keyboard shortcuts"), shortcut: "?", onSelect: () => setCheatsheetOpen(true) },
       ],
@@ -1967,6 +1968,9 @@ export function Editor() {
                 busy={clipImporting}
                 onPick={(a) => void addFromLibrary(a)}
                 onImport={() => void importClip()}
+                layers={layers}
+                selectedClipId={selectedClipId}
+                onPatchClip={patchSelectedClip}
               />
               <PreviewPane
                 sizeLabel={`${project.capture.width} × ${project.capture.height}`}

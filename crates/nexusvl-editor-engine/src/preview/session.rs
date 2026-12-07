@@ -631,6 +631,35 @@ impl PreviewSession {
         } else {
             crate::textclips::merge_into(cap_remapped, tc_items, tc_styles)
         };
+        // W-073-P4: an applied effect package renders through an ffmpeg
+        // chain — the export builds it, the preview (which mixes PCM in
+        // Rust) cannot. Say so per clip instead of letting the user
+        // expect a sound that will not be there.
+        {
+            let catalogue =
+                crate::effects::EffectCatalogue::for_project(&project_dir.join("effects"));
+            for layer in &doc.tracks.layers {
+                for clip in &layer.clips {
+                    for effect in clip.effects.iter().filter(|e| e.enabled) {
+                        let renders = catalogue
+                            .get(&effect.id)
+                            .and_then(|package| package.ffmpeg.as_ref())
+                            .is_some();
+                        warnings.push(format!(
+                            "layer '{}' clip '{}': effect package '{}' {}",
+                            layer.id,
+                            clip.id,
+                            effect.id,
+                            if renders {
+                                "renders on export only — not in preview"
+                            } else {
+                                "has no ffmpeg backend — not rendered"
+                            }
+                        ));
+                    }
+                }
+            }
+        }
         let mut clip_draws: HashMap<(usize, usize), ClipDraw> = HashMap::new();
         for p in &clip_plans {
             let clip = &doc.tracks.layers[p.layer_index].clips[p.clip_index];
@@ -1878,5 +1907,78 @@ mod tests {
             },
         );
         assert!(!s2.has_audio(), "audioPolicy none must drop screen bed");
+    }
+
+    #[test]
+    fn effect_packages_warn_that_the_preview_does_not_render_them() {
+        // W-073-P4: the export builds the package's ffmpeg chain, the
+        // preview mixes PCM in Rust and cannot — the user is told.
+        use crate::document::{
+            AppliedEffect, ClipSource, ClipSourceKind, LayerKind, TrackClip, TrackLayer,
+        };
+        let mut d = doc();
+        d.tracks.layers = vec![TrackLayer {
+            id: "A1".into(),
+            kind: LayerKind::Audio.into(),
+            name: String::new(),
+            enabled: true,
+            locked: false,
+            opacity: 1.0,
+            blend: "normal".into(),
+            muted: false,
+            size: Default::default(),
+            clips: vec![TrackClip {
+                effects: vec![AppliedEffect {
+                    id: "concat.vinyl".into(),
+                    params: std::collections::BTreeMap::new(),
+                    enabled: true,
+                }],
+                id: "vo".into(),
+                source: ClipSource {
+                    kind: ClipSourceKind::Project,
+                    file: "vo.wav".into(),
+                },
+                src_in_ms: 0,
+                src_out_ms: 1000,
+                timeline_start_ms: 0,
+                speed: 1.0,
+                transform: None,
+                crop: None,
+                volume: None,
+                gain_db: None,
+                muted: false,
+                fade_in_ms: 0,
+                fade_out_ms: 0,
+                transition_in: None,
+                transition_out: None,
+                opacity: None,
+                text: None,
+                flip_h: false,
+                flip_v: false,
+                blend: None,
+                keyframes: vec![],
+            }],
+        }];
+        let s = PreviewSession::open_with_decoders(
+            d,
+            PathBuf::from("."),
+            Box::new(MockDecoder { w: 8, h: 8, shade: 200 }),
+            None,
+            (8, 8),
+            None,
+            1000,
+            None,
+            None,
+            Vec::new(),
+            Some(Box::new(BitmapSurface::new(16, 16))),
+        )
+        .unwrap();
+        assert!(
+            s.warnings
+                .iter()
+                .any(|w| w.contains("concat.vinyl") && w.contains("renders on export only")),
+            "{:?}",
+            s.warnings
+        );
     }
 }
