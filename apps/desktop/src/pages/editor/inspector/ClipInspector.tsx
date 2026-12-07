@@ -2,7 +2,9 @@ import { t } from "@/i18n";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ClipRect, TrackClip } from "../tracks";
-import { Note, Param, Section, SwitchRow } from "./controls";
+import { TRANSITION_KINDS, type ClipTransition, type TransitionKind } from "../tracks";
+import { transitionKindLabel } from "../TracksPanel";
+import { Note, Param, Section, SelectField, SwitchRow, Subhead } from "./controls";
 
 // W-073 P3b: Concat clip inspector (spec 03-inspector.md). Edits the fields
 // the engine already consumes: transform/crop pixel rects (document.rs →
@@ -140,6 +142,54 @@ export function ClipInspector({
               defaultValue={1}
               onCommit={(v) => onPatch({ opacity: v >= 1 ? null : v })}
             />
+          </Section>
+
+          <Section
+            title={t("Transition")}
+            summary={
+              clip.transitionIn || clip.transitionOut
+                ? `${clip.transitionIn ? transitionKindLabel(clip.transitionIn.kind) : "—"} · ${clip.transitionOut ? transitionKindLabel(clip.transitionOut.kind) : "—"}`
+                : t("None")
+            }
+          >
+            {(["in", "out"] as const).map((edge) => {
+              const tr = edge === "in" ? clip.transitionIn : clip.transitionOut;
+              const field = edge === "in" ? "transitionIn" : "transitionOut";
+              return (
+                <div key={edge} className="cx-transition-row">
+                  <Subhead>{edge === "in" ? t("Transition in") : t("Transition out")}</Subhead>
+                  <SelectField
+                    value={tr?.kind ?? "none"}
+                    options={[
+                      { value: "none", label: t("None") },
+                      ...TRANSITION_KINDS.map((k) => ({ value: k.value, label: transitionKindLabel(k.value) })),
+                    ]}
+                    onChange={(v) => {
+                      if (v === "none") onPatch({ [field]: null });
+                      else {
+                        const kind = v as TransitionKind;
+                        onPatch({
+                          [field]: { kind, durationMs: tr?.durationMs ?? 500 } satisfies ClipTransition,
+                        });
+                      }
+                    }}
+                  />
+                  {tr && (
+                    <Param
+                      label={t("Duration")}
+                      value={tr.durationMs}
+                      min={50}
+                      max={10000}
+                      step={50}
+                      format="plain"
+                      unit="ms"
+                      onCommit={(v) => onPatch({ [field]: { ...tr, durationMs: Math.round(v) } })}
+                    />
+                  )}
+                </div>
+              );
+            })}
+            <Note>{t("Transitions apply at the clip's edges.")}</Note>
           </Section>
         </>
       )}

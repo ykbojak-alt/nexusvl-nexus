@@ -859,5 +859,8 @@
   "Project": "Проект",
   "Contents": "Содержимое",
   "With clips": "С клипами",
-  "Gain": "Усиление"
+  "Gain": "Усиление",
+  "Transition in": "Переход на входе",
+  "Transition out": "Переход на выходе",
+  "Transitions apply at the clip's edges.": "Переходы применяются на стыках клипа."
 }

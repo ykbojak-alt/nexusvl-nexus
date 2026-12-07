@@ -344,7 +344,7 @@
 .cx-theme .cx-preview-stage {
   flex: 1;
   min-height: 0;
-  background: #000;
+  background: var(--cx-stage);
   position: relative;
   display: flex;
 }
@@ -402,7 +402,7 @@
 .cx-theme .cx-sheet-scrim {
   position: fixed;
   inset: 0;
-  background: rgba(10, 10, 12, 0.55);
+  background: var(--cx-scrim);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -622,3 +622,4 @@
 .cx-theme .cx-fact { display: flex; align-items: center; gap: 10px; min-height: 26px; }
 .cx-theme .cx-fact-label { flex: 0 0 var(--cx-label-w); font-size: var(--cx-fs); color: var(--cx-fg-muted); }
 .cx-theme .cx-fact-value { flex: 1; min-width: 0; height: 24px; font-size: var(--cx-fs); }
+.cx-theme .cx-transition-row { display: flex; flex-direction: column; gap: 4px; padding: 4px 0; }

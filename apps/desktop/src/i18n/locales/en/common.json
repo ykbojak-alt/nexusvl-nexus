@@ -856,5 +856,8 @@
   "Project": "Project",
   "Contents": "Contents",
   "With clips": "With clips",
-  "Gain": "Gain"
+  "Gain": "Gain",
+  "Transition in": "Transition in",
+  "Transition out": "Transition out",
+  "Transitions apply at the clip's edges.": "Transitions apply at the clip's edges."
 }

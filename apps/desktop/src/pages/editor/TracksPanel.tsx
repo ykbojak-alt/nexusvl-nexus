@@ -2023,7 +2023,7 @@ export function TrackInspector({
   );
 }
 
-function transitionKindLabel(kind: TransitionKind): string {
+export function transitionKindLabel(kind: TransitionKind): string {
   switch (kind) {
     case "crossfade": return t("Crossfade");
     case "dissolve": return t("Dissolve");
