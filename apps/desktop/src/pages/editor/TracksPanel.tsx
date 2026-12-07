@@ -76,6 +76,7 @@ import {
   viewPct,
   zoomView,
   type ClipTransition,
+  type ClipKey,
   type TimelineView,
   type TransitionKind,
   type TrackClip,
@@ -89,7 +90,7 @@ import {
   DEFAULT_CAPTION_STYLE,
 } from "./tracks";
 import { Filmstrip, Waveform } from "./clipMedia";
-import { outMsAtContentTick, ticksToMs } from "./keyframes";
+import { outMsAtContentTick, keyframeTickAt, ticksToMs } from "./keyframes";
 
 // Minimum visible span when zoomed in — 1 s keeps clips grabbable.
 const MIN_SPAN_MS = MIN_VIEW_SPAN_MS;
@@ -960,6 +961,131 @@ export function TracksPanel({
     },
     [selected, layers, onChange],
   );
+  // Rewrite one param's key list (move/delete share it): re-keys by contact,
+  // keeps other tracks and other clips untouched, hands the layer array to
+  // onChange. `transient` batches a drag into one undo step.
+  const mapKeyframes = useCallback(
+    (param: string, fn: (keys: ClipKey[]) => ClipKey[], transient = false) => {
+      if (!selected) return;
+      const clip = selected.clip;
+      const tracks = clip.keyframes ?? [];
+      const nextTracks = tracks.map((tr) => (tr.param === param ? { ...tr, keys: fn(tr.keys ?? []) } : tr));
+      onChange(
+        layers.map((l) =>
+          l.id === selected.layer.id
+            ? { ...l, clips: l.clips.map((c) => (c.id === clip.id ? { ...c, keyframes: nextTracks } : c)) }
+            : l,
+        ),
+        transient,
+      );
+    },
+    [selected, layers, onChange],
+  );
+  const removeKeyframe = useCallback(
+    (param: string, at: number) => {
+      mapKeyframes(param, (keys) => keys.filter((k) => k.at !== at));
+      setSelKey(null);
+    },
+    [mapKeyframes],
+  );
+  // Drag state: which param is dragging, the key's CURRENT tick (advanced on
+  // every move so the next write still finds it), and the live target output-ms.
+  const [keyDrag, setKeyDrag] = useState<{ param: string } | null>(null);
+  const [keyDragMs, setKeyDragMs] = useState<number | null>(null);
+  const keyDragCur = useRef(0); // current content tick of the dragged key
+  // Latest values the drag loop reads without re-subscribing every move.
+  const kfLayersRef = useRef(layers);
+  kfLayersRef.current = layers;
+  const kfSelectedRef = useRef(selected);
+  kfSelectedRef.current = selected;
+  const kfSetSelKeyRef = useRef(setSelKey);
+  kfSetSelKeyRef.current = setSelKey;
+
+  useEffect(() => {
+    if (!keyDrag) return;
+    const { param } = keyDrag;
+    // Move `param`'s key from `from` to `to` on the CURRENT layers, bypassing
+    // the stale `selected` closure; returns whether it found the key.
+    const moveKey = (from: number, to: number): boolean => {
+      const sel = kfSelectedRef.current;
+      if (!sel) return false;
+      let found = false;
+      const next = kfLayersRef.current.map((l) =>
+        l.id === sel.layer.id
+          ? {
+              ...l,
+              clips: l.clips.map((c) => {
+                if (c.id !== sel.clip.id) return c;
+                const tracks = c.keyframes ?? [];
+                const nextTracks = tracks.map((tr) =>
+                  tr.param === param
+                    ? {
+                        ...tr,
+                        keys: (tr.keys ?? [])
+                          .map((k) => {
+                            if (k.at !== from) return k;
+                            found = true;
+                            return { ...k, at: to };
+                          })
+                          .sort((a, b) => a.at - b.at),
+                      }
+                    : tr,
+                );
+                return { ...c, keyframes: nextTracks };
+              }),
+            }
+          : l,
+      );
+      if (found) onChange(next, true);
+      return found;
+    };
+    // Snap-to-frame while snapping is on; Shift bypasses it. The write then maps
+    // to a content tick clamped to the clip's range (keyframeTickAt).
+    const onMove = (e: PointerEvent) => {
+      const sel = kfSelectedRef.current;
+      if (!sel) return;
+      const raw = pctToMs(e.clientX);
+      setKeyDragMs(raw);
+      const nextAt = keyframeTickAt(sel.clip, raw, { snapToFrames: !e.shiftKey && snapEnabled, fps });
+      if (nextAt === keyDragCur.current) return;
+      if (moveKey(keyDragCur.current, nextAt)) {
+        keyDragCur.current = nextAt;
+        kfSetSelKeyRef.current({ param, at: nextAt });
+      }
+    };
+    const onUp = () => {
+      setKeyDrag(null);
+      setKeyDragMs(null);
+      onEndDrag();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setKeyDrag(null);
+      setKeyDragMs(null);
+      onCancelDrag();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp, { once: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("keydown", onKey);
+    };
+    // Deliberately NOT depending on layers/selected/mapKeyframes: the refs above
+    // carry fresh state so the gesture never re-subscribes mid-drag.
+  }, [keyDrag, pctToMs, snapEnabled, fps, onChange, onEndDrag, onCancelDrag]);
+
+  const beginKeyDrag = (e: React.PointerEvent, param: string, at: number) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    keyDragCur.current = at;
+    setSelKey({ param, at });
+    setKeyDrag({ param });
+  };
+
   // Split is valid only when the playhead sits inside the clip with ≥0.1s each side.
   const canSplit =
     !!selected &&
@@ -1303,33 +1429,40 @@ export function TracksPanel({
             {selected &&
               (selected.clip.keyframes ?? []).flatMap((tr) =>
                 (tr.keys ?? []).map((k) => {
-                  const out = outMsAtContentTick(selected.clip, k.at);
+                  const isDragging = keyDrag?.param === tr.param && selKey?.param === tr.param && selKey.at === k.at;
+                  const out = isDragging && keyDragMs !== null
+                    ? keyDragMs
+                    : outMsAtContentTick(selected.clip, k.at);
                   const isSel = selKey?.param === tr.param && selKey.at === k.at;
                   const easing = k.easing?.type ?? "linear";
+                  const timeLabel = formatMs(Math.round(out));
                   return (
                     <span
                       key={`${tr.param}@${k.at}`}
-                      className={`cp-editor-tracks-keyframe${isSel ? " is-selected" : ""}`}
+                      className={`cp-editor-tracks-keyframe${isSel ? " is-selected" : ""}${isDragging ? " is-dragging" : ""}`}
                       style={{ left: `${viewPct(view, out)}%` }}
                       data-param={tr.param}
                       data-at={k.at}
-                      title={`${tr.param} · ${k.value} · ${easing}`}
+                      title={`${tr.param} · ${k.value} · ${easing}${isDragging ? ` · ${timeLabel}` : ""}`}
                       role="button"
                       tabIndex={0}
                       aria-label={`${t("Keyframe")}: ${tr.param} ${k.value} (${easing})`}
-                      onPointerDown={(e) => {
-                        // Keep the ruler pan/seek from also claiming the click.
+                      onPointerDown={(e) => beginKeyDrag(e, tr.param, k.at)}
+                      onContextMenu={(e) => {
+                        // Right-click deletes the key (P14).
+                        e.preventDefault();
                         e.stopPropagation();
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelKey({ param: tr.param, at: k.at });
+                        removeKeyframe(tr.param, k.at);
                       }}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
                           e.stopPropagation();
                           setSelKey({ param: tr.param, at: k.at });
+                        } else if ((e.key === "Delete" || e.key === "Backspace") && isSel) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          removeKeyframe(tr.param, k.at);
                         }
                       }}
                     />

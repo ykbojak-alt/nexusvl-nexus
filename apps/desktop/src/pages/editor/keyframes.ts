@@ -46,6 +46,34 @@ export function outMsAtContentTick(c: ClipTiming, contentTick: number): number {
   return Math.min(outEnd, Math.max(c.timelineStartMs, outMs));
 }
 
+/** Clip's content-axis tick range `[srcIn, srcOut]` (`content_tick_range`). */
+export function contentTickRange(c: ClipTiming): { min: number; max: number } {
+  return { min: msToTicks(c.srcInMs), max: msToTicks(c.srcOutMs) };
+}
+
+/** Snap an output-ms to the nearest frame boundary of `fps` (frame step 1000/fps). */
+export function snapToFrame(ms: number, fps: number): number {
+  if (!(fps > 0)) return Math.round(ms);
+  const step = 1000 / fps;
+  return Math.round(ms / step) * step;
+}
+
+/**
+ * Content tick for a keyframe dragged to output `outMs`: snap to the frame
+ * first (unless `snapToFrames` is off), then map through {@link contentTickAt}
+ * and clamp to the clip's content range so a key can't leave its source window.
+ */
+export function keyframeTickAt(
+  c: ClipTiming,
+  outMs: number,
+  opts: { snapToFrames?: boolean; fps?: number } = {},
+): number {
+  const ms = opts.snapToFrames && opts.fps ? snapToFrame(outMs, opts.fps) : outMs;
+  const tick = contentTickAt(c, ms);
+  const { min, max } = contentTickRange(c);
+  return Math.min(max, Math.max(min, tick));
+}
+
 /** Easing wire shape (engine `Easing`, internally tagged). */
 export type KeyEasing =
   | { type: "linear" }

@@ -669,6 +669,55 @@
   white-space: nowrap;
 }
 
+/* W-074-P15: effect-chain + warnings lists under the export report. */
+.cp-editor-export-effects-list,
+.cp-editor-export-warnings-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+.cp-editor-export-effects-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
+  align-items: baseline;
+  gap: 10px;
+}
+.cp-editor-export-effects-item[data-dim] {
+  opacity: 0.55;
+}
+.cp-editor-export-effects-id {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+}
+.cp-editor-export-effects-kind {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+.cp-editor-export-effects-counts {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.cp-editor-export-effects-item[data-warn] .cp-editor-export-effects-counts {
+  color: var(--warn, #c98a2b);
+}
+.cp-editor-export-effects-note {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.cp-editor-export-effects-item[data-warn] .cp-editor-export-effects-note {
+  color: var(--warn, #c98a2b);
+}
+.cp-editor-export-warnings-list li {
+  color: var(--warn, #c98a2b);
+  font-size: 11.5px;
+}
+
 
 /* Text-clip inspector (engine 65b95fc): textarea, 9-cell alignment, x/y, style. */
 .cp-editor-inspector-text {
@@ -1387,4 +1436,9 @@
   color: var(--ink-3);
   font-size: 11px;
   text-transform: capitalize;
+}
+.cp-editor-tracks-keyframe.is-dragging {
+  cursor: grabbing;
+  z-index: 5;
+  box-shadow: 0 0 0 2px var(--accent, #6b8afd);
 }
