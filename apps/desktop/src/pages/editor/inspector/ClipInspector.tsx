@@ -2,7 +2,6 @@ import { t } from "@/i18n";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ClipRect, TrackClip } from "../tracks";
-import { MAX_SPEED, MIN_SPEED } from "../tracks";
 import { Note, Param, Section, SwitchRow } from "./controls";
 
 // W-073 P3b: Concat clip inspector (spec 03-inspector.md). Edits the fields
@@ -118,8 +117,8 @@ export function ClipInspector({
             <Param
               label={t("Speed")}
               value={clip.speed}
-              min={MIN_SPEED}
-              max={MAX_SPEED}
+              min={1 / 16}
+              max={16}
               step={0.05}
               format="ratio"
               onCommit={(v) => onPatch({ speed: Math.round(v * 100) / 100 })}
@@ -148,7 +147,15 @@ export function ClipInspector({
       {showAudio && (
         <Section
           title={t("Audio")}
-          summary={clip.muted ? t("Muted") : clip.volume != null ? `${Math.round((clip.volume ?? 1) * 100)}%` : t("Unity")}
+          summary={
+            clip.muted
+              ? t("Muted")
+              : clip.gainDb != null
+                ? `${clip.gainDb > 0 ? "+" : ""}${clip.gainDb} dB`
+                : clip.volume != null
+                  ? `${Math.round((clip.volume ?? 1) * 100)}%`
+                  : t("Unity")
+          }
         >
           <SwitchRow label={t("Mute")} checked={clip.muted} onChange={(v) => onPatch({ muted: v })} />
           <Param
@@ -163,6 +170,20 @@ export function ClipInspector({
             onCommit={(v) => {
               const g = Math.round(v * 100) / 100;
               onPatch({ volume: g === 1 ? null : g, gainDb: null });
+            }}
+          />
+          <Param
+            label={t("Gain")}
+            value={clip.gainDb ?? 0}
+            min={-60}
+            max={24}
+            step={0.5}
+            format="db"
+            disabled={clip.muted}
+            defaultValue={0}
+            onCommit={(v) => {
+              const g = Math.round(v * 2) / 2;
+              onPatch({ gainDb: g === 0 ? null : g, volume: null });
             }}
           />
           <Param label={t("Fade in")} value={clip.fadeInMs} min={0} max={60000} step={50} format="plain" unit="ms" onCommit={(v) => onPatch({ fadeInMs: Math.round(v) })} />
