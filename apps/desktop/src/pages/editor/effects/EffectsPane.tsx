@@ -177,9 +177,11 @@ function ParamPanel({
           <Icon icon={Tick02Icon} size={14} />
           {t("Apply to selected clip")}
         </button>
-        {!pkg.renders && (
-          <span className="cx-fx-foot-note">{t("Stored now · drawn by the engine soon")}</span>
-        )}
+        <span className="cx-fx-foot-note">
+          {pkg.renders
+            ? t("Applied · rendered on export")
+            : t("Stored now · drawn by the engine soon")}
+        </span>
       </div>
     </div>
   );

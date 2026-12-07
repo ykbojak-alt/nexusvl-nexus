@@ -893,5 +893,6 @@
   "Stored now · drawn by the engine soon": "Stored now · drawn by the engine soon",
   "Turn off": "Turn off",
   "Turn on": "Turn on",
-  "{n} parameters": "{n} parameters"
+  "{n} parameters": "{n} parameters",
+  "Applied · rendered on export": "Applied · rendered on export"
 }

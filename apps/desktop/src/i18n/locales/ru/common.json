@@ -896,5 +896,6 @@
   "Stored now · drawn by the engine soon": "Сохраняется сейчас · движок отрисует позже",
   "Turn off": "Выключить",
   "Turn on": "Включить",
-  "{n} parameters": "Параметров: {n}"
+  "{n} parameters": "Параметров: {n}",
+  "Applied · rendered on export": "Применено · отрисуется на экспорте"
 }

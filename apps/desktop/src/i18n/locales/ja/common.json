@@ -905,5 +905,6 @@
   "Stored now · drawn by the engine soon": "今は保存のみ · 近日エンジンが描画",
   "Turn off": "オフにする",
   "Turn on": "オンにする",
-  "{n} parameters": "パラメータ {n}"
+  "{n} parameters": "パラメータ {n}",
+  "Applied · rendered on export": "適用済み · 書き出し時に描画"
 }

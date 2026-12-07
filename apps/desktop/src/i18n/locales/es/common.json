@@ -905,5 +905,6 @@
   "Stored now · drawn by the engine soon": "Se guarda ahora · el motor lo dibujará pronto",
   "Turn off": "Desactivar",
   "Turn on": "Activar",
-  "{n} parameters": "{n} parámetros"
+  "{n} parameters": "{n} parámetros",
+  "Applied · rendered on export": "Aplicado · se procesa al exportar"
 }

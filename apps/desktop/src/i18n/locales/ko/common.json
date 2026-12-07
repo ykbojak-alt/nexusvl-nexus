@@ -905,5 +905,6 @@
   "Stored now · drawn by the engine soon": "지금은 저장만 · 곧 엔진이 렌더링",
   "Turn off": "끄기",
   "Turn on": "켜기",
-  "{n} parameters": "매개변수 {n}"
+  "{n} parameters": "매개변수 {n}",
+  "Applied · rendered on export": "적용됨 · 내보낼 때 렌더링"
 }
