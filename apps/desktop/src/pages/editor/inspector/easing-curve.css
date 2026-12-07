@@ -1,0 +1,82 @@
+/* W-074 P16: cubic-bézier easing editor (inspector Keyframes section).
+   Reuses the cx-theme tokens from concat-theme.css; no hard-coded colours.
+   Lives beside EasingCurve.tsx so it is owned independently of editor.css. */
+
+.cx-easing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+
+.cx-easing-svg {
+  touch-action: none;
+  user-select: none;
+  background: var(--cx-field);
+  border-radius: var(--cx-r-sm);
+  overflow: visible;
+}
+
+.cx-easing-frame {
+  fill: none;
+  stroke: var(--cx-line);
+  stroke-width: 1;
+}
+
+/* linear reference diagonal (the identity curve) */
+.cx-easing-diag {
+  stroke: var(--cx-line);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.6;
+}
+
+.cx-easing-handle-line {
+  stroke: var(--cx-fg-dim);
+  stroke-width: 1;
+  opacity: 0.7;
+}
+
+/* the curve — drawn with the engine's own solver */
+.cx-easing-curve {
+  fill: none;
+  stroke: var(--cx-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cx-easing-handle {
+  fill: var(--cx-field-active);
+  stroke: var(--cx-accent);
+  stroke-width: 2;
+  cursor: grab;
+}
+
+.cx-easing-handle:hover,
+.cx-easing-handle:active {
+  fill: var(--cx-accent);
+  cursor: grabbing;
+}
+
+.cx-easing-p1 {
+  stroke: var(--cx-accent);
+}
+
+.cx-easing-p2 {
+  stroke: var(--cx-green, var(--cx-accent));
+}
+
+.cx-easing-readout {
+  display: flex;
+  gap: 12px;
+  font-size: var(--cx-fs-xs);
+  color: var(--cx-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-easing-readout b {
+  color: var(--cx-fg);
+  font-weight: 600;
+}

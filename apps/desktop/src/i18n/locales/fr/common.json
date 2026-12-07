@@ -934,5 +934,7 @@
   "Applied / rendered": "Appliqué / rendu",
   "The engine does not draw this yet": "Le moteur ne rend pas encore ceci",
   "Not fully rendered": "Pas entièrement rendu",
-  "Warnings": "Avertissements"
+  "Warnings": "Avertissements",
+  "Custom": "Personnalisée",
+  "Easing curve": "Courbe d'accélération"
 }

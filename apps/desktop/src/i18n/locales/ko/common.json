@@ -934,5 +934,7 @@
   "Applied / rendered": "적용 / 렌더링",
   "The engine does not draw this yet": "엔진이 아직 이것을 렌더링하지 않습니다",
   "Not fully rendered": "일부만 렌더링됨",
-  "Warnings": "경고"
+  "Warnings": "경고",
+  "Custom": "사용자 지정",
+  "Easing curve": "이징 곡선"
 }

@@ -934,5 +934,7 @@
   "Applied / rendered": "Angewendet / gerendert",
   "The engine does not draw this yet": "Die Engine zeichnet das noch nicht",
   "Not fully rendered": "Nicht vollständig gerendert",
-  "Warnings": "Warnungen"
+  "Warnings": "Warnungen",
+  "Custom": "Benutzerdefiniert",
+  "Easing curve": "Easing-Kurve"
 }

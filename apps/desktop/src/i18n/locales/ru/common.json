@@ -925,5 +925,7 @@
   "Applied / rendered": "Применено / отрисовано",
   "The engine does not draw this yet": "Движок пока это не рисует",
   "Not fully rendered": "Отрисовано не полностью",
-  "Warnings": "Предупреждения"
+  "Warnings": "Предупреждения",
+  "Custom": "Своя",
+  "Easing curve": "Кривая сглаживания"
 }

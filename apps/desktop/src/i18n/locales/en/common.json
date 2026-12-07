@@ -922,5 +922,7 @@
   "Applied / rendered": "Applied / rendered",
   "The engine does not draw this yet": "The engine does not draw this yet",
   "Not fully rendered": "Not fully rendered",
-  "Warnings": "Warnings"
+  "Warnings": "Warnings",
+  "Custom": "Custom",
+  "Easing curve": "Easing curve"
 }

@@ -934,5 +934,7 @@
   "Applied / rendered": "適用 / 描画",
   "The engine does not draw this yet": "エンジンはまだこれを描画しません",
   "Not fully rendered": "未完全描画",
-  "Warnings": "警告"
+  "Warnings": "警告",
+  "Custom": "カスタム",
+  "Easing curve": "イージング曲線"
 }

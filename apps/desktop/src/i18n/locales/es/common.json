@@ -934,5 +934,7 @@
   "Applied / rendered": "Aplicado / renderizado",
   "The engine does not draw this yet": "El motor aún no dibuja esto",
   "Not fully rendered": "No del todo renderizado",
-  "Warnings": "Advertencias"
+  "Warnings": "Advertencias",
+  "Custom": "Personalizada",
+  "Easing curve": "Curva de suavizado"
 }

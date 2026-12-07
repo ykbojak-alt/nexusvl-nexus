@@ -9,6 +9,7 @@ import {
   type KeyEasing,
 } from "../keyframes";
 import { Note, Param, Section, SelectField, Subhead, type ParamFormat } from "./controls";
+import { EasingCurve, pointsOf } from "./EasingCurve";
 
 // W-074 P11: keyframe panel for a clip. Edits `TrackClip.keyframes` — the
 // engine's content-axis tracks (crates/nexusvl-editor-engine/src/keyframes.rs,
@@ -229,8 +230,18 @@ function KeyframeTrackRow({
                 { value: "linear", label: t("Linear") },
                 { value: "ease-in", label: t("Ease in") },
                 { value: "ease-out", label: t("Ease out") },
+                { value: "custom", label: t("Custom") },
               ]}
-              onChange={(v) => setKey(i, { easing: easeToEasing(v as EasingKind) })}
+              onChange={(v) => {
+                if (v === "custom") {
+                  // Picking Custom keeps an existing bezier; a linear/preset key
+                  // seeds an ease-in-out curve so the editor has something to grab.
+                  if (easingKind(k.easing) !== "custom")
+                    setKey(i, { easing: { type: "bezier", x1: 0.42, y1: 0, x2: 0.58, y2: 1 } });
+                  return;
+                }
+                setKey(i, { easing: easeToEasing(v as EasingKind) });
+              }}
             />
             <button
               type="button"
@@ -241,6 +252,15 @@ function KeyframeTrackRow({
             >
               ×
             </button>
+            {/* W-074 P16: the curve editor shows for any real bezier (presets are
+                beziers too) and not for a plain linear key. Dragging a handle
+                writes a custom bezier through the same `onPatch` key-edit path. */}
+            {easingKind(k.easing) !== "linear" && pointsOf(k.easing) && (
+              <EasingCurve
+                points={pointsOf(k.easing)!}
+                onChange={(p) => setKey(i, { easing: { type: "bezier", ...p } })}
+              />
+            )}
           </div>
         ))}
       </div>
