@@ -1,0 +1,390 @@
+/* Concat v0.2.13 design tokens, scoped to the editor page (W-073 P1).
+ * Source: D:\research\concat-spec\01-layout.md §Theme + 14-design-tokens (SPARK).
+ * All vars are --cx-* prefixed so the rest of the app theme is untouched.
+ * Apply by rendering the editor shell inside `.cx-theme` (dark) — default accent lime. */
+
+.cx-theme {
+  /* Type scale (px) */
+  --cx-fs-xs: 10px;
+  --cx-fs-sm: 11px;
+  --cx-fs: 12px;
+  --cx-fs-lg: 13px;
+  --cx-fs-xl: 14px;
+  --cx-fs-input: 15px;
+  --cx-fs-display: 34px;
+  --cx-fs-prose: 13px;
+
+  /* Radii / metrics */
+  --cx-r-xs: 3px;
+  --cx-r-sm: 5px;
+  --cx-r: 7px;
+  --cx-r-lg: 12px;
+  --cx-r-xl: 16px;
+  --cx-h: 28px;          /* control height */
+  --cx-gap: 6px;
+  --cx-pad: 14px;
+  --cx-label-w: 62px;
+  --cx-seat-gap: 8px;    /* dock gutter */
+  --cx-seat-min-w: 240px;
+  --cx-seat-min-h: 140px;
+  --cx-titlebar-h: 32px;
+  --cx-ruler-h: 28px;
+  --cx-tabs-h: 32px;
+  --cx-sidebar-w: 104px;
+  --cx-sidebar-min: 76px;
+  --cx-media-chip-h: 52px;
+
+  /* Dark surface ladder: page < panel < raised < field < field-hover < field-active; well sunken */
+  --cx-page: #101012;
+  --cx-panel: #212123;
+  --cx-raised: #2b2b2e;
+  --cx-field: #323235;
+  --cx-field-hover: #3b3b3e;
+  --cx-field-active: #46464a;
+  --cx-well: #19191b;
+  --cx-ruler: #1c1c1e;
+
+  /* Hairlines only — panes separate by value step, never outlines */
+  --cx-line: rgba(255, 255, 255, 0.1);
+  --cx-line-strong: rgba(255, 255, 255, 0.2);
+
+  /* Text */
+  --cx-fg: #f5f5f7;
+  --cx-fg-muted: #a1a1a6;
+  --cx-fg-dim: #6e6e73;
+  --cx-fg-hot: #ffffff;
+
+  /* Accent ladder — default lime; others selectable in Settings (P7) */
+  --cx-accent: #cbf53f;
+  --cx-accent-hover: #d8ff5c;
+  --cx-accent-soft: rgba(203, 245, 63, 0.2);
+  --cx-accent-ink: #171904; /* dark ink on accent fills */
+
+  /* Semantic */
+  --cx-green: #30d158;
+  --cx-warn: #ffb340;
+  --cx-danger: #ff453a;
+  --cx-danger-soft: rgba(255, 69, 58, 0.14);
+  --cx-danger-wash: #2a1614;
+  --cx-danger-edge: #5b2b28;
+
+  /* Audio meter ramp */
+  --cx-meter-low: #34c759;
+  --cx-meter-mid: #ffd60a;
+  --cx-meter-high: #ff453a;
+
+  /* Clip chrome */
+  --cx-clip-ink: #ffffff;
+  --cx-clip-body: rgba(255, 228, 178, 0.72);
+  --cx-clip-chip: rgba(0, 0, 0, 0.25);
+  --cx-wave-clip: rgba(255, 69, 58, 0.9);
+  --cx-beat-rail: rgba(255, 255, 255, 0.06);
+
+  /* Launch (deep) ladder — start/project face */
+  --cx-launch-page: #0e0e10;
+  --cx-launch-panel: #17171a;
+  --cx-launch-field: #1f1f24;
+  --cx-launch-field-active: #313138;
+
+  /* Motion (match app easing tokens) */
+  --cx-ease: cubic-bezier(0.4, 0, 0.2, 1);      /* splitter drag-line 100ms */
+  --cx-ease-out: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+  font-family: "Hanken Grotesk", "Geist", system-ui, sans-serif;
+  color: var(--cx-fg);
+  background: var(--cx-page);
+}
+
+/* Alternate accents — set data-accent on .cx-theme root (Settings › Appearance, P7) */
+.cx-theme[data-accent="sky"]    { --cx-accent: #5fb8ff; --cx-accent-hover: #8ecbff; --cx-accent-soft: rgba(95,184,255,.2); --cx-accent-ink: #04121f; }
+.cx-theme[data-accent="violet"] { --cx-accent: #b394ff; --cx-accent-hover: #c9adff; --cx-accent-soft: rgba(179,148,255,.2); --cx-accent-ink: #140a26; }
+.cx-theme[data-accent="rose"]   { --cx-accent: #ff6fa3; --cx-accent-hover: #ff8ab8; --cx-accent-soft: rgba(255,111,163,.2); --cx-accent-ink: #26060f; }
+.cx-theme[data-accent="amber"]  { --cx-accent: #ffb340; --cx-accent-hover: #ffc861; --cx-accent-soft: rgba(255,179,64,.2);  --cx-accent-ink: #261303; }
+.cx-theme[data-accent="mint"]   { --cx-accent: #3fdcc4; --cx-accent-hover: #63e8d4; --cx-accent-soft: rgba(63,220,196,.2);  --cx-accent-ink: #03211c; }
+
+/* Shared primitives used by P1 shell components */
+.cx-theme .cx-btn {
+  height: var(--cx-h);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--cx-r);
+  background: var(--cx-field);
+  color: var(--cx-fg);
+  font-size: var(--cx-fs);
+  cursor: pointer;
+  transition: background 100ms var(--cx-ease);
+}
+.cx-theme .cx-btn:hover { background: var(--cx-field-hover); }
+.cx-theme .cx-btn:active { background: var(--cx-field-active); }
+.cx-theme .cx-btn[data-tone="accent"] { background: var(--cx-accent); color: var(--cx-accent-ink); font-weight: 500; }
+.cx-theme .cx-btn[data-tone="accent"]:hover { background: var(--cx-accent-hover); }
+.cx-theme .cx-btn[data-tone="danger"] { color: var(--cx-danger); }
+.cx-theme .cx-btn:disabled { opacity: 0.45; cursor: default; }
+
+.cx-theme .cx-field {
+  height: var(--cx-h);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--cx-r-sm);
+  background: var(--cx-field);
+  color: var(--cx-fg);
+  font-size: var(--cx-fs-input);
+}
+.cx-theme .cx-field:focus { outline: none; background: var(--cx-field-active); box-shadow: inset 0 0 0 1px var(--cx-accent); }
+
+.cx-theme .cx-sep { height: 1px; background: var(--cx-line); }
+.cx-theme .cx-sep-v { width: 1px; background: var(--cx-line); }
+
+.cx-theme .cx-chip {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--cx-r-sm);
+  background: var(--cx-field);
+  color: var(--cx-fg-muted);
+  font-size: var(--cx-fs);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+.cx-theme .cx-chip[data-active] { background: var(--cx-accent); color: var(--cx-accent-ink); }
+.cx-theme .cx-chip:hover:not([data-active]) { background: var(--cx-field-hover); color: var(--cx-fg); }
+
+/* ── P1 shell layout (spec 01-layout.md) ─────────────────────────────── */
+
+.cx-theme .cx-titlebar {
+  grid-area: titlebar;
+  height: var(--cx-titlebar-h);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 4px;
+  background: var(--cx-panel);
+  border-bottom: 1px solid var(--cx-line);
+  user-select: none;
+  flex: none;
+}
+.cx-theme .cx-titlebar-left,
+.cx-theme .cx-titlebar-center,
+.cx-theme .cx-titlebar-right { display: flex; align-items: center; gap: 4px; }
+.cx-theme .cx-titlebar-left { min-width: 0; flex: 1; }
+.cx-theme .cx-titlebar-center { flex: none; }
+.cx-theme .cx-titlebar-right { flex: none; margin-left: auto; }
+.cx-theme .cx-titlebar-name {
+  font-size: var(--cx-fs-lg);
+  font-weight: 500;
+  color: var(--cx-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 320px;
+}
+.cx-theme .cx-titlebar-status { font-size: var(--cx-fs-sm); color: var(--cx-fg-dim); white-space: nowrap; }
+.cx-theme .cx-save-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cx-fg-dim); flex: none; }
+.cx-theme .cx-save-dot.is-dirty { background: var(--cx-warn); }
+.cx-theme .cx-save-dot.is-saving { background: var(--cx-accent); }
+
+.cx-theme .cx-iconbtn {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--cx-r-sm);
+  background: transparent;
+  color: var(--cx-fg-muted);
+  cursor: pointer;
+}
+.cx-theme .cx-iconbtn:hover:not(:disabled) { background: var(--cx-field-hover); color: var(--cx-fg); }
+.cx-theme .cx-iconbtn:disabled { opacity: 0.35; cursor: default; }
+.cx-theme .cx-iconbtn[data-active] { background: var(--cx-field-active); color: var(--cx-fg); }
+
+/* Shell grid: media+preview top row, timeline bottom spanning them,
+   inspector full height right (spec 01-layout default_dock). */
+.cx-theme.cx-shell {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-areas:
+    "titlebar titlebar titlebar"
+    "media    preview inspector"
+    "timeline timeline inspector"
+    "footer   footer   footer";
+  grid-template-columns: minmax(200px, 0.30fr) minmax(0, 1fr) minmax(240px, 0.24fr);
+  grid-template-rows: var(--cx-titlebar-h) minmax(0, 1.35fr) minmax(0, 1fr) auto;
+  gap: var(--cx-seat-gap);
+  min-height: 0;
+  padding: var(--cx-seat-gap);
+  box-sizing: border-box;
+}
+.cx-theme .cx-pane {
+  background: var(--cx-panel);
+  border-radius: var(--cx-r-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.cx-theme [class*="cx-media"]    { grid-area: media; }
+.cx-theme .cx-preview            { grid-area: preview; }
+.cx-theme .cx-inspector          { grid-area: inspector; }
+.cx-theme .cx-timeline-pane      { grid-area: timeline; }
+.cx-theme .cx-footer             { grid-area: footer; }
+
+/* Media pane */
+.cx-theme .cx-media-pages {
+  display: flex;
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--cx-line);
+  overflow-x: auto;
+  flex: none;
+  min-height: var(--cx-media-chip-h);
+  align-items: center;
+}
+.cx-theme .cx-media-body { display: flex; flex: 1; min-height: 0; }
+.cx-theme .cx-media-side {
+  width: var(--cx-sidebar-w);
+  min-width: var(--cx-sidebar-min);
+  border-right: 1px solid var(--cx-line);
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  flex: none;
+}
+.cx-theme .cx-sideitem {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--cx-fg-muted);
+  font-size: var(--cx-fs);
+  padding: 6px 10px;
+  border-radius: var(--cx-r-sm);
+  cursor: pointer;
+}
+.cx-theme .cx-sideitem:hover { background: var(--cx-field-hover); color: var(--cx-fg); }
+.cx-theme .cx-sideitem[data-active] { background: var(--cx-field-active); color: var(--cx-fg); font-weight: 500; }
+.cx-theme .cx-media-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cx-theme .cx-media-bar {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--cx-line);
+  flex: none;
+}
+.cx-theme .cx-media-search { flex: 1; min-width: 0; }
+.cx-theme .cx-media-grid {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+  padding: 10px;
+  align-content: start;
+}
+.cx-theme .cx-mediacard {
+  border: 0;
+  background: var(--cx-field);
+  border-radius: var(--cx-r);
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  text-align: left;
+  color: var(--cx-fg);
+}
+.cx-theme .cx-mediacard:hover { background: var(--cx-field-hover); }
+.cx-theme .cx-mediacard:disabled { opacity: 0.5; cursor: default; }
+.cx-theme .cx-mediacard-thumb {
+  aspect-ratio: 16 / 9;
+  background: var(--cx-well);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cx-fg-dim);
+}
+.cx-theme .cx-mediacard-name {
+  font-size: var(--cx-fs-sm);
+  padding: 6px 8px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cx-theme .cx-mediacard-meta { font-size: var(--cx-fs-xs); color: var(--cx-fg-dim); padding: 2px 8px 7px; }
+.cx-theme .cx-media-empty { grid-column: 1 / -1; color: var(--cx-fg-dim); font-size: var(--cx-fs); padding: 16px; text-align: center; }
+
+/* Preview pane */
+.cx-theme .cx-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--cx-line);
+  font-size: var(--cx-fs-sm);
+  color: var(--cx-fg-muted);
+  flex: none;
+}
+.cx-theme .cx-preview-size { font-weight: 500; color: var(--cx-fg); }
+.cx-theme .cx-preview-clip { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-theme .cx-preview-stage {
+  flex: 1;
+  min-height: 0;
+  background: #000;
+  position: relative;
+  display: flex;
+}
+.cx-theme .cx-preview-stage > * { flex: 1; min-height: 0; }
+.cx-theme .cx-preview-stage .cp-editor-video { height: 100%; }
+
+.cx-theme .cx-transport {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--cx-line);
+  background: var(--cx-panel);
+  flex: none;
+}
+.cx-theme .cx-transport-play { background: var(--cx-field-active); color: var(--cx-fg); }
+.cx-theme .cx-transport-time {
+  font-family: var(--mono, monospace);
+  font-size: var(--cx-fs);
+  color: var(--cx-fg);
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.cx-theme .cx-transport-spacer { flex: 1; }
+
+/* Inspector pane */
+.cx-theme .cx-inspector-head {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--cx-line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: none;
+}
+.cx-theme .cx-inspector-title { font-size: var(--cx-fs-lg); font-weight: 500; color: var(--cx-fg); }
+.cx-theme .cx-inspector-sub { font-size: var(--cx-fs-sm); color: var(--cx-fg-dim); }
+.cx-theme .cx-inspector-body { flex: 1; min-height: 0; overflow-y: auto; }
+
+/* Timeline pane keeps the existing TracksPanel; give it the dark surface. */
+.cx-theme .cx-timeline-pane { display: flex; flex-direction: column; min-height: 0; }
+.cx-theme .cx-timeline-pane .cp-editor-timeline { flex: none; }
+.cx-theme .cx-timeline-pane > *:last-child { flex: 1; min-height: 0; }
+
+/* Footer: export/transcribe actions row (moves into Export sheet in P6). */
+.cx-theme .cx-footer {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  overflow-x: auto;
+}
+.cx-theme .cx-footer .cp-editor-actions { display: flex; align-items: center; gap: 8px; flex: none; }

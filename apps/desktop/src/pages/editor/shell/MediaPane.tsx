@@ -1,0 +1,171 @@
+import { t } from "@/i18n";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@/lib/bridge";
+import { Icon } from "@/parts";
+import { Film01Icon, Image02Icon, MusicNote01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
+import type { Asset, AssetKind, LibPage } from "@/pages/library/model";
+
+// W-073 P1: Concat media bin (spec 08-media-bin.md). Page-chip strip +
+// kind sidebar + card grid over the same `library_query` the picker uses.
+// P2 adds drag payloads `media:{id}`; P4/P5 fill the other shelves.
+
+type PickKind = "video" | "audio" | "image";
+
+const PAGES = [
+  "Media",
+  "Audio",
+  "Text",
+  "Captions",
+  "Stickers",
+  "Transitions",
+  "Effects",
+  "Filters",
+  "Adjustments",
+  "Templates",
+] as const;
+
+function kindOf(a: Asset): PickKind | null {
+  const k = a.type as AssetKind;
+  return k === "video" || k === "audio" || k === "image" ? k : null;
+}
+
+function kindIcon(kind: PickKind) {
+  if (kind === "audio") return MusicNote01Icon;
+  if (kind === "image") return Image02Icon;
+  return Film01Icon;
+}
+
+const PAGE_LIMIT = 200;
+
+export function MediaPane({
+  busy,
+  onPick,
+  onImport,
+}: {
+  busy?: boolean;
+  onPick: (a: Asset) => void;
+  onImport: () => void;
+}) {
+  const [page, setPage] = useState<(typeof PAGES)[number]>("Media");
+  const [kind, setKind] = useState<PickKind | "">("");
+  const [q, setQ] = useState("");
+  const [items, setItems] = useState<Asset[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const gen = useRef(0);
+
+  const load = useCallback(async (kindArg: PickKind | "", text: string) => {
+    const my = ++gen.current;
+    setLoading(true);
+    setErr(null);
+    try {
+      const query: Record<string, unknown> = { limit: PAGE_LIMIT, offset: 0 };
+      if (kindArg) query.kind = kindArg;
+      if (text.trim()) query.q = text.trim();
+      const r = await invoke<LibPage>("library_query", { q: query });
+      if (my !== gen.current) return;
+      setItems((r.items ?? []).filter((a) => a.exists && kindOf(a) !== null));
+    } catch (e) {
+      if (my === gen.current) setErr(String(e));
+    } finally {
+      if (my === gen.current) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => void load(kind, q), 180);
+    return () => window.clearTimeout(id);
+  }, [kind, q, load]);
+
+  const kinds = useMemo(
+    () => [
+      { value: "" as const, label: t("All media") },
+      { value: "video" as const, label: t("Video") },
+      { value: "audio" as const, label: t("Audio") },
+      { value: "image" as const, label: t("Images") },
+    ],
+    [],
+  );
+
+  return (
+    <section className="cx-pane cx-media" aria-label={t("Media")}>
+      <div className="cx-media-pages">
+        {PAGES.map((p) => (
+          <button
+            key={p}
+            type="button"
+            className="cx-chip"
+            data-active={page === p ? "" : undefined}
+            disabled={p !== "Media"}
+            title={p === "Media" ? undefined : t("Coming in a later update")}
+            onClick={() => setPage(p)}
+          >
+            {t(p)}
+          </button>
+        ))}
+      </div>
+      <div className="cx-media-body">
+        <div className="cx-media-side">
+          {kinds.map((k) => (
+            <button
+              key={k.value || "all"}
+              type="button"
+              className="cx-sideitem"
+              data-active={kind === k.value ? "" : undefined}
+              onClick={() => setKind(k.value)}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+        <div className="cx-media-main">
+          <div className="cx-media-bar">
+            <input
+              className="cx-field cx-media-search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t("Search")}
+              aria-label={t("Search")}
+            />
+            <button type="button" className="cx-btn" onClick={onImport} disabled={busy}>
+              <Icon icon={Upload01Icon} size={14} />
+              {busy ? t("Importing…") : t("Import")}
+            </button>
+          </div>
+          <div className="cx-media-grid" role="list">
+            {err ? (
+              <div className="cx-media-empty">{t("Couldn't load the Library§legacy-fdc6609d")}</div>
+            ) : loading && items.length === 0 ? (
+              <div className="cx-media-empty">{t("Loading…")}</div>
+            ) : items.length === 0 ? (
+              <div className="cx-media-empty">{t("No media in the Library")}</div>
+            ) : (
+              items.map((a) => {
+                const k = kindOf(a)!;
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    role="listitem"
+                    className="cx-mediacard"
+                    disabled={busy}
+                    onClick={() => onPick(a)}
+                    title={a.title || a.path}
+                  >
+                    <span className="cx-mediacard-thumb">
+                      <Icon icon={kindIcon(k)} size={22} />
+                    </span>
+                    <span className="cx-mediacard-name">{a.title || a.path}</span>
+                    <span className="cx-mediacard-meta">
+                      {[k, a.dur, a.size].filter(Boolean).join(" · ")}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

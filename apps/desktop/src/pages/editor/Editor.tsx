@@ -10,9 +10,14 @@ import { onEvent } from "@/lib/store";
 import { errText, invoke, native, reveal } from "@/lib/bridge";
 import { AlertDialog, Dialog } from "@/components/ui/dialog";
 import { Icon } from "@/parts";
-import { Film01Icon, ArrowLeft02Icon, ArrowRight02Icon } from "@hugeicons/core-free-icons";
+import { Film01Icon } from "@hugeicons/core-free-icons";
 import { TracksPanel, TrackInspector } from "./TracksPanel";
 import { LibraryPicker } from "./LibraryPicker";
+import { TitleBar } from "./shell/TitleBar";
+import { MediaPane } from "./shell/MediaPane";
+import { PreviewPane } from "./shell/PreviewPane";
+import { InspectorPane } from "./shell/InspectorPane";
+import "./concat-theme.css";
 import type { Asset } from "@/pages/library/model";
 import type { ScreenRecording } from "@/lib/types";
 import type { LayerKind, TrackLayer, TextClip, CaptionStyle, TrackMarker, ClipAttrs } from "./tracks";
@@ -1560,96 +1565,34 @@ export function Editor() {
     setDrawingCurrent({ x: 0, y: 0 });
   };
 
-  // W-070.13: drag-resizable inspector column. Width persists in localStorage;
-  // the divider sits between the tracks panel and the inspector (wide layout).
-  const INSP_MIN = 240;
-  const INSP_MAX = 560;
-  const [inspW, setInspW] = useState<number>(() => {
+  // W-070.13/W-073 P1: inspector column width persists in localStorage.
+  // The drag-resize divider returns with the real dock splitters in P2.
+  const [inspW] = useState<number>(() => {
     try {
       const v = Number(window.localStorage.getItem("cp.editor.inspW"));
-      if (Number.isFinite(v) && v >= INSP_MIN && v <= INSP_MAX) return v;
+      if (Number.isFinite(v) && v >= 240 && v <= 560) return v;
     } catch {
       /* ignore */
     }
     return 300;
   });
-  // Latest width in a ref so the drag can persist it outside a setState updater.
-  const inspWRef = useRef(inspW);
-  inspWRef.current = inspW;
-  // Cleanup for an in-flight drag, so an unmount (or a fresh drag) always
-  // removes the window listeners and resets the cursor (F-D3).
-  const inspDragCleanup = useRef<(() => void) | null>(null);
-  useEffect(() => () => inspDragCleanup.current?.(), []);
-  const beginInspDrag = (e: React.PointerEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    inspDragCleanup.current?.();
-    const el = (e.currentTarget as HTMLElement).closest(".cp-editor-tracks-split") as HTMLElement | null;
-    const startX = e.clientX;
-    const startW = inspWRef.current;
-    const rowW = el?.getBoundingClientRect().width ?? 0;
-    document.body.style.cursor = "col-resize";
-    const onMove = (ev: PointerEvent) => {
-      // Inspector is on the right: dragging left grows it.
-      const next = Math.min(INSP_MAX, Math.max(INSP_MIN, startW - (ev.clientX - startX)));
-      // Keep the tracks panel from collapsing to nothing.
-      const maxByRow = rowW > 0 ? Math.min(INSP_MAX, Math.max(INSP_MIN, rowW - 320 - 8)) : INSP_MAX;
-      const w = Math.min(next, maxByRow);
-      inspWRef.current = w;
-      setInspW(w);
-    };
-    const end = () => {
-      document.body.style.cursor = "";
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-      try {
-        window.localStorage.setItem("cp.editor.inspW", String(inspWRef.current));
-      } catch {
-        /* ignore */
-      }
-      inspDragCleanup.current = null;
-    };
-    inspDragCleanup.current = end;
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-  };
+
+  // W-073 P1: inspector header derives from the current selection.
+  const inspLayer = layers.find((l) => l.id === selectedTrackId) ?? null;
+  const inspClip = selectedClipId
+    ? layers.flatMap((l) => l.clips).find((c) => c.id === selectedClipId) ?? null
+    : null;
+  const editorFps = meta?.fps || project?.capture.fps || 30;
+  const inspectorTitle = inspLayer?.name ?? t("Inspector");
+  const inspectorSub = inspClip
+    ? `${t("Clip")} · ${formatTimecode(Math.max(0, inspClip.srcOutMs - inspClip.srcInMs), editorFps)}`
+    : inspLayer
+      ? t("Track")
+      : t("Select a clip or track");
 
   return (
     <main className="cp-main cp-editor">
       <div className="cp-col cp-page">
-        <div className="cp-page-head">
-          <Button size="sm" variant="ghost" onClick={handleBack}>
-            {t("Back")}
-          </Button>
-          <div className="cp-editor-head-info">
-            <b>{project?.title ?? t("Editor")}</b>
-            <span className="cp-editor-id">{projectId}</span>
-          </div>
-          {/* W-070.26: chapter navigation — prev/next marker, disabled with none. */}
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<Icon icon={ArrowLeft02Icon} size={16} />}
-            onClick={chapterPrev}
-            disabled={markers.length === 0}
-            title={t("Previous chapter")}
-            aria-label={t("Previous chapter")}
-          />
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<Icon icon={ArrowRight02Icon} size={16} />}
-            onClick={chapterNext}
-            disabled={markers.length === 0}
-            title={t("Next chapter")}
-            aria-label={t("Next chapter")}
-          />
-          <Button size="sm" variant="ghost" onClick={() => setCheatsheetOpen(true)} title="?">
-            {t("Shortcuts")}
-          </Button>
-        </div>
         <div className="cp-editor-body">
           {loading ? (
             <div className="cp-pane cp-editor-hero">
@@ -1663,7 +1606,41 @@ export function Editor() {
               <Button variant="secondary" onClick={handleBack}>{t("Back to Library")}</Button>
             </div>
           ) : project ? (
-            <div className="cp-editor-view">
+            /* W-073 P1: Concat dock layout — media | preview+timeline | inspector. */
+            <div
+              className="cx-theme cx-shell"
+              style={{ gridTemplateColumns: `minmax(200px, 0.30fr) minmax(0, 1fr) ${inspW}px` }}
+            >
+              <TitleBar
+                title={project.title || t("Editor")}
+                projectId={projectId}
+                saving={layersSaving}
+                dirty={layersDirty}
+                markersCount={markers.length}
+                onBack={handleBack}
+                onChapterPrev={chapterPrev}
+                onChapterNext={chapterNext}
+                onShortcuts={() => setCheatsheetOpen(true)}
+                onExport={() => void pickExportFolder()}
+                exporting={exporting}
+              />
+              <MediaPane
+                busy={clipImporting}
+                onPick={(a) => void addFromLibrary(a)}
+                onImport={() => void importClip()}
+              />
+              <PreviewPane
+                sizeLabel={`${project.capture.width} × ${project.capture.height}`}
+                rateLabel={`${editorFps} fps`}
+                clipName={inspClip ? inspectorTitle : undefined}
+                videoRef={videoRef}
+                playheadMs={playheadMs}
+                durationMs={durationMs}
+                fps={editorFps}
+                onSeek={seekTo}
+                onSaveFrame={() => void exportFrame()}
+                savingFrame={frameExporting}
+              >
               <VideoPreview
                 project={project}
                 meta={meta}
@@ -1683,9 +1660,11 @@ export function Editor() {
                 drawingBox={drawingBox}
                 drawingText={drawingText}
               />
-              <TimelineView project={project} />
-              <div className="cp-editor-tracks-split" style={{ ["--cp-insp-w" as string]: `${inspW}px` }}>
-                <TracksPanel
+              <CursorOverlay project={project} />
+              </PreviewPane>
+              <section className="cx-pane cx-timeline-pane">
+                <TimelineView project={project} />
+              <TracksPanel
                   projectId={projectId}
                   layers={layers}
                   selectedId={selectedTrackId}
@@ -1736,14 +1715,8 @@ export function Editor() {
                   onSeekMarker={seekMarker}
                   onRenameMarker={renameMarkerAt}
                 />
-                <div
-                  className="cp-editor-tracks-divider"
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label={t("Resize panels")}
-                  title={t("Drag to resize")}
-                  onPointerDown={beginInspDrag}
-                />
+              </section>
+              <InspectorPane title={inspectorTitle} subtitle={inspectorSub}>
                 <TrackInspector
                   layer={layers.find((l) => l.id === selectedTrackId) ?? null}
                   clip={
@@ -1780,10 +1753,10 @@ export function Editor() {
                     void detachAudio(owner.id, selectedClipId);
                   }}
                 />
-              </div>
-              <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />
-              <CursorOverlay project={project} />
-              <PreviewPanel projectId={projectId} bridgeRef={previewBridgeRef} />
+                <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />
+                <PreviewPanel projectId={projectId} bridgeRef={previewBridgeRef} />
+              </InspectorPane>
+              <footer className="cx-pane cx-footer">
               <div className="cp-editor-actions">
                 <Button
                   size="sm"
@@ -1920,6 +1893,7 @@ export function Editor() {
                   </dl>
                 </div>
               )}
+              </footer>
             </div>
           ) : (
             <div className="cp-pane cp-editor-hero">
