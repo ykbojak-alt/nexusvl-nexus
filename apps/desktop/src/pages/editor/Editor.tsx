@@ -2316,6 +2316,64 @@ export function Editor() {
                   </dl>
                 </div>
               )}
+              {exportDone &&
+                (exportReport?.effects || (exportReport?.warnings?.length ?? 0) > 0) && (
+                  <div className="cp-editor-export-report">
+                    {exportReport?.effects && (
+                      <>
+                        <div className="cp-editor-export-report-head">
+                          <b>{t("Effects")}</b>
+                        </div>
+                        <dl className="cp-editor-export-report-grid">
+                          <ReportRow
+                            label={t("Applied / rendered")}
+                            value={`${exportReport.effects.applied} / ${exportReport.effects.rendered}`}
+                          />
+                        </dl>
+                        <ul className="cp-editor-export-effects-list">
+                          {exportReport.effects.packages.map((p) => {
+                            const partial = p.rendered < p.applied;
+                            return (
+                              <li
+                                key={p.id}
+                                className="cp-editor-export-effects-item"
+                                data-dim={p.renders ? undefined : ""}
+                                data-warn={p.renders && partial ? "" : undefined}
+                              >
+                                <code className="cp-editor-export-effects-id">{p.id}</code>
+                                <span className="cp-editor-export-effects-kind">{p.kind}</span>
+                                <span className="cp-editor-export-effects-counts">
+                                  {p.rendered}/{p.applied}
+                                </span>
+                                {!p.renders ? (
+                                  <span className="cp-editor-export-effects-note">
+                                    {t("The engine does not draw this yet")}
+                                  </span>
+                                ) : partial ? (
+                                  <span className="cp-editor-export-effects-note">
+                                    {t("Not fully rendered")}
+                                  </span>
+                                ) : null}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </>
+                    )}
+                    {exportReport?.warnings && exportReport.warnings.length > 0 && (
+                      <div className="cp-editor-export-warnings">
+                        <div className="cp-editor-export-report-head">
+                          <b>{t("Warnings")}</b>
+                        </div>
+                        <ul className="cp-editor-export-warnings-list">
+                          {exportReport.warnings.map((w, i) => (
+                            <li key={i}>{w}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
               </footer>
             </div>
           ) : (
@@ -2938,6 +2996,22 @@ type ExportReport = {
   fallbacks: { layer: string; requested: string; effective: string; reason: string }[];
   warnings: string[];
   command: string[];
+  /** W-074-P15: effect-chain report, present only when the document applies
+   *  at least one effect package (engine f5d1eeb). */
+  effects?: ExportEffects;
+};
+
+/** The effect chain as the engine actually rendered it (f5d1eeb). */
+type ExportEffects = {
+  applied: number;
+  rendered: number;
+  packages: {
+    id: string;
+    kind: string;
+    applied: number;
+    rendered: number;
+    renders: boolean;
+  }[];
 };
 
 /** Effective encoding settings echoed by the engine (E4X, commit 7328083). */

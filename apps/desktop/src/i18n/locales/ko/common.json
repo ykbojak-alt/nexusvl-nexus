@@ -930,5 +930,9 @@
   "Not drawn yet": "아직 렌더링 안 됨",
   "Renders as": "렌더링 형식",
   "The engine does not draw this transition yet": "엔진이 아직 이 전환을 렌더링하지 않습니다",
-  "Clear transition": "전환 제거"
+  "Clear transition": "전환 제거",
+  "Applied / rendered": "적용 / 렌더링",
+  "The engine does not draw this yet": "엔진이 아직 이것을 렌더링하지 않습니다",
+  "Not fully rendered": "일부만 렌더링됨",
+  "Warnings": "경고"
 }

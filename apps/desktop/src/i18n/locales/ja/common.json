@@ -930,5 +930,9 @@
   "Not drawn yet": "未描画",
   "Renders as": "描画形式",
   "The engine does not draw this transition yet": "エンジンはまだこのトランジションを描画していません",
-  "Clear transition": "トランジションを削除"
+  "Clear transition": "トランジションを削除",
+  "Applied / rendered": "適用 / 描画",
+  "The engine does not draw this yet": "エンジンはまだこれを描画しません",
+  "Not fully rendered": "未完全描画",
+  "Warnings": "警告"
 }

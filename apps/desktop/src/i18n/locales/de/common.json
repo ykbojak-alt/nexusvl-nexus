@@ -930,5 +930,9 @@
   "Not drawn yet": "Noch nicht gezeichnet",
   "Renders as": "Wird gerendert als",
   "The engine does not draw this transition yet": "Die Engine zeichnet diesen Übergang noch nicht",
-  "Clear transition": "Übergang entfernen"
+  "Clear transition": "Übergang entfernen",
+  "Applied / rendered": "Angewendet / gerendert",
+  "The engine does not draw this yet": "Die Engine zeichnet das noch nicht",
+  "Not fully rendered": "Nicht vollständig gerendert",
+  "Warnings": "Warnungen"
 }

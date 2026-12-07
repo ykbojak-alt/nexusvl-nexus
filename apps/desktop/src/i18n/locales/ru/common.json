@@ -921,5 +921,9 @@
   "Not drawn yet": "Пока не рисуется",
   "Renders as": "Рендерится как",
   "The engine does not draw this transition yet": "Движок пока не рисует этот переход",
-  "Clear transition": "Убрать переход"
+  "Clear transition": "Убрать переход",
+  "Applied / rendered": "Применено / отрисовано",
+  "The engine does not draw this yet": "Движок пока это не рисует",
+  "Not fully rendered": "Отрисовано не полностью",
+  "Warnings": "Предупреждения"
 }
