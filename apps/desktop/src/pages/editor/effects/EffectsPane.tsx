@@ -38,6 +38,7 @@ import {
   type EffectKind,
 } from "./effects.data";
 import { countRendering, filterRenderable } from "./catalogue-filter";
+import { renderReality } from "./effects-honesty";
 import {
   canTake,
   clearChain,
@@ -89,6 +90,18 @@ function compatible(pkgKind: EffectKind, target: ClipTarget | null): boolean {
 
 function formatOf(p: CatalogueParam): "int" | "plain" {
   return p.control === "stepper" ? "int" : "plain";
+}
+
+/** W-075-P7: the honest one-line label for where a package runs today. */
+function realityLabel(reality: ReturnType<typeof renderReality>): string {
+  switch (reality) {
+    case "preview+export":
+      return t("Heard in the preview and on export");
+    case "export":
+      return t("Rendered on export only");
+    default:
+      return t("Stored now · drawn by the engine soon");
+  }
 }
 
 /** One parameter row, dispatched on the control the catalogue implies. */
@@ -232,11 +245,7 @@ function ParamPanel({
         {hint ? (
           <span className="cx-fx-foot-note">{hint}</span>
         ) : (
-          <span className="cx-fx-foot-note">
-            {pkg.renders
-              ? t("Applied · rendered on export")
-              : t("Stored now · drawn by the engine soon")}
-          </span>
+          <span className="cx-fx-foot-note">{realityLabel(renderReality(pkg))}</span>
         )}
       </div>
     </div>
@@ -521,59 +530,67 @@ export function EffectsPane({
                 const pkg = byId(e.id);
                 const firstShown = idx === 0;
                 const lastShown = idx === shownChain.length - 1;
+                const reality = pkg ? renderReality(pkg) : "soon";
                 return (
-                  <div key={e.id} className="cx-fx-applied-row" data-off={e.enabled ? undefined : ""}>
-                    <span className="cx-fx-applied-order">{idx + 1}</span>
-                    <button
-                      type="button"
-                      className="cx-iconbtn"
-                      title={e.enabled ? t("Turn off") : t("Turn on")}
-                      onClick={() => toggle(e.id)}
-                    >
-                      <Icon icon={Tick02Icon} size={14} />
-                    </button>
-                    <span className="cx-fx-applied-name" title={e.id}>
-                      {pkg?.name ?? e.id}
-                    </span>
-                    {pkg && !pkg.renders && (
-                      <span className="cx-fx-applied-warn">{t("Soon")}</span>
-                    )}
-                    <button
-                      type="button"
-                      className="cx-iconbtn cx-fx-move"
-                      disabled={firstShown}
-                      title={firstShown ? t("Already first") : t("Move up")}
-                      onClick={() => move(e.id, "up")}
-                    >
-                      <Icon icon={ArrowUp02Icon} size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="cx-iconbtn cx-fx-move"
-                      disabled={lastShown}
-                      title={lastShown ? t("Already last") : t("Move down")}
-                      onClick={() => move(e.id, "down")}
-                    >
-                      <Icon icon={ArrowDown02Icon} size={14} />
-                    </button>
-                    {pkg && (
+                  <div key={e.id} className="cx-fx-applied-item" data-off={e.enabled ? undefined : ""}>
+                    <div className="cx-fx-applied-row">
+                      <span className="cx-fx-applied-order">{idx + 1}</span>
                       <button
                         type="button"
                         className="cx-iconbtn"
-                        title={t("Edit")}
-                        onClick={() => setOpenId(e.id)}
+                        title={e.enabled ? t("Turn off") : t("Turn on")}
+                        onClick={() => toggle(e.id)}
                       >
-                        {t("Edit")}
+                        <Icon icon={Tick02Icon} size={14} />
                       </button>
+                      <span className="cx-fx-applied-name" title={e.id}>
+                        {pkg?.name ?? e.id}
+                      </span>
+                      {reality === "soon" && (
+                        <span className="cx-fx-applied-warn">{t("Soon")}</span>
+                      )}
+                      <button
+                        type="button"
+                        className="cx-iconbtn cx-fx-move"
+                        disabled={firstShown}
+                        title={firstShown ? t("Already first") : t("Move up")}
+                        onClick={() => move(e.id, "up")}
+                      >
+                        <Icon icon={ArrowUp02Icon} size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="cx-iconbtn cx-fx-move"
+                        disabled={lastShown}
+                        title={lastShown ? t("Already last") : t("Move down")}
+                        onClick={() => move(e.id, "down")}
+                      >
+                        <Icon icon={ArrowDown02Icon} size={14} />
+                      </button>
+                      {pkg && (
+                        <button
+                          type="button"
+                          className="cx-iconbtn"
+                          title={t("Edit")}
+                          onClick={() => setOpenId(e.id)}
+                        >
+                          {t("Edit")}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="cx-iconbtn"
+                        title={t("Remove")}
+                        onClick={() => remove(e.id)}
+                      >
+                        <Icon icon={Delete02Icon} size={14} />
+                      </button>
+                    </div>
+                    {pkg && (
+                      <div className="cx-fx-applied-reality" data-reality={reality}>
+                        {realityLabel(reality)}
+                      </div>
                     )}
-                    <button
-                      type="button"
-                      className="cx-iconbtn"
-                      title={t("Remove")}
-                      onClick={() => remove(e.id)}
-                    >
-                      <Icon icon={Delete02Icon} size={14} />
-                    </button>
                   </div>
                 );
               })
@@ -601,6 +618,7 @@ export function EffectsPane({
               <div className="cx-fx-grid">
                 {items.map((pkg) => {
                   const ok = compatible(pkg.kind, target);
+                  const reality = renderReality(pkg);
                   return (
                     <button
                       key={pkg.id}
@@ -609,16 +627,17 @@ export function EffectsPane({
                       data-selected={openId === pkg.id ? "" : undefined}
                       data-incompat={clip && !ok ? "" : undefined}
                       onClick={() => setOpenId(pkg.id === openId ? null : pkg.id)}
-                      title={pkg.description || pkg.id}
+                      title={`${pkg.description || pkg.id} — ${realityLabel(reality)}`}
                     >
                       <span className="cx-fx-card-name">{pkg.name}</span>
                       <span className="cx-fx-card-meta">
                         <span
                           className="cx-fx-badge"
-                          data-live={pkg.renders ? "" : undefined}
-                          data-soon={pkg.renders ? undefined : ""}
+                          data-live={reality !== "soon" ? "" : undefined}
+                          data-soon={reality === "soon" ? "" : undefined}
+                          title={realityLabel(reality)}
                         >
-                          {pkg.renders ? t("Live") : t("Soon")}
+                          {reality !== "soon" ? t("Live") : t("Soon")}
                         </span>
                         {t("{n} parameters", { n: pkg.nParams })}
                       </span>

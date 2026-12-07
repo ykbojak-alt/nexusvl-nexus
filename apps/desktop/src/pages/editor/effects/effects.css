@@ -222,19 +222,41 @@
   color: var(--cx-fg-dim);
 }
 
+/* W-075-P7: each applied package is a two-line card — controls row + an
+   honest "where it runs" line (preview+export / export / soon). */
+.cx-fx-applied-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px 6px;
+  border-radius: var(--cx-r-sm);
+  background: var(--cx-field);
+}
+.cx-fx-applied-item[data-off] .cx-fx-applied-name {
+  color: var(--cx-fg-dim);
+  text-decoration: line-through;
+}
+.cx-fx-applied-item[data-off] .cx-fx-applied-reality {
+  opacity: 0.6;
+}
+
 .cx-fx-applied-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
-  padding: 0 8px;
-  border-radius: var(--cx-r-sm);
-  background: var(--cx-field);
+  height: 30px;
 }
 
-.cx-fx-applied-row[data-off] .cx-fx-applied-name {
+.cx-fx-applied-reality {
+  padding-left: 26px;
+  font-size: var(--cx-fs-xs);
   color: var(--cx-fg-dim);
-  text-decoration: line-through;
+}
+.cx-fx-applied-reality[data-reality="preview+export"] {
+  color: var(--cx-green);
+}
+.cx-fx-applied-reality[data-reality="soon"] {
+  color: var(--cx-warn);
 }
 
 .cx-fx-applied-name {
