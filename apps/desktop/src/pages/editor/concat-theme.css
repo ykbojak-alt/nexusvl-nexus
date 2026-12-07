@@ -34,19 +34,19 @@
   --cx-sidebar-min: 76px;
   --cx-media-chip-h: 52px;
 
-  /* Dark surface ladder: page < panel < raised < field < field-hover < field-active; well sunken */
-  --cx-page: #101012;
+  /* Dark surface ladder: page < well < panel < raised < field < field-hover < field-active */
+  --cx-page: #151517;
   --cx-panel: #212123;
   --cx-raised: #2b2b2e;
   --cx-field: #323235;
   --cx-field-hover: #3b3b3e;
   --cx-field-active: #46464a;
   --cx-well: #19191b;
-  --cx-ruler: #1c1c1e;
+  --cx-ruler: #171719;
 
   /* Hairlines only — panes separate by value step, never outlines */
-  --cx-line: rgba(255, 255, 255, 0.1);
-  --cx-line-strong: rgba(255, 255, 255, 0.2);
+  --cx-line: #ffffff1a;
+  --cx-line-strong: #ffffff33;
 
   /* Text */
   --cx-fg: #f5f5f7;
@@ -56,9 +56,10 @@
 
   /* Accent ladder — default lime; others selectable in Settings (P7) */
   --cx-accent: #cbf53f;
-  --cx-accent-hover: #d8ff5c;
-  --cx-accent-soft: rgba(203, 245, 63, 0.2);
-  --cx-accent-ink: #171904; /* dark ink on accent fills */
+  --cx-accent-hover: #d9ff63;
+  --cx-accent-soft: #cbf53f33;
+  --cx-accent-ink: #15220a; /* dark ink on accent fills */
+  --cx-on-accent: #15220a;
 
   /* Semantic */
   --cx-green: #30d158;
@@ -80,9 +81,17 @@
   --cx-wave-clip: rgba(255, 69, 58, 0.9);
   --cx-beat-rail: rgba(255, 255, 255, 0.06);
 
+  /* Timeline + stage surfaces (spec §1.9-1.10) */
+  --cx-lane: #1a1a1c;
+  --cx-lane-alt: #1e1e20;
+  --cx-grid: #ffffff24;
+  --cx-stage: #000000;
+  --cx-overlay: #00000099;
+  --cx-scrim: #0000008c;
+
   /* Launch (deep) ladder — start/project face */
   --cx-launch-page: #0e0e10;
-  --cx-launch-panel: #17171a;
+  --cx-launch-panel: #161619;
   --cx-launch-field: #1f1f24;
   --cx-launch-field-active: #313138;
 
@@ -586,3 +595,30 @@
   cursor: pointer;
 }
 .cx-theme .cx-colour-hex { font-family: var(--mono, monospace); font-size: var(--cx-fs-sm); color: var(--cx-fg-muted); }
+
+/* ── P3c inspector tabs + facts (spec 03 §1-2) ───────────────────────── */
+.cx-theme .cx-inspector-main { flex: 1; display: flex; min-height: 0; }
+.cx-theme .cx-inspector-tabs {
+  flex: 0 0 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 4px;
+  border-right: 1px solid var(--cx-line);
+}
+.cx-theme .cx-inspector-tab {
+  border: 0;
+  background: transparent;
+  color: var(--cx-fg-dim);
+  font-size: var(--cx-fs-xs);
+  padding: 8px 2px;
+  cursor: pointer;
+  border-radius: var(--cx-r-sm);
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+}
+.cx-theme .cx-inspector-tab:hover { color: var(--cx-fg); background: var(--cx-field-hover); }
+.cx-theme .cx-inspector-tab[data-active] { color: var(--cx-accent); background: var(--cx-field-active); }
+.cx-theme .cx-fact { display: flex; align-items: center; gap: 10px; min-height: 26px; }
+.cx-theme .cx-fact-label { flex: 0 0 var(--cx-label-w); font-size: var(--cx-fs); color: var(--cx-fg-muted); }
+.cx-theme .cx-fact-value { flex: 1; min-width: 0; height: 24px; font-size: var(--cx-fs); }

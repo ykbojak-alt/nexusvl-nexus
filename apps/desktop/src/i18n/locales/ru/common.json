@@ -855,5 +855,8 @@
   "Pan tool": "Инструмент панорамы",
   "Unmute track": "Включить дорожку",
   "Mute track": "Заглушить дорожку",
-  "Track height": "Высота дорожки"
+  "Track height": "Высота дорожки",
+  "Project": "Проект",
+  "Contents": "Содержимое",
+  "With clips": "С клипами"
 }

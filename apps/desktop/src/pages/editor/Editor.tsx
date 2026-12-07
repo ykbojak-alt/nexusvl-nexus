@@ -18,6 +18,7 @@ import { MediaPane } from "./shell/MediaPane";
 import { PreviewPane } from "./shell/PreviewPane";
 import { InspectorPane } from "./shell/InspectorPane";
 import { ClipInspector } from "./inspector/ClipInspector";
+import { DetailsPanel } from "./inspector/DetailsPanel";
 import { ExportSheet, type ExportSheetOpts } from "./shell/ExportSheet";
 import "./concat-theme.css";
 import type { Asset } from "@/pages/library/model";
@@ -54,6 +55,7 @@ import {
   splitClipsAtMs,
   toggleClipsMuted,
   trimClipsToPlayhead,
+  renderLaneKind,
 } from "./tracks";
 
 // Format seconds as MM:SS helper
@@ -276,6 +278,13 @@ export function Editor() {
       return cur.includes(clipId) ? cur : [...cur, clipId];
     });
   }, []);
+
+  // W-073 P3c: Concat inspector tab (Video/Audio follows the selection,
+  // spec 03 §1). Resets to the first tab on every selection change.
+  const [inspTab, setInspTab] = useState<"video" | "audio">("video");
+  useEffect(() => {
+    setInspTab("video");
+  }, [selectedClipId]);
 
   // Undo/redo history for the whole editable layer doc — layers + textClipStyles
   // + markers. `layersRef` mirrors the current state so we can push snapshots
@@ -1742,6 +1751,25 @@ export function Editor() {
       ? t("Track")
       : t("Select a clip or track");
 
+  // W-073 P3c: Concat tab strip (spec 03 §1) — audio-only lanes get just
+  // Audio; visual media gets Video+Audio. Text clips keep the legacy
+  // TrackInspector (its own text/style panels).
+  const inspClipLayer = inspClip
+    ? layers.find((l) => l.clips.some((c) => c.id === inspClip.id)) ?? null
+    : null;
+  const inspClipIsMedia = !!inspClip && inspClip.source.file !== "";
+  const inspClipIsAudioOnly = inspClipIsMedia && renderLaneKind(inspClipLayer?.kind ?? "") === "audio";
+  const inspectorTabs = inspClipIsMedia
+    ? inspClipIsAudioOnly
+      ? [{ id: "audio", label: t("Audio") }]
+      : [
+          { id: "video", label: t("Video") },
+          { id: "audio", label: t("Audio") },
+        ]
+    : undefined;
+  const inspectorActiveTab =
+    inspectorTabs && !inspectorTabs.some((tb) => tb.id === inspTab) ? inspectorTabs[0].id : inspTab;
+
   return (
     <main className="cp-main cp-editor">
       <div className="cp-col cp-page">
@@ -1873,20 +1901,23 @@ export function Editor() {
                   viewControlsRef={timelineZoomRef}
                 />
               </section>
-              <InspectorPane title={inspectorTitle} subtitle={inspectorSub}>
-                {selectedClipId &&
-                  (() => {
-                    const sel = layers.flatMap((l) => l.clips).find((c) => c.id === selectedClipId);
-                    return sel && sel.source.file !== "" ? (
-                      <ClipInspector
-                        clip={sel}
-                        canvasW={meta?.width ?? project?.capture.width ?? 1920}
-                        canvasH={meta?.height ?? project?.capture.height ?? 1080}
-                        projectId={projectId}
-                        onPatch={patchSelectedClip}
-                      />
-                    ) : null;
-                  })()}
+              <InspectorPane
+                title={inspectorTitle}
+                subtitle={inspectorSub}
+                tabs={inspectorTabs}
+                activeTab={inspectorActiveTab}
+                onTab={(id) => setInspTab(id as "video" | "audio")}
+              >
+                {inspClipIsMedia && inspClip ? (
+                  <ClipInspector
+                    clip={inspClip}
+                    canvasW={meta?.width ?? project?.capture.width ?? 1920}
+                    canvasH={meta?.height ?? project?.capture.height ?? 1080}
+                    projectId={projectId}
+                    onPatch={patchSelectedClip}
+                    tab={inspectorActiveTab as "video" | "audio"}
+                  />
+                ) : inspClip || inspLayer ? (
                 <TrackInspector
                   layer={layers.find((l) => l.id === selectedTrackId) ?? null}
                   clip={
@@ -1923,6 +1954,16 @@ export function Editor() {
                     void detachAudio(owner.id, selectedClipId);
                   }}
                 />
+                ) : (
+                  <DetailsPanel
+                    title={project?.title ?? ""}
+                    width={meta?.width ?? project?.capture.width ?? 0}
+                    height={meta?.height ?? project?.capture.height ?? 0}
+                    fps={editorFps}
+                    durationMs={durationMs}
+                    layers={layers}
+                  />
+                )}
                 <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />
                 <PreviewPanel projectId={projectId} bridgeRef={previewBridgeRef} />
               </InspectorPane>

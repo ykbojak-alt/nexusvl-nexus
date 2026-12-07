@@ -18,15 +18,20 @@ export function ClipInspector({
   canvasH,
   projectId,
   onPatch,
+  tab = "all",
 }: {
   clip: TrackClip;
   canvasW: number;
   canvasH: number;
   projectId: string;
   onPatch: (patch: Patch) => void;
+  /** Concat tab strip: "video" | "audio" | "all" (text clips use "all"). */
+  tab?: "video" | "audio" | "all";
 }) {
   const isMedia = clip.source.file !== "";
   const isText = clip.text != null;
+  const showVideo = tab !== "audio" && isMedia;
+  const showAudio = tab !== "video" && !isText && isMedia;
 
   // Source dims for crop bounds — probed lazily once the clip has a crop.
   const [srcDims, setSrcDims] = useState<{ w: number; h: number } | null>(null);
@@ -56,7 +61,7 @@ export function ClipInspector({
 
   return (
     <>
-      {isMedia && (
+      {showVideo && (
         <>
           <Section
             title={t("Transform")}
@@ -140,7 +145,7 @@ export function ClipInspector({
         </>
       )}
 
-      {!isText && isMedia && (
+      {showAudio && (
         <Section
           title={t("Audio")}
           summary={clip.muted ? t("Muted") : clip.volume != null ? `${Math.round((clip.volume ?? 1) * 100)}%` : t("Unity")}
