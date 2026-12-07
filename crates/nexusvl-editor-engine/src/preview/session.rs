@@ -1217,6 +1217,15 @@ impl PreviewSession {
             .filter_map(|(p, r)| {
                 let raw = r.as_ref()?;
                 let mut draw = *self.clip_draws.get(&(p.layer_index, p.clip_index))?;
+                // W-074 preview parity: a keyframed opacity REPLACES the
+                // static clip opacity (the export rule) but keeps the lane
+                // opacity - sample it at this frame's output ms instead of
+                // using the static value.
+                let clip = &self.doc.tracks.layers[p.layer_index].clips[p.clip_index];
+                if let Some(value) = clip.key_value_at_ms("opacity", out_ms) {
+                    let lane_opacity = self.doc.tracks.layers[p.layer_index].opacity;
+                    draw.opacity = (value.clamp(0.0, 1.0) * lane_opacity).clamp(0.0, 1.0);
+                }
                 // E5/E6 transitions: per-frame fx — alpha ramp plus
                 // slide offsets, zoom scale about the rect center, and
                 // wipe reveal windows. The preview mirror of export's
@@ -1733,6 +1742,123 @@ mod tests {
             f.rgba[mid] < 100,
             "layer clip should cover center, got {}",
             f.rgba[mid]
+        );
+    }
+
+    #[test]
+    fn keyframed_opacity_is_sampled_per_frame() {
+        use crate::document::{
+            ClipSource, ClipSourceKind, LayerKind, RENDER_SCHEMA_VERSION, TrackClip, TrackLayer,
+            Transform,
+        };
+        use crate::keyframes::{ClipKey, Easing, KeyframeTrack};
+        // A layer clip whose opacity is keyframed 0 -> 1 over its span.
+        // The export renders it per frame (geq alpha); the preview must
+        // sample it, not fall back to the static value.
+        let mk = |keyed: bool| {
+            let mut d = doc();
+            d.schema_version = RENDER_SCHEMA_VERSION;
+            d.tracks.layers = vec![TrackLayer {
+                id: "L1".into(),
+                kind: LayerKind::Video.into(),
+                name: String::new(),
+                enabled: true,
+                locked: false,
+                opacity: 1.0,
+                blend: "normal".into(),
+                muted: false,
+                size: Default::default(),
+                clips: vec![TrackClip {
+                    effects: Vec::new(),
+                    id: "c1".into(),
+                    source: ClipSource {
+                        kind: ClipSourceKind::Project,
+                        file: "broll.mp4".into(),
+                    },
+                    src_in_ms: 0,
+                    src_out_ms: 1000,
+                    timeline_start_ms: 0,
+                    speed: 1.0,
+                    transform: Some(Transform { x: 0, y: 0, w: 16, h: 16 }),
+                    crop: None,
+                    volume: None,
+                    gain_db: None,
+                    muted: false,
+                    fade_in_ms: 0,
+                    fade_out_ms: 0,
+                    transition_in: None,
+                    transition_out: None,
+                    opacity: None,
+                    text: None,
+                    flip_h: false,
+                    flip_v: false,
+                    blend: None,
+                    keyframes: if keyed {
+                        vec![KeyframeTrack {
+                            param: "opacity".into(),
+                            keys: vec![
+                                ClipKey {
+                                    at: 0,
+                                    value: 0.0,
+                                    easing: Easing::Linear,
+                                },
+                                ClipKey {
+                                    at: crate::time::ms_to_ticks(1000),
+                                    value: 1.0,
+                                    easing: Easing::Linear,
+                                },
+                            ],
+                        }]
+                    } else {
+                        vec![]
+                    },
+                }],
+            }];
+            PreviewSession::open_with_decoders(
+                d,
+                PathBuf::from("."),
+                Box::new(MockDecoder { w: 8, h: 8, shade: 200 }),
+                None,
+                (8, 8),
+                None,
+                1000,
+                None,
+                None,
+                vec![LayerDecoderSpec {
+                    file: "broll.mp4".into(),
+                    decoder: Box::new(MockDecoder { w: 8, h: 8, shade: 40 }),
+                }],
+                Some(Box::new(BitmapSurface::new(16, 16))),
+            )
+            .unwrap()
+        };
+        let mut keyed = mk(true);
+        let mid = (8 * 16 + 8) * 4;
+        // At the start the keyframed opacity is 0 - the layer is invisible
+        // and the screen (shade 200) shows through.
+        let start = keyed.render_at(0).unwrap();
+        assert!(
+            start.rgba[mid] > 150,
+            "the layer must be transparent at 0 ms, got {}",
+            start.rgba[mid]
+        );
+        // At the end of the clip it is ~1 - the layer (shade 40) covers
+        // the screen. The clip's span is [0, 1000), so the last live
+        // millisecond is 999.
+        let end = keyed.render_at(999).unwrap();
+        assert!(
+            end.rgba[mid] < 100,
+            "the layer must be opaque at 999 ms, got {}",
+            end.rgba[mid]
+        );
+        // Without the keyframe track the layer is opaque the whole time -
+        // the static value must not be replaced by a sampled one.
+        let mut plain = mk(false);
+        let plain_start = plain.render_at(0).unwrap();
+        assert!(
+            plain_start.rgba[mid] < 100,
+            "a clip without keyframes keeps its static opacity, got {}",
+            plain_start.rgba[mid]
         );
     }
 
