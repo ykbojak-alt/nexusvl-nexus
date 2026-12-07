@@ -21,7 +21,7 @@ here — the engine picks it up from the same list.
 
 ## Our own visual packages (`nexus.*`)
 
-Concat's visual packages are WGSL shaders, so we wrote our own eleven
+Concat's visual packages are WGSL shaders, so we wrote our own twelve
 visual packages with plain ffmpeg chains (`nexus.*/effect.toml`) — the
 first visual packages the engine can really render, through the same
 `[ffmpeg] chain` template as the audio ones.
@@ -33,9 +33,12 @@ first visual packages the engine can really render, through the same
   the compiled defaults are pinned by unit tests.
 - They are **size-safe on purpose**: a chain must not change the frame
   size, because the export composites the placed frame onto the canvas.
-  Filters that change the geometry (pixelate, rotate, crop) are
-  deliberately absent until the export can re-normalise the frame after
-  the chain.
+  Filters that change the geometry (rotate, crop) are deliberately
+  absent.
+- One exception is possible now: the export hands every video chain the
+  frame size it runs at (`width`/`height` in scope), so a chain that
+  changes the size can put it back — that is how `nexus.pixelate` scales
+  the picture down and back to the exact frame size.
 - A visual package rides the **video** chain of its clip, an audio
   package the **audio** chain. A package on a clip that has no chain of
   that kind warns instead of being pushed into the wrong filter graph

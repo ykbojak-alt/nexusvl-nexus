@@ -182,6 +182,21 @@ impl EffectPackage {
         set: &BTreeMap<String, f64>,
         index: usize,
     ) -> Result<Option<String>, String> {
+        self.ffmpeg_fragment_with_env(set, index, &BTreeMap::new())
+    }
+
+    /// The ffmpeg fragment with extra environment values in scope —
+    /// the export hands the chain the frame size it runs at
+    /// (~width~/~height~), so a package can size its own output.
+    ///
+    /// The extra values win over a parameter of the same name: the
+    /// context is the truth.
+    pub fn ffmpeg_fragment_with_env(
+        &self,
+        set: &BTreeMap<String, f64>,
+        index: usize,
+        extra: &BTreeMap<String, f64>,
+    ) -> Result<Option<String>, String> {
         let Some(chain) = &self.ffmpeg else {
             return Ok(None);
         };
@@ -191,6 +206,9 @@ impl EffectPackage {
             .map(|(key, value)| (key, Value::Float(value)))
             .collect();
         env.insert("index".to_owned(), Value::Int(index as i64));
+        for (key, value) in extra {
+            env.insert(key.clone(), Value::Float(*value));
+        }
         for spec in &chain.lets {
             let (name, expression) = spec
                 .split_once('=')
@@ -246,6 +264,7 @@ const BUILTIN: &[(&str, &str)] = &[
     ("nexus.grayscale", include_str!("../assets/effects/nexus.grayscale/effect.toml")),
     ("nexus.grain", include_str!("../assets/effects/nexus.grain/effect.toml")),
     ("nexus.ink", include_str!("../assets/effects/nexus.ink/effect.toml")),
+    ("nexus.pixelate", include_str!("../assets/effects/nexus.pixelate/effect.toml")),
     ("nexus.sepia", include_str!("../assets/effects/nexus.sepia/effect.toml")),
     ("nexus.sharpen", include_str!("../assets/effects/nexus.sharpen/effect.toml")),
     ("nexus.temperature", include_str!("../assets/effects/nexus.temperature/effect.toml")),
@@ -917,7 +936,7 @@ name = "x"
         // (Aliases share the package, so count the ids, not the entries.)
         let ids: std::collections::BTreeSet<String> =
             catalogue.packages().map(|p| p.id.clone()).collect();
-        assert_eq!(ids.len(), 36, "25 Concat audio + 11 nexus visual");
+        assert_eq!(ids.len(), 37, "25 Concat audio + 12 nexus visual");
         let vinyl = catalogue.get("concat.vinyl").expect("vinyl");
         assert_eq!(vinyl.kind, PackageKind::Audio);
         assert!(vinyl.ffmpeg.is_some());
@@ -931,6 +950,14 @@ name = "x"
         }
     }
 
+    /// The frame size the export hands to a chain.
+    fn frame_env() -> BTreeMap<String, f64> {
+        let mut env = BTreeMap::new();
+        env.insert("width".to_string(), 1280.0);
+        env.insert("height".to_string(), 720.0);
+        env
+    }
+
     #[test]
     fn our_visual_packages_carry_an_ffmpeg_chain() {
         let catalogue = EffectCatalogue::builtin();
@@ -942,6 +969,7 @@ name = "x"
             "nexus.grayscale",
             "nexus.grain",
             "nexus.ink",
+            "nexus.pixelate",
             "nexus.sepia",
             "nexus.sharpen",
             "nexus.temperature",
@@ -952,7 +980,7 @@ name = "x"
             assert!(package.kind.is_video(), "{id}");
             assert!(!package.kind.is_audio(), "{id}");
             let fragment = package
-                .ffmpeg_fragment(&BTreeMap::new(), 0)
+                .ffmpeg_fragment_with_env(&BTreeMap::new(), 0, &frame_env())
                 .unwrap()
                 .unwrap_or_else(|| panic!("{id} has no chain"));
             assert!(!fragment.is_empty(), "{id}");
@@ -996,6 +1024,26 @@ name = "x"
         assert_eq!(
             fragment("nexus.sepia"),
             "colorchannelmixer=0.393:0.769:0.189:0:0.349:0.686:0.168:0:0.272:0.534:0.131:0:0:0:0"
+        );
+    }
+
+    #[test]
+    fn a_size_aware_package_reads_the_frame_size() {
+        let catalogue = EffectCatalogue::builtin();
+        let package = catalogue.get("nexus.pixelate").unwrap();
+        let fragment = package
+            .ffmpeg_fragment_with_env(&BTreeMap::new(), 0, &frame_env())
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            fragment,
+            "scale=trunc(iw/10)*10:trunc(ih/10)*10:flags=neighbor,scale=1280:720:flags=neighbor"
+        );
+        // Without the frame size the chain cannot be built — and it says
+        // so instead of emitting a broken filter.
+        assert!(
+            package.ffmpeg_fragment(&BTreeMap::new(), 0).is_err(),
+            "the chain needs the frame size"
         );
     }
 

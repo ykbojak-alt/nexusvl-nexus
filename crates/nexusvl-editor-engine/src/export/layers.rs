@@ -368,7 +368,20 @@ pub fn plan(
             // are WGSL shaders) warns instead of pretending to render.
             // Only visual packages belong here — an audio package on a
             // picture clip has no chain to ride.
-            let effects = effect_fragments(&catalogue, clip, layer, true, false, warnings);
+            // The chain runs at the placement size — hand it to the
+            // packages so a chain can size its own output (pixelate).
+            let mut frame_env = std::collections::BTreeMap::new();
+            frame_env.insert("width".to_owned(), tw as f64);
+            frame_env.insert("height".to_owned(), th as f64);
+            let effects = effect_fragments(
+                &catalogue,
+                clip,
+                layer,
+                true,
+                false,
+                warnings,
+                &frame_env,
+            );
             for fragment in &effects.video {
                 f.push_str(&format!(",{fragment}"));
             }
@@ -605,7 +618,15 @@ pub fn plan(
             // W-073-P4: applied effect packages (the audio ones carry an
             // ffmpeg chain; the rest warn). Only audio packages belong
             // on the audio chain.
-            let effects = effect_fragments(&catalogue, clip, layer, false, true, warnings);
+            let effects = effect_fragments(
+                &catalogue,
+                clip,
+                layer,
+                false,
+                true,
+                warnings,
+                &std::collections::BTreeMap::new(),
+            );
             for fragment in &effects.audio {
                 f.push_str(&format!(",{fragment}"));
             }
@@ -690,6 +711,7 @@ fn effect_fragments(
     has_video: bool,
     has_audio: bool,
     warnings: &mut Vec<String>,
+    extra: &std::collections::BTreeMap<String, f64>,
 ) -> EffectFragments {
     let mut out = EffectFragments::default();
     for (index, effect) in clip.effects.iter().enumerate() {
@@ -706,7 +728,25 @@ fn effect_fragments(
                 continue;
             }
         };
-        let fragment = match package.ffmpeg_fragment(&effect.params, index) {
+        // Which chain can carry this package — checked before the
+        // chain is compiled: a package that has no chain here must not
+        // even be evaluated (its context may not exist).
+        let wants_audio = package.kind.is_audio();
+        if wants_audio && !has_audio {
+            warnings.push(format!(
+                "layer '{}' clip '{}': audio effect package '{}' — this clip has no audio chain, not rendered",
+                layer.id, clip.id, effect.id
+            ));
+            continue;
+        }
+        if !wants_audio && !has_video {
+            warnings.push(format!(
+                "layer '{}' clip '{}': visual effect package '{}' — this clip has no video chain, not rendered",
+                layer.id, clip.id, effect.id
+            ));
+            continue;
+        }
+        let fragment = match package.ffmpeg_fragment_with_env(&effect.params, index, extra) {
             Ok(Some(fragment)) => fragment,
             Ok(None) => {
                 warnings.push(format!(
@@ -723,22 +763,10 @@ fn effect_fragments(
                 continue;
             }
         };
-        if package.kind.is_audio() {
-            if has_audio {
-                out.audio.push(fragment);
-            } else {
-                warnings.push(format!(
-                    "layer '{}' clip '{}': audio effect package '{}' — this clip has no audio chain, not rendered",
-                    layer.id, clip.id, effect.id
-                ));
-            }
-        } else if has_video {
-            out.video.push(fragment);
+        if wants_audio {
+            out.audio.push(fragment);
         } else {
-            warnings.push(format!(
-                "layer '{}' clip '{}': visual effect package '{}' — this clip has no video chain, not rendered",
-                layer.id, clip.id, effect.id
-            ));
+            out.video.push(fragment);
         }
     }
     out

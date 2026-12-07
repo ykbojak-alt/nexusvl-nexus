@@ -1,0 +1,26 @@
+format = 2
+
+[effect]
+id = "nexus.pixelate"
+name = "Pixelate"
+kind = "effect"
+category = "Nexus"
+order = 12
+intensity = "size"
+description = "Block the picture into square cells: scale down and back with nearest neighbour."
+
+[[param]]
+key = "size"
+label = "Cell Size"
+group = "Pixelate"
+min = 2
+max = 64
+default = 10
+step = 1
+unit = "px"
+
+[ffmpeg]
+let = [
+  "p = round(size)",
+]
+chain = "scale=trunc(iw/{p})*{p}:trunc(ih/{p})*{p}:flags=neighbor,scale={width}:{height}:flags=neighbor"
