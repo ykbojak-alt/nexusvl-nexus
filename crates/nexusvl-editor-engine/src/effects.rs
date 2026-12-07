@@ -1,0 +1,833 @@
+//! Effect packages — the ~effect.toml~ format (W-073-P4-ENGINE-M1).
+//!
+//! Port of the parts of Concat's ~concat-effects~ crate we can render
+//! today: the manifest model, the ffmpeg backend and the chain
+//! compiler. The visual packages of Concat are WGSL shaders (all 44
+//! ~effect~ and all 57 ~filter~ ones), so only the 25 ~audio~ packages
+//! have an ffmpeg chain — see the wave report for the numbers.
+//!
+//! A package is a folder with an ~effect.toml~:
+//!
+//! ~[effect]~ — id, name, kind, category, order, intensity, description.
+//! ~[[param]]~ — key, label, group, type, min, max, default, step, unit.
+//! ~[ffmpeg]~ — ~let~ (named intermediate expressions) + ~chain~ (the
+//! ffmpeg filter template with ~{expression}~ slots).
+//!
+//! The chain compiler follows Concat's semantics: a parameter's value
+//! comes from the applied set, else from the package default; the
+//! environment also holds ~index~ (the fragment's position in the
+//! clip's chain); the ~let~ bindings are evaluated in order; then every
+//! slot of the template is evaluated.
+
+use crate::effects_expr::{self, Value};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// What a package does — Concat's ~Kind~.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PackageKind {
+    /// A video effect: image in, image out.
+    #[default]
+    Effect,
+    /// A colour look: one intensity knob.
+    Filter,
+    /// Audio treatment.
+    Audio,
+    /// A transition between two clips.
+    Transition,
+    /// A source generator.
+    Generator,
+}
+
+impl PackageKind {
+    /// Whether this build can render the package with ffmpeg alone.
+    ///
+    /// Concat's visual packages are WGSL shaders; only the audio ones
+    /// carry an ffmpeg chain.
+    pub fn is_ffmpeg_renderable(&self) -> bool {
+        matches!(self, PackageKind::Audio)
+    }
+}
+
+/// The kind of a parameter control.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ParamType {
+    #[default]
+    Float,
+    Int,
+    Bool,
+    Enum,
+    Color,
+    Point,
+    Wheel,
+    Curve,
+}
+
+/// One ~[[param]]~.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectParam {
+    /// The name the backend reads and the document stores.
+    pub key: String,
+    /// What the control is labelled.
+    #[serde(default)]
+    pub label: String,
+    /// The subhead the control sits under in a grouped panel.
+    #[serde(default)]
+    pub group: String,
+    /// The control kind.
+    #[serde(default)]
+    pub kind: ParamType,
+    /// Lower bound.
+    #[serde(default)]
+    pub min: Option<f64>,
+    /// Upper bound.
+    #[serde(default)]
+    pub max: Option<f64>,
+    /// The value the document stores when the user never touched it.
+    #[serde(default)]
+    pub default: f64,
+    /// Step of the control; 0 = continuous.
+    #[serde(default)]
+    pub step: Option<f64>,
+    /// Unit label (~%, ~dB~, ~K~, ~s~).
+    #[serde(default)]
+    pub unit: String,
+    /// Whether the param can take keyframes.
+    #[serde(default)]
+    pub animate: bool,
+    /// The choices of an enum param.
+    #[serde(default)]
+    pub values: Vec<f64>,
+    /// Their labels, in the same order.
+    #[serde(default)]
+    pub labels: Vec<String>,
+}
+
+/// The ~[ffmpeg]~ table.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FfmpegSpec {
+    /// Named intermediate expressions, ~"name = expression"~, evaluated
+    /// in order before the chain.
+    #[serde(default, rename = "let")]
+    pub lets: Vec<String>,
+    /// The chain template: ffmpeg filter syntax with ~{expression}~ slots.
+    pub chain: String,
+}
+
+/// A parsed ~effect.toml~.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectPackage {
+    /// The package format the file is written for (2 today).
+    #[serde(default)]
+    pub format: u32,
+    /// Identity: ~author.name~.
+    pub id: String,
+    /// The display name.
+    #[serde(default)]
+    pub name: String,
+    /// What the package does.
+    #[serde(default)]
+    pub kind: PackageKind,
+    /// The group in the catalogue.
+    #[serde(default)]
+    pub category: String,
+    /// Sort order inside the category.
+    #[serde(default)]
+    pub order: i64,
+    /// The key of the param that acts as the package intensity.
+    #[serde(default)]
+    pub intensity: Option<String>,
+    /// One line about what it does.
+    #[serde(default)]
+    pub description: String,
+    /// Other names the package answers to.
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    /// The parameters.
+    #[serde(default)]
+    pub params: Vec<EffectParam>,
+    /// The ffmpeg backend, when the package has one.
+    #[serde(default)]
+    pub ffmpeg: Option<FfmpegSpec>,
+}
+
+impl EffectPackage {
+    /// Every declared parameter: the value in ~set~, or the default.
+    /// Keys the package does not own are dropped.
+    pub fn resolve(&self, set: &BTreeMap<String, f64>) -> BTreeMap<String, f64> {
+        let mut values = BTreeMap::new();
+        for param in &self.params {
+            let value = set.get(&param.key).copied().unwrap_or(param.default);
+            values.insert(param.key.clone(), value);
+        }
+        values
+    }
+
+    /// The ffmpeg fragment for these parameters, or ~None~ when the
+    /// package has no ffmpeg backend.
+    ///
+    /// ~index~ is the fragment's position in the clip's chain.
+    pub fn ffmpeg_fragment(
+        &self,
+        set: &BTreeMap<String, f64>,
+        index: usize,
+    ) -> Result<Option<String>, String> {
+        let Some(chain) = &self.ffmpeg else {
+            return Ok(None);
+        };
+        let mut env: BTreeMap<String, Value> = self
+            .resolve(set)
+            .into_iter()
+            .map(|(key, value)| (key, Value::Float(value)))
+            .collect();
+        env.insert("index".to_owned(), Value::Int(index as i64));
+        for spec in &chain.lets {
+            let (name, expression) = spec
+                .split_once('=')
+                .ok_or_else(|| format!("let {spec:?} is not 'name = expression'"))?;
+            let name = name.trim().to_owned();
+            let expr = effects_expr::parse(expression.trim())
+                .map_err(|e| format!("let {name}: {e}"))?;
+            let value =
+                effects_expr::eval(&expr, &env).map_err(|e| format!("let {name}: {e}"))?;
+            env.insert(name, value);
+        }
+        let rendered = render_template(&chain.chain, &env).map_err(|e| format!("chain: {e}"))?;
+        Ok(Some(rendered))
+    }
+}
+
+/// The template with every slot evaluated against ~env~.
+fn render_template(template: &str, env: &BTreeMap<String, Value>) -> Result<String, String> {
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let end = after
+            .find('}')
+            .ok_or_else(|| "unclosed { in chain template".to_owned())?;
+        let expr = effects_expr::parse(after[..end].trim())?;
+        let value = effects_expr::eval(&expr, env)?;
+        out.push_str(&value.to_string());
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+/// Every package this build knows about.
+#[derive(Debug, Clone, Default)]
+pub struct EffectCatalogue {
+    packages: BTreeMap<String, EffectPackage>,
+    /// Packages that failed to parse (the message is the reason).
+    pub warnings: Vec<String>,
+}
+
+impl EffectCatalogue {
+    /// The package with this id (or alias).
+    pub fn get(&self, id: &str) -> Option<&EffectPackage> {
+        self.packages.get(id)
+    }
+
+    /// Every package, ordered by id.
+    pub fn packages(&self) -> impl Iterator<Item = &EffectPackage> {
+        self.packages.values()
+    }
+
+    /// Load every package folder under ~dir~ (each with an
+    /// ~effect.toml~). A folder that fails to parse becomes a warning,
+    /// never a hard error: one broken package must not sink the export.
+    pub fn load_dir(dir: &Path) -> EffectCatalogue {
+        let mut catalogue = EffectCatalogue::default();
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return catalogue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let manifest = path.join("effect.toml");
+            let Ok(text) = std::fs::read_to_string(&manifest) else {
+                continue;
+            };
+            match parse_effect_toml(&text) {
+                Ok(package) => {
+                    catalogue.packages.insert(package.id.clone(), package.clone());
+                    for alias in package.aliases.clone() {
+                        catalogue.packages.insert(alias, package.clone());
+                    }
+                }
+                Err(error) => catalogue
+                    .warnings
+                    .push(format!("{}: {error}", manifest.display())),
+            }
+        }
+        catalogue
+    }
+}
+
+/// Parse an ~effect.toml~.
+pub fn parse_effect_toml(text: &str) -> Result<EffectPackage, String> {
+    let doc = parse_toml(text)?;
+    let effect = doc.tables.get("effect").cloned().unwrap_or_default();
+    let package = EffectPackage {
+        format: doc
+            .root
+            .get("format")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(1) as u32,
+        id: string_of(&effect, "id"),
+        name: string_of(&effect, "name"),
+        kind: effect
+            .get("kind")
+            .and_then(|v| v.as_str())
+            .map(parse_kind)
+            .unwrap_or(PackageKind::Effect),
+        category: string_of(&effect, "category"),
+        order: effect.get("order").and_then(|v| v.as_i64()).unwrap_or(0),
+        intensity: effect
+            .get("intensity")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned),
+        description: string_of(&effect, "description"),
+        aliases: effect
+            .get("aliases")
+            .and_then(|v| v.as_array())
+            .map(|items| items.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default(),
+        params: doc
+            .arrays
+            .get("param")
+            .map(|tables| tables.iter().map(parse_param).collect())
+            .unwrap_or_default(),
+        ffmpeg: doc.tables.get("ffmpeg").map(|table| FfmpegSpec {
+            lets: table
+                .get("let")
+                .and_then(|v| v.as_array())
+                .map(|items| {
+                    items.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()
+                })
+                .unwrap_or_default(),
+            chain: string_of(table, "chain"),
+        }),
+    };
+    if package.id.is_empty() {
+        return Err("missing [effect].id".to_owned());
+    }
+    Ok(package)
+}
+
+fn parse_param(table: &BTreeMap<String, TomlValue>) -> EffectParam {
+    EffectParam {
+        key: string_of(table, "key"),
+        label: string_of(table, "label"),
+        group: string_of(table, "group"),
+        kind: table
+            .get("type")
+            .and_then(|v| v.as_str())
+            .map(parse_param_type)
+            .unwrap_or(ParamType::Float),
+        min: table.get("min").and_then(|v| v.as_f64()),
+        max: table.get("max").and_then(|v| v.as_f64()),
+        default: table.get("default").and_then(|v| v.as_f64()).unwrap_or(0.0),
+        step: table.get("step").and_then(|v| v.as_f64()),
+        unit: string_of(table, "unit"),
+        animate: table.get("animate").and_then(|v| v.as_bool()).unwrap_or(false),
+        values: table
+            .get("values")
+            .and_then(|v| v.as_array())
+            .map(|items| items.iter().filter_map(|v| v.as_f64()).collect())
+            .unwrap_or_default(),
+        labels: table
+            .get("labels")
+            .and_then(|v| v.as_array())
+            .map(|items| {
+                items.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()
+            })
+            .unwrap_or_default(),
+    }
+}
+
+fn parse_kind(text: &str) -> PackageKind {
+    match text {
+        "filter" => PackageKind::Filter,
+        "audio" => PackageKind::Audio,
+        "transition" => PackageKind::Transition,
+        "generator" => PackageKind::Generator,
+        _ => PackageKind::Effect,
+    }
+}
+
+fn parse_param_type(text: &str) -> ParamType {
+    match text {
+        "int" => ParamType::Int,
+        "bool" => ParamType::Bool,
+        "enum" => ParamType::Enum,
+        "color" => ParamType::Color,
+        "point" => ParamType::Point,
+        "wheel" => ParamType::Wheel,
+        "curve" => ParamType::Curve,
+        _ => ParamType::Float,
+    }
+}
+
+fn string_of(table: &BTreeMap<String, TomlValue>, key: &str) -> String {
+    table
+        .get(key)
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+// ─── a small TOML reader ───────────────────────────────────────────────────
+//
+// The manifest format is a narrow slice of TOML: tables, arrays of
+// tables, and scalar/array values. A full TOML parser would be a
+// dependency we do not need for a format we read ourselves.
+
+#[derive(Clone, PartialEq, Debug)]
+enum TomlValue {
+    Str(String),
+    Int(i64),
+    Float(f64),
+    Bool(bool),
+    Array(Vec<TomlValue>),
+}
+
+impl TomlValue {
+    fn as_str(&self) -> Option<&str> {
+        match self {
+            TomlValue::Str(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    fn as_i64(&self) -> Option<i64> {
+        match self {
+            TomlValue::Int(n) => Some(*n),
+            TomlValue::Float(x) => Some(*x as i64),
+            _ => None,
+        }
+    }
+
+    fn as_f64(&self) -> Option<f64> {
+        match self {
+            TomlValue::Int(n) => Some(*n as f64),
+            TomlValue::Float(x) => Some(*x),
+            _ => None,
+        }
+    }
+
+    fn as_bool(&self) -> Option<bool> {
+        match self {
+            TomlValue::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+
+    fn as_array(&self) -> Option<&[TomlValue]> {
+        match self {
+            TomlValue::Array(items) => Some(items),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct TomlDoc {
+    root: BTreeMap<String, TomlValue>,
+    tables: BTreeMap<String, BTreeMap<String, TomlValue>>,
+    arrays: BTreeMap<String, Vec<BTreeMap<String, TomlValue>>>,
+}
+
+/// Read the manifest slice of TOML.
+fn parse_toml(text: &str) -> Result<TomlDoc, String> {
+    let mut doc = TomlDoc::default();
+    let mut current: Option<(String, bool)> = None;
+    let mut lines = text.lines().peekable();
+    while let Some(raw) = lines.next() {
+        let line = strip_comment(raw).trim().to_string();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(name) = line.strip_prefix("[[").and_then(|s| s.strip_suffix("]]")) {
+            let name = name.trim().to_owned();
+            doc.arrays.entry(name.clone()).or_default().push(BTreeMap::new());
+            current = Some((name, true));
+            continue;
+        }
+        if let Some(name) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            let name = name.trim().to_owned();
+            doc.tables.entry(name.clone()).or_default();
+            current = Some((name, false));
+            continue;
+        }
+        let (key, mut value_text) = split_key_value(&line)?;
+        let key = key.trim().trim_matches('"').to_owned();
+        value_text = value_text.trim().to_owned();
+        // An array may span lines.
+        if value_text.starts_with('[') && !brackets_balanced(&value_text) {
+            while let Some(next) = lines.next() {
+                let next = strip_comment(next).trim().to_owned();
+                value_text.push(' ');
+                value_text.push_str(&next);
+                if brackets_balanced(&value_text) {
+                    break;
+                }
+            }
+        }
+        let value = parse_toml_value(&value_text)?;
+        match &current {
+            None => {
+                doc.root.insert(key, value);
+            }
+            Some((name, true)) => {
+                if let Some(tables) = doc.arrays.get_mut(name) {
+                    if let Some(last) = tables.last_mut() {
+                        last.insert(key, value);
+                    }
+                }
+            }
+            Some((name, false)) => {
+                if let Some(table) = doc.tables.get_mut(name) {
+                    table.insert(key, value);
+                }
+            }
+        }
+    }
+    Ok(doc)
+}
+
+/// Drop a trailing comment (outside strings).
+fn strip_comment(line: &str) -> &str {
+    let mut in_string = false;
+    let mut escaped = false;
+    for (i, c) in line.char_indices() {
+        match c {
+            '"' if !escaped => in_string = !in_string,
+            '\\' if in_string => escaped = !escaped,
+            _ => escaped = false,
+        }
+        if c == '#' && !in_string {
+            return &line[..i];
+        }
+    }
+    line
+}
+
+/// Split ~key = value~ at the first ~ =~ outside a string.
+fn split_key_value(line: &str) -> Result<(String, String), String> {
+    let mut in_string = false;
+    let mut escaped = false;
+    for (i, c) in line.char_indices() {
+        match c {
+            '"' if !escaped => in_string = !in_string,
+            '\\' if in_string => escaped = !escaped,
+            _ => escaped = false,
+        }
+        if c == '=' && !in_string {
+            return Ok((line[..i].to_owned(), line[i + 1..].to_owned()));
+        }
+    }
+    Err(format!("expected 'key = value', got {line:?}"))
+}
+
+/// Whether every ~[~ is closed by a ~]~ outside strings.
+fn brackets_balanced(text: &str) -> bool {
+    let mut depth = 0i32;
+    let mut in_string = false;
+    let mut escaped = false;
+    for c in text.chars() {
+        match c {
+            '"' if !escaped => in_string = !in_string,
+            '\\' if in_string => escaped = !escaped,
+            _ => escaped = false,
+        }
+        if in_string {
+            continue;
+        }
+        match c {
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            _ => {}
+        }
+    }
+    depth <= 0
+}
+
+fn parse_toml_value(text: &str) -> Result<TomlValue, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("empty value".to_owned());
+    }
+    if let Some(rest) = text.strip_prefix('[') {
+        let inner = rest
+            .strip_suffix(']')
+            .ok_or_else(|| format!("unclosed array {text:?}"))?;
+        let mut items = Vec::new();
+        for part in split_top_level(inner) {
+            let part = part.trim();
+            if part.is_empty() {
+                continue;
+            }
+            items.push(parse_toml_value(part)?);
+        }
+        return Ok(TomlValue::Array(items));
+    }
+    if text.starts_with('"') {
+        let inner = text
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .ok_or_else(|| format!("unclosed string {text:?}"))?;
+        return Ok(TomlValue::Str(unescape(inner)));
+    }
+    match text {
+        "true" => return Ok(TomlValue::Bool(true)),
+        "false" => return Ok(TomlValue::Bool(false)),
+        _ => {}
+    }
+    if let Ok(n) = text.parse::<i64>() {
+        return Ok(TomlValue::Int(n));
+    }
+    if let Ok(x) = text.parse::<f64>() {
+        return Ok(TomlValue::Float(x));
+    }
+    Err(format!("cannot read value {text:?}"))
+}
+
+/// Split on ~,~ at the top level (outside strings and brackets).
+fn split_top_level(text: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    let mut depth = 0i32;
+    let mut in_string = false;
+    let mut escaped = false;
+    for c in text.chars() {
+        match c {
+            '"' if !escaped => in_string = !in_string,
+            '\\' if in_string => escaped = !escaped,
+            _ => escaped = false,
+        }
+        if in_string {
+            current.push(c);
+            continue;
+        }
+        match c {
+            '[' => {
+                depth += 1;
+                current.push(c);
+            }
+            ']' => {
+                depth -= 1;
+                current.push(c);
+            }
+            ',' if depth == 0 => {
+                parts.push(std::mem::take(&mut current));
+            }
+            _ => current.push(c),
+        }
+    }
+    if !current.trim().is_empty() {
+        parts.push(current);
+    }
+    parts
+}
+
+fn unescape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('"') => out.push('"'),
+            Some('\\') => out.push('\\'),
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VINYL: &str = r#"
+format = 2
+
+[effect]
+id = "concat.vinyl"
+name = "Vinyl"
+kind = "audio"
+category = "Tone"
+order = 24
+intensity = "warmth"
+aliases = ["record", "gramophone"]
+description = "Warm, vintage turntable character with band-limited sound."
+
+[[param]]
+key = "warmth"
+label = "Warmth"
+min = 0
+max = 10
+default = 5
+step = 0.5
+
+[ffmpeg]
+chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + warmth * 0.4, 2)},alimiter=limit=0.95"
+"#;
+
+    const CATHEDRAL: &str = r#"
+[effect]
+id = "concat.cathedral"
+name = "Cathedral"
+kind = "audio"
+category = "Space"
+order = 34
+intensity = "size"
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 55
+step = 1
+unit = "%"
+
+[ffmpeg]
+let = [
+  "scale = 0.5 + (size / 100) * 1.5",
+]
+chain = "aecho=0.8:0.9:{round(120 * scale)}|{round(230 * scale)}|{round(390 * scale)}|{round(600 * scale)}:0.6|0.5|0.4|0.3"
+"#;
+
+    #[test]
+    fn parses_a_package_manifest() {
+        let p = parse_effect_toml(VINYL).unwrap();
+        assert_eq!(p.id, "concat.vinyl");
+        assert_eq!(p.name, "Vinyl");
+        assert_eq!(p.kind, PackageKind::Audio);
+        assert_eq!(p.category, "Tone");
+        assert_eq!(p.order, 24);
+        assert_eq!(p.intensity.as_deref(), Some("warmth"));
+        assert_eq!(p.aliases, vec!["record", "gramophone"]);
+        assert_eq!(p.params.len(), 1);
+        assert_eq!(p.params[0].key, "warmth");
+        assert_eq!(p.params[0].default, 5.0);
+        assert_eq!(p.params[0].max, Some(10.0));
+        assert_eq!(p.params[0].step, Some(0.5));
+        assert!(p.ffmpeg.is_some());
+    }
+
+    #[test]
+    fn compiles_the_chain_with_defaults() {
+        let p = parse_effect_toml(VINYL).unwrap();
+        let fragment = p.ffmpeg_fragment(&BTreeMap::new(), 0).unwrap().unwrap();
+        // default warmth = 5 → fixed(2 + 5 * 0.4, 2) = 4.00
+        assert_eq!(
+            fragment,
+            "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g=4.00,alimiter=limit=0.95"
+        );
+    }
+
+    #[test]
+    fn compiles_the_chain_with_applied_values() {
+        let p = parse_effect_toml(VINYL).unwrap();
+        let mut set = BTreeMap::new();
+        set.insert("warmth".to_string(), 10.0);
+        let fragment = p.ffmpeg_fragment(&set, 0).unwrap().unwrap();
+        assert!(fragment.contains("g=6.00"), "{fragment}");
+    }
+
+    #[test]
+    fn lets_are_evaluated_before_the_chain() {
+        let p = parse_effect_toml(CATHEDRAL).unwrap();
+        // size = 55 → scale = 0.5 + 0.55 * 1.5 = 1.325 → 120 * 1.325 = 159
+        let fragment = p.ffmpeg_fragment(&BTreeMap::new(), 0).unwrap().unwrap();
+        assert!(
+            fragment.starts_with("aecho=0.8:0.9:159|"),
+            "{fragment}"
+        );
+    }
+
+    #[test]
+    fn a_package_without_a_backend_has_no_fragment() {
+        let toml = r#"
+[effect]
+id = "concat.adjust"
+name = "Adjust"
+kind = "filter"
+category = "Adjust"
+"#;
+        let p = parse_effect_toml(toml).unwrap();
+        assert!(p.ffmpeg.is_none());
+        assert!(p.ffmpeg_fragment(&BTreeMap::new(), 0).unwrap().is_none());
+        assert!(!p.kind.is_ffmpeg_renderable());
+        assert!(PackageKind::Audio.is_ffmpeg_renderable());
+    }
+
+    #[test]
+    fn multi_line_arrays_parse() {
+        let p = parse_effect_toml(CATHEDRAL).unwrap();
+        assert_eq!(p.ffmpeg.unwrap().lets.len(), 1);
+    }
+
+    #[test]
+    fn comments_are_dropped() {
+        let toml = r##"format = 2 # the version
+[effect]
+id = "a.b" # the id
+"##;
+        let p = parse_effect_toml(toml).unwrap();
+        assert_eq!(p.id, "a.b");
+        assert_eq!(p.format, 2);
+    }
+
+    #[test]
+    fn missing_id_is_an_error() {
+        assert!(parse_effect_toml(r##"[effect]
+name = "x"
+"##).is_err());
+    }
+
+    #[test]
+    fn catalogue_loads_package_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let pkg = dir.path().join("concat.vinyl");
+        std::fs::create_dir_all(&pkg).unwrap();
+        std::fs::write(pkg.join("effect.toml"), VINYL).unwrap();
+        let catalogue = EffectCatalogue::load_dir(dir.path());
+        assert!(catalogue.warnings.is_empty(), "{:?}", catalogue.warnings);
+        assert!(catalogue.get("concat.vinyl").is_some());
+        // Aliases answer too.
+        assert!(catalogue.get("record").is_some());
+    }
+
+    #[test]
+    fn a_broken_package_is_a_warning_not_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let pkg = dir.path().join("broken");
+        std::fs::create_dir_all(&pkg).unwrap();
+        std::fs::write(pkg.join("effect.toml"), "[effect]\nname = \"x\"\n").unwrap();
+        let catalogue = EffectCatalogue::load_dir(dir.path());
+        assert_eq!(catalogue.warnings.len(), 1);
+        assert!(catalogue.get("broken").is_none());
+    }
+}

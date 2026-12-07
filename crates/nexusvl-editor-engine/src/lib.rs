@@ -21,6 +21,8 @@ pub mod compositor;
 pub mod contract;
 pub mod cursor;
 pub mod document;
+pub mod effects;
+pub mod effects_expr;
 pub mod error;
 pub mod export;
 pub mod gpu;

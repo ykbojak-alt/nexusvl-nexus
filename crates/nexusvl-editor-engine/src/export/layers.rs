@@ -139,6 +139,10 @@ pub fn plan(
         return g;
     }
     let mut skipped = 0u32;
+    // ---- effect packages (W-073-P4) ---------------------------------
+    // Packages live in <project>/effects/<author.name>/effect.toml.
+    let catalogue = crate::effects::EffectCatalogue::load_dir(&base_dir.join("effects"));
+    warnings.extend(catalogue.warnings.iter().cloned());
 
     // ---- caps --------------------------------------------------------------
     // Shared with preview via `apply_layer_caps`: keep the TOP
@@ -358,6 +362,12 @@ pub fn plan(
             }
             if clip.flip_v {
                 f.push_str(",vflip");
+            }
+            // W-073-P4: applied effect packages ride the picture. A
+            // package without an ffmpeg backend (Concat's visual ones
+            // are WGSL shaders) warns instead of pretending to render.
+            for fragment in effect_fragments(&catalogue, clip, layer, warnings) {
+                f.push_str(&format!(",{fragment}"));
             }
             // --- E6 transition catalog -----------------------------------
             // `t`/`T` in every expression = output-timeline seconds: clip
@@ -589,6 +599,11 @@ pub fn plan(
             } else if let Some(v) = clip.volume {
                 f.push_str(&format!(",volume={v:.3}"));
             }
+            // W-073-P4: applied effect packages (the audio ones carry an
+            // ffmpeg chain; the rest warn).
+            for fragment in effect_fragments(&catalogue, clip, layer, warnings) {
+                f.push_str(&format!(",{fragment}"));
+            }
             let fi_s = (clip.fade_in_ms.max(0) as f64 / 1000.0).min(out_clip_dur_s);
             let fo_s = (clip.fade_out_ms.max(0) as f64 / 1000.0).min(out_clip_dur_s);
             if fi_s > 0.0 {
@@ -642,6 +657,41 @@ pub fn plan(
     g.clips_skipped += skipped;
     g.layers_rendered = layer_set.len() as u32;
     g
+}
+
+/// The ffmpeg fragments of the clip's applied effect packages, in
+/// application order. Packages that cannot be rendered (no ffmpeg
+/// backend) or are unknown become warnings — never a silent drop.
+fn effect_fragments(
+    catalogue: &crate::effects::EffectCatalogue,
+    clip: &TrackClip,
+    layer: &TrackLayer,
+    warnings: &mut Vec<String>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for (index, effect) in clip.effects.iter().enumerate() {
+        if !effect.enabled {
+            continue;
+        }
+        match catalogue.get(&effect.id) {
+            None => warnings.push(format!(
+                "layer '{}' clip '{}': unknown effect package '{}'",
+                layer.id, clip.id, effect.id
+            )),
+            Some(package) => match package.ffmpeg_fragment(&effect.params, index) {
+                Ok(Some(fragment)) => out.push(fragment),
+                Ok(None) => warnings.push(format!(
+                    "layer '{}' clip '{}': effect package '{}' has no ffmpeg backend — not rendered",
+                    layer.id, clip.id, effect.id
+                )),
+                Err(error) => warnings.push(format!(
+                    "layer '{}' clip '{}': effect package '{}': {error}",
+                    layer.id, clip.id, effect.id
+                )),
+            },
+        }
+    }
+    out
 }
 
 /// `atempo` filter chain covering `speed` — each instance handles
@@ -1141,5 +1191,109 @@ mod tests {
             w.iter().any(|x| x.contains("transform.x") && x.contains("not rendered")),
             "{w:?}"
         );
+    }
+
+    // -- W-073-P4: effect packages reach the filter graph --------------
+
+    const VINYL_TOML: &str = r##"
+[effect]
+id = "concat.vinyl"
+name = "Vinyl"
+kind = "audio"
+category = "Tone"
+
+[[param]]
+key = "warmth"
+label = "Warmth"
+min = 0
+max = 10
+default = 5
+step = 0.5
+
+[ffmpeg]
+chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + warmth * 0.4, 2)},alimiter=limit=0.95"
+"##;
+
+    fn write_package(dir: &Path, id: &str, toml: &str) {
+        let pkg = dir.join("effects").join(id);
+        std::fs::create_dir_all(&pkg).unwrap();
+        std::fs::write(pkg.join("effect.toml"), toml).unwrap();
+    }
+
+    #[test]
+    fn applied_audio_effect_emits_its_chain() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.wav"), b"x").unwrap();
+        write_package(dir.path(), "concat.vinyl", VINYL_TOML);
+        let mut ac = clip("a1", "a.wav", "project");
+        ac.effects = vec![crate::document::AppliedEffect {
+            id: "concat.vinyl".into(),
+            params: std::collections::BTreeMap::from([("warmth".to_string(), 10.0)]),
+            enabled: true,
+        }];
+        let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let f = &g.audio[0].filter;
+        assert!(f.contains("highpass=f=250"), "{f}");
+        // warmth = 10 → fixed(2 + 10 * 0.4, 2) = 6.00
+        assert!(f.contains("g=6.00"), "{f}");
+    }
+
+    #[test]
+    fn a_disabled_effect_is_not_emitted() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.wav"), b"x").unwrap();
+        write_package(dir.path(), "concat.vinyl", VINYL_TOML);
+        let mut ac = clip("a1", "a.wav", "project");
+        ac.effects = vec![crate::document::AppliedEffect {
+            id: "concat.vinyl".into(),
+            params: std::collections::BTreeMap::new(),
+            enabled: false,
+        }];
+        let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert!(!g.audio[0].filter.contains("highpass"), "{}", g.audio[0].filter);
+    }
+
+    #[test]
+    fn unknown_effect_package_warns() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.wav"), b"x").unwrap();
+        let mut ac = clip("a1", "a.wav", "project");
+        ac.effects = vec![crate::document::AppliedEffect {
+            id: "concat.nope".into(),
+            params: std::collections::BTreeMap::new(),
+            enabled: true,
+        }];
+        let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
+        let mut w = Vec::new();
+        let _g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert!(
+            w.iter().any(|x| x.contains("unknown effect package 'concat.nope'")),
+            "{w:?}"
+        );
+    }
+
+    #[test]
+    fn a_visual_package_without_a_backend_warns() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        write_package(
+            dir.path(),
+            "concat.adjust",
+            "[effect]\nid = \"concat.adjust\"\nkind = \"filter\"\ncategory = \"Adjust\"\n",
+        );
+        let mut vc = clip("c1", "v.mp4", "project");
+        vc.effects = vec![crate::document::AppliedEffect {
+            id: "concat.adjust".into(),
+            params: std::collections::BTreeMap::new(),
+            enabled: true,
+        }];
+        let d = doc_with(vec![layer("L1", LayerKind::Video, vec![vc])]);
+        let mut w = Vec::new();
+        let _g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert!(w.iter().any(|x| x.contains("no ffmpeg backend")), "{w:?}");
     }
 }
