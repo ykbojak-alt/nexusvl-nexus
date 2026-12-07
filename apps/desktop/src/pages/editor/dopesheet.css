@@ -76,3 +76,59 @@
 .cp-editor-tracks-dopesheet-vu {
   width: 18px;
 }
+
+/* ── batch 2: editing (CODEX) ─────────────────────────────────────────── */
+.cp-editor-tracks-dopesheet-help {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+/* Editable lane: pointer cursor + a subtle hover tint so a click reads as "add". */
+.cp-editor-tracks-dopesheet-lane.is-editable {
+  cursor: copy;
+  border-radius: 3px;
+}
+.cp-editor-tracks-dopesheet-lane.is-editable:hover {
+  background: color-mix(in srgb, var(--accent, #6b8afd) 6%, transparent);
+}
+/* A key lives inside a zero-width wrap anchored at its x=left%; the diamond and
+   its mini-curve both hang off that anchor, so both track the exact same column
+   the ruler uses (pctForTick). */
+.cp-editor-tracks-dopesheet-kf-wrap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+}
+.cp-editor-tracks-dopesheet-kf-wrap .cp-editor-tracks-keyframe {
+  top: 50%;
+}
+.cp-editor-tracks-keyframe.is-editable {
+  cursor: grab;
+}
+.cp-editor-tracks-keyframe.is-dragging {
+  cursor: grabbing;
+  z-index: 6;
+}
+/* Mini shape beside a non-linear key's diamond: the easing curve, drawn with the
+   engine solver (same as the inspector editor). */
+.cp-editor-tracks-kf-curve {
+  position: absolute;
+  top: 50%;
+  left: 7px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  display: inline-flex;
+  opacity: 0.85;
+}
+.cp-editor-tracks-kf-curve svg {
+  display: block;
+}
+.cp-editor-tracks-kf-curve polyline {
+  fill: none;
+  stroke: var(--accent, #6b8afd);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

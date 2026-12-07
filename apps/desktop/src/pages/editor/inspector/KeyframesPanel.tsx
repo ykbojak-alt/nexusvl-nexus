@@ -98,11 +98,18 @@ export function KeyframesPanel({
   clip,
   tab = "all",
   onPatch,
+  selectedKey,
+  onSelectKey,
 }: {
   clip: TrackClip;
   /** Concat tab: opacity belongs to video, volume/gainDb to audio. */
   tab?: "video" | "audio" | "all";
   onPatch: (patch: Partial<TrackClip>) => void;
+  /* W-075 P2: selection sync with the dopesheet (both optional). */
+  /** The key currently selected elsewhere (dopesheet) → highlight its row. */
+  selectedKey?: { param: string; at: number } | null;
+  /** Selecting a key here raises it so the dopesheet highlights the same key. */
+  onSelectKey?: (key: { param: string; at: number }) => void;
 }) {
   const tracks = clip.keyframes ?? [];
 
@@ -156,6 +163,8 @@ export function KeyframesPanel({
           keys={tr.keys ?? []}
           clip={clip}
           onChange={(keys) => setTrack(tr.param, keys)}
+          selectedAt={selectedKey?.param === tr.param ? selectedKey.at : null}
+          onSelectKey={onSelectKey ? (at) => onSelectKey({ param: tr.param, at }) : undefined}
         />
       ))}
       <Note>{t("Keyframes are sampled on the source timeline and rendered on export.")}</Note>
@@ -168,11 +177,17 @@ function KeyframeTrackRow({
   keys,
   clip,
   onChange,
+  selectedAt,
+  onSelectKey,
 }: {
   param: string;
   keys: ClipKey[];
   clip: TrackClip;
   onChange: (keys: ClipKey[]) => void;
+  /** Tick of the selected key on THIS track (highlight), or null. */
+  selectedAt?: number | null;
+  /** Called when a key row is clicked (raises selection to the dopesheet). */
+  onSelectKey?: (at: number) => void;
 }) {
   const meta = paramMeta(param);
   const sorted = useMemo(() => [...keys].sort((a, b) => a.at - b.at), [keys]);
@@ -203,7 +218,11 @@ function KeyframeTrackRow({
       <Subhead>{t(paramLabel(param))}</Subhead>
       <div className="cx-kf-keys">
         {sorted.map((k, i) => (
-          <div key={i} className="cx-kf-key">
+          <div
+            key={i}
+            className={`cx-kf-key${selectedAt != null && selectedAt === k.at ? " is-selected" : ""}`}
+            onPointerDownCapture={() => onSelectKey?.(k.at)}
+          >
             <Param
               label={t("Time")}
               value={Math.round(outMsAtContentTick(clip, k.at))}

@@ -965,5 +965,6 @@
   "Start frame {n} is past the last frame": "시작 프레임 {n}이(가) 마지막 프레임을 넘었습니다",
   "Lower the start frame to include pairs, or set it to 0 to run from the top.": "시작 프레임을 낮추면 쌍이 포함됩니다. 0으로 설정하면 처음부터 실행합니다.",
   "Heard in the preview and on export": "미리보기와 내보내기에서 재생됨",
-  "Rendered on export only": "내보낼 때만 렌더링됨"
+  "Rendered on export only": "내보낼 때만 렌더링됨",
+  "Drag to move · right-click to delete": "드래그하여 이동 · 마우스 오른쪽 버튼으로 삭제"
 }

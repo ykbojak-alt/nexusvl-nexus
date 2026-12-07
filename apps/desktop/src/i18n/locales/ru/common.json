@@ -956,5 +956,6 @@
   "Start frame {n} is past the last frame": "Начальный кадр {n} за последним кадром",
   "Lower the start frame to include pairs, or set it to 0 to run from the top.": "Уменьшите начальный кадр, чтобы включить пары, или поставьте 0, чтобы начать с начала.",
   "Heard in the preview and on export": "Слышен в превью и на экспорте",
-  "Rendered on export only": "Рисуется только на экспорте"
+  "Rendered on export only": "Рисуется только на экспорте",
+  "Drag to move · right-click to delete": "Перетащите, чтобы сдвинуть · правый клик — удалить"
 }

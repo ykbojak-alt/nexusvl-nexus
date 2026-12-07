@@ -80,3 +80,11 @@
   color: var(--cx-fg);
   font-weight: 600;
 }
+
+/* W-075 P2: a key row selected in the dopesheet reads as selected here too. */
+.cx-kf-key.is-selected {
+  outline: 1px solid var(--cx-accent);
+  outline-offset: 1px;
+  border-radius: var(--cx-r-sm);
+  background: var(--cx-field-hover);
+}

@@ -965,5 +965,6 @@
   "Start frame {n} is past the last frame": "開始フレーム {n} は最後のフレームを超えています",
   "Lower the start frame to include pairs, or set it to 0 to run from the top.": "開始フレームを下げるとペアが含まれます。0 にすると最初から実行します。",
   "Heard in the preview and on export": "プレビューと書き出しで再生",
-  "Rendered on export only": "書き出し時のみ描画"
+  "Rendered on export only": "書き出し時のみ描画",
+  "Drag to move · right-click to delete": "ドラッグで移動 · 右クリックで削除"
 }
