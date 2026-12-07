@@ -622,3 +622,53 @@ fn e2e_preview_matches_export_fill_crop() {
 
     assert_preview_export_parity(tmp.path(), &proj, doc, "fillcrop.mp4", true);
 }
+
+/// W-075: the preview decodes a clip's audio through the effect chain, so
+/// an audio effect is audible here and not only on export.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn preview_audio_effect_chain_changes_the_pcm() {
+    use nexusvl_editor_engine::preview::{AudioDecoder, FfmpegAudioDecoder};
+    let Some(ff) = ffmpeg() else {
+        panic!("ffmpeg required for this test");
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let wav = tmp.path().join("tone.wav");
+    let st = std::process::Command::new(&ff)
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=1",
+            "-c:a",
+            "pcm_s16le",
+        ])
+        .arg(&wav)
+        .status()
+        .unwrap();
+    assert!(st.success(), "tone fixture failed");
+
+    let rms = |v: &[f32]| -> f64 {
+        if v.is_empty() {
+            return 0.0;
+        }
+        (v.iter().map(|x| (*x as f64) * (*x as f64)).sum::<f64>() / v.len() as f64).sqrt()
+    };
+
+    let mut plain = FfmpegAudioDecoder::new(&ff, &wav);
+    let mut filtered = FfmpegAudioDecoder::new_with_chain(&ff, &wav, "highpass=f=8000");
+    let a = plain.decode_span(0, 500).unwrap();
+    let b = filtered.decode_span(0, 500).unwrap();
+    assert!(!a.is_empty() && !b.is_empty(), "both decoders must return audio");
+    // A 440 Hz tone through an 8 kHz high-pass must be far quieter.
+    assert!(
+        rms(&b) < rms(&a) * 0.2,
+        "the high-pass must quiet the tone: plain {} filtered {}",
+        rms(&a),
+        rms(&b)
+    );
+}

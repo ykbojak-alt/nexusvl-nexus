@@ -352,6 +352,11 @@ impl PreviewSession {
             ))),
             _ => None,
         };
+        // W-075: the applied audio effect packages become an ffmpeg chain
+        // the preview decodes through - an audio effect is audible here as
+        // well as on export.
+        let effect_catalogue =
+            crate::effects::EffectCatalogue::for_project(&base.join("effects"));
         let mut audio_specs: Vec<AudioDecoderSpec> = Vec::new();
         {
             let mut seen = HashSet::new();
@@ -360,7 +365,15 @@ impl PreviewSession {
                     continue;
                 }
                 for clip in &layer.clips {
-                    if !seen.insert(clip.source.file.clone())
+                    // The clip's audio effect packages compile into one ffmpeg
+                    // chain. The dedup key carries it: two clips of the same
+                    // file with different effects need different decoders.
+                    let chain = audio_effect_chain(&effect_catalogue, clip);
+                    let key = match &chain {
+                        Some(c) => format!("{}\u{1}{c}", clip.source.file),
+                        None => clip.source.file.clone(),
+                    };
+                    if !seen.insert(key)
                         || !kept_audio_files.contains(&clip.source.file)
                         || !crate::document::is_safe_project_rel(&clip.source.file)
                     {
@@ -386,12 +399,21 @@ impl PreviewSession {
                         ));
                         continue;
                     }
+                    let decoder: Box<dyn AudioDecoder> = match &chain {
+                        Some(c) => Box::new(FfmpegAudioDecoder::new_with_chain(
+                            tools.ffmpeg.clone(),
+                            path.clone(),
+                            c.clone(),
+                        )),
+                        None => Box::new(FfmpegAudioDecoder::new(
+                            tools.ffmpeg.clone(),
+                            path.clone(),
+                        )),
+                    };
                     audio_specs.push(AudioDecoderSpec {
                         file: clip.source.file.clone(),
-                        decoder: Box::new(FfmpegAudioDecoder::new(
-                            tools.ffmpeg.clone(),
-                            path,
-                        )),
+                        decoder,
+                        effect_chain: chain,
                     });
                 }
             }
@@ -631,30 +653,48 @@ impl PreviewSession {
         } else {
             crate::textclips::merge_into(cap_remapped, tc_items, tc_styles)
         };
-        // W-073-P4: an applied effect package renders through an ffmpeg
-        // chain — the export builds it, the preview (which mixes PCM in
-        // Rust) cannot. Say so per clip instead of letting the user
-        // expect a sound that will not be there.
+        // W-075: an applied AUDIO effect package renders in the preview
+        // too — the clip's audio is decoded through the same ffmpeg chain
+        // the export builds. A visual package still cannot be drawn here,
+        // and a package the engine cannot render at all is a plain
+        // warning. Say which is which instead of a blanket "not in
+        // preview".
         {
             let catalogue =
                 crate::effects::EffectCatalogue::for_project(&project_dir.join("effects"));
             for layer in &doc.tracks.layers {
+                let is_audio_layer = layer.render_kind() == LayerKind::Audio;
                 for clip in &layer.clips {
+                    let chain = audio_effect_chain(&catalogue, clip);
+                    let chain_applied = is_audio_layer
+                        && chain.as_ref().is_some_and(|c| {
+                            audio_set.layers.iter().any(|s| {
+                                s.file == clip.source.file
+                                    && s.effect_chain.as_deref() == Some(c.as_str())
+                            })
+                        });
                     for effect in clip.effects.iter().filter(|e| e.enabled) {
-                        let renders = catalogue
-                            .get(&effect.id)
-                            .and_then(|package| package.ffmpeg.as_ref())
-                            .is_some();
+                        let Some(package) = catalogue.get(&effect.id) else {
+                            warnings.push(format!(
+                                "layer '{}' clip '{}': unknown effect package '{}'",
+                                layer.id, clip.id, effect.id
+                            ));
+                            continue;
+                        };
+                        if package.ffmpeg.is_none() {
+                            warnings.push(format!(
+                                "layer '{}' clip '{}': effect package '{}' has no ffmpeg backend — not rendered",
+                                layer.id, clip.id, effect.id
+                            ));
+                            continue;
+                        }
+                        if chain_applied && package.kind.is_audio() {
+                            // Audible here and on export — nothing to warn about.
+                            continue;
+                        }
                         warnings.push(format!(
-                            "layer '{}' clip '{}': effect package '{}' {}",
-                            layer.id,
-                            clip.id,
-                            effect.id,
-                            if renders {
-                                "renders on export only — not in preview"
-                            } else {
-                                "has no ffmpeg backend — not rendered"
-                            }
+                            "layer '{}' clip '{}': effect package '{}' renders on export only — not in preview",
+                            layer.id, clip.id, effect.id
                         ));
                     }
                 }
@@ -1478,6 +1518,42 @@ impl PreviewSession {
     }
 }
 
+/// The ffmpeg audio chain of a clip's applied audio effect packages —
+/// what the preview decodes the clip through (W-075). `None` when the clip
+/// carries no audio package.
+///
+/// The chain is the same one the export builds, so an audio effect sounds
+/// the same in the preview and in the rendered file.
+fn audio_effect_chain(
+    catalogue: &crate::effects::EffectCatalogue,
+    clip: &crate::document::TrackClip,
+) -> Option<String> {
+    let mut parts: Vec<String> = Vec::new();
+    for (index, effect) in clip.effects.iter().enumerate() {
+        if !effect.enabled {
+            continue;
+        }
+        let Some(package) = catalogue.get(&effect.id) else {
+            continue;
+        };
+        if !package.kind.is_audio() {
+            continue;
+        }
+        if let Ok(Some(fragment)) = package.ffmpeg_fragment_with_env(
+            &effect.params,
+            index,
+            &std::collections::BTreeMap::new(),
+        ) {
+            parts.push(fragment);
+        }
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(","))
+    }
+}
+
 fn camera_file(doc: &RenderDocument, base: &std::path::Path) -> Option<PathBuf> {
     let name = doc.tracks.camera.file.as_ref().or(doc.source.camera.as_ref())?;
     let p = base.join(name);
@@ -1939,6 +2015,77 @@ mod tests {
     }
 
     #[test]
+    fn audio_effect_chain_is_the_export_chain() {
+        let catalogue = crate::effects::EffectCatalogue::builtin();
+        let mut d = audio_doc(false, None);
+        d.tracks.layers[0].clips[0].effects = vec![crate::document::AppliedEffect {
+            id: "concat.vinyl".into(),
+            params: std::collections::BTreeMap::new(),
+            enabled: true,
+        }];
+        let clip = &d.tracks.layers[0].clips[0];
+        let chain = audio_effect_chain(&catalogue, clip).expect("a chain");
+        assert!(chain.contains("highpass=f=250"), "{chain}");
+        // The export builds the same fragment for the same package and
+        // position - one chain, two consumers.
+        let fragment = catalogue
+            .get("concat.vinyl")
+            .unwrap()
+            .ffmpeg_fragment(&std::collections::BTreeMap::new(), 0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(chain, fragment, "the preview decodes through the export's chain");
+    }
+
+    #[test]
+    fn an_applied_audio_effect_is_audible_in_the_preview() {
+        let catalogue = crate::effects::EffectCatalogue::builtin();
+        let mut d = audio_doc(false, None);
+        d.tracks.layers[0].clips[0].effects = vec![crate::document::AppliedEffect {
+            id: "concat.vinyl".into(),
+            params: std::collections::BTreeMap::new(),
+            enabled: true,
+        }];
+        let chain = audio_effect_chain(&catalogue, &d.tracks.layers[0].clips[0]).expect("a chain");
+        // The decoder runs the chain → the effect is audible here and on
+        // export, so the preview must not warn that it is missing.
+        let s = audio_session(
+            d.clone(),
+            AudioDecoderSet {
+                layers: vec![AudioDecoderSpec {
+                    file: "vo.wav".into(),
+                    decoder: Box::new(ConstAudio(0.5)),
+                    effect_chain: Some(chain),
+                }],
+                ..Default::default()
+            },
+        );
+        assert!(
+            !s.warnings().iter().any(|w| w.contains("not in preview")),
+            "{:?}",
+            s.warnings()
+        );
+        // Without the chain the preview really cannot render it - and it
+        // says so.
+        let s2 = audio_session(
+            d,
+            AudioDecoderSet {
+                layers: vec![AudioDecoderSpec {
+                    file: "vo.wav".into(),
+                    decoder: Box::new(ConstAudio(0.5)),
+                    effect_chain: None,
+                }],
+                ..Default::default()
+            },
+        );
+        assert!(
+            s2.warnings().iter().any(|w| w.contains("not in preview")),
+            "{:?}",
+            s2.warnings()
+        );
+    }
+
+    #[test]
     fn audio_silent_without_bus() {
         let mut s = session(); // open_with_decoders → no audio set
         assert!(!s.has_audio());
@@ -1956,6 +2103,7 @@ mod tests {
                 layers: vec![AudioDecoderSpec {
                     file: "vo.wav".into(),
                     decoder: Box::new(ConstAudio(0.5)),
+                    effect_chain: None,
                 }],
                 ..Default::default()
             },
@@ -1984,6 +2132,7 @@ mod tests {
                 layers: vec![AudioDecoderSpec {
                     file: "vo.wav".into(),
                     decoder: Box::new(ConstAudio(0.5)),
+                    effect_chain: None,
                 }],
                 ..Default::default()
             },

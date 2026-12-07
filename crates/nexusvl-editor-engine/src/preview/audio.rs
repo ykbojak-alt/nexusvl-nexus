@@ -95,6 +95,9 @@ pub struct AudioDecoderSpec {
     /// Project-relative `ClipSource.file` the audio clips reference.
     pub file: String,
     pub decoder: Box<dyn AudioDecoder>,
+    /// The ffmpeg audio chain this decoder runs (the clip's applied
+    /// audio effect packages, W-075). `None` = a straight decode.
+    pub effect_chain: Option<String>,
 }
 
 /// Everything a host can inject for the audio bus.
@@ -115,11 +118,33 @@ pub struct AudioDecoderSet {
 pub struct FfmpegAudioDecoder {
     ffmpeg: PathBuf,
     input: PathBuf,
+    /// ffmpeg audio filter chain applied while decoding (the clip's
+    /// applied audio effect packages, W-075). Empty = straight decode.
+    chain: Option<String>,
 }
 
 impl FfmpegAudioDecoder {
     pub fn new(ffmpeg: impl Into<PathBuf>, input: impl Into<PathBuf>) -> Self {
-        FfmpegAudioDecoder { ffmpeg: ffmpeg.into(), input: input.into() }
+        FfmpegAudioDecoder {
+            ffmpeg: ffmpeg.into(),
+            input: input.into(),
+            chain: None,
+        }
+    }
+
+    /// A decoder that runs the source through an ffmpeg audio filter
+    /// chain - the preview's way of making an applied audio effect
+    /// audible (the export builds the same chain).
+    pub fn new_with_chain(
+        ffmpeg: impl Into<PathBuf>,
+        input: impl Into<PathBuf>,
+        chain: impl Into<String>,
+    ) -> Self {
+        FfmpegAudioDecoder {
+            ffmpeg: ffmpeg.into(),
+            input: input.into(),
+            chain: Some(chain.into()),
+        }
     }
 }
 
@@ -137,9 +162,14 @@ impl AudioDecoder for FfmpegAudioDecoder {
             "-ss", &format!("{secs:.3}"),
             "-t", &format!("{dur_s:.3}"),
             "-i", &self.input.display().to_string(),
-            "-vn", "-f", "f32le", "-ac", "2", "-ar", "48000",
-            "pipe:1",
+            "-vn",
         ]);
+        if let Some(chain) = &self.chain {
+            if !chain.trim().is_empty() {
+                cmd.args(["-af", chain]);
+            }
+        }
+        cmd.args(["-f", "f32le", "-ac", "2", "-ar", "48000", "pipe:1"]);
         crate::no_window(&mut cmd);
         let out = cmd
             .output()
