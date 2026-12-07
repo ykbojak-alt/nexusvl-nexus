@@ -912,5 +912,17 @@
   "This effect applies to video clips": "このエフェクトは映像クリップに適用されます",
   "This clip cannot take effects": "このクリップはエフェクトを適用できません",
   "Applied audio effects": "適用中の音声エフェクト",
-  "{n} applied": "{n} 適用済み"
+  "{n} applied": "{n} 適用済み",
+  "Keyframe value": "キーフレーム値",
+  "Keyframes": "キーフレーム",
+  "Time": "時間",
+  "Value": "値",
+  "Linear": "リニア",
+  "Ease in": "イーズイン",
+  "Ease out": "イーズアウト",
+  "Add key": "キーを追加",
+  "Remove key": "キーを削除",
+  "No keyframes yet — add a track to animate a property.": "キーフレームはまだありません — トラックを追加してプロパティをアニメーション化します。",
+  "Keyframes are sampled on the source timeline and rendered on export.": "キーフレームはソースのタイムラインでサンプリングされ、書き出し時にレンダリングされます。",
+  "{n} keys": "{n} 個のキー"
 }

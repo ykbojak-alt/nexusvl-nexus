@@ -1340,3 +1340,51 @@
 .cp-silence-dur { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .cp-silence-actions { display: flex; justify-content: flex-end; }
 .cp-silence-empty { padding: 24px; text-align: center; color: var(--ink-3); }
+
+/* W-074 P8: keyframe diamonds on the ruler for the selected clip. */
+.cp-editor-tracks-keyframe {
+  position: absolute;
+  top: 6px;
+  width: 9px;
+  height: 9px;
+  margin: 0;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--accent, #6b8afd);
+  border: 1px solid var(--bg-0, #151517);
+  border-radius: 1px;
+  cursor: pointer;
+  z-index: 3;
+  padding: 0;
+}
+.cp-editor-tracks-keyframe:hover {
+  background: var(--accent-2, #8aa6ff);
+}
+.cp-editor-tracks-keyframe.is-selected {
+  background: var(--ink-0, #f5f5f7);
+  box-shadow: 0 0 0 1px var(--accent, #6b8afd);
+}
+.cp-editor-tracks-keyframe:focus-visible {
+  outline: 2px solid var(--accent, #6b8afd);
+  outline-offset: 1px;
+}
+.cp-editor-tracks-keyframe-panel {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+.cp-editor-tracks-keyframe-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cp-editor-tracks-keyframe-param {
+  font-weight: 600;
+  font-size: 12px;
+}
+.cp-editor-tracks-keyframe-easing {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 11px;
+  text-transform: capitalize;
+}

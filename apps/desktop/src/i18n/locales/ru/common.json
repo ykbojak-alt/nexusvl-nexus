@@ -903,5 +903,17 @@
   "This effect applies to video clips": "Этот эффект применяется к видеоклипам",
   "This clip cannot take effects": "Этот клип не принимает эффекты",
   "Applied audio effects": "Применённые аудиоэффекты",
-  "{n} applied": "Применено: {n}"
+  "{n} applied": "Применено: {n}",
+  "Keyframe value": "Значение кейфрейма",
+  "Keyframes": "Кейфреймы",
+  "Time": "Время",
+  "Value": "Значение",
+  "Linear": "Линейно",
+  "Ease in": "Плавный вход",
+  "Ease out": "Плавный выход",
+  "Add key": "Добавить ключ",
+  "Remove key": "Удалить ключ",
+  "No keyframes yet — add a track to animate a property.": "Кейфреймов пока нет — добавьте дорожку, чтобы анимировать свойство.",
+  "Keyframes are sampled on the source timeline and rendered on export.": "Кейфреймы сэмплируются на исходной шкале времени и рендерятся при экспорте.",
+  "{n} keys": "ключей: {n}"
 }

@@ -900,5 +900,17 @@
   "This effect applies to video clips": "This effect applies to video clips",
   "This clip cannot take effects": "This clip cannot take effects",
   "Applied audio effects": "Applied audio effects",
-  "{n} applied": "{n} applied"
+  "{n} applied": "{n} applied",
+  "Keyframe value": "Keyframe value",
+  "Keyframes": "Keyframes",
+  "Time": "Time",
+  "Value": "Value",
+  "Linear": "Linear",
+  "Ease in": "Ease in",
+  "Ease out": "Ease out",
+  "Add key": "Add key",
+  "Remove key": "Remove key",
+  "No keyframes yet — add a track to animate a property.": "No keyframes yet — add a track to animate a property.",
+  "Keyframes are sampled on the source timeline and rendered on export.": "Keyframes are sampled on the source timeline and rendered on export.",
+  "{n} keys": "{n} keys"
 }

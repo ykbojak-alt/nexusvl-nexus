@@ -89,6 +89,7 @@ import {
   DEFAULT_CAPTION_STYLE,
 } from "./tracks";
 import { Filmstrip, Waveform } from "./clipMedia";
+import { outMsAtContentTick, ticksToMs } from "./keyframes";
 
 // Minimum visible span when zoomed in — 1 s keeps clips grabbable.
 const MIN_SPAN_MS = MIN_VIEW_SPAN_MS;
@@ -921,6 +922,44 @@ export function TracksPanel({
     }
     return null;
   }, [layers, selectedClipId]);
+
+  // ---- W-074 P8: keyframe diamonds on the ruler (selected clip) ----
+  // (t.param, tick) of the key opened in the edit panel; cleared when the
+  // selection moves to another clip so a stale diamond can't be edited.
+  const [selKey, setSelKey] = useState<{ param: string; at: number } | null>(null);
+  useEffect(() => {
+    setSelKey(null);
+  }, [selectedClipId]);
+  const selKeyState = useMemo(() => {
+    if (!selected || !selKey) return null;
+    const track = (selected.clip.keyframes ?? []).find((tr) => tr.param === selKey.param);
+    const index = track?.keys?.findIndex((k) => k.at === selKey.at) ?? -1;
+    if (!track || index < 0) return null;
+    const key = track.keys![index];
+    return { param: track.param, index, at: key.at, value: key.value, easing: key.easing };
+  }, [selected, selKey]);
+  // Write a keyframe value: replace that param's key list on the clip and hand
+  // the whole layer array to onChange (the P8 rule: edit writes clip.keyframes).
+  const setKeyframeValue = useCallback(
+    (param: string, index: number, value: number) => {
+      if (!selected) return;
+      const clip = selected.clip;
+      const tracks = clip.keyframes ?? [];
+      const nextTracks = tracks.map((tr) =>
+        tr.param === param
+          ? { ...tr, keys: (tr.keys ?? []).map((k, i) => (i === index ? { ...k, value } : k)) }
+          : tr,
+      );
+      onChange(
+        layers.map((l) =>
+          l.id === selected.layer.id
+            ? { ...l, clips: l.clips.map((c) => (c.id === clip.id ? { ...c, keyframes: nextTracks } : c)) }
+            : l,
+        ),
+      );
+    },
+    [selected, layers, onChange],
+  );
   // Split is valid only when the playhead sits inside the clip with ≥0.1s each side.
   const canSplit =
     !!selected &&
@@ -1259,6 +1298,44 @@ export function TracksPanel({
                 <Icon icon={Flag01Icon} size={12} className="cp-editor-tracks-marker-flag" />
               </span>
             ))}
+            {/* Keyframe diamonds for the selected clip: one per key on each
+               param track, positioned by the inverse content→output bridge. */}
+            {selected &&
+              (selected.clip.keyframes ?? []).flatMap((tr) =>
+                (tr.keys ?? []).map((k) => {
+                  const out = outMsAtContentTick(selected.clip, k.at);
+                  const isSel = selKey?.param === tr.param && selKey.at === k.at;
+                  const easing = k.easing?.type ?? "linear";
+                  return (
+                    <span
+                      key={`${tr.param}@${k.at}`}
+                      className={`cp-editor-tracks-keyframe${isSel ? " is-selected" : ""}`}
+                      style={{ left: `${viewPct(view, out)}%` }}
+                      data-param={tr.param}
+                      data-at={k.at}
+                      title={`${tr.param} · ${k.value} · ${easing}`}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${t("Keyframe")}: ${tr.param} ${k.value} (${easing})`}
+                      onPointerDown={(e) => {
+                        // Keep the ruler pan/seek from also claiming the click.
+                        e.stopPropagation();
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelKey({ param: tr.param, at: k.at });
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setSelKey({ param: tr.param, at: k.at });
+                        }
+                      }}
+                    />
+                  );
+                }),
+              )}
             {/* Snap guide: a thin accent line at the snapped boundary while a
                drag is in flight (see `snapLineMs`). */}
             {(drag || markerDrag) && snapLineMs !== null && (
@@ -1479,6 +1556,29 @@ export function TracksPanel({
           )}
         </div>
       </div>
+
+      {selKeyState && (
+        <div className="cp-editor-tracks-keyframe-panel" role="group" aria-label={t("Keyframe")}>
+          <div className="cp-editor-tracks-keyframe-head">
+            <span className="cp-editor-tracks-hint">{t("Keyframe")}</span>
+            <span className="cp-editor-tracks-keyframe-param">{selKeyState.param}</span>
+            <span className="cp-editor-tracks-hint">{formatMs(ticksToMs(selKeyState.at))}</span>
+            <span className="cp-editor-tracks-keyframe-easing">
+              {selKeyState.easing?.type ?? "linear"}
+            </span>
+          </div>
+          <NumberInput
+            size="sm"
+            label={t("Keyframe value")}
+            value={selKeyState.value}
+            step={0.1}
+            onValueChange={(v) => {
+              if (v === null) return;
+              setKeyframeValue(selKeyState.param, selKeyState.index, v);
+            }}
+          />
+        </div>
+      )}
 
       <div className="cp-editor-tracks-markers">
         <div className="cp-editor-tracks-markers-head">

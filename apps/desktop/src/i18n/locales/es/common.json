@@ -912,5 +912,17 @@
   "This effect applies to video clips": "Este efecto se aplica a clips de vídeo",
   "This clip cannot take effects": "Este clip no admite efectos",
   "Applied audio effects": "Efectos de audio aplicados",
-  "{n} applied": "{n} aplicados"
+  "{n} applied": "{n} aplicados",
+  "Keyframe value": "Valor del fotograma clave",
+  "Keyframes": "Fotogramas clave",
+  "Time": "Tiempo",
+  "Value": "Valor",
+  "Linear": "Lineal",
+  "Ease in": "Entrada suave",
+  "Ease out": "Salida suave",
+  "Add key": "Añadir clave",
+  "Remove key": "Eliminar clave",
+  "No keyframes yet — add a track to animate a property.": "Aún no hay fotogramas clave: añade una pista para animar una propiedad.",
+  "Keyframes are sampled on the source timeline and rendered on export.": "Los fotogramas clave se muestrean en la línea de tiempo de origen y se renderizan al exportar.",
+  "{n} keys": "{n} claves"
 }
