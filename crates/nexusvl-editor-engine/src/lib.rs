@@ -28,6 +28,7 @@ pub mod layout;
 pub mod media;
 pub mod preview;
 pub mod scene;
+pub mod time;
 pub mod timeline;
 pub mod textclips;
 pub mod zoom;
@@ -50,13 +51,19 @@ pub use contract::{load_project, validate_document, validate_project, Compatibil
 pub use document::{
     AnnotationTrack, BurnMode, CameraLayout, CameraTrack, Canvas, CaptionTrack, ClickPulse,
     ClipSource, ClipSourceKind, ClipTransition, CursorRender, CursorSmoothing, CursorTrackRef,
-    Deadzone, ExportMetadata, ExportResolution, ExportSettings, ExportThumbnail, LayerKind,
-    PreviewConfig, RenderDocument, RenderMode, RenderSource, ScreenTrack, RenderTimeline, Segment,
-    SpeedLimit, TrackClip, TrackLayer, TrackMarker, TrackRender, TrackSet, Transform,
-    TransitionKind, ZoomKeyframe,
+    Deadzone, ExportMetadata, ExportResolution, ExportSettings, ExportThumbnail, LaneKind,
+    LaneSize, LayerKind, PreviewConfig, RenderDocument, RenderMode, RenderSource, ScreenTrack,
+    RenderTimeline, Segment, Sequence, SpeedLimit, TrackClip, TrackLayer, TrackMarker,
+    TrackRender, TrackSet, Transform, TransitionKind, ZoomKeyframe,
     ZoomTrack, RENDER_SCHEMA_VERSION, is_safe_project_rel,
 };
 pub use error::EngineError;
+pub use time::{
+    ms_to_ticks, seconds_to_ticks, ticks_to_ms, ticks_to_seconds, Rate, Tick, TickDur,
+    FPS_24, FPS_25, FPS_30, FPS_50, FPS_59_94, FPS_60, FPS_119_88, FPS_120, FILM_NTSC,
+    HZ_44_100, HZ_48_000, HZ_96_000, HZ_192_000, NTSC_30, NTSC_60, PAL, TICKS_PER_MS,
+    TICKS_PER_SECOND, TICK_LIMIT,
+};
 pub use export::{
     export_headless, export_headless_ex, ExportEvent, ExportHooks, ExportReport, ExportRequest,
     FallbackEntry,

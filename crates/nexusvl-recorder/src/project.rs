@@ -481,23 +481,36 @@ impl ProjectStore {
     /// in `nexusvl-editor-engine` which depends on this crate, so the
     /// recorder store keeps the artifact value-level only.
     /// Missing file → `None`; parse failure → error.
+    ///
+    /// W-073-P2a: the returned doc is always migrated in-memory to the
+    /// v2 multi-sequence shape ([`crate::layers_doc::migrate_on_load`]) —
+    /// `sequences`/`activeSequence` are canonical, top-level
+    /// `layers`/`markers` mirror the active sequence.
     pub fn load_layers(&self, id: &str) -> Result<Option<serde_json::Value>> {
         let path = self.project_dir(id)?.join("layers.json");
         match std::fs::read(&path) {
-            Ok(raw) => serde_json::from_slice(&raw)
-                .map(Some)
-                .with_context(|| format!("layers.json is not valid: {}", path.display())),
+            Ok(raw) => {
+                let mut doc: serde_json::Value = serde_json::from_slice(&raw)
+                    .with_context(|| format!("layers.json is not valid: {}", path.display()))?;
+                crate::layers_doc::migrate_on_load(&mut doc);
+                Ok(Some(doc))
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e).with_context(|| format!("cannot read {}", path.display())),
         }
     }
 
-    /// Atomically write `layers.json` (`{"version":1,"layers":[…]}` shape
-    /// is the caller's contract — the engine defines it).
+    /// Atomically write `layers.json`. The doc is normalized to the v2
+    /// multi-sequence shape first
+    /// ([`crate::layers_doc::prepare_for_save`]): legacy flat docs are
+    /// wrapped into `sequences[0]` and the top-level `layers`/`markers`
+    /// mirror is synced into the active sequence.
     pub fn save_layers(&self, id: &str, doc: &serde_json::Value) -> Result<()> {
         let dir = self.project_dir(id)?;
         std::fs::create_dir_all(&dir)?;
-        let bytes = serde_json::to_vec_pretty(doc)?;
+        let mut doc = doc.clone();
+        crate::layers_doc::prepare_for_save(&mut doc);
+        let bytes = serde_json::to_vec_pretty(&doc)?;
         atomic_write(&dir.join("layers.json"), &bytes)?;
         Ok(())
     }
@@ -518,7 +531,7 @@ impl ProjectStore {
         let _guard = self.manifest_write.lock().unwrap_or_else(|e| e.into_inner());
         let mut doc = self
             .load_layers(id)?
-            .unwrap_or_else(|| serde_json::json!({"version": 1, "layers": []}));
+            .unwrap_or_else(crate::layers_doc::empty_doc);
         if doc.get("layers").and_then(serde_json::Value::as_array).is_none() {
             doc["layers"] = serde_json::json!([]);
         }
@@ -547,16 +560,29 @@ impl ProjectStore {
         if path.is_file() {
             return Ok(());
         }
+        // v2 shape (W-073-P2a): the lanes live in sequences[0] AND in
+        // the top-level mirror — save_layers' prepare_for_save keeps
+        // both in sync.
+        let lane = |id: &str, kind: &str, name: &str| {
+            serde_json::json!({
+                "id": id, "kind": kind, "name": name,
+                "enabled": true, "locked": false, "opacity": 1,
+                "blend": "normal", "muted": false, "size": "auto",
+                "clips": []
+            })
+        };
+        let video = lane("lyr_video_1", "video", "Video 1");
+        let audio = lane("lyr_audio_1", "audio", "Audio 1");
         let doc = serde_json::json!({
-            "version": 1,
-            "layers": [
-                { "id": "lyr_video_1", "kind": "video", "name": "Video 1",
-                  "enabled": true, "locked": false, "opacity": 1, "blend": "normal",
-                  "clips": [] },
-                { "id": "lyr_audio_1", "kind": "audio", "name": "Audio 1",
-                  "enabled": true, "locked": false, "opacity": 1, "blend": "normal",
-                  "clips": [] }
-            ]
+            "version": 2,
+            "activeSequence": 0,
+            "sequences": [{
+                "id": "seq_1", "name": "Sequence 1",
+                "layers": [video.clone(), audio.clone()],
+                "markers": []
+            }],
+            "layers": [video, audio],
+            "markers": []
         });
         let bytes = serde_json::to_vec_pretty(&doc)?;
         atomic_write(&path, &bytes)?;

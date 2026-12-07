@@ -265,7 +265,14 @@ fn plan_clip(
     Some(ClipPlan {
         layer_index: li,
         layer_id: layer.id.clone(),
-        layer_kind: layer.kind,
+        // Untyped lanes (W-073-P2a): an inline text payload makes the
+        // clip a text item on ANY lane; otherwise the lane's free-form
+        // kind resolves to a render kind (unknown → general media).
+        layer_kind: if clip.text.is_some() {
+            LayerKind::Text
+        } else {
+            layer.kind.render_kind()
+        },
         clip_index: ci,
         clip_id: clip.id.clone(),
         file: clip.source.file.clone(),
@@ -282,7 +289,9 @@ fn plan_clip(
         // chain, preview ClipDraw, text-clip caption item) multiplies
         // once, so per-clip fades/transitions stay consistent.
         opacity: layer.opacity * clip.opacity.unwrap_or(1.0).clamp(0.0, 1.0),
-        muted: clip.muted,
+        // Lane-level mute (W-073-P2a) silences every clip on the lane;
+        // clip-level `muted` still applies per clip.
+        muted: clip.muted || layer.muted,
     })
 }
 
@@ -398,18 +407,18 @@ mod tests {
     #[test]
     fn resolve_orders_bottom_to_top_and_skips_disabled() {
         let l1 = TrackLayer {
-            id: "L1".into(), kind: LayerKind::Video, name: String::new(),
-            enabled: true, locked: false, opacity: 1.0, blend: "normal".into(),
+            id: "L1".into(), kind: LayerKind::Video.into(), name: String::new(),
+            enabled: true, locked: false, opacity: 1.0, blend: "normal".into(), muted: false, size: Default::default(),
             clips: vec![clip("c1", "a.mp4", 0, 5_000, 0)],
         };
         let l2 = TrackLayer {
-            id: "L2".into(), kind: LayerKind::Video, name: String::new(),
-            enabled: false, locked: false, opacity: 1.0, blend: "normal".into(),
+            id: "L2".into(), kind: LayerKind::Video.into(), name: String::new(),
+            enabled: false, locked: false, opacity: 1.0, blend: "normal".into(), muted: false, size: Default::default(),
             clips: vec![clip("c2", "b.mp4", 0, 5_000, 0)],
         };
         let l3 = TrackLayer {
-            id: "L3".into(), kind: LayerKind::Audio, name: String::new(),
-            enabled: true, locked: false, opacity: 1.0, blend: "normal".into(),
+            id: "L3".into(), kind: LayerKind::Audio.into(), name: String::new(),
+            enabled: true, locked: false, opacity: 1.0, blend: "normal".into(), muted: false, size: Default::default(),
             clips: vec![clip("c3", "vo.wav", 0, 3_000, 1_000)],
         };
         let doc = doc_with_layers(vec![l1, l2, l3]);
@@ -424,8 +433,8 @@ mod tests {
     #[test]
     fn clips_at_returns_z_ordered_actives() {
         let mk = |id: &str, kind: LayerKind, clips: Vec<TrackClip>| TrackLayer {
-            id: id.into(), kind, name: String::new(), enabled: true, locked: false,
-            opacity: 1.0, blend: "normal".into(), clips,
+            id: id.into(), kind: kind.into(), name: String::new(), enabled: true, locked: false,
+            opacity: 1.0, blend: "normal".into(), muted: false, size: Default::default(), clips,
         };
         let doc = doc_with_layers(vec![
             mk("bottom", LayerKind::Video, vec![clip("b", "b.mp4", 0, 9_000, 0)]),
@@ -446,8 +455,8 @@ mod tests {
     #[test]
     fn clips_clamp_to_duration_and_map_src() {
         let doc = doc_with_layers(vec![TrackLayer {
-            id: "L".into(), kind: LayerKind::Video, name: String::new(), enabled: true,
-            locked: false, opacity: 1.0, blend: "normal".into(),
+            id: "L".into(), kind: LayerKind::Video.into(), name: String::new(), enabled: true,
+            locked: false, opacity: 1.0, blend: "normal".into(), muted: false, size: Default::default(),
             clips: vec![
                 clip("late", "x.mp4", 0, 5_000, 20_000), // fully beyond 10s dur → dropped
                 clip("over", "y.mp4", 2_000, 8_000, 8_000), // ends 14s → clamp 10s
@@ -468,8 +477,8 @@ mod tests {
         let mut c = clip("sp", "s.mp4", 0, 4_000, 0);
         c.speed = 2.0; // 4s src → 2s out
         let doc = doc_with_layers(vec![TrackLayer {
-            id: "L".into(), kind: LayerKind::Video, name: String::new(), enabled: true,
-            locked: false, opacity: 1.0, blend: "normal".into(), clips: vec![c],
+            id: "L".into(), kind: LayerKind::Video.into(), name: String::new(), enabled: true,
+            locked: false, opacity: 1.0, blend: "normal".into(), muted: false, size: Default::default(), clips: vec![c],
         }]);
         let plans = resolve_clips(&doc);
         assert_eq!(plans[0].out_end_ms, 2_000);
@@ -480,8 +489,8 @@ mod tests {
         let mut c = clip("op", "o.mp4", 0, 1_000, 0);
         c.opacity = Some(0.5);
         let doc = doc_with_layers(vec![TrackLayer {
-            id: "L".into(), kind: LayerKind::Video, name: String::new(), enabled: true,
-            locked: false, opacity: 0.5, blend: "normal".into(), clips: vec![c],
+            id: "L".into(), kind: LayerKind::Video.into(), name: String::new(), enabled: true,
+            locked: false, opacity: 0.5, blend: "normal".into(), muted: false, size: Default::default(), clips: vec![c],
         }]);
         let plans = resolve_clips(&doc);
         assert!((plans[0].opacity - 0.25).abs() < 1e-9);
@@ -500,8 +509,8 @@ mod tests {
             c
         };
         let mut doc = doc_with_layers(vec![TrackLayer {
-            id: "L".into(), kind: LayerKind::Video, name: String::new(), enabled: true,
-            locked: false, opacity: 1.0, blend: "normal".into(),
+            id: "L".into(), kind: LayerKind::Video.into(), name: String::new(), enabled: true,
+            locked: false, opacity: 1.0, blend: "normal".into(), muted: false, size: Default::default(),
             clips: vec![a, b, c],
         }]);
         doc.timeline.duration_ms = 20_000; // room for all three clips
@@ -544,8 +553,8 @@ mod tests {
         let mut c = clip("z", "z.mp4", 0, 2_000, 0);
         c.transition_in = Some(ClipTransition { kind: TransitionKind::Crossfade, duration_ms: 0 });
         let doc = doc_with_layers(vec![TrackLayer {
-            id: "L".into(), kind: LayerKind::Video, name: String::new(), enabled: true,
-            locked: false, opacity: 1.0, blend: "normal".into(), clips: vec![c],
+            id: "L".into(), kind: LayerKind::Video.into(), name: String::new(), enabled: true,
+            locked: false, opacity: 1.0, blend: "normal".into(), muted: false, size: Default::default(), clips: vec![c],
         }]);
         let plans = resolve_clips(&doc);
         assert!(plans[0].transition_in.is_none());
@@ -557,8 +566,8 @@ mod tests {
         // 10 contributing layers → bottom 2 shed, top 8 kept.
         let layers: Vec<TrackLayer> = (0..10)
             .map(|i| TrackLayer {
-                id: format!("L{i}"), kind: LayerKind::Video, name: String::new(),
-                enabled: true, locked: false, opacity: 1.0, blend: "normal".into(),
+                id: format!("L{i}"), kind: LayerKind::Video.into(), name: String::new(),
+                enabled: true, locked: false, opacity: 1.0, blend: "normal".into(), muted: false, size: Default::default(),
                 clips: vec![clip(&format!("c{i}"), "v.mp4", 0, 1_000, i as i64 * 100)],
             })
             .collect();
@@ -575,8 +584,8 @@ mod tests {
         c.transition_in = kind_in.map(|kind| ClipTransition { kind, duration_ms: 500 });
         c.transition_out = kind_out.map(|kind| ClipTransition { kind, duration_ms: 400 });
         let mut doc = doc_with_layers(vec![TrackLayer {
-            id: "L".into(), kind: LayerKind::Video, name: String::new(), enabled: true,
-            locked: false, opacity: 1.0, blend: "normal".into(), clips: vec![c],
+            id: "L".into(), kind: LayerKind::Video.into(), name: String::new(), enabled: true,
+            locked: false, opacity: 1.0, blend: "normal".into(), muted: false, size: Default::default(), clips: vec![c],
         }]);
         doc.timeline.duration_ms = 10_000;
         resolve_clips(&doc).remove(0)
@@ -653,8 +662,8 @@ mod tests {
             .map(|i| clip(&format!("c{i}"), "v.mp4", 0, 100, i as i64 * 100))
             .collect();
         let doc = doc_with_layers(vec![TrackLayer {
-            id: "L".into(), kind: LayerKind::Video, name: String::new(), enabled: true,
-            locked: false, opacity: 1.0, blend: "normal".into(), clips: many,
+            id: "L".into(), kind: LayerKind::Video.into(), name: String::new(), enabled: true,
+            locked: false, opacity: 1.0, blend: "normal".into(), muted: false, size: Default::default(), clips: many,
         }]);
         let plans = resolve_clips(&doc);
         let (kept, w) = apply_layer_caps(&plans);

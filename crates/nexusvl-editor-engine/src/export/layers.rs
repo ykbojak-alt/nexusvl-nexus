@@ -609,12 +609,12 @@ mod tests {
     fn layer(id: &str, kind: LayerKind, clips: Vec<TrackClip>) -> TrackLayer {
         TrackLayer {
             id: id.into(),
-            kind,
+            kind: kind.into(),
             name: String::new(),
             enabled: true,
             locked: false,
             opacity: 1.0,
-            blend: "normal".into(),
+            blend: "normal".into(), muted: false, size: Default::default(),
             clips,
         }
     }

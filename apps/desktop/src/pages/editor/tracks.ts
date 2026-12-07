@@ -8,7 +8,22 @@
 // No backend save command exists yet (E-phase); callers hold this in React
 // state and persist later. All helpers are pure and immutable-friendly.
 
+/**
+ * Known lane kinds (W-073-P2a untyped lanes): the wire `kind` is a FREE-FORM
+ * string — Concat lanes carry no kind; these four keep their render
+ * semantics. Unknown/custom values are preserved verbatim and resolve to
+ * `"video"` (general media lane) via `renderLaneKind`, matching the engine's
+ * `LaneKind::render_kind`.
+ */
 export type LayerKind = "video" | "image" | "audio" | "text";
+
+/** Lane row-height hint (W-073-P2a): UI-only, render-irrelevant. */
+export type LaneSize = "auto" | "small" | "medium" | "large";
+
+/** Render dispatch kind for a free-form lane `kind` (engine `LaneKind::render_kind`). */
+export function renderLaneKind(kind: string): LayerKind {
+  return kind === "image" || kind === "audio" || kind === "text" ? kind : "video";
+}
 
 export type ClipSource = { kind: "project"; file: string };
 
@@ -119,13 +134,17 @@ export type TrackClip = {
   opacity: number | null;
 };
 
-/** A z-ordered media lane. */
+/** A z-ordered media lane. `kind` is a free-form label (untyped lanes). */
 export type TrackLayer = {
   id: string;
-  kind: LayerKind;
+  kind: string;
   name: string;
   enabled: boolean;
   locked: boolean;
+  /** Lane-level audio mute: silences every clip's audio on this lane. */
+  muted: boolean;
+  /** Row-height hint (UI-only). */
+  size: LaneSize;
   opacity: number;
   blend: string;
   clips: TrackClip[];
@@ -145,13 +164,15 @@ function newId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${seq}`;
 }
 
-export function newLayer(kind: LayerKind, name: string): TrackLayer {
+export function newLayer(kind: string, name: string): TrackLayer {
   return {
     id: newId("trk"),
     kind,
     name,
     enabled: true,
     locked: false,
+    muted: false,
+    size: "auto",
     opacity: 1,
     blend: "normal",
     clips: [],
@@ -234,7 +255,7 @@ export function appendClip(layers: TrackLayer[], layerId: string, clip: TrackCli
   return layers.map((l) => (l.id === layerId ? { ...l, clips: [...l.clips, clip] } : l));
 }
 
-export function addLayer(layers: TrackLayer[], kind: LayerKind, name: string): TrackLayer[] {
+export function addLayer(layers: TrackLayer[], kind: string, name: string): TrackLayer[] {
   // Append = new layer on top (highest priority), matching "create new track" intent.
   return [...layers, newLayer(kind, name)];
 }
@@ -299,6 +320,10 @@ export function uiOrder(layers: TrackLayer[]): TrackLayer[] {
 export function normalizeLayers(raw: TrackLayer[]): TrackLayer[] {
   return raw.map((l) => ({
     ...l,
+    // W-073-P2a: docs predating untyped lanes lack muted/size — fill
+    // defaults; `kind` stays whatever string the doc carries.
+    muted: l.muted ?? false,
+    size: l.size ?? "auto",
     clips: l.clips.map((c) => ({
       ...c,
       volume: c.volume ?? null,
@@ -525,7 +550,7 @@ export function moveClipToLayer(
   if (!from || !to || to.locked) return layers;
   const clip = from.clips.find((c) => c.id === clipId);
   if (!clip) return layers;
-  const isAudio = (k: LayerKind) => k === "audio";
+  const isAudio = (k: string) => k === "audio";
   if (isAudio(from.kind) !== isAudio(to.kind)) return layers;
   const moved: TrackClip = { ...clip, timelineStartMs: Math.max(0, Math.round(timelineStartMs)) };
   return layers.map((l) => {
@@ -1040,14 +1065,18 @@ export function resolveClips(layers: TrackLayer[], durationMs: number): ClipPlan
       out.push({
         layerIndex,
         layerId: layer.id,
-        layerKind: layer.kind,
+        // Engine resolve_clips: a clip with an inline text payload is a
+        // text clip on ANY lane; otherwise the lane's render kind applies
+        // (unknown/custom lane kinds → "video").
+        layerKind: c.text ? "text" : renderLaneKind(layer.kind),
         clipId: c.id,
         file: c.source.file,
         outStartMs: outStart,
         outEndMs: outEnd,
         visEndMs: visEnd,
         opacity: layer.opacity,
-        muted: c.muted,
+        // Lane mute ORs into every clip (engine: clip.muted || layer.muted).
+        muted: c.muted || layer.muted,
         transitionIn: c.transitionIn,
         transitionOut: c.transitionOut,
       });

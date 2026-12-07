@@ -156,6 +156,94 @@ pub struct TrackSet {
     /// `"markers"`). Persisted with the rest of the track document.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub markers: Vec<TrackMarker>,
+    /// W-073-P2a multi-sequence groundwork (Concat `sequences` table):
+    /// every sequence in the project. Empty = legacy single-sequence
+    /// document — `layers`/`markers` then ARE sequence 0.
+    ///
+    /// Invariant (enforced by [`TrackSet::migrate_sequences`]): when
+    /// `sequences` is non-empty it is canonical and `layers`/`markers`
+    /// mirror `sequences[active_sequence]` — the render contract reads
+    /// only the active sequence, unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sequences: Vec<Sequence>,
+    /// Index into `sequences` of the active (working/rendered)
+    /// sequence. Clamped into range by [`TrackSet::migrate_sequences`].
+    #[serde(default)]
+    pub active_sequence: usize,
+}
+
+/// W-073-P2a: one sequence — a named stack of lanes with its own
+/// markers (Concat `sequences` table: name, frame, markers[]). The
+/// render-facing fields stay flat on [`TrackSet`]; this type carries
+/// the multi-sequence project structure for round-trip fidelity.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sequence {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub layers: Vec<TrackLayer>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<TrackMarker>,
+}
+
+impl TrackSet {
+    /// W-073-P2a sequence migration — call after deserializing a
+    /// document (or before serializing one that may predate sequences).
+    ///
+    /// - `sequences` empty → synthesize sequence 0 (`"Sequence 1"`)
+    ///   from the flat `layers`/`markers` (the v1 → v2 migration).
+    /// - `active_sequence` out of range → clamped to the last index.
+    /// - `layers`/`markers` are then re-synced FROM
+    ///   `sequences[active_sequence]` — when `sequences` is present it
+    ///   is canonical (see the field docs).
+    ///
+    /// Idempotent. Legacy documents (no `sequences` key) round-trip to
+    /// the same render output: sequence 0 IS the old flat document.
+    pub fn migrate_sequences(&mut self) {
+        if self.sequences.is_empty() {
+            self.sequences.push(Sequence {
+                id: "seq_1".into(),
+                name: "Sequence 1".into(),
+                layers: self.layers.clone(),
+                markers: self.markers.clone(),
+            });
+        }
+        if self.active_sequence >= self.sequences.len() {
+            self.active_sequence = self.sequences.len() - 1;
+        }
+        let active = &self.sequences[self.active_sequence];
+        self.layers = active.layers.clone();
+        self.markers = active.markers.clone();
+    }
+
+    /// Write the working `layers`/`markers` back into the active
+    /// sequence — the save-side half of the mirror invariant. Call
+    /// after editing `tracks.layers`/`tracks.markers` and before
+    /// switching sequences or serializing a multi-sequence document.
+    /// No-op when `sequences` is empty (legacy doc — nothing to sync).
+    pub fn commit_active_sequence(&mut self) {
+        if let Some(seq) = self.sequences.get_mut(self.active_sequence) {
+            seq.layers = self.layers.clone();
+            seq.markers = self.markers.clone();
+        }
+    }
+
+    /// Switch the active sequence: commits the current working fields
+    /// into the old active sequence, then loads the new sequence's
+    /// `layers`/`markers` into the working fields. No-op when
+    /// `sequences` is empty or `index` is out of range.
+    pub fn select_sequence(&mut self, index: usize) {
+        if self.sequences.is_empty() || index >= self.sequences.len() {
+            return;
+        }
+        self.commit_active_sequence();
+        self.active_sequence = index;
+        let active = &self.sequences[index];
+        self.layers = active.layers.clone();
+        self.markers = active.markers.clone();
+    }
 }
 
 /// A named point on the output timeline; exports as a chapter.
@@ -366,15 +454,108 @@ impl LayerKind {
     }
 }
 
+/// Free-form lane kind label (W-073-P2a untyped lanes — Concat lanes carry
+/// no kind; the label is kept for UI grouping and render hints).
+///
+/// The wire value is ANY string: the four known values keep their render
+/// semantics via [`LaneKind::render_kind`]; unknown/custom kinds are
+/// preserved verbatim (Concat `Unknown` tolerance — forward compat) and
+/// resolve to [`LayerKind::Video`], a general media lane, until
+/// clip-level content kinds land.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct LaneKind(String);
+
+impl LaneKind {
+    pub const VIDEO: &'static str = "video";
+    pub const IMAGE: &'static str = "image";
+    pub const AUDIO: &'static str = "audio";
+    pub const TEXT: &'static str = "text";
+
+    pub fn new(kind: impl Into<String>) -> Self {
+        Self(kind.into())
+    }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+    /// Whether the label is one of the four render-known kinds.
+    pub fn is_known(&self) -> bool {
+        matches!(self.0.as_str(), Self::VIDEO | Self::IMAGE | Self::AUDIO | Self::TEXT)
+    }
+    /// Render dispatch kind: known values map 1:1; unknown/custom kinds
+    /// resolve to [`LayerKind::Video`] (general media lane).
+    pub fn render_kind(&self) -> LayerKind {
+        match self.0.as_str() {
+            Self::IMAGE => LayerKind::Image,
+            Self::AUDIO => LayerKind::Audio,
+            Self::TEXT => LayerKind::Text,
+            _ => LayerKind::Video,
+        }
+    }
+}
+
+impl Default for LaneKind {
+    fn default() -> Self {
+        Self::new(Self::VIDEO)
+    }
+}
+
+impl From<LayerKind> for LaneKind {
+    fn from(k: LayerKind) -> Self {
+        Self::new(match k {
+            LayerKind::Video => Self::VIDEO,
+            LayerKind::Image => Self::IMAGE,
+            LayerKind::Audio => Self::AUDIO,
+            LayerKind::Text => Self::TEXT,
+        })
+    }
+}
+
+impl From<&str> for LaneKind {
+    fn from(s: &str) -> Self {
+        Self::new(s)
+    }
+}
+
+impl From<String> for LaneKind {
+    fn from(s: String) -> Self {
+        Self::new(s)
+    }
+}
+
+impl std::fmt::Display for LaneKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Lane row-height hint for the timeline UI (Concat lane `size`):
+/// `auto|small|medium|large`. Render-irrelevant — UI state only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LaneSize {
+    #[default]
+    Auto,
+    Small,
+    Medium,
+    Large,
+}
+
 /// A z-ordered media lane. Array order in [`TrackSet::layers`] is the
 /// render order bottom → top; the LAST enabled visible layer has the
 /// highest visual priority (owner rule).
+///
+/// Untyped lanes (W-073-P2a): `kind` is a free-form label — see
+/// [`LaneKind`]. Per-lane switches mirror Concat's lane flags:
+/// `enabled` = eye/visibility (hides the lane from render entirely),
+/// `muted` = speaker (silences the lane's audio), `locked` = edit lock,
+/// `size` = row-height hint.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackLayer {
     pub id: String,
     #[serde(default)]
-    pub kind: LayerKind,
+    pub kind: LaneKind,
     #[serde(default)]
     pub name: String,
     #[serde(default = "default_true")]
@@ -382,6 +563,13 @@ pub struct TrackLayer {
     /// Locked layers can't be edited in the UI (render unaffected).
     #[serde(default)]
     pub locked: bool,
+    /// Lane-level audio mute: silences every clip's audio on this lane
+    /// (clip-level `muted` still applies per clip).
+    #[serde(default)]
+    pub muted: bool,
+    /// Lane row-height hint (auto|small|medium|large); UI-only.
+    #[serde(default)]
+    pub size: LaneSize,
     /// Layer-wide opacity multiplier for video/image clips (0.0–1.0).
     #[serde(default = "one")]
     pub opacity: f64,
@@ -418,9 +606,16 @@ pub fn is_safe_project_rel(file: &str) -> bool {
 }
 
 impl TrackLayer {
+    /// Render dispatch kind for the lane's media clips — known `kind`
+    /// labels map 1:1, unknown/custom kinds resolve to
+    /// [`LayerKind::Video`] (general media lane).
+    pub fn render_kind(&self) -> LayerKind {
+        self.kind.render_kind()
+    }
+
     /// Whether this layer contributes pixels (video/image kind).
     pub fn is_visual(&self) -> bool {
-        matches!(self.kind, LayerKind::Video | LayerKind::Image)
+        self.render_kind().is_visual()
     }
 }
 
@@ -1156,8 +1351,12 @@ impl RenderDocument {
                 if clip.id.is_empty() {
                     return Err(format!("layer '{}' clip missing id", layer.id));
                 }
-                let is_text_layer = layer.kind == LayerKind::Text;
-                if is_text_layer {
+                // Untyped lanes (W-073-P2a): a clip renders as text when
+                // it carries an inline text payload OR sits on a
+                // `kind:"text"` lane — the payload is the content kind.
+                let is_text_clip =
+                    clip.text.is_some() || layer.render_kind() == LayerKind::Text;
+                if is_text_clip {
                     match &clip.text {
                         Some(t) if !t.text.trim().is_empty()
                             && t.text.chars().count() <= MAX_TEXT_CLIP_CHARS => {}
@@ -1686,7 +1885,8 @@ mod tests {
         let doc: RenderDocument = serde_json::from_str(layer_json()).unwrap();
         assert_eq!(doc.tracks.layers.len(), 2);
         let v = &doc.tracks.layers[0];
-        assert_eq!(v.kind, LayerKind::Video);
+        assert_eq!(v.kind.as_str(), "video");
+        assert_eq!(v.kind.render_kind(), LayerKind::Video);
         assert!(v.enabled && !v.locked);
         assert_eq!(v.opacity, 0.8);
         assert_eq!(v.blend, "normal");
@@ -1697,7 +1897,8 @@ mod tests {
         assert_eq!(c.speed, 1.0);
         assert_eq!(c.out_end_ms(), 7000, "2s + (6000-1000)/1.0");
         let a = &doc.tracks.layers[1];
-        assert_eq!(a.kind, LayerKind::Audio);
+        assert_eq!(a.kind.as_str(), "audio");
+        assert_eq!(a.kind.render_kind(), LayerKind::Audio);
         assert!(!a.is_visual());
         assert_eq!(a.clips[0].gain_db, Some(-3.0));
         assert_eq!(a.clips[0].fade_in_ms, 200);
@@ -1786,5 +1987,117 @@ mod tests {
         doc.validate().unwrap(); // nested relative dirs stay legal
         doc.source.screen = "../screen.mp4".into();
         assert!(doc.validate().unwrap_err().contains("unsafe project-relative"));
+    }
+
+    // ---- W-073-P2a: multi-sequence migration -------------------------
+
+    fn tracks_with_two_layers() -> TrackSet {
+        let mut t = TrackSet::default();
+        t.layers = vec![
+            TrackLayer {
+                id: "v".into(), kind: LaneKind::VIDEO.into(), name: "V".into(),
+                enabled: true, locked: false, muted: false, size: Default::default(),
+                opacity: 1.0, blend: "normal".into(), clips: vec![],
+            },
+            TrackLayer {
+                id: "a".into(), kind: LaneKind::AUDIO.into(), name: "A".into(),
+                enabled: true, locked: false, muted: false, size: Default::default(),
+                opacity: 1.0, blend: "normal".into(), clips: vec![],
+            },
+        ];
+        t.markers = vec![TrackMarker { id: "m".into(), at_ms: 100, name: "ch".into() }];
+        t
+    }
+
+    #[test]
+    fn migrate_sequences_wraps_legacy_doc() {
+        // Legacy doc: no `sequences` key → sequence 0 IS the flat doc.
+        let mut t = tracks_with_two_layers();
+        t.migrate_sequences();
+        assert_eq!(t.sequences.len(), 1);
+        assert_eq!(t.active_sequence, 0);
+        let s = &t.sequences[0];
+        assert_eq!(s.id, "seq_1");
+        assert_eq!(s.name, "Sequence 1");
+        assert_eq!(s.layers.len(), 2);
+        assert_eq!(s.markers.len(), 1);
+        // Mirror invariant: working fields == active sequence content.
+        assert_eq!(t.layers.len(), 2);
+        assert_eq!(t.markers.len(), 1);
+        // Idempotent.
+        t.migrate_sequences();
+        assert_eq!(t.sequences.len(), 1);
+    }
+
+    #[test]
+    fn migrate_sequences_clamps_active_index() {
+        let mut t = tracks_with_two_layers();
+        t.sequences = vec![
+            Sequence { id: "s1".into(), name: "One".into(), layers: vec![], markers: vec![] },
+            Sequence { id: "s2".into(), name: "Two".into(), layers: vec![], markers: vec![] },
+        ];
+        t.active_sequence = 9; // out of range
+        t.migrate_sequences();
+        assert_eq!(t.active_sequence, 1);
+        // Mirror refreshed from the clamped active sequence (empty here).
+        assert!(t.layers.is_empty());
+        assert!(t.markers.is_empty());
+    }
+
+    #[test]
+    fn select_sequence_commits_and_switches() {
+        let mut t = tracks_with_two_layers();
+        t.migrate_sequences();
+        // Add a second sequence with different content.
+        t.sequences.push(Sequence {
+            id: "seq_2".into(), name: "Seq 2".into(),
+            layers: vec![TrackLayer {
+                id: "x".into(), kind: "custom-kind".into(), name: "X".into(),
+                enabled: true, locked: false, muted: false, size: Default::default(),
+                opacity: 1.0, blend: "normal".into(), clips: vec![],
+            }],
+            markers: vec![],
+        });
+        // Dirty the working fields, then switch — they must commit into seq 0.
+        t.layers[0].name = "Edited".into();
+        t.select_sequence(1);
+        assert_eq!(t.active_sequence, 1);
+        assert_eq!(t.layers.len(), 1);
+        assert_eq!(t.layers[0].kind.as_str(), "custom-kind");
+        // Switch back: seq 0 kept the edit.
+        t.select_sequence(0);
+        assert_eq!(t.layers[0].name, "Edited");
+        assert_eq!(t.layers.len(), 2);
+    }
+
+    #[test]
+    fn untyped_lane_kind_roundtrip() {
+        // Free-form kind survives serde verbatim; render_kind maps it.
+        let json = r##"{"id":"l","kind":"captions","name":"C","clips":[]}"##;
+        let l: TrackLayer = serde_json::from_str(json).unwrap();
+        assert_eq!(l.kind.as_str(), "captions");
+        assert!(!l.kind.is_known());
+        assert_eq!(l.kind.render_kind(), LayerKind::Video);
+        assert!(l.is_visual());
+        let back = serde_json::to_string(&l).unwrap();
+        assert!(back.contains("\"captions\""), "{back}");
+        // Missing kind → default video; missing muted/size → defaults.
+        let l2: TrackLayer = serde_json::from_str(r##"{"id":"l2","clips":[]}"##).unwrap();
+        assert_eq!(l2.kind.as_str(), "video");
+        assert!(!l2.muted);
+        assert_eq!(l2.size, LaneSize::Auto);
+    }
+
+    #[test]
+    fn lane_muted_and_size_fields() {
+        let mut t = tracks_with_two_layers();
+        t.layers[1].muted = true;
+        t.layers[0].size = LaneSize::Large;
+        let json = serde_json::to_string(&t).unwrap();
+        assert!(json.contains("\"muted\":true"), "{json}");
+        assert!(json.contains("\"size\":\"large\""), "{json}");
+        let back: TrackSet = serde_json::from_str(&json).unwrap();
+        assert!(back.layers[1].muted);
+        assert_eq!(back.layers[0].size, LaneSize::Large);
     }
 }

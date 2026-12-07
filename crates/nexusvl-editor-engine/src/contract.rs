@@ -37,6 +37,12 @@ pub struct ResolvedProject {
     pub markers: Vec<crate::document::TrackMarker>,
     /// Parse error text when `layers.json` existed but failed to parse.
     pub layers_error: Option<String>,
+    /// W-073-P2a: every sequence in `layers.json` (v2 schema). Empty for
+    /// legacy single-sequence documents — `layers`/`markers` then hold
+    /// the only sequence's contents.
+    pub sequences: Vec<crate::document::Sequence>,
+    /// Index into `sequences` of the active sequence (clamped).
+    pub active_sequence: usize,
 }
 
 /// Validation outcome per spec: `ok` + machine-readable errors/warnings +
@@ -73,7 +79,7 @@ pub fn load_project(dir: &Path) -> Result<ResolvedProject> {
     let resolve = |name: &Option<String>| -> Option<PathBuf> {
         name.as_ref().map(|n| dir.join(n)).filter(|p| p.is_file())
     };
-    let (layers, text_clip_styles, markers, layers_error) = load_layers_json(&dir);
+    let layers_json = load_layers_json(&dir);
     Ok(ResolvedProject {
         dir: dir.to_path_buf(),
         screen: dir.join(screen_name),
@@ -81,30 +87,42 @@ pub fn load_project(dir: &Path) -> Result<ResolvedProject> {
         cursor: resolve(&project.files.cursor),
         annotations_path: resolve(&project.files.annotations),
         annotations_doc: None, // loaded lazily by the exporter
-        layers,
-        text_clip_styles,
-        markers,
-        layers_error,
+        layers: layers_json.layers,
+        text_clip_styles: layers_json.text_clip_styles,
+        markers: layers_json.markers,
+        layers_error: layers_json.error,
+        sequences: layers_json.sequences,
+        active_sequence: layers_json.active_sequence,
         project,
         meta: None,
     })
 }
 
 /// `layers.json` artifact (v2 multi-track): `{"version":1,"layers":[…]}`
-/// with [`TrackLayer`] wire shape. Missing file → empty; parse failure →
-/// empty + error string for the compatibility report (never a hard fail —
-/// a corrupt layers file must not block opening the project).
-fn load_layers_json(
-    dir: &Path,
-) -> (
-    Vec<TrackLayer>,
-    std::collections::BTreeMap<String, crate::captions::CaptionStyle>,
-    Vec<crate::document::TrackMarker>,
-    Option<String>,
-) {
+/// with [`TrackLayer`] wire shape; W-073-P2a adds `sequences[]` +
+/// `activeSequence` (v2 file schema — top-level `layers`/`markers` are
+/// the active sequence's working copy). Missing file → empty; parse
+/// failure → empty + error string for the compatibility report (never a
+/// hard fail — a corrupt layers file must not block opening the project).
+#[derive(Default)]
+struct LayersJson {
+    /// Active sequence's lanes (render input).
+    layers: Vec<TrackLayer>,
+    text_clip_styles: std::collections::BTreeMap<String, crate::captions::CaptionStyle>,
+    /// Active sequence's markers.
+    markers: Vec<crate::document::TrackMarker>,
+    /// All sequences (empty for legacy single-sequence docs).
+    sequences: Vec<crate::document::Sequence>,
+    /// Clamped active sequence index.
+    active_sequence: usize,
+    /// Parse error text when the file existed but failed to parse.
+    error: Option<String>,
+}
+
+fn load_layers_json(dir: &Path) -> LayersJson {
     let path = dir.join("layers.json");
     let Ok(raw) = std::fs::read_to_string(&path) else {
-        return (Vec::new(), Default::default(), Vec::new(), None);
+        return LayersJson::default();
     };
     #[derive(Default, serde::Deserialize)]
     #[serde(rename_all = "camelCase", default)]
@@ -116,15 +134,41 @@ fn load_layers_json(
         text_clip_styles: std::collections::BTreeMap<String, crate::captions::CaptionStyle>,
         /// Timeline markers → chapters (W-070 markers).
         markers: Vec<crate::document::TrackMarker>,
+        /// W-073-P2a v2: full sequence list + active index. Absent →
+        /// legacy single-sequence document (top-level layers/markers).
+        sequences: Vec<crate::document::Sequence>,
+        active_sequence: usize,
     }
     match serde_json::from_str::<LayersDoc>(&raw) {
-        Ok(d) => (d.layers, d.text_clip_styles, d.markers, None),
-        Err(e) => (
-            Vec::new(),
-            Default::default(),
-            Vec::new(),
-            Some(format!("layers.json unparsable: {e}")),
-        ),
+        Ok(d) => {
+            // Sequences canonical when present; top-level layers/markers
+            // are the active sequence's mirror (v2 file invariant).
+            if d.sequences.is_empty() {
+                LayersJson {
+                    layers: d.layers,
+                    text_clip_styles: d.text_clip_styles,
+                    markers: d.markers,
+                    sequences: Vec::new(),
+                    active_sequence: 0,
+                    error: None,
+                }
+            } else {
+                let active = d.active_sequence.min(d.sequences.len() - 1);
+                let seq = &d.sequences[active];
+                LayersJson {
+                    layers: seq.layers.clone(),
+                    text_clip_styles: d.text_clip_styles,
+                    markers: seq.markers.clone(),
+                    sequences: d.sequences,
+                    active_sequence: active,
+                    error: None,
+                }
+            }
+        }
+        Err(e) => LayersJson {
+            error: Some(format!("layers.json unparsable: {e}")),
+            ..LayersJson::default()
+        },
     }
 }
 
@@ -230,6 +274,15 @@ pub fn validate_project(dir: &Path) -> CompatibilityReport {
     if let Some(e) = &r.layers_error {
         warnings.push(format!("{e} — media layers disabled"));
     }
+    // W-073-P2a: multi-sequence docs render the ACTIVE sequence only —
+    // export/preview have no sequence switcher yet (Phase B+).
+    if r.sequences.len() > 1 {
+        warnings.push(format!(
+            "layers.json has {} sequences — export/preview render the active sequence ({}) only",
+            r.sequences.len(),
+            r.active_sequence + 1
+        ));
+    }
 
     CompatibilityReport { ok: errors.is_empty(), errors, warnings, resolved }
 }
@@ -328,10 +381,13 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
             continue;
         }
         for clip in &layer.clips {
-            let is_text_layer = layer.kind == crate::document::LayerKind::Text;
+            // Untyped lanes (W-073-P2a): text clip = inline payload on
+            // any lane, or any clip on a `kind:"text"` lane.
+            let is_text_clip = clip.text.is_some()
+                || layer.render_kind() == crate::document::LayerKind::Text;
             // Text clips carry no media file (payload on `clip.text`);
             // an (ignored) file name still gets the safety check.
-            if !is_text_layer || !clip.source.file.is_empty() {
+            if !is_text_clip || !clip.source.file.is_empty() {
                 if !crate::document::is_safe_project_rel(&clip.source.file) {
                     warnings.push(format!(
                         "layer '{}' clip '{}': unsafe source.file '{}' — clip skipped",
@@ -340,14 +396,14 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
                     continue;
                 }
                 let p = base.join(&clip.source.file);
-                if !is_text_layer && !p.is_file() {
+                if !is_text_clip && !p.is_file() {
                     warnings.push(format!(
                         "layer '{}' clip '{}': media file missing: {}",
                         layer.id, clip.id, clip.source.file
                     ));
                 }
             }
-            if is_text_layer
+            if is_text_clip
                 && clip
                     .text
                     .as_ref()
@@ -389,7 +445,7 @@ pub fn validate_document(dir: &Path, doc: &RenderDocument) -> CompatibilityRepor
                 }
                 // Spatial kinds on an audio-only clip degrade to the
                 // gain ramps — the slide/wipe/zoom has no audio meaning.
-                if layer.kind == crate::document::LayerKind::Audio
+                if layer.render_kind() == crate::document::LayerKind::Audio
                     && !matches!(
                         tr.kind,
                         crate::document::TransitionKind::Crossfade
@@ -548,6 +604,10 @@ pub fn build_render_document(r: &ResolvedProject) -> RenderDocument {
             layers: r.layers.clone(),
             text_clip_styles: r.text_clip_styles.clone(),
             markers: r.markers.clone(),
+            // W-073-P2a: full sequence list + active index ride along
+            // for round-trip fidelity; render reads `layers` = active.
+            sequences: r.sequences.clone(),
+            active_sequence: r.active_sequence,
         },
         export: ExportSettings::default(),
         preview: PreviewConfig::default(),

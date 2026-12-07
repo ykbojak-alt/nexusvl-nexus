@@ -628,13 +628,17 @@ pub fn recorder_project_layers_save(
         if layer.id.is_empty() {
             return Err(tr!("Layer is missing an id"));
         }
-        let is_text_layer = layer.kind == nexusvl_editor_engine::LayerKind::Text;
+        let text_lane =
+            layer.render_kind() == nexusvl_editor_engine::LayerKind::Text;
         for clip in &layer.clips {
             if clip.id.is_empty() {
                 return Err(tr!("Clip is missing an id"));
             }
-            // Text-layer clips carry an inline payload instead of a file.
-            if is_text_layer {
+            // Untyped lanes (W-073-P2a): a clip is a text clip when it
+            // carries an inline payload (any lane) or sits on a
+            // `kind:"text"` lane — payload instead of a file.
+            let is_text_clip = text_lane || clip.text.is_some();
+            if is_text_clip {
                 if clip
                     .text
                     .as_ref()
@@ -695,6 +699,16 @@ pub fn recorder_project_layers_save(
     store
         .update_layers(&project_id, |doc| {
             let mut out = json!({"version": 1, "layers": layers});
+            // W-073-P2a: layers_save edits the ACTIVE sequence — preserve
+            // the multi-sequence document so other sequences and the
+            // active index survive; save_layers syncs `layers`/`markers`
+            // into sequences[activeSequence].
+            if let Some(v) = doc.get("sequences") {
+                out["sequences"] = v.clone();
+            }
+            if let Some(v) = doc.get("activeSequence") {
+                out["activeSequence"] = v.clone();
+            }
             if text_clip_styles.is_none() {
                 if let Some(v) = doc.get("textClipStyles") {
                     out["textClipStyles"] = v.clone();
@@ -838,7 +852,7 @@ pub async fn recorder_project_media_relink(
     let mut relinked = 0usize;
     for layer in layers.iter() {
         let kind = layer.get("kind").and_then(Value::as_str).unwrap_or("");
-        let wants_visual = matches!(kind, "video" | "image");
+        let wants_visual = !matches!(kind, "audio" | "text"); // W-073-P2a: unknown kinds render as general media (visual)
         let compatible = if wants_visual {
             matches!(new_kind, "video" | "image")
         } else {
@@ -875,7 +889,7 @@ pub async fn recorder_project_media_relink(
             let mut count = 0usize;
             for layer in layers.iter_mut() {
                 let kind = layer.get("kind").and_then(Value::as_str).unwrap_or("");
-                let wants_visual = matches!(kind, "video" | "image");
+                let wants_visual = !matches!(kind, "audio" | "text"); // W-073-P2a: unknown kinds render as general media (visual)
                 let compatible = if wants_visual {
                     matches!(new_kind, "video" | "image")
                 } else {

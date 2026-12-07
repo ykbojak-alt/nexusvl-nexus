@@ -307,7 +307,7 @@ impl PreviewSession {
                         ));
                         continue;
                     }
-                    let still = layer.kind == LayerKind::Image;
+                    let still = layer.render_kind() == LayerKind::Image;
                     let size = tools
                         .ffprobe
                         .as_deref()
@@ -356,7 +356,7 @@ impl PreviewSession {
         {
             let mut seen = HashSet::new();
             for layer in &document.tracks.layers {
-                if !layer.enabled || layer.kind != LayerKind::Audio {
+                if !layer.enabled || layer.render_kind() != LayerKind::Audio {
                     continue;
                 }
                 for clip in &layer.clips {
@@ -1634,12 +1634,12 @@ mod tests {
         d.schema_version = RENDER_SCHEMA_VERSION;
         d.tracks.layers = vec![TrackLayer {
             id: "L1".into(),
-            kind: LayerKind::Video,
+            kind: LayerKind::Video.into(),
             name: String::new(),
             enabled: true,
             locked: false,
             opacity: 1.0,
-            blend: "normal".into(),
+            blend: "normal".into(), muted: false, size: Default::default(),
             clips: vec![TrackClip {
                 id: "c1".into(),
                 source: ClipSource {
@@ -1712,12 +1712,12 @@ mod tests {
         d.schema_version = RENDER_SCHEMA_VERSION;
         d.tracks.layers = vec![TrackLayer {
             id: "A1".into(),
-            kind: LayerKind::Audio,
+            kind: LayerKind::Audio.into(),
             name: String::new(),
             enabled: true,
             locked: false,
             opacity: 1.0,
-            blend: "normal".into(),
+            blend: "normal".into(), muted: false, size: Default::default(),
             clips: vec![TrackClip {
                 id: "vo".into(),
                 source: ClipSource {

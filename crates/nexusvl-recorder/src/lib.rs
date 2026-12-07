@@ -17,6 +17,7 @@ pub mod backend;
 pub mod camera;
 pub mod cursor;
 pub mod encoder;
+pub mod layers_doc;
 pub mod model;
 pub mod permissions;
 pub mod pipeline;

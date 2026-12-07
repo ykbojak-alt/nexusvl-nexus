@@ -33,6 +33,8 @@ const layer = (id: string, clips = [] as ReturnType<typeof newClip>[]): TrackLay
   name: id,
   enabled: true,
   locked: false,
+  muted: false,
+  size: "auto",
   opacity: 1,
   blend: "normal",
   clips,

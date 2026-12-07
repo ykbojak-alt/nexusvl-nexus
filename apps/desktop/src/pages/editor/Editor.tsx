@@ -622,9 +622,9 @@ export function Editor() {
       // else the selected one, else append a fresh layer of that kind.
       // Kind gate (F-7): a drop/pick of an explicit lane must match its media
       // type — audio only on audio lanes, visual only on video/image lanes.
-      const isAudioKind = (k: LayerKind) => k === "audio";
-      const wantsVisual = (k: LayerKind) => k === "video" || k === "image";
-      const compatible = (lane: TrackLayer, k: LayerKind) =>
+      const isAudioKind = (k: string) => k === "audio";
+      const wantsVisual = (k: string) => k === "video" || k === "image";
+      const compatible = (lane: TrackLayer, k: string) =>
         isAudioKind(lane.kind) ? isAudioKind(k) : wantsVisual(lane.kind) ? wantsVisual(k) : true;
       let target = layerId ? layers.find((l) => l.id === layerId && compatible(l, kind)) : undefined;
       if (!target) target = layers.find((l) => l.kind === kind);

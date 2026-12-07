@@ -165,12 +165,12 @@ mod tests {
             tracks: TrackSet {
                 layers: vec![TrackLayer {
                     id: "T1".into(),
-                    kind: LayerKind::Text,
+                    kind: LayerKind::Text.into(),
                     name: String::new(),
                     enabled: true,
                     locked: false,
                     opacity: 0.5,
-                    blend: "normal".into(),
+                    blend: "normal".into(), muted: false, size: Default::default(),
                     clips,
                 }],
                 ..Default::default()
@@ -255,8 +255,8 @@ mod tests {
         );
         // A media clip on a video layer must not produce items.
         doc.tracks.layers.push(TrackLayer {
-            id: "V1".into(), kind: LayerKind::Video, name: String::new(), enabled: true,
-            locked: false, opacity: 1.0, blend: "normal".into(),
+            id: "V1".into(), kind: LayerKind::Video.into(), name: String::new(), enabled: true,
+            locked: false, opacity: 1.0, blend: "normal".into(), muted: false, size: Default::default(),
             clips: vec![TrackClip {
                 id: "m1".into(),
                 source: ClipSource { kind: ClipSourceKind::Project, file: "a.mp4".into() },
