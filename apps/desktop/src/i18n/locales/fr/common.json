@@ -924,5 +924,11 @@
   "Remove key": "Supprimer la clé",
   "No keyframes yet — add a track to animate a property.": "Aucune image clé pour l'instant : ajoutez une piste pour animer une propriété.",
   "Keyframes are sampled on the source timeline and rendered on export.": "Les images clés sont échantillonnées sur la timeline source et rendues à l'export.",
-  "{n} keys": "{n} clés"
+  "{n} keys": "{n} clés",
+  "Edge": "Bord",
+  "No transitions match your search": "Aucune transition ne correspond à la recherche",
+  "Not drawn yet": "Pas encore rendu",
+  "Renders as": "Rendu en",
+  "The engine does not draw this transition yet": "Le moteur ne rend pas encore cette transition",
+  "Clear transition": "Retirer la transition"
 }

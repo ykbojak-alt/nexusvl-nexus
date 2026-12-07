@@ -912,5 +912,11 @@
   "Remove key": "Remove key",
   "No keyframes yet — add a track to animate a property.": "No keyframes yet — add a track to animate a property.",
   "Keyframes are sampled on the source timeline and rendered on export.": "Keyframes are sampled on the source timeline and rendered on export.",
-  "{n} keys": "{n} keys"
+  "{n} keys": "{n} keys",
+  "Edge": "Edge",
+  "No transitions match your search": "No transitions match your search",
+  "Not drawn yet": "Not drawn yet",
+  "Renders as": "Renders as",
+  "The engine does not draw this transition yet": "The engine does not draw this transition yet",
+  "Clear transition": "Clear transition"
 }

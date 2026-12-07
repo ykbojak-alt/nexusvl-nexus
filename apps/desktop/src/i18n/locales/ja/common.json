@@ -924,5 +924,11 @@
   "Remove key": "キーを削除",
   "No keyframes yet — add a track to animate a property.": "キーフレームはまだありません — トラックを追加してプロパティをアニメーション化します。",
   "Keyframes are sampled on the source timeline and rendered on export.": "キーフレームはソースのタイムラインでサンプリングされ、書き出し時にレンダリングされます。",
-  "{n} keys": "{n} 個のキー"
+  "{n} keys": "{n} 個のキー",
+  "Edge": "端",
+  "No transitions match your search": "検索に一致するトランジションがありません",
+  "Not drawn yet": "未描画",
+  "Renders as": "描画形式",
+  "The engine does not draw this transition yet": "エンジンはまだこのトランジションを描画していません",
+  "Clear transition": "トランジションを削除"
 }

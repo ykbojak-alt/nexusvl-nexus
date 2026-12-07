@@ -915,5 +915,11 @@
   "Remove key": "Удалить ключ",
   "No keyframes yet — add a track to animate a property.": "Кейфреймов пока нет — добавьте дорожку, чтобы анимировать свойство.",
   "Keyframes are sampled on the source timeline and rendered on export.": "Кейфреймы сэмплируются на исходной шкале времени и рендерятся при экспорте.",
-  "{n} keys": "ключей: {n}"
+  "{n} keys": "ключей: {n}",
+  "Edge": "Ребро",
+  "No transitions match your search": "Нет переходов по запросу",
+  "Not drawn yet": "Пока не рисуется",
+  "Renders as": "Рендерится как",
+  "The engine does not draw this transition yet": "Движок пока не рисует этот переход",
+  "Clear transition": "Убрать переход"
 }

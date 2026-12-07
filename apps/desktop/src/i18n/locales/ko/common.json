@@ -924,5 +924,11 @@
   "Remove key": "키 제거",
   "No keyframes yet — add a track to animate a property.": "아직 키프레임이 없습니다 — 트랙을 추가하여 속성을 애니메이션하세요.",
   "Keyframes are sampled on the source timeline and rendered on export.": "키프레임은 소스 타임라인에서 샘플링되며 내보낼 때 렌더링됩니다.",
-  "{n} keys": "키 {n}개"
+  "{n} keys": "키 {n}개",
+  "Edge": "가장자리",
+  "No transitions match your search": "검색과 일치하는 전환이 없습니다",
+  "Not drawn yet": "아직 렌더링 안 됨",
+  "Renders as": "렌더링 형식",
+  "The engine does not draw this transition yet": "엔진이 아직 이 전환을 렌더링하지 않습니다",
+  "Clear transition": "전환 제거"
 }

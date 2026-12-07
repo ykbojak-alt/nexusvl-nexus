@@ -924,5 +924,11 @@
   "Remove key": "Keyframe entfernen",
   "No keyframes yet — add a track to animate a property.": "Noch keine Keyframes – füge eine Spur hinzu, um eine Eigenschaft zu animieren.",
   "Keyframes are sampled on the source timeline and rendered on export.": "Keyframes werden auf der Quell-Timeline abgetastet und beim Export gerendert.",
-  "{n} keys": "{n} Keyframes"
+  "{n} keys": "{n} Keyframes",
+  "Edge": "Kante",
+  "No transitions match your search": "Keine Übergänge passen zur Suche",
+  "Not drawn yet": "Noch nicht gezeichnet",
+  "Renders as": "Wird gerendert als",
+  "The engine does not draw this transition yet": "Die Engine zeichnet diesen Übergang noch nicht",
+  "Clear transition": "Übergang entfernen"
 }

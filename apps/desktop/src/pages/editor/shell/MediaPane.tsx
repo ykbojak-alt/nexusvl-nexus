@@ -5,6 +5,7 @@ import { Icon } from "@/parts";
 import { Film01Icon, Image02Icon, MusicNote01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
 import type { Asset, AssetKind, LibPage } from "@/pages/library/model";
 import { EffectsPane } from "../effects/EffectsPane";
+import { TransitionsPane } from "../effects/TransitionsPane";
 import type { TrackClip, TrackLayer } from "../tracks";
 
 // W-073 P1: Concat media bin (spec 08-media-bin.md). Page-chip strip +
@@ -103,7 +104,7 @@ export function MediaPane({
     <section className="cx-pane cx-media" aria-label={t("Media")}>
       <div className="cx-media-pages">
         {PAGES.map((p) => {
-          const live = p === "Media" || p === "Effects" || p === "Audio";
+          const live = p === "Media" || p === "Effects" || p === "Audio" || p === "Transitions";
           return (
             <button
               key={p}
@@ -131,6 +132,12 @@ export function MediaPane({
           selectedClipId={selectedClipId}
           onPatchClip={onPatchClip}
           onlyKind="audio"
+        />
+      ) : page === "Transitions" ? (
+        <TransitionsPane
+          layers={layers}
+          selectedClipId={selectedClipId}
+          onPatchClip={onPatchClip}
         />
       ) : page !== "Media" ? (
         <div className="cx-media-body">
