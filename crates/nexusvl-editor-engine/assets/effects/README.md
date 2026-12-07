@@ -18,3 +18,25 @@ they are, which is what makes them portable.
 
 If a visual package gains an ffmpeg chain upstream, drop its folder
 here — the engine picks it up from the same list.
+
+## Our own visual packages (`nexus.*`)
+
+Concat's visual packages are WGSL shaders, so we wrote our own eleven
+visual packages with plain ffmpeg chains (`nexus.*/effect.toml`) — the
+first visual packages the engine can really render, through the same
+`[ffmpeg] chain` template as the audio ones.
+
+- Origin: ours (W-074-P4-B). No third-party code — only ffmpeg filter
+  names and their documented options.
+- Licence: the same as this repository.
+- Every chain was run through ffmpeg 9.0.2 before it was committed, and
+  the compiled defaults are pinned by unit tests.
+- They are **size-safe on purpose**: a chain must not change the frame
+  size, because the export composites the placed frame onto the canvas.
+  Filters that change the geometry (pixelate, rotate, crop) are
+  deliberately absent until the export can re-normalise the frame after
+  the chain.
+- A visual package rides the **video** chain of its clip, an audio
+  package the **audio** chain. A package on a clip that has no chain of
+  that kind warns instead of being pushed into the wrong filter graph
+  (ffmpeg would refuse the whole export over one misplaced filter).

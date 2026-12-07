@@ -1,0 +1,23 @@
+format = 2
+
+[effect]
+id = "nexus.vignette"
+name = "Vignette"
+kind = "effect"
+category = "Nexus"
+order = 6
+intensity = "amount"
+description = "Darken the corners; the lens angle carries the strength."
+
+[[param]]
+key = "amount"
+label = "Amount"
+group = "Vignette"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[ffmpeg]
+chain = "vignette=angle=PI/{fixed(60 - 55 * amount / 100, 2)}"

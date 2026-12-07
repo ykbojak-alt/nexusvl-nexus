@@ -1,0 +1,23 @@
+format = 2
+
+[effect]
+id = "nexus.grain"
+name = "Grain"
+kind = "effect"
+category = "Nexus"
+order = 10
+intensity = "amount"
+description = "Add film-like grain over the whole frame (noise)."
+
+[[param]]
+key = "amount"
+label = "Amount"
+group = "Grain"
+min = 0
+max = 100
+default = 20
+step = 1
+unit = "%"
+
+[ffmpeg]
+chain = "noise=alls={fixed(amount, 0)}:allf=t+u"

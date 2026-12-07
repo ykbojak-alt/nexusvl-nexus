@@ -1,0 +1,23 @@
+format = 2
+
+[effect]
+id = "nexus.grayscale"
+name = "Grayscale"
+kind = "effect"
+category = "Nexus"
+order = 4
+intensity = "amount"
+description = "Desaturate the picture (hue with zero saturation)."
+
+[[param]]
+key = "amount"
+label = "Amount"
+group = "Grayscale"
+min = 0
+max = 100
+default = 100
+step = 1
+unit = "%"
+
+[ffmpeg]
+chain = "hue=s={fixed(1 - amount / 100, 3)}"

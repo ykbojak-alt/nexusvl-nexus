@@ -4854,5 +4854,336 @@
    "effect.wgsl",
    "fixtures.toml"
   ]
+ },
+
+ {
+  "id": "nexus.adjust",
+  "name": "Adjust",
+  "kind": "effect",
+  "category": "Nexus",
+  "order": 1,
+  "intensity": "brightness",
+  "version": 1,
+  "description": "Brightness, contrast, saturation and gamma in one ffmpeg eq chain.",
+  "n_params": 4,
+  "params": [
+   {
+    "key": "brightness",
+    "label": "Brightness",
+    "group": "Light",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "contrast",
+    "label": "Contrast",
+    "group": "Light",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "saturation",
+    "label": "Saturation",
+    "group": "Color",
+    "min": -100,
+    "max": 100,
+    "default": 0,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "gamma",
+    "label": "Gamma",
+    "group": "Light",
+    "min": 0.1,
+    "max": 3,
+    "default": 1,
+    "step": 0.05
+   }
+  ],
+  "renders": true,
+  "files": []
+ },
+ {
+  "id": "nexus.blur",
+  "name": "Blur",
+  "kind": "effect",
+  "category": "Nexus",
+  "order": 2,
+  "intensity": "sigma",
+  "version": 1,
+  "description": "Gaussian blur (gblur) sized in pixels.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "sigma",
+    "label": "Blur",
+    "group": "Blur",
+    "min": 0,
+    "max": 40,
+    "default": 8,
+    "step": 0.5
+   },
+   {
+    "key": "steps",
+    "label": "Steps",
+    "group": "Blur",
+    "min": 1,
+    "max": 6,
+    "default": 1,
+    "step": 1
+   }
+  ],
+  "renders": true,
+  "files": []
+ },
+ {
+  "id": "nexus.sharpen",
+  "name": "Sharpen",
+  "kind": "effect",
+  "category": "Nexus",
+  "order": 3,
+  "intensity": "amount",
+  "version": 1,
+  "description": "Unsharp mask with a radius in pixels.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "group": "Sharpen",
+    "min": 0,
+    "max": 100,
+    "default": 30,
+    "step": 1,
+    "unit": "%"
+   },
+   {
+    "key": "radius",
+    "label": "Radius",
+    "group": "Sharpen",
+    "min": 3,
+    "max": 23,
+    "default": 5,
+    "step": 1,
+    "unit": "px"
+   }
+  ],
+  "renders": true,
+  "files": []
+ },
+ {
+  "id": "nexus.grayscale",
+  "name": "Grayscale",
+  "kind": "effect",
+  "category": "Nexus",
+  "order": 4,
+  "intensity": "amount",
+  "version": 1,
+  "description": "Desaturate the picture (hue with zero saturation).",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "group": "Grayscale",
+    "min": 0,
+    "max": 100,
+    "default": 100,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "renders": true,
+  "files": []
+ },
+ {
+  "id": "nexus.sepia",
+  "name": "Sepia",
+  "kind": "effect",
+  "category": "Nexus",
+  "order": 5,
+  "intensity": "intensity",
+  "version": 1,
+  "description": "Sepia tone mixed in with the original through a channel mixer.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "intensity",
+    "label": "Intensity",
+    "group": "Sepia",
+    "min": 0,
+    "max": 100,
+    "default": 100,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "renders": true,
+  "files": []
+ },
+ {
+  "id": "nexus.vignette",
+  "name": "Vignette",
+  "kind": "effect",
+  "category": "Nexus",
+  "order": 6,
+  "intensity": "amount",
+  "version": 1,
+  "description": "Darken the corners; the lens angle carries the strength.",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "group": "Vignette",
+    "min": 0,
+    "max": 100,
+    "default": 60,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "renders": true,
+  "files": []
+ },
+ {
+  "id": "nexus.temperature",
+  "name": "Temperature",
+  "kind": "effect",
+  "category": "Nexus",
+  "order": 7,
+  "intensity": "temperature",
+  "version": 1,
+  "description": "Shift the white point in kelvin (colortemperature).",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "temperature",
+    "label": "Temperature",
+    "group": "Temperature",
+    "min": 1000,
+    "max": 40000,
+    "default": 6500,
+    "step": 100,
+    "unit": "K"
+   }
+  ],
+  "renders": true,
+  "files": []
+ },
+ {
+  "id": "nexus.cutout",
+  "name": "Green Screen",
+  "kind": "effect",
+  "category": "Nexus",
+  "order": 8,
+  "intensity": "similarity",
+  "version": 1,
+  "description": "Key out a green background (colorkey) and leave it transparent.",
+  "n_params": 2,
+  "params": [
+   {
+    "key": "similarity",
+    "label": "Similarity",
+    "group": "Cutout",
+    "min": 0.01,
+    "max": 1,
+    "default": 0.3,
+    "step": 0.01
+   },
+   {
+    "key": "blend",
+    "label": "Blend",
+    "group": "Cutout",
+    "min": 0,
+    "max": 1,
+    "default": 0.1,
+    "step": 0.01
+   }
+  ],
+  "renders": true,
+  "files": []
+ },
+ {
+  "id": "nexus.chroma-shift",
+  "name": "Chromatic Shift",
+  "kind": "effect",
+  "category": "Nexus",
+  "order": 9,
+  "intensity": "amount",
+  "version": 1,
+  "description": "Split the red and blue channels sideways (rgbashift).",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "group": "Shift",
+    "min": 0,
+    "max": 30,
+    "default": 4,
+    "step": 1,
+    "unit": "px"
+   }
+  ],
+  "renders": true,
+  "files": []
+ },
+ {
+  "id": "nexus.grain",
+  "name": "Grain",
+  "kind": "effect",
+  "category": "Nexus",
+  "order": 10,
+  "intensity": "amount",
+  "version": 1,
+  "description": "Add film-like grain over the whole frame (noise).",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "amount",
+    "label": "Amount",
+    "group": "Grain",
+    "min": 0,
+    "max": 100,
+    "default": 20,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "renders": true,
+  "files": []
+ },
+ {
+  "id": "nexus.ink",
+  "name": "Ink",
+  "kind": "effect",
+  "category": "Nexus",
+  "order": 11,
+  "intensity": "threshold",
+  "version": 1,
+  "description": "Keep only the edges of the picture (edgedetect).",
+  "n_params": 1,
+  "params": [
+   {
+    "key": "threshold",
+    "label": "Threshold",
+    "group": "Ink",
+    "min": 0,
+    "max": 100,
+    "default": 30,
+    "step": 1,
+    "unit": "%"
+   }
+  ],
+  "renders": true,
+  "files": []
  }
 ]

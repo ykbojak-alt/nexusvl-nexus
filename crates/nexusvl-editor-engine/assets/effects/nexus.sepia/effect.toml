@@ -1,0 +1,26 @@
+format = 2
+
+[effect]
+id = "nexus.sepia"
+name = "Sepia"
+kind = "effect"
+category = "Nexus"
+order = 5
+intensity = "intensity"
+description = "Sepia tone mixed in with the original through a channel mixer."
+
+[[param]]
+key = "intensity"
+label = "Intensity"
+group = "Sepia"
+min = 0
+max = 100
+default = 100
+step = 1
+unit = "%"
+
+[ffmpeg]
+let = [
+  "i = intensity / 100",
+]
+chain = "colorchannelmixer={fixed(1 - 0.607 * i, 3)}:{fixed(0.769 * i, 3)}:{fixed(0.189 * i, 3)}:0:{fixed(0.349 * i, 3)}:{fixed(1 - 0.314 * i, 3)}:{fixed(0.168 * i, 3)}:0:{fixed(0.272 * i, 3)}:{fixed(0.534 * i, 3)}:{fixed(1 - 0.869 * i, 3)}:0:0:0:0"

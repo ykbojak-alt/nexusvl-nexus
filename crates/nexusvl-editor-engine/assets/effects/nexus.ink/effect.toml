@@ -1,0 +1,23 @@
+format = 2
+
+[effect]
+id = "nexus.ink"
+name = "Ink"
+kind = "effect"
+category = "Nexus"
+order = 11
+intensity = "threshold"
+description = "Keep only the edges of the picture (edgedetect)."
+
+[[param]]
+key = "threshold"
+label = "Threshold"
+group = "Ink"
+min = 0
+max = 100
+default = 30
+step = 1
+unit = "%"
+
+[ffmpeg]
+chain = "edgedetect=low={fixed(threshold / 200, 3)}:high={fixed(threshold / 100 + 0.2, 3)}:mode=1"

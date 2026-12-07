@@ -1,0 +1,31 @@
+format = 2
+
+[effect]
+id = "nexus.blur"
+name = "Blur"
+kind = "effect"
+category = "Nexus"
+order = 2
+intensity = "sigma"
+description = "Gaussian blur (gblur) sized in pixels."
+
+[[param]]
+key = "sigma"
+label = "Blur"
+group = "Blur"
+min = 0
+max = 40
+default = 8
+step = 0.5
+
+[[param]]
+key = "steps"
+label = "Steps"
+group = "Blur"
+min = 1
+max = 6
+default = 1
+step = 1
+
+[ffmpeg]
+chain = "gblur=sigma={fixed(sigma, 2)}:steps={round(steps)}"

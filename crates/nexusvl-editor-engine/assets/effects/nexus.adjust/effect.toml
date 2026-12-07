@@ -1,0 +1,52 @@
+format = 2
+
+[effect]
+id = "nexus.adjust"
+name = "Adjust"
+kind = "effect"
+category = "Nexus"
+order = 1
+intensity = "brightness"
+description = "Brightness, contrast, saturation and gamma in one ffmpeg eq chain."
+
+[[param]]
+key = "brightness"
+label = "Brightness"
+group = "Light"
+min = -100
+max = 100
+default = 0
+step = 1
+unit = "%"
+
+[[param]]
+key = "contrast"
+label = "Contrast"
+group = "Light"
+min = -100
+max = 100
+default = 0
+step = 1
+unit = "%"
+
+[[param]]
+key = "saturation"
+label = "Saturation"
+group = "Color"
+min = -100
+max = 100
+default = 0
+step = 1
+unit = "%"
+
+[[param]]
+key = "gamma"
+label = "Gamma"
+group = "Light"
+min = 0.1
+max = 3
+default = 1
+step = 0.05
+
+[ffmpeg]
+chain = "eq=brightness={fixed(brightness / 100, 3)}:contrast={fixed(1 + contrast / 100, 3)}:saturation={fixed(1 + saturation / 100, 3)}:gamma={fixed(gamma, 3)}"

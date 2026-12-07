@@ -6,11 +6,14 @@
 // records into typed controls (the export carries only min/max/step/unit — no
 // `type` field), and groups/searches packages for the pane.
 //
-// Rendering reality (ALICE, W-074): only the 25 `kind:"audio"` packages have an
-// ffmpeg backend today; the 44 effects + 57 filters are WGSL shaders and the
-// 28 transitions are shaders too — none render yet. We carry that as
-// `renders` so the UI can badge the rest "Soon" rather than promise a visual
-// effect the engine cannot draw.
+// Rendering reality (ALICE, W-074): the 25 `kind:"audio"` packages of
+// Concat carry an ffmpeg backend, and so do our own 11 `nexus.*` visual
+// packages (W-074-P4-B) — they are the first visual packages that really
+// render. The other 44 effects + 57 filters + 28 transitions are WGSL
+// shaders — none render yet. We carry that as `renders` so the UI can badge
+// the rest "Soon" rather than promise a visual effect the engine cannot
+// draw. The flag comes from the catalogue record (`renders: true`), so a
+// package that gains a backend needs no code change here.
 
 import raw from "@/assets/effects/catalogue.json";
 
@@ -45,8 +48,9 @@ export interface CataloguePackage {
   nParams: number;
   params: CatalogueParam[];
   /**
-   * Has an ffmpeg backend that runs today (only `kind:"audio"`, per ALICE
-   * W-074). Everything else is a WGSL shader the engine cannot draw yet.
+   * Has an ffmpeg backend that runs today: the audio packages of Concat
+   * and our own `nexus.*` visual packages. Everything else is a WGSL
+   * shader the engine cannot draw yet.
    */
   renders: boolean;
 }
@@ -75,6 +79,11 @@ interface RawPackage {
   description?: string | null;
   n_params?: number | null;
   params?: RawParam[];
+  /**
+   * True when the engine has an ffmpeg chain for the package. Absent =
+   * the legacy default (an audio package renders).
+   */
+  renders?: boolean;
 }
 
 /** A 0..1 integer knob reads as a switch (Invert, Direction, Order). */
@@ -133,7 +142,7 @@ const packages: CataloguePackage[] = (raw as RawPackage[]).map((r) => ({
   description: r.description ?? "",
   nParams: r.n_params ?? (r.params?.length ?? 0),
   params: (r.params ?? []).map(normParam),
-  renders: r.kind === "audio",
+  renders: r.renders ?? (r.kind === "audio"),
 }));
 
 export const CATALOGUE = packages;

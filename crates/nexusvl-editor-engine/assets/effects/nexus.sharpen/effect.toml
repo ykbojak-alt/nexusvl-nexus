@@ -1,0 +1,33 @@
+format = 2
+
+[effect]
+id = "nexus.sharpen"
+name = "Sharpen"
+kind = "effect"
+category = "Nexus"
+order = 3
+intensity = "amount"
+description = "Unsharp mask with a radius in pixels."
+
+[[param]]
+key = "amount"
+label = "Amount"
+group = "Sharpen"
+min = 0
+max = 100
+default = 30
+step = 1
+unit = "%"
+
+[[param]]
+key = "radius"
+label = "Radius"
+group = "Sharpen"
+min = 3
+max = 23
+default = 5
+step = 1
+unit = "px"
+
+[ffmpeg]
+chain = "unsharp=luma_amount={fixed(amount / 20, 2)}:luma_msize_x={round(radius)}:luma_msize_y={round(radius)}"

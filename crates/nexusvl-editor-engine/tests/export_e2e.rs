@@ -1819,3 +1819,129 @@ fn e2e_text_clips_survive_captions_mode_none() {
         "text clip must render despite captions render.mode=none"
     );
 }
+
+// ---------------------------------------------------------------------------
+// W-074-P4-B: a visual effect package really renders on export
+// ---------------------------------------------------------------------------
+
+/// Decode one frame to rgb24 rawvideo for colour assertions.
+fn frame_rgb(video: &Path, at_secs: f64) -> Vec<u8> {
+    let ff = ffmpeg().expect("ffmpeg required for e2e");
+    let o = Command::new(ff)
+        .args([
+            "-hide_banner", "-v", "error", "-ss", &format!("{at_secs:.3}"), "-i",
+        ])
+        .arg(video)
+        .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+        .output()
+        .expect("spawn ffmpeg rgb frame extract");
+    assert!(o.status.success(), "rgb frame extract failed");
+    o.stdout
+}
+
+/// Mean chroma spread (max(R,G,B) - min(R,G,B)) of a rect in an rgb24 frame.
+fn region_chroma(frame: &[u8], w: usize, x: usize, y: usize, rw: usize, rh: usize) -> f64 {
+    let mut sum = 0u64;
+    let mut n = 0u64;
+    for yy in y..(y + rh).min(frame.len() / (w * 3)) {
+        for xx in x..(x + rw).min(w) {
+            let i = (yy * w + xx) * 3;
+            let r = frame[i] as i32;
+            let g = frame[i + 1] as i32;
+            let b = frame[i + 2] as i32;
+            sum += (r.max(g).max(b) - r.min(g).min(b)) as u64;
+            n += 1;
+        }
+    }
+    sum as f64 / n.max(1) as f64
+}
+
+/// W-074-P4-B: our own visual package (nexus.grayscale) rides the video
+/// chain of a layer clip and really lands in the exported pixels.
+#[test]
+#[ignore = "requires ffmpeg/ffprobe binaries"]
+fn e2e_visual_effect_package_renders_on_export() {
+    // These tests are #[ignore]d — running them with --ignored is an explicit
+    // request for real ffmpeg coverage, so a missing binary must fail loudly
+    // instead of silently passing (CODEX E0-review N6).
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
+    let ff = ffmpeg().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj); // 64x48 @10fps, 2s testsrc + 440Hz sine
+
+    // A saturated red overlay, top-left quadrant, whole duration.
+    let out = proj.join("red.mp4");
+    let st = Command::new(&ff)
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:size=16x12:rate=10:duration=2",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .arg(&out)
+        .status()
+        .unwrap();
+    assert!(st.success(), "red fixture failed");
+
+    std::fs::write(
+        proj.join("layers.json"),
+        r##"{"version":1,"layers":[
+            {"id":"L-red","kind":"video","enabled":true,"clips":[
+                {"id":"cr","source":{"file":"red.mp4"},"srcInMs":0,"srcOutMs":2000,
+                 "timelineStartMs":0,"transform":{"x":0,"y":0,"w":16,"h":12}}]}
+        ]}"##,
+    )
+    .unwrap();
+
+    let resolved = load_project(&proj).expect("load_project");
+    let doc = build_render_document(&resolved);
+    assert_eq!(doc.tracks.layers.len(), 1, "layers.json must flow into the doc");
+
+    // Baseline: the same layer without the effect.
+    let rep_plain = export_doc(tmp.path(), &proj, doc.clone(), "fx_plain.mp4");
+    assert!(rep_plain.ok, "plain export failed: {:?}", rep_plain.warnings);
+
+    // With nexus.grayscale applied to the clip.
+    let mut doc_fx = doc;
+    doc_fx.tracks.layers[0].clips[0].effects = vec![
+        nexusvl_editor_engine::document::AppliedEffect {
+            id: "nexus.grayscale".into(),
+            params: std::collections::BTreeMap::new(),
+            enabled: true,
+        },
+    ];
+    let rep = export_doc(tmp.path(), &proj, doc_fx, "fx_gray.mp4");
+    assert!(rep.ok, "effect export failed: {:?}", rep.warnings);
+
+    // The compiled chain is in the ffmpeg command line.
+    let cmd = rep.command.join(" ");
+    assert!(
+        cmd.contains("hue=s=0.000"),
+        "the chain must ride the video chain: {cmd}"
+    );
+
+    // Pixels: the red overlay is saturated in the baseline and grey in the
+    // effect export.
+    let plain = frame_rgb(&tmp.path().join("fx_plain.mp4"), 0.5);
+    let gray = frame_rgb(&tmp.path().join("fx_gray.mp4"), 0.5);
+    let chroma_plain = region_chroma(&plain, 64, 0, 0, 16, 12);
+    let chroma_gray = region_chroma(&gray, 64, 0, 0, 16, 12);
+    assert!(
+        chroma_plain > 40.0,
+        "the red overlay must be saturated: {chroma_plain}"
+    );
+    assert!(
+        chroma_gray < 12.0,
+        "the grayscale effect must land in the pixels: {chroma_gray}"
+    );
+}

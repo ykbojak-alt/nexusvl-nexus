@@ -42,12 +42,16 @@ pub enum PackageKind {
 }
 
 impl PackageKind {
-    /// Whether this build can render the package with ffmpeg alone.
-    ///
-    /// Concat's visual packages are WGSL shaders; only the audio ones
-    /// carry an ffmpeg chain.
-    pub fn is_ffmpeg_renderable(&self) -> bool {
+    /// Whether the package treats sound — it belongs to the audio chain
+    /// of a clip.
+    pub fn is_audio(&self) -> bool {
         matches!(self, PackageKind::Audio)
+    }
+
+    /// Whether the package treats picture — it belongs to the video
+    /// chain of a clip.
+    pub fn is_video(&self) -> bool {
+        !self.is_audio()
     }
 }
 
@@ -231,8 +235,21 @@ pub struct EffectCatalogue {
 }
 
 /// The packages that ship with the engine: the audio packages of
-/// Concat v0.2.13 (AGPL-3.0-or-later — see the README beside them).
+/// Concat v0.2.13 (AGPL-3.0-or-later — see the README beside them) and
+/// our own ~nexus.*~ packages, which are the first visual packages with
+/// an ffmpeg chain (Concat's visual ones are WGSL shaders).
 const BUILTIN: &[(&str, &str)] = &[
+    ("nexus.adjust", include_str!("../assets/effects/nexus.adjust/effect.toml")),
+    ("nexus.blur", include_str!("../assets/effects/nexus.blur/effect.toml")),
+    ("nexus.chroma-shift", include_str!("../assets/effects/nexus.chroma-shift/effect.toml")),
+    ("nexus.cutout", include_str!("../assets/effects/nexus.cutout/effect.toml")),
+    ("nexus.grayscale", include_str!("../assets/effects/nexus.grayscale/effect.toml")),
+    ("nexus.grain", include_str!("../assets/effects/nexus.grain/effect.toml")),
+    ("nexus.ink", include_str!("../assets/effects/nexus.ink/effect.toml")),
+    ("nexus.sepia", include_str!("../assets/effects/nexus.sepia/effect.toml")),
+    ("nexus.sharpen", include_str!("../assets/effects/nexus.sharpen/effect.toml")),
+    ("nexus.temperature", include_str!("../assets/effects/nexus.temperature/effect.toml")),
+    ("nexus.vignette", include_str!("../assets/effects/nexus.vignette/effect.toml")),
     ("concat.bass", include_str!("../assets/effects/concat.bass/effect.toml")),
     ("concat.bright", include_str!("../assets/effects/concat.bright/effect.toml")),
     ("concat.cathedral", include_str!("../assets/effects/concat.cathedral/effect.toml")),
@@ -838,8 +855,10 @@ category = "Adjust"
         let p = parse_effect_toml(toml).unwrap();
         assert!(p.ffmpeg.is_none());
         assert!(p.ffmpeg_fragment(&BTreeMap::new(), 0).unwrap().is_none());
-        assert!(!p.kind.is_ffmpeg_renderable());
-        assert!(PackageKind::Audio.is_ffmpeg_renderable());
+        assert!(p.kind.is_video());
+        assert!(!p.kind.is_audio());
+        assert!(PackageKind::Audio.is_audio());
+        assert!(!PackageKind::Audio.is_video());
     }
 
     #[test]
@@ -891,14 +910,14 @@ name = "x"
     }
 
     #[test]
-    fn builtin_packages_are_the_audio_ones() {
+    fn builtin_packages_are_the_audio_ones_plus_our_own() {
         let catalogue = EffectCatalogue::builtin();
         assert!(catalogue.warnings.is_empty(), "{:?}", catalogue.warnings);
-        // Concat's audio packages: the only ones with an ffmpeg chain.
+        // Concat's audio packages plus our own visual ones.
         // (Aliases share the package, so count the ids, not the entries.)
         let ids: std::collections::BTreeSet<String> =
             catalogue.packages().map(|p| p.id.clone()).collect();
-        assert_eq!(ids.len(), 25, "25 audio packages ship");
+        assert_eq!(ids.len(), 36, "25 Concat audio + 11 nexus visual");
         let vinyl = catalogue.get("concat.vinyl").expect("vinyl");
         assert_eq!(vinyl.kind, PackageKind::Audio);
         assert!(vinyl.ffmpeg.is_some());
@@ -910,6 +929,84 @@ name = "x"
                 package.id
             );
         }
+    }
+
+    #[test]
+    fn our_visual_packages_carry_an_ffmpeg_chain() {
+        let catalogue = EffectCatalogue::builtin();
+        for id in [
+            "nexus.adjust",
+            "nexus.blur",
+            "nexus.chroma-shift",
+            "nexus.cutout",
+            "nexus.grayscale",
+            "nexus.grain",
+            "nexus.ink",
+            "nexus.sepia",
+            "nexus.sharpen",
+            "nexus.temperature",
+            "nexus.vignette",
+        ] {
+            let package = catalogue.get(id).unwrap_or_else(|| panic!("{id}"));
+            assert_eq!(package.kind, PackageKind::Effect, "{id}");
+            assert!(package.kind.is_video(), "{id}");
+            assert!(!package.kind.is_audio(), "{id}");
+            let fragment = package
+                .ffmpeg_fragment(&BTreeMap::new(), 0)
+                .unwrap()
+                .unwrap_or_else(|| panic!("{id} has no chain"));
+            assert!(!fragment.is_empty(), "{id}");
+            assert!(!fragment.contains('{'), "{id} has an open slot: {fragment}");
+        }
+    }
+
+    #[test]
+    fn our_packages_render_their_defaults() {
+        let catalogue = EffectCatalogue::builtin();
+        let fragment = |id: &str| {
+            catalogue
+                .get(id)
+                .unwrap()
+                .ffmpeg_fragment(&BTreeMap::new(), 0)
+                .unwrap()
+                .unwrap()
+        };
+        assert_eq!(
+            fragment("nexus.adjust"),
+            "eq=brightness=0.000:contrast=1.000:saturation=1.000:gamma=1.000"
+        );
+        assert_eq!(fragment("nexus.blur"), "gblur=sigma=8.00:steps=1");
+        assert_eq!(
+            fragment("nexus.sharpen"),
+            "unsharp=luma_amount=1.50:luma_msize_x=5:luma_msize_y=5"
+        );
+        assert_eq!(fragment("nexus.grayscale"), "hue=s=0.000");
+        assert_eq!(
+            fragment("nexus.temperature"),
+            "colortemperature=temperature=6500"
+        );
+        assert_eq!(fragment("nexus.cutout"), "colorkey=0x00FF00:0.300:0.100");
+        assert_eq!(fragment("nexus.grain"), "noise=alls=20:allf=t+u");
+        assert_eq!(
+            fragment("nexus.ink"),
+            "edgedetect=low=0.150:high=0.500:mode=1"
+        );
+        assert_eq!(fragment("nexus.vignette"), "vignette=angle=PI/27.00");
+        assert_eq!(fragment("nexus.chroma-shift"), "rgbashift=rh=1.000:bh=-1.000");
+        assert_eq!(
+            fragment("nexus.sepia"),
+            "colorchannelmixer=0.393:0.769:0.189:0:0.349:0.686:0.168:0:0.272:0.534:0.131:0:0:0:0"
+        );
+    }
+
+    #[test]
+    fn a_param_value_moves_the_chain() {
+        let catalogue = EffectCatalogue::builtin();
+        let package = catalogue.get("nexus.blur").unwrap();
+        let mut set = BTreeMap::new();
+        set.insert("sigma".to_string(), 12.5);
+        let fragment = package.ffmpeg_fragment(&set, 0).unwrap().unwrap();
+        assert_eq!(fragment, "gblur=sigma=12.50:steps=1");
     }
 
     #[test]

@@ -1,0 +1,23 @@
+format = 2
+
+[effect]
+id = "nexus.temperature"
+name = "Temperature"
+kind = "effect"
+category = "Nexus"
+order = 7
+intensity = "temperature"
+description = "Shift the white point in kelvin (colortemperature)."
+
+[[param]]
+key = "temperature"
+label = "Temperature"
+group = "Temperature"
+min = 1000
+max = 40000
+default = 6500
+step = 100
+unit = "K"
+
+[ffmpeg]
+chain = "colortemperature=temperature={round(temperature)}"

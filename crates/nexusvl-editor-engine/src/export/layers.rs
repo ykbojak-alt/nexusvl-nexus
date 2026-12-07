@@ -366,7 +366,10 @@ pub fn plan(
             // W-073-P4: applied effect packages ride the picture. A
             // package without an ffmpeg backend (Concat's visual ones
             // are WGSL shaders) warns instead of pretending to render.
-            for fragment in effect_fragments(&catalogue, clip, layer, warnings) {
+            // Only visual packages belong here — an audio package on a
+            // picture clip has no chain to ride.
+            let effects = effect_fragments(&catalogue, clip, layer, true, false, warnings);
+            for fragment in &effects.video {
                 f.push_str(&format!(",{fragment}"));
             }
             // --- E6 transition catalog -----------------------------------
@@ -600,8 +603,10 @@ pub fn plan(
                 f.push_str(&format!(",volume={v:.3}"));
             }
             // W-073-P4: applied effect packages (the audio ones carry an
-            // ffmpeg chain; the rest warn).
-            for fragment in effect_fragments(&catalogue, clip, layer, warnings) {
+            // ffmpeg chain; the rest warn). Only audio packages belong
+            // on the audio chain.
+            let effects = effect_fragments(&catalogue, clip, layer, false, true, warnings);
+            for fragment in &effects.audio {
                 f.push_str(&format!(",{fragment}"));
             }
             let fi_s = (clip.fade_in_ms.max(0) as f64 / 1000.0).min(out_clip_dur_s);
@@ -659,36 +664,81 @@ pub fn plan(
     g
 }
 
+/// The ffmpeg fragments of a clip's applied effect packages, split
+/// by the chain that can carry them.
+#[derive(Debug, Default)]
+struct EffectFragments {
+    /// Fragments for the clip's video chain.
+    video: Vec<String>,
+    /// Fragments for the clip's audio chain.
+    audio: Vec<String>,
+}
+
 /// The ffmpeg fragments of the clip's applied effect packages, in
-/// application order. Packages that cannot be rendered (no ffmpeg
-/// backend) or are unknown become warnings — never a silent drop.
+/// application order.
+///
+/// A package rides the chain its kind describes: an audio package on the
+/// audio chain, a visual package on the video chain. A package that
+/// cannot be rendered here (no ffmpeg backend, unknown id, or the clip
+/// has no chain of that kind) warns — never a silent drop, and never a
+/// fragment pushed into the wrong chain: ffmpeg would refuse the whole
+/// graph over one misplaced filter.
 fn effect_fragments(
     catalogue: &crate::effects::EffectCatalogue,
     clip: &TrackClip,
     layer: &TrackLayer,
+    has_video: bool,
+    has_audio: bool,
     warnings: &mut Vec<String>,
-) -> Vec<String> {
-    let mut out = Vec::new();
+) -> EffectFragments {
+    let mut out = EffectFragments::default();
     for (index, effect) in clip.effects.iter().enumerate() {
         if !effect.enabled {
             continue;
         }
-        match catalogue.get(&effect.id) {
-            None => warnings.push(format!(
-                "layer '{}' clip '{}': unknown effect package '{}'",
-                layer.id, clip.id, effect.id
-            )),
-            Some(package) => match package.ffmpeg_fragment(&effect.params, index) {
-                Ok(Some(fragment)) => out.push(fragment),
-                Ok(None) => warnings.push(format!(
+        let package = match catalogue.get(&effect.id) {
+            Some(package) => package,
+            None => {
+                warnings.push(format!(
+                    "layer '{}' clip '{}': unknown effect package '{}'",
+                    layer.id, clip.id, effect.id
+                ));
+                continue;
+            }
+        };
+        let fragment = match package.ffmpeg_fragment(&effect.params, index) {
+            Ok(Some(fragment)) => fragment,
+            Ok(None) => {
+                warnings.push(format!(
                     "layer '{}' clip '{}': effect package '{}' has no ffmpeg backend — not rendered",
                     layer.id, clip.id, effect.id
-                )),
-                Err(error) => warnings.push(format!(
+                ));
+                continue;
+            }
+            Err(error) => {
+                warnings.push(format!(
                     "layer '{}' clip '{}': effect package '{}': {error}",
                     layer.id, clip.id, effect.id
-                )),
-            },
+                ));
+                continue;
+            }
+        };
+        if package.kind.is_audio() {
+            if has_audio {
+                out.audio.push(fragment);
+            } else {
+                warnings.push(format!(
+                    "layer '{}' clip '{}': audio effect package '{}' — this clip has no audio chain, not rendered",
+                    layer.id, clip.id, effect.id
+                ));
+            }
+        } else if has_video {
+            out.video.push(fragment);
+        } else {
+            warnings.push(format!(
+                "layer '{}' clip '{}': visual effect package '{}' — this clip has no video chain, not rendered",
+                layer.id, clip.id, effect.id
+            ));
         }
     }
     out
@@ -1238,6 +1288,79 @@ chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + w
         assert!(f.contains("highpass=f=250"), "{f}");
         // warmth = 10 → fixed(2 + 10 * 0.4, 2) = 6.00
         assert!(f.contains("g=6.00"), "{f}");
+    }
+
+    #[test]
+    fn a_visual_effect_rides_the_video_chain() {
+        // Our own visual packages have an ffmpeg chain — the picture
+        // clip carries it, no project file needed.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        let mut vc = clip("c1", "v.mp4", "project");
+        vc.effects = vec![crate::document::AppliedEffect {
+            id: "nexus.adjust".into(),
+            params: std::collections::BTreeMap::new(),
+            enabled: true,
+        }];
+        let d = doc_with(vec![layer("L1", LayerKind::Video, vec![vc])]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let f = &g.video[0].filter;
+        assert!(f.contains("eq=brightness=0.000"), "{f}");
+        assert!(!w.iter().any(|x| x.contains("not rendered")), "{w:?}");
+    }
+
+    #[test]
+    fn an_audio_effect_on_a_picture_clip_warns_instead_of_breaking_the_graph() {
+        // A picture clip has no audio chain in the layer graph — pushing
+        // an audio filter into the video chain would make ffmpeg refuse
+        // the whole export.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("v.mp4"), b"x").unwrap();
+        let mut vc = clip("c1", "v.mp4", "project");
+        vc.effects = vec![crate::document::AppliedEffect {
+            id: "concat.vinyl".into(),
+            params: std::collections::BTreeMap::new(),
+            enabled: true,
+        }];
+        let d = doc_with(vec![layer("L1", LayerKind::Video, vec![vc])]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert!(
+            !g.video[0].filter.contains("highpass"),
+            "{}",
+            g.video[0].filter
+        );
+        assert!(
+            w.iter()
+                .any(|x| x.contains("concat.vinyl") && x.contains("no audio chain")),
+            "{w:?}"
+        );
+    }
+
+    #[test]
+    fn a_visual_effect_on_an_audio_clip_warns() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.wav"), b"x").unwrap();
+        let mut ac = clip("a1", "a.wav", "project");
+        ac.effects = vec![crate::document::AppliedEffect {
+            id: "nexus.adjust".into(),
+            params: std::collections::BTreeMap::new(),
+            enabled: true,
+        }];
+        let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        assert!(
+            !g.audio[0].filter.contains("eq=brightness"),
+            "{}",
+            g.audio[0].filter
+        );
+        assert!(
+            w.iter()
+                .any(|x| x.contains("nexus.adjust") && x.contains("no video chain")),
+            "{w:?}"
+        );
     }
 
     #[test]

@@ -1,0 +1,23 @@
+format = 2
+
+[effect]
+id = "nexus.chroma-shift"
+name = "Chromatic Shift"
+kind = "effect"
+category = "Nexus"
+order = 9
+intensity = "amount"
+description = "Split the red and blue channels sideways (rgbashift)."
+
+[[param]]
+key = "amount"
+label = "Amount"
+group = "Shift"
+min = 0
+max = 30
+default = 4
+step = 1
+unit = "px"
+
+[ffmpeg]
+chain = "rgbashift=rh={fixed(amount / 4, 3)}:bh={fixed(-amount / 4, 3)}"
