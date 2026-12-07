@@ -13,7 +13,7 @@ import { Icon } from "@/parts";
 import { Film01Icon } from "@hugeicons/core-free-icons";
 import { TracksPanel, TrackInspector, type TimelineTool } from "./TracksPanel";
 import { LibraryPicker } from "./LibraryPicker";
-import { TitleBar } from "./shell/TitleBar";
+import { TitleBar, type MenuDef } from "./shell/TitleBar";
 import { MediaPane } from "./shell/MediaPane";
 import { PreviewPane } from "./shell/PreviewPane";
 import { InspectorPane } from "./shell/InspectorPane";
@@ -1780,6 +1780,70 @@ export function Editor() {
   const inspectorActiveTab =
     inspectorTabs && !inspectorTabs.some((tb) => tb.id === inspTab) ? inspectorTabs[0].id : inspTab;
 
+  // W-073 P7a: Concat app menus (File/Edit/View) — same actions as the
+  // keymap, with live shortcut hints (spec 01 §TitleBar, 07-keymap).
+  const hasClipSel = selectedClipIds.length > 0 || !!selectedClipId;
+  const selIds = () => (selectedClipIds.length ? selectedClipIds : selectedClipId ? [selectedClipId] : []);
+  const editorMenus: MenuDef[] = [
+    {
+      id: "file",
+      label: t("File"),
+      items: [
+        { label: t("Save"), shortcut: "Ctrl+S", onSelect: () => void saveLayers() },
+        { label: t("Import media"), shortcut: "Ctrl+I", disabled: clipImporting, onSelect: () => importClipRef.current() },
+        { label: "", sep: true },
+        { label: t("Export"), shortcut: "Ctrl+E", disabled: exporting, onSelect: () => exportSheetRef.current() },
+      ],
+    },
+    {
+      id: "edit",
+      label: t("Edit"),
+      items: [
+        { label: t("Undo"), shortcut: "Ctrl+Z", disabled: !canUndo, onSelect: undo },
+        { label: t("Redo"), shortcut: "Ctrl+Y", disabled: !canRedo, onSelect: redo },
+        { label: "", sep: true },
+        {
+          label: t("Copy"),
+          shortcut: "Ctrl+C",
+          disabled: !hasClipSel,
+          onSelect: () => {
+            clipClipboardRef.current = copyClipsForPaste(layers, selIds());
+          },
+        },
+        {
+          label: t("Paste"),
+          shortcut: "Ctrl+V",
+          onSelect: () => {
+            const res = pasteClipsAt(layers, clipClipboardRef.current, playheadMs);
+            if (res) {
+              changeLayers(res.next);
+              setSelectedClipIds(res.pastedIds);
+            }
+          },
+        },
+        { label: "", sep: true },
+        {
+          label: t("Delete"),
+          shortcut: "Del",
+          disabled: !hasClipSel,
+          onSelect: () => deleteClipsByIds(selIds()),
+        },
+      ],
+    },
+    {
+      id: "view",
+      label: t("View"),
+      items: [
+        { label: t("Zoom in"), shortcut: "Ctrl+=", onSelect: () => timelineZoomRef.current?.zoomIn() },
+        { label: t("Zoom out"), shortcut: "Ctrl+-", onSelect: () => timelineZoomRef.current?.zoomOut() },
+        { label: "", sep: true },
+        { label: t("Snap to clip edges"), shortcut: "N", onSelect: () => setSnapOn((v) => !v) },
+        { label: "", sep: true },
+        { label: t("Keyboard shortcuts"), shortcut: "?", onSelect: () => setCheatsheetOpen(true) },
+      ],
+    },
+  ];
+
   return (
     <main className="cp-main cp-editor">
       <div className="cp-col cp-page">
@@ -1807,6 +1871,7 @@ export function Editor() {
                 saving={layersSaving}
                 dirty={layersDirty}
                 markersCount={markers.length}
+                menus={editorMenus}
                 onBack={handleBack}
                 onChapterPrev={chapterPrev}
                 onChapterNext={chapterNext}

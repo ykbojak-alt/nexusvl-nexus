@@ -859,5 +859,9 @@
   "Gain": "Gain",
   "Transition in": "Transition in",
   "Transition out": "Transition out",
-  "Transitions apply at the clip's edges.": "Transitions apply at the clip's edges."
+  "Transitions apply at the clip's edges.": "Transitions apply at the clip's edges.",
+  "Import media": "Import media",
+  "Paste": "Paste",
+  "View": "View",
+  "Snap to clip edges": "Snap to clip edges"
 }
