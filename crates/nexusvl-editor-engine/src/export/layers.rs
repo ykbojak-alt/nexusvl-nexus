@@ -141,7 +141,7 @@ pub fn plan(
     let mut skipped = 0u32;
     // ---- effect packages (W-073-P4) ---------------------------------
     // Packages live in <project>/effects/<author.name>/effect.toml.
-    let catalogue = crate::effects::EffectCatalogue::load_dir(&base_dir.join("effects"));
+    let catalogue = crate::effects::EffectCatalogue::for_project(&base_dir.join("effects"));
     warnings.extend(catalogue.warnings.iter().cloned());
 
     // ---- caps --------------------------------------------------------------
@@ -1255,6 +1255,28 @@ chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + w
         let mut w = Vec::new();
         let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
         assert!(!g.audio[0].filter.contains("highpass"), "{}", g.audio[0].filter);
+    }
+
+    #[test]
+    fn a_builtin_package_renders_without_a_project_package() {
+        // The audio packages ship with the engine — the UI's "Live"
+        // badge is real: no project file needed.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.wav"), b"x").unwrap();
+        let mut ac = clip("a1", "a.wav", "project");
+        ac.effects = vec![crate::document::AppliedEffect {
+            id: "concat.vinyl".into(),
+            params: std::collections::BTreeMap::new(),
+            enabled: true,
+        }];
+        let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
+        let mut w = Vec::new();
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let f = &g.audio[0].filter;
+        assert!(f.contains("highpass=f=250"), "{f}");
+        // The package default (warmth = 5) → fixed(2 + 5 * 0.4, 2) = 4.00
+        assert!(f.contains("g=4.00"), "{f}");
+        assert!(!w.iter().any(|x| x.contains("unknown effect")), "{w:?}");
     }
 
     #[test]

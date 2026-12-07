@@ -230,7 +230,66 @@ pub struct EffectCatalogue {
     pub warnings: Vec<String>,
 }
 
+/// The packages that ship with the engine: the audio packages of
+/// Concat v0.2.13 (AGPL-3.0-or-later — see the README beside them).
+const BUILTIN: &[(&str, &str)] = &[
+    ("concat.bass", include_str!("../assets/effects/concat.bass/effect.toml")),
+    ("concat.bright", include_str!("../assets/effects/concat.bright/effect.toml")),
+    ("concat.cathedral", include_str!("../assets/effects/concat.cathedral/effect.toml")),
+    ("concat.chipmunk", include_str!("../assets/effects/concat.chipmunk/effect.toml")),
+    ("concat.deep", include_str!("../assets/effects/concat.deep/effect.toml")),
+    ("concat.denoise", include_str!("../assets/effects/concat.denoise/effect.toml")),
+    ("concat.distorted", include_str!("../assets/effects/concat.distorted/effect.toml")),
+    ("concat.echo", include_str!("../assets/effects/concat.echo/effect.toml")),
+    ("concat.enhance-voice", include_str!("../assets/effects/concat.enhance-voice/effect.toml")),
+    ("concat.hall", include_str!("../assets/effects/concat.hall/effect.toml")),
+    ("concat.lofi", include_str!("../assets/effects/concat.lofi/effect.toml")),
+    ("concat.loudness", include_str!("../assets/effects/concat.loudness/effect.toml")),
+    ("concat.megaphone", include_str!("../assets/effects/concat.megaphone/effect.toml")),
+    ("concat.pitch", include_str!("../assets/effects/concat.pitch/effect.toml")),
+    ("concat.plate", include_str!("../assets/effects/concat.plate/effect.toml")),
+    ("concat.radio", include_str!("../assets/effects/concat.radio/effect.toml")),
+    ("concat.robot", include_str!("../assets/effects/concat.robot/effect.toml")),
+    ("concat.room", include_str!("../assets/effects/concat.room/effect.toml")),
+    ("concat.stadium", include_str!("../assets/effects/concat.stadium/effect.toml")),
+    ("concat.sweet", include_str!("../assets/effects/concat.sweet/effect.toml")),
+    ("concat.telephone", include_str!("../assets/effects/concat.telephone/effect.toml")),
+    ("concat.treble", include_str!("../assets/effects/concat.treble/effect.toml")),
+    ("concat.underwater", include_str!("../assets/effects/concat.underwater/effect.toml")),
+    ("concat.vinyl", include_str!("../assets/effects/concat.vinyl/effect.toml")),
+    ("concat.whisper", include_str!("../assets/effects/concat.whisper/effect.toml")),
+];
+
 impl EffectCatalogue {
+    /// The packages that ship with the engine.
+    pub fn builtin() -> EffectCatalogue {
+        let mut catalogue = EffectCatalogue::default();
+        for (id, text) in BUILTIN {
+            match parse_effect_toml(text) {
+                Ok(package) => {
+                    catalogue.packages.insert(package.id.clone(), package.clone());
+                    for alias in package.aliases.clone() {
+                        catalogue.packages.insert(alias, package.clone());
+                    }
+                }
+                Err(error) => catalogue.warnings.push(format!("builtin {id}: {error}")),
+            }
+        }
+        catalogue
+    }
+
+    /// The built-in packages plus the project's own — the project's
+    /// package wins over a built-in of the same id.
+    pub fn for_project(dir: &Path) -> EffectCatalogue {
+        let mut catalogue = EffectCatalogue::builtin();
+        let project = EffectCatalogue::load_dir(dir);
+        catalogue.warnings.extend(project.warnings.iter().cloned());
+        for (id, package) in project.packages {
+            catalogue.packages.insert(id, package);
+        }
+        catalogue
+    }
+
     /// The package with this id (or alias).
     pub fn get(&self, id: &str) -> Option<&EffectPackage> {
         self.packages.get(id)
@@ -829,5 +888,47 @@ name = "x"
         let catalogue = EffectCatalogue::load_dir(dir.path());
         assert_eq!(catalogue.warnings.len(), 1);
         assert!(catalogue.get("broken").is_none());
+    }
+
+    #[test]
+    fn builtin_packages_are_the_audio_ones() {
+        let catalogue = EffectCatalogue::builtin();
+        assert!(catalogue.warnings.is_empty(), "{:?}", catalogue.warnings);
+        // Concat's audio packages: the only ones with an ffmpeg chain.
+        // (Aliases share the package, so count the ids, not the entries.)
+        let ids: std::collections::BTreeSet<String> =
+            catalogue.packages().map(|p| p.id.clone()).collect();
+        assert_eq!(ids.len(), 25, "25 audio packages ship");
+        let vinyl = catalogue.get("concat.vinyl").expect("vinyl");
+        assert_eq!(vinyl.kind, PackageKind::Audio);
+        assert!(vinyl.ffmpeg.is_some());
+        // Every built-in renders with ffmpeg alone.
+        for package in catalogue.packages() {
+            assert!(
+                package.ffmpeg.is_some(),
+                "{} has no chain",
+                package.id
+            );
+        }
+    }
+
+    #[test]
+    fn a_project_package_wins_over_a_builtin() {
+        let dir = tempfile::tempdir().unwrap();
+        let pkg = dir.path().join("concat.vinyl");
+        std::fs::create_dir_all(&pkg).unwrap();
+        std::fs::write(
+            pkg.join("effect.toml"),
+            "[effect]\nid = \"concat.vinyl\"\nkind = \"audio\"\n\n[ffmpeg]\nchain = \"volume=0.5\"\n",
+        )
+        .unwrap();
+        let catalogue = EffectCatalogue::for_project(dir.path());
+        let fragment = catalogue
+            .get("concat.vinyl")
+            .unwrap()
+            .ffmpeg_fragment(&BTreeMap::new(), 0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(fragment, "volume=0.5", "the project's package wins");
     }
 }
