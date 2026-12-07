@@ -61,6 +61,58 @@
   min-width: 0;
 }
 
+/* W-075-P3: "only rendered" toggle + live/total counts. */
+.cx-fx-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--cx-fs-xs);
+  color: var(--cx-fg-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.cx-fx-toggle input {
+  margin: 0;
+}
+.cx-fx-subbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 var(--cx-pad);
+}
+.cx-fx-subbar-count {
+  font-size: var(--cx-fs-xs);
+  color: var(--cx-fg-dim);
+  font-variant-numeric: tabular-nums;
+}
+.cx-fx-count {
+  font-size: var(--cx-fs-xs);
+  color: var(--cx-fg-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cx-fx-honest-note {
+  font-size: var(--cx-fs-xs);
+  color: var(--cx-warn);
+  padding: 2px 0;
+}
+/* rail chip count (MediaPane): small live/total suffix on each page chip. */
+.cx-chip-count {
+  margin-left: 6px;
+  font-size: var(--cx-fs-xs);
+  color: var(--cx-fg-dim);
+  font-variant-numeric: tabular-nums;
+}
+.cx-chip[data-active] .cx-chip-count {
+  color: inherit;
+  opacity: 0.8;
+}
+/* A catalogue card that is informational only (Filters page: nothing to apply). */
+.cx-fx-card-static {
+  cursor: default;
+}
+
 /* ── body: applied chain (top) + catalogue scroll (rest) ─────────────────── */
 .cx-fx-body {
   flex: 1 1 auto;

@@ -31,6 +31,7 @@ import {
   type CatalogueParam,
   type EffectKind,
 } from "./effects.data";
+import { countRendering, filterRenderable } from "./catalogue-filter";
 import { Param, SelectField, SwitchRow } from "../inspector/controls";
 import type { ClipEffect, TrackClip, TrackLayer } from "../tracks";
 import "./effects.css";
@@ -226,6 +227,7 @@ export function EffectsPane({
 }) {
   const [kind, setKind] = useState<EffectKind>(onlyKind ?? "filter");
   const [q, setQ] = useState("");
+  const [renderedOnly, setRenderedOnly] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const found = useMemo(() => findClip(layers, selectedClipId), [layers, selectedClipId]);
@@ -238,7 +240,16 @@ export function EffectsPane({
   const shownChain = onlyKind ? chain.filter((e) => byId(e.id)?.kind === onlyKind) : chain;
 
   const activeKind = onlyKind ?? kind;
-  const groups = useMemo(() => groupedByCategory(activeKind, q), [activeKind, q]);
+  const groups = useMemo(() => {
+    const gs = groupedByCategory(activeKind, q);
+    if (!renderedOnly) return gs;
+    return gs
+      .map((g) => ({ category: g.category, items: filterRenderable(g.items, true) }))
+      .filter((g) => g.items.length > 0);
+  }, [activeKind, q, renderedOnly]);
+  // Live/total counts for the active kind, shown over the grid.
+  const ofKind = useMemo(() => CATALOGUE.filter((p) => p.kind === activeKind), [activeKind]);
+  const liveOfKind = countRendering(ofKind);
   const openPkg = openId ? byId(openId) : undefined;
   const openInChain = openId ? chain.find((e) => e.id === openId) : undefined;
 
@@ -287,23 +298,32 @@ export function EffectsPane({
     <div className="cx-fx">
       {!onlyKind && (
         <div className="cx-fx-kinds" role="tablist">
-          {KIND_TABS.map((tab) => (
-            <button
-              key={tab.kind}
-              type="button"
-              role="tab"
-              className="cx-fx-kind"
-              aria-selected={kind === tab.kind}
-              data-active={kind === tab.kind ? "" : undefined}
-              onClick={() => {
-                setKind(tab.kind);
-                setOpenId(null);
-              }}
-            >
-              {t(tab.labelKey)}
-              <span className="cx-fx-kind-count">{countOf(tab.kind)}</span>
-            </button>
-          ))}
+          {KIND_TABS.map((tab) => {
+            const total = countOf(tab.kind);
+            const live = countRendering(CATALOGUE.filter((p) => p.kind === tab.kind));
+            return (
+              <button
+                key={tab.kind}
+                type="button"
+                role="tab"
+                className="cx-fx-kind"
+                aria-selected={kind === tab.kind}
+                data-active={kind === tab.kind ? "" : undefined}
+                onClick={() => {
+                  setKind(tab.kind);
+                  setOpenId(null);
+                }}
+              >
+                {t(tab.labelKey)}
+                <span
+                  className="cx-fx-kind-count"
+                  title={t("{rendering} of {total} render", { rendering: live, total })}
+                >
+                  {live}/{total}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -315,6 +335,23 @@ export function EffectsPane({
           placeholder={t("Search")}
           aria-label={t("Search")}
         />
+        <label className="cx-fx-toggle" title={t("Only rendered")}>
+          <input
+            type="checkbox"
+            checked={renderedOnly}
+            onChange={(e) => setRenderedOnly(e.target.checked)}
+          />
+          <span>{t("Only rendered")}</span>
+        </label>
+      </div>
+
+      <div className="cx-fx-subbar">
+        <span
+          className="cx-fx-subbar-count"
+          title={t("{rendering} of {total} render", { rendering: liveOfKind, total: ofKind.length })}
+        >
+          {t("{rendering} of {total} render", { rendering: liveOfKind, total: ofKind.length })}
+        </span>
       </div>
 
       <div className="cx-fx-body">

@@ -929,5 +929,9 @@
   "Custom": "Своя",
   "Easing curve": "Кривая сглаживания",
   "Dopesheet": "Доупшит",
-  "Not rendered in export": "Не рендерится при экспорте"
+  "Not rendered in export": "Не рендерится при экспорте",
+  "Only rendered": "Только те, что рисуются",
+  "No filters match your search": "Нет фильтров по запросу",
+  "The engine does not draw filters yet": "Движок пока не рисует фильтры",
+  "{rendering} of {total} render": "{rendering} из {total} рисуются"
 }

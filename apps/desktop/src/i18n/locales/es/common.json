@@ -938,5 +938,9 @@
   "Custom": "Personalizada",
   "Easing curve": "Curva de suavizado",
   "Dopesheet": "Hoja de claves",
-  "Not rendered in export": "No se renderiza en la exportación"
+  "Not rendered in export": "No se renderiza en la exportación",
+  "Only rendered": "Solo renderizados",
+  "No filters match your search": "Ningún filtro coincide con la búsqueda",
+  "The engine does not draw filters yet": "El motor aún no dibuja filtros",
+  "{rendering} of {total} render": "{rendering} de {total} se renderizan"
 }

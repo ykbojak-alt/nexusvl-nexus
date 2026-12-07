@@ -938,5 +938,9 @@
   "Custom": "Personnalisée",
   "Easing curve": "Courbe d'accélération",
   "Dopesheet": "Feuille de clés",
-  "Not rendered in export": "Non rendu à l'export"
+  "Not rendered in export": "Non rendu à l'export",
+  "Only rendered": "Rendus uniquement",
+  "No filters match your search": "Aucun filtre ne correspond à la recherche",
+  "The engine does not draw filters yet": "Le moteur ne rend pas encore les filtres",
+  "{rendering} of {total} render": "{rendering} sur {total} rendus"
 }

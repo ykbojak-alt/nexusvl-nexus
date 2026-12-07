@@ -6,6 +6,9 @@ import { Film01Icon, Image02Icon, MusicNote01Icon, Upload01Icon } from "@hugeico
 import type { Asset, AssetKind, LibPage } from "@/pages/library/model";
 import { EffectsPane } from "../effects/EffectsPane";
 import { TransitionsPane } from "../effects/TransitionsPane";
+import { FiltersPane } from "../effects/FiltersPane";
+import { CATALOGUE } from "../effects/effects.data";
+import { countRendering } from "../effects/catalogue-filter";
 import type { TrackClip, TrackLayer } from "../tracks";
 
 // W-073 P1: Concat media bin (spec 08-media-bin.md). Page-chip strip +
@@ -40,6 +43,23 @@ function kindIcon(kind: PickKind) {
 }
 
 const PAGE_LIMIT = 200;
+
+// W-075-P3: per-page package counts — how many of each kind, how many render.
+// "Media" spans the whole catalogue; the shelf pages pin one kind each.
+const PAGE_KIND: Partial<Record<(typeof PAGES)[number], string | null>> = {
+  Media: null,
+  Effects: "effect",
+  Audio: "audio",
+  Transitions: "transition",
+  Filters: "filter",
+};
+
+function pageCounts(page: (typeof PAGES)[number]): { total: number; live: number } | null {
+  if (!(page in PAGE_KIND)) return null;
+  const kind = PAGE_KIND[page];
+  const pkgs = kind ? CATALOGUE.filter((p) => p.kind === kind) : CATALOGUE;
+  return { total: pkgs.length, live: countRendering(pkgs) };
+}
 
 export function MediaPane({
   busy,
@@ -104,7 +124,9 @@ export function MediaPane({
     <section className="cx-pane cx-media" aria-label={t("Media")}>
       <div className="cx-media-pages">
         {PAGES.map((p) => {
-          const live = p === "Media" || p === "Effects" || p === "Audio" || p === "Transitions";
+          const live =
+            p === "Media" || p === "Effects" || p === "Audio" || p === "Transitions" || p === "Filters";
+          const counts = pageCounts(p);
           return (
             <button
               key={p}
@@ -116,6 +138,14 @@ export function MediaPane({
               onClick={() => setPage(p)}
             >
               {t(p)}
+              {counts && (
+                <span
+                  className="cx-chip-count"
+                  title={t("{rendering} of {total} render", { rendering: counts.live, total: counts.total })}
+                >
+                  {counts.live}/{counts.total}
+                </span>
+              )}
             </button>
           );
         })}
@@ -139,6 +169,8 @@ export function MediaPane({
           selectedClipId={selectedClipId}
           onPatchClip={onPatchClip}
         />
+      ) : page === "Filters" ? (
+        <FiltersPane />
       ) : page !== "Media" ? (
         <div className="cx-media-body">
           <div className="cx-media-empty">

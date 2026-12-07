@@ -926,5 +926,9 @@
   "Custom": "Custom",
   "Easing curve": "Easing curve",
   "Dopesheet": "Dopesheet",
-  "Not rendered in export": "Not rendered in export"
+  "Not rendered in export": "Not rendered in export",
+  "Only rendered": "Only rendered",
+  "No filters match your search": "No filters match your search",
+  "The engine does not draw filters yet": "The engine does not draw filters yet",
+  "{rendering} of {total} render": "{rendering} of {total} render"
 }

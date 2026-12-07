@@ -938,5 +938,9 @@
   "Custom": "Benutzerdefiniert",
   "Easing curve": "Easing-Kurve",
   "Dopesheet": "Dopesheet",
-  "Not rendered in export": "Nicht im Export gerendert"
+  "Not rendered in export": "Nicht im Export gerendert",
+  "Only rendered": "Nur gerenderte",
+  "No filters match your search": "Keine Filter passen zur Suche",
+  "The engine does not draw filters yet": "Die Engine zeichnet Filter noch nicht",
+  "{rendering} of {total} render": "{rendering} von {total} rendern"
 }

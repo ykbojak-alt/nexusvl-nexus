@@ -938,5 +938,9 @@
   "Custom": "カスタム",
   "Easing curve": "イージング曲線",
   "Dopesheet": "ドープシート",
-  "Not rendered in export": "書き出しでは描画されません"
+  "Not rendered in export": "書き出しでは描画されません",
+  "Only rendered": "描画されるもののみ",
+  "No filters match your search": "検索に一致するフィルターがありません",
+  "The engine does not draw filters yet": "エンジンはまだフィルターを描画しません",
+  "{rendering} of {total} render": "{total} 中 {rendering} 件描画"
 }

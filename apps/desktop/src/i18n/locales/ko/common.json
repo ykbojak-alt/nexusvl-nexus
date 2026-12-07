@@ -938,5 +938,9 @@
   "Custom": "사용자 지정",
   "Easing curve": "이징 곡선",
   "Dopesheet": "도프시트",
-  "Not rendered in export": "내보내기에서 렌더링되지 않음"
+  "Not rendered in export": "내보내기에서 렌더링되지 않음",
+  "Only rendered": "렌더링되는 것만",
+  "No filters match your search": "검색과 일치하는 필터가 없습니다",
+  "The engine does not draw filters yet": "엔진이 아직 필터를 렌더링하지 않습니다",
+  "{rendering} of {total} render": "{total}개 중 {rendering}개 렌더링"
 }
