@@ -1736,9 +1736,9 @@ export function Editor() {
     setDrawingCurrent({ x: 0, y: 0 });
   };
 
-  // W-070.13/W-073 P1: inspector column width persists in localStorage.
-  // The drag-resize divider returns with the real dock splitters in P2.
-  const [inspW] = useState<number>(() => {
+  // W-070.13/W-073 P1+P2c: inspector column width persists in localStorage
+  // and resizes by dragging the divider on its left edge (240–560px).
+  const [inspW, setInspW] = useState<number>(() => {
     try {
       const v = Number(window.localStorage.getItem("cp.editor.inspW"));
       if (Number.isFinite(v) && v >= 240 && v <= 560) return v;
@@ -1747,6 +1747,32 @@ export function Editor() {
     }
     return 300;
   });
+  const beginInspResize = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startW = inspW;
+      const move = (ev: PointerEvent) => {
+        // Dragging left widens the inspector (it sits on the right edge).
+        setInspW(Math.min(560, Math.max(240, startW + (startX - ev.clientX))));
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        setInspW((w) => {
+          try {
+            window.localStorage.setItem("cp.editor.inspW", String(w));
+          } catch {
+            /* ignore */
+          }
+          return w;
+        });
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    },
+    [inspW],
+  );
 
   // W-073 P1: inspector header derives from the current selection.
   const inspLayer = layers.find((l) => l.id === selectedTrackId) ?? null;
@@ -1977,6 +2003,14 @@ export function Editor() {
                   viewControlsRef={timelineZoomRef}
                 />
               </section>
+              <div className="cx-insp-col">
+                <div
+                  className="cx-pane-resize"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label={t("Resize inspector")}
+                  onPointerDown={beginInspResize}
+                />
               <InspectorPane
                 title={inspectorTitle}
                 subtitle={inspectorSub}
@@ -2043,6 +2077,7 @@ export function Editor() {
                 <AnnotationsPanel projectId={projectId} annotations={annotations} onEdit={handleEdit} onDelete={handleDelete} onSaveNew={handleSaveNew} onCancel={handleFormCancel} />
                 <PreviewPanel projectId={projectId} bridgeRef={previewBridgeRef} />
               </InspectorPane>
+              </div>
               <footer className="cx-pane cx-footer">
               <div className="cp-editor-actions">
                 <Button

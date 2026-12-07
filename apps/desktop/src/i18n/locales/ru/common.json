@@ -866,5 +866,6 @@
   "Import media": "Импорт медиа",
   "Paste": "Вставить",
   "View": "Вид",
-  "Snap to clip edges": "Привязка к краям клипов"
+  "Snap to clip edges": "Привязка к краям клипов",
+  "Resize inspector": "Ширина инспектора"
 }

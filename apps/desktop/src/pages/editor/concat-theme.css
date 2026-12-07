@@ -671,3 +671,29 @@
 .cx-theme .cx-appmenu-key { font-size: var(--cx-fs-xs); color: var(--cx-fg-dim); }
 .cx-theme .cx-appmenu-item:hover:not(:disabled) .cx-appmenu-key { color: var(--cx-accent-ink); }
 .cx-theme .cx-appmenu-sep { height: 1px; background: var(--cx-line); margin: 4px 6px; }
+
+/* ── P2c inspector resize divider ────────────────────────────────────── */
+.cx-theme .cx-insp-col {
+  grid-area: inspector;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+.cx-theme .cx-insp-col > .cx-inspector { flex: 1; min-width: 0; }
+.cx-theme .cx-pane-resize {
+  flex: 0 0 5px;
+  cursor: col-resize;
+  background: transparent;
+  position: relative;
+}
+.cx-theme .cx-pane-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background: var(--cx-line);
+}
+.cx-theme .cx-pane-resize:hover::after,
+.cx-theme .cx-pane-resize:active::after { background: var(--cx-accent); width: 2px; left: 1.5px; }
