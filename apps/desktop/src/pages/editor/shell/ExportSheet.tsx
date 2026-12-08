@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/parts";
 import { Folder01Icon } from "@hugeicons/core-free-icons";
+import { estimatedSizeBytes, formatBytes, recommendedBitrateMbps } from "./exportMath";
 
 // W-073 P6: Concat-parity export sheet (spec 06-export.md).
 // Controls map onto the engine's explicit export.* overrides:
@@ -24,10 +25,10 @@ export type ExportSheetOpts = {
 };
 
 const CODECS = [
-  { id: "h264", label: "H.264", note: "Plays everywhere · largest" },
-  { id: "hevc", label: "HEVC", note: "About half the size" },
-  { id: "av1", label: "AV1", note: "Smallest · slower encode" },
-  { id: "vp9", label: "VP9", note: "Small · less compatible" },
+  { id: "h264", label: "H.264", note: "Plays everywhere · largest", sizeFactor: 1.0 },
+  { id: "hevc", label: "HEVC", note: "About half the size", sizeFactor: 0.6 },
+  { id: "av1", label: "AV1", note: "Smallest · slower encode", sizeFactor: 0.5 },
+  { id: "vp9", label: "VP9", note: "Small · less compatible", sizeFactor: 0.8 },
 ] as const;
 
 const SHORT_SIDES = [2160, 1440, 1080, 720];
@@ -123,22 +124,38 @@ export function ExportSheet({
     return [...new Set(list)].sort((a, b) => a - b);
   }, [projectFps]);
 
-  // Reset to defaults each time the sheet opens.
+  // Reset to defaults each time the sheet opens. Concat defaults to the
+  // 1080 rung of the ladder (spec 06: `default resolution = 2`), not source.
   useEffect(() => {
     if (open) {
-      setRes(0);
+      const opts = resolutionOptions(captureW, captureH);
+      let best = 0;
+      let bestDist = Infinity;
+      opts.forEach((o, i) => {
+        const d = Math.abs(Math.min(o.w, o.h) - 1080);
+        if (d < bestDist) {
+          bestDist = d;
+          best = i;
+        }
+      });
+      setRes(best);
       setFps(0);
       setCodec("h264");
       setBitrate("");
       setQuality("balanced");
     }
-  }, [open]);
+  }, [open, captureW, captureH]);
 
   if (!open) return null;
 
   const selRes = resOpts[Math.min(res, resOpts.length - 1)];
   const selFps = fpsOpts[Math.min(fps, fpsOpts.length - 1)];
   const mbps = bitrate.trim() === "" ? null : Math.max(0.5, Number(bitrate) || 0);
+  // Empty field = Concat "auto": the YouTube-table recommendation drives the
+  // size estimate; the engine still resolves bitrate from the quality tier.
+  const recMbps = recommendedBitrateMbps(Math.min(selRes.w, selRes.h), selFps, codec);
+  const effKbps = mbps != null ? Math.round(mbps * 1000) : Math.round(recMbps * 1000);
+  const estSize = formatBytes(estimatedSizeBytes(effKbps, durationMs));
   const facts = `${selRes.w} × ${selRes.h} · ${selFps} fps`;
   const dur = `${Math.floor(durationMs / 60000)}:${String(Math.floor((durationMs % 60000) / 1000)).padStart(2, "0")}`;
 
@@ -207,7 +224,7 @@ export function ExportSheet({
                 className="cx-field"
                 value={bitrate}
                 onChange={(e) => setBitrate(e.target.value.replace(/[^0-9.]/g, ""))}
-                placeholder={t("Auto")}
+                placeholder={t("Recommended: {mbps} Mbps", { mbps: recMbps })}
                 inputMode="decimal"
                 disabled={exporting}
               />
@@ -226,7 +243,7 @@ export function ExportSheet({
             </label>
           </div>
           <div className="cx-sheet-facts">
-            {facts} · {dur} · {tAny(CODECS.find((c) => c.id === codec)?.note ?? "")}
+            {facts} · {dur} · {tAny(CODECS.find((c) => c.id === codec)?.note ?? "")} · ~{estSize}
           </div>
           {exporting && (
             <div className="cx-sheet-progress">
@@ -247,7 +264,7 @@ export function ExportSheet({
           {exporting ? (
             <Button variant="secondary" onClick={onCancelExport}>{t("Cancel export")}</Button>
           ) : (
-            <Button onClick={submit} disabled={!folder}>{t("Export")}</Button>
+            <Button onClick={submit} disabled={!folder}>{t("Export")} · ~{estSize}</Button>
           )}
         </div>
       </div>
