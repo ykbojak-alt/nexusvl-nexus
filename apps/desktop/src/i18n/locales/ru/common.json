@@ -976,5 +976,14 @@
   "…and {count} more": "…и ещё {count}",
   "From transcript": "Из транскрипта",
   "Transcribe the project first to get captions": "Сначала транскрибируйте проект, чтобы получить субтитры",
-  "Caption style": "Стиль субтитров"
+  "Caption style": "Стиль субтитров",
+  "Customize shortcuts…": "Настроить сочетания…",
+  "Already used by {action}": "Уже используется: {action}",
+  "Click a shortcut to rebind it. Changes apply immediately.": "Нажмите на сочетание, чтобы переназначить. Изменения применяются сразу.",
+  "Reset all": "Сбросить всё",
+  "(planned)": "(в разработке)",
+  "Press keys…": "Нажмите клавиши…",
+  "Click to rebind": "Нажмите, чтобы переназначить",
+  "Legacy alias": "Прежний алиас",
+  "Unbind": "Отвязать"
 }

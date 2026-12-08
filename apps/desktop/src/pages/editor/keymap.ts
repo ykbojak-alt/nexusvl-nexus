@@ -201,11 +201,19 @@ function chordsEqual(a: Chord, b: Chord): boolean {
  * S = preview-axis (step 3, dormant) — see the file header.
  */
 export function resolveChord(chord: Chord): EditorAction | null {
-  for (const b of KEY_BINDINGS) if (!b.stub && chordsEqual(b.chord, chord)) return b.action;
+  // Overrides replace each row's leading chord (null = unbound); aliases
+  // always stay live — they are the legacy path, not the user binding.
+  for (const b of KEY_BINDINGS) {
+    const c = effectiveChord(b);
+    if (!b.stub && c && chordsEqual(c, chord)) return b.action;
+  }
   for (const b of KEY_BINDINGS) if (b.alias && chordsEqual(b.alias, chord)) return b.action;
   // A plain-S alias and preview-axis share the chord; the alias above already
   // won, so this pass only catches stubbed chords that have no alias.
-  for (const b of KEY_BINDINGS) if (b.stub && chordsEqual(b.chord, chord)) return b.action;
+  for (const b of KEY_BINDINGS) {
+    const c = effectiveChord(b);
+    if (b.stub && c && chordsEqual(c, chord)) return b.action;
+  }
   return null;
 }
 
@@ -217,7 +225,57 @@ export function isStubAction(action: EditorAction): boolean {
 /** Look up the leading chord for an action (for menu hints / display). */
 export function chordFor(action: EditorAction): Chord | null {
   const b = KEY_BINDINGS.find((x) => x.action === action);
-  return b ? b.chord : null;
+  return b ? effectiveChord(b) : null;
+}
+
+// ---- user rebinds (W-073 P7) ----
+// Overrides live in localStorage and are applied on top of KEY_BINDINGS:
+// `action → chord` replaces the leading chord of every row for that
+// action; `null` unbinds it. Aliases are never overridden (they are the
+// back-compat path, not the user's binding).
+
+export type KeyOverrides = Partial<Record<EditorAction, Chord | null>>;
+
+const OVERRIDES_KEY = "nexusvl.editor.keymap.v1";
+
+let overrides: KeyOverrides = {};
+
+/** Replace the live override table (call at app/editor mount). */
+export function setKeyOverrides(next: KeyOverrides): void {
+  overrides = next ?? {};
+}
+
+export function getKeyOverrides(): KeyOverrides {
+  return overrides;
+}
+
+/** Load persisted overrides; corrupt/missing storage → {}. */
+export function loadKeyOverrides(): KeyOverrides {
+  try {
+    const raw = globalThis.localStorage?.getItem(OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as KeyOverrides;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveKeyOverrides(next: KeyOverrides): void {
+  overrides = next ?? {};
+  try {
+    globalThis.localStorage?.setItem(OVERRIDES_KEY, JSON.stringify(overrides));
+  } catch {
+    /* storage unavailable — overrides stay in-memory */
+  }
+}
+
+/** Effective leading chord for a binding row (override-aware). */
+function effectiveChord(b: KeyBinding): Chord | null {
+  if (Object.prototype.hasOwnProperty.call(overrides, b.action)) {
+    return overrides[b.action] ?? null;
+  }
+  return b.chord;
 }
 
 /** Human-readable chord, e.g. "Ctrl+B", "Shift+Alt+←". `mac` swaps Ctrl→⌘.

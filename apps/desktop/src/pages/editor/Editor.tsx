@@ -18,13 +18,14 @@ import { MediaPane } from "./shell/MediaPane";
 import { PreviewPane } from "./shell/PreviewPane";
 import { InspectorPane } from "./shell/InspectorPane";
 import { ClipInspector } from "./inspector/ClipInspector";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { DetailsPanel } from "./inspector/DetailsPanel";
 import { ExportSheet, type ExportSheetOpts } from "./shell/ExportSheet";
 import "./concat-theme.css";
 import type { Asset } from "@/pages/library/model";
 import type { ScreenRecording } from "@/lib/types";
 import type { ClipClipboardItem, LayerKind, TrackClip, TrackLayer, TextClip, CaptionStyle, TrackMarker, ClipAttrs } from "./tracks";
-import { actionHint } from "./keymap";
+import { actionHint, loadKeyOverrides, setKeyOverrides } from "./keymap";
 import {
   addLayer,
   appendClip,
@@ -166,6 +167,12 @@ export function Editor() {
   const [projBusy, setProjBusy] = useState(false);
   // Keyboard cheatsheet (W-070.18), toggled with "?" or the header button.
   const [cheatsheetOpen, setCheatsheetOpen] = useState(false);
+  // W-073 P7: rebindable shortcuts dialog (opened from the cheatsheet).
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // Restore persisted key rebinds once — resolveChord reads them live.
+  useEffect(() => {
+    setKeyOverrides(loadKeyOverrides());
+  }, []);
   // W-073-P2b: timeline tool mode (select / razor / pan), snap toggle, clip
   // clipboard (Ctrl+C/V — separate from the attrs clipboard), and the
   // imperative zoom handle the TracksPanel fills for Ctrl+= / Ctrl+-.
@@ -2430,7 +2437,8 @@ export function Editor() {
           go("editor", { projectId: pid });
         }}
       />
-      <CheatsheetDialog open={cheatsheetOpen} onOpenChange={setCheatsheetOpen} />
+      <CheatsheetDialog open={cheatsheetOpen} onOpenChange={setCheatsheetOpen} onCustomize={() => setShortcutsOpen(true)} />
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <SilenceDialog
         open={silenceOpen}
         ranges={silenceRanges}
@@ -3699,7 +3707,7 @@ const CHEATSHEET: { keys: string; label: string }[] = [
   { keys: "? ", label: "Show this cheatsheet" },
 ];
 
-function CheatsheetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function CheatsheetDialog({ open, onOpenChange, onCustomize }: { open: boolean; onOpenChange: (open: boolean) => void; onCustomize?: () => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={t("Keyboard shortcuts")} description={t("Keys that work anywhere in the editor")} closeLabel={t("Close")}>
       <table className="cp-cheatsheet">
@@ -3712,6 +3720,11 @@ function CheatsheetDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
           ))}
         </tbody>
       </table>
+      {onCustomize && (
+        <div className="cp-cheatsheet-foot">
+          <Button variant="secondary" onClick={onCustomize}>{t("Customize shortcuts…")}</Button>
+        </div>
+      )}
     </Dialog>
   );
 }

@@ -1484,3 +1484,23 @@
   padding: 0 3px;
   gap: 1px;
 }
+
+/* W-073 P7: rebindable shortcuts dialog */
+.cp-cheatsheet-foot { margin-top: 12px; display: flex; justify-content: flex-end; }
+.cp-shortcuts { width: 100%; max-height: 60vh; overflow-y: auto; }
+.cp-shortcuts-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; min-height: 20px; }
+.cp-shortcuts-head .cp-note { color: var(--bad, #e5534b); font-size: 12px; }
+.cp-shortcut-key { background: none; border: 0; padding: 0; cursor: pointer; }
+.cp-shortcut-key kbd { cursor: pointer; }
+.cp-shortcut-key:hover kbd { outline: 1px solid var(--accent, #d9ff63); }
+.cp-shortcut-alias { margin-left: 6px; opacity: 0.55; font-size: 11px; }
+.cp-shortcut-none { color: var(--fg-dim, #888); }
+.cp-shortcut-wait { color: var(--accent, #d9ff63); }
+.cp-shortcut-stub { opacity: 0.55; font-size: 11px; }
+.cp-shortcut-ops { width: 1%; white-space: nowrap; text-align: right; }
+.cp-shortcut-op {
+  background: none; border: 0; color: var(--fg-dim, #888);
+  font-size: 11px; cursor: pointer; padding: 2px 6px;
+}
+.cp-shortcut-op:hover { color: var(--fg, #eee); }
+.cp-shortcut-capturing td { background: rgba(217, 255, 99, 0.06); }

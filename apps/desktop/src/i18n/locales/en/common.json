@@ -973,5 +973,14 @@
   "…and {count} more": "…and {count} more",
   "From transcript": "From transcript",
   "Transcribe the project first to get captions": "Transcribe the project first to get captions",
-  "Caption style": "Caption style"
+  "Caption style": "Caption style",
+  "Customize shortcuts…": "Customize shortcuts…",
+  "Already used by {action}": "Already used by {action}",
+  "Click a shortcut to rebind it. Changes apply immediately.": "Click a shortcut to rebind it. Changes apply immediately.",
+  "Reset all": "Reset all",
+  "(planned)": "(planned)",
+  "Press keys…": "Press keys…",
+  "Click to rebind": "Click to rebind",
+  "Legacy alias": "Legacy alias",
+  "Unbind": "Unbind"
 }
