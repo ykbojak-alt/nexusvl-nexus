@@ -112,9 +112,9 @@ export const KEY_BINDINGS: KeyBinding[] = [
 
   // --- view ---
   { action: "snap-toggle", chord: K("n"), label: "Snap to clip edges" },
-  // Concat: S = preview-axis. Stubbed: no axis overlay in this build, so the
-  // plain-S gesture falls through to the split alias (keeps current behavior).
-  { action: "preview-axis", chord: K("s"), label: "Toggle preview axis", stub: true },
+  // Concat: S = preview-axis (monitor follows the pointer over the lanes).
+  // Real since W-073-P5d — plain S toggles it; split lives on Ctrl+B.
+  { action: "preview-axis", chord: K("s"), label: "Preview axis" },
   { action: "zoom-in", chord: K("=", { ctrl: true }), label: "Zoom in" },
   { action: "zoom-in", chord: K("+", { ctrl: true }), label: "Zoom in" },
   { action: "zoom-out", chord: K("-", { ctrl: true }), label: "Zoom out" },
@@ -129,9 +129,9 @@ export const KEY_BINDINGS: KeyBinding[] = [
   { action: "duplicate", chord: K("d", { ctrl: true }), label: "Duplicate" },
   // Concat: Ctrl+B splits the selection (or everything under the playhead).
   { action: "split", chord: K("b", { ctrl: true }), label: "Split" },
-  // LEGACY: plain S used to split the primary clip. Kept as an alias so the
-  // current gesture keeps working while Concat's Ctrl+B leads.
-  { action: "split-at-playhead", chord: K("s"), label: "Split at playhead" },
+  // LEGACY: plain S used to split the primary clip. Concat reclaimed S for
+  // preview-axis (W-073-P5d), so this row is gone — split = Ctrl+B above.
+  // The "split-at-playhead" action stays in the type for the handler.
   { action: "delete", chord: K("Delete"), label: "Delete" },
   { action: "delete", chord: K("Backspace"), label: "Delete" },
   { action: "ripple-delete", chord: K("Delete", { shift: true }), label: "Ripple delete" },

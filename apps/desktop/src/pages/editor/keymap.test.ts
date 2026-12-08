@@ -57,12 +57,12 @@ const key = (k: string, mods: { ctrl?: boolean; shift?: boolean; alt?: boolean }
   assert.equal(resolveChord(key("-", { ctrl: true })), "zoom-out", "Ctrl+- → zoom-out");
 }
 
-// --- LEGACY alias: plain S still splits (preview-axis is a dormant stub) ---
+// --- Concat parity: plain S = preview-axis (real since W-073-P5d) ---------
 {
-  assert.equal(resolveChord(key("s")), "split-at-playhead", "plain S → split (legacy alias)");
-  // Concat's S is preview-axis, but it's stubbed this build → must NOT win.
-  assert.equal(isStubAction("preview-axis"), true, "preview-axis is stubbed");
-  assert.notEqual(resolveChord(key("s")), "preview-axis", "stub S does not shadow the split alias");
+  assert.equal(resolveChord(key("s")), "preview-axis", "plain S → preview-axis");
+  assert.equal(isStubAction("preview-axis"), false, "preview-axis is live");
+  // Split keeps Concat's Ctrl+B; the old plain-S split is gone.
+  assert.equal(resolveChord(key("b", { ctrl: true })), "split", "Ctrl+B → split");
 }
 
 // --- Stub actions: bound in the table but documented, not shadowing --------

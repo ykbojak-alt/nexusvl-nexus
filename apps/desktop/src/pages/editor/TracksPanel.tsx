@@ -20,6 +20,7 @@ import {
   Activity01Icon,
   SparklesIcon,
   Cancel01Icon,
+  CenterFocusIcon,
   ClipboardCopyIcon,
   ClipboardPasteIcon,
   Copy01Icon,
@@ -215,6 +216,9 @@ export function TracksPanel({
   onToolChange,
   snapEnabled: snapProp,
   onSnapChange,
+  previewAxis,
+  onPreviewAxisChange,
+  onHoverTime,
   viewControlsRef,
 }: {
   projectId: string;
@@ -285,6 +289,12 @@ export function TracksPanel({
   /** Snap toggle — controlled when both props are passed (Editor owns the N key). */
   snapEnabled?: boolean;
   onSnapChange?: (on: boolean) => void;
+  /** W-073-P5d: Concat preview axis — monitor follows the pointer over lanes. */
+  previewAxis?: boolean;
+  onPreviewAxisChange?: (on: boolean) => void;
+  /** Pointer time over the lanes (ms), null on leave — only fires when
+   *  previewAxis is on. The Editor seeks the monitor, not the playhead. */
+  onHoverTime?: (ms: number | null) => void;
   /** Imperative zoom-in/out for the Editor's Ctrl+= / Ctrl+- keys. */
   viewControlsRef?: { current: { zoomIn: () => void; zoomOut: () => void } | null };
 }) {
@@ -1211,6 +1221,17 @@ export function TracksPanel({
             pressed={snapEnabled}
             onClick={() => setSnapEnabled(!snapEnabled)}
           />
+          {onPreviewAxisChange ? (
+            <IconButton
+              size="sm"
+              variant={previewAxis ? "secondary" : "ghost"}
+              icon={CenterFocusIcon}
+              label={previewAxis ? t("Preview axis on") : t("Preview axis off")}
+              title={t("Preview axis: the monitor follows the pointer over the lanes")}
+              pressed={!!previewAxis}
+              onClick={() => onPreviewAxisChange(!previewAxis)}
+            />
+          ) : null}
           <IconButton
             size="sm"
             variant="ghost"
@@ -1732,6 +1753,13 @@ export function TracksPanel({
                 <div
                   className="cp-editor-tracks-lane"
                   data-layer-id={layer.id}
+                  onMouseMove={(e) => {
+                    // W-073-P5d preview axis: report pointer time over lanes.
+                    if (previewAxis && onHoverTime) onHoverTime(pctToMs(e.clientX));
+                  }}
+                  onMouseLeave={() => {
+                    if (previewAxis && onHoverTime) onHoverTime(null);
+                  }}
                   onPointerDownCapture={(e) => {
                     // Ctrl+drag near a shared cut rolls the edit; the clip's own
                     // pointerdown never fires when this takes the gesture.

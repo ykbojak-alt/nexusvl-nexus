@@ -243,6 +243,82 @@ export function Editor() {
   const setPlayhead = useCallback((ms: number) => setPlayheadMs(ms), []);
   const setDuration = useCallback((ms: number) => setDurationMs(ms), []);
 
+  // W-073-P5d: Concat preview axis — persisted pref; the monitor follows
+  // the pointer over the lanes while on (ignored during playback).
+  const [previewAxis, setPreviewAxisState] = useState(
+    () => globalThis.localStorage?.getItem("nexusvl.editor.previewAxis") === "1",
+  );
+  const [hoverMs, setHoverMs] = useState<number | null>(null);
+  const hoverMsRef = useRef<number | null>(null);
+  const playheadMsRef = useRef(playheadMs);
+  playheadMsRef.current = playheadMs;
+  const hoverRafRef = useRef(0);
+  const setPreviewAxis = useCallback((on: boolean) => {
+    setPreviewAxisState(on);
+    try {
+      globalThis.localStorage?.setItem("nexusvl.editor.previewAxis", on ? "1" : "0");
+    } catch {}
+    if (!on) {
+      hoverMsRef.current = null;
+      setHoverMs(null);
+      // Monitor returns to the playhead.
+      const bridge = previewBridgeRef.current;
+      if (bridge) bridge.seek(playheadMsRef.current);
+      else if (videoRef.current) videoRef.current.currentTime = playheadMsRef.current / 1000;
+    }
+  }, []);
+  // Pointer time over the lanes → seek the MONITOR only (playhead stays).
+  // rAF-coalesced; ignored while playing, mirroring Concat studio.hover().
+  const handleHoverTime = useCallback(
+    (ms: number | null) => {
+      if (hoverRafRef.current) return;
+      hoverRafRef.current = requestAnimationFrame(() => {
+        hoverRafRef.current = 0;
+        const bridge = previewBridgeRef.current;
+        const playing = bridge
+          ? bridge.playing
+          : videoRef.current
+            ? !videoRef.current.paused
+            : false;
+        if (playing) {
+          hoverMsRef.current = null;
+          setHoverMs(null);
+          return;
+        }
+        if (ms == null) {
+          if (hoverMsRef.current != null) {
+            hoverMsRef.current = null;
+            setHoverMs(null);
+            if (bridge) bridge.seek(playheadMsRef.current);
+            else if (videoRef.current) videoRef.current.currentTime = playheadMsRef.current / 1000;
+          }
+          return;
+        }
+        const clamped = Math.max(0, Math.min(durationMs, ms));
+        hoverMsRef.current = clamped;
+        setHoverMs(clamped);
+        if (bridge) bridge.seek(clamped);
+        else if (videoRef.current) videoRef.current.currentTime = clamped / 1000;
+      });
+    },
+    [durationMs],
+  );
+  // Play while hovering: the transport owns the monitor — snap it back to
+  // the playhead so playback doesn't start from the hovered frame.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const onPlay = () => {
+      if (hoverMsRef.current != null) {
+        hoverMsRef.current = null;
+        setHoverMs(null);
+        v.currentTime = playheadMsRef.current / 1000;
+      }
+    };
+    v.addEventListener("play", onPlay);
+    return () => v.removeEventListener("play", onPlay);
+  }, []);
+
   // Mirror the engine preview's position into the timeline playhead while a
   // session is open, so "preview plays → playhead moves" holds. Only while the
   // engine is PLAYING — on pause the user drives the playhead (optimistic
@@ -620,12 +696,11 @@ export function Editor() {
         }
         return;
       }
-      if (!mod && key === "s" && selectedClipId) {
-        const owner = layers.find((l) => l.clips.some((c) => c.id === selectedClipId));
-        if (owner) {
-          e.preventDefault();
-          splitSelectedClip(owner.id, selectedClipId, playheadMs);
-        }
+      if (!mod && key === "s") {
+        // S = preview axis (Concat parity): the monitor follows the pointer
+        // over the lanes. Split lives on Ctrl+B.
+        e.preventDefault();
+        setPreviewAxis(!previewAxis);
         return;
       }
       if (mod && key === "d" && selectedClipId) {
@@ -737,7 +812,7 @@ export function Editor() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, selectedClipId, selectedClipIds, layers, changeLayers, saveLayers, deleteClipFromLayer, deleteClipsByIds, rippleDeleteClipFromLayer, splitSelectedClip, duplicateClipOnLayer, nudgeClipOnLayer, playheadMs, seekTo, durationMs]);
+  }, [undo, redo, selectedClipId, selectedClipIds, layers, changeLayers, saveLayers, deleteClipFromLayer, deleteClipsByIds, rippleDeleteClipFromLayer, splitSelectedClip, duplicateClipOnLayer, nudgeClipOnLayer, playheadMs, seekTo, durationMs, previewAxis, setPreviewAxis]);
 
   // W-070 CLIP-ADD: import a media file into <project>/media/, probe (kind +
   // duration), then append a clip to the right layer. Shared by the file picker
@@ -2004,7 +2079,7 @@ export function Editor() {
                 rateLabel={`${editorFps} fps`}
                 clipName={inspClip ? inspectorTitle : undefined}
                 videoRef={videoRef}
-                playheadMs={playheadMs}
+                playheadMs={hoverMs ?? playheadMs}
                 durationMs={durationMs}
                 fps={editorFps}
                 onSeek={seekTo}
@@ -2129,6 +2204,9 @@ export function Editor() {
                   snapEnabled={snapOn}
                   onSnapChange={setSnapOn}
                   viewControlsRef={timelineZoomRef}
+                  previewAxis={previewAxis}
+                  onPreviewAxisChange={setPreviewAxis}
+                  onHoverTime={handleHoverTime}
                 />
               </section>
               <div className="cx-insp-col">
@@ -3683,7 +3761,7 @@ const CHEATSHEET: { keys: string; label: string }[] = [
   { keys: "← / →", label: "Step one frame" },
   { keys: "H / J / K / L", label: "Frame step / pause / shuttle" },
   { keys: "Shift+J", label: "Shuttle backward (−1×→−4×)" },
-  { keys: "S", label: "Split clip at playhead" },
+  { keys: "S", label: "Preview axis (monitor follows pointer)" },
   { keys: "Ctrl+B", label: "Split selected clips at playhead" },
   { keys: "B", label: "Toggle razor tool (click clip = split at cursor)" },
   { keys: "V", label: "Select tool" },
