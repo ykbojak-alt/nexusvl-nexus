@@ -973,5 +973,7 @@
   "Import SRT": "Импорт SRT",
   "Export SRT": "Экспорт SRT",
   "Captions are text clips on a caption lane. Import an .srt file or export the timeline's text clips.": "Субтитры — это текстовые клипы на дорожке субтитров. Импортируйте .srt или экспортируйте текстовые клипы таймлайна.",
-  "…and {count} more": "…и ещё {count}"
+  "…and {count} more": "…и ещё {count}",
+  "From transcript": "Из транскрипта",
+  "Transcribe the project first to get captions": "Сначала транскрибируйте проект, чтобы получить субтитры"
 }

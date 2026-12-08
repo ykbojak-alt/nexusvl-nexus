@@ -45,15 +45,38 @@ export function CaptionsPane({
   layers,
   onLayersChange,
   busy,
+  projectId,
 }: {
   layers?: TrackLayer[];
   onLayersChange?: (next: TrackLayer[]) => void;
   busy?: boolean;
+  /** Enables "From transcript" — reads the project's captions.json. */
+  projectId?: string;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const clips = useMemo(() => captionClips(layers ?? []), [layers]);
   const disabled = busy || working || !layers || !onLayersChange;
+
+  /** One text clip per cue on the first text layer (created as needed). */
+  const applyCues = (cues: SrtCue[]) => {
+    const newClips = cues.map((c) =>
+      newTextClip(c.text, Math.max(1, c.endMs - c.startMs), c.startMs),
+    );
+    const base = layers!;
+    const textLayer = base.find((l) => l.kind === "text");
+    let next: TrackLayer[];
+    if (textLayer) {
+      next = base.map((l) =>
+        l.id === textLayer.id ? { ...l, clips: [...l.clips, ...newClips] } : l,
+      );
+    } else {
+      next = addLayer(base, "text", t("Captions"));
+      const nl = next[next.length - 1];
+      next = next.map((l) => (l.id === nl.id ? { ...l, clips: newClips } : l));
+    }
+    onLayersChange!(next);
+  };
 
   const importSrt = async () => {
     if (disabled) return;
@@ -67,22 +90,26 @@ export function CaptionsPane({
         setMsg(t("No captions found in the file"));
         return;
       }
-      const newClips = cues.map((c) =>
-        newTextClip(c.text, Math.max(1, c.endMs - c.startMs), c.startMs),
-      );
-      const base = layers!;
-      const textLayer = base.find((l) => l.kind === "text");
-      let next: TrackLayer[];
-      if (textLayer) {
-        next = base.map((l) =>
-          l.id === textLayer.id ? { ...l, clips: [...l.clips, ...newClips] } : l,
-        );
-      } else {
-        next = addLayer(base, "text", t("Captions"));
-        const nl = next[next.length - 1];
-        next = next.map((l) => (l.id === nl.id ? { ...l, clips: newClips } : l));
+      applyCues(cues);
+      setMsg(t("{count} captions imported", { count: cues.length }));
+    } catch (e) {
+      setMsg(t("Couldn't import captions") + `: ${String(e)}`);
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const importTranscript = async () => {
+    if (disabled || !projectId) return;
+    setWorking(true);
+    setMsg(null);
+    try {
+      const cues = await invoke<SrtCue[] | null>("recorder_project_captions_get", { projectId });
+      if (!cues || !cues.length) {
+        setMsg(t("Transcribe the project first to get captions"));
+        return;
       }
-      onLayersChange!(next);
+      applyCues(cues);
       setMsg(t("{count} captions imported", { count: cues.length }));
     } catch (e) {
       setMsg(t("Couldn't import captions") + `: ${String(e)}`);
@@ -122,6 +149,11 @@ export function CaptionsPane({
           {t("{count} captions", { count: clips.length })}
         </div>
         <div className="cx-captions-actions">
+          {projectId && (
+            <button type="button" className="cx-btn" onClick={() => void importTranscript()} disabled={disabled}>
+              {t("From transcript")}
+            </button>
+          )}
           <button type="button" className="cx-btn" onClick={() => void importSrt()} disabled={disabled}>
             <Icon icon={Upload01Icon} size={14} />
             {t("Import SRT")}

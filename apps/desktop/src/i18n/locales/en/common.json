@@ -970,5 +970,7 @@
   "Import SRT": "Import SRT",
   "Export SRT": "Export SRT",
   "Captions are text clips on a caption lane. Import an .srt file or export the timeline's text clips.": "Captions are text clips on a caption lane. Import an .srt file or export the timeline's text clips.",
-  "…and {count} more": "…and {count} more"
+  "…and {count} more": "…and {count} more",
+  "From transcript": "From transcript",
+  "Transcribe the project first to get captions": "Transcribe the project first to get captions"
 }

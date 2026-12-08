@@ -2015,6 +2015,48 @@ pub async fn recorder_project_transcribe(
     Ok(out)
 }
 
+/// Read the project's `captions.json` (written by `recorder_project_transcribe`)
+/// as editor cues `[{startMs,endMs,text}]`; `None` when the project was never
+/// transcribed or the manifest is unreadable.
+#[tauri::command]
+pub async fn recorder_project_captions_get(
+    app: State<'_, App>,
+    project_id: String,
+) -> R<Option<Vec<Value>>> {
+    enabled(&app)?;
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let dir = store.project_dir(&project_id).map_err(e)?;
+    let path = dir.join("captions.json");
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let raw = tokio::fs::read(&path).await.map_err(e)?;
+    let v: Value = serde_json::from_slice(&raw).map_err(e)?;
+    let cues = v
+        .get("cues")
+        .and_then(|c| c.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let out: Vec<Value> = cues
+        .iter()
+        .filter_map(|c| {
+            let start = c.get("start")?.as_f64()?;
+            let end = c.get("end")?.as_f64()?;
+            let text = c.get("text")?.as_str()?.to_string();
+            if text.trim().is_empty() || end <= start {
+                return None;
+            }
+            Some(json!({
+                "startMs": (start * 1000.0).round() as i64,
+                "endMs": (end * 1000.0).round() as i64,
+                "text": text,
+            }))
+        })
+        .collect();
+    Ok(Some(out))
+}
+
 /// Export preset catalog for the editor's preset dropdown — the engine's
 /// built-in list is the single source of truth (12 presets incl. 4:5 and
 /// layout-ladder variants); the UI must not hardcode a subset.

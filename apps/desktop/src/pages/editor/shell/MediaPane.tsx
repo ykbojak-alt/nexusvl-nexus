@@ -71,6 +71,7 @@ export function MediaPane({
   onPatchClip,
   onPatchClipById,
   onLayersChange,
+  projectId,
 }: {
   busy?: boolean;
   onPick: (a: Asset) => void;
@@ -86,6 +87,8 @@ export function MediaPane({
   onPatchClipById?: (clipId: string, patch: Partial<TrackClip>) => void;
   /** W-073-P5a: whole-layers write for the Captions page (SRT import). */
   onLayersChange?: (next: TrackLayer[]) => void;
+  /** W-073-P5b: enables "From transcript" on the Captions page. */
+  projectId?: string;
 }) {
   const [page, setPage] = useState<(typeof PAGES)[number]>("Media");
   const [kind, setKind] = useState<PickKind | "">("");
@@ -182,7 +185,7 @@ export function MediaPane({
       ) : page === "Filters" ? (
         <FiltersPane />
       ) : page === "Captions" ? (
-        <CaptionsPane layers={layers} onLayersChange={onLayersChange} busy={busy} />
+        <CaptionsPane layers={layers} onLayersChange={onLayersChange} busy={busy} projectId={projectId} />
       ) : page !== "Media" ? (
         <div className="cx-media-body">
           <div className="cx-media-empty">

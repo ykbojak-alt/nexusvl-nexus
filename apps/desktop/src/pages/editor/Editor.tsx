@@ -1989,6 +1989,7 @@ export function Editor() {
                 onPatchClip={patchSelectedClip}
                 onPatchClipById={patchClipById}
                 onLayersChange={changeLayers}
+                projectId={projectId}
               />
               <PreviewPane
                 sizeLabel={`${project.capture.width} × ${project.capture.height}`}
