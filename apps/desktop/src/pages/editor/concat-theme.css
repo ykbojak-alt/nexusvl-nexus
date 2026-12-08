@@ -389,6 +389,28 @@
   padding: 6px 8px 8px;
 }
 
+/* Text styles page (W-073-P7d) */
+.cx-theme .cx-textstyle-card { cursor: pointer; }
+.cx-theme .cx-textstyle-card:disabled { opacity: 0.5; cursor: default; }
+.cx-theme .cx-textstyle-swatch {
+  aspect-ratio: 16 / 9;
+  background: var(--cx-well);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px;
+}
+.cx-theme .cx-textstyle-name {
+  font-size: var(--cx-fs-xs);
+  color: var(--cx-fg-dim);
+  padding: 4px 8px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Preview pane */
 .cx-theme .cx-preview-head {
   display: flex;

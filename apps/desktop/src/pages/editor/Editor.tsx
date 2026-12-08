@@ -1267,10 +1267,11 @@ export function Editor() {
 
   // Add a text clip at the playhead. Reuses the first `kind:"text"` layer, or
   // creates one; the clip spans the whole timeline and carries an inline payload.
-  const addTextClip = useCallback(() => {
+  const addTextClip = useCallback((opts?: { text?: string; style?: string | null }) => {
     const srcOut = Math.max(1, durationMs);
     const start = Math.min(playheadMs, Math.max(0, durationMs - 1));
-    const clip = newTextClip(t("Text"), srcOut, start);
+    const clip = newTextClip(opts?.text ?? t("Text"), srcOut, start);
+    if (opts?.style) clip.text = { ...clip.text!, style: opts.style };
     let textLayer = layers.find((l) => l.kind === "text");
     let next: TrackLayer[];
     if (textLayer) {
@@ -2074,6 +2075,7 @@ export function Editor() {
                 projectId={projectId}
                 captionStyles={textClipStyles}
                 onTemplateApplied={loadProject}
+                onAddTextClip={(style) => addTextClip({ style })}
               />
               <PreviewPane
                 sizeLabel={`${project.capture.width} × ${project.capture.height}`}

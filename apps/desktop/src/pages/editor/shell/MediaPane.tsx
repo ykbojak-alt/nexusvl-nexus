@@ -9,6 +9,8 @@ import { TransitionsPane } from "../effects/TransitionsPane";
 import { FiltersPane } from "../effects/FiltersPane";
 import { CaptionsPane } from "../captions/CaptionsPane";
 import { TemplatesPane } from "./TemplatesPane";
+import { TextPane } from "./TextPane";
+import type { CaptionStyle } from "../tracks";
 import { CATALOGUE } from "../effects/effects.data";
 import { countRendering } from "../effects/catalogue-filter";
 import type { TrackClip, TrackLayer } from "../tracks";
@@ -75,6 +77,7 @@ export function MediaPane({
   projectId,
   captionStyles,
   onTemplateApplied,
+  onAddTextClip,
 }: {
   busy?: boolean;
   onPick: (a: Asset) => void;
@@ -96,6 +99,8 @@ export function MediaPane({
   captionStyles?: Record<string, unknown>;
   /** W-073-P7c: reload the project after a template is applied. */
   onTemplateApplied?: () => void;
+  /** W-073-P7d: Text page — add a styled text clip at the playhead. */
+  onAddTextClip?: (style: string | null) => void;
 }) {
   const [page, setPage] = useState<(typeof PAGES)[number]>("Media");
   const [kind, setKind] = useState<PickKind | "">("");
@@ -143,7 +148,7 @@ export function MediaPane({
       <div className="cx-media-pages">
         {PAGES.map((p) => {
           const live =
-            p === "Media" || p === "Effects" || p === "Audio" || p === "Transitions" || p === "Filters" || p === "Captions" || p === "Templates";
+            p === "Media" || p === "Text" || p === "Effects" || p === "Audio" || p === "Transitions" || p === "Filters" || p === "Captions" || p === "Templates";
           const counts = pageCounts(p);
           return (
             <button
@@ -195,6 +200,12 @@ export function MediaPane({
         <CaptionsPane layers={layers} onLayersChange={onLayersChange} busy={busy} projectId={projectId} captionStyles={captionStyles} />
       ) : page === "Templates" ? (
         <TemplatesPane projectId={projectId} onApplied={onTemplateApplied} busy={busy} />
+      ) : page === "Text" ? (
+        <TextPane
+          styles={captionStyles as Record<string, CaptionStyle> | undefined}
+          onAddText={onAddTextClip}
+          busy={busy}
+        />
       ) : page !== "Media" ? (
         <div className="cx-media-body">
           <div className="cx-media-empty">
