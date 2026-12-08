@@ -49,11 +49,17 @@ pub struct InputSpec {
     /// ffmpeg input options (e.g. `-loop 1 -framerate 30 -t 5.0` for
     /// still images). Empty for regular media.
     pub pre_args: Vec<String>,
+    /// WGSL pre-render (feature `wgpu`): this `.mov` is the clip's source
+    /// frame with its visual effect chain already baked by the GPU and cut
+    /// to the clip's own span starting at output `0`. Consumed via
+    /// `overlay` with a `between(t,…)` gate at the clip's output window
+    /// instead of the plain `trim/setpts` chain. `None` = regular media.
+    pub pre_render: bool,
 }
 
 impl InputSpec {
     fn plain(path: PathBuf) -> Self {
-        InputSpec { path, pre_args: Vec::new() }
+        InputSpec { path, pre_args: Vec::new(), pre_render: false }
     }
 }
 
@@ -84,6 +90,12 @@ pub struct ClipChain {
     /// `split/crop/blend/overlay` instead of plain `overlay`.
     /// `None` = normal.
     pub blend: Option<BlendMode>,
+    /// WGSL pre-render input (feature `wgpu`): the clip's source frames
+    /// with its visual effect chain baked, cut to the clip span. When
+    /// `true`, `build_argv` composites `[input_idx:v]` by `overlay` over
+    /// `[t0_s, t1_s]` directly (the trim/setpts/scale chain already ran
+    /// inside the pre-render), skipping the ordinary per-clip filter.
+    pub pre_render: bool,
 }
 
 /// A resolved audio clip ready to mix.
@@ -113,6 +125,9 @@ pub struct LayerGraph {
     /// The effect packages applied across the document and what became
     /// of them (rendered / not rendered).
     pub effects: Vec<EffectUse>,
+    /// Visual clips whose WGSL effect chain was pre-rendered to a `.mov`
+    /// (feature `wgpu`), for the report.
+    pub wgsl_pre_rendered: u32,
 }
 
 impl LayerGraph {
@@ -135,6 +150,10 @@ pub fn plan(
     canvas_h: u32,
     fps: u32,
     out_ms: i64,
+    // ffmpeg binary + scratch dir for the WGSL pre-render (feature `wgpu`).
+    // `None` in tests / non-GPU builds → visual WGSL packages keep the
+    // honest "not rendered" warning.
+    bake_tools: Option<(&Path, &Path)>,
     warnings: &mut Vec<String>,
 ) -> LayerGraph {
     let mut g = LayerGraph::default();
@@ -258,7 +277,124 @@ pub fn plan(
     let mut effect_uses: std::collections::BTreeMap<String, EffectUse> =
         std::collections::BTreeMap::new();
 
+    // ---- WGSL pre-render (feature `wgpu`, FORGE 0.7.2 Variant 1) ----------
+    // A visual clip carrying a drawable WGSL package is baked to a `.mov`
+    // (decode → ffmpeg geometry → GPU WGSL → qtrle) and becomes its own
+    // input, composited by `overlay` at the clip window. Baked clips are
+    // pulled out of the ordinary per-clip chain loop and recorded here.
+    let mut pre_render_chains: Vec<ClipChain> = Vec::new();
+    let mut pre_render_excluded: std::collections::HashSet<(usize, usize)> =
+        std::collections::HashSet::new();
+    #[cfg(feature = "wgpu")]
+    if let Some((bake_ffmpeg, bake_dir)) = bake_tools {
+        if crate::wgsl::runtime::WgslEffectRuntime::new().is_ok() {
+            for p in &final_plans {
+                if !matches!(p.layer_kind, LayerKind::Video | LayerKind::Image) {
+                    continue;
+                }
+                let layer = &doc.tracks.layers[p.layer_index];
+                let clip = &layer.clips[p.clip_index];
+                let effects: Vec<(
+                    crate::effects::EffectPackage,
+                    std::collections::BTreeMap<String, f64>,
+                )> = clip
+                    .effects
+                    .iter()
+                    .filter(|e| e.enabled)
+                    .filter_map(|e| {
+                        let pkg = catalogue.get(&e.id)?;
+                        (pkg.kind.is_video() && pkg.wgsl.is_some())
+                            .then(|| (pkg.clone(), e.params.clone()))
+                    })
+                    .collect();
+                if effects.is_empty() {
+                    continue;
+                }
+                let (tw, th, ox, oy) = match clip.transform {
+                    Some(t) if t.w > 0 && t.h > 0 => (t.w, t.h, t.x, t.y),
+                    _ => (canvas_w as i64, canvas_h as i64, 0, 0),
+                };
+                let t0 = p.out_start_ms as f64 / 1000.0;
+                let t1v = p.vis_end_ms as f64 / 1000.0;
+                let effect_kinds: Vec<(String, String)> = effects
+                    .iter()
+                    .map(|(pkg, _)| (pkg.id.clone(), pkg.kind.as_str().to_owned()))
+                    .collect();
+                let spec = crate::export::wgsl_bake::BakeSpec {
+                    source: &base_dir.join(&p.file),
+                    src_in_ms: clip.src_in_ms,
+                    out_span_ms: (p.vis_end_ms - p.out_start_ms).max(1),
+                    fps,
+                    crop: clip.crop,
+                    out_size: (tw.max(1) as u32, th.max(1) as u32),
+                    flip_h: clip.flip_h,
+                    flip_v: clip.flip_v,
+                    effects,
+                };
+                let mov = bake_dir.join(format!("wgsl_clip_{}_{}.mov", p.layer_index, p.clip_index));
+                match crate::export::wgsl_bake::bake(
+                    bake_ffmpeg,
+                    &spec,
+                    &mov,
+                    std::time::Duration::from_secs(3600),
+                    None,
+                ) {
+                    Ok(()) => {
+                        let input_idx = 1 + g.inputs.len();
+                        g.inputs.push(InputSpec {
+                            path: mov,
+                            pre_args: Vec::new(),
+                            pre_render: true,
+                        });
+                        let label = format!("[lvc{vseq}]");
+                        pre_render_chains.push(ClipChain {
+                            input_idx,
+                            filter: String::new(),
+                            label,
+                            x: ox,
+                            y: oy,
+                            pos_expr: None,
+                            t0_s: t0,
+                            t1_s: t1v,
+                            w: tw,
+                            h: th,
+                            blend: None,
+                            pre_render: true,
+                        });
+                        vseq += 1;
+                        pre_render_excluded.insert((p.layer_index, p.clip_index));
+                        g.wgsl_pre_rendered += 1;
+                        for (id, kind) in effect_kinds {
+                            let entry = effect_uses.entry(id.clone()).or_insert_with(|| EffectUse {
+                                id,
+                                kind,
+                                applied: 0,
+                                rendered: 0,
+                                renders: true,
+                            });
+                            entry.applied += 1;
+                            entry.rendered += 1;
+                        }
+                    }
+                    Err(e) => warnings.push(format!(
+                        "layer '{}' clip '{}': WGSL effect pre-render failed — not rendered: {e}",
+                        layer.id, clip.id
+                    )),
+                }
+            }
+        } else {
+            warnings.push(
+                "WGSL effects not pre-rendered: GPU runtime unavailable (export)".into(),
+            );
+        }
+    }
+
     for (p, clip, layer) in eligible {
+        // WGSL pre-rendered clips already became their own overlay chain —
+        // don't also build the ordinary trim/scale chain for them.
+        if pre_render_excluded.contains(&(p.layer_index, p.clip_index)) {
+            continue;
+        }
         let is_visual = matches!(p.layer_kind, LayerKind::Video | LayerKind::Image);
         let path = base_dir.join(&p.file);
         let is_image = p.layer_kind == LayerKind::Image;
@@ -388,6 +524,7 @@ pub fn plan(
                 layer,
                 true,
                 false,
+                false, // has_runtime: this clip was NOT pre-rendered
                 warnings,
                 &frame_env,
                 &mut effect_uses,
@@ -571,6 +708,7 @@ pub fn plan(
                 w: tw,
                 h: th,
                 blend,
+                pre_render: false,
             });
             vseq += 1;
         } else {
@@ -634,6 +772,7 @@ pub fn plan(
                 layer,
                 false,
                 true,
+                false, // has_runtime: audio chain — no WGSL pre-render
                 warnings,
                 &std::collections::BTreeMap::new(),
                 &mut effect_uses,
@@ -691,6 +830,9 @@ pub fn plan(
         g.clips_rendered += 1;
     }
 
+    // WGSL pre-rendered clips composite first (bottom of the layer stack),
+    // then the ordinary clip chains in plan order.
+    g.video.extend(pre_render_chains);
     g.effects = effect_uses.into_values().collect();
     g.clips_skipped += skipped;
     g.layers_rendered = layer_set.len() as u32;
@@ -709,7 +851,8 @@ pub struct EffectUse {
     pub applied: u32,
     /// How many of them landed in a filter chain.
     pub rendered: u32,
-    /// Whether the engine has an ffmpeg chain for the package at all.
+    /// Whether the engine can render the package here — via its ffmpeg
+    /// chain, or (visual WGSL under feature `wgpu`) via the GPU pre-render.
     pub renders: bool,
 }
 
@@ -738,6 +881,10 @@ fn effect_fragments(
     layer: &TrackLayer,
     has_video: bool,
     has_audio: bool,
+    // Whether a WGSL visual package on this clip is pre-rendered by the GPU
+    // (feature `wgpu`) — then it counts as rendered even without an ffmpeg
+    // chain.
+    has_runtime: bool,
     warnings: &mut Vec<String>,
     extra: &std::collections::BTreeMap<String, f64>,
     uses: &mut std::collections::BTreeMap<String, EffectUse>,
@@ -757,6 +904,7 @@ fn effect_fragments(
                 continue;
             }
         };
+        let wgsl_baked = has_runtime && package.kind.is_video() && package.wgsl.is_some();
         let use_entry = uses
             .entry(effect.id.clone())
             .or_insert_with(|| EffectUse {
@@ -764,9 +912,16 @@ fn effect_fragments(
                 kind: package.kind.as_str().to_owned(),
                 applied: 0,
                 rendered: 0,
-                renders: package.ffmpeg.is_some(),
+                renders: package.ffmpeg.is_some() || wgsl_baked,
             });
         use_entry.applied += 1;
+        // A WGSL visual package rides the GPU pre-render, not the ffmpeg
+        // chain: count it rendered and emit no fragment (the `.mov` pair
+        // carries the pixels).
+        if wgsl_baked {
+            use_entry.rendered += 1;
+            continue;
+        }
         // Which chain can carry this package — checked before the
         // chain is compiled: a package that has no chain here must not
         // even be evaluated (its context may not exist).
@@ -907,7 +1062,7 @@ mod tests {
     #[test]
     fn empty_layers_produce_empty_graph() {
         let d = doc_with(vec![]);
-        let g = plan(&d, Path::new("."), None, 64, 48, 10, 2_000, &mut Vec::new());
+        let g = plan(&d, Path::new("."), None, 64, 48, 10, 2_000, None, &mut Vec::new());
         assert!(g.is_empty());
     }
 
@@ -929,7 +1084,7 @@ mod tests {
             layer("L2", LayerKind::Audio, vec![ac]),
         ]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert_eq!(g.inputs.len(), 2, "one input per unique file");
         assert_eq!(g.video.len(), 1);
         assert_eq!(g.audio.len(), 1);
@@ -959,7 +1114,7 @@ mod tests {
         c.src_out_ms = 1_500;
         let d = doc_with(vec![layer("L1", LayerKind::Image, vec![c])]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert_eq!(g.inputs.len(), 1);
         let pre = &g.inputs[0].pre_args;
         assert!(pre.windows(2).any(|w| w == ["-loop", "1"]), "{pre:?}");
@@ -988,7 +1143,7 @@ mod tests {
         ]);
         d.timeline.duration_ms = 5_000; // room for the crossfade tail
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 5_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 5_000, None, &mut w);
         assert_eq!(g.video.len(), 1);
         let v = &g.video[0];
         // enable window extends 400ms past nominal end (2.0 → 2.4)
@@ -1016,7 +1171,7 @@ mod tests {
         let mut d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
         d.timeline.duration_ms = 4_000; // room for the crossfade tail
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 4_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 4_000, None, &mut w);
         let a = &g.audio[0];
         // atrim extended 500ms past src_out
         assert!(a.filter.contains("end=2.500"), "{}", a.filter);
@@ -1041,7 +1196,7 @@ mod tests {
         let mut dd = d;
         dd.timeline.duration_ms = 4_000;
         let mut w = Vec::new();
-        let g = plan(&dd, dir.path(), None, 64, 48, 10, 4_000, &mut w);
+        let g = plan(&dd, dir.path(), None, 64, 48, 10, 4_000, None, &mut w);
         let v = &g.video[0];
         assert!((v.t1_s - 2.3).abs() < 1e-6, "slide-out extends vis_end: {}", v.t1_s);
         let (xe, ye) = v.pos_expr.as_ref().expect("slide → pos_expr");
@@ -1055,7 +1210,7 @@ mod tests {
         let d = doc_with(vec![layer("L", LayerKind::Video, vec![mk(TK::Wipe, TK::Wipe)])]);
         let mut dd = d;
         dd.timeline.duration_ms = 4_000;
-        let g = plan(&dd, dir.path(), None, 64, 48, 10, 4_000, &mut w);
+        let g = plan(&dd, dir.path(), None, 64, 48, 10, 4_000, None, &mut w);
         let f = &g.video[0].filter;
         assert!(f.contains("format=rgba"), "{f}");
         assert!(f.contains("geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*"), "{f}");
@@ -1067,7 +1222,7 @@ mod tests {
         let d = doc_with(vec![layer("L", LayerKind::Video, vec![mk(TK::ZoomIn, TK::ZoomOut)])]);
         let mut dd = d;
         dd.timeline.duration_ms = 4_000;
-        let g = plan(&dd, dir.path(), None, 64, 48, 10, 4_000, &mut w);
+        let g = plan(&dd, dir.path(), None, 64, 48, 10, 4_000, None, &mut w);
         let v = &g.video[0];
         let f = &v.filter;
         assert!(f.contains("scale=w='iw*((0.5+0.5*min(max((t-0.000)/0.400,0),1))*(1-0.5*min(max((t-2.000)/0.300,0),1)))':h='ih*((0.5+0.5*min(max((t-0.000)/0.400,0),1))*(1-0.5*min(max((t-2.000)/0.300,0),1)))':eval=frame"), "{f}");
@@ -1081,7 +1236,7 @@ mod tests {
         let d = doc_with(vec![layer("L", LayerKind::Video, vec![mk(TK::Dissolve, TK::Dissolve)])]);
         let mut dd = d;
         dd.timeline.duration_ms = 4_000;
-        let g = plan(&dd, dir.path(), None, 64, 48, 10, 4_000, &mut w);
+        let g = plan(&dd, dir.path(), None, 64, 48, 10, 4_000, None, &mut w);
         let v = &g.video[0];
         assert!((v.t1_s - 2.3).abs() < 1e-6);
         assert!(v.filter.contains("fade=t=in:st=0.000:d=0.400:alpha=1"), "{}", v.filter);
@@ -1105,7 +1260,7 @@ mod tests {
             layer("LV", LayerKind::Video, vec![fast]),
         ]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert_eq!(g.audio.len(), 1, "muted excluded, slow audio kept");
         assert_eq!(g.video.len(), 1, "speed!=1 video now renders");
         assert_eq!(g.clips_rendered, 2);
@@ -1145,7 +1300,7 @@ mod tests {
             .collect();
         let d = doc_with(layers);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert_eq!(g.video.len(), MAX_LAYERS, "top {} layers kept", MAX_LAYERS);
         assert!(w.iter().any(|x| x.contains("MAX_LAYERS")), "{w:?}");
         // Top layer = L9 → its clip must be present.
@@ -1161,7 +1316,7 @@ mod tests {
         c.flip_v = true;
         let d = doc_with(vec![layer("L", LayerKind::Video, vec![c])]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         let f = &g.video[0].filter;
         assert!(f.contains(",hflip"), "{f}");
         assert!(f.contains(",vflip"), "{f}");
@@ -1180,7 +1335,7 @@ mod tests {
         l.blend = BlendMode::Multiply;
         let d = doc_with(vec![l]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert_eq!(g.video[0].blend, Some(BlendMode::Multiply));
         assert_eq!((g.video[0].w, g.video[0].h), (64, 48), "full-canvas rect");
         // Clip override: normal clip on multiply lane → normal composite.
@@ -1191,13 +1346,13 @@ mod tests {
         }]);
         l2.blend = BlendMode::Multiply;
         let d2 = doc_with(vec![l2]);
-        let g2 = plan(&d2, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g2 = plan(&d2, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert_eq!(g2.video[0].blend, None, "clip normal overrides lane");
         // Clip-level screen on normal lane → screen.
         let mut c3 = clip("c3", "v.mp4", "project");
         c3.blend = Some(BlendMode::Screen);
         let d3 = doc_with(vec![layer("L3", LayerKind::Video, vec![c3])]);
-        let g3 = plan(&d3, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g3 = plan(&d3, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert_eq!(g3.video[0].blend, Some(BlendMode::Screen));
     }
 
@@ -1212,7 +1367,7 @@ mod tests {
         c.transition_in = Some(ClipTransition { kind: TransitionKind::SlideLeft, duration_ms: 300 });
         let d = doc_with(vec![layer("L", LayerKind::Video, vec![c])]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert_eq!(g.video[0].blend, None, "animated geometry → normal");
         assert!(g.video[0].pos_expr.is_some());
         assert!(w.iter().any(|x| x.contains("blend 'multiply'")), "{w:?}");
@@ -1221,7 +1376,7 @@ mod tests {
         c2.blend = Some(BlendMode::Darken);
         c2.transition_in = Some(ClipTransition { kind: TransitionKind::Wipe, duration_ms: 300 });
         let d2 = doc_with(vec![layer("L2", LayerKind::Video, vec![c2])]);
-        let g2 = plan(&d2, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g2 = plan(&d2, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert_eq!(g2.video[0].blend, Some(BlendMode::Darken), "wipe keeps static rect");
         assert!(g2.video[0].pos_expr.is_none());
     }
@@ -1251,7 +1406,7 @@ mod tests {
         vc.keyframes = vec![kf_track("opacity", &[(0, 0.0), (2_000, 1.0)])];
         let d = doc_with(vec![layer("L1", LayerKind::Video, vec![vc])]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         let f = &g.video[0].filter;
         // Animated alpha on the content clock.
         assert!(
@@ -1275,7 +1430,7 @@ mod tests {
         ac.keyframes = vec![kf_track("volume", &[(0, 0.0), (2_000, 2.0)])];
         let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         let f = &g.audio[0].filter;
         assert!(f.contains("volume=volume='"), "{f}");
         assert!(f.contains("eval=frame"), "{f}");
@@ -1292,7 +1447,7 @@ mod tests {
         ac.keyframes = vec![kf_track("gainDb", &[(0, -6.0), (2_000, 0.0)])];
         let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         let f = &g.audio[0].filter;
         // dB → linear factor at render time.
         assert!(f.contains("pow(10,"), "{f}");
@@ -1307,7 +1462,7 @@ mod tests {
         vc.keyframes = vec![kf_track("transform.x", &[(0, 10.0), (2_000, 20.0)])];
         let d = doc_with(vec![layer("L1", LayerKind::Video, vec![vc])]);
         let mut w = Vec::new();
-        let _g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let _g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert!(
             w.iter().any(|x| x.contains("transform.x") && x.contains("not rendered")),
             "{w:?}"
@@ -1354,7 +1509,7 @@ chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + w
         }];
         let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         let f = &g.audio[0].filter;
         assert!(f.contains("highpass=f=250"), "{f}");
         // warmth = 10 → fixed(2 + 10 * 0.4, 2) = 6.00
@@ -1375,7 +1530,7 @@ chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + w
         }];
         let d = doc_with(vec![layer("L1", LayerKind::Video, vec![vc])]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         let f = &g.video[0].filter;
         assert!(f.contains("eq=brightness=0.000"), "{f}");
         assert!(!w.iter().any(|x| x.contains("not rendered")), "{w:?}");
@@ -1396,7 +1551,7 @@ chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + w
         }];
         let d = doc_with(vec![layer("L1", LayerKind::Video, vec![vc])]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert!(
             !g.video[0].filter.contains("highpass"),
             "{}",
@@ -1429,7 +1584,7 @@ chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + w
         ];
         let d = doc_with(vec![layer("L1", LayerKind::Video, vec![vc])]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         let adjust = g
             .effects
             .iter()
@@ -1462,7 +1617,7 @@ chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + w
         }];
         let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert!(
             !g.audio[0].filter.contains("eq=brightness"),
             "{}",
@@ -1488,7 +1643,7 @@ chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + w
         }];
         let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert!(!g.audio[0].filter.contains("highpass"), "{}", g.audio[0].filter);
     }
 
@@ -1506,7 +1661,7 @@ chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + w
         }];
         let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
         let mut w = Vec::new();
-        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         let f = &g.audio[0].filter;
         assert!(f.contains("highpass=f=250"), "{f}");
         // The package default (warmth = 5) → fixed(2 + 5 * 0.4, 2) = 4.00
@@ -1526,7 +1681,7 @@ chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + w
         }];
         let d = doc_with(vec![layer("L2", LayerKind::Audio, vec![ac])]);
         let mut w = Vec::new();
-        let _g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let _g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert!(
             w.iter().any(|x| x.contains("unknown effect package 'concat.nope'")),
             "{w:?}"
@@ -1550,7 +1705,7 @@ chain = "highpass=f=250,lowpass=f=5000,equalizer=f=1200:t=q:w=1.5:g={fixed(2 + w
         }];
         let d = doc_with(vec![layer("L1", LayerKind::Video, vec![vc])]);
         let mut w = Vec::new();
-        let _g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, &mut w);
+        let _g = plan(&d, dir.path(), None, 64, 48, 10, 2_000, None, &mut w);
         assert!(w.iter().any(|x| x.contains("no ffmpeg backend")), "{w:?}");
     }
 }

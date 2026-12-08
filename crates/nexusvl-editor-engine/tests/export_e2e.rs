@@ -1945,3 +1945,83 @@ fn e2e_visual_effect_package_renders_on_export() {
         "the grayscale effect must land in the pixels: {chroma_gray}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// CODEX-NVL-EXPORT-WGSL-PATH: a WGSL visual package bakes into export pixels
+// ---------------------------------------------------------------------------
+
+/// Mean gray value of a rect inside a WxH gray rawvideo frame (defined above
+/// as `region_mean`; this comment anchors the vignette test to it).
+
+/// CODEX-NVL-EXPORT-WGSL-PATH gate: a clip carrying `concat.vignette` (a WGSL
+/// shader) is pre-rendered on the GPU and composited on export — the white
+/// clip's corners darken while the centre stays bright, and the report counts
+/// the package as rendered (not the old "export only" warning).
+#[cfg(feature = "wgpu")]
+#[test]
+#[ignore = "requires ffmpeg/ffprobe + GPU adapter"]
+fn e2e_wgsl_vignette_renders_on_export() {
+    assert!(ffmpeg().is_some(), "ffmpeg/ffprobe required — install them or put them on PATH");
+    let ff = ffmpeg().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    make_project(&proj); // 64x48 @10fps, 2s screen
+
+    // A pure-white overlay covering the WHOLE canvas, so the vignette's
+    // darkening shows cleanly at the corners.
+    let white = proj.join("white.mp4");
+    let st = Command::new(&ff)
+        .args([
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "color=c=white:size=64x48:rate=10:duration=2",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        ])
+        .arg(&white)
+        .status()
+        .unwrap();
+    assert!(st.success(), "white fixture failed");
+
+    std::fs::write(
+        proj.join("layers.json"),
+        r##"{"version":1,"layers":[
+            {"id":"L-white","kind":"video","enabled":true,"clips":[
+                {"id":"cw","source":{"file":"white.mp4"},"srcInMs":0,"srcOutMs":2000,
+                 "timelineStartMs":0,"transform":{"x":0,"y":0,"w":64,"h":48}}]}
+        ]}"##,
+    )
+    .unwrap();
+
+    let resolved = load_project(&proj).expect("load_project");
+    let mut doc = build_render_document(&resolved);
+    // Apply concat.vignette (WGSL) to the white clip; defaults → strength=50.
+    doc.tracks.layers[0].clips[0].effects = vec![
+        nexusvl_editor_engine::document::AppliedEffect {
+            id: "concat.vignette".into(),
+            params: std::collections::BTreeMap::new(),
+            enabled: true,
+        },
+    ];
+
+    let rep = export_doc(tmp.path(), &proj, doc, "vignette.mp4");
+    assert!(rep.ok, "vignette export failed: {:?}", rep.warnings);
+    // The package is counted as rendered, not warned "export only".
+    let fx = rep.effects.expect("effects report");
+    assert!(
+        fx.packages.iter().any(|p| p.id == "concat.vignette" && p.rendered >= 1 && p.renders),
+        "vignette must be rendered: {:?}", fx.packages
+    );
+    assert!(
+        !rep.warnings.iter().any(|w| w.contains("concat.vignette") && w.contains("not in preview")),
+        "vignette must not warn unrendered: {:?}", rep.warnings
+    );
+
+    // Pixels: the white clip's corner is darkened, its centre stays bright.
+    let g = frame_gray(&tmp.path().join("vignette.mp4"), 1.0);
+    let center = region_mean(&g, 64, 28, 20, 8, 8);
+    let corner = region_mean(&g, 64, 0, 0, 8, 8);
+    eprintln!("vignette export: center={center:.1} corner={corner:.1}");
+    assert!(center > 200.0, "centre should stay bright: {center}");
+    assert!(corner < 130.0, "corner should be darkened: {corner}");
+    assert!(corner < center - 60.0, "corner much darker than centre: {corner} vs {center}");
+}

@@ -19,6 +19,7 @@ pub mod layout_templates;
 pub mod metadata;
 pub mod presets;
 pub mod thumbnail;
+pub mod wgsl_bake;
 pub mod zoompan;
 
 use crate::contract::{build_render_document, load_project, validate_document};
@@ -1079,6 +1080,10 @@ pub fn export_headless_ex(req: &ExportRequest, hooks: Option<&mut ExportHooks>) 
         doc.canvas.height,
         doc.canvas.fps,
         out_ms,
+        #[cfg(feature = "wgpu")]
+        Some((tools.ffmpeg.as_path(), tmp.path())),
+        #[cfg(not(feature = "wgpu"))]
+        None,
         &mut warnings,
     );
 
@@ -1535,6 +1540,22 @@ fn build_argv(
     // output window via setpts; `enable=between(t,…)` gates the draw.
     let mut vcur = vbg;
     for (i, c) in layer_graph.video.iter().enumerate() {
+        if c.pre_render {
+            // WGSL-baked clip: `[idx:v]` is the clip span starting at PTS 0
+            // — shift it to the clip's output start and overlay over its
+            // window. The geometry/effect already ran inside the bake.
+            let label = format!("[lvc{i}]");
+            filters.push(format!(
+                "[{}:v]setpts=PTS-STARTPTS+{:.3}/TB,setsar=1{label}",
+                c.input_idx, c.t0_s
+            ));
+            filters.push(format!(
+                "{vcur}{label}overlay=x={}:y={}:enable='between(t,{:.3},{:.3})':eof_action=pass:format=auto[lv{i}]",
+                c.x, c.y, c.t0_s, c.t1_s
+            ));
+            vcur = format!("[lv{i}]");
+            continue;
+        }
         filters.push(c.filter.clone());
         // Slide/zoom transitions carry per-frame position expressions;
         // static clips keep the constant x:y form.
@@ -1687,16 +1708,16 @@ fn build_argv(
     // plan() assigns clip input_idx assuming exactly this layout.
     let mut inputs: Vec<layers::InputSpec> =
         Vec::with_capacity(5 + layer_graph.inputs.len());
-    inputs.push(layers::InputSpec { path: screen.to_path_buf(), pre_args: Vec::new() });
+    inputs.push(layers::InputSpec { path: screen.to_path_buf(), pre_args: Vec::new(), pre_render: false });
     inputs.extend(layer_graph.inputs.iter().cloned());
     if let Some(c) = camera {
-        inputs.push(layers::InputSpec { path: c.to_path_buf(), pre_args: Vec::new() });
+        inputs.push(layers::InputSpec { path: c.to_path_buf(), pre_args: Vec::new(), pre_render: false });
     }
     if let Some(c) = cursor_overlay {
-        inputs.push(layers::InputSpec { path: c.to_path_buf(), pre_args: Vec::new() });
+        inputs.push(layers::InputSpec { path: c.to_path_buf(), pre_args: Vec::new(), pre_render: false });
     }
     if let Some(g) = gpu_overlay {
-        inputs.push(layers::InputSpec { path: g.to_path_buf(), pre_args: Vec::new() });
+        inputs.push(layers::InputSpec { path: g.to_path_buf(), pre_args: Vec::new(), pre_render: false });
     }
     // Chapters input is ALWAYS last so clip/camera/cursor/gpu indices
     // stay stable; `-f ffmetadata` makes ffmpeg parse it as tags only.
@@ -1704,6 +1725,7 @@ fn build_argv(
         inputs.push(layers::InputSpec {
             path: p.to_path_buf(),
             pre_args: vec!["-f".into(), "ffmetadata".into()],
+            pre_render: false,
         });
         inputs.len() - 1
     });
@@ -1843,6 +1865,7 @@ mod tests {
             w: 32,
             h: 24,
             blend: Some(BlendMode::Multiply),
+            pre_render: false,
         });
         let mut w = Vec::new();
         let venc = encoder_probe::encoder_args_for("libx264", 20, "veryfast", None, 30).unwrap();
