@@ -72,6 +72,7 @@ export function MediaPane({
   onPatchClipById,
   onLayersChange,
   projectId,
+  captionStyles,
 }: {
   busy?: boolean;
   onPick: (a: Asset) => void;
@@ -89,6 +90,8 @@ export function MediaPane({
   onLayersChange?: (next: TrackLayer[]) => void;
   /** W-073-P5b: enables "From transcript" on the Captions page. */
   projectId?: string;
+  /** W-073-P5c: named caption styles for imported clips. */
+  captionStyles?: Record<string, unknown>;
 }) {
   const [page, setPage] = useState<(typeof PAGES)[number]>("Media");
   const [kind, setKind] = useState<PickKind | "">("");
@@ -185,7 +188,7 @@ export function MediaPane({
       ) : page === "Filters" ? (
         <FiltersPane />
       ) : page === "Captions" ? (
-        <CaptionsPane layers={layers} onLayersChange={onLayersChange} busy={busy} projectId={projectId} />
+        <CaptionsPane layers={layers} onLayersChange={onLayersChange} busy={busy} projectId={projectId} captionStyles={captionStyles} />
       ) : page !== "Media" ? (
         <div className="cx-media-body">
           <div className="cx-media-empty">

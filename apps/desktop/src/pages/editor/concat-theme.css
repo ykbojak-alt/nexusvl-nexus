@@ -805,3 +805,4 @@
   color: var(--cx-fg); overflow: hidden; text-overflow: ellipsis;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
+.cx-theme .cx-caption-style { max-width: 140px; }

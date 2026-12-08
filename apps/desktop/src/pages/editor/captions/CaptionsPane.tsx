@@ -46,23 +46,33 @@ export function CaptionsPane({
   onLayersChange,
   busy,
   projectId,
+  captionStyles,
 }: {
   layers?: TrackLayer[];
   onLayersChange?: (next: TrackLayer[]) => void;
   busy?: boolean;
   /** Enables "From transcript" — reads the project's captions.json. */
   projectId?: string;
+  /** Named caption styles (layers doc textClipStyles) for imported clips. */
+  captionStyles?: Record<string, unknown>;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [style, setStyle] = useState<string>("");
   const clips = useMemo(() => captionClips(layers ?? []), [layers]);
   const disabled = busy || working || !layers || !onLayersChange;
+  const styleNames = useMemo(
+    () => Object.keys(captionStyles ?? {}).sort(),
+    [captionStyles],
+  );
 
   /** One text clip per cue on the first text layer (created as needed). */
   const applyCues = (cues: SrtCue[]) => {
-    const newClips = cues.map((c) =>
-      newTextClip(c.text, Math.max(1, c.endMs - c.startMs), c.startMs),
-    );
+    const newClips = cues.map((c) => {
+      const clip = newTextClip(c.text, Math.max(1, c.endMs - c.startMs), c.startMs);
+      if (style) clip.text = { ...clip.text!, style };
+      return clip;
+    });
     const base = layers!;
     const textLayer = base.find((l) => l.kind === "text");
     let next: TrackLayer[];
@@ -148,6 +158,20 @@ export function CaptionsPane({
         <div className="cx-captions-count">
           {t("{count} captions", { count: clips.length })}
         </div>
+        {styleNames.length > 0 && (
+          <select
+            className="cx-field cx-select cx-caption-style"
+            value={style}
+            onChange={(e) => setStyle(e.target.value)}
+            aria-label={t("Caption style")}
+            title={t("Caption style")}
+          >
+            <option value="">{t("Default style")}</option>
+            {styleNames.map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </select>
+        )}
         <div className="cx-captions-actions">
           {projectId && (
             <button type="button" className="cx-btn" onClick={() => void importTranscript()} disabled={disabled}>
