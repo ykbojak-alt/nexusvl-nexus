@@ -1,6 +1,7 @@
 [
  {
   "id": "concat.adjust",
+  "gpu": true,
   "name": "Adjust",
   "kind": "filter",
   "category": "Adjust",
@@ -1787,6 +1788,7 @@
  },
  {
   "id": "concat.flicker",
+  "gpu": true,
   "name": "Flicker",
   "kind": "effect",
   "category": "Flash",
@@ -3247,6 +3249,7 @@
  },
  {
   "id": "concat.posterize",
+  "gpu": true,
   "name": "Posterize",
   "kind": "effect",
   "category": "Stylize",
@@ -3365,6 +3368,7 @@
  },
  {
   "id": "concat.remove-black",
+  "gpu": true,
   "name": "Remove Black",
   "kind": "effect",
   "category": "Cutout",
@@ -4332,6 +4336,7 @@
  },
  {
   "id": "concat.vignette",
+  "gpu": true,
   "name": "Vignette",
   "kind": "effect",
   "category": "Stylize",
@@ -4598,6 +4603,7 @@
  },
  {
   "id": "concat.white-balance",
+  "gpu": true,
   "name": "White Balance",
   "kind": "effect",
   "category": "Color",

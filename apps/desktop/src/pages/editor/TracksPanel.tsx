@@ -1834,7 +1834,7 @@ export function TracksPanel({
 // coloured by honest render reality. Click selects the clip (the inspector
 // shows the detail; there is no timeline→panel tab switch to reuse).
 const BADGE_STATE_KEY: Record<BadgeState, () => string> = {
-  live: () => t("Heard in preview and on export"),
+  live: () => t("Drawn in preview and on export"),
   export: () => t("Rendered on export"),
   none: () => t("Not rendered in export"),
 };

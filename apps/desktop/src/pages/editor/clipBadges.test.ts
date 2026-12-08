@@ -3,11 +3,12 @@
 import assert from "node:assert/strict";
 import { buildClipBadges, type BadgePackage } from "./clipBadges.ts";
 
-// Stub catalogue lookup mirroring effects.data: id → {name, kind, renders}.
+// Stub catalogue lookup mirroring effects.data: id → {name, kind, renders, gpu}.
 const catalogue: Record<string, BadgePackage> = {
   "audio.reverb": { id: "audio.reverb", name: "Reverb", kind: "audio", renders: true },
   "nexus.glow": { id: "nexus.glow", name: "Glow", kind: "effect", renders: true }, // ffmpeg visual
   "wgsl.chromatic": { id: "wgsl.chromatic", name: "Chromatic", kind: "filter", renders: false },
+  "concat.vignette": { id: "concat.vignette", name: "Vignette", kind: "effect", renders: false, gpu: true }, // WGSL runtime
 };
 const lookup = (id: string) => catalogue[id];
 
@@ -21,6 +22,10 @@ assert.equal(audio[0].label, "Reverb");
 // visual package with an ffmpeg backend → export only.
 const visual = buildClipBadges({ effects: [{ id: "nexus.glow", enabled: true }] }, lookup);
 assert.equal(visual[0].state, "export", "ffmpeg visual renders on export only");
+
+// 0.7.2: a WGSL package the runtime draws → live (preview + export).
+const wgsl = buildClipBadges({ effects: [{ id: "concat.vignette", enabled: true }] }, lookup);
+assert.equal(wgsl[0].state, "live", "WGSL runtime effect is live (preview + export)");
 
 // package with no backend (shader/filter) → none.
 const shader = buildClipBadges({ effects: [{ id: "wgsl.chromatic", enabled: true }] }, lookup);

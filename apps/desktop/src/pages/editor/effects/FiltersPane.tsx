@@ -9,6 +9,7 @@ import { t, tAny } from "@/i18n";
 import { useMemo, useState } from "react";
 import { groupedByCategory, type CataloguePackage } from "./effects.data";
 import { rendersOf } from "./catalogue-filter";
+import { renderReality } from "./effects-honesty";
 import "./effects.css";
 
 /** The 57 filters, grouped by category, searched on name/id. */
@@ -37,7 +38,7 @@ export function FiltersPane({ query = "" }: { query?: string }) {
         </span>
       </div>
       <div className="cx-fx-body">
-        <div className="cx-fx-honest-note">{t("The engine does not draw filters yet")}</div>
+        <div className="cx-fx-honest-note">{t("The engine does not draw most filters yet")}</div>
         {groups.length === 0 ? (
           <div className="cx-fx-empty">{t("No filters match your search")}</div>
         ) : (
@@ -45,25 +46,35 @@ export function FiltersPane({ query = "" }: { query?: string }) {
             <div className="cx-fx-group" key={category}>
               <div className="cx-fx-group-head">{category}</div>
               <div className="cx-fx-grid">
-                {items.map((pkg: CataloguePackage) => (
-                  <div
-                    key={pkg.id}
-                    className="cx-fx-card cx-fx-card-static"
-                    title={pkg.description || pkg.id}
-                  >
-                    <span className="cx-fx-card-name">{pkg.name}</span>
-                    <span className="cx-fx-card-meta">
-                      <span
-                        className="cx-fx-badge"
-                        data-live={rendersOf(pkg) ? "" : undefined}
-                        data-soon={rendersOf(pkg) ? undefined : ""}
-                      >
-                        {rendersOf(pkg) ? t("Live") : t("Soon")}
+                {items.map((pkg: CataloguePackage) => {
+                  const reality = renderReality(pkg);
+                  const drawn = reality !== "soon";
+                  return (
+                    <div
+                      key={pkg.id}
+                      className="cx-fx-card cx-fx-card-static"
+                      title={pkg.description || pkg.id}
+                    >
+                      <span className="cx-fx-card-name">{pkg.name}</span>
+                      <span className="cx-fx-card-meta">
+                        <span
+                          className="cx-fx-badge"
+                          data-live={drawn ? "" : undefined}
+                          data-soon={drawn ? undefined : ""}
+                        >
+                          {drawn ? t("Live") : t("Soon")}
+                        </span>
+                        <span>
+                          {pkg.gpu
+                            ? t("Drawn in the preview and on export")
+                            : drawn
+                              ? t("Drawn")
+                              : t("Not drawn yet")}
+                        </span>
                       </span>
-                      <span>{t("Not drawn yet")}</span>
-                    </span>
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ))

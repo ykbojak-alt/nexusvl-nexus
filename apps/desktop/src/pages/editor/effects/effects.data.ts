@@ -9,10 +9,13 @@
 // Rendering reality (ALICE, W-074): the 25 `kind:"audio"` packages of
 // Concat carry an ffmpeg backend, and so do our own 11 `nexus.*` visual
 // packages (W-074-P4-B) — they are the first visual packages that really
-// render. The other 44 effects + 57 filters + 28 transitions are WGSL
-// shaders — none render yet. We carry that as `renders` so the UI can badge
-// the rest "Soon" rather than promise a visual effect the engine cannot
-// draw. The flag comes from the catalogue record (`renders: true`), so a
+// render. As of 0.7.2 the 6 built-in WGSL shaders (adjust, vignette, flicker,
+// posterize, remove-black, white-balance) draw via the engine's WGSL runtime in
+// BOTH the preview and on export (CODEX d5bc82a: export bake path, preview↔
+// export parity ±3), GPU-dependent. We carry two flags: `renders` (ffmpeg
+// export backend) and `gpu` (WGSL runtime, preview+export, needs an adapter),
+// so the UI can badge each package honestly instead of promising a result the
+// engine cannot deliver. Both flags come from the catalogue record, so a
 // package that gains a backend needs no code change here.
 
 import raw from "@/assets/effects/catalogue.json";
@@ -53,6 +56,14 @@ export interface CataloguePackage {
    * shader the engine cannot draw yet.
    */
   renders: boolean;
+  /**
+   * The engine draws this package via its WGSL runtime in BOTH the live
+   * preview and on export (0.7.2: the 6 built-in WGSL shaders, whose export
+   * bake path landed with CODEX d5bc82a). GPU-dependent: with no GPU adapter
+   * both paths degrade honestly to a warning + skip, not a silent fake. A
+   * `gpu:true` package draws wherever a GPU is present.
+   */
+  gpu: boolean;
 }
 
 interface RawParam {
@@ -84,6 +95,12 @@ interface RawPackage {
    * the legacy default (an audio package renders).
    */
   renders?: boolean;
+  /**
+   * True when the engine's WGSL runtime draws the package in the preview AND
+   * on export (0.7.2). Absent = not GPU-drawn. Only the 6 built-in WGSL
+   * shaders carry this today; GPU-dependent at runtime.
+   */
+  gpu?: boolean;
 }
 
 /** A 0..1 integer knob reads as a switch (Invert, Direction, Order). */
@@ -143,6 +160,7 @@ const packages: CataloguePackage[] = (raw as RawPackage[]).map((r) => ({
   nParams: r.n_params ?? (r.params?.length ?? 0),
   params: (r.params ?? []).map(normParam),
   renders: r.renders ?? (r.kind === "audio"),
+  gpu: r.gpu ?? false,
 }));
 
 export const CATALOGUE = packages;

@@ -92,16 +92,23 @@ function formatOf(p: CatalogueParam): "int" | "plain" {
   return p.control === "stepper" ? "int" : "plain";
 }
 
-/** W-075-P7: the honest one-line label for where a package runs today. */
-function realityLabel(reality: ReturnType<typeof renderReality>): string {
+/** W-075-P7 / 0.7.2: the honest one-line label for where a package runs today. */
+function realityLabel(reality: ReturnType<typeof renderReality>, gpu = false): string {
   switch (reality) {
     case "preview+export":
-      return t("Heard in the preview and on export");
+      return gpu
+        ? t("Drawn in the preview and on export (needs a GPU)")
+        : t("Heard in the preview and on export");
     case "export":
       return t("Rendered on export only");
     default:
       return t("Stored now · drawn by the engine soon");
   }
+}
+
+/** The badge word: Live when it draws anywhere the engine reaches, else Soon. */
+function badgeText(reality: ReturnType<typeof renderReality>): string {
+  return reality === "soon" ? t("Soon") : t("Live");
 }
 
 /** One parameter row, dispatched on the control the catalogue implies. */
@@ -245,7 +252,7 @@ function ParamPanel({
         {hint ? (
           <span className="cx-fx-foot-note">{hint}</span>
         ) : (
-          <span className="cx-fx-foot-note">{realityLabel(renderReality(pkg))}</span>
+          <span className="cx-fx-foot-note">{realityLabel(renderReality(pkg), pkg.gpu)}</span>
         )}
       </div>
     </div>
@@ -547,7 +554,9 @@ export function EffectsPane({
                         {pkg?.name ?? e.id}
                       </span>
                       {reality === "soon" && (
-                        <span className="cx-fx-applied-warn">{t("Soon")}</span>
+                        <span className="cx-fx-applied-warn" data-reality={reality}>
+                          {t("Soon")}
+                        </span>
                       )}
                       <button
                         type="button"
@@ -627,7 +636,7 @@ export function EffectsPane({
                       data-selected={openId === pkg.id ? "" : undefined}
                       data-incompat={clip && !ok ? "" : undefined}
                       onClick={() => setOpenId(pkg.id === openId ? null : pkg.id)}
-                      title={`${pkg.description || pkg.id} — ${realityLabel(reality)}`}
+                      title={`${pkg.description || pkg.id} — ${realityLabel(reality, pkg.gpu)}`}
                     >
                       <span className="cx-fx-card-name">{pkg.name}</span>
                       <span className="cx-fx-card-meta">
@@ -635,9 +644,9 @@ export function EffectsPane({
                           className="cx-fx-badge"
                           data-live={reality !== "soon" ? "" : undefined}
                           data-soon={reality === "soon" ? "" : undefined}
-                          title={realityLabel(reality)}
+                          title={realityLabel(reality, pkg.gpu)}
                         >
-                          {reality !== "soon" ? t("Live") : t("Soon")}
+                          {badgeText(reality)}
                         </span>
                         {t("{n} parameters", { n: pkg.nParams })}
                       </span>

@@ -26,7 +26,14 @@ export type ClipBadge = {
 const RENDERED_PARAMS = new Set(["opacity", "volume", "gainDb"]);
 
 /** The subset of a catalogue package the badge cares about. */
-export type BadgePackage = { id: string; name: string; kind: string; renders: boolean };
+export type BadgePackage = {
+  id: string;
+  name: string;
+  kind: string;
+  renders: boolean;
+  /** True when the engine's WGSL runtime draws it in preview + export (0.7.2). */
+  gpu?: boolean;
+};
 
 export type BadgeClip = {
   effects?: { id: string; enabled: boolean }[];
@@ -37,9 +44,10 @@ export type BadgeClip = {
  * Build the badge list for a clip.
  *
  * Effects — one per applied, ENABLED package, state from the catalogue:
- *   - kind "audio" + renders  → live   (decoded through ffmpeg, heard in preview and on export)
- *   - renders (visual)        → export (ffmpeg chain; drawn on export, not in preview)
- *   - !renders                → none   (shader/filterless package the engine cannot draw)
+ *   - kind "audio" + renders   → live    (decoded through ffmpeg, heard in preview and on export)
+ *   - renders (visual)         → export  (ffmpeg chain; drawn on export, not in preview)
+ *   - gpu (WGSL visual)        → live    (0.7.2: drawn in preview AND on export; needs a GPU)
+ *   - !renders && !gpu         → none    (data-only WGSL package the engine cannot draw)
  *   A package missing from the catalogue is treated as renders:false → none
  *   (honest: we can't promise what we can't find).
  *
@@ -58,11 +66,13 @@ export function buildClipBadges(
     const pkg = lookup(fx.id);
     const state: BadgeState = !pkg
       ? "none"
-      : !pkg.renders
+      : !pkg.renders && !(pkg.gpu ?? false)
         ? "none"
         : pkg.kind === "audio"
           ? "live"
-          : "export";
+          : pkg.gpu
+            ? "live"
+            : "export";
     out.push({ kind: "effect", id: fx.id, label: pkg?.name ?? fx.id, state });
   }
   // Keyframe roll-up: count only rendered params' keys.
