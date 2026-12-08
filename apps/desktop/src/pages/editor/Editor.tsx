@@ -1920,6 +1920,44 @@ export function Editor() {
     }
     return 300;
   });
+  // W-073 P2g: media-bin column width — same persisted-resize pattern as the
+  // inspector (200–560px), handle on the bin's right edge.
+  const [mediaW, setMediaW] = useState<number>(() => {
+    try {
+      const v = Number(window.localStorage.getItem("cp.editor.mediaW"));
+      if (Number.isFinite(v) && v >= 200 && v <= 560) return v;
+    } catch {
+      /* ignore */
+    }
+    return 280;
+  });
+  const beginMediaResize = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startW = mediaW;
+      const move = (ev: PointerEvent) => {
+        // Dragging right widens the bin (it sits on the left edge).
+        setMediaW(Math.min(560, Math.max(200, startW + (ev.clientX - startX))));
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        setMediaW((w) => {
+          try {
+            window.localStorage.setItem("cp.editor.mediaW", String(w));
+          } catch {
+            /* ignore */
+          }
+          return w;
+        });
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    },
+    [mediaW],
+  );
+
   const beginInspResize = useCallback(
     (e: React.PointerEvent) => {
       e.preventDefault();
@@ -2062,7 +2100,7 @@ export function Editor() {
             /* W-073 P1: Concat dock layout — media | preview+timeline | inspector. */
             <div
               className="cx-theme cx-shell"
-              style={{ gridTemplateColumns: `minmax(200px, 0.30fr) minmax(0, 1fr) ${inspW}px` }}
+              style={{ gridTemplateColumns: `${mediaW}px minmax(0, 1fr) ${inspW}px` }}
             >
               <TitleBar
                 title={project.title || t("Editor")}
@@ -2078,20 +2116,29 @@ export function Editor() {
                 onExport={() => setExportSheetOpen(true)}
                 exporting={exporting}
               />
-              <MediaPane
-                busy={clipImporting}
-                onPick={(a) => void addFromLibrary(a)}
-                onImport={() => void importClip()}
-                layers={layers}
-                selectedClipId={selectedClipId}
-                onPatchClip={patchSelectedClip}
-                onPatchClipById={patchClipById}
-                onLayersChange={changeLayers}
-                projectId={projectId}
-                captionStyles={textClipStyles}
-                onTemplateApplied={loadProject}
-                onAddTextClip={(style) => addTextClip({ style })}
-              />
+              <div className="cx-dock-media">
+                <MediaPane
+                  busy={clipImporting}
+                  onPick={(a) => void addFromLibrary(a)}
+                  onImport={() => void importClip()}
+                  layers={layers}
+                  selectedClipId={selectedClipId}
+                  onPatchClip={patchSelectedClip}
+                  onPatchClipById={patchClipById}
+                  onLayersChange={changeLayers}
+                  projectId={projectId}
+                  captionStyles={textClipStyles}
+                  onTemplateApplied={loadProject}
+                  onAddTextClip={(style) => addTextClip({ style })}
+                />
+                <div
+                  className="cx-pane-resize cx-resize-right"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label={t("Resize media bin")}
+                  onPointerDown={beginMediaResize}
+                />
+              </div>
               <PreviewPane
                 sizeLabel={`${project.capture.width} × ${project.capture.height}`}
                 rateLabel={`${editorFps} fps`}

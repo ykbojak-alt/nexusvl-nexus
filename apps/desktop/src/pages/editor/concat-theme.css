@@ -389,6 +389,26 @@
   padding: 6px 8px 8px;
 }
 
+/* Media-bin column + its resize handle (W-073-P2g) */
+.cx-theme .cx-dock-media {
+  grid-area: media;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+.cx-theme .cx-dock-media > .cx-pane { flex: 1; min-width: 0; }
+.cx-theme .cx-resize-right {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -4px;
+  width: 9px;
+  cursor: col-resize;
+  z-index: 5;
+}
+.cx-theme .cx-resize-right::after { left: 4px; }
+
 /* Text styles page (W-073-P7d) */
 .cx-theme .cx-textstyle-card { cursor: pointer; }
 .cx-theme .cx-textstyle-card:disabled { opacity: 0.5; cursor: default; }

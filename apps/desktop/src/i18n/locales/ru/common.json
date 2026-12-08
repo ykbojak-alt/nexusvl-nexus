@@ -841,6 +841,7 @@
   "Add a text clip with the default style": "Добавить текстовый клип со стилем по умолчанию",
   "Add a text clip with the “{name}” style": "Добавить текстовый клип со стилем «{name}»",
   "No text styles yet — styles appear here once captions or titles use them.": "Стилей текста пока нет — они появятся здесь, когда субтитры или титры начнут их использовать.",
+  "Resize media bin": "Изменить ширину медиатеки",
   "Go to start": "В начало",
   "Step back": "Кадр назад",
   "Pause": "Пауза",
