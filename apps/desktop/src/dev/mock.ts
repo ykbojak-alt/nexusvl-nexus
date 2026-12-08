@@ -617,6 +617,38 @@ const mockLayersDoc: { version: number; layers: MockLayer[]; textClipStyles: Rec
   ],
 };
 
+// W-073-P7c: in-memory project templates for the mock bridge — mirrors the
+// backend's list/save/apply/delete contract closely enough for UI dev.
+const mockTemplates = (() => {
+  const items: Array<Record<string, unknown>> = [];
+  let seq = 0;
+  const clipCount = () =>
+    (mockLayersDoc.layers as Array<{ clips?: unknown[] }>).reduce((n, l) => n + (l.clips?.length ?? 0), 0);
+  return {
+    list: () => items.map((t) => ({ ...t })),
+    save: (name: string) => {
+      seq += 1;
+      const t = {
+        id: `tpl_mock_${seq}`,
+        name,
+        createdMs: Date.now(),
+        clipCount: clipCount(),
+        mediaFiles: 2,
+      };
+      items.unshift(t);
+      return { ...t, linked: 2, missing: 0 };
+    },
+    apply: (id: string) => {
+      if (!items.some((t) => t.id === id)) throw new Error("Unknown template");
+      return { applied: true, clips: clipCount(), mediaLinked: 2, mediaMissing: [] as string[] };
+    },
+    remove: (id: string) => {
+      const i = items.findIndex((t) => t.id === id);
+      if (i >= 0) items.splice(i, 1);
+    },
+  };
+})();
+
 export function createMock() {
   const state: MockState = {    settings: { ...SETTINGS, cookiesFromBrowser: q.get("browser") ?? "", language: q.get("lang") ?? "" },
     jobs: new Map(EMPTY ? [] : demoJobs().map((j) => [j.id, j])),
@@ -1273,6 +1305,18 @@ export function createMock() {
         } as never);
       }
       return { cuts: [5000, 12345], added: cuts.length, threshold: t };
+    },
+    // W-073-P7c: project templates — in-memory list mirroring the backend.
+    recorder_project_templates_list: () => mockTemplates.list(),
+    recorder_project_template_save: async ({ name }: { name?: string }) => {
+      const t = mockTemplates.save(String(name ?? "Template"));
+      return t;
+    },
+    recorder_project_template_apply: async ({ templateId, template_id }: { templateId?: string; template_id?: string }) =>
+      mockTemplates.apply(String(templateId ?? template_id ?? "")),
+    recorder_project_template_delete: async ({ templateId, template_id }: { templateId?: string; template_id?: string }) => {
+      mockTemplates.remove(String(templateId ?? template_id ?? ""));
+      return null;
     },
     recorder_project_media_import: async ({ path }: { path?: string }) => `media/${String(path ?? "media.mp4").split(/[\\/]/).pop()}`,
     recorder_project_media_relink: async ({ path, oldFile }: { path?: string; oldFile?: string }) => ({

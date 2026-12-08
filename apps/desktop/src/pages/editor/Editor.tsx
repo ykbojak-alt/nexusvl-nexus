@@ -2073,6 +2073,7 @@ export function Editor() {
                 onLayersChange={changeLayers}
                 projectId={projectId}
                 captionStyles={textClipStyles}
+                onTemplateApplied={loadProject}
               />
               <PreviewPane
                 sizeLabel={`${project.capture.width} × ${project.capture.height}`}

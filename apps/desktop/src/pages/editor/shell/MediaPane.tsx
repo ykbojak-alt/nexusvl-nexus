@@ -8,6 +8,7 @@ import { EffectsPane } from "../effects/EffectsPane";
 import { TransitionsPane } from "../effects/TransitionsPane";
 import { FiltersPane } from "../effects/FiltersPane";
 import { CaptionsPane } from "../captions/CaptionsPane";
+import { TemplatesPane } from "./TemplatesPane";
 import { CATALOGUE } from "../effects/effects.data";
 import { countRendering } from "../effects/catalogue-filter";
 import type { TrackClip, TrackLayer } from "../tracks";
@@ -73,6 +74,7 @@ export function MediaPane({
   onLayersChange,
   projectId,
   captionStyles,
+  onTemplateApplied,
 }: {
   busy?: boolean;
   onPick: (a: Asset) => void;
@@ -92,6 +94,8 @@ export function MediaPane({
   projectId?: string;
   /** W-073-P5c: named caption styles for imported clips. */
   captionStyles?: Record<string, unknown>;
+  /** W-073-P7c: reload the project after a template is applied. */
+  onTemplateApplied?: () => void;
 }) {
   const [page, setPage] = useState<(typeof PAGES)[number]>("Media");
   const [kind, setKind] = useState<PickKind | "">("");
@@ -139,7 +143,7 @@ export function MediaPane({
       <div className="cx-media-pages">
         {PAGES.map((p) => {
           const live =
-            p === "Media" || p === "Effects" || p === "Audio" || p === "Transitions" || p === "Filters" || p === "Captions";
+            p === "Media" || p === "Effects" || p === "Audio" || p === "Transitions" || p === "Filters" || p === "Captions" || p === "Templates";
           const counts = pageCounts(p);
           return (
             <button
@@ -189,6 +193,8 @@ export function MediaPane({
         <FiltersPane />
       ) : page === "Captions" ? (
         <CaptionsPane layers={layers} onLayersChange={onLayersChange} busy={busy} projectId={projectId} captionStyles={captionStyles} />
+      ) : page === "Templates" ? (
+        <TemplatesPane projectId={projectId} onApplied={onTemplateApplied} busy={busy} />
       ) : page !== "Media" ? (
         <div className="cx-media-body">
           <div className="cx-media-empty">

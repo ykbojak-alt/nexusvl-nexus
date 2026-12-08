@@ -373,6 +373,22 @@
 .cx-theme .cx-mediacard-meta { font-size: var(--cx-fs-xs); color: var(--cx-fg-dim); padding: 2px 8px 7px; }
 .cx-theme .cx-media-empty { grid-column: 1 / -1; color: var(--cx-fg-dim); font-size: var(--cx-fs); padding: 16px; text-align: center; }
 
+/* Templates page (W-073-P7c) */
+.cx-theme .cx-media-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--cx-fs-sm);
+  color: var(--cx-fg-dim);
+  align-self: center;
+}
+.cx-theme .cx-template-card { cursor: default; }
+.cx-theme .cx-template-card:hover { background: var(--cx-field); }
+.cx-theme .cx-template-actions {
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px 8px;
+}
+
 /* Preview pane */
 .cx-theme .cx-preview-head {
   display: flex;

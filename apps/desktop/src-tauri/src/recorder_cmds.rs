@@ -933,6 +933,287 @@ pub fn recorder_project_sequence_rename(
         .map_err(e)
 }
 
+// ---------- Project templates (W-073-P7c, Concat media-bin Templates tab) ----------
+//
+// A template is a snapshot of `layers.json` plus hardlinked copies of every
+// media file its clips reference, stored under `<Recordings>/_templates/`.
+// Applying writes the doc into the target project and links the media back
+// at the same project-relative paths, so clips keep working.
+
+fn templates_root(recordings_root: &Path) -> PathBuf {
+    recordings_root.join("_templates")
+}
+
+fn tpl_dir(root: &Path, id: &str) -> PathBuf {
+    root.join(id)
+}
+
+fn tpl_meta(dir: &Path) -> PathBuf {
+    dir.join("template.json")
+}
+
+fn tpl_layers(dir: &Path) -> PathBuf {
+    dir.join("layers.json")
+}
+
+fn tpl_media(dir: &Path) -> PathBuf {
+    dir.join("media")
+}
+
+/// Every distinct `source.file` referenced by clips in a layers doc —
+/// walks `sequences[]` (v2 canonical) and the top-level `layers` mirror.
+fn doc_media_files(doc: &Value, out: &mut std::collections::BTreeSet<String>) {
+    let mut collect = |layers: &Value| {
+        if let Some(arr) = layers.as_array() {
+            for layer in arr {
+                if let Some(clips) = layer.get("clips").and_then(Value::as_array) {
+                    for clip in clips {
+                        if let Some(f) = clip
+                            .get("source")
+                            .and_then(|s| s.get("file"))
+                            .and_then(Value::as_str)
+                        {
+                            if !f.is_empty() {
+                                out.insert(f.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    };
+    if let Some(seqs) = doc.get("sequences").and_then(Value::as_array) {
+        for seq in seqs {
+            collect(seq.get("layers").unwrap_or(&Value::Null));
+        }
+    }
+    collect(doc.get("layers").unwrap_or(&Value::Null));
+}
+
+fn doc_clip_count(doc: &Value) -> usize {
+    let mut n = 0usize;
+    let mut count = |layers: &Value| {
+        if let Some(arr) = layers.as_array() {
+            for layer in arr {
+                n += layer
+                    .get("clips")
+                    .and_then(Value::as_array)
+                    .map(|c| c.len())
+                    .unwrap_or(0);
+            }
+        }
+    };
+    if let Some(seqs) = doc.get("sequences").and_then(Value::as_array) {
+        for seq in seqs {
+            count(seq.get("layers").unwrap_or(&Value::Null));
+        }
+    } else {
+        count(doc.get("layers").unwrap_or(&Value::Null));
+    }
+    n
+}
+
+/// Link (hardlink, copy fallback) `src` → `dst`, creating parents.
+fn link_media(src: &Path, dst: &Path) -> std::io::Result<()> {
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    if dst.exists() {
+        return Ok(());
+    }
+    std::fs::hard_link(src, dst).or_else(|_| std::fs::copy(src, dst).map(|_| ()))
+}
+
+fn tpl_id_ok(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 80
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// List saved project templates, newest first.
+#[tauri::command]
+pub fn recorder_project_templates_list(app: State<'_, App>) -> R<Vec<Value>> {
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let root = templates_root(&recordings_root);
+    let mut out = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(&root) {
+        for entry in rd.flatten() {
+            let meta_path = tpl_meta(&entry.path());
+            if let Ok(text) = std::fs::read_to_string(&meta_path) {
+                if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                    out.push(json!({
+                        "id": v.get("id").cloned().unwrap_or(Value::Null),
+                        "name": v.get("name").cloned().unwrap_or(Value::Null),
+                        "createdMs": v.get("createdMs").cloned().unwrap_or(Value::Null),
+                        "clipCount": v.get("clipCount").cloned().unwrap_or(Value::Null),
+                        "mediaFiles": v.get("mediaFiles").cloned().unwrap_or(Value::Null),
+                    }));
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| {
+        let am = a.get("createdMs").and_then(Value::as_i64).unwrap_or(0);
+        let bm = b.get("createdMs").and_then(Value::as_i64).unwrap_or(0);
+        bm.cmp(&am)
+    });
+    Ok(out)
+}
+
+/// Save the project's current layers doc + referenced media as a template.
+#[tauri::command]
+pub fn recorder_project_template_save(
+    app: State<'_, App>,
+    project_id: String,
+    name: String,
+) -> R<Value> {
+    let name = name.trim().to_string();
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err(tr!("Template name must be 1–80 characters"));
+    }
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let doc = store
+        .load_layers(&project_id)
+        .map_err(e)?
+        .ok_or_else(|| tr!("The project has no timeline yet"))?;
+    let project_dir = store.project_dir(&project_id).map_err(e)?;
+
+    let mut files = std::collections::BTreeSet::new();
+    doc_media_files(&doc, &mut files);
+
+    let root = templates_root(&recordings_root);
+    std::fs::create_dir_all(&root)
+        .map_err(|err| tr!("Cannot create templates folder: {err}", err = err.to_string()))?;
+    let id = format!("tpl_{}", std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0));
+    let dir = tpl_dir(&root, &id);
+    std::fs::create_dir_all(&dir)
+        .map_err(|err| tr!("Cannot create template: {err}", err = err.to_string()))?;
+
+    // Snapshot the doc verbatim (v2 sequences shape included).
+    let bytes = serde_json::to_vec_pretty(&doc)
+        .map_err(|err| tr!("Cannot serialize template: {err}", err = err.to_string()))?;
+    std::fs::write(tpl_layers(&dir), &bytes)
+        .map_err(|err| tr!("Cannot write template: {err}", err = err.to_string()))?;
+
+    // Hardlink each referenced media file into the template's media mirror.
+    let mut linked = 0usize;
+    let mut missing = 0usize;
+    for rel in &files {
+        if !nexusvl_editor_engine::document::is_safe_project_rel(rel) {
+            missing += 1;
+            continue;
+        }
+        let src = project_dir.join(rel);
+        let dst = tpl_media(&dir).join(rel);
+        if src.is_file() && link_media(&src, &dst).is_ok() {
+            linked += 1;
+        } else {
+            missing += 1;
+        }
+    }
+
+    let meta = json!({
+        "id": id,
+        "name": name,
+        "createdMs": std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0),
+        "clipCount": doc_clip_count(&doc),
+        "mediaFiles": files.len(),
+        "sourceProject": project_id,
+    });
+    let meta_bytes = serde_json::to_vec_pretty(&meta)
+        .map_err(|err| tr!("Cannot serialize template: {err}", err = err.to_string()))?;
+    std::fs::write(tpl_meta(&dir), &meta_bytes)
+        .map_err(|err| tr!("Cannot write template: {err}", err = err.to_string()))?;
+
+    Ok(json!({
+        "id": meta["id"],
+        "name": meta["name"],
+        "clipCount": meta["clipCount"],
+        "mediaFiles": meta["mediaFiles"],
+        "linked": linked,
+        "missing": missing,
+    }))
+}
+
+/// Apply a template to a project: replaces its layers doc and links the
+/// template's media snapshot into the project at the same rel paths.
+#[tauri::command]
+pub fn recorder_project_template_apply(
+    app: State<'_, App>,
+    project_id: String,
+    template_id: String,
+) -> R<Value> {
+    if !tpl_id_ok(&template_id) {
+        return Err(tr!("Unknown template"));
+    }
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let store = nexusvl_recorder::project::ProjectStore::new(&recordings_root);
+    let dir = tpl_dir(&templates_root(&recordings_root), &template_id);
+    let doc: Value = serde_json::from_slice(
+        &std::fs::read(tpl_layers(&dir))
+            .map_err(|_| tr!("Unknown template"))?,
+    )
+    .map_err(|err| tr!("Template is not valid: {err}", err = err.to_string()))?;
+
+    let project_dir = store.project_dir(&project_id).map_err(e)?;
+    let mut files = std::collections::BTreeSet::new();
+    doc_media_files(&doc, &mut files);
+    let mut linked = 0usize;
+    let mut missing: Vec<String> = Vec::new();
+    for rel in &files {
+        if !nexusvl_editor_engine::document::is_safe_project_rel(rel) {
+            missing.push(rel.clone());
+            continue;
+        }
+        let dst = project_dir.join(rel);
+        if dst.is_file() {
+            linked += 1;
+            continue;
+        }
+        let src = tpl_media(&dir).join(rel);
+        if src.is_file() && link_media(&src, &dst).is_ok() {
+            linked += 1;
+        } else {
+            missing.push(rel.clone());
+        }
+    }
+
+    store.save_layers(&project_id, &doc).map_err(e)?;
+    Ok(json!({
+        "applied": true,
+        "clips": doc_clip_count(&doc),
+        "mediaLinked": linked,
+        "mediaMissing": missing,
+    }))
+}
+
+/// Delete a saved template (layers doc + media mirror).
+#[tauri::command]
+pub fn recorder_project_template_delete(
+    app: State<'_, App>,
+    template_id: String,
+) -> R<()> {
+    if !tpl_id_ok(&template_id) {
+        return Err(tr!("Unknown template"));
+    }
+    let recordings_root = app.core.paths.movies.join("Recordings");
+    let dir = tpl_dir(&templates_root(&recordings_root), &template_id);
+    if dir.is_dir() {
+        std::fs::remove_dir_all(&dir)
+            .map_err(|err| tr!("Cannot delete template: {err}", err = err.to_string()))?;
+    }
+    Ok(())
+}
+
 // ---------- SRT captions (W-073-P5a) ----------
 
 /// Pick a `.srt` subtitle file — returns the absolute path or None.
