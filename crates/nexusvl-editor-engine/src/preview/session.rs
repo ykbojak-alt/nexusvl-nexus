@@ -190,6 +190,11 @@ pub struct PreviewSession {
     warnings: Vec<String>,
     #[allow(dead_code)]
     tools: Option<Tools>,
+    /// GPU visual-effect passes (feature `wgpu`); `None` when no clip carries
+    /// a drawable WGSL package or the adapter is unavailable. Each clip's
+    /// chain runs post-decode, pre-compose.
+    #[cfg(feature = "wgpu")]
+    wgsl: Option<PreviewWgsl>,
     #[allow(dead_code)]
     project_dir: PathBuf,
 }
@@ -198,6 +203,130 @@ pub struct PreviewSession {
 struct Rendered {
     target: FrameTarget,
     from_cache: bool,
+}
+
+/// GPU visual-effect pass for preview: the WGSL runtime (feature `wgpu`)
+/// plus the compiled effect chain of every visual clip that carries a
+/// drawable package. Applied to a decoded source frame after ffmpeg-decode
+/// and before scene compositing — the preview mirror of export's video
+/// effect chain.
+#[cfg(feature = "wgpu")]
+struct PreviewWgsl {
+    runtime: crate::wgsl::runtime::WgslEffectRuntime,
+    passes: HashMap<(usize, usize), Vec<PreviewWgslPass>>,
+}
+
+#[cfg(feature = "wgpu")]
+struct PreviewWgslPass {
+    pass: crate::wgsl::runtime::CompiledWgslPass,
+    params: std::collections::BTreeMap<String, f64>,
+}
+
+#[cfg(feature = "wgpu")]
+impl PreviewWgsl {
+    /// Build the GPU pass set for `doc`, or `None` when no clip carries a
+    /// visual WGSL package or no adapter exists (a warning, never a hard
+    /// error — the preview degrades to untinted frames).
+    fn build(
+        catalogue: &crate::effects::EffectCatalogue,
+        doc: &RenderDocument,
+        warnings: &mut Vec<String>,
+    ) -> Option<PreviewWgsl> {
+        let drawable = |effect: &&crate::document::AppliedEffect| {
+            effect.enabled
+                && catalogue
+                    .get(&effect.id)
+                    .is_some_and(|pkg| pkg.kind.is_video() && pkg.wgsl.is_some())
+        };
+        let any = doc
+            .tracks
+            .layers
+            .iter()
+            .filter(|l| l.enabled && l.is_visual())
+            .any(|l| l.clips.iter().any(|c| c.effects.iter().any(|e| drawable(&e))));
+        if !any {
+            return None;
+        }
+        let runtime = match crate::wgsl::runtime::WgslEffectRuntime::new() {
+            Ok(rt) => rt,
+            Err(e) => {
+                warnings.push(format!(
+                    "preview GPU unavailable — visual effects not rendered: {e}"
+                ));
+                return None;
+            }
+        };
+        let mut passes: HashMap<(usize, usize), Vec<PreviewWgslPass>> = HashMap::new();
+        for (li, layer) in doc.tracks.layers.iter().enumerate() {
+            if !layer.enabled || !layer.is_visual() {
+                continue;
+            }
+            for (ci, clip) in layer.clips.iter().enumerate() {
+                let mut chain = Vec::new();
+                for effect in clip.effects.iter().filter(|e| e.enabled) {
+                    let Some(pkg) = catalogue.get(&effect.id) else {
+                        continue;
+                    };
+                    if !pkg.kind.is_video() || pkg.wgsl.is_none() {
+                        continue;
+                    }
+                    match runtime.compile_package(pkg) {
+                        Ok(pass) => chain.push(PreviewWgslPass {
+                            pass,
+                            params: effect.params.clone(),
+                        }),
+                        Err(e) => warnings.push(format!(
+                            "layer '{}' clip '{}': visual effect '{}' compile failed — not rendered: {e}",
+                            layer.id, clip.id, effect.id
+                        )),
+                    }
+                }
+                if !chain.is_empty() {
+                    passes.insert((li, ci), chain);
+                }
+            }
+        }
+        if passes.is_empty() {
+            None
+        } else {
+            Some(PreviewWgsl { runtime, passes })
+        }
+    }
+
+    /// Run this clip's effect chain over a decoded frame, replacing its
+    /// RGBA in place when an effect output is produced.
+    fn apply(
+        &self,
+        layer: usize,
+        clip: usize,
+        raw: &mut DecodedRaw,
+        out_ms: i64,
+        warnings: &mut Vec<String>,
+    ) {
+        let Some(chain) = self.passes.get(&(layer, clip)) else {
+            return;
+        };
+        let time = out_ms as f32 / 1000.0;
+        let empty = std::collections::BTreeMap::new();
+        for step in chain {
+            match self.runtime.render_rgba(
+                &step.pass,
+                crate::wgsl::runtime::WgslFrameInput {
+                    rgba: &raw.rgba,
+                    width: raw.width,
+                    height: raw.height,
+                    time,
+                    intensity: 1.0,
+                    clip_time: time,
+                    values: &step.params,
+                    defaults: &empty,
+                },
+            ) {
+                Ok(out) => raw.rgba = out,
+                Err(e) => warnings.push(format!("preview visual effect render failed: {e}")),
+            }
+        }
+    }
 }
 
 impl PreviewSession {
@@ -1037,6 +1166,14 @@ impl PreviewSession {
             );
         }
 
+        // --- GPU visual effects (feature `wgpu`): compile each clip's
+        // drawable WGSL chain once; applied per frame after decode. ---
+        #[cfg(feature = "wgpu")]
+        let wgsl = {
+            let catalogue = crate::effects::EffectCatalogue::for_project(&project_dir.join("effects"));
+            PreviewWgsl::build(&catalogue, &doc, &mut warnings)
+        };
+
         let scheduler = PriorityDecodeScheduler::new(resolver.clone(), screen_decoder);
         let cache = FrameCache::new(
             document_rev.clone(),
@@ -1077,9 +1214,12 @@ impl PreviewSession {
             stats: PreviewSessionStats::default(),
             warnings,
             tools,
+            #[cfg(feature = "wgpu")]
+            wgsl,
             project_dir,
         })
     }
+
 
     // -- transport ----------------------------------------------------------
 
@@ -1268,6 +1408,18 @@ impl PreviewSession {
                 },
                 None => None,
             };
+            // Visual effect chain (feature `wgpu`): applied to the decoded
+            // source frame before the scene compositor — the preview mirror
+            // of export's video chain. Without the feature the decode path
+            // is unchanged.
+            #[cfg(feature = "wgpu")]
+            let raw = {
+                let mut raw = raw;
+                if let (Some(wgsl), Some(frame)) = (self.wgsl.as_ref(), raw.as_mut()) {
+                    wgsl.apply(p.layer_index, p.clip_index, frame, out_ms, &mut self.warnings);
+                }
+                raw
+            };
             layer_raws.push(raw);
         }
         let layer_frames: Vec<(LayerFrame, ClipDraw)> = active
@@ -1371,6 +1523,7 @@ impl PreviewSession {
             out_ms,
             &mut target,
         )?;
+
         let latency = t0.elapsed().as_millis() as u64;
         self.stats.frames_decoded += 1;
         self.stats.decode_calls += 1;
