@@ -146,6 +146,9 @@ export type TrackClip = {
   blend?: BlendMode;
   /** Keyframe tracks on the clip's content axis (engine `keyframes`). */
   keyframes?: ClipKeyframeTrack[];
+  /** Clip linkage group (Concat): clips sharing a `link` value select and
+   *  operate together — set by detach-audio (group = source clip id). */
+  link?: string;
   /** Applied effect packages on this clip (engine effects; P4 catalogue). */
   effects?: ClipEffect[];
 };

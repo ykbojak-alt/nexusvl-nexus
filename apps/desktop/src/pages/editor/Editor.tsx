@@ -362,8 +362,23 @@ export function Editor() {
   const selectClip = useCallback((clipId: string | null, additive = false) => {
     setSelectedClipIds((cur) => {
       if (clipId === null) return [];
-      if (!additive) return [clipId];
-      return cur.includes(clipId) ? cur : [...cur, clipId];
+      // W-073 linkage: a clip carrying `link` selects its whole group
+      // (e.g. video + detached audio). The clicked clip stays primary.
+      const seed = layersRef.current
+        .flatMap((l) => l.clips)
+        .find((c) => c.id === clipId);
+      let group = [clipId];
+      if (seed?.link) {
+        group = layersRef.current
+          .flatMap((l) => l.clips)
+          .filter((c) => c.link === seed.link)
+          .map((c) => c.id);
+        if (!group.includes(clipId)) group.push(clipId);
+        // Keep the clicked clip last → it remains the primary selection.
+        group = [...group.filter((id) => id !== clipId), clipId];
+      }
+      if (!additive) return group;
+      return [...new Set([...cur, ...group])];
     });
   }, []);
 

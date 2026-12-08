@@ -1712,6 +1712,18 @@ pub async fn recorder_project_detach_audio(
     let layer_id = store
         .update_layers(&project_id, |doc| {
             let layers = doc["layers"].as_array_mut().unwrap();
+            // Clip linkage (Concat): the detached audio clip and its source
+            // video clip share `link` = the video clip's id, so selection
+            // and multi-clip ops treat them as one.
+            for layer in layers.iter_mut() {
+                if let Some(clips) = layer.get_mut("clips").and_then(Value::as_array_mut) {
+                    for c in clips.iter_mut() {
+                        if c.get("id").and_then(Value::as_str) == Some(clip_id.as_str()) {
+                            c["link"] = json!(clip_id);
+                        }
+                    }
+                }
+            }
             let audio_layer = layers
                 .iter_mut()
                 .find(|l| l.get("kind").and_then(Value::as_str) == Some("audio"));
@@ -1723,6 +1735,7 @@ pub async fn recorder_project_detach_audio(
                 "srcOutMs": src_out,
                 "timelineStartMs": tl_start,
                 "speed": speed,
+                "link": clip_id,
             });
             match audio_layer {
                 Some(l) => {
