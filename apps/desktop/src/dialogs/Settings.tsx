@@ -826,6 +826,7 @@ function Tts({ s }: { s: Settings }) {
   const [test, setTest] = useState<TtsTest>({ st: "idle" });
   const provider = s.ttsProvider ?? "";
   const fish = provider === "fish";
+  const local = provider === "local";
 
   const runTest = () => {
     setTest({ st: "run" });
@@ -842,7 +843,7 @@ function Tts({ s }: { s: Settings }) {
 
   return (
     <>
-      <Row title={t("Speech provider")} sub={fish ? t("Fish Audio — natural voices via API") : t("Read text aloud with a cloud voice service")}>
+      <Row title={t("Speech provider")} sub={fish ? t("Fish Audio — natural voices via API") : local ? t("Local TTS server (Qwen3-TTS / audio.cpp) — no API key") : t("Read text aloud with a cloud voice service")}>
         <div className="acts">
           <Select
             size="sm"
@@ -853,15 +854,27 @@ function Tts({ s }: { s: Settings }) {
             options={[
               { value: "", label: t("Off") },
               { value: "fish", label: "Fish Audio" },
+              { value: "local", label: t("Local server") },
             ]}
           />
-          {fish && (
-            <Button variant="secondary" size="sm" className="cp-pill" disabled={!s.ttsApiKey && !s.ttsKeyHint || test.st === "run" || test.st === "play"} onClick={runTest}>
+          {(fish || local) && (
+            <Button variant="secondary" size="sm" className="cp-pill" disabled={fish && !s.ttsApiKey && !s.ttsKeyHint || test.st === "run" || test.st === "play"} onClick={runTest}>
               {test.st === "run" || test.st === "play" ? t("Testing…§legacy-c8f30600") : t("Test")}
             </Button>
           )}
         </div>
       </Row>
+      {local && (
+        <Collapse open>
+          <div className="cp-set-fields">
+            <LazyField k="ttsLocalUrl" value={s.ttsLocalUrl ?? ""} label={t("Server URL")} placeholder="http://127.0.0.1:8799" />
+            <LazyField k="ttsLocalModel" value={s.ttsLocalModel ?? ""} label={t("Model (optional)")} placeholder={t("first model on the server")} />
+            <LazyField k="ttsVoice" value={s.ttsVoice ?? ""} label={t("Voice name")} placeholder="olga" />
+            <LazyField k="ttsVoiceRef" value={s.ttsVoiceRef ?? ""} label={t("Voice reference wav (optional)")} placeholder="…\\voices\\olga_pipe.wav" />
+            {test.st === "err" && <div className="cp-set-test-r" data-tone="err" aria-live="polite">{test.msg}</div>}
+          </div>
+        </Collapse>
+      )}
       {fish && (
         <Collapse open>
           <div className="cp-set-fields">
@@ -916,7 +929,7 @@ function LazyField({
   type,
   check,
 }: {
-  k: "llmBaseUrl" | "llmModel" | "proxyUrl" | "comfyuiUrl" | "recorderBin" | "ttsVoice";
+  k: "llmBaseUrl" | "llmModel" | "proxyUrl" | "comfyuiUrl" | "recorderBin" | "ttsVoice" | "ttsLocalUrl" | "ttsLocalModel" | "ttsVoiceRef";
   value: string;
   label: string;
   placeholder?: string;

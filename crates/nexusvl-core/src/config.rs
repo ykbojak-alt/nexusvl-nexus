@@ -165,6 +165,14 @@ pub struct Settings {
     /// Hint of the TTS key (“…3f9a”), computed by `with_hint`, never stored
     #[serde(skip_deserializing)]
     pub tts_key_hint: String,
+    /// Local OpenAI-compatible TTS server (`tts-server.exe` / audiocpp_server),
+    /// used when `tts_provider` is "local". Default is the Qwen3-TTS port.
+    pub tts_local_url: String,
+    /// Model id on the local server; empty = pick the first from `/v1/models`.
+    pub tts_local_model: String,
+    /// Reference wav for registering a cloned voice on the local server
+    /// (the `.txt` next to it holds the transcript). Empty = no auto-register.
+    pub tts_voice_ref: String,
     /// Once the library has been organized, file newly downloaded items automatically (categorize.rs)
     pub ai_auto_categorize: bool,
     /// When categorizing, attach the cover for items whose title and description don't show what they are
@@ -232,6 +240,9 @@ impl Default for Settings {
             tts_voice: String::new(),
             tts_api_key: String::new(),
             tts_key_hint: String::new(),
+            tts_local_url: "http://127.0.0.1:8799".into(),
+            tts_local_model: String::new(),
+            tts_voice_ref: String::new(),
             ai_auto_categorize: true,
             ai_send_covers: true,
             ytdlp_path: String::new(),

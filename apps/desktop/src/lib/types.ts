@@ -122,6 +122,9 @@ export type Settings = {
   ttsVoice?: string;
   ttsApiKey?: string;
   ttsKeyHint?: string;
+  ttsLocalUrl?: string;
+  ttsLocalModel?: string;
+  ttsVoiceRef?: string;
   ytdlpPath: string;
   ffmpegPath: string;
   aria2Path?: string;
