@@ -781,3 +781,27 @@
 .cx-theme .cx-seq-tab-add { padding: 5px 8px; color: var(--cx-fg-dim); }
 .cx-theme .cx-seq-tab-add:hover:not(:disabled) { color: var(--cx-fg); }
 .cx-theme .cx-seq-tab-add:disabled { opacity: 0.35; cursor: default; }
+
+/* ── P5a captions page ───────────────────────────────────────────────── */
+.cx-theme .cx-captions { flex-direction: column; gap: 8px; overflow: hidden; }
+.cx-theme .cx-captions-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex: none;
+}
+.cx-theme .cx-captions-count { font-size: var(--cx-fs); color: var(--cx-fg-muted); }
+.cx-theme .cx-captions-actions { display: flex; gap: 6px; }
+.cx-theme .cx-captions-list {
+  overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+  border-top: 1px solid var(--cx-line); padding-top: 8px;
+}
+.cx-theme .cx-caption-row {
+  display: flex; gap: 8px; font-size: var(--cx-fs); line-height: 1.35;
+}
+.cx-theme .cx-caption-time {
+  flex: none; color: var(--cx-fg-dim);
+  font-variant-numeric: tabular-nums; min-width: 118px;
+}
+.cx-theme .cx-caption-text {
+  color: var(--cx-fg); overflow: hidden; text-overflow: ellipsis;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}

@@ -7,6 +7,7 @@ import type { Asset, AssetKind, LibPage } from "@/pages/library/model";
 import { EffectsPane } from "../effects/EffectsPane";
 import { TransitionsPane } from "../effects/TransitionsPane";
 import { FiltersPane } from "../effects/FiltersPane";
+import { CaptionsPane } from "../captions/CaptionsPane";
 import { CATALOGUE } from "../effects/effects.data";
 import { countRendering } from "../effects/catalogue-filter";
 import type { TrackClip, TrackLayer } from "../tracks";
@@ -69,6 +70,7 @@ export function MediaPane({
   selectedClipId,
   onPatchClip,
   onPatchClipById,
+  onLayersChange,
 }: {
   busy?: boolean;
   onPick: (a: Asset) => void;
@@ -82,6 +84,8 @@ export function MediaPane({
   /** W-075 P5: patch an arbitrary clip by id — the effect-chain "copy to…"
    *  writes into another clip, not just the selected one. */
   onPatchClipById?: (clipId: string, patch: Partial<TrackClip>) => void;
+  /** W-073-P5a: whole-layers write for the Captions page (SRT import). */
+  onLayersChange?: (next: TrackLayer[]) => void;
 }) {
   const [page, setPage] = useState<(typeof PAGES)[number]>("Media");
   const [kind, setKind] = useState<PickKind | "">("");
@@ -129,7 +133,7 @@ export function MediaPane({
       <div className="cx-media-pages">
         {PAGES.map((p) => {
           const live =
-            p === "Media" || p === "Effects" || p === "Audio" || p === "Transitions" || p === "Filters";
+            p === "Media" || p === "Effects" || p === "Audio" || p === "Transitions" || p === "Filters" || p === "Captions";
           const counts = pageCounts(p);
           return (
             <button
@@ -177,6 +181,8 @@ export function MediaPane({
         />
       ) : page === "Filters" ? (
         <FiltersPane />
+      ) : page === "Captions" ? (
+        <CaptionsPane layers={layers} onLayersChange={onLayersChange} busy={busy} />
       ) : page !== "Media" ? (
         <div className="cx-media-body">
           <div className="cx-media-empty">

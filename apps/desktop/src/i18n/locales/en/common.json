@@ -959,5 +959,16 @@
   "Lower the start frame to include pairs, or set it to 0 to run from the top.": "Lower the start frame to include pairs, or set it to 0 to run from the top.",
   "Heard in the preview and on export": "Heard in the preview and on export",
   "Rendered on export only": "Rendered on export only",
-  "Drag to move · right-click to delete": "Drag to move · right-click to delete"
+  "Drag to move · right-click to delete": "Drag to move · right-click to delete",
+  "No captions found in the file": "No captions found in the file",
+  "{count} captions imported": "{count} captions imported",
+  "Couldn't import captions": "Couldn't import captions",
+  "No captions on the timeline": "No captions on the timeline",
+  "Exported {count} captions": "Exported {count} captions",
+  "Couldn't export captions": "Couldn't export captions",
+  "{count} captions": "{count} captions",
+  "Import SRT": "Import SRT",
+  "Export SRT": "Export SRT",
+  "Captions are text clips on a caption lane. Import an .srt file or export the timeline's text clips.": "Captions are text clips on a caption lane. Import an .srt file or export the timeline's text clips.",
+  "…and {count} more": "…and {count} more"
 }

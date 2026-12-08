@@ -962,5 +962,16 @@
   "Lower the start frame to include pairs, or set it to 0 to run from the top.": "Уменьшите начальный кадр, чтобы включить пары, или поставьте 0, чтобы начать с начала.",
   "Heard in the preview and on export": "Слышен в превью и на экспорте",
   "Rendered on export only": "Рисуется только на экспорте",
-  "Drag to move · right-click to delete": "Перетащите, чтобы сдвинуть · правый клик — удалить"
+  "Drag to move · right-click to delete": "Перетащите, чтобы сдвинуть · правый клик — удалить",
+  "No captions found in the file": "В файле нет субтитров",
+  "{count} captions imported": "Импортировано субтитров: {count}",
+  "Couldn't import captions": "Не удалось импортировать субтитры",
+  "No captions on the timeline": "На таймлайне нет субтитров",
+  "Exported {count} captions": "Экспортировано субтитров: {count}",
+  "Couldn't export captions": "Не удалось экспортировать субтитры",
+  "{count} captions": "Субтитров: {count}",
+  "Import SRT": "Импорт SRT",
+  "Export SRT": "Экспорт SRT",
+  "Captions are text clips on a caption lane. Import an .srt file or export the timeline's text clips.": "Субтитры — это текстовые клипы на дорожке субтитров. Импортируйте .srt или экспортируйте текстовые клипы таймлайна.",
+  "…and {count} more": "…и ещё {count}"
 }

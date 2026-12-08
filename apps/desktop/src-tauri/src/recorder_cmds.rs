@@ -933,6 +933,166 @@ pub fn recorder_project_sequence_rename(
         .map_err(e)
 }
 
+// ---------- SRT captions (W-073-P5a) ----------
+
+/// Pick a `.srt` subtitle file — returns the absolute path or None.
+#[tauri::command]
+pub async fn recorder_project_srt_pick(
+    handle: tauri::AppHandle,
+) -> R<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    handle
+        .dialog()
+        .file()
+        .set_title(tr!("Import SRT"))
+        .add_filter(tr!("Subtitles"), &["srt"])
+        .pick_file(move |f| {
+            let _ = tx.send(f);
+        });
+    let Some(file) = rx.await.map_err(e)? else { return Ok(None) };
+    Ok(file.into_path().ok().map(|p| p.display().to_string()))
+}
+
+/// Parse one SubRip timestamp `HH:MM:SS,mmm` (`,` or `.` ms separator).
+fn srt_ts_ms(ts: &str) -> Option<i64> {
+    let ts = ts.trim();
+    let (hms, ms) = ts.split_once(|c| c == ',' || c == '.')?;
+    let mut it = hms.split(':');
+    let h: i64 = it.next()?.parse().ok()?;
+    let m: i64 = it.next()?.parse().ok()?;
+    let s: i64 = it.next()?.parse().ok()?;
+    if it.next().is_some() {
+        return None;
+    }
+    let frac = format!("{ms:0<3}"); // "5" → "500", "50" → "500"? no: pad-right to 3
+    let ms_val: i64 = frac[..3].parse().ok()?;
+    Some(((h * 60 + m) * 60 + s) * 1000 + ms_val)
+}
+
+/// Strip the small markup SubRip files carry (<i>,<b>,<u>,<font …>,
+/// closing tags) and the common entities; `\h`/`\N` → space/newline.
+fn srt_clean(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '<' => {
+                // Skip until '>' — tags never nest meaningfully here.
+                for c2 in chars.by_ref() {
+                    if c2 == '>' {
+                        break;
+                    }
+                }
+            }
+            '&' => {
+                let mut ent = String::new();
+                for c2 in chars.by_ref() {
+                    if c2 == ';' || ent.len() > 8 {
+                        break;
+                    }
+                    ent.push(c2);
+                }
+                out.push_str(match ent.as_str() {
+                    "amp" => "&",
+                    "lt" => "<",
+                    "gt" => ">",
+                    "nbsp" => " ",
+                    "quot" => "\"",
+                    "apos" | "#39" => "'",
+                    _ => "",
+                });
+            }
+            '\\' if chars.peek() == Some(&'N') => {
+                chars.next();
+                out.push('\n');
+            }
+            '\\' if chars.peek() == Some(&'h') => {
+                chars.next();
+                out.push(' ');
+            }
+            _ => out.push(c),
+        }
+    }
+    out.trim().to_string()
+}
+
+/// Parse SubRip text → cues `[{startMs,endMs,text}]`. Tolerant: skips
+/// blank blocks, missing indexes, NOTE blocks and malformed time lines.
+fn parse_srt(content: &str) -> Vec<Value> {
+    let mut cues = Vec::new();
+    for block in content.replace("\r\n", "\n").replace('\r', "\n").split("\n\n") {
+        let lines: Vec<&str> = block.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        if lines.is_empty()
+            || lines[0]
+                .get(..4)
+                .map(|s| s.eq_ignore_ascii_case("note"))
+                .unwrap_or(false)
+        {
+            continue;
+        }
+        // Find the time line — normally index-then-times, but be liberal.
+        let ti = lines.iter().position(|l| l.contains("-->"));
+        let Some(ti) = ti else { continue };
+        let parts: Vec<&str> = lines[ti].splitn(2, "-->").collect();
+        if parts.len() != 2 {
+            continue;
+        }
+        let (Some(start), Some(end)) = (srt_ts_ms(parts[0]), srt_ts_ms(parts[1])) else {
+            continue;
+        };
+        let text = srt_clean(&lines[ti + 1..].join("\n"));
+        if text.is_empty() || end <= start {
+            continue;
+        }
+        cues.push(json!({ "startMs": start, "endMs": end, "text": text }));
+    }
+    cues
+}
+
+/// Read + parse an `.srt` file into cues for the editor to turn into
+/// text clips. Read happens here (no fs plugin in the webview).
+#[tauri::command]
+pub async fn recorder_project_srt_read(path: String) -> R<Vec<Value>> {
+    let p = PathBuf::from(&path);
+    if !p.is_file() {
+        return Err(tr!("The file is no longer there: {path}", path = p.display()));
+    }
+    let raw = tokio::fs::read(&p).await.map_err(e)?;
+    // UTF-8 with optional BOM; lossy fallback for latin-1-ish files.
+    let text = String::from_utf8_lossy(&raw);
+    let text = text.trim_start_matches('\u{feff}');
+    Ok(parse_srt(text))
+}
+
+/// Save SRT text via a save dialog; returns the written path or None.
+#[tauri::command]
+pub async fn recorder_project_srt_save(
+    handle: tauri::AppHandle,
+    suggested_name: String,
+    content: String,
+) -> R<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    handle
+        .dialog()
+        .file()
+        .set_title(tr!("Export SRT"))
+        .set_file_name(if suggested_name.trim().is_empty() {
+            "captions.srt".to_string()
+        } else {
+            suggested_name
+        })
+        .add_filter(tr!("Subtitles"), &["srt"])
+        .save_file(move |f| {
+            let _ = tx.send(f);
+        });
+    let Some(file) = rx.await.map_err(e)? else { return Ok(None) };
+    let Some(path) = file.into_path().ok() else { return Ok(None) };
+    tokio::fs::write(&path, content.as_bytes()).await.map_err(e)?;
+    Ok(Some(path.display().to_string()))
+}
+
 const MEDIA_EXTS: &[&str] = &[
     "mp4", "m4v", "mov", "webm", "mkv", "avi", "mp3", "wav", "aac", "m4a", "flac", "ogg",
     "png", "jpg", "jpeg", "webp", "gif",
@@ -3353,5 +3513,29 @@ mod tests {
         // Corrupt manifest → None, never an error.
         std::fs::write(proj.join("project.json"), b"{").unwrap();
         assert!(project_title(&screen).is_none());
+    }
+
+    #[test]
+    fn srt_ts_parses_comma_and_dot_millis() {
+        assert_eq!(srt_ts_ms("00:00:01,500"), Some(1500));
+        assert_eq!(srt_ts_ms("01:02:03.250"), Some(3_723_250));
+        assert_eq!(srt_ts_ms("0:00:00,005"), Some(5));
+        assert_eq!(srt_ts_ms("bad"), None);
+        assert_eq!(srt_ts_ms("00:00:01"), None);
+    }
+
+    #[test]
+    fn parse_srt_reads_cues_and_skips_junk() {
+        let srt = "1\n00:00:01,000 --> 00:00:02,500\nHello <i>world</i>\n\n\
+                   NOTE a comment block\n\n\
+                   2\n00:00:03,000 --> 00:00:04,000\nSecond &amp; line\\Nnext\n\n\
+                   3\nnot-a-time --> nope\n\n\
+                   4\n00:00:05,000 --> 00:00:05,000\nzero-length\n";
+        let cues = parse_srt(srt);
+        assert_eq!(cues.len(), 2);
+        assert_eq!(cues[0]["startMs"], 1000);
+        assert_eq!(cues[0]["endMs"], 2500);
+        assert_eq!(cues[0]["text"], "Hello world");
+        assert_eq!(cues[1]["text"], "Second & line\nnext");
     }
 }
