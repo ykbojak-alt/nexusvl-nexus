@@ -38,11 +38,14 @@ function shortDate(ms: number): string {
 export function TemplatesPane({
   projectId,
   onApplied,
+  onBeforeApply,
   busy,
 }: {
   projectId?: string;
   /** Called after a template is applied — the Editor reloads the project. */
   onApplied?: () => void;
+  /** Called right before the apply replaces the timeline (capture undo). */
+  onBeforeApply?: () => void;
   busy?: boolean;
 }) {
   const [items, setItems] = useState<TemplateInfo[]>([]);
@@ -95,8 +98,12 @@ export function TemplatesPane({
 
   const apply = async (tpl: TemplateInfo) => {
     if (!projectId || working) return;
+    // A template replaces the whole timeline — confirm before doing it.
+    if (!window.confirm(t("Replace the current timeline with this template?"))) return;
     setWorking(true);
     try {
+      // Snapshot the current timeline first so apply is a single undo step.
+      onBeforeApply?.();
       const r = await invoke<TemplateApplyResult>("recorder_project_template_apply", {
         projectId,
         templateId: tpl.id,

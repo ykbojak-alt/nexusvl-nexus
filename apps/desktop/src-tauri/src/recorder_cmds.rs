@@ -611,18 +611,13 @@ pub fn recorder_project_layers_get(app: State<'_, App>, project_id: String) -> R
 /// document never reaches disk (the engine would only warn-and-disable on
 /// load anyway, but rejecting early keeps the UI honest).
 #[tauri::command]
-pub fn recorder_project_layers_save(
-    app: State<'_, App>,
-    project_id: String,
-    layers: Vec<serde_json::Value>,
-    markers: Option<Vec<serde_json::Value>>,
-    text_clip_styles: Option<serde_json::Value>,
-) -> R<()> {
-    // Structural validation via the engine type — serde enforces the wire
-    // shape; the extra loop mirrors RenderDocument::validate's clip rules
-    // so bad clips fail at save time, not at export.
+/// Structural validation of a layers array — the same gate `layers_save`
+/// applies, factored out so template apply can enforce it too. Serde enforces
+/// the wire shape; the loop mirrors RenderDocument::validate's clip rules so a
+/// bad clip fails at save/apply time, not at export.
+fn validate_layers_value(layers: &[Value]) -> Result<(), String> {
     let typed: Vec<nexusvl_editor_engine::TrackLayer> =
-        serde_json::from_value(Value::Array(layers.clone()))
+        serde_json::from_value(Value::Array(layers.to_vec()))
             .map_err(|e| tr!("Invalid layers document: {e}", e = e.to_string()))?;
     for layer in &typed {
         if layer.id.is_empty() {
@@ -666,6 +661,39 @@ pub fn recorder_project_layers_save(
             }
         }
     }
+    Ok(())
+}
+
+/// Validate a whole layers doc (v2 sequences each + the top-level mirror) —
+/// used by template apply, which replaces the entire document.
+fn validate_layers_doc(doc: &Value) -> Result<(), String> {
+    if let Some(seqs) = doc.get("sequences").and_then(Value::as_array) {
+        for seq in seqs {
+            let layers = seq
+                .get("layers")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            validate_layers_value(&layers)?;
+        }
+    }
+    let top = doc
+        .get("layers")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    validate_layers_value(&top)
+}
+
+pub fn recorder_project_layers_save(
+    app: State<'_, App>,
+    project_id: String,
+    layers: Vec<serde_json::Value>,
+    markers: Option<Vec<serde_json::Value>>,
+    text_clip_styles: Option<serde_json::Value>,
+) -> R<()> {
+    // Structural validation via the engine type — shared with template apply.
+    validate_layers_value(&layers)?;
     // Timeline markers → chapters: same wire validation as clips.
     if let Some(markers) = &markers {
         let typed: Vec<nexusvl_editor_engine::TrackMarker> =
@@ -1164,6 +1192,11 @@ pub fn recorder_project_template_apply(
     )
     .map_err(|err| tr!("Template is not valid: {err}", err = err.to_string()))?;
 
+    // Same structural gate as layers_save: a corrupted or hand-edited
+    // template.json must not reach layers.json. Validate BEFORE touching the
+    // project so a bad template leaves the timeline untouched.
+    validate_layers_doc(&doc)?;
+
     let project_dir = store.project_dir(&project_id).map_err(e)?;
     let mut files = std::collections::BTreeSet::new();
     doc_media_files(&doc, &mut files);
@@ -1187,7 +1220,16 @@ pub fn recorder_project_template_apply(
         }
     }
 
-    store.save_layers(&project_id, &doc).map_err(e)?;
+    // Replace the document under the shared manifest_write lock (same
+    // serialization every other layers writer uses), so a concurrent save
+    // can't interleave with the replacement.
+    let replace = doc.clone();
+    store
+        .update_layers(&project_id, |current| {
+            *current = replace.clone();
+            Ok(())
+        })
+        .map_err(e)?;
     Ok(json!({
         "applied": true,
         "clips": doc_clip_count(&doc),
@@ -2407,9 +2449,13 @@ pub async fn editor_export(
     // `presets::resolve` (document export.* > preset > engine default).
     container: Option<String>,
     video_codec: Option<String>,
-    fps: Option<u32>,
+    fps: Option<f64>,
     resolution: Option<nexusvl_editor_engine::document::ExportResolution>,
     aspect: Option<String>,
+    // W-076: color range/space + pixel format (10-bit / alpha codecs).
+    color_range: Option<String>,
+    colorspace: Option<String>,
+    pixel_format: Option<String>,
 ) -> R<Value> {
     enabled(&app)?;
     let recordings_root = app.core.paths.movies.join("Recordings");
@@ -2478,7 +2524,11 @@ pub async fn editor_export(
         doc.export.video_codec = Some(if c == "h265" { "hevc".into() } else { c });
     }
     if let Some(f) = fps {
-        if !(1..=240).contains(&f) {
+        // Concat parity: allow 11 exact rates incl NTSC fractional (23.976/29.97/59.94).
+        let allowed = [23.976023976023978_f64, 24.0, 25.0, 29.97002997002997, 30.0, 48.0, 50.0, 59.94005994005994, 60.0, 120.0, 240.0];
+        let is_known = allowed.iter().any(|r| (r - f).abs() < 0.001_f64);
+        let is_plain = f.is_finite() && f > 0.0 && f <= 240.0;
+        if !is_known && !is_plain {
             return Err(format!("unsupported export fps: {f}"));
         }
         doc.export.fps = Some(f);
@@ -2495,6 +2545,29 @@ pub async fn editor_export(
             return Err(format!("unsupported export aspect: {a}"));
         }
         doc.export.aspect = Some(a);
+    }
+    if let Some(cr) = color_range.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let cr = cr.to_lowercase();
+        if !matches!(cr.as_str(), "limited" | "full" | "tv" | "pc" | "mpeg" | "jpeg") {
+            return Err(format!("unsupported export color range: {cr}"));
+        }
+        let canon = match cr.as_str() { "tv" | "mpeg" => "limited", "pc" | "jpeg" => "full", x => x }.to_string();
+        doc.export.color_range = Some(canon);
+    }
+    if let Some(cs) = colorspace.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let cs = cs.to_lowercase();
+        if !matches!(cs.as_str(), "bt709" | "bt2020nc" | "bt2020ncl" | "bt601" | "smpte170m" | "bt470bg") {
+            return Err(format!("unsupported export colorspace: {cs}"));
+        }
+        doc.export.colorspace = Some(cs);
+    }
+    if let Some(pf) = pixel_format.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let pf = pf.to_lowercase();
+        // Phase 2 depth/alpha: 8-bit, 10-bit, alpha-capable formats.
+        if !matches!(pf.as_str(), "yuv420p" | "yuv420p10le" | "yuv422p10le" | "yuv444p10le" | "yuva420p" | "yuva444p10le" | "yuva444p12le") {
+            return Err(format!("unsupported export pixel format: {pf}"));
+        }
+        doc.export.pixel_format = Some(pf);
     }
     if !include_annotations {
         doc.tracks.annotations.enabled = false;

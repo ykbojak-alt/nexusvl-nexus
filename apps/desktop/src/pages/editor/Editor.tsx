@@ -1,7 +1,7 @@
 import { t, type Key } from "@/i18n";
 import { listen } from "@tauri-apps/api/event";
 import "./editor.css";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { go, useRoute } from "@/lib/route";
@@ -19,6 +19,7 @@ import { PreviewPane } from "./shell/PreviewPane";
 import { InspectorPane } from "./shell/InspectorPane";
 import { ClipInspector } from "./inspector/ClipInspector";
 import { ShortcutsDialog } from "./ShortcutsDialog";
+import { clampSideColumns } from "./shell/gridMath";
 import { DetailsPanel } from "./inspector/DetailsPanel";
 import { ExportSheet, type ExportSheetOpts } from "./shell/ExportSheet";
 import "./concat-theme.css";
@@ -988,7 +989,7 @@ export function Editor() {
     void load();
   }, [load]);
 
-  const loadProject = useCallback(async () => {
+  const loadProject = useCallback(async (keepHistory = false) => {
     if (!projectId) {
       setLoading(false);
       return;
@@ -1032,12 +1033,19 @@ export function Editor() {
             : 0,
         );
         setLayersDirty(false);
-        // Fresh load is the baseline — no history to undo back to.
-        historyRef.current = [];
-        futureRef.current = [];
-        pendingHistoryRef.current = null;
-        setCanUndo(false);
-        setCanRedo(false);
+        // Fresh load is the baseline — no history to undo back to. A template
+        // apply reloads the replaced doc but keeps the snapshot pushed before
+        // it, so one Ctrl+Z restores the prior timeline.
+        if (!keepHistory) {
+          historyRef.current = [];
+          futureRef.current = [];
+          pendingHistoryRef.current = null;
+          setCanUndo(false);
+          setCanRedo(false);
+        } else {
+          setCanUndo(historyRef.current.length > 0);
+          setCanRedo(futureRef.current.length > 0);
+        }
       } catch {
         setLayers([]);
       }
@@ -1051,7 +1059,6 @@ export function Editor() {
   useEffect(() => {
     void loadProject();
   }, [loadProject]);
-
   // W-073-P2e: sequence ops — every mutation reloads the project doc so
   // the mirror (layers/markers) and the tab list stay consistent. Doc-
   // level ops bypass the layers undo history by design.
@@ -1575,6 +1582,9 @@ export function Editor() {
           fps: opts?.fps,
           resolution: opts?.resolution,
           aspect: opts?.aspect,
+          colorRange: opts?.colorRange,
+          colorspace: opts?.colorspace,
+          pixelFormat: opts?.pixelFormat,
           outputPath,
           overwrite,
         });
@@ -1985,6 +1995,29 @@ export function Editor() {
     [inspW],
   );
 
+  // W-073 fix: the persisted column widths (up to 560 each) must not collapse
+  // the centre pane at the 640px window minimum — clamp them to the live shell
+  // width (2-gutter budget) so preview+timeline always keeps CENTER_MIN_PX.
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const [shellW, setShellW] = useState(0);
+  useEffect(() => {
+    const el = shellRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width ?? 0;
+      setShellW(w);
+    });
+    ro.observe(el);
+    setShellW(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  const [effMediaW, effInspW] = useMemo(() => {
+    // `.cx-shell` packs var(--cx-seat-gap) = 8px, and the grid gap between
+    // columns is the same 8px on each side of the centre → 16px net.
+    const avail = shellW > 0 ? shellW - 16 : Number.POSITIVE_INFINITY;
+    return clampSideColumns(mediaW, inspW, avail);
+  }, [shellW, mediaW, inspW]);
+
   // W-073 P1: inspector header derives from the current selection.
   const inspLayer = layers.find((l) => l.id === selectedTrackId) ?? null;
   const inspClip = selectedClipId
@@ -2099,8 +2132,9 @@ export function Editor() {
           ) : project ? (
             /* W-073 P1: Concat dock layout — media | preview+timeline | inspector. */
             <div
+              ref={shellRef}
               className="cx-theme cx-shell"
-              style={{ gridTemplateColumns: `${mediaW}px minmax(0, 1fr) ${inspW}px` }}
+              style={{ gridTemplateColumns: `${effMediaW}px minmax(0, 1fr) ${effInspW}px` }}
             >
               <TitleBar
                 title={project.title || t("Editor")}
@@ -2128,7 +2162,8 @@ export function Editor() {
                   onLayersChange={changeLayers}
                   projectId={projectId}
                   captionStyles={textClipStyles}
-                  onTemplateApplied={loadProject}
+                  onTemplateApplied={() => void loadProject(true)}
+                  onTemplateBeforeApply={commitDocEdit}
                   onAddTextClip={(style) => addTextClip({ style })}
                 />
                 <div

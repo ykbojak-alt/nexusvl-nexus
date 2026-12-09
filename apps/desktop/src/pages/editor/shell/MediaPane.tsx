@@ -10,6 +10,7 @@ import { FiltersPane } from "../effects/FiltersPane";
 import { CaptionsPane } from "../captions/CaptionsPane";
 import { TemplatesPane } from "./TemplatesPane";
 import { TextPane } from "./TextPane";
+import { MediaPreview } from "./MediaPreview";
 import type { CaptionStyle } from "../tracks";
 import { CATALOGUE } from "../effects/effects.data";
 import { countRendering } from "../effects/catalogue-filter";
@@ -77,6 +78,7 @@ export function MediaPane({
   projectId,
   captionStyles,
   onTemplateApplied,
+  onTemplateBeforeApply,
   onAddTextClip,
 }: {
   busy?: boolean;
@@ -99,6 +101,8 @@ export function MediaPane({
   captionStyles?: Record<string, unknown>;
   /** W-073-P7c: reload the project after a template is applied. */
   onTemplateApplied?: () => void;
+  /** W-073 fix: snapshot the timeline before a template replaces it (undo). */
+  onTemplateBeforeApply?: () => void;
   /** W-073-P7d: Text page — add a styled text clip at the playhead. */
   onAddTextClip?: (style: string | null) => void;
 }) {
@@ -108,6 +112,10 @@ export function MediaPane({
   const [items, setItems] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // W-073: double-click opens a built-in player; single click still adds.
+  // A click waits briefly so a double-click never also fires the add.
+  const [preview, setPreview] = useState<Asset | null>(null);
+  const clickTimer = useRef<number | null>(null);
   const gen = useRef(0);
 
   const load = useCallback(async (kindArg: PickKind | "", text: string) => {
@@ -132,6 +140,27 @@ export function MediaPane({
     const id = window.setTimeout(() => void load(kind, q), 180);
     return () => window.clearTimeout(id);
   }, [kind, q, load]);
+
+  // Clear a pending single-click when the pane unmounts mid-wait.
+  useEffect(() => () => {
+    if (clickTimer.current != null) window.clearTimeout(clickTimer.current);
+  }, []);
+
+  const onCardClick = (a: Asset) => {
+    if (clickTimer.current != null) window.clearTimeout(clickTimer.current);
+    clickTimer.current = window.setTimeout(() => {
+      clickTimer.current = null;
+      onPick(a);
+    }, 220);
+  };
+
+  const onCardDoubleClick = (a: Asset) => {
+    if (clickTimer.current != null) {
+      window.clearTimeout(clickTimer.current);
+      clickTimer.current = null;
+    }
+    setPreview(a);
+  };
 
   const kinds = useMemo(
     () => [
@@ -199,7 +228,12 @@ export function MediaPane({
       ) : page === "Captions" ? (
         <CaptionsPane layers={layers} onLayersChange={onLayersChange} busy={busy} projectId={projectId} captionStyles={captionStyles} />
       ) : page === "Templates" ? (
-        <TemplatesPane projectId={projectId} onApplied={onTemplateApplied} busy={busy} />
+        <TemplatesPane
+          projectId={projectId}
+          onApplied={onTemplateApplied}
+          onBeforeApply={onTemplateBeforeApply}
+          busy={busy}
+        />
       ) : page === "Text" ? (
         <TextPane
           styles={captionStyles as Record<string, CaptionStyle> | undefined}
@@ -258,7 +292,8 @@ export function MediaPane({
                     role="listitem"
                     className="cx-mediacard"
                     disabled={busy}
-                    onClick={() => onPick(a)}
+                    onClick={() => onCardClick(a)}
+                    onDoubleClick={() => onCardDoubleClick(a)}
                     // W-073 P2c: Concat `media:{id}` drag payload — the
                     // timeline accepts application/x-nexusvl-media drops.
                     draggable
@@ -290,6 +325,7 @@ export function MediaPane({
         </div>
       </div>
       )}
+      <MediaPreview asset={preview} onClose={() => setPreview(null)} />
     </section>
   );
 }

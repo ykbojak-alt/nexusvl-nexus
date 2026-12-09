@@ -477,14 +477,18 @@ export function clipsInRange(layers: TrackLayer[], fromMs: number, toMs: number)
  * Duplicate a clip on the same layer, offset later by `offsetMs` (default = its
  * own output length, i.e. butt-up against the original). The copy gets a fresh
  * id so selection/undo treat it as a distinct clip; every other field carries
- * over verbatim. Returns the layer unchanged when the clip isn't there.
+ * over verbatim EXCEPT `link` — a duplicate is a new clip, not a member of the
+ * original's linkage group (keeping the shared id would make a click on either
+ * copy select the whole group, originals included). Returns the layer unchanged
+ * when the clip isn't there.
  */
 export function duplicateClip(layer: TrackLayer, clipId: string, offsetMs?: number): TrackLayer {
   const c = layer.clips.find((x) => x.id === clipId);
   if (!c) return layer;
   const offset = offsetMs ?? clipOutEndMs(c) - c.timelineStartMs;
+  const { link: _link, ...rest } = c;
   const dup: TrackClip = {
-    ...c,
+    ...rest,
     id: newId("clip"),
     timelineStartMs: Math.max(0, Math.round(c.timelineStartMs + offset)),
   };
@@ -843,9 +847,13 @@ export function splitClip(layer: TrackLayer, clipId: string, atMs: number): Trac
   const srcAt = c.srcInMs + Math.round(leftOut * c.speed);
   // Fades belong to the outer edges: the left half keeps fade_in, the right
   // half keeps fade_out; the inner seam has no fade. Same for transitions.
+  // `link` (W-073 linkage) belongs to the whole clip, not one half: the left
+  // (which keeps the original id) retains it, the right drops it, so a click on
+  // either half selects only that half — the two are independent clips now.
+  const { link: _link, ...rbase } = c;
   const left: TrackClip = { ...c, srcOutMs: srcAt, fadeOutMs: 0, transitionOut: null };
   const right: TrackClip = {
-    ...c,
+    ...rbase,
     id: newId("clip"),
     srcInMs: srcAt,
     timelineStartMs: at,
@@ -1050,6 +1058,14 @@ export function pasteClipsAt(
   const minStart = Math.min(...items.map((i) => i.clip.timelineStartMs));
   const delta = Math.round(anchorMs) - minStart;
   const pastedIds: string[] = [];
+  // Each copied `link` group becomes a NEW group id on paste: a pasted A/V pair
+  // stays linked to each other but never merges with (and bloats the selection
+  // of) the originals it was copied from. Clips without `link` stay unlinked.
+  const linkRemap = new Map<string, string>();
+  for (const i of items) {
+    const link = i.clip.link;
+    if (link && !linkRemap.has(link)) linkRemap.set(link, newId("link"));
+  }
   let changed = false;
   const next = layers.map((l) => {
     const group = items.filter((i) => i.layerId === l.id);
@@ -1058,10 +1074,12 @@ export function pasteClipsAt(
     const pasted = group.map((i) => {
       const id = newId("clip");
       pastedIds.push(id);
+      const { link: _link, ...base } = i.clip;
       // Re-clone nested payloads per paste so two pastes never share objects.
       return {
-        ...i.clip,
+        ...base,
         id,
+        link: _link ? linkRemap.get(_link) : undefined,
         timelineStartMs: Math.max(0, i.clip.timelineStartMs + delta),
         source: { ...i.clip.source },
         transitionIn: i.clip.transitionIn ? { ...i.clip.transitionIn } : null,

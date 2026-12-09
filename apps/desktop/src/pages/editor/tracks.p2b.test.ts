@@ -5,6 +5,7 @@ import {
   clipIdsAtMs,
   clipOutEndMs,
   copyClipsForPaste,
+  duplicateClip,
   newClip,
   pasteClipsAt,
   setClipFade,
@@ -220,6 +221,44 @@ const clipAt = (start: number, dur: number, file = "m.mp4"): TrackClip => {
   const locked = [layer("L", [a, b], { locked: true })];
   assert.equal(clipIdsAtMs(locked, 2000).length, 0);
   assert.equal(splitClipsAtMs(locked, new Set([a.id]), 2000), locked);
+}
+
+// ---- W-077 fix: `link` must not bloat the selection after dup/split/paste ----
+{
+  // two clips linked into ONE group (detached A/V pair)
+  const v = clipAt(0, 3000, "v.mp4");
+  v.link = "grp1";
+  const a = clipAt(0, 3000, "a.wav");
+  a.link = "grp1";
+
+  // paste: the pasted pair keeps a NEW shared group id, distinct from the
+  // originals, so clicking a pasted clip never selects the originals.
+  const layers = [layer("V", [v]), layer("A", [a])];
+  const clipboard = copyClipsForPaste(layers, [v.id, a.id]);
+  const res = pasteClipsAt(layers, clipboard, 10000);
+  assert.ok(res);
+  const pastedV = res!.next[0].clips[res!.next[0].clips.length - 1];
+  const pastedA = res!.next[1].clips[res!.next[1].clips.length - 1];
+  assert.ok(pastedA.link, "pasted audio carries a link");
+  assert.equal(pastedV.link, pastedA.link, "pasted pair stays linked together");
+  assert.notEqual(pastedV.link, "grp1", "pasted group id differs from the originals'");
+  // the originals are untouched
+  assert.equal(res!.next[0].clips[0].link, "grp1");
+  assert.equal(res!.next[1].clips[0].link, "grp1");
+
+  // split: the right half drops `link` (the left keeps it) — clicking either
+  // half selects one clip, not the source group.
+  const out = splitClipAtMs([layer("V", [v])], v.id, 1000);
+  const halves = out[0].clips;
+  assert.equal(halves.length, 2);
+  assert.equal(halves[0].link, "grp1", "left half keeps the link");
+  assert.equal(halves[1].link, undefined, "right half is independent");
+
+  // duplicate: the copy drops `link` (it's a new clip, not a group member).
+  const dupd = duplicateClip(layer("V", [v]), v.id);
+  assert.equal(dupd.clips.length, 2);
+  assert.equal(dupd.clips[0].link, "grp1", "original keeps the link");
+  assert.equal(dupd.clips[1].link, undefined, "duplicate drops the link");
 }
 
 console.log("tracks.p2b.test.ts: all checks passed");
