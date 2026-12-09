@@ -361,5 +361,16 @@
  "Transcribing project…": "Transcribing project…",
  "Unknown export preset": "Unknown export preset",
  "Cannot create export folder: {err}": "Cannot create export folder: {err}",
- "Exporting project…": "Exporting project…"
+ "Exporting project…": "Exporting project…",
+ "Template name must be 1–80 characters": "El nombre de la plantilla debe tener entre 1 y 80 caracteres",
+ "The project has no timeline yet": "El proyecto aún no tiene línea de tiempo",
+ "Cannot create templates folder: {err}": "No se puede crear la carpeta de plantillas: {err}",
+ "Cannot create template: {err}": "No se puede crear la plantilla: {err}",
+ "Cannot serialize template: {err}": "No se puede serializar la plantilla: {err}",
+ "Cannot write template: {err}": "No se puede escribir la plantilla: {err}",
+ "Unknown template": "Plantilla desconocida",
+ "Template is not valid: {err}": "La plantilla no es válida: {err}",
+ "Cannot delete template: {err}": "No se puede eliminar la plantilla: {err}",
+ "Import SRT": "Importar SRT",
+ "Export SRT": "Exportar SRT"
 }

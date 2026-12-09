@@ -322,5 +322,16 @@
  "Transcribing project…": "Transcribing project…",
  "Unknown export preset": "Unknown export preset",
  "Cannot create export folder: {err}": "Cannot create export folder: {err}",
- "Exporting project…": "Exporting project…"
+ "Exporting project…": "Exporting project…",
+ "Template name must be 1–80 characters": "テンプレート名は 1〜80 文字である必要があります",
+ "The project has no timeline yet": "プロジェクトにはまだタイムラインがありません",
+ "Cannot create templates folder: {err}": "テンプレートフォルダを作成できません：{err}",
+ "Cannot create template: {err}": "テンプレートを作成できません：{err}",
+ "Cannot serialize template: {err}": "テンプレートをシリアライズできません：{err}",
+ "Cannot write template: {err}": "テンプレートを書き込めません：{err}",
+ "Unknown template": "不明なテンプレート",
+ "Template is not valid: {err}": "テンプレートが不正です：{err}",
+ "Cannot delete template: {err}": "テンプレートを削除できません：{err}",
+ "Import SRT": "SRT をインポート",
+ "Export SRT": "SRT を書き出し"
 }

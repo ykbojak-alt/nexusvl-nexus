@@ -322,5 +322,16 @@
  "Transcribing project…": "Transcribing project…",
  "Unknown export preset": "Unknown export preset",
  "Cannot create export folder: {err}": "Cannot create export folder: {err}",
- "Exporting project…": "Exporting project…"
+ "Exporting project…": "Exporting project…",
+ "Template name must be 1–80 characters": "템플릿 이름은 1~80자여야 합니다",
+ "The project has no timeline yet": "프로젝트에 아직 타임라인이 없습니다",
+ "Cannot create templates folder: {err}": "템플릿 폴더를 만들 수 없습니다: {err}",
+ "Cannot create template: {err}": "템플릿을 만들 수 없습니다: {err}",
+ "Cannot serialize template: {err}": "템플릿을 직렬화할 수 없습니다: {err}",
+ "Cannot write template: {err}": "템플릿을 쓸 수 없습니다: {err}",
+ "Unknown template": "알 수 없는 템플릿",
+ "Template is not valid: {err}": "템플릿이 올바르지 않습니다: {err}",
+ "Cannot delete template: {err}": "템플릿을 삭제할 수 없습니다: {err}",
+ "Import SRT": "SRT 가져오기",
+ "Export SRT": "SRT 내보내기"
 }

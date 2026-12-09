@@ -361,5 +361,16 @@
  "Transcribing project…": "Transcribing project…",
  "Unknown export preset": "Unknown export preset",
  "Cannot create export folder: {err}": "Cannot create export folder: {err}",
- "Exporting project…": "Exporting project…"
+ "Exporting project…": "Exporting project…",
+ "Template name must be 1–80 characters": "Le nom du modèle doit comporter de 1 à 80 caractères",
+ "The project has no timeline yet": "Le projet n'a pas encore de timeline",
+ "Cannot create templates folder: {err}": "Impossible de créer le dossier des modèles : {err}",
+ "Cannot create template: {err}": "Impossible de créer le modèle : {err}",
+ "Cannot serialize template: {err}": "Impossible de sérialiser le modèle : {err}",
+ "Cannot write template: {err}": "Impossible d'écrire le modèle : {err}",
+ "Unknown template": "Modèle inconnu",
+ "Template is not valid: {err}": "Le modèle n'est pas valide : {err}",
+ "Cannot delete template: {err}": "Impossible de supprimer le modèle : {err}",
+ "Import SRT": "Importer un SRT",
+ "Export SRT": "Exporter le SRT"
 }

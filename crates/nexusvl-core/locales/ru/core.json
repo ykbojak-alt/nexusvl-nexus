@@ -402,5 +402,16 @@
  "\"Transcribing project…\"": "Transcribing project…",
  "Unknown export preset": "Unknown export preset",
  "Cannot create export folder: {err}": "Cannot create export folder: {err}",
- "Exporting project…": "Exporting project…"
+ "Exporting project…": "Exporting project…",
+ "Template name must be 1–80 characters": "Имя шаблона должно быть от 1 до 80 символов",
+ "The project has no timeline yet": "В проекте пока нет таймлайна",
+ "Cannot create templates folder: {err}": "Не удаётся создать папку шаблонов: {err}",
+ "Cannot create template: {err}": "Не удаётся создать шаблон: {err}",
+ "Cannot serialize template: {err}": "Не удаётся сериализовать шаблон: {err}",
+ "Cannot write template: {err}": "Не удаётся записать шаблон: {err}",
+ "Unknown template": "Неизвестный шаблон",
+ "Template is not valid: {err}": "Шаблон некорректен: {err}",
+ "Cannot delete template: {err}": "Не удаётся удалить шаблон: {err}",
+ "Import SRT": "Импорт SRT",
+ "Export SRT": "Экспорт SRT"
 }
