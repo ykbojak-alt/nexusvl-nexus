@@ -22,6 +22,10 @@ export type ExportSheetOpts = {
   bitrateKbps?: number;
   outputPath?: string | null;
   includeAnnotations?: boolean;
+  // W-076 engine parity
+  colorRange?: "limited" | "full";
+  colorspace?: string;
+  pixelFormat?: string;
 };
 
 const CODECS = [
@@ -32,7 +36,7 @@ const CODECS = [
 ] as const;
 
 const SHORT_SIDES = [2160, 1440, 1080, 720];
-const FPS_CHOICES = [24, 25, 30, 50, 60];
+const FPS_CHOICES = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 120, 240];
 const QUALITIES = ["draft", "balanced", "high", "archive"] as const;
 const QUALITY_LABEL: Record<(typeof QUALITIES)[number], Key> = {
   draft: "Draft",
