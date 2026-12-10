@@ -72,7 +72,10 @@ type Labels = {
   list: string;
 };
 
-const LABELS: Record<Lang, Labels> = {
+// The marketing site ships copy for en + ru only; every other UI language
+// falls back to the English labels (typed partial so adding UI languages
+// doesn't force site translations).
+const LABELS: Partial<Record<Lang, Labels>> = {
   en: { button: "Download", version: "Version {v}", notes: "Release notes and checksums", appleSilicon: "Apple silicon", intel: "Intel", x64: "64-bit", arm64: "ARM", deb: "Ubuntu, Debian", rpm: "Fedora, openSUSE", appimage: "Other distros", list: "Installers" },
   ru: { button: "Скачать", version: "Версия {v}", notes: "Список изменений и контрольные суммы", appleSilicon: "Чип Apple", intel: "Intel", x64: "64-разрядная версия", arm64: "ARM", deb: "Ubuntu, Debian", rpm: "Fedora, openSUSE", appimage: "Другие дистрибутивы", list: "Установщики" },
 };
@@ -106,7 +109,7 @@ export function Downloads(): ReactNode {
   const list = release ? installersOf(release) : [];
   if (!release || !list.length) return <LinkButton href={RELEASES}>{copy.final.primary}</LinkButton>;
   const l = lang();
-  const words = LABELS[l];
+  const words = LABELS[l] ?? LABELS.en!;
   const mine = list.find((x) => x.os === os);
   const meta = [words.version.replace("{v}", release.tag.replace(/^v/, "")), dateOf(release.published, l)].filter(Boolean).join(" · ");
   return (

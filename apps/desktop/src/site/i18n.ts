@@ -38,7 +38,13 @@ export const urlOf = (l: Lang) => `/${slugOf(l)}/${location.search}${location.ha
 
 
 export async function applyLang(l: Lang): Promise<void> {
-  const [, c] = await Promise.all([loadAndSetLang(l), l === "en" ? en : siteCopy["./locales/ru.json"]!()]);
+  // The marketing site copy exists only for en + ru; every other UI language
+  // falls back to the English copy rather than the Russian one (using `ru`
+  // for de/es/fr/ja/ko would render Russian text on those pages).
+  const [, c] = await Promise.all([
+    loadAndSetLang(l),
+    l === "ru" ? siteCopy["./locales/ru.json"]!() : en,
+  ]);
   setCopy(c);
   document.title = c.meta.title;
   document.querySelector('meta[name="description"]')?.setAttribute("content", c.meta.description);

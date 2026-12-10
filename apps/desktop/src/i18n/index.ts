@@ -7,8 +7,15 @@ export type { Key };
 export const LANGS = [
   { code: "en", name: "English" },
   { code: "ru", name: "Русский" },
+  { code: "de", name: "Deutsch" },
+  { code: "es", name: "Español" },
+  { code: "fr", name: "Français" },
+  { code: "ja", name: "日本語" },
+  { code: "ko", name: "한국어" },
 ] as const;
 export type Lang = (typeof LANGS)[number]["code"];
+
+const LANG_CODES = new Set<string>(LANGS.map((l) => l.code));
 
 type Entry = string | Partial<Record<Intl.LDMLPluralRule, string>>;
 type Dict = Record<string, Entry>;
@@ -52,7 +59,7 @@ export function setCatalogs(c: Catalogs): void {
 export function parseLang(s?: string | null): Lang | null {
   if (!s) return null;
   const code = s.trim().replace(/_/g, "-").toLowerCase().split(/[.@]/)[0].split("-")[0];
-  return code === "en" || code === "ru" ? code : null;
+  return LANG_CODES.has(code) ? (code as Lang) : null;
 }
 
 export const lang = (): Lang => cur;
@@ -67,7 +74,11 @@ async function loadDict(l: Lang): Promise<void> {
 }
 
 export async function loadLang(l: Lang): Promise<void> {
-  await Promise.all([loadDict(l), l === "ru" ? loadDict("en") : undefined]);
+  // Always load the English catalog alongside a non-English one: `setLang`
+  // points `en` at it for fallback, and every non-en localization relies on
+  // it for any key its own catalog lacks (the ×5 catalogs cover `common` but
+  // not the smaller parts yet).
+  await Promise.all([loadDict(l), l === "en" ? undefined : loadDict("en")]);
 }
 
 export function setLang(l: Lang): void {
@@ -75,7 +86,9 @@ export function setLang(l: Lang): void {
   if (!next) throw new Error(`The ${l} catalog has not loaded`);
   cur = l;
   dict = next;
-  en = l === "ru" ? (cache.get("en") ?? {}) : next;
+  // `en` is the fallback catalog for every non-English language (used when a
+  // key is missing from the active catalog). English itself is its own source.
+  en = l === "en" ? next : (cache.get("en") ?? {});
   rules = new Intl.PluralRules(l);
   if (typeof document !== "undefined") document.documentElement.lang = l;
 }
@@ -124,9 +137,13 @@ export const N_ = <K extends Key>(key: K): K => key;
 
 export const joinList = (items: readonly string[]) => items.join(t(", §legacy-4211d0cc"));
 
+// Decimal separator by locale: comma for the continental-European and
+// most other non-English locales, dot for English and East-Asian ones.
+const COMMA_DECIMAL = new Set<string>(["ru", "de", "es", "fr", "ko"]);
+
 export const decimal = (value: number, digits: number) => {
   const result = value.toFixed(digits);
-  return cur === "ru" ? result.replace(".", ",") : result;
+  return COMMA_DECIMAL.has(cur) ? result.replace(".", ",") : result;
 };
 
 type Rich = Record<string, ReactNode | ((inner: ReactNode) => ReactNode)>;

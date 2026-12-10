@@ -14,7 +14,7 @@ from collections import OrderedDict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LANGS = ["en", "ru", "ja", "ko", "es", "fr", "de"]
-UI_LANGS = ["en", "ru"]
+UI_LANGS = ["en", "ru", "de", "es", "fr", "ja", "ko"]
 LANG_CHOICES = list(dict.fromkeys(LANGS + UI_LANGS))
 PLURAL_KEYS = {"zero", "one", "two", "few", "many", "other"}
 
