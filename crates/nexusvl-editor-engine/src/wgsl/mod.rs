@@ -22,6 +22,7 @@
 
 pub mod compile;
 pub mod contract;
+pub mod lut;
 pub mod params;
 
 #[cfg(feature = "wgpu")]

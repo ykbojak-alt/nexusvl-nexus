@@ -4,12 +4,18 @@
 //! Contract/layout mirrors Concat `concat-render/src/gpu.rs` (v0.2.13):
 //! - group 0: source texture_2d + sampler
 //! - group 1: uniform Frame (32B) + uniform Params
-//! - group 2: LUT texture_3d (Rgba16Float, identity 2x2x2) + sampler
+//! - group 2: LUT texture_3d (Rgba8, identity 32x32x32) + sampler
 //! - group 3: reveal texture_2d (R8Unorm, identity 1x1 white) + sampler
+//!
+//! The table at group 2 is [`crate::wgsl::lut::Lut::identity_default`] — a
+//! real 32^3 identity (was a 2^3 `Rgba16Float` stub). The host shader's
+//! `lut()` reads its size from `textureDimensions`, so nothing downstream
+//! changes; see [`create_lut`].
 
 use crate::effects::{EffectCatalogue, EffectPackage};
 use crate::error::{EngineError, Result};
 use crate::wgsl::compile::WgslShader;
+use crate::wgsl::lut::Lut;
 use std::collections::BTreeMap;
 use std::sync::mpsc;
 
@@ -182,7 +188,7 @@ impl WgslEffectRuntime {
             immediate_size: 0,
         });
 
-        let (lut_texture, lut_group) = create_identity_lut(&device, &queue, &group2_layout, &sampler)?;
+        let (lut_texture, lut_group) = create_lut(&device, &queue, &group2_layout, &sampler, &Lut::identity_default())?;
         let (reveal_texture, reveal_group) = create_identity_reveal(&device, &queue, &group3_layout, &sampler);
 
         Ok(Self {
@@ -391,40 +397,28 @@ pub fn find_package(id: &str) -> Option<EffectPackage> {
 
 fn align(v: u32, a: u32) -> u32 { ((v + a - 1) / a) * a }
 
-fn create_identity_lut(
+fn create_lut(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     layout: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
+    lut: &Lut,
 ) -> Result<(wgpu::Texture, wgpu::BindGroup)> {
-    let n = 2u32; // Lut::identity(2)
-    let mut rgba_f16: Vec<u8> = Vec::with_capacity((n * n * n * 4 * 2) as usize);
-    for z in 0..n {
-        for y in 0..n {
-            for x in 0..n {
-                let r = x as f32 / (n - 1) as f32;
-                let g = y as f32 / (n - 1) as f32;
-                let b = z as f32 / (n - 1) as f32;
-                for c in [r, g, b, 1.0f32] {
-                    rgba_f16.extend_from_slice(&f32_to_f16_bits(c).to_le_bytes());
-                }
-            }
-        }
-    }
+    let n = lut.size();
     let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("wgsl-identity-lut"),
+        label: Some("wgsl-lut"),
         size: wgpu::Extent3d { width: n, height: n, depth_or_array_layers: n },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D3,
-        format: wgpu::TextureFormat::Rgba16Float,
+        format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
     queue.write_texture(
         wgpu::TexelCopyTextureInfo { texture: &texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-        &rgba_f16,
-        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(n * 8), rows_per_image: Some(n) },
+        lut.rgba8(),
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(n * 4), rows_per_image: Some(n) },
         wgpu::Extent3d { width: n, height: n, depth_or_array_layers: n },
     );
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -471,42 +465,4 @@ fn create_identity_reveal(
         ],
     });
     (texture, group)
-}
-
-fn f32_to_f16_bits(val: f32) -> u16 {
-    let x = val.to_bits();
-    let sign = ((x >> 31) & 1) as u16;
-    let exp = ((x >> 23) & 0xff) as i32;
-    let mant = x & 0x7f_ffff;
-    if exp == 0xff {
-        return (sign << 15) | 0x7c00 | u16::from(mant != 0) * 0x200;
-    }
-    let unbiased = exp - 127;
-    if unbiased > 15 {
-        return (sign << 15) | 0x7c00;
-    }
-    if unbiased < -14 {
-        if unbiased < -24 {
-            return sign << 15;
-        }
-        let m = mant | 0x80_0000;
-        let shift = (-14 - unbiased) as u32 + 13;
-        let mut hm = (m >> shift) as u16;
-        let rem = m & ((1u32 << shift) - 1);
-        let half = 1u32 << (shift - 1);
-        if rem > half || (rem == half && (hm & 1) == 1) {
-            hm += 1;
-        }
-        return (sign << 15) | hm;
-    }
-    let h_exp = (unbiased + 15) as u16;
-    let mut hm = (mant >> 13) as u16;
-    let rem = mant & 0x1fff;
-    if rem > 0x1000 || (rem == 0x1000 && (hm & 1) == 1) {
-        hm += 1;
-        if hm == 0x400 {
-            return (sign << 15) | (((h_exp + 1) & 0x1f) << 10);
-        }
-    }
-    (sign << 15) | (h_exp << 10) | hm
 }

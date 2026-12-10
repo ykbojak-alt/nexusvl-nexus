@@ -18,6 +18,33 @@
 //! `Contract::host` returns the fragments in the order they are stitched: the
 //! head, the sampling, the basics, the library and the draw stages.
 
+/// The table (group 2) every effect is given: how many texels per edge and
+/// how it is read between them. The host binds an `Rgba8Unorm` `texture_3d`
+/// of `size^3` texels; [`BASICS`]'s `lut()` reads `size` straight from
+/// `textureDimensions(lut_texture).x`, so a table of any [`LUT_SIZE`]-sized
+/// extent is honoured without changing the WGSL text. Defaults are the
+/// identity table: 32 per edge, read trilinearly by the host's linear sampler.
+///
+/// Kept here beside the contract the shader is stitched into, so the size and
+/// interpolation an effect expects are a property of the contract, not of a
+/// particular render call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LutContract {
+    /// Texels per edge of the 3D table.
+    pub size: u32,
+    /// How `lut()` blends between texels.
+    pub interpolation: super::lut::Interpolation,
+}
+
+/// Texels per edge of the identity table a package ships when it names none.
+pub const LUT_SIZE: u32 = super::lut::IDENTITY_SIZE;
+
+impl Default for LutContract {
+    fn default() -> Self {
+        Self { size: LUT_SIZE, interpolation: super::lut::Interpolation::default() }
+    }
+}
+
 /// What an effect's shader binds: the layer at group 0, the host's frame
 /// block and the package's own parameters at group 1, its table at group 2
 /// and a title's reveal map at group 3.

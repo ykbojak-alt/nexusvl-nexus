@@ -290,3 +290,57 @@ fn gpu_flicker_amount_and_time() {
     assert!(px(&render(&runtime, &pass, w, h, &grey, &BTreeMap::new(), &defaults, 0.1), w, w / 2, h / 2)[0]
         != px(&render(&runtime, &pass, w, h, &grey, &BTreeMap::new(), &defaults, 0.6), w, w / 2, h / 2)[0]);
 }
+
+// ---------------------------------------------------------------------------
+// LUT identity (0.7.3): the group-2 table is a real 32^3 identity, so an effect
+// that grades through `lut()` returns its input unchanged. A synthetic package
+// whose whole body is `lut(sample(uv).rgb)` exercises the host's `lut()` path
+// (no shipped effect calls it yet) over the runtime's actual 32^3 Rgba8 table.
+// grey128 -> ~128 proves the identity table does not shift colour.
+// ---------------------------------------------------------------------------
+#[test]
+#[ignore = "requires GPU adapter"]
+fn gpu_lut_identity_passthrough() {
+    use nexusvl_editor_engine::effects::{EffectPackage, PackageKind, WgslSpec, WgslSpace};
+
+    let mut package = EffectPackage {
+        format: 2,
+        id: "test.lut-passthrough".into(),
+        name: "LUT passthrough".into(),
+        kind: PackageKind::Effect,
+        category: "Test".into(),
+        order: 0,
+        intensity: None,
+        description: String::new(),
+        aliases: Vec::new(),
+        params: Vec::new(),
+        ffmpeg: None,
+        wgsl: None,
+    };
+    package.wgsl = Some(WgslSpec {
+        entry: "effect.wgsl".into(),
+        space: WgslSpace::Linear,
+        body: "fn effect(uv: vec2<f32>) -> vec4<f32> {\n    let c = sample(uv);\n    return vec4<f32>(lut(c.rgb), c.a);\n}\n".into(),
+        passes: 0,
+    });
+    let runtime = WgslEffectRuntime::new().expect("wgpu runtime");
+    let pass = runtime.compile_package(&package).expect("compile lut passthrough");
+    let (w, h) = (16u32, 16u32);
+    let empty = BTreeMap::new();
+    let defaults = BTreeMap::new();
+
+    // grey128 through the identity 32^3 LUT must stay grey128 (±3 rounding).
+    let grey = solid(w, h, [128, 128, 128, 255]);
+    let out = render(&runtime, &pass, w, h, &grey, &empty, &defaults, 0.0);
+    let p = px(&out, w, w / 2, h / 2);
+    eprintln!("lut identity grey128 -> {p:?}");
+    assert_rgb("lut identity grey128", p, [128, 128, 128], TOL);
+    assert_eq!(p[3], 255, "alpha passes through unchanged");
+
+    // A saturated colour also passes straight through the identity table.
+    let red = solid(w, h, [200, 40, 90, 255]);
+    let out = render(&runtime, &pass, w, h, &red, &empty, &defaults, 0.0);
+    let p = px(&out, w, w / 2, h / 2);
+    eprintln!("lut identity red-ish -> {p:?}");
+    assert_rgb("lut identity colour", p, [200, 40, 90], TOL);
+}
