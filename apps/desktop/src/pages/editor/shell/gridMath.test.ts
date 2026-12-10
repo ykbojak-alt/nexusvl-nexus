@@ -43,4 +43,38 @@ import { CENTER_MIN_PX, clampSideColumns } from "./gridMath.ts";
   assert.equal(i, 0);
 }
 
+// SPARK-W-077-qa-final: end-to-end at the reported numbers. `shellW` is the
+// shell CONTENT width (ResizeObserver contentRect): the centre is
+// `shellW - 16(gaps) - media - insp`. Prior bug: shellW never set (observer
+// attached to a null ref) → clamp skipped → 560/0/560. These pin the maths so
+// a regression to "clamp not applied" reddens.
+const centerFor = (shellW: number, reqM: number, reqI: number): number => {
+  const [m, i] = clampSideColumns(reqM, reqI, shellW - 16);
+  return shellW - 16 - m - i;
+};
+
+// shellW=704 (content box) with both columns maxed → centre must be >= 280,
+// sides stay > 0.
+{
+  const c = centerFor(704, 560, 560);
+  assert.ok(c >= CENTER_MIN_PX, `centre ${c} >= ${CENTER_MIN_PX} at shellW=704`);
+}
+// 640px window minimum content width ≈ 640 - 2*8(shell padding) = 624 →
+// still centre >= 280.
+{
+  const c = centerFor(640 - 16, 560, 560);
+  assert.ok(c >= CENTER_MIN_PX, `centre ${c} >= ${CENTER_MIN_PX} at minWidth`);
+}
+// Generous window: no clamping, centre takes the slack.
+{
+  const c = centerFor(1920, 280, 300);
+  assert.ok(c > 1000, "wide window: centre is large");
+}
+// The bug scenario itself: clamp(call) must NEVER return 560/560 when the
+// shell can't hold 560+560+280.
+{
+  const [m, i] = clampSideColumns(560, 560, 640 - 16 - 0);
+  assert.notEqual(`${m}/${i}`, "560/560", "must clamp, not pass raw 560/560 through");
+}
+
 console.log("gridMath.test.ts: all checks passed");

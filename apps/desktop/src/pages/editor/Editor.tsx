@@ -1998,19 +1998,40 @@ export function Editor() {
   // W-073 fix: the persisted column widths (up to 560 each) must not collapse
   // the centre pane at the 640px window minimum — clamp them to the live shell
   // width (2-gutter budget) so preview+timeline always keeps CENTER_MIN_PX.
-  const shellRef = useRef<HTMLDivElement | null>(null);
+  //
+  // A callback ref (not `useEffect([])`) is essential here: `.cx-shell` only
+  // renders once `project` has loaded, so on first mount `ref.current` is null
+  // and a mount-only effect would never attach the observer (shellW stuck at 0
+  // → clamp never applied). The callback ref fires exactly when the node is
+  // added/removed, so the observer attaches whenever the shell actually mounts.
+  const shellRoRef = useRef<ResizeObserver | null>(null);
   const [shellW, setShellW] = useState(0);
-  useEffect(() => {
-    const el = shellRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width ?? 0;
-      setShellW(w);
-    });
-    ro.observe(el);
-    setShellW(el.clientWidth);
-    return () => ro.disconnect();
+  const shellRef = useCallback((el: HTMLDivElement | null) => {
+    shellRoRef.current?.disconnect();
+    shellRoRef.current = null;
+    if (!el) return;
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver((entries) => {
+        // contentRect = content-box width (padding excluded) — the grid's
+        // available width, matching the `avail = shellW - gap` maths below.
+        setShellW(entries[0]?.contentRect.width ?? 0);
+      });
+      ro.observe(el); // fires an initial callback with the current size
+      shellRoRef.current = ro;
+    } else {
+      // No ResizeObserver: read the content-box width directly so it matches
+      // the `avail = shellW - 16` maths (clientWidth is border-box and would
+      // overestimate by the 16px shell padding).
+      const cs = getComputedStyle(el);
+      const padX =
+        (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      setShellW(Math.max(0, el.clientWidth - padX));
+    }
   }, []);
+  // Disconnect on final unmount: React calls the callback ref with null when
+  // the node leaves, but a full component unmount isn't guaranteed to — this
+  // guarantees the observer is released.
+  useEffect(() => () => shellRoRef.current?.disconnect(), []);
   const [effMediaW, effInspW] = useMemo(() => {
     // `.cx-shell` packs var(--cx-seat-gap) = 8px, and the grid gap between
     // columns is the same 8px on each side of the centre → 16px net.
@@ -2134,7 +2155,12 @@ export function Editor() {
             <div
               ref={shellRef}
               className="cx-theme cx-shell"
-              style={{ gridTemplateColumns: `${effMediaW}px minmax(0, 1fr) ${effInspW}px` }}
+              style={{
+                // Centre keeps a hard 280px floor so it can never collapse to
+                // 0 even if the JS clamp briefly lags a resize (the sides are
+                // also clamped to the live shell width above).
+                gridTemplateColumns: `${effMediaW}px minmax(280px, 1fr) ${effInspW}px`,
+              }}
             >
               <TitleBar
                 title={project.title || t("Editor")}
